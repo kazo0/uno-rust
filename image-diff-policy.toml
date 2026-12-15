@@ -1,0 +1,8 @@
+# Image-diff tolerance (TOOL-06, D-12). Read by `cargo xtask image-diff`.
+# A pixel differs when any RGBA channel's |delta| is strictly greater than channel_threshold;
+# a comparison fails when differing / compared pixels > max_diff_fraction.
+#
+# STARTING VALUES (A10). Plan 01-11 Task 2 freezes them from measurement; changing them after the
+# golden set exists needs a recorded re-baseline.
+channel_threshold = 8
+max_diff_fraction = 0.001

@@ -1,7 +1,10 @@
-//! Repo automation. `cargo xtask size [--features F] [--target T]`
+//! Repo automation.
 //!
-//! Exit codes: 0 within budget, 1 over budget, 2 no budget entry for the target
-//! (never a silent pass), 3 usage or build error.
+//! `cargo xtask size [--features F] [--target T]` exit codes: 0 within budget, 1 over budget,
+//! 2 no budget entry for the target (never a silent pass), 3 usage or build error.
+//! `cargo xtask image-diff ...`: see `image_diff.rs`.
+
+mod image_diff;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -12,7 +15,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("size") => size(&args[1..]),
-        _ => Err("usage: cargo xtask size [--features F] [--target T]".into()),
+        Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
+        _ => Err("usage: cargo xtask size [--features F] [--target T] | image-diff ...".into()),
     };
     match result {
         Ok(code) => code,
@@ -97,7 +101,12 @@ fn host_triple() -> Result<String, String> {
 }
 
 fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    // tools/xtask -> repo root
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .to_path_buf()
 }
 
 /// Reads `max_bytes` from the `[targets.<target>]` table. Handles only the flat
