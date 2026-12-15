@@ -1,0 +1,12 @@
+[package]
+name = "skia-bindgen"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Regenerates crates/uno-skia-sys/src/bindings_*.rs from mono/skia include/c"
+
+# Standalone workspace (README "Workspace layout rule").
+[workspace]
+
+[dependencies]
+bindgen = "=0.73.2"

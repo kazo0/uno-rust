@@ -1,0 +1,11 @@
+[package]
+name = "s01-skia-capi"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace (README "Workspace layout rule").
+[workspace]
+
+[dependencies]
+uno-skia-sys = { path = "../../crates/uno-skia-sys" }
