@@ -52,7 +52,7 @@ function Invoke-Git {
     return $out
 }
 
-function Publish-App {
+function Get-PublishArgs {
     param([string]$OutDir, [switch]$Traced)
     $arguments = @(
         'publish', $appInfo.Project, '-c', 'Release', '-f', $tfm, "-p:TargetFrameworkOverride=$tfm",
@@ -65,6 +65,34 @@ function Publish-App {
         $arguments += @('-p:StartupHookSupport=true', '-p:EventSourceSupport=true',
             "-p:CustomAfterMicrosoftCommonTargets=$(Join-Path $HookProject 'Traced.targets')")
     }
+    return , $arguments
+}
+
+# The stamp sits next to the output directory, not inside it, so publish_bytes never counts it.
+function Get-StampPath { param([string]$OutDir) return "$OutDir.stamp.json" }
+
+function Read-Stamp {
+    param([string]$OutDir)
+    $p = Get-StampPath $OutDir
+    if (-not (Test-Path $p)) { return $null }
+    return Get-Content $p -Raw | ConvertFrom-Json -AsHashtable -DateKind String
+}
+
+# WR-09: a publish is reused only when it was built from this SHA, with this SDK and these arguments.
+function Test-PublishCurrent {
+    param([string]$OutDir, [string[]]$Arguments)
+    $stamp = Read-Stamp $OutDir
+    if (-not $stamp) { return $false }
+    return $stamp['app_sha'] -eq $appSha -and $stamp['dotnet_sdk'] -eq $dotnetSdk -and
+        $stamp['publish_args'] -eq ($Arguments -join ' ')
+}
+
+function Publish-App {
+    param([string]$OutDir, [string[]]$Arguments)
+    $arguments = $Arguments
+    $stampPath = Get-StampPath $OutDir
+    if (Test-Path $stampPath) { Remove-Item $stampPath -Force }
+    if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
 
     # Feature switches (EventSourceSupport, StartupHookSupport, ...) are substituted into the
     # trimmed assemblies at ILLink time, and ILLink is incremental: a publish that only changes
@@ -92,6 +120,13 @@ function Publish-App {
         Pop-Location
         Remove-Item Env:PublishTrimmed -ErrorAction SilentlyContinue
     }
+    [ordered]@{
+        app_sha      = $appSha
+        dotnet_sdk   = $dotnetSdk
+        config       = $Config
+        publish_args = $arguments -join ' '
+        finished_utc = (Get-Date).ToUniversalTime().ToString('o')
+    } | ConvertTo-Json | Set-Content -Path $stampPath -Encoding utf8
 }
 
 function Get-Median {
@@ -160,19 +195,23 @@ Write-Host "App $App @ $appSha  Uno.Sdk $unoSdk  TFM $tfm  .NET SDK $dotnetSdk  
 $outDir = Join-Path $OutRoot "$App-$Config"
 $tracedDir = Join-Path $OutRoot "$App-$Config-traced"
 
+$sizeArgs = Get-PublishArgs -OutDir $outDir
+$tracedArgs = Get-PublishArgs -OutDir $tracedDir -Traced
+
 $needSize = $Force -or -not (Test-Path $outDir) -or
-    -not (Get-ChildItem $outDir -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1)
+    -not (Get-ChildItem $outDir -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1) -or
+    -not (Test-PublishCurrent -OutDir $outDir -Arguments $sizeArgs)
 if ($needSize) {
-    if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
-    Publish-App -OutDir $outDir
+    Publish-App -OutDir $outDir -Arguments $sizeArgs
 }
 
 $needTraced = $Force -or -not (Test-Path $tracedDir) -or
-    -not (Get-ChildItem $tracedDir -Filter *.exe -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+    -not (Get-ChildItem $tracedDir -Filter *.exe -File -ErrorAction SilentlyContinue | Select-Object -First 1) -or
+    -not (Test-PublishCurrent -OutDir $tracedDir -Arguments $tracedArgs)
 if ($needTraced) {
-    if (Test-Path $tracedDir) { Remove-Item $tracedDir -Recurse -Force }
-    Publish-App -OutDir $tracedDir -Traced
+    Publish-App -OutDir $tracedDir -Arguments $tracedArgs
 }
+$tracedStamp = Read-Stamp $tracedDir
 
 # --- 4. Size measurement --------------------------------------------------------
 $files = @(Get-ChildItem $outDir -Recurse -File)
@@ -217,8 +256,26 @@ if (Test-Path $ResultsPath) {
 }
 $cell = "$App-$Config"
 $runList = [System.Collections.Generic.List[object]]::new()
-if ($results.Contains($cell) -and $results[$cell]['runs']) {
-    foreach ($run in @($results[$cell]['runs'])) { $runList.Add($run) }
+$stored = if ($results.Contains($cell)) { $results[$cell] } else { $null }
+$storedRuns = @(if ($stored -and $stored['runs']) { $stored['runs'] })
+
+# WR-09: a cell holds runs from one build only. Discard stored runs when either publish was
+# redone in this invocation (-Force, new SHA, new SDK or new arguments via the stamp) or the
+# stored cell was measured at another SHA or SDK.
+$resetReason = if ($needSize -or $needTraced) { 'publish redone' }
+               elseif ($stored -and $stored['app_sha'] -ne $appSha) { "stored app_sha $($stored['app_sha']) differs" }
+               elseif ($stored -and $stored['dotnet_sdk'] -ne $dotnetSdk) { "stored dotnet_sdk $($stored['dotnet_sdk']) differs" }
+               else { $null }
+if ($resetReason) {
+    Write-Host "discarding $($storedRuns.Count) run(s): $resetReason"
+    # Keep the trace directory in step with the cell.
+    Get-ChildItem $TracesDir -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -like "$App-$Config-*.nettrace" -or $_.Name -like "$App-$Config-*.speedscope.json"
+    } | Remove-Item -Force
+}
+else {
+    Write-Host "reusing $($storedRuns.Count) run(s)"
+    foreach ($run in $storedRuns) { $runList.Add($run) }
 }
 
 # --- 7. Traced runs -------------------------------------------------------------
@@ -273,6 +330,9 @@ for ($n = $runList.Count + 1; $n -le $Runs; $n++) {
     $analysis = @(Get-Content $partPath -Raw | ConvertFrom-Json)[0]
     $runList.Add([ordered]@{
             n                   = $n
+            app_sha             = $appSha
+            dotnet_sdk          = $dotnetSdk
+            traced_publish_utc  = $tracedStamp['finished_utc']
             trace               = "traces/$traceName"
             speedscope          = "traces/$App-$Config-$n.speedscope.json"
             cpu_sampling        = ($n -eq 1)
