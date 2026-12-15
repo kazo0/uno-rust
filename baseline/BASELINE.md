@@ -189,6 +189,34 @@ dotnet publish Uno.Gallery/Uno.Gallery.csproj -c Release -f net10.0-desktop -p:T
 output directory, and a `Compress-Archive -CompressionLevel Optimal` zip of it. Nothing is
 removed.
 
+**One build per cell, bounded publishes.** After each successful publish `run.ps1` writes a
+stamp next to the output directory (`baseline/.work/out/<app>-<config>[-traced].stamp.json`:
+app SHA, .NET SDK, the full publish argument list, finish time and publish stats). A cached
+publish is reused only when its stamp matches the current SHA, SDK and arguments. When either
+publish is redone (`-Force`, a new SHA, a new SDK, changed arguments) or the stored cell was
+measured at another SHA or SDK, the cell's earlier runs and its `traces/<app>-<config>-*`
+files are discarded instead of appended to (WR-09); every run records `app_sha`,
+`dotnet_sdk` and `traced_publish_utc`. Each `dotnet publish` runs with
+`--disable-build-servers` and an MSBuild file log, and is sampled (elapsed, stage, ILLink CPU
+and working set) into `baseline/.work/attempts/<app>-<config>-<size|traced>-<utc>.jsonl`.
+When a cap is hit the whole process tree is killed (`taskkill /T /F`, plus any ILLink for this
+app), and the cell is written with `status: not_completed` and a `failure` record holding
+the reason (`timeout`, `memory_cap` or `exit <code>`), the last stage, ILLink CPU/memory and
+every sample (`%USERPROFILE%` replaces the local profile path). A cell that already holds
+measured runs is never overwritten by a failure; the samples stay in `baseline/.work` only.
+A successful write sets `status: measured`, drops `failure`, and moves any earlier failure
+into `previous_attempts`.
+
+| Parameter | Default | Meaning |
+|-----------|---------|---------|
+| `-PublishTimeoutMinutes` | 120 | wall-clock cap per publish (reason `timeout`) |
+| `-PublishMaxWorkingSetGB` | 32 | ILLink working-set cap (reason `memory_cap`) |
+| `-SampleSeconds` | 60 | sampling interval |
+| `-ExtraPublishArgs` | none | appended to the config flags; part of the stamp, `publish_flags`, `publish_command` and `extra_publish_args` |
+
+`baseline/smoke.ps1` checks all of this end to end on `chefs-untrimmed` (timeout record,
+publish, append, forced reset) and restores `results.json` afterwards.
+
 ### Traced build (differs from the measured build)
 
 Traced runs use a **separate publish** into `baseline/.work/out/<app>-<config>-traced`, with

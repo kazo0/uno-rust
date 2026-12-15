@@ -23,7 +23,12 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('default', 'aggressive', 'untrimmed')][string]$Config,
     [int]$Runs = 1,
     [string]$Sha,
-    [switch]$Force
+    [switch]$Force,
+    # Caps for every dotnet publish this script starts; a capped publish is killed and recorded.
+    [double]$PublishTimeoutMinutes = 120,
+    [double]$PublishMaxWorkingSetGB = 32,
+    [int]$SampleSeconds = 60,
+    [string[]]$ExtraPublishArgs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +37,7 @@ $BaselineDir = $PSScriptRoot
 $Work = Join-Path $BaselineDir '.work'
 $OutRoot = Join-Path $Work 'out'
 $HookOut = Join-Path $Work 'hook'
+$AttemptsDir = Join-Path $Work 'attempts'
 $TracesDir = Join-Path $BaselineDir 'traces'
 $ResultsPath = Join-Path $BaselineDir 'results.json'
 $AnalyzePath = Join-Path $BaselineDir 'analyze.cs'
@@ -87,8 +93,60 @@ function Test-PublishCurrent {
         $stamp['publish_args'] -eq ($Arguments -join ' ')
 }
 
+# Processes started by the publish (MSBuild nodes, ILLink): descendants of RootPid created after
+# it started (guards against PID reuse), plus any ILLink whose command line names this app.
+# ILLink is matched through the tree too because its arguments travel in a response file under
+# %TEMP%, so its command line rarely names the project.
+function Get-PublishProcesses {
+    param([int]$RootPid, [datetime]$Since)
+    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+    $ids = [System.Collections.Generic.HashSet[int]]::new()
+    [void]$ids.Add($RootPid)
+    do {
+        $added = $false
+        foreach ($p in $all) {
+            if ($ids.Contains([int]$p.ParentProcessId) -and $p.CreationDate -ge $Since -and $ids.Add([int]$p.ProcessId)) { $added = $true }
+        }
+    } while ($added)
+    $projObj = Join-Path (Split-Path (Join-Path $src $appInfo.Project) -Parent) 'obj'
+    $tree = @($all | Where-Object { $_.ProcessId -ne $RootPid -and $ids.Contains([int]$_.ProcessId) })
+    $illink = @($all | Where-Object {
+            $_.CommandLine -and $_.CommandLine -like '*illink.dll*' -and ($ids.Contains([int]$_.ProcessId) -or
+                $_.CommandLine.Contains($src, [StringComparison]::OrdinalIgnoreCase) -or
+                $_.CommandLine.Contains($projObj, [StringComparison]::OrdinalIgnoreCase))
+        })
+    return [pscustomobject]@{ Tree = $tree; Illink = $illink }
+}
+
+# Last MSBuild file-log line naming the ILLink step or a target, else the last non-empty line.
+function Get-PublishStage {
+    param([string]$LogPath)
+    if (-not (Test-Path $LogPath)) { return '' }
+    try {
+        $fs = [System.IO.File]::Open($LogPath, 'Open', 'Read', 'ReadWrite')
+        try {
+            $len = [int][Math]::Min($fs.Length, 65536)
+            [void]$fs.Seek(-$len, 'End')
+            $buf = [byte[]]::new($len)
+            $read = $fs.Read($buf, 0, $len)
+        }
+        finally { $fs.Dispose() }
+    }
+    catch { return '' }
+    $lines = @([System.Text.Encoding]::UTF8.GetString($buf, 0, $read) -split "`r?`n" | Where-Object { $_.Trim() })
+    $hit = $lines | Where-Object { $_ -match 'Optimizing assemblies for size' -or $_ -match '^\s*[A-Za-z_][\w.]*:\s*$' } |
+        Select-Object -Last 1
+    if (-not $hit) { $hit = $lines | Select-Object -Last 1 }
+    $s = "$hit".Trim()
+    if ($s.Length -gt 200) { $s = $s.Substring(0, 200) }
+    return $s
+}
+
+# Set by Publish-App when a publish is capped or fails; section 3 turns it into the cell's failure.
+$script:publishAttempt = $null
+
 function Publish-App {
-    param([string]$OutDir, [string[]]$Arguments)
+    param([string]$OutDir, [string[]]$Arguments, [ValidateSet('size', 'traced')][string]$Kind)
     $arguments = $Arguments
     $stampPath = Get-StampPath $OutDir
     if (Test-Path $stampPath) { Remove-Item $stampPath -Force }
@@ -111,22 +169,135 @@ function Publish-App {
     # where the trimmed publish did not complete; it is NOT the D-10 default-trimmed figure.
     if ($Config -ne 'untrimmed') { $env:PublishTrimmed = 'true' }
     Write-Host ("PublishTrimmed=$($Config -ne 'untrimmed') (env) dotnet " + ($arguments -join ' '))
-    Push-Location $src
+
+    # The stamp keeps the measured argument list; the build-server switch and the file logger
+    # only change how the publish is supervised, not what it produces.
+    $startedUtc = (Get-Date).ToUniversalTime()
+    $baseName = "$App-$Config-$Kind-$($startedUtc.ToString('yyyyMMddTHHmmssZ'))"
+    $logPath = Join-Path $AttemptsDir "$baseName.msbuild.log"
+    $samplesPath = Join-Path $AttemptsDir "$baseName.jsonl"
+    $psi = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
+    foreach ($a in @($arguments) + @('--disable-build-servers', "-flp:LogFile=$logPath;Verbosity=normal")) {
+        $psi.ArgumentList.Add($a)
+    }
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = $src
+
+    $samples = [System.Collections.Generic.List[object]]::new()
+    $illinkCmd = $null
+    $illinkVersion = $null
+    $illinkCpu = $null
+    $illinkPeak = $null
+    $reason = $null
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        & dotnet @arguments
-        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)" }
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $since = $proc.StartTime
+        while (-not $proc.WaitForExit($SampleSeconds * 1000)) {
+            $sample = [ordered]@{
+                utc       = (Get-Date).ToUniversalTime().ToString('o')
+                elapsed_s = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
+                stage     = Get-PublishStage $logPath
+            }
+            $il = (Get-PublishProcesses -RootPid $proc.Id -Since $since).Illink | Select-Object -First 1
+            $ilProc = if ($il) { Get-Process -Id $il.ProcessId -ErrorAction SilentlyContinue }
+            if ($ilProc) {
+                if (-not $illinkCmd) {
+                    $illinkCmd = $il.CommandLine
+                    if ($illinkCmd -match 'microsoft\.net\.illink\.tasks[\\/]([^\\/]+)') { $illinkVersion = $Matches[1] }
+                }
+                $sample.illink_pid = $il.ProcessId
+                $sample.illink_cpu_s = [Math]::Round($ilProc.TotalProcessorTime.TotalSeconds, 1)
+                $sample.illink_ws_gb = [Math]::Round($ilProc.WorkingSet64 / 1GB, 2)
+                $sample.illink_peak_ws_gb = [Math]::Round($ilProc.PeakWorkingSet64 / 1GB, 2)
+                $illinkCpu = $sample.illink_cpu_s
+                $illinkPeak = [Math]::Max([double]$illinkPeak, $sample.illink_peak_ws_gb)
+            }
+            $samples.Add($sample)
+            Add-Content -Path $samplesPath -Value ($sample | ConvertTo-Json -Compress) -Encoding utf8
+            Write-Host ("[publish $Kind] {0,7:N0} s  ILLink cpu {1} s ws {2} GB  | {3}" -f $sample.elapsed_s,
+                $sample.illink_cpu_s, $sample.illink_ws_gb, $sample.stage)
+
+            if ($sw.Elapsed.TotalMinutes -gt $PublishTimeoutMinutes) { $reason = 'timeout' }
+            elseif ($sample.illink_ws_gb -gt $PublishMaxWorkingSetGB) { $reason = 'memory_cap' }
+            if ($reason) {
+                Write-Host "[publish $Kind] $reason cap hit, killing the publish tree (pid $($proc.Id))"
+                $pids = @((Get-PublishProcesses -RootPid $proc.Id -Since $since).Tree | ForEach-Object ProcessId)
+                & taskkill /PID $proc.Id /T /F 2>&1 | Out-Null
+                Start-Sleep -Seconds 2
+                $left = Get-PublishProcesses -RootPid $proc.Id -Since $since
+                @($pids) + @($left.Tree + $left.Illink | ForEach-Object ProcessId) | Sort-Object -Unique |
+                    ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+                break
+            }
+        }
+        if (-not $reason) {
+            $proc.WaitForExit()
+            if ($proc.ExitCode -ne 0) { $reason = "exit $($proc.ExitCode)" }
+        }
     }
     finally {
-        Pop-Location
         Remove-Item Env:PublishTrimmed -ErrorAction SilentlyContinue
     }
+    $wallS = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
+
+    if ($reason) {
+        $last = if ($samples.Count) { $samples[$samples.Count - 1] } else { @{} }
+        $script:publishAttempt = [ordered]@{
+            reason            = $reason
+            publish_kind      = $Kind
+            publish_pid       = $proc.Id
+            stage             = if ($last.stage) { $last.stage } else { Get-PublishStage $logPath }
+            started_utc       = $startedUtc.ToString('o')
+            ended_utc         = (Get-Date).ToUniversalTime().ToString('o')
+            wall_s            = $wallS
+            illink_cpu_s      = $last.illink_cpu_s
+            illink_ws_gb      = $last.illink_ws_gb
+            illink_peak_ws_gb = $illinkPeak
+            illink_version    = $illinkVersion
+            illink_cmdline    = $illinkCmd
+            timeout_minutes   = $PublishTimeoutMinutes
+            max_ws_gb         = $PublishMaxWorkingSetGB
+            sample_seconds    = $SampleSeconds
+            samples           = @($samples)
+            samples_file      = "baseline/.work/attempts/$baseName.jsonl"
+        }
+        throw "dotnet publish ($Kind) failed: $reason"
+    }
+
     [ordered]@{
         app_sha      = $appSha
         dotnet_sdk   = $dotnetSdk
         config       = $Config
         publish_args = $arguments -join ' '
         finished_utc = (Get-Date).ToUniversalTime().ToString('o')
+        stats        = [ordered]@{
+            wall_s            = $wallS
+            illink_cpu_s      = $illinkCpu
+            illink_peak_ws_gb = $illinkPeak
+            illink_version    = $illinkVersion
+        }
     } | ConvertTo-Json | Set-Content -Path $stampPath -Encoding utf8
+}
+
+# Earlier failures of a cell survive every rewrite of it.
+function Get-PreviousAttempts {
+    param($Stored)
+    $list = [System.Collections.Generic.List[object]]::new()
+    if ($Stored) {
+        foreach ($a in @($Stored['previous_attempts'])) { if ($a) { $list.Add($a) } }
+        if ($Stored['failure']) { $list.Add($Stored['failure']) }
+    }
+    return , $list.ToArray()
+}
+
+function Read-Results {
+    $r = [ordered]@{}
+    if (Test-Path $ResultsPath) {
+        $existing = Get-Content $ResultsPath -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($key in $existing.Keys) { $r[$key] = $existing[$key] }
+    }
+    return $r
 }
 
 function Get-Median {
@@ -138,7 +309,7 @@ function Get-Median {
     return ($sorted[$mid - 1] + $sorted[$mid]) / 2.0
 }
 
-New-Item -ItemType Directory -Force -Path $Work, $OutRoot, $HookOut, $TracesDir | Out-Null
+New-Item -ItemType Directory -Force -Path $Work, $OutRoot, $HookOut, $TracesDir, $AttemptsDir | Out-Null
 
 # --- 1. Source at a pinned SHA -------------------------------------------------
 $src = Join-Path $Work $App
@@ -188,6 +359,13 @@ if ($Config -eq 'untrimmed') {
 if ($Config -eq 'aggressive') {
     $configFlags += @('-p:PublishSingleFile=true', '-p:PublishReadyToRun=false')
 }
+$configFlags += @($ExtraPublishArgs | Where-Object { $_ })
+
+$os = Get-CimInstance Win32_OperatingSystem
+$cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+$ramGb = [Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+$cell = "$App-$Config"
+$publishCommand = "PublishTrimmed=$($Config -ne 'untrimmed') (env) dotnet " + ((@('publish', $appInfo.Project, '-c', 'Release', '-f', $tfm, "-p:TargetFrameworkOverride=$tfm", '-r', 'win-x64', '--self-contained', '-p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props') + $configFlags + @('-o', "baseline/.work/out/$App-$Config")) -join ' ')
 
 Write-Host "App $App @ $appSha  Uno.Sdk $unoSdk  TFM $tfm  .NET SDK $dotnetSdk  config $Config"
 
@@ -201,17 +379,54 @@ $tracedArgs = Get-PublishArgs -OutDir $tracedDir -Traced
 $needSize = $Force -or -not (Test-Path $outDir) -or
     -not (Get-ChildItem $outDir -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1) -or
     -not (Test-PublishCurrent -OutDir $outDir -Arguments $sizeArgs)
-if ($needSize) {
-    Publish-App -OutDir $outDir -Arguments $sizeArgs
-}
-
 $needTraced = $Force -or -not (Test-Path $tracedDir) -or
     -not (Get-ChildItem $tracedDir -Filter *.exe -File -ErrorAction SilentlyContinue | Select-Object -First 1) -or
     -not (Test-PublishCurrent -OutDir $tracedDir -Arguments $tracedArgs)
-if ($needTraced) {
-    Publish-App -OutDir $tracedDir -Arguments $tracedArgs
+try {
+    if ($needSize) { Publish-App -OutDir $outDir -Arguments $sizeArgs -Kind size }
+    if ($needTraced) { Publish-App -OutDir $tracedDir -Arguments $tracedArgs -Kind traced }
+}
+catch {
+    $attempt = $script:publishAttempt
+    if (-not $attempt) { throw }
+    # No local user name reaches the committed file.
+    $json = $attempt | ConvertTo-Json -Depth 10
+    $json = $json.Replace(($env:USERPROFILE | ConvertTo-Json).Trim('"'), '%USERPROFILE%')
+    $attempt = $json | ConvertFrom-Json -AsHashtable -DateKind String
+
+    $results = Read-Results
+    $stored = if ($results.Contains($cell)) { $results[$cell] } else { $null }
+    if ($stored -and @($stored['runs'] | Where-Object { $_ }).Count -gt 0) {
+        Write-Host "publish failed ($($attempt['reason'])); $cell already holds measured runs, so results.json was not changed. Samples: $($attempt['samples_file'])"
+        exit 1
+    }
+    $results[$cell] = [ordered]@{
+        app                = $App
+        config             = $Config
+        repo_url           = $appInfo.Url
+        app_sha            = $appSha
+        uno_sdk            = $unoSdk
+        tfm                = $tfm
+        dotnet_sdk         = $dotnetSdk
+        os                 = "$($os.Caption) $($os.Version)"
+        cpu                = $cpu
+        ram_gb             = $ramGb
+        publish_flags      = @($configFlags)
+        extra_publish_args = @($ExtraPublishArgs)
+        publish_command    = $publishCommand
+        status             = 'not_completed'
+        failure            = $attempt
+        previous_attempts  = Get-PreviousAttempts $stored
+        runs               = @()
+    }
+    if (-not $results.Contains('_meta')) { $results['_meta'] = [ordered]@{} }
+    $results['_meta']['generated_at'] = (Get-Date).ToUniversalTime().ToString('o')
+    $results | ConvertTo-Json -Depth 20 | Set-Content -Path $ResultsPath -Encoding utf8
+    Write-Host "publish failed ($($attempt['reason'])); recorded as not_completed in $cell. Samples: $($attempt['samples_file'])"
+    exit 1
 }
 $tracedStamp = Read-Stamp $tracedDir
+$publishStats = [ordered]@{ size = (Read-Stamp $outDir)['stats']; traced = $tracedStamp['stats'] }
 
 # --- 4. Size measurement --------------------------------------------------------
 $files = @(Get-ChildItem $outDir -Recurse -File)
@@ -249,12 +464,7 @@ $hookDll = Join-Path $HookOut 'UnoBaselineFrameHook.dll'
 if (-not (Test-Path $hookDll)) { throw "hook dll not found at $hookDll" }
 
 # --- 6. Load accumulated results ------------------------------------------------
-$results = [ordered]@{}
-if (Test-Path $ResultsPath) {
-    $existing = Get-Content $ResultsPath -Raw | ConvertFrom-Json -AsHashtable
-    foreach ($key in $existing.Keys) { $results[$key] = $existing[$key] }
-}
-$cell = "$App-$Config"
+$results = Read-Results
 $runList = [System.Collections.Generic.List[object]]::new()
 $stored = if ($results.Contains($cell)) { $results[$cell] } else { $null }
 $storedRuns = @(if ($stored -and $stored['runs']) { $stored['runs'] })
@@ -360,9 +570,6 @@ $p50s = @($runList | ForEach-Object { $_['frame_p50_ms'] } | Where-Object { $nul
 $p95s = @($runList | ForEach-Object { $_['frame_p95_ms'] } | Where-Object { $null -ne $_ })
 $maxs = @($runList | ForEach-Object { $_['frame_max_ms'] } | Where-Object { $null -ne $_ })
 
-$os = Get-CimInstance Win32_OperatingSystem
-$cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
-
 $results[$cell] = [ordered]@{
     app                        = $App
     config                     = $Config
@@ -376,8 +583,13 @@ $results[$cell] = [ordered]@{
     dotnet_sdk                 = $dotnetSdk
     os                         = "$($os.Caption) $($os.Version)"
     cpu                        = $cpu
+    ram_gb                     = $ramGb
+    status                     = 'measured'
+    previous_attempts          = Get-PreviousAttempts $stored
     publish_flags              = @($configFlags)
-    publish_command            = "PublishTrimmed=$($Config -ne 'untrimmed') (env) dotnet " + ((@('publish', $appInfo.Project, '-c', 'Release', '-f', $tfm, "-p:TargetFrameworkOverride=$tfm", '-r', 'win-x64', '--self-contained', '-p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props') + $configFlags + @('-o', "baseline/.work/out/$App-$Config")) -join ' ')
+    extra_publish_args         = @($ExtraPublishArgs)
+    publish_command            = $publishCommand
+    publish_stats              = $publishStats
     traced_publish_note        = "Traced runs use the same publish flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true -p:CustomAfterMicrosoftCommonTargets=baseline/frame-hook/Traced.targets (roots 4 reference facades the hook binds to), into baseline/.work/out/$App-$Config-traced."
     cold_label                 = 'warm'
     cold_label_method          = 'The machine was not rebooted and the standby list was not flushed; every run is warm. The first run after publish is reported separately.'

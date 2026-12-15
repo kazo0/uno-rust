@@ -55,10 +55,32 @@ Get-ChildItem $OutRoot -ErrorAction SilentlyContinue | Where-Object { $_.Name -l
 
 $failed = $false
 try {
+    # 3 s, not 15 s: with a warm NuGet cache the untrimmed Chefs publish completes in ~12 s.
+    Write-Host '== Case A: publish capped by a 3 s timeout'
+    $code = Invoke-Run @('-Runs', '1', '-PublishTimeoutMinutes', '0.05', '-SampleSeconds', '1')
+    Assert ($code -ne 0) 'case A exit non-zero'
+    $c = Get-Cell
+    Assert ($c['status'] -eq 'not_completed') "case A status '$($c['status'])'"
+    Assert ($c['failure']['reason'] -eq 'timeout') "case A failure.reason '$($c['failure']['reason'])'"
+    Assert (@($c['failure']['samples']).Count -ge 1) 'case A at least one sample'
+    Start-Sleep -Seconds 10
+    $workPath = Join-Path $Work 'chefs'
+    $publishPid = [int]$c['failure']['publish_pid']
+    $survivors = @(Get-CimInstance Win32_Process | Where-Object {
+            ($_.CommandLine -and $_.CommandLine.Contains($workPath, [StringComparison]::OrdinalIgnoreCase)) -or
+            ($_.ParentProcessId -eq $publishPid)
+        })
+    Assert ($survivors.Count -eq 0) "case A surviving processes: $(($survivors | ForEach-Object { "$($_.ProcessId) $($_.Name)" }) -join ', ')"
+    Write-Host 'Case A PASS'
+
     Write-Host '== Case B: first publish, 1 run'
     $code = Invoke-Run @('-Runs', '1')
     Assert ($code -eq 0) "case B exit $code"
     $c = Get-Cell
+    Assert ($c['status'] -eq 'measured') "case B status '$($c['status'])'"
+    Assert (-not $c.Contains('failure')) 'case B cell has no failure key'
+    Assert (@($c['previous_attempts']).Count -eq 1 -and @($c['previous_attempts'])[0]['reason'] -eq 'timeout') 'case B previous_attempts holds the case A timeout'
+    Assert ($c['publish_stats']['size']['wall_s'] -gt 0) 'case B publish_stats.size.wall_s > 0'
     Assert ($c['publish_bytes'] -gt 0) 'case B publish_bytes > 0'
     Assert (@($c['runs']).Count -eq 1) "case B expected 1 run, got $(@($c['runs']).Count)"
     Assert (@($c['runs'])[0]['app_sha'] -eq $Sha) 'case B run app_sha equals the pin'
