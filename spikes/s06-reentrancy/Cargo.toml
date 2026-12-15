@@ -1,0 +1,12 @@
+[package]
+name = "s06-reentrancy"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace: excluded from the root workspace (D-03) so parallel
+# plans never edit the root Cargo.toml.
+[workspace]
+
+[dependencies]
+slotmap = "=1.1.1"

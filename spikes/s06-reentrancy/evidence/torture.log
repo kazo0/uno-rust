@@ -1,0 +1,16 @@
+# SPIKE-06 torture log
+
+Reproduce: `cargo test --manifest-path spikes/s06-reentrancy/Cargo.toml`
+
+## Design (a): arena + generational handles (slotmap)
+
+P1.changed
+P2.changed
+P3.changed
+invalidate_measure
+P4.changed
+measure.enter
+parent.P5.changed
+child.add
+child.loaded.read_parent
+measure.exit
