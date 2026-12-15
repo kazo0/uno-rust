@@ -20,7 +20,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][ValidateSet('chefs', 'gallery')][string]$App,
-    [Parameter(Mandatory = $true)][ValidateSet('default', 'aggressive')][string]$Config,
+    [Parameter(Mandatory = $true)][ValidateSet('default', 'aggressive', 'untrimmed')][string]$Config,
     [int]$Runs = 1,
     [string]$Sha,
     [switch]$Force
@@ -56,7 +56,8 @@ function Publish-App {
     param([string]$OutDir, [switch]$Traced)
     $arguments = @(
         'publish', $appInfo.Project, '-c', 'Release', '-f', $tfm, "-p:TargetFrameworkOverride=$tfm",
-        '-r', 'win-x64', '--self-contained'
+        '-r', 'win-x64', '--self-contained',
+        "-p:AfterTargetFrameworkInferenceTargets=$(Join-Path $HookProject 'BaselinePublish.props')"
     ) + $configFlags + @('-o', $OutDir)
     # Trimming disables both startup hooks and user EventSources by default.
     # Traced.targets roots the reference facades the external hook binds to (trimming sweeps them).
@@ -74,13 +75,23 @@ function Publish-App {
         if (Test-Path $p) { Remove-Item $p -Recurse -Force }
     }
 
-    Write-Host ("dotnet " + ($arguments -join ' '))
+    # PublishTrimmed travels as an environment variable, not -p:, so the injected
+    # BaselinePublish.props can turn it off for .NETStandard build-time references
+    # (gallery's SourceGenerators) that reject trimming with NETSDK1124. A -p: value
+    # is global and cannot be overridden per project.
+    # 'untrimmed' is the fallback size ceiling (no trimming, no single-file, no R2R), used
+    # where the trimmed publish did not complete; it is NOT the D-10 default-trimmed figure.
+    if ($Config -ne 'untrimmed') { $env:PublishTrimmed = 'true' }
+    Write-Host ("PublishTrimmed=$($Config -ne 'untrimmed') (env) dotnet " + ($arguments -join ' '))
     Push-Location $src
     try {
         & dotnet @arguments
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)" }
     }
-    finally { Pop-Location }
+    finally {
+        Pop-Location
+        Remove-Item Env:PublishTrimmed -ErrorAction SilentlyContinue
+    }
 }
 
 function Get-Median {
@@ -135,7 +146,10 @@ if (-not $tfm) { throw "could not find a -desktop TFM in $csprojPath" }
 Push-Location $src
 try { $dotnetSdk = (& dotnet --version).Trim() } finally { Pop-Location }
 
-$configFlags = @('-p:PublishTrimmed=true')
+$configFlags = @()  # PublishTrimmed is passed as an environment variable (see Publish-App)
+if ($Config -eq 'untrimmed') {
+    $configFlags += @('-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-p:PublishReadyToRun=false')
+}
 if ($Config -eq 'aggressive') {
     $configFlags += @('-p:PublishSingleFile=true', '-p:PublishReadyToRun=false')
 }
@@ -303,7 +317,7 @@ $results[$cell] = [ordered]@{
     os                         = "$($os.Caption) $($os.Version)"
     cpu                        = $cpu
     publish_flags              = @($configFlags)
-    publish_command            = 'dotnet ' + ((@('publish', $appInfo.Project, '-c', 'Release', '-f', $tfm, "-p:TargetFrameworkOverride=$tfm", '-r', 'win-x64', '--self-contained') + $configFlags + @('-o', "baseline/.work/out/$App-$Config")) -join ' ')
+    publish_command            = "PublishTrimmed=$($Config -ne 'untrimmed') (env) dotnet " + ((@('publish', $appInfo.Project, '-c', 'Release', '-f', $tfm, "-p:TargetFrameworkOverride=$tfm", '-r', 'win-x64', '--self-contained', '-p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props') + $configFlags + @('-o', "baseline/.work/out/$App-$Config")) -join ' ')
     traced_publish_note        = "Traced runs use the same publish flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true -p:CustomAfterMicrosoftCommonTargets=baseline/frame-hook/Traced.targets (roots 4 reference facades the hook binds to), into baseline/.work/out/$App-$Config-traced."
     cold_label                 = 'warm'
     cold_label_method          = 'The machine was not rebooted and the standby list was not flushed; every run is warm. The first run after publish is reported separately.'
