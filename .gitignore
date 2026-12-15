@@ -1,0 +1,6 @@
+target/
+bin/
+obj/
+*.user
+baseline/.work/
+.cache/

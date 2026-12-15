@@ -1,0 +1,139 @@
+//! Repo automation. `cargo xtask size [--features F] [--target T]`
+//!
+//! Exit codes: 0 within budget, 1 over budget, 2 no budget entry for the target
+//! (never a silent pass), 3 usage or build error.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const BUDGET_FILE: &str = "size-budget.toml";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("size") => size(&args[1..]),
+        _ => Err("usage: cargo xtask size [--features F] [--target T]".into()),
+    };
+    match result {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("xtask: {e}");
+            ExitCode::from(3)
+        }
+    }
+}
+
+fn size(args: &[String]) -> Result<ExitCode, String> {
+    let (mut features, mut target) = (None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let slot = match a.as_str() {
+            "--features" => &mut features,
+            "--target" => &mut target,
+            _ => return Err(format!("unknown argument `{a}`")),
+        };
+        *slot = Some(it.next().ok_or(format!("`{a}` needs a value"))?.clone());
+    }
+    let target = match target {
+        Some(t) => t,
+        None => host_triple()?,
+    };
+
+    let root = workspace_root();
+    let budget_text = std::fs::read_to_string(root.join(BUDGET_FILE))
+        .map_err(|e| format!("cannot read {BUDGET_FILE}: {e}"))?;
+    // Look the budget up before building: a target without an entry fails fast.
+    let Some(max) = max_bytes(&budget_text, &target)? else {
+        eprintln!("size: no [targets.{target}] max_bytes in {BUDGET_FILE}; refusing to pass");
+        return Ok(ExitCode::from(2));
+    };
+
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let mut cmd = Command::new(cargo);
+    cmd.current_dir(&root).args([
+        "build",
+        "-p",
+        "hello",
+        "--profile",
+        "dist",
+        "--target",
+        &target,
+    ]);
+    if let Some(f) = &features {
+        cmd.args(["--features", f]);
+    }
+    let status = cmd.status().map_err(|e| format!("cannot run cargo: {e}"))?;
+    if !status.success() {
+        return Err(format!("cargo build failed: {status}"));
+    }
+
+    let exe = if target.contains("windows") {
+        "hello.exe"
+    } else {
+        "hello"
+    };
+    let artefact = root.join("target").join(&target).join("dist").join(exe);
+    let actual = std::fs::metadata(&artefact)
+        .map_err(|e| format!("cannot stat {}: {e}", artefact.display()))?
+        .len();
+    let delta = actual as i64 - max as i64;
+    println!("size: {target} actual={actual} max={max} delta={delta:+}");
+    if delta > 0 {
+        println!("OVER BUDGET by {delta} bytes");
+        return Ok(ExitCode::from(1));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn host_triple() -> Result<String, String> {
+    let out = Command::new("rustc")
+        .arg("-vV")
+        .output()
+        .map_err(|e| format!("cannot run rustc: {e}"))?;
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix("host: ").map(str::to_owned))
+        .ok_or_else(|| "rustc -vV printed no host line".into())
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Reads `max_bytes` from the `[targets.<target>]` table. Handles only the flat
+/// `key = integer` subset size-budget.toml uses; anything else in that table is an error.
+fn max_bytes(text: &str, target: &str) -> Result<Option<u64>, String> {
+    let header = format!("[targets.{target}]");
+    let mut in_table = false;
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap().trim();
+        if line.starts_with('[') {
+            in_table = line == header;
+        } else if in_table
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim() == "max_bytes"
+        {
+            let v = v.trim().replace('_', "");
+            return v
+                .parse()
+                .map(Some)
+                .map_err(|_| format!("{target}: max_bytes `{v}` is not an integer"));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::max_bytes;
+
+    const T: &str = "# comment\n[targets.a]\nmax_bytes = 1_000 # note\nallow_growth_bytes = 5\n\n[targets.b]\nallow_growth_bytes = 5\n";
+
+    #[test]
+    fn reads_only_the_named_table() {
+        assert_eq!(max_bytes(T, "a"), Ok(Some(1000)));
+        assert_eq!(max_bytes(T, "b"), Ok(None));
+        assert_eq!(max_bytes(T, "missing"), Ok(None));
+        assert!(max_bytes("[targets.a]\nmax_bytes = x\n", "a").is_err());
+    }
+}

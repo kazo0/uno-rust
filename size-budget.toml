@@ -1,0 +1,13 @@
+# Size budget for apps/hello built with --profile dist (TOOL-05).
+# `cargo xtask size` fails when actual > max_bytes. Raising a value needs a
+# recorded reason in the commit body; never raise it to turn a red check green.
+
+[targets.x86_64-pc-windows-msvc]
+# measured 108544 bytes on 2026-12-15 (rustc 1.100.1, local, onecore CRT libs)
+max_bytes = 174080
+allow_growth_bytes = 65536
+
+[targets.x86_64-unknown-linux-gnu]
+# placeholder: set from first ubuntu CI run
+max_bytes = 1048576
+allow_growth_bytes = 65536

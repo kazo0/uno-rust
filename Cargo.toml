@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["tools/xtask", "apps/hello"]
+# Phase 1 spikes and crates carry their own [workspace] and Cargo.lock so
+# parallel plans never edit this file. Phase 2 folds survivors in (D-03).
+exclude = ["spikes", "crates", "tools/oracles", "tools/api-gen", "tools/skia-bindgen"]
+
+[workspace.package]
+edition = "2024"
+
+[profile.release]
+
+# Size-measured profile (TOOL-05). `cargo xtask size` builds apps/hello with it.
+[profile.dist]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
