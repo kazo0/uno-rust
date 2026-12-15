@@ -237,10 +237,10 @@ fn validate(src: &mut Sources) -> Result<(), String> {
         }
     }
     for t in &src.types {
-        if let Some(b) = &t.base {
-            if !type_names.contains(b) {
-                return Err(format!("{}: base {b} is not in the model", t.name));
-            }
+        if let Some(b) = &t.base
+            && !type_names.contains(b)
+        {
+            return Err(format!("{}: base {b} is not in the model", t.name));
         }
     }
     Ok(())
