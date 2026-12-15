@@ -14,3 +14,43 @@ parent.P5.changed
 child.add
 child.loaded.read_parent
 measure.exit
+
+## Design (b): intrusive refcount + Cell/UnsafeCell
+
+P1.changed
+P2.changed
+P3.changed
+invalidate_measure
+P4.changed
+measure.enter
+parent.P5.changed
+child.add
+child.loaded.read_parent
+measure.exit
+
+Both designs equal the hand-written EXPECTED_ORDER.
+
+## Miri
+
+Command: `cargo +nightly-2026-11-07 miri test --manifest-path spikes/s06-reentrancy/Cargo.toml`
+Toolchain: nightly-2026-11-07, rustc 1.101.0-nightly (c980177d8 2026-11-06), miri 0.1.0 (c980177d81 2026-11-06)
+Host: Windows 11 Pro x86_64-pc-windows-msvc (Miri runs on Windows for this pure-Rust crate; no ubuntu CI fallback needed)
+
+```
+running 6 tests
+test arena_handle_taken_before_the_run_survives ... ok
+test arena_matches_expected_order ... ok
+test both_designs_produce_identical_logs ... ok
+test rc_handle_taken_before_the_run_survives ... ok
+test rc_matches_expected_order ... ok
+test stale_arena_handle_returns_none ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+```
+
+Result: PASS — no undefined behaviour reported.
+Warning (not an error): `ptr::with_exposed_provenance` integer-to-pointer cast in
+the refcount design's handle recovery. Handles in design (b) are allocation
+addresses, so the int-to-pointer round trip is inherent; Miri still checks
+aliasing, validity and the `UnsafeCell` usage. Strict provenance would require a
+side table, which is the ABI limitation recorded in README.md.

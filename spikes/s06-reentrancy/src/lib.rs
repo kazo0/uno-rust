@@ -13,7 +13,9 @@
 //! variable is the borrow discipline.
 
 pub mod arena;
+pub mod rc;
 pub mod script;
 
 pub use arena::ArenaStore;
+pub use rc::RcStore;
 pub use script::{EXPECTED_ORDER, Handle, Store, handle_survives, run_torture};
