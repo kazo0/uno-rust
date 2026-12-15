@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Spikes, Baseline and Tooling
 status: executing
-stopped_at: Completed 01-12-PLAN.md
-last_updated: "2026-12-15T20:59:57.965Z"
+stopped_at: Completed 01-13-PLAN.md
+last_updated: "2026-12-15T21:01:23.562Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 01 execution started
-state_head: 752403a6761f7f5c854bfb6100832ffaaafc52a8
+state_head: 1de9c6dc53f404f2d5b1f994287e4488eb71e55e
 progress:
   total_phases: 10
   completed_phases: 0
   total_plans: 16
-  completed_plans: 12
+  completed_plans: 13
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 01 (Spikes, Baseline and Tooling) — EXECUTING
-Plan: 13 of 16
+Plan: 14 of 16
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 01 execution started
 
@@ -58,6 +58,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 01 P01 | 13min | 3 tasks | 14 files |
 | Phase 01 P12 | 75min | 2 tasks | 3 files |
+| Phase 01 P13 | 10 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -74,6 +75,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Size budgets: windows 174080 (measured 108544), linux 347448 (CI measured 281912)
 - [Phase 01]: CI actions pinned to checkout v7.0.1 / upload-artifact v7.0.2 SHAs (v4 is deprecated Node 20)
 - [Phase 01]: run.ps1 finds ILLink as a descendant of the publish process, since its args travel in a %TEMP% response file
+- [Phase 01]: Chefs baseline provenance is d3591606 / Uno.Sdk 6.6.42; PR #1781 re-measure on Uno.Sdk 7.0.22 stopped on ILLink 10.0.16 stall
+- [Phase 01]: Trim stall follows Uno 7 + ILLink 10.0.16, not the prerelease SDK; recorded as ADR 0001 addendum
 
 ### Pending Todos
 
@@ -100,6 +103,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T20:59:57.837Z
-Stopped at: Completed 01-12-PLAN.md
+Last session: 2026-12-15T21:01:23.426Z
+Stopped at: Completed 01-13-PLAN.md
 Resume file: None

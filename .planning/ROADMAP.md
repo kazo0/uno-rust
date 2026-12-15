@@ -44,7 +44,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A `winit` desktop host driven only by `init`/`pump`/`next_wake`/`post` survives window resize and the Windows modal loop. The re-entrancy torture test (a property callback that sets other properties and triggers `MeasureOverride`) passes in the chosen object-storage design with zero "already borrowed" panics. A cross-language reference cycle is freed on both sides through the tracker hook.
   4. Text output (shaping, line breaks, bidi) for the Latin, Arabic, Devanagari, Thai, CJK and emoji corpus is diffed against Uno's HarfBuzz and ICU, with the shaper and bidi source recorded. One API model produces Rust tables, a C header and stable IDs for about 20 types, and the fingerprint changes only when the model does.
   5. A trimmed, published Uno app (Chefs and Gallery) has startup and frame-time traces and sizes committed to the repo. The size-budget CI fails a deliberately regressed build. The image-diff harness compares a candidate render against stored reference renders (with host, DPI, theme and font recorded) and reports a diff image.
-**Plans**: 12/16 plans executed: 11/11 original plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09), plus 5 gap-closure plans (01-12..01-16, 3 waves) from 01-VERIFICATION.md
+**Plans**: 13/16 plans executed: 11/11 original plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09), plus 5 gap-closure plans (01-12..01-16, 3 waves) from 01-VERIFICATION.md
 
 Plans:
 **Wave 1**
@@ -70,7 +70,7 @@ Plans:
 
 **Gap closure, Wave 1** *(from 01-VERIFICATION.md: 2 gaps, plus owner-selected CR-01 and WR-09)*
 - [x] 01-12-PLAN.md — baseline/run.ps1: one build per cell (WR-09) and bounded, sampled publishes with recorded failures (TOOL-04)
-- [ ] 01-13-PLAN.md — SPIKE-REPORT.md Chefs provenance correction and ADR 0001 Uno 7 + ILLink 10.0.16 finding (gap 2, D-08)
+- [x] 01-13-PLAN.md — SPIKE-REPORT.md Chefs provenance correction and ADR 0001 Uno 7 + ILLink 10.0.16 finding (gap 2, D-08)
 - [ ] 01-14-PLAN.md — text oracle: ICU break iteration inside the pinned scope (CR-01), SPIKE-05 evidence regenerated (SPIKE-05)
 
 **Gap closure, Wave 2** *(blocked on 01-12 and 01-13)*
@@ -293,7 +293,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Spikes, Baseline and Tooling | 12/16 | In Progress | - |
+| 1. Spikes, Baseline and Tooling | 13/16 | In Progress | - |
 | 2. Object Model and API Model | 0/10 | Not started | - |
 | 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
