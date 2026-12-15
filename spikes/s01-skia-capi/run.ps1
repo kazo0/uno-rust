@@ -36,3 +36,8 @@ New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
 $features = if ($Backend -eq 'skia-safe') { @('--features', 'skia-safe') } else { @() }
 cargo run --release --manifest-path "$PSScriptRoot/Cargo.toml" @features -- --out $Out --backend $Backend
 if ($LASTEXITCODE -ne 0) { throw "s01-skia-capi failed ($LASTEXITCODE)" }
+if ((Split-Path $Out -Leaf) -ne 'tracer.png') {
+    # Decode the output with sk_codec and require 1024x1024.
+    cargo run -q --release --manifest-path "$PSScriptRoot/Cargo.toml" @features -- --check $Out
+    if ($LASTEXITCODE -ne 0) { throw "size check failed for $Out" }
+}

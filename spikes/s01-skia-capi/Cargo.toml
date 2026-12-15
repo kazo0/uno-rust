@@ -8,4 +8,5 @@ publish = false
 [workspace]
 
 [dependencies]
+harfrust = "=0.16.2"
 uno-skia-sys = { path = "../../crates/uno-skia-sys" }
