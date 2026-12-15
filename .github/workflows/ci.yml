@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
+      - run: cargo test --workspace
+
+      # Each job checks only its own host triple's entry in size-budget.toml.
+      - name: Size budget
+        run: cargo xtask size
+
+      - name: Size canary must fail the budget
+        run: |
+          set +e
+          cargo xtask size --features size-canary
+          code=$?
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit 1 (OVER BUDGET) from the canary build, got $code"
+            exit 1
+          fi
+
+      - name: Per-crate size report (informational)
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-bloat --version 0.12.1 --locked
+          # dist strips symbols; cargo-bloat needs them, so unstrip for the report only.
+          CARGO_PROFILE_DIST_STRIP=false cargo bloat -p hello --profile dist --crates -n 40 | tee bloat.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: bloat
+          path: bloat.txt

@@ -1,0 +1,56 @@
+# Toolchain
+
+Installed on the development machine (Windows 11 Pro) on 2026-12-15. CI installs
+the stable pin from `rust-toolchain.toml`.
+
+## Rust
+
+| Toolchain | `rustc -vV` | Components / targets |
+|-----------|-------------|----------------------|
+| stable `1.100.1` (pinned in `rust-toolchain.toml`) | `rustc 1.100.1 (20ddd0171 2026-11-25)`, commit `20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`, LLVM 23.1.5 | profile minimal, clippy, rustfmt; target `wasm32-unknown-emscripten` |
+| nightly **`nightly-2026-11-07`** | `rustc 1.101.0-nightly (c980177d8 2026-11-06)`, commit `c980177d81d16f843a500905ac98c0cf3af1fd8d`, LLVM 23.1.5 | profile minimal, rust-src, miri; target `wasm32-unknown-emscripten` |
+
+Nightly choice: the newest nightly reporting `1.101.0-nightly` with `rust-src`.
+The dist manifests show `2026-11-07` is the last 1.101 nightly; `2026-11-08`
+already reports `1.102.0-nightly`. Use it only for `-Zbuild-std` and Miri:
+`cargo +nightly-2026-11-07 ...`.
+
+rustup 1.29.3 (winget `Rustlang.Rustup`). An unpinned `nightly` toolchain
+(`1.102.0-nightly`, 2026-12-14) was also installed while resolving the date; nothing uses it.
+
+## Other tools
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| LLVM / libclang | 23.1.7 (winget `LLVM.LLVM`) | user env `LIBCLANG_PATH=C:\Program Files\LLVM\bin` (for bindgen) |
+| .NET SDK | 11.0.101 | pinned by `global.json` |
+| Emscripten (.NET pack) | `Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64` 11.0.0, `emscripten-revision.txt` = `6ea9c28c38cdd40c1032fa04400c9d16230ee180` | use this pack's emcc for both WASM spikes |
+| dotnet-trace | 10.0.750501+ad724c4b85e7ae775e42f393c6e95a7557a57954 | global tool |
+| cbindgen | 0.29.4 | `cargo install --locked` |
+| cargo-bloat | 0.12.1 | CI (ubuntu) only |
+| git-lfs | 3.4.0 | |
+| MSVC | VS 18 Professional, toolset 14.51.36231 | see the known gap below |
+
+## Known local gap: MSVC desktop CRT libraries
+
+The VS 18 install has only the `onecore` CRT libraries
+(`VC\Tools\MSVC\14.51.36231\lib\onecore\x64`); `lib\x64` is absent, so a plain
+`cargo build` fails with `LNK1104: cannot open file 'msvcrt.lib'`. Until the VS
+component "MSVC v14.51 x64/x86 build tools" (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`)
+is added, set `LIB` per shell (nothing in the repo depends on this):
+
+```bash
+export LIB='C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Tools\MSVC\14.51.36231\lib\onecore\x64'
+```
+
+CI (`windows-latest`) has the desktop libraries and is not affected.
+
+## Approvals
+
+Recorded from the owner's answer to plan 01-01 Task 1 (checkpoint:decision):
+
+- Option: **approve-standing** — installs approved, nightly date approved, GitHub remote approved, and a STANDING push approval for Phase 1 CI runs on main (plans 01-04 and 01-11 may push to main for CI without a per-push prompt).
+- GitHub remote: owner/name **kazo0/uno-rust**, visibility **public**.
+- Nightly: **the newest nightly that reports `1.101.0-nightly`** and has `rust-src` (resolve the concrete date at install; record it in TOOLCHAIN.md).
+
+Resolved nightly date: `nightly-2026-11-07`.
