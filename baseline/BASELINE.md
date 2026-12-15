@@ -13,8 +13,11 @@ numbers (D-09, costly to reverse). Raw data: [`results.json`](results.json). Tra
   deferred to Phase 10.
 - **D-10:** two publish configurations, `default` (trimmed Release) and `aggressive`
   (trimmed, single-file, ReadyToRun off).
-- **Gallery trimmed publish did not complete** (see [below](#gallery-trimmed-publish-not-completed)).
-  Gallery is measured untrimmed instead, as a **size ceiling**. That row is not the D-10
+- **Gallery trimmed publish did not complete** (see [below](#gallery-trimmed-publish-attempts)).
+  It was re-attempted in gap closure (plan 01-15) on a second machine, with two ILLink
+  versions and with Uno.Sdk 7.1-dev, and stalled every time in the same ILLink function. The
+  decision is the owner's (see [Owner escalation](#owner-escalation-tool-04-gap-1)). Gallery is
+  measured untrimmed instead, as a **size ceiling**. That row is not the D-10
   default-trimmed figure and must not be used as one.
 
 ## Results
@@ -27,7 +30,7 @@ configuration (see [Traced build](#traced-build-differs-from-the-measured-build)
 |-----|--------|--------------:|----------:|------------------------:|---------------------------------------------:|------------------------------------:|---------------|
 | chefs | default | 560,760,543 | 286,657,096 | 1,708.7 | 1,280.0 [1,230.4-1,559.6] | 31.0 / 32.9 / 345.3 | `chefs-default-traced/Chefs.exe` (trimmed) |
 | chefs | aggressive | 268,229,921 | 149,507,188 | 2,099.7 | 1,299.0 [1,286.9-1,327.7] | 31.0 / 32.8 / 299.5 | `chefs-aggressive-traced/Chefs.exe` (trimmed, single-file) |
-| gallery | default | **not completed** | **not completed** | n/a | n/a | n/a | none: ILLink killed after 3 h 25 min |
+| gallery | default | **not completed** | **not completed** | n/a | n/a | n/a | none: ILLink stalls (6 attempts on 2 machines, see [attempts](#gallery-trimmed-publish-attempts)) |
 | gallery | aggressive | **not attempted** | **not attempted** | n/a | n/a | n/a | none: needs the same ILLink pass |
 | gallery | untrimmed (fallback, size ceiling) | 646,330,183 | 276,735,402 | 14,233.2 | 2,311.3 [2,214.3-2,595.8] | 31.2 / 31.9 / 156.1 | `gallery-untrimmed-traced/Uno.Gallery.exe` (untrimmed) |
 
@@ -133,34 +136,116 @@ what `dotnet publish` emits for these apps and are counted as-is.
 
 </details>
 
-## Gallery trimmed publish: not completed
+## Gallery trimmed publish: attempts
 
-| Field | Value |
-|-------|-------|
-| Config | `default` (D-10 trimmed Release) |
-| Command | `PublishTrimmed=true` (env) `dotnet publish Uno.Gallery/Uno.Gallery.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props -o baseline/.work/out/gallery-default` |
-| Stage | ILLink ("Optimizing assemblies for size") of the **size** build; the traced build was never reached |
-| ILLink | `microsoft.net.illink.tasks` 10.0.16 (`tools/net/illink.dll`) |
-| Publish started | 2026-12-15 08:34:41 -05:00 |
-| ILLink started | 2026-12-15 08:35:18 -05:00 |
-| Killed | 2026-12-15 12:00:37 -05:00 (deadline set by the phase orchestrator; not retried) |
-| ILLink wall clock | **3 h 25 min 19 s** |
-| ILLink CPU at kill | **12,270 s** (one core saturated throughout) |
-| ILLink working set at kill | **24.67 GB** (peak 24.67 GB; it was 13.5 GB at 10:46 and still growing) |
-| Output | none after "Optimizing assemblies for size" |
+Every attempt uses Gallery `e724bfda` and the `default` (D-10 trimmed Release) command:
+`PublishTrimmed=true` (env) `dotnet publish Uno.Gallery/Uno.Gallery.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props -o baseline/.work/out/gallery-default`,
+plus the extra arguments in the table. Each one stopped in ILLink ("Optimizing assemblies for
+size") of the **size** build, so the traced build was never reached. Records are in
+`results.json` (`gallery-default.failure` and `previous_attempts`, which include every 60 s
+sample); `.jsonl` samples are under `baseline/.work/attempts/` (not committed).
 
-For comparison, each Chefs trimmed publish (ILLink 10.0.16, same SDK) finished within
-minutes. The ILLink step was not timed separately.
-Gallery runs on a prerelease `Uno.Sdk` 7.0.0-dev.87 / `Uno.WinUI` 7.0.0-dev.2420 and pulls in
-Lottie, Svg, WebView, Cupertino and DirectN. Which of those makes the trim pathological is
-unknown. This is a finding for the size work (ADR 0001, size budget), not a gap to hide.
-`gallery-aggressive` needs the same ILLink pass, so it was not attempted.
+| # | Machine | Configuration (extra) | Uno.Sdk / Uno.WinUI | ILLink | Wall clock | ILLink CPU (s) | Peak working set | Outcome |
+|---|---------|-----------------------|---------------------|--------|-----------:|---------------:|-----------------:|---------|
+| 1 | 01-10 laptop | none | 7.0.0-dev.87 / 7.0.0-dev.2420 | 10.0.16 | 3 h 25 min 19 s | 12,270 | 24.67 GB | killed at the phase orchestrator's deadline |
+| 2 | this machine | none (unmitigated) | 7.0.0-dev.87 / 7.0.0-dev.2420 | 10.0.16 | 52.7 min (3,162.5 s) | 3,095.4 | 7.67 GB | stalled; stopped early by owner decision after the diagnosis (cap was 90 min) |
+| 3 | this machine | M1: `-p:BaselineILLinkPackVersion=11.0.1` | 7.0.0-dev.87 / 7.0.0-dev.2420 | 11.0.1 | 46.9 min (2,814 s) | 2,744.5 | 7.62 GB | stalled; stopped early by owner decision (cap 60 min) |
+| 4 | this machine | M2: `-p:BaselineILLinkPackVersion=10.0.11` | 7.0.0-dev.87 / 7.0.0-dev.2420 | 10.0.11 | 8.2 min (493.9 s) | 459.9 | 3.22 GB | stalled; stopped early by owner decision (cap 60 min) |
+| - | this machine | M3: `--disable-opt <step>` | - | - | - | - | - | skipped: the hot frames are in marking (`MarkStep`/`TypeMapInfo`), and no `--disable-opt` switch covers that step |
+| 5 | this machine | Uno.Sdk 7.1.0-dev.74 (clone `global.json`; owner-authorized) | 7.1.0-dev.74 / (restore failed) | - | 10 s | - | - | restore error NU1605: package downgrade of `Uno.Core.Extensions.Disposables` 5.0.0-dev.34 (Gallery's central pin) vs >= 5.0.0 (`Uno.Material.WinUI` 9.1.0-dev.67) |
+| 6 | this machine | Uno.Sdk 7.1.0-dev.74 + `-p:NoWarn=NU1605` (owner-authorized) | 7.1.0-dev.74 / 7.2.0-dev.280 | 10.0.16 | 60.1 min (3,608.8 s) | 3,599.1 | 13.27 GB | **60-min cap hit** (timeout) |
+
+Attempts 5 and 6 run on a different Uno version and are **not directly comparable** to the
+7.0.0-dev.87 rows (D-09/D-10). The only change is the global.json override and the NU1605
+suppression; Gallery's sources are untouched. For comparison, each Chefs trimmed publish on
+Uno 6.6 (ILLink 10.0.16, same SDK) finished within minutes. `gallery-aggressive` needs the
+same ILLink pass, so it was not attempted.
+
+### Diagnosis (ILLink CPU samples, this machine)
+
+`dotnet-trace collect -p <illink pid> --profile dotnet-common,dotnet-sampled-thread-time --duration 00:03:00`, read with
+`dotnet-trace report ... topN`. The traces stay in `baseline/.work/diag/` (not committed).
+
+| Sample | Attempt | ILLink alive | Top exclusive frame | Hot path (inclusive) |
+|--------|---------|-------------:|---------------------|----------------------|
+| A | 2 (10.0.16) | ~600-780 s | `Monitor.Enter_Slowpath` **99.56%** | `MarkStep.MarkMethodBody` → `MarkType` → `MarkCustomAttributes` → `MarkGenericArguments` → `MarkMethodIfNeededByBaseMethod` → `TypeMapInfo.MapType` → `MapInterfaceMethodsInTypeHierarchy` → `FindAndAddDefaultInterfaceImplementations` |
+| B | 2 (10.0.16) | ~2,400-2,580 s | `Monitor.Enter_Slowpath` **99.96%** | same frames |
+| A | 6 (7.1-dev) | ~600-780 s | `Monitor.Enter_Slowpath` 49.92% (the other ~50% is the EventPipe callback of the trace session) | same frames |
+| B | 6 (7.1-dev) | ~2,900-3,080 s (taken late; the 40-min trigger did not fire) | `Monitor.Enter_Slowpath` **99.15%** | same frames |
+
+- **Stuck, not progressing.** Samples taken 25-40 minutes apart show the same frames, and
+  the MSBuild stage never moves past "Optimizing assemblies for size". Effectively all CPU is
+  in `Monitor.Enter_Slowpath`, called from
+  `TypeMapInfo.FindAndAddDefaultInterfaceImplementations`: ILLink's default-interface-method
+  mapping, inside the **marking** step. One core stays saturated (ILLink CPU seconds per wall
+  second ≈ 1.0 in every attempt).
+- **Known upstream:** [dotnet/runtime #136766](https://github.com/dotnet/runtime/issues/136766)
+  "ILLink takes exponential time on deep interface hierarchies" (open), with fix
+  [PR #136767](https://github.com/dotnet/runtime/pull/136767) "[ILLink] Avoid exponential
+  walks over deep interface hierarchies" (open, unmerged as of 2026-12-15). The hot path here
+  (`TypeMapInfo.MapInterfaceMethodsInTypeHierarchy` /
+  `FindAndAddDefaultInterfaceImplementations`) is the walk that issue describes. The owner
+  supplied the references; their state was checked with `gh api`.
+- **Not an optimisation step**, so the `--disable-opt` rung (M3) does not apply.
+- **Not ILLink-version specific:** 10.0.11, 10.0.16 and 11.0.1 behave the same.
+- **Not Uno 7.0-dev specific:** Uno.Sdk 7.1.0-dev.74 (Uno.WinUI 7.2.0-dev.280) behaves the same.
+  Chefs on Uno.Sdk 7.0.22 stalled the same way earlier (ADR 0001 addendum), while Chefs on
+  Uno 6.6 trims in minutes.
+- **Working set** grows in steps with long flat stretches between them: 1.7 → 3.2 → 4.7 →
+  7.7 GB over 35 minutes in attempt 2 (about 9-11 GB/h on average), and 13.27 GB at 60 min in
+  attempt 6. The 01-10 laptop reached 24.67 GB after 3 h 25 min. Growth is
+  machine-dependent; the CPU profile is not.
+- **Inputs:** 274 assemblies (`-a Uno.Gallery.dll EntryPoint` plus 273 `-reference`),
+  `--trim-mode link`, `--action link`, `--keep-metadata all`, 24 `--feature` switches
+  (including `Uno.UI.EnableDynamicDataTemplateUpdate false` and
+  `System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault false`).
+
+### Earlier NETSDK1124 attempt (01-10)
 
 An earlier attempt passed `PublishTrimmed=true` as a global `-p:` property and failed within
 seconds with `NETSDK1124` ("Trimming assemblies requires .NET Core 3.0 or higher") on
 `Uno.Gallery.SourceGenerators` (netstandard2.0). `run.ps1` now passes `PublishTrimmed` as an
 environment variable and injects `frame-hook/BaselinePublish.props`, which turns it off for
 .NETStandard projects only. The app is trimmed exactly as before.
+
+## Owner escalation (TOOL-04, gap 1)
+
+**What was tried:** the Gallery `default` trimmed publish ran 6 times on 2 machines (table
+above): unmitigated, with ILLink 11.0.1 and 10.0.11 through `BaselineILLinkPackVersion`, and
+(owner-authorized) with Uno.Sdk 7.1.0-dev.74. M3 (`--disable-opt`) does not apply.
+**What stopped it:** every attempt that reached ILLink stalled in the same place: a
+`Monitor.Enter_Slowpath` spin in `TypeMapInfo.FindAndAddDefaultInterfaceImplementations`
+during marking. No configuration completed. Following the plan, nothing was retried,
+gallery-aggressive was not started, and nothing was traced. The decision is the owner's:
+
+1. **Accept the override** in `01-VERIFICATION.md`: Chefs on Uno 6.6 (`d3591606`) is the
+   trimmed baseline, and Gallery stays an untrimmed ceiling only (the YAML override
+   proposed in the verification report).
+2. **Authorise one longer run.** Nothing in the evidence projects a finish time: the frames
+   do not change and the 01-10 run went 3 h 25 min without output. On this machine
+   (63.6 GB) the working set grows at about 9-13 GB/h, so a 4 h run would be expected to
+   reach about 35-50 GB. A longer run tests whether it is merely slow, but it is the option
+   least likely to complete.
+3. **Authorise a trim-scope mitigation.** Each of these changes what "trimmed" means for
+   Gallery. The diagnosis points at default-interface-method mapping over a large type
+   graph, but it does not name one assembly. Candidates: `TrimMode=partial` (trims only
+   assemblies that opt in), `TrimmerRootAssembly` for the assembly whose types are being
+   mapped (finding it needs a deeper trace than `topN`), or
+   `UnoXamlResourcesTrimming=false`.
+4. **Re-pin Gallery** to its last commit before the Uno 7 migration: `1ee8365d`
+   (2026-07-08, Uno.Sdk 6.5.29, the first parent of `4ac9bdf9` "Exploratory migration to
+   Uno.Sdk 7.0.0-dev.37"). This also removes the Uno 6.6 vs 7.0 split with Chefs, but it
+   changes the D-09 SHA and invalidates the gallery-untrimmed row, which would need to be
+   re-measured.
+5. **Track the upstream fix.** The issue is already reported:
+   [dotnet/runtime #136766](https://github.com/dotnet/runtime/issues/136766), with fix
+   [PR #136767](https://github.com/dotnet/runtime/pull/136767) open. Once an ILLink pack with
+   the fix ships, run it through `-p:BaselineILLinkPackVersion=<ver>`, which keeps D-10
+   semantics unchanged. This profile (the topN outputs and response file in
+   `baseline/.work/diag/`) could be added to the issue as a second reproduction. This option
+   can run alongside 1, 3 or 4.
+
+Plan 01-16 (gallery-aggressive) halts on its precondition until this is decided.
 
 ## Method
 
@@ -286,14 +371,31 @@ idle. Spread observed within a cell (runs 2-5): Chefs first frame 1,230-1,560 ms
 
 ## Provenance
 
-Common to all cells:
+The cells were measured on two machines. **Sizes compare across machines; timings
+(first frame, frame interval, ILLink wall clock and memory) do not.**
+
+01-10 laptop (plan 01-10):
 
 | Field | Value |
 |-------|-------|
+| CPU | 12th Gen Intel(R) Core(TM) i7-12800H |
+| OS | Microsoft Windows 11 Pro 10.0.26300 |
+| Cells | `chefs-default`, `chefs-aggressive`, `gallery-untrimmed` (measured); Gallery trimmed attempt 1 |
 | .NET SDK | 11.0.101 (`global.json` of this repo; neither app's `global.json` pins an SDK) |
 | ILLink | `microsoft.net.illink.tasks` 10.0.16 |
-| OS | Microsoft Windows 11 Pro 10.0.26300 |
-| CPU | 12th Gen Intel(R) Core(TM) i7-12800H |
+| dotnet-trace | 10.0.750501 |
+| Measured | 2026-12-15 |
+
+Gap-closure machine (plan 01-15):
+
+| Field | Value |
+|-------|-------|
+| CPU | AMD EPYC 4244P 6-Core Processor |
+| OS | Microsoft Windows 11 Enterprise 10.0.26300 |
+| RAM | 63.6 GB |
+| Cells | `gallery-default` (Gallery trimmed attempts 2-6, not completed); later `gallery-aggressive` (plan 01-16, pending the owner's decision) |
+| .NET SDK | 11.0.101 |
+| ILLink | 10.0.16 (default), 11.0.1 and 10.0.11 (overrides, attempts 3-4) |
 | dotnet-trace | 10.0.750501 |
 | Measured | 2026-12-15 |
 
@@ -323,10 +425,14 @@ measured (Pitfall G).
 | SkiaSharp | 4.151.1 (resolved) |
 | HarfBuzzSharp | 14.2.1.1 (resolved) |
 | TFM | `net10.0-desktop` |
-| Measured configurations | `untrimmed` only (fallback); `default` not completed, `aggressive` not attempted |
+| Measured configurations | `untrimmed` only (fallback, 01-10 laptop); `default` not completed (6 attempts on 2 machines, ILLink stall, owner escalation open); `aggressive` not attempted |
 
 The local clone `X:\src\uno.gallery` (`54a08b15`, Uno.Sdk 6.5.29) was **not** measured.
 
 **Owner review needed (D-09):** the two apps sit on different Uno generations (Chefs on
 stable 6.6, Gallery on a 7.0 prerelease) and different SkiaSharp majors (3.119 vs 4.151).
-Accepting upstream HEAD as "the baseline" means accepting that split.
+Accepting upstream HEAD as "the baseline" means accepting that split. The cells also span
+two machines (see the tables above): the 01-10 laptop for Chefs and gallery-untrimmed, and the
+gap-closure machine for the Gallery trimmed attempts. No ILLink mitigation was adopted,
+because none completed. The owner-authorized Uno.Sdk 7.1.0-dev.74 attempts do not change the
+Gallery pin. The Gallery trimmed decision is in [Owner escalation](#owner-escalation-tool-04-gap-1).

@@ -48,6 +48,15 @@ All three runs used ILLink 10.0.16, .NET SDK 11.0.101 and `net10.0-desktop`.
 | Observation 2 | Chefs `ff4a2a0f` (uno.chefs PR #1781) | 7.0.22 (stable) | Same stage after about 1 h, about 8 GB and growing; stopped ([`.planning/HANDOFF-MACHINE-MOVE.md`](../../.planning/HANDOFF-MACHINE-MOVE.md)) |
 | Control | Chefs `d3591606` | 6.6.42 | Both trimmed publishes finished within minutes |
 
+2026-12-15 (gap closure, plan 01-15): re-attempted Gallery `e724bfda` on a second machine (AMD EPYC
+4244P, 63.6 GB) as bounded runs. ILLink 10.0.16 unmitigated stalled (52.7 min, 7.67 GB, stopped by the
+owner), and so did ILLink 11.0.1 (46.9 min, 7.62 GB) and 10.0.11 (8.2 min, 3.22 GB). The owner-authorized
+Uno.Sdk 7.1.0-dev.74 (Uno.WinUI 7.2.0-dev.280) run hit its 60-min cap at 13.27 GB. The hot ILLink step is
+marking: `TypeMapInfo.FindAndAddDefaultInterfaceImplementations` spinning in `Monitor.Enter_Slowpath`
+(99%+ of samples). That is [dotnet/runtime #136766](https://github.com/dotnet/runtime/issues/136766),
+with fix PR #136767 open. Nothing completed; owner decision pending (`baseline/BASELINE.md`, "Owner
+escalation").
+
 The stall follows Uno 7 with ILLink 10.0.16, not the prerelease SDK (this answers the prerelease
 hypothesis in 01-10-SUMMARY Open Question 1); the cause inside Uno 7 is not identified yet. Until a Uno 7
 trimmed publish completes, trimmed sizes exist only for Uno 6.6 (Chefs), and Gallery's untrimmed row is an
