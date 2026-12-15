@@ -139,7 +139,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **TOOL-02**: Per-file port tracking generated from source, with a `todo!`/`#[ignore]` gate and a deviations register.
 - [ ] **TOOL-03**: Control catalog app running the ported Fluent theme on Skia Desktop, then WASM.
 - [ ] **TOOL-04**: Measured Uno baseline — a trimmed, published app with startup and frame-time traces.
-- [x] **TOOL-05**: Size-budget CI from the first thousand files.
+- [ ] **TOOL-05**: Size-budget CI from the first thousand files.
 - [ ] **TOOL-06**: Headless image-diff harness against reference renders.
 
 ## v2 Requirements
@@ -288,7 +288,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TOOL-02 | Phase 2 | Pending |
 | TOOL-03 | Phase 10 | Pending |
 | TOOL-04 | Phase 1 | Pending |
-| TOOL-05 | Phase 1 | Complete |
+| TOOL-05 | Phase 1 | Gaps Found |
 | TOOL-06 | Phase 1 | Pending |
 
 **Coverage:**
