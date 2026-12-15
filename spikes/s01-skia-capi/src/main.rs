@@ -368,7 +368,8 @@ mod capi {
                 p,
                 if additive { sys::sk_blendmode_t_PLUS_SK_BLENDMODE } else { sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE },
             );
-            let blur = |s: f32| self.sk.sk_maskfilter_new_blur_with_flags(sys::sk_blurstyle_t_NORMAL_SK_BLUR_STYLE, s, true);
+            // SKMaskFilter.CreateBlur(style, sigma) -> sk_maskfilter_new_blur (audit, coverage.csv).
+            let blur = |s: f32| self.sk.sk_maskfilter_new_blur(sys::sk_blurstyle_t_NORMAL_SK_BLUR_STYLE, s);
             if sx == sy || (sx <= 0.0 && sy <= 0.0) {
                 let mf = if sx > 0.0 { blur(sx) } else { null_mut() };
                 self.sk.sk_paint_set_maskfilter(p, mf);
@@ -429,7 +430,8 @@ mod capi {
                 bottom: center.bottom as i32,
             };
             let p = self.image_paint(1.0, null_mut());
-            // SKCanvas.DrawImageNinePatch passes SKFilterMode.Nearest.
+            // Assumed SKFilterMode.Nearest for SKCanvas.DrawImageNinePatch (the audit resolves functions, not
+            // argument values); 01-11's pixel comparison against Uno's own render settles it.
             let nearest = sys::sk_filter_mode_t_NEAREST_SK_FILTER_MODE;
             if hollow {
                 self.save();
