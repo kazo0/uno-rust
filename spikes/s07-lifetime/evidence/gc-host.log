@@ -1,0 +1,36 @@
+# SPIKE-07 gc-host evidence
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+dotnet: 11.0.101
+
+== positive ==
+MODE=positive RUNTIME=11.0.1 GC_SERVER=False
+[cycle] NATIVE_LIVE=0 MANAGED_ALIVE=false
+UI_THREAD=2 FINALIZER_THREAD=1
+RESULT=PASS
+exit=0
+
+== --no-hook ==
+MODE=no-hook RUNTIME=11.0.1 GC_SERVER=False
+[leak-expected] NATIVE_LIVE=1 MANAGED_ALIVE=true
+UI_THREAD=2 FINALIZER_THREAD=0
+RESULT=PASS
+exit=0
+
+== --live-tree ==
+MODE=live-tree RUNTIME=11.0.1 GC_SERVER=False
+[rooted] NATIVE_LIVE=1 MANAGED_ALIVE=true
+[unrooted] NATIVE_LIVE=0 MANAGED_ALIVE=false
+UI_THREAD=2 FINALIZER_THREAD=1
+RESULT=PASS
+exit=0
+
+== cargo test ==
+running 6 tests
+test panic_in_export_returns_status_and_process_continues ... ok
+test upgrade_succeeds_while_alive ... ok
+test sweep_reports_only_unrooted_objects_as_unrooted ... ok
+test stale_handle_from_every_export ... ok
+test weak_keeps_slot_not_object ... ok
+test post_release_from_other_thread_frees_on_pump ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit=0

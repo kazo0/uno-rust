@@ -1,0 +1,18 @@
+[package]
+name = "s07-lifetime"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace: excluded from the root workspace (D-03) so parallel
+# plans never edit the root Cargo.toml.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+# All tests are in tests/header.rs; skip the empty unit/doc harnesses.
+test = false
+doctest = false
+
+[dependencies]
+slotmap = "=1.1.1"
