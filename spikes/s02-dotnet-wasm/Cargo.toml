@@ -1,0 +1,19 @@
+[package]
+name = "uno_spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace (README "Workspace layout rule").
+[workspace]
+
+[lib]
+# libuno_spike.a: linked into the .NET wasm module by NativeFileReference; DllImport("libuno_spike").
+crate-type = ["staticlib"]
+
+[dependencies]
+# Plain `extern "C"`; libSkiaSharp.a reaches the same emcc link through SkiaSharp.NativeAssets.WebAssembly.
+uno-skia-sys = { path = "../../crates/uno-skia-sys", default-features = false, features = ["static-link"] }
+
+[profile.release]
+panic = "abort"

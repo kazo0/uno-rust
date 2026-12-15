@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- SPIKE-02 host: a plain net11.0 browser-wasm app that relinks the Rust staticlib and
+       libSkiaSharp.a into one dotnet.native.wasm. No SDK files are edited. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WasmBuildNative>true</WasmBuildNative>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UnoSpikeLib>$(MSBuildThisFileDirectory)..\target\wasm32-unknown-emscripten\release\</UnoSpikeLib>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- DllImport module name = the .a file name without extension (WasmApp.Common.targets). -->
+    <NativeFileReference Include="$(UnoSpikeLib)libuno_spike.a" />
+    <!-- buildTransitive targets add the matching libSkiaSharp.a variant to the same link. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.159.0" />
+  </ItemGroup>
+</Project>

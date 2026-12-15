@@ -1,0 +1,11 @@
+# SPIKE-02: Rust staticlib for .NET 11's browser-wasm relink. Same nightly + build-std recipe as
+# SPIKE-03 (path A: zero EH instructions in the Rust half). A staticlib needs no linker, so emcc
+# is only ever invoked by the .NET SDK.
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[build]
+target = "wasm32-unknown-emscripten"
+
+[target.wasm32-unknown-emscripten]
+rustflags = ["-Cpanic=abort"]
