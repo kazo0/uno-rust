@@ -1,0 +1,9 @@
+[package]
+name = "uno-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace in Phase 1 (see README "Workspace layout rule").
+# std only: no dependencies.
+[workspace]

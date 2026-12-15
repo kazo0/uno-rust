@@ -1,0 +1,13 @@
+[package]
+name = "s04-winit-pump"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace in Phase 1 (see README "Workspace layout rule").
+[workspace]
+
+[dependencies]
+uno-host = { path = "../../crates/uno-host" }
+winit = "=0.30.13"
+softbuffer = "=0.4.8"
