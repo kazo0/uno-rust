@@ -1,0 +1,20 @@
+[package]
+name = "s05-text"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace: excluded from the root workspace (D-03) so parallel
+# plans never edit the root Cargo.toml.
+[workspace]
+
+[dependencies]
+harfrust = "=0.16.2"
+serde = { version = "1", features = ["derive"] }
+icu_segmenter = "=2.4.0"
+icu_locale = "=2.4.0"
+icu_properties = { version = "=2.4.0", features = ["unicode_bidi"] }
+unicode-bidi = "=0.3.18"
+
+[dev-dependencies]
+serde_json = "1"

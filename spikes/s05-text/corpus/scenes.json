@@ -1,0 +1,49 @@
+{
+  "cases": [
+    { "id": "latin-hello", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "Hello, Uno!" },
+    { "id": "latin-ligature", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "office affluent" },
+    { "id": "latin-kerning", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "AVATAR To Yo" },
+    { "id": "latin-liga0", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [{ "tag": "liga", "value": 0 }], "text": "office affluent" },
+    { "id": "latin-kern0", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [{ "tag": "kern", "value": 0 }], "text": "AVATAR To Yo" },
+    { "id": "latin-smcp", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [{ "tag": "smcp", "value": 1 }], "text": "Small Caps" },
+    { "id": "latin-uno-breakiterator-longtext", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "The quick brown fox jumps over the lazy dog while the band plays on and on into the night." },
+    { "id": "latin-uno-breakiterator-paragraph", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "Paragraph 0 wraps across several lines because it is long enough" },
+    { "id": "latin-uno-breakiterator-czech", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "Příliš žluťoučký kůň úpěl ďábelské ódy" },
+    { "id": "latin-uno-breakiterator-short", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "short" },
+    { "id": "latin-uno-breakiterator-warmup", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "warm-up paragraph" },
+    { "id": "latin-uno-breakiterator-loadicu", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "load ICU" },
+    { "id": "latin-empty", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "" },
+    { "id": "latin-single", "font": "NotoSans-Regular.ttf", "direction": "ltr", "features": [], "text": "A" },
+
+    { "id": "arabic-joining", "font": "NotoSansArabic-Regular.ttf", "direction": "rtl", "features": [], "text": "مرحبا" },
+    { "id": "arabic-lam-alef", "font": "NotoSansArabic-Regular.ttf", "direction": "rtl", "features": [], "text": "لا" },
+    { "id": "arabic-uno-breakiterator-sentence", "font": "NotoSansArabic-Regular.ttf", "direction": "rtl", "features": [], "text": "مرحبا بالعالم، هذا نص عربي طويل بما يكفي ليلتف" },
+    { "id": "arabic-empty", "font": "NotoSansArabic-Regular.ttf", "direction": "rtl", "features": [], "text": "" },
+    { "id": "arabic-single", "font": "NotoSansArabic-Regular.ttf", "direction": "rtl", "features": [], "text": "م" },
+
+    { "id": "devanagari-conjunct", "font": "NotoSansDevanagari-Regular.ttf", "direction": "ltr", "features": [], "text": "क्षत्रिय" },
+    { "id": "devanagari-matra", "font": "NotoSansDevanagari-Regular.ttf", "direction": "ltr", "features": [], "text": "हिन्दी" },
+    { "id": "devanagari-empty", "font": "NotoSansDevanagari-Regular.ttf", "direction": "ltr", "features": [], "text": "" },
+    { "id": "devanagari-single", "font": "NotoSansDevanagari-Regular.ttf", "direction": "ltr", "features": [], "text": "क" },
+
+    { "id": "thai-words", "font": "NotoSansThai-Regular.ttf", "direction": "ltr", "features": [], "text": "ภาษาไทย" },
+    { "id": "thai-marks", "font": "NotoSansThai-Regular.ttf", "direction": "ltr", "features": [], "text": "ก้าม" },
+    { "id": "thai-empty", "font": "NotoSansThai-Regular.ttf", "direction": "ltr", "features": [], "text": "" },
+    { "id": "thai-single", "font": "NotoSansThai-Regular.ttf", "direction": "ltr", "features": [], "text": "ก" },
+
+    { "id": "cjk-mixed", "font": "NotoSansSC-VF.ttf", "direction": "ltr", "features": [], "text": "Hello 世界" },
+    { "id": "cjk-hanzi", "font": "NotoSansSC-VF.ttf", "direction": "ltr", "features": [], "text": "漢字テスト" },
+    { "id": "cjk-empty", "font": "NotoSansSC-VF.ttf", "direction": "ltr", "features": [], "text": "" },
+    { "id": "cjk-single", "font": "NotoSansSC-VF.ttf", "direction": "ltr", "features": [], "text": "世" },
+
+    { "id": "emoji-zwj", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "text": "👨‍👩‍👧‍👦" },
+    { "id": "emoji-skin", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "text": "👍🏽" },
+    { "id": "emoji-flag", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "text": "🇺🇸" },
+    { "id": "emoji-uno-valid-pair", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "text": "😀" },
+    { "id": "emoji-uno-lone-high", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "utf16": [55357] },
+    { "id": "emoji-uno-lone-low", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "utf16": [56832] },
+    { "id": "emoji-uno-high-between", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "utf16": [97, 55357, 98] },
+    { "id": "emoji-empty", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "text": "" },
+    { "id": "emoji-single", "font": "NotoColorEmoji-Regular.ttf", "direction": "ltr", "features": [], "text": "😀" }
+  ]
+}
