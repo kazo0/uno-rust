@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Spikes, Baseline and Tooling
 status: executing
-stopped_at: Verification gaps_found (9/11 must-haves) — see 01-VERIFICATION.md
-last_updated: "2026-12-15T20:10:50.523Z"
-last_activity: 2026-12-14
+stopped_at: Completed 01-12-PLAN.md
+last_updated: "2026-12-15T20:59:57.965Z"
+last_activity: 2026-12-15
 last_activity_desc: Phase 01 execution started
-state_head: 1c471d411ce21d2a8a90d4445d101fe7201e78ce
+state_head: 752403a6761f7f5c854bfb6100832ffaaafc52a8
 progress:
   total_phases: 10
   completed_phases: 0
   total_plans: 16
-  completed_plans: 11
+  completed_plans: 12
   percent: 0
 ---
 
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 
 ## Current Position
 
-Phase: 01 (Spikes, Baseline and Tooling) — READY TO EXECUTE
-Plan: 11 of 11 summarized — verification gaps_found (9/11 must-haves)
-Status: Verification gaps_found — baseline Gallery trimmed missing, SPIKE-REPORT.md line 33 incorrect
-Last activity: 2026-12-14 — Phase 01 execution started
+Phase: 01 (Spikes, Baseline and Tooling) — EXECUTING
+Plan: 13 of 16
+Status: Ready to execute
+Last activity: 2026-12-15 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 13min | 3 tasks | 14 files |
+| Phase 01 P12 | 75min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -72,6 +73,7 @@ Recent decisions affecting current work:
 - [Phase 01]: Nightly pin nightly-2026-11-07 (rustc 1.101.0-nightly c980177d8), last 1.101 nightly
 - [Phase 01]: Size budgets: windows 174080 (measured 108544), linux 347448 (CI measured 281912)
 - [Phase 01]: CI actions pinned to checkout v7.0.1 / upload-artifact v7.0.2 SHAs (v4 is deprecated Node 20)
+- [Phase 01]: run.ps1 finds ILLink as a descendant of the publish process, since its args travel in a %TEMP% response file
 
 ### Pending Todos
 
@@ -98,6 +100,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T04:57:13.089Z
-Stopped at: Verification gaps_found (9/11 must-haves) — see 01-VERIFICATION.md
+Last session: 2026-12-15T20:59:57.837Z
+Stopped at: Completed 01-12-PLAN.md
 Resume file: None
