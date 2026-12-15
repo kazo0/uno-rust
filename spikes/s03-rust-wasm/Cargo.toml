@@ -1,0 +1,11 @@
+[package]
+name = "s03-rust-wasm"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace (README "Workspace layout rule").
+[workspace]
+
+[profile.release]
+panic = "abort"

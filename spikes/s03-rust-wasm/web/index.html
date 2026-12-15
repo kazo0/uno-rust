@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>s03-rust-wasm</title></head>
+<body>
+<canvas id="frame" width="256" height="256"></canvas>
+<pre id="result">frames=0</pre>
+<script>
+  // MODULARIZE=0: the emscripten glue reads this global.
+  var Module = { onRuntimeInitialized: function () { startFrames(); } };
+</script>
+<script src="/s03-rust-wasm.js"></script>
+<script src="/glue.js"></script>
+</body>
+</html>

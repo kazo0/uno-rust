@@ -1,0 +1,21 @@
+# SPIKE-03: Rust-owned wasm32-unknown-emscripten module, linked by .NET's own emcc.
+# build-std + panic=abort is the path that leaves zero EH instructions in the Rust objects (A1).
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[build]
+target = "wasm32-unknown-emscripten"
+
+[target.wasm32-unknown-emscripten]
+# Wrapper because the pack's .bat launchers mis-quote under cmd; em-link.cmd calls em++.py directly.
+linker = "./em-link.cmd"
+rustflags = [
+  "-Cpanic=abort",
+  "-Clink-arg=-fwasm-exceptions",
+  "-Clink-arg=-sWASM_LEGACY_EXCEPTIONS=0",
+  "-Clink-arg=-sALLOW_MEMORY_GROWTH=1",
+  "-Clink-arg=-sSTACK_SIZE=5MB",
+  "-Clink-arg=-sEXPORTED_FUNCTIONS=_main,_uno_frame",
+  "-Clink-arg=-sEXPORTED_RUNTIME_METHODS=ccall",
+  "-Clink-arg=-sMODULARIZE=0",
+]
