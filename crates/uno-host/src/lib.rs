@@ -1,0 +1,248 @@
+//! Pump contract between the core and whatever owns the event loop (SPIKE-04).
+//!
+//! The core never owns a loop, never creates a thread and never reads a
+//! clock: the host calls [`Dispatcher::pump`] with the current time, schedules
+//! its next wake from [`Dispatcher::next_wake`], and gets woken through
+//! [`HostCallbacks::wake`] when another thread posts work. Callbacks are
+//! `extern "C"` fn pointers plus a context pointer, never boxed closures
+//! (binary-size rules), so the same shape crosses the C ABI unchanged.
+
+use std::collections::VecDeque;
+use std::ffi::c_void;
+use std::sync::{Arc, Mutex};
+
+/// Callbacks the host registers once at [`Dispatcher::init`].
+///
+/// `wake` may be called from any thread; `request_frame` only from the
+/// pumping thread. `ctx` must stay valid for the dispatcher's lifetime.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct HostCallbacks {
+    pub ctx: *mut c_void,
+    pub wake: extern "C" fn(*mut c_void),
+    pub request_frame: extern "C" fn(*mut c_void),
+}
+
+/// Posted work item. `ctx` is owned by the poster and must be safe to use on
+/// the pumping thread; the dispatcher only carries it.
+pub type WorkFn = extern "C" fn(*mut c_void);
+/// Timer callback. `TimerCtx` exposes the pump time and a frame request.
+pub type TimerFn = extern "C" fn(*mut c_void, &mut TimerCtx);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PumpResult {
+    /// A timer or posted item asked for a frame during this pump.
+    pub needs_frame: bool,
+    /// Same as [`Dispatcher::next_wake`] after the pump.
+    pub next_wake_ns: Option<u64>,
+}
+
+/// Passed to timer callbacks.
+pub struct TimerCtx {
+    pub now_ns: u64,
+    needs_frame: bool,
+}
+
+impl TimerCtx {
+    pub fn request_frame(&mut self) {
+        self.needs_frame = true;
+    }
+}
+
+struct Work {
+    f: WorkFn,
+    ctx: usize, // *mut c_void stored as usize so the queue is Send
+}
+
+struct Shared {
+    queue: Mutex<VecDeque<Work>>,
+    cb: HostCallbacks,
+}
+
+// SAFETY: `cb.ctx` is documented as callable from any thread for `wake`;
+// work ctx pointers are only dereferenced by their fn on the pumping thread.
+unsafe impl Send for Shared {}
+unsafe impl Sync for Shared {}
+
+/// Thread-safe handle for posting work to the pumping thread.
+#[derive(Clone)]
+pub struct Poster(Arc<Shared>);
+
+impl Poster {
+    /// Enqueue `f(ctx)` to run on the next pump. Calls the host `wake`
+    /// callback once per empty-to-non-empty transition.
+    pub fn post(&self, f: WorkFn, ctx: *mut c_void) {
+        let was_empty = {
+            let mut q = self.0.queue.lock().unwrap_or_else(|e| e.into_inner());
+            let was_empty = q.is_empty();
+            q.push_back(Work { f, ctx: ctx as usize });
+            was_empty
+        };
+        if was_empty {
+            (self.0.cb.wake)(self.0.cb.ctx);
+        }
+    }
+}
+
+struct Timer {
+    interval_ns: u64,
+    due_ns: u64,
+    f: TimerFn,
+    ctx: *mut c_void,
+}
+
+/// Single-threaded core dispatcher. Lives on the thread that calls `pump`.
+pub struct Dispatcher {
+    shared: Arc<Shared>,
+    timers: Vec<Timer>,
+    now_ns: u64,
+}
+
+impl Dispatcher {
+    /// Time starts at 0; the host's clock origin is its own business.
+    pub fn init(cb: HostCallbacks) -> Dispatcher {
+        Dispatcher {
+            shared: Arc::new(Shared { queue: Mutex::new(VecDeque::new()), cb }),
+            timers: Vec::new(),
+            now_ns: 0,
+        }
+    }
+
+    pub fn poster(&self) -> Poster {
+        Poster(self.shared.clone())
+    }
+
+    /// Repeating timer, first due `interval_ns` after the last pump time.
+    pub fn add_timer(&mut self, interval_ns: u64, f: TimerFn, ctx: *mut c_void) {
+        let interval_ns = interval_ns.max(1);
+        self.timers.push(Timer { interval_ns, due_ns: self.now_ns + interval_ns, f, ctx });
+    }
+
+    /// Ask the host for a frame outside a pump.
+    pub fn request_frame(&self) {
+        (self.shared.cb.request_frame)(self.shared.cb.ctx);
+    }
+
+    /// Run posted work, then due timers. Never blocks.
+    pub fn pump(&mut self, now_ns: u64) -> PumpResult {
+        self.now_ns = self.now_ns.max(now_ns);
+        let now = self.now_ns;
+
+        let work: VecDeque<Work> =
+            std::mem::take(&mut *self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()));
+        for w in work {
+            (w.f)(w.ctx as *mut c_void);
+        }
+
+        let mut tctx = TimerCtx { now_ns: now, needs_frame: false };
+        for t in &mut self.timers {
+            if t.due_ns <= now {
+                (t.f)(t.ctx, &mut tctx);
+                // One fire per pump; a late pump skips missed ticks rather than bursting.
+                t.due_ns += t.interval_ns;
+                if t.due_ns <= now {
+                    t.due_ns = now + t.interval_ns;
+                }
+            }
+        }
+
+        PumpResult { needs_frame: tctx.needs_frame, next_wake_ns: self.next_wake() }
+    }
+
+    /// Absolute time of the next required pump: `Some(0)` when posted work is
+    /// pending, the earliest timer due time, or `None` when idle.
+    pub fn next_wake(&self) -> Option<u64> {
+        if !self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            return Some(0);
+        }
+        self.timers.iter().map(|t| t.due_ns).min()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    extern "C" fn count(ctx: *mut c_void) {
+        unsafe { &*(ctx as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
+    }
+    extern "C" fn nop(_: *mut c_void) {}
+    extern "C" fn tick(ctx: *mut c_void, t: &mut TimerCtx) {
+        count(ctx);
+        t.request_frame();
+    }
+
+    fn cb(wakes: &AtomicUsize) -> HostCallbacks {
+        HostCallbacks { ctx: wakes as *const _ as *mut c_void, wake: count, request_frame: nop }
+    }
+
+    #[test]
+    fn timer_fires_at_interval_not_before() {
+        let wakes = AtomicUsize::new(0);
+        let fired = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        d.add_timer(16_000_000, tick, &fired as *const _ as *mut c_void);
+        assert!(!d.pump(15_999_999).needs_frame);
+        assert_eq!(fired.load(Ordering::SeqCst), 0);
+        let r = d.pump(16_000_000);
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
+        assert!(r.needs_frame, "timer requested a frame");
+        assert_eq!(r.next_wake_ns, Some(32_000_000));
+    }
+
+    #[test]
+    fn next_wake_states() {
+        let wakes = AtomicUsize::new(0);
+        let fired = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        assert_eq!(d.next_wake(), None, "idle");
+        d.add_timer(5, tick, &fired as *const _ as *mut c_void);
+        assert_eq!(d.next_wake(), Some(5));
+        d.poster().post(nop, std::ptr::null_mut());
+        assert_eq!(d.next_wake(), Some(0), "posted work pending");
+        d.pump(1);
+        assert_eq!(d.next_wake(), Some(5));
+    }
+
+    #[test]
+    fn post_from_other_thread_wakes_once_per_transition() {
+        let wakes = AtomicUsize::new(0);
+        let ran = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        let p = d.poster();
+        let ran_addr = &ran as *const _ as usize;
+        std::thread::spawn(move || {
+            for _ in 0..3 {
+                p.post(count, ran_addr as *mut c_void);
+            }
+        })
+        .join()
+        .unwrap();
+        assert_eq!(wakes.load(Ordering::SeqCst), 1, "one wake for empty->non-empty");
+        assert_eq!(ran.load(Ordering::SeqCst), 0, "work runs only in pump");
+        d.pump(0);
+        assert_eq!(ran.load(Ordering::SeqCst), 3);
+        d.poster().post(count, &ran as *const _ as *mut c_void);
+        assert_eq!(wakes.load(Ordering::SeqCst), 2, "queue drained, so next post wakes again");
+    }
+
+    #[test]
+    fn pump_never_blocks_and_reports_no_frame_when_idle() {
+        let wakes = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        let r = d.pump(1_000_000_000);
+        assert_eq!(r, PumpResult { needs_frame: false, next_wake_ns: None });
+    }
+
+    #[test]
+    fn late_pump_fires_once_and_reschedules_ahead() {
+        let wakes = AtomicUsize::new(0);
+        let fired = AtomicUsize::new(0);
+        let mut d = Dispatcher::init(cb(&wakes));
+        d.add_timer(10, tick, &fired as *const _ as *mut c_void);
+        let r = d.pump(100);
+        assert_eq!(fired.load(Ordering::SeqCst), 1);
+        assert_eq!(r.next_wake_ns, Some(110));
+    }
+}
