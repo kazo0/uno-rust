@@ -3,11 +3,11 @@
 # recorded reason in the commit body; never raise it to turn a red check green.
 
 [targets.x86_64-pc-windows-msvc]
-# measured 108544 bytes on 2026-12-15 (rustc 1.100.1, local, onecore CRT libs)
+# measured 108544 bytes on 2026-12-15 (rustc 1.100.1, local; windows-latest CI run 49466537777 identical)
 max_bytes = 174080
 allow_growth_bytes = 65536
 
 [targets.x86_64-unknown-linux-gnu]
-# placeholder: set from first ubuntu CI run
-max_bytes = 1048576
+# measured 281912 bytes on 2026-12-15 (rustc 1.100.1, ubuntu-latest CI run 49466537777)
+max_bytes = 347448
 allow_growth_bytes = 65536
