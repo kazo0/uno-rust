@@ -44,7 +44,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A `winit` desktop host driven only by `init`/`pump`/`next_wake`/`post` survives window resize and the Windows modal loop. The re-entrancy torture test (a property callback that sets other properties and triggers `MeasureOverride`) passes in the chosen object-storage design with zero "already borrowed" panics. A cross-language reference cycle is freed on both sides through the tracker hook.
   4. Text output (shaping, line breaks, bidi) for the Latin, Arabic, Devanagari, Thai, CJK and emoji corpus is diffed against Uno's HarfBuzz and ICU, with the shaper and bidi source recorded. One API model produces Rust tables, a C header and stable IDs for about 20 types, and the fingerprint changes only when the model does.
   5. A trimmed, published Uno app (Chefs and Gallery) has startup and frame-time traces and sizes committed to the repo. The size-budget CI fails a deliberately regressed build. The image-diff harness compares a candidate render against stored reference renders (with host, DPI, theme and font recorded) and reports a diff image.
-**Plans**: 11/11 plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09)
+**Plans**: 16 plans: 11/11 original plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09), plus 5 gap-closure plans (01-12..01-16, 3 waves) from 01-VERIFICATION.md
 
 Plans:
 **Wave 1**
@@ -67,6 +67,17 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 01-11-PLAN.md — TOOL-06 image-diff harness with Uno-made references in CI, then SPIKE-REPORT.md and ADRs 0001-0004 (gate record)
+
+**Gap closure, Wave 1** *(from 01-VERIFICATION.md: 2 gaps, plus owner-selected CR-01 and WR-09)*
+- [ ] 01-12-PLAN.md — baseline/run.ps1: one build per cell (WR-09) and bounded, sampled publishes with recorded failures (TOOL-04)
+- [ ] 01-13-PLAN.md — SPIKE-REPORT.md Chefs provenance correction and ADR 0001 Uno 7 + ILLink 10.0.16 finding (gap 2, D-08)
+- [ ] 01-14-PLAN.md — text oracle: ICU break iteration inside the pinned scope (CR-01), SPIKE-05 evidence regenerated (SPIKE-05)
+
+**Gap closure, Wave 2** *(blocked on 01-12 and 01-13)*
+- [ ] 01-15-PLAN.md — Gallery default trimmed: bounded re-attempt, ILLink diagnosis, capped mitigation ladder, then 5 traced runs or owner escalation (gap 1, TOOL-04)
+
+**Gap closure, Wave 3** *(blocked on 01-15 measuring gallery-default)*
+- [ ] 01-16-PLAN.md — Gallery aggressive trimmed with the proven configuration, then BASELINE/SPIKE-REPORT/ADR 0001/01-10-SUMMARY made consistent (gap 1, TOOL-04)
 
 ### Phase 2: Object Model and API Model
 **Goal**: A single non-generic object model (class model, value-precedence property store with the animation level, trees, routed events, pump-driven dispatcher) exists, generated from one API model, with the projection day-one rules built in and tracking tooling guarding every ported file.
