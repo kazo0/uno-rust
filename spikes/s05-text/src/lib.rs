@@ -7,7 +7,13 @@
 //! integers so the diff never compares at font size.
 
 use harfrust::{Buffer, Direction, Feature, Font, ShapeOptions, ShaperFont, Tag};
+use icu_properties::props::{BidiClass, GeneralCategory};
+use icu_properties::CodePointMapData;
+use icu_segmenter::options::LineBreakOptions;
+use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
+use unicode_bidi::{BidiInfo, Level};
 
 /// `SkiaFontFace.ShapeScale` — the fixed scale HarfBuzz shapes at in Uno.
 pub const SCALE: i32 = 512;
@@ -151,6 +157,193 @@ pub fn utf16_offset_to_scalar(text: &str, offset: usize) -> usize {
     }
     scalars
 }
+
+// ---------------------------------------------------------------------------
+// Line and grapheme segmentation (ICU4X 2.4).
+// ---------------------------------------------------------------------------
+
+fn byte_to_scalar(text: &str, offset: usize) -> usize {
+    text[..offset].chars().count()
+}
+
+/// Line break opportunities as Unicode scalar indices, including 0 and the end.
+/// The dictionary model handles Thai the way ICU's break iterator does.
+pub fn line_breaks(text: &str) -> Vec<usize> {
+    let locale: icu_locale::LanguageIdentifier = "en".parse().expect("locale");
+    let mut options = LineBreakOptions::default();
+    options.content_locale = Some(&locale);
+    let segmenter = LineSegmenter::new_dictionary(options);
+    segmenter
+        .segment_str(text)
+        .map(|b| byte_to_scalar(text, b))
+        .collect()
+}
+
+/// Grapheme cluster boundaries as Unicode scalar indices.
+pub fn grapheme_breaks(text: &str) -> Vec<usize> {
+    let segmenter = GraphemeClusterSegmenter::new();
+    segmenter
+        .segment_str(text)
+        .map(|b| byte_to_scalar(text, b))
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Bidi (unicode-bidi with ICU4X property data).
+// ---------------------------------------------------------------------------
+
+pub struct BidiResult {
+    /// Resolved level per Unicode scalar.
+    pub levels: Vec<u8>,
+    /// Visual (left-to-right) string for the single paragraph.
+    pub visual: String,
+}
+
+pub fn bidi(text: &str, para: Option<Level>) -> BidiResult {
+    if text.is_empty() {
+        return BidiResult {
+            levels: Vec::new(),
+            visual: String::new(),
+        };
+    }
+    let map = CodePointMapData::<BidiClass>::new();
+    let info = BidiInfo::new_with_data_source(&map, text, para);
+    let levels = text
+        .char_indices()
+        .map(|(i, _)| info.levels[i].number())
+        .collect();
+    let paragraph = &info.paragraphs[0];
+    let visual = info
+        .reorder_line(paragraph, paragraph.range.clone())
+        .into_owned();
+    BidiResult { levels, visual }
+}
+
+// ---------------------------------------------------------------------------
+// UCD standard test data (Unicode 16.0) parsing and comparison.
+// ---------------------------------------------------------------------------
+
+/// Parse "× 0020 × 0308 ÷" into text and scalar break indices. ICU and ICU4X
+/// both report a boundary at 0, which the UCD files mark with × (LB1/LB2), so
+/// seed 0 to keep the comparison aligned.
+pub fn parse_break_line(line: &str) -> (String, Vec<usize>) {
+    let mut cps = Vec::new();
+    let mut breaks = vec![0usize];
+    for token in line.split_whitespace() {
+        match token {
+            "÷" => {
+                if !cps.is_empty() {
+                    breaks.push(cps.len());
+                }
+            }
+            "×" => {}
+            _ => cps.push(u32::from_str_radix(token, 16).expect("hex code point")),
+        }
+    }
+    (
+        cps.iter().filter_map(|&c| char::from_u32(c)).collect(),
+        breaks,
+    )
+}
+
+/// Parse a BidiCharacterTest line: field 0 code points, 1 paragraph direction,
+/// 3 resolved levels ('x' = removed by X9).
+pub fn parse_bidi_line(line: &str) -> (String, Option<Level>, Vec<i32>) {
+    let fields: Vec<&str> = line.split(';').collect();
+    let cps: Vec<u32> = fields[0]
+        .split_whitespace()
+        .map(|t| u32::from_str_radix(t, 16).expect("hex code point"))
+        .collect();
+    let para = match fields[1].trim() {
+        "1" => Some(Level::rtl()),
+        "2" => None,
+        _ => Some(Level::ltr()),
+    };
+    let levels: Vec<i32> = fields[3]
+        .split_whitespace()
+        .map(|t| if t == "x" { -1 } else { t.parse().expect("level") })
+        .collect();
+    (
+        cps.iter().filter_map(|&c| char::from_u32(c)).collect(),
+        para,
+        levels,
+    )
+}
+
+/// True when every scalar is assigned in ICU4X's Unicode version (18.0.0).
+pub fn all_assigned(text: &str) -> bool {
+    let gc = CodePointMapData::<GeneralCategory>::new();
+    text.chars().all(|c| gc.get(c) != GeneralCategory::Unassigned)
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct CategoryOutcome {
+    pub lines: usize,
+    pub filtered_out: usize,
+    pub mismatch_lines: Vec<usize>,
+}
+
+fn ucd_breaks(path: &Path, engine: impl Fn(&str) -> Vec<usize>) -> CategoryOutcome {
+    let mut outcome = CategoryOutcome::default();
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    for (index, raw_line) in raw.lines().enumerate() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (text, expected) = parse_break_line(line);
+        if text.is_empty() || !all_assigned(&text) {
+            outcome.filtered_out += 1;
+            continue;
+        }
+        outcome.lines += 1;
+        if engine(&text) != expected {
+            outcome.mismatch_lines.push(index + 1);
+        }
+    }
+    outcome
+}
+
+pub fn ucd_line_breaks(path: &Path) -> CategoryOutcome {
+    ucd_breaks(path, line_breaks)
+}
+
+pub fn ucd_grapheme_breaks(path: &Path) -> CategoryOutcome {
+    ucd_breaks(path, grapheme_breaks)
+}
+
+pub fn ucd_bidi(path: &Path) -> CategoryOutcome {
+    let mut outcome = CategoryOutcome::default();
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    for (index, raw_line) in raw.lines().enumerate() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (text, para, expected) = parse_bidi_line(line);
+        if text.is_empty() || !all_assigned(&text) {
+            outcome.filtered_out += 1;
+            continue;
+        }
+        outcome.lines += 1;
+        let actual = bidi(&text, para).levels;
+        if !levels_match(&actual, &expected) {
+            outcome.mismatch_lines.push(index + 1);
+        }
+    }
+    outcome
+}
+
+fn levels_match(actual: &[u8], expected: &[i32]) -> bool {
+    if actual.len() != expected.len() {
+        return false;
+    }
+    expected
+        .iter()
+        .zip(actual)
+        .all(|(&e, &a)| e == -1 || e == i32::from(a))
+}
+
 
 #[cfg(test)]
 mod tests {

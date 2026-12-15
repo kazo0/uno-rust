@@ -1,4 +1,6 @@
 {
+  "unicode_version": "16.0.0.0",
+  "grapheme_available": false,
   "cases": [
     {
       "id": "latin-hello",
@@ -3649,5 +3651,959 @@
         }
       ]
     }
-  ]
+  ],
+  "segmentation": {
+    "latin-hello": {
+      "line_breaks": [
+        0,
+        7,
+        11
+      ]
+    },
+    "latin-ligature": {
+      "line_breaks": [
+        0,
+        7,
+        15
+      ]
+    },
+    "latin-kerning": {
+      "line_breaks": [
+        0,
+        7,
+        10,
+        12
+      ]
+    },
+    "latin-liga0": {
+      "line_breaks": [
+        0,
+        7,
+        15
+      ]
+    },
+    "latin-kern0": {
+      "line_breaks": [
+        0,
+        7,
+        10,
+        12
+      ]
+    },
+    "latin-smcp": {
+      "line_breaks": [
+        0,
+        6,
+        10
+      ]
+    },
+    "latin-uno-breakiterator-longtext": {
+      "line_breaks": [
+        0,
+        4,
+        10,
+        16,
+        20,
+        26,
+        31,
+        35,
+        40,
+        44,
+        50,
+        54,
+        59,
+        65,
+        68,
+        72,
+        75,
+        80,
+        84,
+        90
+      ]
+    },
+    "latin-uno-breakiterator-paragraph": {
+      "line_breaks": [
+        0,
+        10,
+        12,
+        18,
+        25,
+        33,
+        39,
+        47,
+        50,
+        53,
+        58,
+        64
+      ]
+    },
+    "latin-uno-breakiterator-czech": {
+      "line_breaks": [
+        0,
+        7,
+        17,
+        21,
+        26,
+        35,
+        38
+      ]
+    },
+    "latin-uno-breakiterator-short": {
+      "line_breaks": [
+        0,
+        5
+      ]
+    },
+    "latin-uno-breakiterator-warmup": {
+      "line_breaks": [
+        0,
+        5,
+        8,
+        17
+      ]
+    },
+    "latin-uno-breakiterator-loadicu": {
+      "line_breaks": [
+        0,
+        5,
+        8
+      ]
+    },
+    "latin-empty": {
+      "line_breaks": [
+        0
+      ]
+    },
+    "latin-single": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    },
+    "arabic-joining": {
+      "line_breaks": [
+        0,
+        5
+      ]
+    },
+    "arabic-lam-alef": {
+      "line_breaks": [
+        0,
+        2
+      ]
+    },
+    "arabic-uno-breakiterator-sentence": {
+      "line_breaks": [
+        0,
+        6,
+        15,
+        19,
+        22,
+        27,
+        32,
+        36,
+        41,
+        46
+      ]
+    },
+    "arabic-empty": {
+      "line_breaks": [
+        0
+      ]
+    },
+    "arabic-single": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    },
+    "devanagari-conjunct": {
+      "line_breaks": [
+        0,
+        8
+      ]
+    },
+    "devanagari-matra": {
+      "line_breaks": [
+        0,
+        6
+      ]
+    },
+    "devanagari-empty": {
+      "line_breaks": [
+        0
+      ]
+    },
+    "devanagari-single": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    },
+    "thai-words": {
+      "line_breaks": [
+        0,
+        4,
+        7
+      ]
+    },
+    "thai-marks": {
+      "line_breaks": [
+        0,
+        4
+      ]
+    },
+    "thai-empty": {
+      "line_breaks": [
+        0
+      ]
+    },
+    "thai-single": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    },
+    "cjk-mixed": {
+      "line_breaks": [
+        0,
+        6,
+        7,
+        8
+      ]
+    },
+    "cjk-hanzi": {
+      "line_breaks": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "cjk-empty": {
+      "line_breaks": [
+        0
+      ]
+    },
+    "cjk-single": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    },
+    "emoji-zwj": {
+      "line_breaks": [
+        0,
+        7
+      ]
+    },
+    "emoji-skin": {
+      "line_breaks": [
+        0,
+        2
+      ]
+    },
+    "emoji-flag": {
+      "line_breaks": [
+        0,
+        2
+      ]
+    },
+    "emoji-uno-valid-pair": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    },
+    "emoji-empty": {
+      "line_breaks": [
+        0
+      ]
+    },
+    "emoji-single": {
+      "line_breaks": [
+        0,
+        1
+      ]
+    }
+  },
+  "bidi": {
+    "latin-hello": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "Hello, Uno!"
+    },
+    "latin-ligature": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "office affluent"
+    },
+    "latin-kerning": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "AVATAR To Yo"
+    },
+    "latin-liga0": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "office affluent"
+    },
+    "latin-kern0": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "AVATAR To Yo"
+    },
+    "latin-smcp": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "Small Caps"
+    },
+    "latin-uno-breakiterator-longtext": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "The quick brown fox jumps over the lazy dog while the band plays on and on into the night."
+    },
+    "latin-uno-breakiterator-paragraph": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "Paragraph 0 wraps across several lines because it is long enough"
+    },
+    "latin-uno-breakiterator-czech": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "P\u0159\u00EDli\u0161 \u017Elu\u0165ou\u010Dk\u00FD k\u016F\u0148 \u00FAp\u011Bl \u010F\u00E1belsk\u00E9 \u00F3dy"
+    },
+    "latin-uno-breakiterator-short": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "short"
+    },
+    "latin-uno-breakiterator-warmup": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "warm-up paragraph"
+    },
+    "latin-uno-breakiterator-loadicu": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "load ICU"
+    },
+    "latin-empty": {
+      "para_level": 254,
+      "levels": [],
+      "visual": ""
+    },
+    "latin-single": {
+      "para_level": 254,
+      "levels": [
+        0
+      ],
+      "visual": "A"
+    },
+    "arabic-joining": {
+      "para_level": 254,
+      "levels": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "visual": "\u0627\u0628\u062D\u0631\u0645"
+    },
+    "arabic-lam-alef": {
+      "para_level": 254,
+      "levels": [
+        1,
+        1
+      ],
+      "visual": "\u0627\u0644"
+    },
+    "arabic-uno-breakiterator-sentence": {
+      "para_level": 254,
+      "levels": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "visual": "\u0641\u062A\u0644\u064A\u0644 \u064A\u0641\u0643\u064A \u0627\u0645\u0628 \u0644\u064A\u0648\u0637 \u064A\u0628\u0631\u0639 \u0635\u0646 \u0627\u0630\u0647 \u060C\u0645\u0644\u0627\u0639\u0644\u0627\u0628 \u0627\u0628\u062D\u0631\u0645"
+    },
+    "arabic-empty": {
+      "para_level": 254,
+      "levels": [],
+      "visual": ""
+    },
+    "arabic-single": {
+      "para_level": 254,
+      "levels": [
+        1
+      ],
+      "visual": "\u0645"
+    },
+    "devanagari-conjunct": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "\u0915\u094D\u0937\u0924\u094D\u0930\u093F\u092F"
+    },
+    "devanagari-matra": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "\u0939\u093F\u0928\u094D\u0926\u0940"
+    },
+    "devanagari-empty": {
+      "para_level": 254,
+      "levels": [],
+      "visual": ""
+    },
+    "devanagari-single": {
+      "para_level": 254,
+      "levels": [
+        0
+      ],
+      "visual": "\u0915"
+    },
+    "thai-words": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22"
+    },
+    "thai-marks": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "\u0E01\u0E49\u0E32\u0E21"
+    },
+    "thai-empty": {
+      "para_level": 254,
+      "levels": [],
+      "visual": ""
+    },
+    "thai-single": {
+      "para_level": 254,
+      "levels": [
+        0
+      ],
+      "visual": "\u0E01"
+    },
+    "cjk-mixed": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "Hello \u4E16\u754C"
+    },
+    "cjk-hanzi": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "\u6F22\u5B57\u30C6\u30B9\u30C8"
+    },
+    "cjk-empty": {
+      "para_level": 254,
+      "levels": [],
+      "visual": ""
+    },
+    "cjk-single": {
+      "para_level": 254,
+      "levels": [
+        0
+      ],
+      "visual": "\u4E16"
+    },
+    "emoji-zwj": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "visual": "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66"
+    },
+    "emoji-skin": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0
+      ],
+      "visual": "\uD83D\uDC4D\uD83C\uDFFD"
+    },
+    "emoji-flag": {
+      "para_level": 254,
+      "levels": [
+        0,
+        0
+      ],
+      "visual": "\uD83C\uDDFA\uD83C\uDDF8"
+    },
+    "emoji-uno-valid-pair": {
+      "para_level": 254,
+      "levels": [
+        0
+      ],
+      "visual": "\uD83D\uDE00"
+    },
+    "emoji-empty": {
+      "para_level": 254,
+      "levels": [],
+      "visual": ""
+    },
+    "emoji-single": {
+      "para_level": 254,
+      "levels": [
+        0
+      ],
+      "visual": "\uD83D\uDE00"
+    }
+  },
+  "ucd": {
+    "icu_version": "16.0.0.0",
+    "line_break": {
+      "available": true,
+      "lines": 16163,
+      "filtered_out": 509,
+      "mismatch_lines": []
+    },
+    "grapheme_break": {
+      "available": false,
+      "lines": 1003,
+      "filtered_out": 90,
+      "mismatch_lines": []
+    },
+    "bidi": {
+      "available": true,
+      "lines": 91707,
+      "filtered_out": 0,
+      "mismatch_lines": [
+        60,
+        61,
+        62,
+        63,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        103,
+        109,
+        114,
+        121,
+        165
+      ]
+    }
+  }
 }

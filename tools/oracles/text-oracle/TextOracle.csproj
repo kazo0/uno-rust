@@ -9,6 +9,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,7 +17,14 @@
     <PackageReference Include="HarfBuzzSharp" Version="15.0.0.1" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.1" />
     <!-- ICU 77 (icuuc77.dll) for the line/grapheme/bidi oracle. -->
-    <PackageReference Include="Uno.icu-win" Version="77.4.1" />
+    <PackageReference Include="Uno.icu-win" Version="77.4.1" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The runtime icudt77.dll is a stub; the real data is icudt.dat, loaded
+         at startup through udata_setCommonData (as Uno's runtime does). -->
+    <None Include="$(NuGetPackageRoot)uno.icu-win/77.4.1/buildTransitive/icudt.dat"
+          CopyToOutputDirectory="PreserveNewest" Link="icudt.dat" />
   </ItemGroup>
 
 </Project>

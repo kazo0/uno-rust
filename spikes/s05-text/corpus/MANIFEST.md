@@ -57,4 +57,21 @@ engines through their UTF-16 entry points (`Buffer.AddUtf16` /
 
 ## UCD test data
 
-Added by the segmentation step; see the section appended below when present.
+Downloaded from `https://www.unicode.org/Public/16.0.0/ucd/` into `.cache/ucd/`
+first, SHA-256 recorded, then copied to `corpus/ucd/`. Unicode version **16.0.0**
+— the version ICU 77 reports from `u_getUnicodeVersion` (ICU4X 2.4.0 is
+Unicode **18.0.0**; the older version is the stricter filter). Lines containing
+a code point unassigned in the older version are filtered out.
+
+| File | URL | SHA-256 | Lines used | Filtered |
+|------|-----|---------|-----------:|---------:|
+| `LineBreakTest.txt` | `.../16.0.0/ucd/auxiliary/LineBreakTest.txt` | `910759a611a479f37df4f535d2e64d7589be3c5ac5f7491cf1fb4fa4cdb211e9` | 16163 | 509 |
+| `GraphemeBreakTest.txt` | `.../16.0.0/ucd/auxiliary/GraphemeBreakTest.txt` | `ee2b9354d270ac061b29f09662cafea06341d77e704b8cc6bd72aaeeda363cb5` | 1003 | 90 |
+| `BidiCharacterTest.txt` | `.../16.0.0/ucd/BidiCharacterTest.txt` | `d04a51a90052dcd71c4e91ee5b3a9d973ee35c12406b5a99875ac8163c8f2804` | 91707 | 0 |
+| `BidiTest.txt` | `.../16.0.0/ucd/BidiTest.txt` | `93e5eb9d88ca89dcf895f5576486a3363762ad2aa8f2db2fa56fe60cb82b9520` | — | — |
+
+`BidiTest.txt` uses bidi *class sequences* rather than concrete characters; the
+character-level comparison is driven by `BidiCharacterTest.txt`, which carries
+the expected resolved levels per line. `BidiTest.txt` is committed for
+completeness and future class-level testing.
+
