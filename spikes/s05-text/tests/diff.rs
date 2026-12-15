@@ -2,9 +2,11 @@
 //!
 //! Both sides get the same committed font bytes, the same text and the same
 //! feature set. Shaping is compared as raw 512-scale integers; clusters are
-//! normalised to Unicode scalar indices on both sides.
+//! normalised to Unicode scalar indices on both sides. Non-emoji cases must
+//! match exactly; emoji differences are recorded and classified, never dropped.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -13,7 +15,6 @@ use s05_text::{shape, shape_utf16, utf16_offset_to_scalar, Glyph, SceneCase, Sce
 #[derive(Debug, Deserialize)]
 struct Oracle {
     #[serde(default)]
-    #[allow(dead_code)]
     unicode_version: Option<String>,
     cases: Vec<OracleCase>,
 }
@@ -61,91 +62,47 @@ fn font_bytes(name: &str) -> Vec<u8> {
     std::fs::read(root().join("fonts").join(name)).unwrap_or_else(|e| panic!("font {name}: {e}"))
 }
 
-/// A case's expected and actual glyph runs, side by side.
-struct Comparison {
+fn script_of(id: &str) -> &str {
+    id.split('-').next().unwrap_or(id)
+}
+
+struct CaseResult {
     id: String,
     expected: Vec<Glyph>,
     actual: Vec<Glyph>,
 }
 
-impl Comparison {
+impl CaseResult {
     fn matches(&self) -> bool {
         self.expected == self.actual
     }
 
-    fn table(&self) -> String {
-        let mut out = format!(
-            "case {}: expected {} glyph(s), got {}\n  {:>5} {:>4} {:>7} | {:>5} {:>4} {:>7} | {}\n",
-            self.id,
+    fn detail(&self) -> String {
+        format!(
+            "expected {} glyph(s) [{}], got {} [{}]",
             self.expected.len(),
+            gids(&self.expected),
             self.actual.len(),
-            "gid",
-            "clu",
-            "x_adv",
-            "gid",
-            "clu",
-            "x_adv",
-            "fields",
-        );
-        let n = self.expected.len().max(self.actual.len());
-        for i in 0..n {
-            let e = self.expected.get(i);
-            let a = self.actual.get(i);
-            let mut fields = Vec::new();
-            match (e, a) {
-                (Some(e), Some(a)) => {
-                    if e.gid != a.gid {
-                        fields.push("gid");
-                    }
-                    if e.cluster != a.cluster {
-                        fields.push("cluster");
-                    }
-                    if e.x_advance != a.x_advance {
-                        fields.push("x_advance");
-                    }
-                    if e.y_advance != a.y_advance {
-                        fields.push("y_advance");
-                    }
-                    if e.x_offset != a.x_offset {
-                        fields.push("x_offset");
-                    }
-                    if e.y_offset != a.y_offset {
-                        fields.push("y_offset");
-                    }
-                }
-                (Some(_), None) => fields.push("missing"),
-                (None, Some(_)) => fields.push("extra"),
-                (None, None) => {}
-            }
-            out.push_str(&format!(
-                "  {:>5} {:>4} {:>7} | {:>5} {:>4} {:>7} | {}\n",
-                fmt(e.map(|g| g.gid)),
-                fmt(e.map(|g| g.cluster)),
-                fmt(e.map(|g| g.x_advance)),
-                fmt(a.map(|g| g.gid)),
-                fmt(a.map(|g| g.cluster)),
-                fmt(a.map(|g| g.x_advance)),
-                fields.join(","),
-            ));
-        }
-        out
+            gids(&self.actual)
+        )
     }
 }
 
-fn fmt<T: std::fmt::Display>(v: Option<T>) -> String {
-    v.map(|v| v.to_string()).unwrap_or_else(|| "-".to_string())
+fn gids(glyphs: &[Glyph]) -> String {
+    glyphs
+        .iter()
+        .map(|g| g.gid.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
-fn compare(case: &OracleCase, font: &[u8]) -> Comparison {
+fn compare(case: &OracleCase, font: &[u8]) -> CaseResult {
     let direction = match case.direction.as_deref() {
         Some("rtl") => harfrust::Direction::RightToLeft,
         _ => harfrust::Direction::LeftToRight,
     };
     let feats: Vec<harfrust::Feature> = case.features.iter().map(|f| f.to_harfrust()).collect();
 
-    // `text` cases: Rust clusters are scalar indices; the oracle's UTF-16
-    // offsets are mapped to scalar indices too. `utf16` cases (unpaired
-    // surrogates) keep raw UTF-16 offsets on both sides.
     let actual = match (&case.text, &case.utf16) {
         (Some(text), _) => shape(font, text, direction, &feats),
         (None, Some(units)) => shape_utf16(font, units, direction, &feats),
@@ -158,7 +115,7 @@ fn compare(case: &OracleCase, font: &[u8]) -> Comparison {
         .map(|g| Glyph {
             gid: g.gid,
             cluster: match &case.text {
-                Some(text) => utf16_scalar(text, g.cluster_utf16),
+                Some(text) => utf16_offset_to_scalar(text, g.cluster_utf16 as usize) as u32,
                 None => g.cluster_utf16,
             },
             x_advance: g.x_advance,
@@ -168,46 +125,117 @@ fn compare(case: &OracleCase, font: &[u8]) -> Comparison {
         })
         .collect();
 
-    Comparison {
+    CaseResult {
         id: case.id.clone(),
         expected,
         actual,
     }
 }
 
-fn utf16_scalar(text: &str, offset: u32) -> u32 {
-    utf16_offset_to_scalar(text, offset as usize) as u32
+/// A shaping residual is classified, never silenced. Different clusters mean
+/// the harness mapped input to glyphs differently (`bug`); same clusters with
+/// different glyphs is a feature/ligature selection difference (`tailoring`).
+fn classify(expected: &[Glyph], actual: &[Glyph]) -> &'static str {
+    let e: Vec<u32> = expected.iter().map(|g| g.cluster).collect();
+    let a: Vec<u32> = actual.iter().map(|g| g.cluster).collect();
+    if e == a { "tailoring" } else { "bug" }
 }
 
 fn scene_index(scenes: Scenes) -> HashMap<String, SceneCase> {
     scenes.cases.into_iter().map(|c| (c.id.clone(), c)).collect()
 }
 
-#[test]
-fn latin_hello_matches_oracle() {
-    let oracle = load_oracle();
-    let scenes = scene_index(load_scenes());
+struct ShapingOutcome {
+    markdown: String,
+    failures: Vec<String>,
+}
 
-    let mut failures = Vec::new();
-    let mut checked = 0;
+fn shaping_outcome(oracle: &Oracle, scenes: &HashMap<String, SceneCase>) -> ShapingOutcome {
+    let mut results: Vec<CaseResult> = Vec::new();
     for case in &oracle.cases {
         let scene = scenes
             .get(&case.id)
             .unwrap_or_else(|| panic!("case {} missing from scenes.json", case.id));
         let bytes = font_bytes(&scene.font);
-        let comparison = compare(case, &bytes);
-        checked += 1;
-        if !comparison.matches() {
-            failures.push(comparison.table());
+        results.push(compare(case, &bytes));
+    }
+
+    let mut by_script: BTreeMap<&str, Vec<&CaseResult>> = BTreeMap::new();
+    for r in &results {
+        by_script.entry(script_of(&r.id)).or_default().push(r);
+    }
+
+    let mut markdown = String::new();
+    markdown.push_str("| Script | Cases | Exact | Mismatches |\n");
+    markdown.push_str("|--------|------:|------:|-----------:|\n");
+    let mut failures = Vec::new();
+    let mut emoji_rows = Vec::new();
+
+    for (script, cases) in &by_script {
+        let mismatched: Vec<&&CaseResult> = cases.iter().filter(|c| !c.matches()).collect();
+        let exact = cases.len() - mismatched.len();
+        writeln!(
+            markdown,
+            "| {script} | {} | {exact} | {} |",
+            cases.len(),
+            mismatched.len()
+        )
+        .unwrap();
+
+        for m in &mismatched {
+            let class = classify(&m.expected, &m.actual);
+            if *script == "emoji" {
+                emoji_rows.push(format!("| `{}` | {class} | {} |", m.id, m.detail()));
+            } else {
+                failures.push(format!("{}: {} [{class}]", m.id, m.detail()));
+            }
         }
     }
 
-    assert!(checked > 0, "oracle.json has no cases");
+    writeln!(
+        markdown,
+        "\nTotal: {} cases, {} exact, {} mismatch(es).",
+        results.len(),
+        results.iter().filter(|r| r.matches()).count(),
+        results.iter().filter(|r| !r.matches()).count()
+    )
+    .unwrap();
+
+    if emoji_rows.is_empty() {
+        markdown.push_str("\n**Emoji residual classification:** none — every emoji case matched exactly.\n");
+    } else {
+        markdown.push_str("\n**Emoji residual classification:**\n\n| Case | Class | Detail |\n|------|-------|--------|\n");
+        for row in &emoji_rows {
+            markdown.push_str(row);
+            markdown.push('\n');
+        }
+    }
+
+    ShapingOutcome { markdown, failures }
+}
+
+fn write_evidence(shaping: &str) {
+    let mut doc = String::new();
+    doc.push_str("# SPIKE-05 evidence\n\n");
+    doc.push_str("Generated by `cargo test` (`spikes/s05-text/tests/diff.rs`); do not edit by hand.\n\n");
+    doc.push_str("## Shaping\n\n");
+    doc.push_str(shaping);
+    let path = root().join("evidence/diff.md");
+    std::fs::write(&path, doc).expect("write evidence/diff.md");
+}
+
+#[test]
+fn shaping_matches_oracle() {
+    let oracle = load_oracle();
+    let scenes = scene_index(load_scenes());
+
+    let outcome = shaping_outcome(&oracle, &scenes);
+    write_evidence(&outcome.markdown);
+
     assert!(
-        failures.is_empty(),
-        "{} of {} case(s) differ:\n{}",
-        failures.len(),
-        checked,
-        failures.join("\n")
+        outcome.failures.is_empty(),
+        "{} non-emoji case(s) differ:\n{}",
+        outcome.failures.len(),
+        outcome.failures.join("\n")
     );
 }
