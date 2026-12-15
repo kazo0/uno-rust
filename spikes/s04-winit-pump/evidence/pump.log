@@ -1,0 +1,51 @@
+# SPIKE-04 pump log, 2026-12-15T00:18:23.5085703-05:00
+# Microsoft Windows 11 Pro build 26300; winit 0.30.13, softbuffer 0.4.8, windows-sys 0.101.0
+# Per interaction (3 s each): pumps per 100 ms bucket inside the modal interval [M], excluding
+# 'wake' pumps (those exist only because the helper posts every 50 ms and would mask a stalled timer).
+# Bar: MODAL_PUMP_MIN_PER_100MS > 0, COUNTER_ADVANCE >= half the 16 ms timer's expected ticks,
+# POSTS_DELIVERED > 0, FRAMES_AT_NEW_SIZE > 0 (caption hold: frames rendered during the hold).
+
+== workaround=none ==
+FRAMES=448 COUNTER=338 PUMPS=577
+workaround=None pumps_total=577 frames_total=448
+interaction=resize start_ms=2043 end_ms=5045 press=(772,555) cursor_before_press=(772, 555) sendinput_ok(down=1,moves=178,up=1)
+  pumps_per_100ms_excl_wake[M]=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  pumps_by_source={"wake": 56} size_before=Some((640, 400)) last_size_in_interval=Some((880, 560))
+  resize MODAL_PUMP_MIN_PER_100MS=0 COUNTER_ADVANCE_DURING_MODAL=56 (16ms-timer expected 187) POSTS_DELIVERED_DURING_MODAL=56 (sent 56) FRAMES_AT_NEW_SIZE=165
+interaction=caption start_ms=6106 end_ms=9116 press=(418,137) cursor_before_press=(418, 137) sendinput_ok(down=1,moves=179,up=1)
+  pumps_per_100ms_excl_wake[M]=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  pumps_by_source={"wake": 55} size_before=Some((880, 560)) last_size_in_interval=Some((880, 560))
+  caption MODAL_PUMP_MIN_PER_100MS=0 COUNTER_ADVANCE_DURING_MODAL=55 (16ms-timer expected 188) POSTS_DELIVERED_DURING_MODAL=55 (sent 55) FRAMES_AT_NEW_SIZE=55
+RESULT workaround=None FAIL
+exit=1
+
+== workaround=paint ==
+FRAMES=23113 COUNTER=623 PUMPS=33061
+workaround=Paint pumps_total=33061 frames_total=23113
+interaction=resize start_ms=2081 end_ms=5092 press=(772,555) cursor_before_press=(772, 555) sendinput_ok(down=1,moves=181,up=1)
+  pumps_per_100ms_excl_wake[M]=[306, 292, 274, 217, 198, 219, 264, 269, 248, 273, 255, 272, 231, 250, 238, 244, 245, 154, 167, 168, 206, 218, 218, 213, 218, 220, 217, 215, 196, 221]
+  pumps_by_source={"paint": 6951, "wake": 50} size_before=Some((640, 400)) last_size_in_interval=Some((880, 560))
+  resize MODAL_PUMP_MIN_PER_100MS=154 COUNTER_ADVANCE_DURING_MODAL=188 (16ms-timer expected 188) POSTS_DELIVERED_DURING_MODAL=50 (sent 50) FRAMES_AT_NEW_SIZE=6884
+interaction=caption start_ms=6208 end_ms=9213 press=(418,137) cursor_before_press=(418, 137) sendinput_ok(down=1,moves=181,up=1)
+  pumps_per_100ms_excl_wake[M]=[221, 199, 169, 205, 204, 225, 220, 179, 159, 167, 156, 168, 191, 169, 190, 204, 201, 189, 190, 199, 199, 205, 212, 208, 226, 210, 217, 184, 160, 165]
+  pumps_by_source={"paint": 5800, "wake": 49} size_before=Some((880, 560)) last_size_in_interval=Some((880, 560))
+  caption MODAL_PUMP_MIN_PER_100MS=156 COUNTER_ADVANCE_DURING_MODAL=187 (16ms-timer expected 187) POSTS_DELIVERED_DURING_MODAL=49 (sent 49) FRAMES_AT_NEW_SIZE=5800
+RESULT workaround=Paint PASS
+exit=0
+
+== workaround=settimer ==
+FRAMES=700 COUNTER=589 PUMPS=1088
+workaround=SetTimer pumps_total=1088 frames_total=700
+interaction=resize start_ms=2028 end_ms=5039 press=(772,555) cursor_before_press=(772, 555) sendinput_ok(down=1,moves=179,up=1)
+  pumps_per_100ms_excl_wake[M]=[6, 3, 4, 6, 4, 6, 5, 6, 6, 2, 4, 4, 4, 5, 3, 5, 6, 5, 5, 6, 7, 5, 6, 6, 6, 4, 5, 6, 5, 5]
+  pumps_by_source={"settimer": 151, "wake": 55} size_before=Some((640, 400)) last_size_in_interval=Some((880, 560))
+  resize MODAL_PUMP_MIN_PER_100MS=2 COUNTER_ADVANCE_DURING_MODAL=171 (16ms-timer expected 188) POSTS_DELIVERED_DURING_MODAL=55 (sent 55) FRAMES_AT_NEW_SIZE=281
+interaction=caption start_ms=6121 end_ms=9131 press=(418,137) cursor_before_press=(418, 137) sendinput_ok(down=1,moves=180,up=1)
+  pumps_per_100ms_excl_wake[M]=[7, 6, 7, 6, 7, 3, 6, 4, 6, 4, 7, 5, 5, 7, 4, 7, 5, 6, 5, 5, 4, 5, 5, 5, 6, 6, 6, 7, 5, 7]
+  pumps_by_source={"settimer": 168, "wake": 51} size_before=Some((880, 560)) last_size_in_interval=Some((880, 560))
+  caption MODAL_PUMP_MIN_PER_100MS=3 COUNTER_ADVANCE_DURING_MODAL=179 (16ms-timer expected 188) POSTS_DELIVERED_DURING_MODAL=51 (sent 51) FRAMES_AT_NEW_SIZE=179
+RESULT workaround=SetTimer PASS
+exit=0
+
+PASSING=paint:33061pumps,settimer:1088pumps
+WINNER=settimer
