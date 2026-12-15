@@ -1,0 +1,294 @@
+# Roadmap: Uno Platform Rust Port
+
+## Overview
+
+Milestone one delivers a Rust-only native core that behaves like WinUI and Uno: object model, layout, rendering, styling, templating, input and the controls, judged on behavioural fidelity against ported upstream tests, the real Fluent theme XAML and a control catalog. It runs on Skia Desktop first and WebAssembly second. The C# projection (milestone two), Android, iOS and Linux hosts and everything else in REQUIREMENTS.md v2 are not phases here.
+
+The journey: Phase 1 settles the unproven assumptions (Skia binding, Rust in WASM, text, re-entrancy, cross-collector lifetime, API model) and measures an Uno baseline; nothing else starts until its decision record exists. Phases 2 and 3 build the object model, with the API model and C ABI designed alongside it, and then first pixels. Phases 4, 5 and 6 add styling, templating, animation, visual states and binding, then input, then the runtime XAML loader with a projection-readiness gate. Phases 7 and 8 port the controls and finish the catalog. Phase 9 adds the build-time XAML compiler as a second backend over the loader's front end. Phase 10 brings the catalog to the browser.
+
+**Cross-cutting gates** (success conditions for every phase from Phase 2, not extra work items):
+- No `todo!()`, `unimplemented!()` stubs or unwaived `#[ignore]`. Upstream tests ship with the code, and "ported tests passing" is the progress number (TOOL-01 and TOOL-02, established in Phase 2).
+- Size-budget CI and the image-diff harness from Phase 1 stay green. No size or speed claim is published before it is compared with the Phase 1 baseline.
+- Source of truth: WinUI C++ at the pinned SHA wins, Uno C# covers edge cases, every deviation is logged with citations, FerroUI is method only.
+- New dependencies are approved by the owner as a set per phase.
+- Spike results can reshape later phases: SPIKE-01 no-go swaps the Skia binding to `skia-safe`; SPIKE-02 failure makes milestone-one WASM Rust-only; SPIKE-05 picks the bidi source; SPIKE-06 picks the object-storage design.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1-10): Planned milestone work. Phase 1 is the spike and baseline gate.
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Spikes, Baseline and Tooling** - Prove or refute the eight gating assumptions, measure an Uno baseline, put size and image-diff tooling in CI
+- [ ] **Phase 2: Object Model and API Model** - Class model, value-precedence property store, trees, routed events, dispatcher, and the generated API model and C ABI slice
+- [ ] **Phase 3: Layout, Composition, Text and First Pixels** - Layout, panels, composition, Skia, text and images painted in a headless host and a live Win32 window
+- [ ] **Phase 4: Styling, Templating, Animation and Binding** - Resources, styles, themes, storyboards, ControlTemplate, VisualStateManager, DataTemplate and `{Binding}`
+- [ ] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract
+- [ ] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate
+- [ ] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree
+- [ ] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
+- [ ] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
+- [ ] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads
+
+## Phase Details
+
+### Phase 1: Spikes, Baseline and Tooling
+**Goal**: Every gating assumption is proven or refuted in writing, an Uno baseline is measured, and size and image-diff tooling are in CI before any porting starts.
+**Depends on**: Nothing (first phase)
+**Requirements**: SPIKE-01, SPIKE-02, SPIKE-03, SPIKE-04, SPIKE-05, SPIKE-06, SPIKE-07, SPIKE-08, TOOL-04, TOOL-05, TOOL-06
+**Success Criteria** (what must be TRUE):
+  1. A written coverage table lists every `SK*` call Uno's paint code makes against the exported `libSkiaSharp` C API, a headless raster scene is drawn in Uno's paint vocabulary through it, and the C-API versus `skia-safe` choice is recorded as go or no-go.
+  2. From a clean machine with no hand-edited SDK files, a Rust `staticlib` links into a .NET 11 browser-wasm app and calls cross the boundary in both directions, or the exact failure and toolchain versions are recorded and milestone-one WASM is set to Rust-only. Separately, a Rust host on `wasm32-unknown-emscripten` draws a Skia frame from a requestAnimationFrame source.
+  3. A `winit` desktop host driven only by `init`/`pump`/`next_wake`/`post` survives window resize and the Windows modal loop. The re-entrancy torture test (a property callback that sets other properties and triggers `MeasureOverride`) passes in the chosen object-storage design with zero "already borrowed" panics. A cross-language reference cycle is freed on both sides through the tracker hook.
+  4. Text output (shaping, line breaks, bidi) for the Latin, Arabic, Devanagari, Thai, CJK and emoji corpus is diffed against Uno's HarfBuzz and ICU, with the shaper and bidi source recorded. One API model produces Rust tables, a C header and stable IDs for about 20 types, and the fingerprint changes only when the model does.
+  5. A trimmed, published Uno app (Chefs and Gallery) has startup and frame-time traces and sizes committed to the repo. The size-budget CI fails a deliberately regressed build. The image-diff harness compares a candidate render against stored reference renders (with host, DPI, theme and font recorded) and reports a diff image.
+**Plans**: 11/11 plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09)
+
+Plans:
+**Wave 1**
+- [x] 01-01-PLAN.md — Bootstrap `X:\src\uno-rust`: owner approves installs and remote, toolchain, workspace skeleton, size-budget CI with canary (TOOL-05)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 01-02-PLAN.md — SPIKE-01 Skia C API: bindgen sys crate, IDrawingSession scene through the C API, IL coverage audit, go/no-go
+- [x] 01-05-PLAN.md — SPIKE-04 Tick-driven host: uno-host pump contract, winit host, modal-loop measurement and workaround
+- [x] 01-06-PLAN.md — SPIKE-05 Text fidelity: HarfBuzz/ICU oracle vs harfrust/ICU4X/bidi on the multi-script corpus, bidi recommendation
+- [x] 01-07-PLAN.md — SPIKE-06 Re-entrancy torture test across two storage designs, storage recommendation
+- [x] 01-08-PLAN.md — SPIKE-07 Cross-collector lifetime: refcount header with tracker hook, cycle freed with .NET GC, negative control
+- [x] 01-09-PLAN.md — SPIKE-08 API model: append-only IDs, full-model fingerprint, Rust tables and C headers for ~20 types, source-of-truth finding
+- [x] 01-10-PLAN.md — TOOL-04 Uno baseline: Chefs and Gallery on Skia Desktop (Windows), two publish configurations, EventPipe traces
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 01-03-PLAN.md — SPIKE-03 Rust-owned WASM: emscripten host linked by .NET's emcc with libSkiaSharp.a, Skia frames from requestAnimationFrame
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 01-04-PLAN.md — SPIKE-02 Rust into .NET 11 WASM: staticlib via NativeFileReference, both call directions, EH and relink findings, clean-machine CI
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 01-11-PLAN.md — TOOL-06 image-diff harness with Uno-made references in CI, then SPIKE-REPORT.md and ADRs 0001-0004 (gate record)
+
+### Phase 2: Object Model and API Model
+**Goal**: A single non-generic object model (class model, value-precedence property store with the animation level, trees, routed events, pump-driven dispatcher) exists, generated from one API model, with the projection day-one rules built in and tracking tooling guarding every ported file.
+**Depends on**: Phase 1
+**Requirements**: OBJM-01, OBJM-02, OBJM-03, OBJM-04, OBJM-05, OBJM-06, OBJM-07, OBJM-08, OBJM-09, TREE-01, TREE-02, TREE-03, ABI-01, ABI-03, TOOL-01, TOOL-02
+**Success Criteria** (what must be TRUE):
+  1. A Rust test sets one property from every source (default, inherited, style or template setter, local, animation), clears each in turn, and the effective value and change-callback order match the ported upstream precedence matrix, including attached properties and inheritance of DataContext, FlowDirection, font properties and RequestedTheme along the tree.
+  2. A type is created by name from generated static tables with no per-type startup registration. `Thickness="1,2"`, `GridLength`, brush-from-string and a geometry path string convert to values, and an observable collection raises change notifications to a registered observer.
+  3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
+  4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
+  5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
+**Plans**: 10 plans
+
+Plans:
+- [ ] 02-01: Port tracker (members present, upstream tests ported, tests passing), `todo!`/`#[ignore]` gate, stub-detector, deviations register, per-file source-SHA headers (TOOL-01, TOOL-02)
+- [ ] 02-02: API model schema and generator - types, properties, events, methods, overridable members, enums, stable IDs, fingerprint, Rust tables and C header (ABI-01)
+- [ ] 02-03: Base value types and string converters - Point, Rect, Size, Thickness, CornerRadius, GridLength, Duration, KeyTime, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, Uri (OBJM-06)
+- [ ] 02-04: Class model and metadata - `ClassVTable` with base chaining, const tables, name-to-type lookup, activation by type name, dynamic type range (OBJM-01)
+- [ ] 02-05: Property store - non-generic `Value` with Foreign and Object kinds, DependencyObject and DependencyProperty, full precedence stack with animation level, callbacks, ReadLocalValue, ClearValue, GetAnimationBaseValue, RegisterPropertyChangedCallback (OBJM-02, OBJM-03, ABI-03)
+- [ ] 02-06: Attached properties and inherited properties through the inheritance parent (OBJM-04, OBJM-05)
+- [ ] 02-07: Collections with change notification, and the dispatcher with DispatcherQueue, DispatcherTimer and RunAsync driven by pump and a fake clock (OBJM-07, OBJM-08)
+- [ ] 02-08: Lifetime and ownership - object header with pin bit, weak slot and tracker hook, weak parent links, handler ownership, generation-checked handles, live-object counters (OBJM-09)
+- [ ] 02-09: Trees - Parent, logical and visual trees, VisualTreeHelper, enter/leave and Loaded/Unloaded ordering, name scopes (TREE-01, TREE-02)
+- [ ] 02-10: Routed events engine (TREE-03) and the thin generated `uno-capi` slice with a C test harness in CI (ABI-01)
+
+### Phase 3: Layout, Composition, Text and First Pixels
+**Goal**: A tree of elements measures, arranges, records and paints real text and graphics through Skia into a headless raster target and a live Win32 window, driven only by the pump.
+**Depends on**: Phase 2
+**Requirements**: LAYT-01, LAYT-02, LAYT-06, LAYT-07, LAYT-08, LAYT-09, LAYT-10, REND-01, REND-02, REND-03, APP-03, APP-04
+**Success Criteria** (what must be TRUE):
+  1. A Grid, StackPanel, Canvas, Border, RelativePanel and WrapGrid tree measures and arranges with results matching the ported upstream layout tests at 100, 125, 150 and 175 percent scale with layout rounding, and a handler that re-dirties layout on every pass is stopped by the cycle guard instead of hanging.
+  2. A TextBlock scene (wrapping, trimming, MaxLines, line height, inlines, right-to-left text, font fallback) measures to the same widths and heights as Uno on the SPIKE-05 corpus at two DPIs.
+  3. One scene with shapes, solid, gradient and image brushes, PNG, JPEG, WebP and GIF images, clips, transforms, CornerRadius clipping and opacity renders within the diff tolerance identically in the headless host and in a live Win32 window, and changing a brush color repaints its owners without a tree rebuild.
+  4. The headless host, driven by a fake clock, produces deterministic frames for golden-image tests through the Phase 1 harness, and the Win32 host paces frames from the display. In both, the core creates no thread, never blocks and never reads the clock directly.
+  5. The build links one Skia and one shaper, and no Skia type appears above the `uno-skia` trait.
+**Plans**: 10 plans
+
+Plans:
+- [ ] 03-01: Layout manager and FrameworkElement Measure/Arrange wrappers - dirty tracking, layout queue, cycle guard, SizeChanged and LayoutUpdated, UseLayoutRounding, margin, alignment, min/max, numeric-type decision (LAYT-01)
+- [ ] 03-02: Core panels - Grid, StackPanel, Canvas, Border, RelativePanel, WrapGrid and VariableSizedWrapGrid, Viewbox, ContentPresenter, ItemsPresenter, ScrollContentPresenter (LAYT-02)
+- [ ] 03-03: Transforms and clipping - RenderTransform, CompositeTransform, Clip, Opacity, FlowDirection mirroring, CornerRadius clipping, RasterizationScale, XamlRoot and DPI snapping (LAYT-06, LAYT-10)
+- [ ] 03-04: Composition layer - Visual, ContainerVisual, SpriteVisual, ShapeVisual, record-then-replay draw lists, visual sync, damage tracking (REND-01)
+- [ ] 03-05: `uno-gfx` trait and the Skia backend per the SPIKE-01 decision (REND-02)
+- [ ] 03-06: Brushes and shapes - Solid, LinearGradient, RadialGradient, Image brushes, XamlCompositionBrushBase, live brush invalidation; Rectangle, Ellipse, Line, Polyline, Polygon, Path, stroke styles (LAYT-07, LAYT-08)
+- [ ] 03-07: Images - Image, BitmapImage, Stretch, PNG/JPEG/WebP/GIF decoding, `ms-appx:///` and DPI qualifiers (LAYT-09)
+- [ ] 03-08: Text engine - font manager and fallback, shaping, bidi, line breaking per the SPIKE-05 decision (REND-03)
+- [ ] 03-09: TextBlock - inlines, trimming, wrapping, MaxLines, line height, text scaling, shaped-run cache (REND-03)
+- [ ] 03-10: Hosts - `uno-host` contract crate, headless host with fake clock and raster target, Win32 host with GL, Vulkan and software contexts, frame pacing and render thread (APP-03, APP-04)
+
+### Phase 4: Styling, Templating, Animation and Binding
+**Goal**: Controls can be styled, themed, templated, animated and bound the WinUI way: a ControlTemplate built from code changes visual state through the VisualStateManager, and a theme flip re-resolves every live `ThemeResource`.
+**Depends on**: Phase 3
+**Requirements**: RES-01, RES-02, RES-03, RES-04, RES-05, TMPL-01, TMPL-02, TMPL-03, TMPL-04, TMPL-05, BIND-01, BIND-02, BIND-04, ANIM-01, ANIM-02, ANIM-03, ANIM-04
+**Success Criteria** (what must be TRUE):
+  1. Programmatically built resource dictionaries (merged, theme dictionaries, lazy, `x:Shared`) resolve keys in WinUI's lookup order, including from inside a template. Implicit type-keyed and `BasedOn` styles apply at style precedence, and a default style found through `DefaultStyleKey` and `Generic.xaml` lookup applies at built-in-style precedence.
+  2. Flipping `RequestedTheme` at application and element level changes the colors of a sample of already-realised `ThemeResource` consumers (inside instantiated templates and on brushes), fires `ActualThemeChanged`, and leaves `StaticResource` values unchanged.
+  3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
+  4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
+  5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
+**Plans**: 10 plans
+
+Plans:
+- [ ] 04-01: ResourceDictionary - MergedDictionaries, ThemeDictionaries, lazy values, `x:Key`, `x:Shared`, lookup order including template-scoped lookup (RES-01)
+- [ ] 04-02: StaticResource and live ThemeResource re-resolution; Application and FrameworkElement RequestedTheme, ActualTheme, ActualThemeChanged, high contrast, system accent (RES-02, RES-05)
+- [ ] 04-03: Style - TargetType, BasedOn, setters with ThemeResource, Binding and TemplateBinding values, implicit styles, sealing; DefaultStyleKey and per-library Generic.xaml lookup (RES-03, RES-04)
+- [ ] 04-04: Animation engine - Timeline and Storyboard semantics, fake-clock tests, writes at animation precedence, UI-thread only with the dependent/independent seam kept (ANIM-01, ANIM-04)
+- [ ] 04-05: Animation types and transitions - Double, Color, Point and ObjectAnimationUsingKeyFrames, easing, theme animations, Entrance and Content transitions, TransitionCollection (ANIM-02, ANIM-03)
+- [ ] 04-06: Binding engine - paths, indexers, attached properties, modes, Source, ElementName, RelativeSource, converters, FallbackValue, TargetNullValue, UpdateSourceTrigger, DataContext inheritance (BIND-01)
+- [ ] 04-07: Change notification and diagnostics - INotifyPropertyChanged and INotifyCollectionChanged equivalents, observable collections, `BindableObject` trait, binding-failure diagnostics (BIND-02, BIND-04)
+- [ ] 04-08: Control, ControlTemplate, TemplateBinding, ContentPresenter, ItemsPresenter - lazy template application, OnApplyTemplate timing, GetTemplateChild, TemplateSettings (TMPL-01, TMPL-02, TMPL-03)
+- [ ] 04-09: VisualStateManager - groups, states, setters including `Name.Property` targets, StateTriggers, VisualTransitions, GoToState, CurrentStateChanging and Changed, CustomVisualStateManager (TMPL-04)
+- [ ] 04-10: DataTemplate, DataTemplateSelector, ItemsPanelTemplate, ItemTemplate, ItemContainerStyle, ContentTemplate, GroupStyle, plus the theme-flip and state-change test suites on programmatic templates (TMPL-05)
+
+### Phase 5: Input, Focus, Gestures and Popups
+**Goal**: Pointer, touch, pen, keyboard, focus and IME input reach elements through hit testing and routed events exactly as in WinUI, with a manipulation engine and a popup layer ready for the controls, and the pump-driven host contract complete.
+**Depends on**: Phase 3
+**Requirements**: TREE-04, TREE-05, TREE-06, TREE-07, TREE-08, TREE-09, ABI-05
+**Success Criteria** (what must be TRUE):
+  1. Mouse, touch and pen streams from the live Win32 host and from a headless synthetic source produce enter, exit, move, pressed, released and wheel events in WinUI order with pointer capture, honouring IsHitTestVisible, clips, transforms and shape geometry, and the cursor follows the element under it.
+  2. Tapped, DoubleTapped, RightTapped and Holding fire from raw pointers, and a manipulation with inertia on a test surface moves and decays as the ported upstream and Uno reference values specify.
+  3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
+  4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
+  5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
+**Plans**: 9 plans
+
+Plans:
+- [ ] 05-01: Hit testing - IsHitTestVisible, clip- and transform-aware, shape geometry (TREE-07)
+- [ ] 05-02: Pointer pipeline - mouse, touch, pen, capture, enter/exit/move/pressed/released/wheel, cursor (TREE-04)
+- [ ] 05-03: Host input contract - `window_input` event types, Win32 mapping, headless synthetic input, completing `HostServices` and the pump contract (ABI-05)
+- [ ] 05-04: Gesture recognizer - Tapped, DoubleTapped, RightTapped, Holding (TREE-05)
+- [ ] 05-05: Manipulation engine with inertia, the hidden dependency of every scrolling control (TREE-05)
+- [ ] 05-06: Keyboard input, KeyboardAccelerator, access keys (TREE-06)
+- [ ] 05-07: FocusManager - tab and XY navigation, FocusState, GettingFocus and LosingFocus, focus visuals (TREE-06)
+- [ ] 05-08: Popup layer - popup root, XamlRoot, light dismiss, ToolTip service, Flyout and MenuFlyout placement (TREE-08)
+- [ ] 05-09: Win32 text input and IME through TSF (TREE-09)
+
+### Phase 6: XAML Loader, Fluent Theme and Readiness Gate
+**Goal**: Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
+**Depends on**: Phase 4, Phase 5
+**Requirements**: XAML-01, XAML-02, XAML-03, XAML-04, XAML-07, RES-06, RES-07, TMPL-06, APP-01, APP-05, ABI-02, ABI-04
+**Success Criteria** (what must be TRUE):
+  1. Material's `AppBarButton.xaml` and the Fluent Button section of `generic.xaml` load through `XamlReader.Load`, `Application.LoadComponent` and dictionary-from-URI, and the resulting templated Button changes visual state on hover, press, focus and disabled with WinUI's exact part and state names.
+  2. The Themes (127 files) and Toolkit (49 files) XAML corpus parse into the IR, platform prefixes and `mc:Ignorable` resolve per the Rust platform id, and every unknown type, property or converter is listed in a ranked report that contains only deferred v2 controls.
+  3. A parse error reports file, line and column as `XamlParseException`, and strict-diagnostics mode turns an unresolved `Storyboard.TargetName`, `TemplateBinding`, `ThemeResource` key or VSM state into a failing CI check.
+  4. An `Application` subclass launches a Window and loads resources from `ms-appx:///`, `x:Uid` strings localise from `.resw`, an `x:Load` element realises on `FindName`, and Clipboard, UISettings, DisplayInformation, Launcher, ApplicationData and ResourceLoader are callable, with unsupported areas returning a typed `NotSupported` error.
+  5. A C test program (no Rust, no C#) subclasses `Control` with an `on_measure` callback and a `Foreign`-typed custom property, loads a template from XAML text, binds to a foreign view-model, handles `Click`, and tears down with live-object counters at zero. If it fails, the object model changes before Phase 7.
+**Plans**: 10 plans
+
+Plans:
+- [ ] 06-01: XAML front end - scanner, parser and backend-neutral typed IR with property elements, content properties, implicit collections, `xmlns` and `using:`, all `x:` directives (XAML-01)
+- [ ] 06-02: Markup extensions - StaticResource, ThemeResource, Binding, TemplateBinding, RelativeSource, `x:Null`, `x:Type`, custom MarkupExtension (XAML-02)
+- [ ] 06-03: Conditional XAML - `mc:Ignorable` and platform prefixes resolved before object-graph building (XAML-03)
+- [ ] 06-04: Runtime loader - object-graph builder, `XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI and from string, full type registry, template content as a replayable factory (XAML-04)
+- [ ] 06-05: Parse diagnostics with line and column, and strict mode for CI (XAML-07)
+- [ ] 06-06: Deferred instantiation - `x:Load`, `x:DeferLoadStrategy`, ElementStub, FindName realisation (TMPL-06)
+- [ ] 06-07: Resource loading - `ms-appx:///`, `ms-resource:`, `x:Uid` and `.resw`, asset qualifiers, embedded fonts (RES-07)
+- [ ] 06-08: Application and Window lifecycle (OnLaunched, Resources, RequestedTheme, UnhandledException), and the minimal `Windows.*` subset with typed NotSupported elsewhere (APP-01, APP-05)
+- [ ] 06-09: Fluent theme as XAML data - `generic.xaml`, `*_themeresources.xaml`, density styles, tokens, corpus parse and ranked-unknowns report, template-contract suite, first templated Button end to end (RES-06)
+- [ ] 06-10: Projection-readiness gate - metadata provider for host types, subclassable bases with native-to-host callbacks, the C test program (ABI-02, ABI-04)
+
+### Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery
+**Goal**: Tier 1 primitives, scrolling, virtualisation, navigation and the automation peer tree are ported, each control shipping its peer, TemplateSettings, exact part names, GoToState call sites and upstream tests in the same pass.
+**Depends on**: Phase 6
+**Requirements**: CTRL-01, CTRL-04, LAYT-03, LAYT-04, LAYT-05, A11Y-01, APP-02
+**Success Criteria** (what must be TRUE):
+  1. Every Tier 1 control passes the data-driven template-contract suite on the real Themes XAML (expected parts exist, every state `GoToState` requests exists, setter targets change value), with its automation peer, TemplateSettings and ported upstream tests present and zero stubs or ignored tests.
+  2. A ScrollViewer scrolls by wheel, drag, keyboard and touch inertia, applies snap points and chaining, honours BringIntoView, and raises EffectiveViewport changes as ported upstream tests specify; ScrollBar, Thumb and RepeatButton behave.
+  3. A stress page with 100,000 templated items in an ItemsStackPanel and in an ItemsRepeater (StackLayout, UniformGridLayout, FlowLayout) materialises only visible containers, recycles them on scroll, and records memory and frame time for later comparison with the Phase 1 baseline.
+  4. A Frame navigates forward and back between Pages with the back stack and NavigationCacheMode as upstream tests specify.
+  5. The automation peer tree can be walked from the window root, exposes Scroll, Grid, Window and Text patterns where the Tier 1 controls support them, and reads `AutomationProperties.*` attached properties.
+**Plans**: 9 plans
+**UI hint**: yes
+
+Plans:
+- [ ] 07-01: Automation peer infrastructure - peer tree, pattern interfaces, AutomationProperties attached properties (A11Y-01)
+- [ ] 07-02: Per-control module template and template-contract conformance suite generator (CTRL-04)
+- [ ] 07-03: Tier 1 content controls - Control, ContentControl, ContentPresenter, UserControl, Border, Viewbox, icon controls, TextBlock peer (CTRL-01)
+- [ ] 07-04: Shapes and Image controls with peers and tests (CTRL-01)
+- [ ] 07-05: Page, Frame, back stack, NavigationCacheMode (APP-02)
+- [ ] 07-06: ScrollViewer family - ScrollViewer, ScrollBar, ScrollPresenter, Thumb, RepeatButton, snap points, chaining, BringIntoView, EffectiveViewport (LAYT-05, CTRL-01)
+- [ ] 07-07: ItemContainerGenerator and virtualising panels - ItemsStackPanel, ItemsWrapGrid, VirtualizingStackPanel (LAYT-03)
+- [ ] 07-08: ItemsRepeater and the Layout abstraction - StackLayout, UniformGridLayout, FlowLayout, ElementFactory, RecyclePool (LAYT-04)
+- [ ] 07-09: Popup and ToolTip controls on the Phase 5 popup layer (CTRL-01)
+
+### Phase 8: Controls Wave 2 - Interactive Controls and the Catalog
+**Goal**: Every Tier 2 control plus NavigationView and TabView behaves like WinUI under the ported Fluent theme and is shown in a control catalog on Skia Desktop that passes accessibility and theme checks.
+**Depends on**: Phase 7
+**Requirements**: CTRL-02, CTRL-03, A11Y-02
+**Success Criteria** (what must be TRUE):
+  1. The catalog runs on Skia Desktop with the ported Fluent theme and has a page for each Tier 2 control, NavigationView and TabView; hover, press, focus, disabled and checked states visibly differ, and the template-contract suite, ported upstream tests and stub-detector pass for every one of them.
+  2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
+  3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
+  4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
+**Plans**: 10 plans
+**UI hint**: yes
+
+Plans:
+- [ ] 08-01: Buttons and toggles - Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch (CTRL-02)
+- [ ] 08-02: Range and progress - Slider, ProgressBar, ProgressRing (CTRL-02)
+- [ ] 08-03: Text input - TextBox, PasswordBox, NumberBox with caret, selection, UTF-16 index bridge, clipboard, IME seam (CTRL-02)
+- [ ] 08-04: Selectors and lists - ListBox, ListView, GridView, FlipView with selection, keyboard and grouping (CTRL-02)
+- [ ] 08-05: Drop-down controls - ComboBox, AutoSuggestBox (CTRL-02)
+- [ ] 08-06: Flyout, MenuFlyout, ContentDialog (CTRL-02)
+- [ ] 08-07: CommandBar, AppBarButton, SplitView, Expander, InfoBar (CTRL-02)
+- [ ] 08-08: NavigationView (CTRL-03)
+- [ ] 08-09: TabView (CTRL-03)
+- [ ] 08-10: Control catalog app on Skia Desktop, high-contrast and keyboard-only and text-scaling pass, catalog-wide theme-flip and golden images (A11Y-02; Desktop leg of TOOL-03, which closes in Phase 10)
+
+### Phase 9: XAML Compiler and Theme Trimming
+**Goal**: The same markup compiles to Rust as a second backend over the loader's IR, the compiled catalog is image-identical to the loader catalog, and the theme links by use.
+**Depends on**: Phase 8
+**Requirements**: XAML-05, XAML-06, BIND-03
+**Success Criteria** (what must be TRUE):
+  1. Compiling the catalog's XAML at build time yields Rust with `x:Name` fields, `InitializeComponent` and event wiring, and the compiled catalog's golden images match the loader catalog's within tolerance on every page and state.
+  2. Style, ControlTemplate, VisualStateManager, ThemeResource and part names behave identically in compiled output: the template-contract suite passes on both backends and a theme flip updates compiled templates.
+  3. `x:Bind` works with OneTime as the default, OneWay and TwoWay, function binding, event binding and `x:Phase`, and a bad path fails the build with file, line and column.
+  4. The loader and the compiler consume one IR from one front end (a test feeds the same files to both and compares the IR), and the size report shows the by-use theme build smaller than the whole-theme build.
+**Plans**: 7 plans
+
+Plans:
+- [ ] 09-01: IR hardening and shared helper layer - one front end for both backends, IR comparison test (XAML-06)
+- [ ] 09-02: Rust emitter - object graph, `x:Name` fields, `InitializeComponent`, helpers instead of inline literals (XAML-05)
+- [ ] 09-03: Template, Style, VisualStateManager and ThemeResource emission through the shared TemplateFactory seam (XAML-05)
+- [ ] 09-04: Event wiring, markup extensions and conditional XAML at compile time, with file/line/column diagnostics (XAML-05)
+- [ ] 09-05: `x:Bind` code generation - OneTime default, modes, function and event binding, `x:Phase` (BIND-03)
+- [ ] 09-06: Per-control theme units and by-use linking, with the size report against the Phase 1 baseline (XAML-05)
+- [ ] 09-07: Golden equality between compiled and loader catalogs, theme-flip on compiled templates (XAML-05, XAML-06)
+
+### Phase 10: WebAssembly Host
+**Goal**: The same core and the same catalog run in a browser from a Rust-owned wasm module with one Skia, a requestAnimationFrame frame source and no threads required.
+**Depends on**: Phase 8
+**Requirements**: APP-06, TOOL-03
+**Success Criteria** (what must be TRUE):
+  1. The catalog loads in a browser from a Rust-owned `wasm32-unknown-emscripten` module on a single thread (no cross-origin isolation needed), renders through one Skia on WebGL with a software fallback at requestAnimationFrame cadence, and recovers after a tab is backgrounded or the GPU context is lost.
+  2. Pointer, keyboard, clipboard and IME input (through a hidden input element) work in the browser, and a bundled default font gives text metrics within tolerance of Desktop.
+  3. The catalog's golden images in the browser match Desktop within tolerance, so the catalog has run on Skia Desktop and then on WASM (TOOL-03).
+  4. Compressed download size, instantiate time and time to first frame are recorded in CI next to the Phase 1 baseline with no claim published. If SPIKE-02 passed, the core's staticlib build with the pinned toolchain keeps linking against the .NET WASM runtime in CI (the hosted app is milestone two); if it failed, the milestone-two WASM re-scope is recorded.
+**Plans**: 7 plans
+
+Plans:
+- [ ] 10-01: Rust-owned wasm host crate - pinned toolchain, `panic=abort`, `-Zbuild-std`, build and packaging (APP-06)
+- [ ] 10-02: Browser surface - WebGL context registered with Skia, software fallback, requestAnimationFrame frame source, context-loss handling (APP-06)
+- [ ] 10-03: Browser pump - `request_wake` through MessageChannel or `setTimeout`, no blocking, no threads (APP-06)
+- [ ] 10-04: JS glue - pointer, keyboard, clipboard, IME through a hidden input, bundled default font (APP-06)
+- [ ] 10-05: Catalog in the browser with golden-image parity against Desktop (TOOL-03)
+- [ ] 10-06: Size, instantiate time and time-to-first-frame CI against the Phase 1 baseline (APP-06)
+- [ ] 10-07: .NET-link compatibility check - staticlib build kept linking per the SPIKE-02 outcome, milestone-two re-scope recorded if it failed (APP-06)
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Parallel lanes: Phase 4 and Phase 5 both depend only on Phase 3; Phase 9 and Phase 10 both depend only on Phase 8.
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Spikes, Baseline and Tooling | 11/11 | In Progress | - |
+| 2. Object Model and API Model | 0/10 | Not started | - |
+| 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
+| 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
+| 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
+| 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
+| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
+| 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
+| 10. WebAssembly Host | 0/7 | Not started | - |

@@ -1,0 +1,319 @@
+# Requirements: Uno Platform Rust Port
+
+**Defined:** 2026-12-14
+**Core Value:** WinUI behavioural fidelity — the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
+
+## v1 Requirements
+
+Milestone one: a Rust-only core with a control catalog on Skia Desktop, then WebAssembly, judged on WinUI behavioural fidelity.
+
+### Spikes (Phase 1 gates)
+
+- [ ] **SPIKE-01**: Skia C API coverage — a coverage table of every `SK*` call Uno's paint code makes, deciding `libSkiaSharp` C API (go/no-go) vs `skia-safe` fallback.
+- [ ] **SPIKE-02**: Rust into .NET 11 WASM — a clean-machine link of a Rust `staticlib` into the .NET runtime module, resolving the `exnref` encoding mismatch and the `wasm-opt` relink failure ([dotnet/runtime #132858](https://github.com/dotnet/runtime/issues/132858)).
+- [ ] **SPIKE-03**: Rust-owned WASM — a Rust host running on `wasm32-unknown-emscripten` with the Skia backend and a requestAnimationFrame frame source.
+- [ ] **SPIKE-04**: Tick-driven host — the pump contract (`init`/`pump`/`next_wake`/`post`) proven with a `winit` desktop host.
+- [ ] **SPIKE-05**: Text fidelity — shaping and line-breaking output diffed against Uno/HarfBuzz on a corpus, plus a bidi implementation choice.
+- [ ] **SPIKE-06**: Re-entrancy torture test — property callbacks and layout re-entry without "already borrowed" panics.
+- [ ] **SPIKE-07**: Cross-collector lifetime — a refcounted object header with an external-root bit, weak slot and tracker hook, proven breakable for cross-language cycles.
+- [ ] **SPIKE-08**: API-model generation — one machine-readable model producing Rust tables, C header, and IDs.
+
+### Object Model (OBJM)
+
+- [ ] **OBJM-01**: Runtime type metadata with name-to-type lookup and activation by type name.
+- [ ] **OBJM-02**: `DependencyObject`/`DependencyProperty` with the full value-precedence stack (animation > local > template/style setter > inherited > default).
+- [ ] **OBJM-03**: Property metadata — default value, `PropertyChangedCallback`, `CreateDefaultValueCallback`, `ReadLocalValue`, `ClearValue`, `GetAnimationBaseValue`, `RegisterPropertyChangedCallback`.
+- [ ] **OBJM-04**: Attached properties (Grid.Row, Canvas.Left, AutomationProperties.*, …).
+- [ ] **OBJM-05**: Inherited properties (DataContext, FlowDirection, font properties, Foreground, RequestedTheme, text scale) flowing along the tree.
+- [ ] **OBJM-06**: Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, collections, Uri).
+- [ ] **OBJM-07**: Collections with change notifications (DependencyObjectCollection, UIElementCollection, ItemCollection, observable vectors).
+- [ ] **OBJM-08**: Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, `RunAsync`).
+- [ ] **OBJM-09**: Lifetime and ownership model — parent links, weak refs, cycle-free event handler ownership.
+
+### Trees, Events, Input, Focus (TREE)
+
+- [ ] **TREE-01**: Logical and visual trees with `VisualTreeHelper`, `Parent`, and WinUI's Loaded/Unloaded/enter/leave ordering.
+- [ ] **TREE-02**: Name scopes (`x:Name`, `FindName`, per-template and per-UserControl scopes).
+- [ ] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
+- [ ] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
+- [ ] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
+- [ ] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
+- [ ] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
+- [ ] **TREE-08**: Popup layer — `Popup`, `XamlRoot`, light dismiss, `ToolTip`, `Flyout`/`MenuFlyout` placement.
+- [ ] **TREE-09**: Text input / IME on Win32 (TSF).
+
+### Layout (LAYT)
+
+- [ ] **LAYT-01**: `Measure`/`Arrange` two-pass layout with overrides, `LayoutUpdated`, invalidation, layout-cycle guard, `UseLayoutRounding`, margin/alignment/min/max.
+- [ ] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
+- [ ] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
+- [ ] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
+- [ ] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`).
+- [ ] **LAYT-06**: Transforms and clipping — `RenderTransform`, origin, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping.
+- [ ] **LAYT-07**: Shapes and geometry — Rectangle, Ellipse, Line, Polyline, Polygon, Path, `StreamGeometry` parser, stroke styles.
+- [ ] **LAYT-08**: Brushes — Solid, LinearGradient, RadialGradient, Image, `XamlCompositionBrushBase`, live `ThemeResource` brushes.
+- [ ] **LAYT-09**: Images — `Image`, `BitmapImage`, `ImageBrush`, `Stretch`, PNG/JPEG/WebP/GIF, `ms-appx:///`, DPI qualifiers.
+- [ ] **LAYT-10**: Display/DPI — `RasterizationScale`, `XamlRoot`, window size changes, high-DPI snapping.
+
+### Rendering and Text (REND)
+
+- [ ] **REND-01**: Composition layer — `Visual`, `ContainerVisual`, `SpriteVisual`, `ShapeVisual`, brushes, clips, transforms, damage tracking.
+- [ ] **REND-02**: Skia backend behind a narrow `uno-skia` trait, sharing one Skia instance with SkiaSharp where the C-API route survives SPIKE-01.
+- [ ] **REND-03**: Text layout and rendering — shaping, bidi, line breaking, font fallback, `TextBlock` inlines, trimming, wrapping, `MaxLines`, line height, text scaling.
+
+### Resources, Styling, Theming (RES)
+
+- [ ] **RES-01**: `ResourceDictionary` with `MergedDictionaries`, `ThemeDictionaries`, `Source="ms-appx:///…"`, lazy values, `x:Key`, `x:Shared`.
+- [ ] **RES-02**: `StaticResource` (parse-time) and live `ThemeResource` re-resolution on theme and `RequestedTheme` change.
+- [ ] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
+- [ ] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
+- [ ] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
+- [ ] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
+- [ ] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
+
+### Templating and Visual States (TMPL)
+
+- [ ] **TMPL-01**: `Control` + `ControlTemplate` + `TemplateBinding` + `ContentPresenter` + `ItemsPresenter`, lazy application with `OnApplyTemplate` timing.
+- [ ] **TMPL-02**: `GetTemplateChild` and WinUI's exact template part names per control, degrading as WinUI does when a part is missing.
+- [ ] **TMPL-03**: `TemplateSettings` read-only DPs on the controls whose templates bind to them.
+- [ ] **TMPL-04**: `VisualStateManager` — groups, states, storyboards, setters (incl. `Target="Name.Property"`), `StateTriggers`, `VisualTransition`s, `GoToState`, `CurrentStateChanging/Changed`, `CustomVisualStateManager`.
+- [ ] **TMPL-05**: `DataTemplate`, `DataTemplateSelector`, `ItemsPanelTemplate`, `ItemTemplate`, `ItemContainerStyle`, `ContentTemplate`, `GroupStyle`.
+- [ ] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
+
+### Data Binding (BIND)
+
+- [ ] **BIND-01**: `{Binding}` — dotted paths, indexers, attached properties, modes, `Source`, `ElementName`, `RelativeSource` (Self, TemplatedParent), converters, `FallbackValue`, `TargetNullValue`, `UpdateSourceTrigger`, `DataContext` inheritance.
+- [ ] **BIND-02**: Property and collection change notification (`INotifyPropertyChanged`/`INotifyCollectionChanged` equivalents, observable collections).
+- [ ] **BIND-03**: `x:Bind` — compile-time bindings, `OneTime` default, function binding, event binding, `x:Phase`.
+- [ ] **BIND-04**: Binding failure diagnostics.
+
+### XAML Pipeline (XAML)
+
+- [ ] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
+- [ ] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
+- [ ] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
+- [ ] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
+- [ ] **XAML-05**: Build-time XAML-to-Rust compiler honouring `Style`/`ControlTemplate`/`VisualStateManager`/`ThemeResource`/part names, emitting `x:Name` fields, `InitializeComponent`, event wiring and `x:Bind`.
+- [ ] **XAML-06**: One shared front end / intermediate form for the loader and the compiler.
+- [ ] **XAML-07**: Diagnostics with line and column (`XamlParseException`).
+
+### Controls (CTRL)
+
+- [ ] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
+- [ ] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
+- [ ] **CTRL-03**: NavigationView and TabView.
+- [ ] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
+
+### Animation (ANIM)
+
+- [ ] **ANIM-01**: `Storyboard` and `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`, Begin/Stop/Pause/Seek, `Completed`).
+- [ ] **ANIM-02**: `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames`, easing functions.
+- [ ] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
+- [ ] **ANIM-04**: UI-thread animation everywhere, with the dependent/independent seam kept for a later compositor thread.
+
+### Accessibility (A11Y)
+
+- [ ] **A11Y-01**: `AutomationPeer` tree with control patterns (Invoke, Toggle, Selection, Value, RangeValue, ExpandCollapse, Scroll, Grid, Window, Text) and `AutomationProperties` attached DPs.
+- [ ] **A11Y-02**: High-contrast themes, keyboard-only operability, focus visuals, text scaling.
+
+### Application, Hosts, Non-UI (APP)
+
+- [ ] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
+- [ ] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
+- [ ] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
+- [ ] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
+- [ ] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
+- [ ] **APP-06**: WASM host (Emscripten) — WebGL/software renderer, requestAnimationFrame frame source, gated on SPIKE-02/03.
+
+### Projection Readiness (ABI)
+
+- [ ] **ABI-01**: Stable language-neutral C ABI — opaque handles, stable IDs, API model JSON with fingerprint, generated bindings.
+- [ ] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
+- [ ] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
+- [ ] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
+- [ ] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
+
+### Fidelity Tooling and Method (TOOL)
+
+- [ ] **TOOL-01**: Upstream WinUI/Uno tests ported with each file; no `todo!()` stubs.
+- [ ] **TOOL-02**: Per-file port tracking generated from source, with a `todo!`/`#[ignore]` gate and a deviations register.
+- [ ] **TOOL-03**: Control catalog app running the ported Fluent theme on Skia Desktop, then WASM.
+- [ ] **TOOL-04**: Measured Uno baseline — a trimmed, published app with startup and frame-time traces.
+- [x] **TOOL-05**: Size-budget CI from the first thousand files.
+- [ ] **TOOL-06**: Headless image-diff harness against reference renders.
+
+## v2 Requirements
+
+Deferred to a later release. Tracked but not in the current roadmap.
+
+### Controls and Input
+
+- **CTRL-05**: Tier 3 remainder — TreeView, CalendarView, DatePicker, TimePicker, ColorPicker, TeachingTip, BreadcrumbBar, SelectorBar, PipsPager, SplitButton, DropDownButton, RadioButtons, RatingControl, PersonPicture, TwoPaneView, MenuBar, CommandBarFlyout, TitleBar.
+- **TREE-10**: Drag and drop (`CanDrag`, `AllowDrop`, `DataPackage`).
+- **TREE-11**: IME beyond Win32/browser (Linux, Android, iOS).
+
+### Rendering and Animation
+
+- **ANIM-05**: Compositor-thread animation and implicit Composition animations (`ExpressionAnimation`, `KeyFrameAnimation`).
+- **REND-04**: Acrylic/Mica/backdrop brushes, `ThemeShadow`/`DropShadow`, lighting effects.
+- **REND-05**: `ConnectedAnimation`, `ParallaxView`, Lottie (`AnimatedVisualPlayer`).
+
+### Accessibility and Hosts
+
+- **A11Y-03**: Platform accessibility bridges — UIA on Win32, ARIA on WASM, AT-SPI, NSAccessibility, Android/iOS.
+- **APP-07**: Android host.
+- **APP-08**: iOS host.
+- **APP-09**: Linux host (X11/Wayland).
+- **APP-10**: Native element hosting on Skia (WebView2, media, platform controls).
+- **APP-11**: RichEditBox/RichTextBlock depth, MapControl, InkCanvas.
+- **APP-12**: The `Windows.*` long tail (sensors, Bluetooth, geolocation, contacts, …), feature-gated.
+
+### Projection
+
+- **PROJ-01**: C# projection over the core, allowing C# apps on all five platforms (milestone two). Parity bar decided at milestone two.
+
+## Out of Scope
+
+Explicitly excluded. Documented to prevent scope creep.
+
+| Feature | Reason |
+|---------|--------|
+| Compiling WinUI's C++ as-is | Its README says it cannot be built outside Microsoft; it drags in COM/WinRT and Windows-only infrastructure. The C++ is the reference, not the build input. |
+| Re-implementing the .NET runtime/BCL in Rust | Huge, bloats binaries, defeats the purpose. Use `Option`, `Result`, traits, iterators, `Rc`/`Weak`, RAII. |
+| Full WinRT/COM ABI inside the core on non-Windows hosts | Needs a WinRT runtime on every platform, unverified off Windows. Use a C ABI with handles/IDs and WinRT-shaped semantics. |
+| Avalonia/FerroUI-style styling (pseudo-classes, renamed parts, selectors) | Breaks Themes/Toolkit XAML — the exact mismatch that voids fidelity. |
+| An "improved" control look or renamed template parts/states | Voids "runs unmodified"; creates silent divergence. Deviations go in a register. |
+| Non-Skia native-view renderers per platform | Doubles every control's code; contradicts one-core design. |
+| Porting Toolkit/Themes/Extensions to Rust | They are C#/XAML written against the WinUI API; they run through the C# projection. Their XAML is the compatibility test input. |
+| Hot Reload / Hot Design | Both assume managed code; a separate tooling effort. |
+| Dual API namespaces (`Windows.UI.Xaml` and `Microsoft.UI.Xaml`) | Doubles the surface. `Microsoft.UI.Xaml` names only. |
+| Per-type startup registration of every class/property | Measured binary-size and startup cost. Use static tables and lazy lookups. |
+| Writing a text shaper / BiDi / line breaker | Months of work, no fidelity gain. Use HarfBuzz- and ICU-class libraries. |
+| Publishing size or speed claims before the baseline | No baseline exists for Uno, WinUI or FerroUI. Measure first. |
+| Mixing Rust and C# in one process | Pays for both runtimes. One front end per app. |
+| Windows-only features (XAML Islands, `XamlHost`, DirectComposition interop, live tiles, Reveal/lights, `MapControl`, `InkCanvas`, `Hub`, `SemanticZoom`) | Windows-specific or deprecated; large cost, little cross-platform value. |
+| `x:Bind` before the XAML compiler | Requires the compiler and property observation; sequenced after the template/VSM/resource pipeline. |
+
+## Traceability
+
+Which phases cover which requirements. Updated during roadmap creation.
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| SPIKE-01 | Phase 1 | Pending |
+| SPIKE-02 | Phase 1 | Pending |
+| SPIKE-03 | Phase 1 | Pending |
+| SPIKE-04 | Phase 1 | Pending |
+| SPIKE-05 | Phase 1 | Pending |
+| SPIKE-06 | Phase 1 | Pending |
+| SPIKE-07 | Phase 1 | Pending |
+| SPIKE-08 | Phase 1 | Pending |
+| OBJM-01 | Phase 2 | Pending |
+| OBJM-02 | Phase 2 | Pending |
+| OBJM-03 | Phase 2 | Pending |
+| OBJM-04 | Phase 2 | Pending |
+| OBJM-05 | Phase 2 | Pending |
+| OBJM-06 | Phase 2 | Pending |
+| OBJM-07 | Phase 2 | Pending |
+| OBJM-08 | Phase 2 | Pending |
+| OBJM-09 | Phase 2 | Pending |
+| TREE-01 | Phase 2 | Pending |
+| TREE-02 | Phase 2 | Pending |
+| TREE-03 | Phase 2 | Pending |
+| TREE-04 | Phase 5 | Pending |
+| TREE-05 | Phase 5 | Pending |
+| TREE-06 | Phase 5 | Pending |
+| TREE-07 | Phase 5 | Pending |
+| TREE-08 | Phase 5 | Pending |
+| TREE-09 | Phase 5 | Pending |
+| LAYT-01 | Phase 3 | Pending |
+| LAYT-02 | Phase 3 | Pending |
+| LAYT-03 | Phase 7 | Pending |
+| LAYT-04 | Phase 7 | Pending |
+| LAYT-05 | Phase 7 | Pending |
+| LAYT-06 | Phase 3 | Pending |
+| LAYT-07 | Phase 3 | Pending |
+| LAYT-08 | Phase 3 | Pending |
+| LAYT-09 | Phase 3 | Pending |
+| LAYT-10 | Phase 3 | Pending |
+| REND-01 | Phase 3 | Pending |
+| REND-02 | Phase 3 | Pending |
+| REND-03 | Phase 3 | Pending |
+| RES-01 | Phase 4 | Pending |
+| RES-02 | Phase 4 | Pending |
+| RES-03 | Phase 4 | Pending |
+| RES-04 | Phase 4 | Pending |
+| RES-05 | Phase 4 | Pending |
+| RES-06 | Phase 6 | Pending |
+| RES-07 | Phase 6 | Pending |
+| TMPL-01 | Phase 4 | Pending |
+| TMPL-02 | Phase 4 | Pending |
+| TMPL-03 | Phase 4 | Pending |
+| TMPL-04 | Phase 4 | Pending |
+| TMPL-05 | Phase 4 | Pending |
+| TMPL-06 | Phase 6 | Pending |
+| BIND-01 | Phase 4 | Pending |
+| BIND-02 | Phase 4 | Pending |
+| BIND-03 | Phase 9 | Pending |
+| BIND-04 | Phase 4 | Pending |
+| XAML-01 | Phase 6 | Pending |
+| XAML-02 | Phase 6 | Pending |
+| XAML-03 | Phase 6 | Pending |
+| XAML-04 | Phase 6 | Pending |
+| XAML-05 | Phase 9 | Pending |
+| XAML-06 | Phase 9 | Pending |
+| XAML-07 | Phase 6 | Pending |
+| CTRL-01 | Phase 7 | Pending |
+| CTRL-02 | Phase 8 | Pending |
+| CTRL-03 | Phase 8 | Pending |
+| CTRL-04 | Phase 7 | Pending |
+| ANIM-01 | Phase 4 | Pending |
+| ANIM-02 | Phase 4 | Pending |
+| ANIM-03 | Phase 4 | Pending |
+| ANIM-04 | Phase 4 | Pending |
+| A11Y-01 | Phase 7 | Pending |
+| A11Y-02 | Phase 8 | Pending |
+| APP-01 | Phase 6 | Pending |
+| APP-02 | Phase 7 | Pending |
+| APP-03 | Phase 3 | Pending |
+| APP-04 | Phase 3 | Pending |
+| APP-05 | Phase 6 | Pending |
+| APP-06 | Phase 10 | Pending |
+| ABI-01 | Phase 2 | Pending |
+| ABI-02 | Phase 6 | Pending |
+| ABI-03 | Phase 2 | Pending |
+| ABI-04 | Phase 6 | Pending |
+| ABI-05 | Phase 5 | Pending |
+| TOOL-01 | Phase 2 | Pending |
+| TOOL-02 | Phase 2 | Pending |
+| TOOL-03 | Phase 10 | Pending |
+| TOOL-04 | Phase 1 | Pending |
+| TOOL-05 | Phase 1 | Complete |
+| TOOL-06 | Phase 1 | Pending |
+
+**Coverage:**
+- v1 requirements: 90 total
+- Mapped to phases: 90
+- Unmapped: 0
+
+| Phase | Requirements |
+|-------|--------------|
+| Phase 1 | 11 |
+| Phase 2 | 16 |
+| Phase 3 | 12 |
+| Phase 4 | 17 |
+| Phase 5 | 7 |
+| Phase 6 | 12 |
+| Phase 7 | 7 |
+| Phase 8 | 3 |
+| Phase 9 | 3 |
+| Phase 10 | 2 |
+
+**Mapping notes:**
+- A requirement is mapped to the phase where it becomes fully true. TOOL-03 closes in Phase 10 (its Desktop leg is built in Phase 8), and XAML-06 closes in Phase 9 (the IR is designed in Phase 6, the second backend arrives in Phase 9).
+- TOOL-01, TOOL-02 and CTRL-04 are method gates. They are mapped to the phase that establishes them (Phase 2 and Phase 7) and stay as success conditions in every later phase.
+- LAYT-07 and LAYT-09 (shape and image semantics) land in Phase 3; CTRL-01 in Phase 7 adds the peers, parts and tests for the same classes.
+
+---
+*Requirements defined: 2026-12-14*
+*Last updated: 2026-12-14 after roadmap creation (traceability filled)*

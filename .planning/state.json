@@ -1,0 +1,63 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Spikes, Baseline and Tooling",
+      "status": "in_progress"
+    },
+    {
+      "number": "2",
+      "name": "Object Model and API Model",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Layout, Composition, Text and First Pixels",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "Styling, Templating, Animation and Binding",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Input, Focus, Gestures and Popups",
+      "status": "pending"
+    },
+    {
+      "number": "6",
+      "name": "XAML Loader, Fluent Theme and Readiness Gate",
+      "status": "pending"
+    },
+    {
+      "number": "7",
+      "name": "Controls Wave 1 - Primitives, Scrolling and Items Machinery",
+      "status": "pending"
+    },
+    {
+      "number": "8",
+      "name": "Controls Wave 2 - Interactive Controls and the Catalog",
+      "status": "pending"
+    },
+    {
+      "number": "9",
+      "name": "XAML Compiler and Theme Trimming",
+      "status": "pending"
+    },
+    {
+      "number": "10",
+      "name": "WebAssembly Host",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 10 · 0% · executing"
+  },
+  "updated_at": "2026-12-15T04:57:03.927Z"
+}

@@ -4,3 +4,4 @@ obj/
 *.user
 baseline/.work/
 .cache/
+.claude/settings.local.json
