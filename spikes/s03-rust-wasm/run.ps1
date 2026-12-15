@@ -54,6 +54,7 @@ $crateObj = Join-Path $PSScriptRoot 'target\s03-crate.o'
 if ($LASTEXITCODE -ne 0) { Log 'OBJECT EMIT FAILED'; exit 1 }
 
 $eh = 0
+$calls = 0
 $scanned = 0
 $failed = @()
 $objects = @(Get-Item $crateObj) + @(Get-ChildItem -Path $releaseDir -Recurse -File | Where-Object { $_.Extension -in '.o', '.rlib' })
@@ -61,10 +62,16 @@ foreach ($f in $objects) {
     $out = & $objdump -d $f.FullName 2>$null
     if ($LASTEXITCODE -ne 0 -or $null -eq $out) { $failed += $f.Name; continue }
     $scanned++
-    $eh += [regex]::Matches(($out -join "`n"), '(?m)\|\s*(try_table|catch_all|throw_ref|rethrow|delegate|try)\b').Count
+    # llvm-objdump prints "<addr>: <bytes>  <mnemonic> ..." — the mnemonic follows the
+    # byte column, not a '|'. The original '(?m)\|\s*...' pattern never matched, so the
+    # count was always 0 (found by SPIKE-02, which uses the same fixed form).
+    $eh += [regex]::Matches(($out -join "`n"), '(?m)^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2}\s+)+\s*(try_table|catch_all|throw_ref|rethrow|delegate|try)\b').Count
+    $calls += [regex]::Matches(($out -join "`n"), '(?m)^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2}\s+)+\s*call\b').Count
 }
 Log "RUST_EH_COUNT=$eh"
-Log "EH_SCANNED_OBJECTS=$scanned EH_SCAN_FAILED=$($failed.Count)"
+Log "EH_SCANNED_OBJECTS=$scanned EH_SCAN_FAILED=$($failed.Count) CALL_INSTRUCTIONS=$calls"
+# Positive control: a scanner that sees no instructions at all proves nothing.
+if ($calls -eq 0) { Log 'EH SCANNER MISS — no call instructions matched; refusing a 0 count'; exit 1 }
 
 # Serve and drive from headless Chrome. `--dump-dom --virtual-time-budget` does not drive
 # requestAnimationFrame in headless Chrome, so serve.mjs drives the page over the DevTools

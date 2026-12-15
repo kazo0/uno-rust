@@ -64,6 +64,11 @@ From `evidence/run.log`:
 
 ```
 RUST_EH_COUNT=0        (over all Rust objects: the crate's .o plus the build-std std/panic_abort rlibs)
+                       CORRECTION (2026-12-15): the scanner that produced this line matched
+                       mnemonics after '|', but llvm-objdump prints them after the byte column,
+                       so the original count was 0 without measuring. run.ps1 now uses the fixed
+                       pattern plus a CALL_INSTRUCTIONS positive control; SPIKE-02's independently
+                       fixed scanner measured 0 for the same recipe. Re-run pending.
 FRAMES=120             (requestAnimationFrame-driven, >= 60 required)
 DISTINCT=120           (per-frame 32-bit FNV hash of the Skia pixels; >= 30 required, so no static frame)
 WASM_BYTES=2107244     (module size, raw)
