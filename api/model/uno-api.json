@@ -1,25 +1,1769 @@
 {
   "format": "uno-api/1",
   "abi_version": 1,
-  "fingerprint": "db0e08da22792ea8",
+  "fingerprint": "b1df5df04d3acca8",
   "types": [
     {
-      "id": 1,
-      "name": "Microsoft.UI.Xaml.UIElement",
+      "id": 2,
+      "name": "Microsoft.UI.Xaml.Controls.Border",
       "kind": "class",
-      "base": null,
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
       "properties": [
         {
-          "id": 1,
-          "name": "Opacity",
-          "value_type": "f64",
-          "default": "1.0",
+          "id": 2,
+          "name": "Background",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 3,
+          "name": "BackgroundSizing",
+          "value_type": "Microsoft.UI.Xaml.Controls.BackgroundSizing",
+          "default": "InnerBorderEdge",
+          "flags": []
+        },
+        {
+          "id": 4,
+          "name": "BorderBrush",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 5,
+          "name": "BorderThickness",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 6,
+          "name": "Child",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 7,
+          "name": "CornerRadius",
+          "value_type": "Microsoft.UI.Xaml.CornerRadius",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 8,
+          "name": "Padding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
           "flags": []
         }
       ],
       "events": [],
       "methods": [],
       "overridables": []
+    },
+    {
+      "id": 3,
+      "name": "Microsoft.UI.Xaml.Controls.Button",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
+      "properties": [
+        {
+          "id": 9,
+          "name": "Flyout",
+          "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
+          "default": "null",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 4,
+      "name": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "properties": [
+        {
+          "id": 10,
+          "name": "Content",
+          "value_type": "object",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 11,
+          "name": "ContentTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 12,
+          "name": "ContentTemplateRoot",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 13,
+          "name": "ContentTemplateSelector",
+          "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+          "default": "null",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [
+        {
+          "id": 14,
+          "name": "OnContentChanged",
+          "params": [
+            {
+              "name": "oldContent",
+              "type": "object"
+            },
+            {
+              "name": "newContent",
+              "type": "object"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 15,
+          "name": "OnContentTemplateChanged",
+          "params": [
+            {
+              "name": "oldContentTemplate",
+              "type": "Microsoft.UI.Xaml.DataTemplate"
+            },
+            {
+              "name": "newContentTemplate",
+              "type": "Microsoft.UI.Xaml.DataTemplate"
+            }
+          ],
+          "returns": "void"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Microsoft.UI.Xaml.Controls.Control",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "properties": [
+        {
+          "id": 16,
+          "name": "Background",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 17,
+          "name": "BorderBrush",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 18,
+          "name": "BorderThickness",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 19,
+          "name": "CornerRadius",
+          "value_type": "Microsoft.UI.Xaml.CornerRadius",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 20,
+          "name": "FontFamily",
+          "value_type": "Microsoft.UI.Xaml.Media.FontFamily",
+          "default": "XamlAutoFontFamily",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 21,
+          "name": "FontSize",
+          "value_type": "f64",
+          "default": "14.0",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 22,
+          "name": "FontWeight",
+          "value_type": "Windows.UI.Text.FontWeight",
+          "default": "Normal",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 23,
+          "name": "Foreground",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 24,
+          "name": "HorizontalContentAlignment",
+          "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Center",
+          "flags": []
+        },
+        {
+          "id": 25,
+          "name": "IsEnabled",
+          "value_type": "bool",
+          "default": "true",
+          "flags": []
+        },
+        {
+          "id": 26,
+          "name": "Padding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 27,
+          "name": "TabNavigation",
+          "value_type": "Microsoft.UI.Xaml.Input.KeyboardNavigationMode",
+          "default": "Local",
+          "flags": []
+        },
+        {
+          "id": 28,
+          "name": "Template",
+          "value_type": "Microsoft.UI.Xaml.Controls.ControlTemplate",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 29,
+          "name": "VerticalContentAlignment",
+          "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Center",
+          "flags": []
+        }
+      ],
+      "events": [
+        {
+          "id": 30,
+          "name": "FocusEngaged",
+          "handler": "Windows.Foundation.TypedEventHandler<Microsoft.UI.Xaml.Controls.Control,Microsoft.UI.Xaml.Controls.FocusEngagedEventArgs>"
+        },
+        {
+          "id": 31,
+          "name": "IsEnabledChanged",
+          "handler": "Microsoft.UI.Xaml.DependencyPropertyChangedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 32,
+          "name": "ApplyTemplate",
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "id": 33,
+          "name": "RemoveFocusEngagement",
+          "params": [],
+          "returns": "void"
+        }
+      ],
+      "overridables": [
+        {
+          "id": 34,
+          "name": "OnGotFocus",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.RoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 35,
+          "name": "OnKeyDown",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Input.KeyRoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 36,
+          "name": "OnKeyUp",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Input.KeyRoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 37,
+          "name": "OnLostFocus",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.RoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 38,
+          "name": "OnPointerMoved",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Input.PointerRoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 39,
+          "name": "OnPointerPressed",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Input.PointerRoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 40,
+          "name": "OnPointerReleased",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Input.PointerRoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 41,
+          "name": "OnTapped",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Input.TappedRoutedEventArgs"
+            }
+          ],
+          "returns": "void"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Microsoft.UI.Xaml.Controls.Grid",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Panel",
+      "properties": [
+        {
+          "id": 42,
+          "name": "Column",
+          "value_type": "i32",
+          "default": "0",
+          "flags": [
+            "attached"
+          ]
+        },
+        {
+          "id": 43,
+          "name": "ColumnDefinitions",
+          "value_type": "Microsoft.UI.Xaml.Controls.ColumnDefinitionCollection",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 44,
+          "name": "ColumnSpacing",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 45,
+          "name": "ColumnSpan",
+          "value_type": "i32",
+          "default": "1",
+          "flags": [
+            "attached"
+          ]
+        },
+        {
+          "id": 46,
+          "name": "Padding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 47,
+          "name": "Row",
+          "value_type": "i32",
+          "default": "0",
+          "flags": [
+            "attached"
+          ]
+        },
+        {
+          "id": 48,
+          "name": "RowDefinitions",
+          "value_type": "Microsoft.UI.Xaml.Controls.RowDefinitionCollection",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 49,
+          "name": "RowSpacing",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 50,
+          "name": "RowSpan",
+          "value_type": "i32",
+          "default": "1",
+          "flags": [
+            "attached"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 7,
+      "name": "Microsoft.UI.Xaml.Controls.Image",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "properties": [
+        {
+          "id": 51,
+          "name": "NineGrid",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 52,
+          "name": "Source",
+          "value_type": "Microsoft.UI.Xaml.Media.ImageSource",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 53,
+          "name": "Stretch",
+          "value_type": "Microsoft.UI.Xaml.Media.Stretch",
+          "default": "Uniform",
+          "flags": []
+        }
+      ],
+      "events": [
+        {
+          "id": 54,
+          "name": "ImageFailed",
+          "handler": "Microsoft.UI.Xaml.ExceptionRoutedEventHandler"
+        },
+        {
+          "id": 55,
+          "name": "ImageOpened",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 56,
+          "name": "GetAlphaMask",
+          "params": [],
+          "returns": "Microsoft.UI.Composition.CompositionBrush"
+        }
+      ],
+      "overridables": []
+    },
+    {
+      "id": 8,
+      "name": "Microsoft.UI.Xaml.Controls.ItemsControl",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "properties": [
+        {
+          "id": 57,
+          "name": "DisplayMemberPath",
+          "value_type": "string",
+          "default": "",
+          "flags": []
+        },
+        {
+          "id": 58,
+          "name": "IsGrouping",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 59,
+          "name": "ItemContainerStyle",
+          "value_type": "Microsoft.UI.Xaml.Style",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 60,
+          "name": "ItemTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 61,
+          "name": "Items",
+          "value_type": "Microsoft.UI.Xaml.Controls.ItemCollection",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 62,
+          "name": "ItemsPanel",
+          "value_type": "Microsoft.UI.Xaml.Controls.ItemsPanelTemplate",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 63,
+          "name": "ItemsSource",
+          "value_type": "object",
+          "default": "null",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 64,
+          "name": "GroupHeaderContainerFromItemContainer",
+          "params": [
+            {
+              "name": "itemContainer",
+              "type": "Microsoft.UI.Xaml.DependencyObject"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.DependencyObject"
+        }
+      ],
+      "overridables": [
+        {
+          "id": 65,
+          "name": "ClearContainerForItemOverride",
+          "params": [
+            {
+              "name": "element",
+              "type": "Microsoft.UI.Xaml.DependencyObject"
+            },
+            {
+              "name": "item",
+              "type": "object"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 66,
+          "name": "GetContainerForItemOverride",
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.DependencyObject"
+        },
+        {
+          "id": 67,
+          "name": "IsItemItsOwnContainerOverride",
+          "params": [
+            {
+              "name": "item",
+              "type": "object"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "id": 68,
+          "name": "OnItemsChanged",
+          "params": [
+            {
+              "name": "e",
+              "type": "object"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 69,
+          "name": "PrepareContainerForItemOverride",
+          "params": [
+            {
+              "name": "element",
+              "type": "Microsoft.UI.Xaml.DependencyObject"
+            },
+            {
+              "name": "item",
+              "type": "object"
+            }
+          ],
+          "returns": "void"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Microsoft.UI.Xaml.Controls.Page",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.UserControl",
+      "properties": [
+        {
+          "id": 70,
+          "name": "Frame",
+          "value_type": "Microsoft.UI.Xaml.Controls.Frame",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 71,
+          "name": "NavigationCacheMode",
+          "value_type": "Microsoft.UI.Xaml.Navigation.NavigationCacheMode",
+          "default": "Disabled",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [
+        {
+          "id": 72,
+          "name": "OnNavigatedFrom",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Navigation.NavigationEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 73,
+          "name": "OnNavigatedTo",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Navigation.NavigationEventArgs"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 74,
+          "name": "OnNavigatingFrom",
+          "params": [
+            {
+              "name": "e",
+              "type": "Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs"
+            }
+          ],
+          "returns": "void"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Microsoft.UI.Xaml.Controls.Panel",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "properties": [
+        {
+          "id": 75,
+          "name": "Background",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 76,
+          "name": "Children",
+          "value_type": "Microsoft.UI.Xaml.Controls.UIElementCollection",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 77,
+          "name": "ChildrenTransitions",
+          "value_type": "Microsoft.UI.Xaml.Media.Animation.TransitionCollection",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 78,
+          "name": "IsItemsHost",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 11,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "properties": [
+        {
+          "id": 79,
+          "name": "ClickMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.ClickMode",
+          "default": "Release",
+          "flags": []
+        },
+        {
+          "id": 80,
+          "name": "Command",
+          "value_type": "Microsoft.UI.Xaml.Input.ICommand",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 81,
+          "name": "CommandParameter",
+          "value_type": "object",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 82,
+          "name": "IsPointerOver",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 83,
+          "name": "IsPressed",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 84,
+          "name": "Click",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        }
+      ],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 12,
+      "name": "Microsoft.UI.Xaml.Controls.StackPanel",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Panel",
+      "properties": [
+        {
+          "id": 85,
+          "name": "BorderBrush",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 86,
+          "name": "BorderThickness",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 87,
+          "name": "CornerRadius",
+          "value_type": "Microsoft.UI.Xaml.CornerRadius",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 88,
+          "name": "Orientation",
+          "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
+          "flags": []
+        },
+        {
+          "id": 89,
+          "name": "Padding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 90,
+          "name": "Spacing",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 13,
+      "name": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "properties": [
+        {
+          "id": 91,
+          "name": "FontSize",
+          "value_type": "f64",
+          "default": "14.0",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 92,
+          "name": "Foreground",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 93,
+          "name": "IsTextSelectionEnabled",
+          "value_type": "bool",
+          "default": "false",
+          "flags": []
+        },
+        {
+          "id": 94,
+          "name": "IsTextTrimmed",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 95,
+          "name": "LineHeight",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 96,
+          "name": "MaxLines",
+          "value_type": "i32",
+          "default": "0",
+          "flags": []
+        },
+        {
+          "id": 97,
+          "name": "Padding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 98,
+          "name": "Text",
+          "value_type": "string",
+          "default": "",
+          "flags": []
+        },
+        {
+          "id": 99,
+          "name": "TextAlignment",
+          "value_type": "Microsoft.UI.Xaml.TextAlignment",
+          "default": "Left",
+          "flags": []
+        },
+        {
+          "id": 100,
+          "name": "TextTrimming",
+          "value_type": "Microsoft.UI.Xaml.TextTrimming",
+          "default": "None",
+          "flags": []
+        },
+        {
+          "id": 101,
+          "name": "TextWrapping",
+          "value_type": "Microsoft.UI.Xaml.TextWrapping",
+          "default": "NoWrap",
+          "flags": []
+        }
+      ],
+      "events": [
+        {
+          "id": 102,
+          "name": "IsTextTrimmedChanged",
+          "handler": "Windows.Foundation.TypedEventHandler<Microsoft.UI.Xaml.Controls.TextBlock,Microsoft.UI.Xaml.Controls.IsTextTrimmedChangedEventArgs>"
+        },
+        {
+          "id": 103,
+          "name": "SelectionChanged",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 104,
+          "name": "CopySelectionToClipboard",
+          "params": [],
+          "returns": "void"
+        },
+        {
+          "id": 105,
+          "name": "Select",
+          "params": [
+            {
+              "name": "start",
+              "type": "Microsoft.UI.Xaml.Documents.TextPointer"
+            },
+            {
+              "name": "end",
+              "type": "Microsoft.UI.Xaml.Documents.TextPointer"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 106,
+          "name": "SelectAll",
+          "params": [],
+          "returns": "void"
+        }
+      ],
+      "overridables": []
+    },
+    {
+      "id": 14,
+      "name": "Microsoft.UI.Xaml.Controls.UserControl",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "properties": [
+        {
+          "id": 107,
+          "name": "Content",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "default": "null",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 15,
+      "name": "Microsoft.UI.Xaml.DependencyObject",
+      "kind": "class",
+      "base": null,
+      "properties": [
+        {
+          "id": 108,
+          "name": "DispatcherQueue",
+          "value_type": "Microsoft.UI.Dispatching.DispatcherQueue",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 109,
+          "name": "ClearValue",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 110,
+          "name": "GetAnimationBaseValue",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            }
+          ],
+          "returns": "object"
+        },
+        {
+          "id": 111,
+          "name": "GetValue",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            }
+          ],
+          "returns": "object"
+        },
+        {
+          "id": 112,
+          "name": "ReadLocalValue",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            }
+          ],
+          "returns": "object"
+        },
+        {
+          "id": 113,
+          "name": "RegisterPropertyChangedCallback",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            },
+            {
+              "name": "callback",
+              "type": "Microsoft.UI.Xaml.DependencyPropertyChangedCallback"
+            }
+          ],
+          "returns": "i64"
+        },
+        {
+          "id": 114,
+          "name": "SetValue",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            },
+            {
+              "name": "value",
+              "type": "object"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 115,
+          "name": "UnregisterPropertyChangedCallback",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            },
+            {
+              "name": "token",
+              "type": "i64"
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "overridables": []
+    },
+    {
+      "id": 16,
+      "name": "Microsoft.UI.Xaml.FrameworkElement",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.UIElement",
+      "properties": [
+        {
+          "id": 116,
+          "name": "ActualHeight",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 117,
+          "name": "ActualWidth",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 118,
+          "name": "DataContext",
+          "value_type": "object",
+          "default": "null",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 119,
+          "name": "FlowDirection",
+          "value_type": "Microsoft.UI.Xaml.FlowDirection",
+          "default": "LeftToRight",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 120,
+          "name": "Height",
+          "value_type": "f64",
+          "default": "NaN",
+          "flags": []
+        },
+        {
+          "id": 121,
+          "name": "HorizontalAlignment",
+          "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Stretch",
+          "flags": []
+        },
+        {
+          "id": 122,
+          "name": "Margin",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0,0,0,0",
+          "flags": []
+        },
+        {
+          "id": 123,
+          "name": "MaxHeight",
+          "value_type": "f64",
+          "default": "Infinity",
+          "flags": []
+        },
+        {
+          "id": 124,
+          "name": "MaxWidth",
+          "value_type": "f64",
+          "default": "Infinity",
+          "flags": []
+        },
+        {
+          "id": 125,
+          "name": "MinHeight",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 126,
+          "name": "MinWidth",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 127,
+          "name": "Name",
+          "value_type": "string",
+          "default": "",
+          "flags": []
+        },
+        {
+          "id": 128,
+          "name": "RequestedTheme",
+          "value_type": "Microsoft.UI.Xaml.ElementTheme",
+          "default": "Default",
+          "flags": []
+        },
+        {
+          "id": 129,
+          "name": "Style",
+          "value_type": "Microsoft.UI.Xaml.Style",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 130,
+          "name": "Tag",
+          "value_type": "object",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 131,
+          "name": "VerticalAlignment",
+          "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Stretch",
+          "flags": []
+        },
+        {
+          "id": 132,
+          "name": "Width",
+          "value_type": "f64",
+          "default": "NaN",
+          "flags": []
+        }
+      ],
+      "events": [
+        {
+          "id": 133,
+          "name": "DataContextChanged",
+          "handler": "Windows.Foundation.TypedEventHandler<Microsoft.UI.Xaml.FrameworkElement,Microsoft.UI.Xaml.DataContextChangedEventArgs>"
+        },
+        {
+          "id": 134,
+          "name": "LayoutUpdated",
+          "handler": "Windows.Foundation.EventHandler<object>"
+        },
+        {
+          "id": 135,
+          "name": "Loaded",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        },
+        {
+          "id": 136,
+          "name": "SizeChanged",
+          "handler": "Microsoft.UI.Xaml.SizeChangedEventHandler"
+        },
+        {
+          "id": 137,
+          "name": "Unloaded",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 138,
+          "name": "FindName",
+          "params": [
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ],
+          "returns": "object"
+        },
+        {
+          "id": 139,
+          "name": "GetBindingExpression",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.Data.BindingExpression"
+        },
+        {
+          "id": 140,
+          "name": "SetBinding",
+          "params": [
+            {
+              "name": "dp",
+              "type": "Microsoft.UI.Xaml.DependencyProperty"
+            },
+            {
+              "name": "binding",
+              "type": "Microsoft.UI.Xaml.Data.BindingBase"
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "overridables": [
+        {
+          "id": 141,
+          "name": "ArrangeOverride",
+          "params": [
+            {
+              "name": "finalSize",
+              "type": "Windows.Foundation.Size"
+            }
+          ],
+          "returns": "Windows.Foundation.Size"
+        },
+        {
+          "id": 142,
+          "name": "GoToElementStateCore",
+          "params": [
+            {
+              "name": "stateName",
+              "type": "string"
+            },
+            {
+              "name": "useTransitions",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "id": 143,
+          "name": "MeasureOverride",
+          "params": [
+            {
+              "name": "availableSize",
+              "type": "Windows.Foundation.Size"
+            }
+          ],
+          "returns": "Windows.Foundation.Size"
+        },
+        {
+          "id": 144,
+          "name": "OnApplyTemplate",
+          "params": [],
+          "returns": "void"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Microsoft.UI.Xaml.Setter",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.SetterBase",
+      "properties": [
+        {
+          "id": 145,
+          "name": "Property",
+          "value_type": "Microsoft.UI.Xaml.DependencyProperty",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 146,
+          "name": "Target",
+          "value_type": "Microsoft.UI.Xaml.TargetPropertyPath",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 147,
+          "name": "Value",
+          "value_type": "object",
+          "default": "null",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 18,
+      "name": "Microsoft.UI.Xaml.SetterBase",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "properties": [
+        {
+          "id": 148,
+          "name": "IsSealed",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 19,
+      "name": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Shapes.Shape",
+      "properties": [
+        {
+          "id": 149,
+          "name": "RadiusX",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 150,
+          "name": "RadiusY",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    },
+    {
+      "id": 20,
+      "name": "Microsoft.UI.Xaml.Shapes.Shape",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "properties": [
+        {
+          "id": 151,
+          "name": "Fill",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 152,
+          "name": "Stretch",
+          "value_type": "Microsoft.UI.Xaml.Media.Stretch",
+          "default": "None",
+          "flags": []
+        },
+        {
+          "id": 153,
+          "name": "Stroke",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 154,
+          "name": "StrokeDashOffset",
+          "value_type": "f64",
+          "default": "0.0",
+          "flags": []
+        },
+        {
+          "id": 155,
+          "name": "StrokeMiterLimit",
+          "value_type": "f64",
+          "default": "10.0",
+          "flags": []
+        },
+        {
+          "id": 156,
+          "name": "StrokeThickness",
+          "value_type": "f64",
+          "default": "1.0",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 157,
+          "name": "GetAlphaMask",
+          "params": [],
+          "returns": "Microsoft.UI.Composition.CompositionBrush"
+        }
+      ],
+      "overridables": []
+    },
+    {
+      "id": 21,
+      "name": "Microsoft.UI.Xaml.Style",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "properties": [
+        {
+          "id": 158,
+          "name": "BasedOn",
+          "value_type": "Microsoft.UI.Xaml.Style",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 159,
+          "name": "IsSealed",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 160,
+          "name": "Setters",
+          "value_type": "Microsoft.UI.Xaml.SetterBaseCollection",
+          "default": "null",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 161,
+          "name": "TargetType",
+          "value_type": "Windows.UI.Xaml.Interop.TypeName",
+          "default": "null",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 162,
+          "name": "Seal",
+          "params": [],
+          "returns": "void"
+        }
+      ],
+      "overridables": []
+    },
+    {
+      "id": 1,
+      "name": "Microsoft.UI.Xaml.UIElement",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "properties": [
+        {
+          "id": 163,
+          "name": "AllowDrop",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "inherits"
+          ]
+        },
+        {
+          "id": 164,
+          "name": "DesiredSize",
+          "value_type": "Windows.Foundation.Size",
+          "default": "0,0",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 165,
+          "name": "IsHitTestVisible",
+          "value_type": "bool",
+          "default": "true",
+          "flags": []
+        },
+        {
+          "id": 166,
+          "name": "IsTabStop",
+          "value_type": "bool",
+          "default": "false",
+          "flags": []
+        },
+        {
+          "id": 1,
+          "name": "Opacity",
+          "value_type": "f64",
+          "default": "1.0",
+          "flags": []
+        },
+        {
+          "id": 167,
+          "name": "RenderSize",
+          "value_type": "Windows.Foundation.Size",
+          "default": "0,0",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 168,
+          "name": "RenderTransform",
+          "value_type": "Microsoft.UI.Xaml.Media.Transform",
+          "default": "null",
+          "flags": []
+        },
+        {
+          "id": 169,
+          "name": "TabIndex",
+          "value_type": "i32",
+          "default": "2147483647",
+          "flags": []
+        },
+        {
+          "id": 170,
+          "name": "UseLayoutRounding",
+          "value_type": "bool",
+          "default": "true",
+          "flags": []
+        },
+        {
+          "id": 171,
+          "name": "Visibility",
+          "value_type": "Microsoft.UI.Xaml.Visibility",
+          "default": "Visible",
+          "flags": []
+        }
+      ],
+      "events": [
+        {
+          "id": 172,
+          "name": "GotFocus",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        },
+        {
+          "id": 173,
+          "name": "KeyDown",
+          "handler": "Microsoft.UI.Xaml.Input.KeyEventHandler"
+        },
+        {
+          "id": 174,
+          "name": "KeyUp",
+          "handler": "Microsoft.UI.Xaml.Input.KeyEventHandler"
+        },
+        {
+          "id": 175,
+          "name": "LostFocus",
+          "handler": "Microsoft.UI.Xaml.RoutedEventHandler"
+        },
+        {
+          "id": 176,
+          "name": "PointerMoved",
+          "handler": "Microsoft.UI.Xaml.Input.PointerEventHandler"
+        },
+        {
+          "id": 177,
+          "name": "PointerPressed",
+          "handler": "Microsoft.UI.Xaml.Input.PointerEventHandler"
+        },
+        {
+          "id": 178,
+          "name": "PointerReleased",
+          "handler": "Microsoft.UI.Xaml.Input.PointerEventHandler"
+        },
+        {
+          "id": 179,
+          "name": "Tapped",
+          "handler": "Microsoft.UI.Xaml.Input.TappedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 180,
+          "name": "Arrange",
+          "params": [
+            {
+              "name": "finalRect",
+              "type": "Windows.Foundation.Rect"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 181,
+          "name": "CapturePointer",
+          "params": [
+            {
+              "name": "value",
+              "type": "Microsoft.UI.Xaml.Input.Pointer"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "id": 182,
+          "name": "Focus",
+          "params": [
+            {
+              "name": "value",
+              "type": "Microsoft.UI.Xaml.FocusState"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "id": 183,
+          "name": "InvalidateArrange",
+          "params": [],
+          "returns": "void"
+        },
+        {
+          "id": 184,
+          "name": "InvalidateMeasure",
+          "params": [],
+          "returns": "void"
+        },
+        {
+          "id": 185,
+          "name": "Measure",
+          "params": [
+            {
+              "name": "availableSize",
+              "type": "Windows.Foundation.Size"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 186,
+          "name": "UpdateLayout",
+          "params": [],
+          "returns": "void"
+        }
+      ],
+      "overridables": [
+        {
+          "id": 187,
+          "name": "OnCreateAutomationPeer",
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeer"
+        },
+        {
+          "id": 188,
+          "name": "OnDisconnectVisualChildren",
+          "params": [],
+          "returns": "void"
+        }
+      ]
     }
   ]
 }

@@ -25,7 +25,7 @@ pub struct TypeInfo {
     pub overridables: &'static [MemberInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xdb0e08da22792ea8;
+pub const API_FINGERPRINT: u64 = 0xb1df5df04d3acca8;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -38,16 +38,403 @@ pub const VALUE_KIND_OBJECT: i32 = 7;
 pub const VALUE_KIND_NAMED: i32 = 8;
 
 pub const TYPE_UIELEMENT: u32 = 1;
+pub const PROP_UIELEMENT_ALLOWDROP: u32 = 163;
+pub const PROP_UIELEMENT_DESIREDSIZE: u32 = 164;
+pub const PROP_UIELEMENT_ISHITTESTVISIBLE: u32 = 165;
+pub const PROP_UIELEMENT_ISTABSTOP: u32 = 166;
 pub const PROP_UIELEMENT_OPACITY: u32 = 1;
+pub const PROP_UIELEMENT_RENDERSIZE: u32 = 167;
+pub const PROP_UIELEMENT_RENDERTRANSFORM: u32 = 168;
+pub const PROP_UIELEMENT_TABINDEX: u32 = 169;
+pub const PROP_UIELEMENT_USELAYOUTROUNDING: u32 = 170;
+pub const PROP_UIELEMENT_VISIBILITY: u32 = 171;
+pub const EVENT_UIELEMENT_GOTFOCUS: u32 = 172;
+pub const EVENT_UIELEMENT_KEYDOWN: u32 = 173;
+pub const EVENT_UIELEMENT_KEYUP: u32 = 174;
+pub const EVENT_UIELEMENT_LOSTFOCUS: u32 = 175;
+pub const EVENT_UIELEMENT_POINTERMOVED: u32 = 176;
+pub const EVENT_UIELEMENT_POINTERPRESSED: u32 = 177;
+pub const EVENT_UIELEMENT_POINTERRELEASED: u32 = 178;
+pub const EVENT_UIELEMENT_TAPPED: u32 = 179;
+pub const METHOD_UIELEMENT_ARRANGE: u32 = 180;
+pub const METHOD_UIELEMENT_CAPTUREPOINTER: u32 = 181;
+pub const METHOD_UIELEMENT_FOCUS: u32 = 182;
+pub const METHOD_UIELEMENT_INVALIDATEARRANGE: u32 = 183;
+pub const METHOD_UIELEMENT_INVALIDATEMEASURE: u32 = 184;
+pub const METHOD_UIELEMENT_MEASURE: u32 = 185;
+pub const METHOD_UIELEMENT_UPDATELAYOUT: u32 = 186;
+pub const OVERRIDE_UIELEMENT_ONCREATEAUTOMATIONPEER: u32 = 187;
+pub const OVERRIDE_UIELEMENT_ONDISCONNECTVISUALCHILDREN: u32 = 188;
+pub const TYPE_BORDER: u32 = 2;
+pub const PROP_BORDER_BACKGROUND: u32 = 2;
+pub const PROP_BORDER_BACKGROUNDSIZING: u32 = 3;
+pub const PROP_BORDER_BORDERBRUSH: u32 = 4;
+pub const PROP_BORDER_BORDERTHICKNESS: u32 = 5;
+pub const PROP_BORDER_CHILD: u32 = 6;
+pub const PROP_BORDER_CORNERRADIUS: u32 = 7;
+pub const PROP_BORDER_PADDING: u32 = 8;
+pub const TYPE_BUTTON: u32 = 3;
+pub const PROP_BUTTON_FLYOUT: u32 = 9;
+pub const TYPE_CONTENTCONTROL: u32 = 4;
+pub const PROP_CONTENTCONTROL_CONTENT: u32 = 10;
+pub const PROP_CONTENTCONTROL_CONTENTTEMPLATE: u32 = 11;
+pub const PROP_CONTENTCONTROL_CONTENTTEMPLATEROOT: u32 = 12;
+pub const PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR: u32 = 13;
+pub const OVERRIDE_CONTENTCONTROL_ONCONTENTCHANGED: u32 = 14;
+pub const OVERRIDE_CONTENTCONTROL_ONCONTENTTEMPLATECHANGED: u32 = 15;
+pub const TYPE_CONTROL: u32 = 5;
+pub const PROP_CONTROL_BACKGROUND: u32 = 16;
+pub const PROP_CONTROL_BORDERBRUSH: u32 = 17;
+pub const PROP_CONTROL_BORDERTHICKNESS: u32 = 18;
+pub const PROP_CONTROL_CORNERRADIUS: u32 = 19;
+pub const PROP_CONTROL_FONTFAMILY: u32 = 20;
+pub const PROP_CONTROL_FONTSIZE: u32 = 21;
+pub const PROP_CONTROL_FONTWEIGHT: u32 = 22;
+pub const PROP_CONTROL_FOREGROUND: u32 = 23;
+pub const PROP_CONTROL_HORIZONTALCONTENTALIGNMENT: u32 = 24;
+pub const PROP_CONTROL_ISENABLED: u32 = 25;
+pub const PROP_CONTROL_PADDING: u32 = 26;
+pub const PROP_CONTROL_TABNAVIGATION: u32 = 27;
+pub const PROP_CONTROL_TEMPLATE: u32 = 28;
+pub const PROP_CONTROL_VERTICALCONTENTALIGNMENT: u32 = 29;
+pub const EVENT_CONTROL_FOCUSENGAGED: u32 = 30;
+pub const EVENT_CONTROL_ISENABLEDCHANGED: u32 = 31;
+pub const METHOD_CONTROL_APPLYTEMPLATE: u32 = 32;
+pub const METHOD_CONTROL_REMOVEFOCUSENGAGEMENT: u32 = 33;
+pub const OVERRIDE_CONTROL_ONGOTFOCUS: u32 = 34;
+pub const OVERRIDE_CONTROL_ONKEYDOWN: u32 = 35;
+pub const OVERRIDE_CONTROL_ONKEYUP: u32 = 36;
+pub const OVERRIDE_CONTROL_ONLOSTFOCUS: u32 = 37;
+pub const OVERRIDE_CONTROL_ONPOINTERMOVED: u32 = 38;
+pub const OVERRIDE_CONTROL_ONPOINTERPRESSED: u32 = 39;
+pub const OVERRIDE_CONTROL_ONPOINTERRELEASED: u32 = 40;
+pub const OVERRIDE_CONTROL_ONTAPPED: u32 = 41;
+pub const TYPE_GRID: u32 = 6;
+pub const PROP_GRID_COLUMN: u32 = 42;
+pub const PROP_GRID_COLUMNDEFINITIONS: u32 = 43;
+pub const PROP_GRID_COLUMNSPACING: u32 = 44;
+pub const PROP_GRID_COLUMNSPAN: u32 = 45;
+pub const PROP_GRID_PADDING: u32 = 46;
+pub const PROP_GRID_ROW: u32 = 47;
+pub const PROP_GRID_ROWDEFINITIONS: u32 = 48;
+pub const PROP_GRID_ROWSPACING: u32 = 49;
+pub const PROP_GRID_ROWSPAN: u32 = 50;
+pub const TYPE_IMAGE: u32 = 7;
+pub const PROP_IMAGE_NINEGRID: u32 = 51;
+pub const PROP_IMAGE_SOURCE: u32 = 52;
+pub const PROP_IMAGE_STRETCH: u32 = 53;
+pub const EVENT_IMAGE_IMAGEFAILED: u32 = 54;
+pub const EVENT_IMAGE_IMAGEOPENED: u32 = 55;
+pub const METHOD_IMAGE_GETALPHAMASK: u32 = 56;
+pub const TYPE_ITEMSCONTROL: u32 = 8;
+pub const PROP_ITEMSCONTROL_DISPLAYMEMBERPATH: u32 = 57;
+pub const PROP_ITEMSCONTROL_ISGROUPING: u32 = 58;
+pub const PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE: u32 = 59;
+pub const PROP_ITEMSCONTROL_ITEMTEMPLATE: u32 = 60;
+pub const PROP_ITEMSCONTROL_ITEMS: u32 = 61;
+pub const PROP_ITEMSCONTROL_ITEMSPANEL: u32 = 62;
+pub const PROP_ITEMSCONTROL_ITEMSSOURCE: u32 = 63;
+pub const METHOD_ITEMSCONTROL_GROUPHEADERCONTAINERFROMITEMCONTAINER: u32 = 64;
+pub const OVERRIDE_ITEMSCONTROL_CLEARCONTAINERFORITEMOVERRIDE: u32 = 65;
+pub const OVERRIDE_ITEMSCONTROL_GETCONTAINERFORITEMOVERRIDE: u32 = 66;
+pub const OVERRIDE_ITEMSCONTROL_ISITEMITSOWNCONTAINEROVERRIDE: u32 = 67;
+pub const OVERRIDE_ITEMSCONTROL_ONITEMSCHANGED: u32 = 68;
+pub const OVERRIDE_ITEMSCONTROL_PREPARECONTAINERFORITEMOVERRIDE: u32 = 69;
+pub const TYPE_PAGE: u32 = 9;
+pub const PROP_PAGE_FRAME: u32 = 70;
+pub const PROP_PAGE_NAVIGATIONCACHEMODE: u32 = 71;
+pub const OVERRIDE_PAGE_ONNAVIGATEDFROM: u32 = 72;
+pub const OVERRIDE_PAGE_ONNAVIGATEDTO: u32 = 73;
+pub const OVERRIDE_PAGE_ONNAVIGATINGFROM: u32 = 74;
+pub const TYPE_PANEL: u32 = 10;
+pub const PROP_PANEL_BACKGROUND: u32 = 75;
+pub const PROP_PANEL_CHILDREN: u32 = 76;
+pub const PROP_PANEL_CHILDRENTRANSITIONS: u32 = 77;
+pub const PROP_PANEL_ISITEMSHOST: u32 = 78;
+pub const TYPE_BUTTONBASE: u32 = 11;
+pub const PROP_BUTTONBASE_CLICKMODE: u32 = 79;
+pub const PROP_BUTTONBASE_COMMAND: u32 = 80;
+pub const PROP_BUTTONBASE_COMMANDPARAMETER: u32 = 81;
+pub const PROP_BUTTONBASE_ISPOINTEROVER: u32 = 82;
+pub const PROP_BUTTONBASE_ISPRESSED: u32 = 83;
+pub const EVENT_BUTTONBASE_CLICK: u32 = 84;
+pub const TYPE_STACKPANEL: u32 = 12;
+pub const PROP_STACKPANEL_BORDERBRUSH: u32 = 85;
+pub const PROP_STACKPANEL_BORDERTHICKNESS: u32 = 86;
+pub const PROP_STACKPANEL_CORNERRADIUS: u32 = 87;
+pub const PROP_STACKPANEL_ORIENTATION: u32 = 88;
+pub const PROP_STACKPANEL_PADDING: u32 = 89;
+pub const PROP_STACKPANEL_SPACING: u32 = 90;
+pub const TYPE_TEXTBLOCK: u32 = 13;
+pub const PROP_TEXTBLOCK_FONTSIZE: u32 = 91;
+pub const PROP_TEXTBLOCK_FOREGROUND: u32 = 92;
+pub const PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED: u32 = 93;
+pub const PROP_TEXTBLOCK_ISTEXTTRIMMED: u32 = 94;
+pub const PROP_TEXTBLOCK_LINEHEIGHT: u32 = 95;
+pub const PROP_TEXTBLOCK_MAXLINES: u32 = 96;
+pub const PROP_TEXTBLOCK_PADDING: u32 = 97;
+pub const PROP_TEXTBLOCK_TEXT: u32 = 98;
+pub const PROP_TEXTBLOCK_TEXTALIGNMENT: u32 = 99;
+pub const PROP_TEXTBLOCK_TEXTTRIMMING: u32 = 100;
+pub const PROP_TEXTBLOCK_TEXTWRAPPING: u32 = 101;
+pub const EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED: u32 = 102;
+pub const EVENT_TEXTBLOCK_SELECTIONCHANGED: u32 = 103;
+pub const METHOD_TEXTBLOCK_COPYSELECTIONTOCLIPBOARD: u32 = 104;
+pub const METHOD_TEXTBLOCK_SELECT: u32 = 105;
+pub const METHOD_TEXTBLOCK_SELECTALL: u32 = 106;
+pub const TYPE_USERCONTROL: u32 = 14;
+pub const PROP_USERCONTROL_CONTENT: u32 = 107;
+pub const TYPE_DEPENDENCYOBJECT: u32 = 15;
+pub const PROP_DEPENDENCYOBJECT_DISPATCHERQUEUE: u32 = 108;
+pub const METHOD_DEPENDENCYOBJECT_CLEARVALUE: u32 = 109;
+pub const METHOD_DEPENDENCYOBJECT_GETANIMATIONBASEVALUE: u32 = 110;
+pub const METHOD_DEPENDENCYOBJECT_GETVALUE: u32 = 111;
+pub const METHOD_DEPENDENCYOBJECT_READLOCALVALUE: u32 = 112;
+pub const METHOD_DEPENDENCYOBJECT_REGISTERPROPERTYCHANGEDCALLBACK: u32 = 113;
+pub const METHOD_DEPENDENCYOBJECT_SETVALUE: u32 = 114;
+pub const METHOD_DEPENDENCYOBJECT_UNREGISTERPROPERTYCHANGEDCALLBACK: u32 = 115;
+pub const TYPE_FRAMEWORKELEMENT: u32 = 16;
+pub const PROP_FRAMEWORKELEMENT_ACTUALHEIGHT: u32 = 116;
+pub const PROP_FRAMEWORKELEMENT_ACTUALWIDTH: u32 = 117;
+pub const PROP_FRAMEWORKELEMENT_DATACONTEXT: u32 = 118;
+pub const PROP_FRAMEWORKELEMENT_FLOWDIRECTION: u32 = 119;
+pub const PROP_FRAMEWORKELEMENT_HEIGHT: u32 = 120;
+pub const PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT: u32 = 121;
+pub const PROP_FRAMEWORKELEMENT_MARGIN: u32 = 122;
+pub const PROP_FRAMEWORKELEMENT_MAXHEIGHT: u32 = 123;
+pub const PROP_FRAMEWORKELEMENT_MAXWIDTH: u32 = 124;
+pub const PROP_FRAMEWORKELEMENT_MINHEIGHT: u32 = 125;
+pub const PROP_FRAMEWORKELEMENT_MINWIDTH: u32 = 126;
+pub const PROP_FRAMEWORKELEMENT_NAME: u32 = 127;
+pub const PROP_FRAMEWORKELEMENT_REQUESTEDTHEME: u32 = 128;
+pub const PROP_FRAMEWORKELEMENT_STYLE: u32 = 129;
+pub const PROP_FRAMEWORKELEMENT_TAG: u32 = 130;
+pub const PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT: u32 = 131;
+pub const PROP_FRAMEWORKELEMENT_WIDTH: u32 = 132;
+pub const EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED: u32 = 133;
+pub const EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED: u32 = 134;
+pub const EVENT_FRAMEWORKELEMENT_LOADED: u32 = 135;
+pub const EVENT_FRAMEWORKELEMENT_SIZECHANGED: u32 = 136;
+pub const EVENT_FRAMEWORKELEMENT_UNLOADED: u32 = 137;
+pub const METHOD_FRAMEWORKELEMENT_FINDNAME: u32 = 138;
+pub const METHOD_FRAMEWORKELEMENT_GETBINDINGEXPRESSION: u32 = 139;
+pub const METHOD_FRAMEWORKELEMENT_SETBINDING: u32 = 140;
+pub const OVERRIDE_FRAMEWORKELEMENT_ARRANGEOVERRIDE: u32 = 141;
+pub const OVERRIDE_FRAMEWORKELEMENT_GOTOELEMENTSTATECORE: u32 = 142;
+pub const OVERRIDE_FRAMEWORKELEMENT_MEASUREOVERRIDE: u32 = 143;
+pub const OVERRIDE_FRAMEWORKELEMENT_ONAPPLYTEMPLATE: u32 = 144;
+pub const TYPE_SETTER: u32 = 17;
+pub const PROP_SETTER_PROPERTY: u32 = 145;
+pub const PROP_SETTER_TARGET: u32 = 146;
+pub const PROP_SETTER_VALUE: u32 = 147;
+pub const TYPE_SETTERBASE: u32 = 18;
+pub const PROP_SETTERBASE_ISSEALED: u32 = 148;
+pub const TYPE_RECTANGLE: u32 = 19;
+pub const PROP_RECTANGLE_RADIUSX: u32 = 149;
+pub const PROP_RECTANGLE_RADIUSY: u32 = 150;
+pub const TYPE_SHAPE: u32 = 20;
+pub const PROP_SHAPE_FILL: u32 = 151;
+pub const PROP_SHAPE_STRETCH: u32 = 152;
+pub const PROP_SHAPE_STROKE: u32 = 153;
+pub const PROP_SHAPE_STROKEDASHOFFSET: u32 = 154;
+pub const PROP_SHAPE_STROKEMITERLIMIT: u32 = 155;
+pub const PROP_SHAPE_STROKETHICKNESS: u32 = 156;
+pub const METHOD_SHAPE_GETALPHAMASK: u32 = 157;
+pub const TYPE_STYLE: u32 = 21;
+pub const PROP_STYLE_BASEDON: u32 = 158;
+pub const PROP_STYLE_ISSEALED: u32 = 159;
+pub const PROP_STYLE_SETTERS: u32 = 160;
+pub const PROP_STYLE_TARGETTYPE: u32 = 161;
+pub const METHOD_STYLE_SEAL: u32 = 162;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
         id: 1,
         name: "Microsoft.UI.Xaml.UIElement",
-        base: 0,
-        properties: &[PropInfo { id: 1, name: "Opacity", value_kind: 1 }, ],
+        base: 15,
+        properties: &[PropInfo { id: 163, name: "AllowDrop", value_kind: 5 }, PropInfo { id: 164, name: "DesiredSize", value_kind: 8 }, PropInfo { id: 165, name: "IsHitTestVisible", value_kind: 5 }, PropInfo { id: 166, name: "IsTabStop", value_kind: 5 }, PropInfo { id: 1, name: "Opacity", value_kind: 1 }, PropInfo { id: 167, name: "RenderSize", value_kind: 8 }, PropInfo { id: 168, name: "RenderTransform", value_kind: 8 }, PropInfo { id: 169, name: "TabIndex", value_kind: 3 }, PropInfo { id: 170, name: "UseLayoutRounding", value_kind: 5 }, PropInfo { id: 171, name: "Visibility", value_kind: 8 }, ],
+        events: &[MemberInfo { id: 172, name: "GotFocus" }, MemberInfo { id: 173, name: "KeyDown" }, MemberInfo { id: 174, name: "KeyUp" }, MemberInfo { id: 175, name: "LostFocus" }, MemberInfo { id: 176, name: "PointerMoved" }, MemberInfo { id: 177, name: "PointerPressed" }, MemberInfo { id: 178, name: "PointerReleased" }, MemberInfo { id: 179, name: "Tapped" }, ],
+        methods: &[MemberInfo { id: 180, name: "Arrange" }, MemberInfo { id: 181, name: "CapturePointer" }, MemberInfo { id: 182, name: "Focus" }, MemberInfo { id: 183, name: "InvalidateArrange" }, MemberInfo { id: 184, name: "InvalidateMeasure" }, MemberInfo { id: 185, name: "Measure" }, MemberInfo { id: 186, name: "UpdateLayout" }, ],
+        overridables: &[MemberInfo { id: 187, name: "OnCreateAutomationPeer" }, MemberInfo { id: 188, name: "OnDisconnectVisualChildren" }, ],
+    },
+    TypeInfo {
+        id: 2,
+        name: "Microsoft.UI.Xaml.Controls.Border",
+        base: 16,
+        properties: &[PropInfo { id: 2, name: "Background", value_kind: 8 }, PropInfo { id: 3, name: "BackgroundSizing", value_kind: 8 }, PropInfo { id: 4, name: "BorderBrush", value_kind: 8 }, PropInfo { id: 5, name: "BorderThickness", value_kind: 8 }, PropInfo { id: 6, name: "Child", value_kind: 8 }, PropInfo { id: 7, name: "CornerRadius", value_kind: 8 }, PropInfo { id: 8, name: "Padding", value_kind: 8 }, ],
         events: &[],
         methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 3,
+        name: "Microsoft.UI.Xaml.Controls.Button",
+        base: 11,
+        properties: &[PropInfo { id: 9, name: "Flyout", value_kind: 8 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 4,
+        name: "Microsoft.UI.Xaml.Controls.ContentControl",
+        base: 5,
+        properties: &[PropInfo { id: 10, name: "Content", value_kind: 7 }, PropInfo { id: 11, name: "ContentTemplate", value_kind: 8 }, PropInfo { id: 12, name: "ContentTemplateRoot", value_kind: 8 }, PropInfo { id: 13, name: "ContentTemplateSelector", value_kind: 8 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[MemberInfo { id: 14, name: "OnContentChanged" }, MemberInfo { id: 15, name: "OnContentTemplateChanged" }, ],
+    },
+    TypeInfo {
+        id: 5,
+        name: "Microsoft.UI.Xaml.Controls.Control",
+        base: 16,
+        properties: &[PropInfo { id: 16, name: "Background", value_kind: 8 }, PropInfo { id: 17, name: "BorderBrush", value_kind: 8 }, PropInfo { id: 18, name: "BorderThickness", value_kind: 8 }, PropInfo { id: 19, name: "CornerRadius", value_kind: 8 }, PropInfo { id: 20, name: "FontFamily", value_kind: 8 }, PropInfo { id: 21, name: "FontSize", value_kind: 1 }, PropInfo { id: 22, name: "FontWeight", value_kind: 8 }, PropInfo { id: 23, name: "Foreground", value_kind: 8 }, PropInfo { id: 24, name: "HorizontalContentAlignment", value_kind: 8 }, PropInfo { id: 25, name: "IsEnabled", value_kind: 5 }, PropInfo { id: 26, name: "Padding", value_kind: 8 }, PropInfo { id: 27, name: "TabNavigation", value_kind: 8 }, PropInfo { id: 28, name: "Template", value_kind: 8 }, PropInfo { id: 29, name: "VerticalContentAlignment", value_kind: 8 }, ],
+        events: &[MemberInfo { id: 30, name: "FocusEngaged" }, MemberInfo { id: 31, name: "IsEnabledChanged" }, ],
+        methods: &[MemberInfo { id: 32, name: "ApplyTemplate" }, MemberInfo { id: 33, name: "RemoveFocusEngagement" }, ],
+        overridables: &[MemberInfo { id: 34, name: "OnGotFocus" }, MemberInfo { id: 35, name: "OnKeyDown" }, MemberInfo { id: 36, name: "OnKeyUp" }, MemberInfo { id: 37, name: "OnLostFocus" }, MemberInfo { id: 38, name: "OnPointerMoved" }, MemberInfo { id: 39, name: "OnPointerPressed" }, MemberInfo { id: 40, name: "OnPointerReleased" }, MemberInfo { id: 41, name: "OnTapped" }, ],
+    },
+    TypeInfo {
+        id: 6,
+        name: "Microsoft.UI.Xaml.Controls.Grid",
+        base: 10,
+        properties: &[PropInfo { id: 42, name: "Column", value_kind: 3 }, PropInfo { id: 43, name: "ColumnDefinitions", value_kind: 8 }, PropInfo { id: 44, name: "ColumnSpacing", value_kind: 1 }, PropInfo { id: 45, name: "ColumnSpan", value_kind: 3 }, PropInfo { id: 46, name: "Padding", value_kind: 8 }, PropInfo { id: 47, name: "Row", value_kind: 3 }, PropInfo { id: 48, name: "RowDefinitions", value_kind: 8 }, PropInfo { id: 49, name: "RowSpacing", value_kind: 1 }, PropInfo { id: 50, name: "RowSpan", value_kind: 3 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 7,
+        name: "Microsoft.UI.Xaml.Controls.Image",
+        base: 16,
+        properties: &[PropInfo { id: 51, name: "NineGrid", value_kind: 8 }, PropInfo { id: 52, name: "Source", value_kind: 8 }, PropInfo { id: 53, name: "Stretch", value_kind: 8 }, ],
+        events: &[MemberInfo { id: 54, name: "ImageFailed" }, MemberInfo { id: 55, name: "ImageOpened" }, ],
+        methods: &[MemberInfo { id: 56, name: "GetAlphaMask" }, ],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 8,
+        name: "Microsoft.UI.Xaml.Controls.ItemsControl",
+        base: 5,
+        properties: &[PropInfo { id: 57, name: "DisplayMemberPath", value_kind: 6 }, PropInfo { id: 58, name: "IsGrouping", value_kind: 5 }, PropInfo { id: 59, name: "ItemContainerStyle", value_kind: 8 }, PropInfo { id: 60, name: "ItemTemplate", value_kind: 8 }, PropInfo { id: 61, name: "Items", value_kind: 8 }, PropInfo { id: 62, name: "ItemsPanel", value_kind: 8 }, PropInfo { id: 63, name: "ItemsSource", value_kind: 7 }, ],
+        events: &[],
+        methods: &[MemberInfo { id: 64, name: "GroupHeaderContainerFromItemContainer" }, ],
+        overridables: &[MemberInfo { id: 65, name: "ClearContainerForItemOverride" }, MemberInfo { id: 66, name: "GetContainerForItemOverride" }, MemberInfo { id: 67, name: "IsItemItsOwnContainerOverride" }, MemberInfo { id: 68, name: "OnItemsChanged" }, MemberInfo { id: 69, name: "PrepareContainerForItemOverride" }, ],
+    },
+    TypeInfo {
+        id: 9,
+        name: "Microsoft.UI.Xaml.Controls.Page",
+        base: 14,
+        properties: &[PropInfo { id: 70, name: "Frame", value_kind: 8 }, PropInfo { id: 71, name: "NavigationCacheMode", value_kind: 8 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[MemberInfo { id: 72, name: "OnNavigatedFrom" }, MemberInfo { id: 73, name: "OnNavigatedTo" }, MemberInfo { id: 74, name: "OnNavigatingFrom" }, ],
+    },
+    TypeInfo {
+        id: 10,
+        name: "Microsoft.UI.Xaml.Controls.Panel",
+        base: 16,
+        properties: &[PropInfo { id: 75, name: "Background", value_kind: 8 }, PropInfo { id: 76, name: "Children", value_kind: 8 }, PropInfo { id: 77, name: "ChildrenTransitions", value_kind: 8 }, PropInfo { id: 78, name: "IsItemsHost", value_kind: 5 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 11,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
+        base: 4,
+        properties: &[PropInfo { id: 79, name: "ClickMode", value_kind: 8 }, PropInfo { id: 80, name: "Command", value_kind: 8 }, PropInfo { id: 81, name: "CommandParameter", value_kind: 7 }, PropInfo { id: 82, name: "IsPointerOver", value_kind: 5 }, PropInfo { id: 83, name: "IsPressed", value_kind: 5 }, ],
+        events: &[MemberInfo { id: 84, name: "Click" }, ],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 12,
+        name: "Microsoft.UI.Xaml.Controls.StackPanel",
+        base: 10,
+        properties: &[PropInfo { id: 85, name: "BorderBrush", value_kind: 8 }, PropInfo { id: 86, name: "BorderThickness", value_kind: 8 }, PropInfo { id: 87, name: "CornerRadius", value_kind: 8 }, PropInfo { id: 88, name: "Orientation", value_kind: 8 }, PropInfo { id: 89, name: "Padding", value_kind: 8 }, PropInfo { id: 90, name: "Spacing", value_kind: 1 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 13,
+        name: "Microsoft.UI.Xaml.Controls.TextBlock",
+        base: 16,
+        properties: &[PropInfo { id: 91, name: "FontSize", value_kind: 1 }, PropInfo { id: 92, name: "Foreground", value_kind: 8 }, PropInfo { id: 93, name: "IsTextSelectionEnabled", value_kind: 5 }, PropInfo { id: 94, name: "IsTextTrimmed", value_kind: 5 }, PropInfo { id: 95, name: "LineHeight", value_kind: 1 }, PropInfo { id: 96, name: "MaxLines", value_kind: 3 }, PropInfo { id: 97, name: "Padding", value_kind: 8 }, PropInfo { id: 98, name: "Text", value_kind: 6 }, PropInfo { id: 99, name: "TextAlignment", value_kind: 8 }, PropInfo { id: 100, name: "TextTrimming", value_kind: 8 }, PropInfo { id: 101, name: "TextWrapping", value_kind: 8 }, ],
+        events: &[MemberInfo { id: 102, name: "IsTextTrimmedChanged" }, MemberInfo { id: 103, name: "SelectionChanged" }, ],
+        methods: &[MemberInfo { id: 104, name: "CopySelectionToClipboard" }, MemberInfo { id: 105, name: "Select" }, MemberInfo { id: 106, name: "SelectAll" }, ],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 14,
+        name: "Microsoft.UI.Xaml.Controls.UserControl",
+        base: 5,
+        properties: &[PropInfo { id: 107, name: "Content", value_kind: 8 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 15,
+        name: "Microsoft.UI.Xaml.DependencyObject",
+        base: 0,
+        properties: &[PropInfo { id: 108, name: "DispatcherQueue", value_kind: 8 }, ],
+        events: &[],
+        methods: &[MemberInfo { id: 109, name: "ClearValue" }, MemberInfo { id: 110, name: "GetAnimationBaseValue" }, MemberInfo { id: 111, name: "GetValue" }, MemberInfo { id: 112, name: "ReadLocalValue" }, MemberInfo { id: 113, name: "RegisterPropertyChangedCallback" }, MemberInfo { id: 114, name: "SetValue" }, MemberInfo { id: 115, name: "UnregisterPropertyChangedCallback" }, ],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 16,
+        name: "Microsoft.UI.Xaml.FrameworkElement",
+        base: 1,
+        properties: &[PropInfo { id: 116, name: "ActualHeight", value_kind: 1 }, PropInfo { id: 117, name: "ActualWidth", value_kind: 1 }, PropInfo { id: 118, name: "DataContext", value_kind: 7 }, PropInfo { id: 119, name: "FlowDirection", value_kind: 8 }, PropInfo { id: 120, name: "Height", value_kind: 1 }, PropInfo { id: 121, name: "HorizontalAlignment", value_kind: 8 }, PropInfo { id: 122, name: "Margin", value_kind: 8 }, PropInfo { id: 123, name: "MaxHeight", value_kind: 1 }, PropInfo { id: 124, name: "MaxWidth", value_kind: 1 }, PropInfo { id: 125, name: "MinHeight", value_kind: 1 }, PropInfo { id: 126, name: "MinWidth", value_kind: 1 }, PropInfo { id: 127, name: "Name", value_kind: 6 }, PropInfo { id: 128, name: "RequestedTheme", value_kind: 8 }, PropInfo { id: 129, name: "Style", value_kind: 8 }, PropInfo { id: 130, name: "Tag", value_kind: 7 }, PropInfo { id: 131, name: "VerticalAlignment", value_kind: 8 }, PropInfo { id: 132, name: "Width", value_kind: 1 }, ],
+        events: &[MemberInfo { id: 133, name: "DataContextChanged" }, MemberInfo { id: 134, name: "LayoutUpdated" }, MemberInfo { id: 135, name: "Loaded" }, MemberInfo { id: 136, name: "SizeChanged" }, MemberInfo { id: 137, name: "Unloaded" }, ],
+        methods: &[MemberInfo { id: 138, name: "FindName" }, MemberInfo { id: 139, name: "GetBindingExpression" }, MemberInfo { id: 140, name: "SetBinding" }, ],
+        overridables: &[MemberInfo { id: 141, name: "ArrangeOverride" }, MemberInfo { id: 142, name: "GoToElementStateCore" }, MemberInfo { id: 143, name: "MeasureOverride" }, MemberInfo { id: 144, name: "OnApplyTemplate" }, ],
+    },
+    TypeInfo {
+        id: 17,
+        name: "Microsoft.UI.Xaml.Setter",
+        base: 18,
+        properties: &[PropInfo { id: 145, name: "Property", value_kind: 8 }, PropInfo { id: 146, name: "Target", value_kind: 8 }, PropInfo { id: 147, name: "Value", value_kind: 7 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 18,
+        name: "Microsoft.UI.Xaml.SetterBase",
+        base: 15,
+        properties: &[PropInfo { id: 148, name: "IsSealed", value_kind: 5 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 19,
+        name: "Microsoft.UI.Xaml.Shapes.Rectangle",
+        base: 20,
+        properties: &[PropInfo { id: 149, name: "RadiusX", value_kind: 1 }, PropInfo { id: 150, name: "RadiusY", value_kind: 1 }, ],
+        events: &[],
+        methods: &[],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 20,
+        name: "Microsoft.UI.Xaml.Shapes.Shape",
+        base: 16,
+        properties: &[PropInfo { id: 151, name: "Fill", value_kind: 8 }, PropInfo { id: 152, name: "Stretch", value_kind: 8 }, PropInfo { id: 153, name: "Stroke", value_kind: 8 }, PropInfo { id: 154, name: "StrokeDashOffset", value_kind: 1 }, PropInfo { id: 155, name: "StrokeMiterLimit", value_kind: 1 }, PropInfo { id: 156, name: "StrokeThickness", value_kind: 1 }, ],
+        events: &[],
+        methods: &[MemberInfo { id: 157, name: "GetAlphaMask" }, ],
+        overridables: &[],
+    },
+    TypeInfo {
+        id: 21,
+        name: "Microsoft.UI.Xaml.Style",
+        base: 15,
+        properties: &[PropInfo { id: 158, name: "BasedOn", value_kind: 8 }, PropInfo { id: 159, name: "IsSealed", value_kind: 5 }, PropInfo { id: 160, name: "Setters", value_kind: 8 }, PropInfo { id: 161, name: "TargetType", value_kind: 8 }, ],
+        events: &[],
+        methods: &[MemberInfo { id: 162, name: "Seal" }, ],
         overridables: &[],
     },
 ];
