@@ -113,7 +113,9 @@ hours per config (or investigate the ILLink cause first).
 - [x] CI run 49619220544 for `c222773`: **success** (`size` windows/ubuntu success, `image-diff`
       windows success, `image-diff` ubuntu failure — informational, `continue-on-error: true`,
       expected until cross-OS raster noise is measured). 01-11 SUMMARY + ROADMAP committed (`064ae2c`).
-- [ ] Re-measure: ______________ (default: ____ ; aggressive: ____)
+- [x] Re-measure: **stopped, not completed** (default: stalled in ILLink 10.0.16 after about 1 h /
+      about 8 GB; aggressive: not attempted). Chefs baseline stays at `d3591606`; recorded in
+      SPIKE-REPORT.md and ADR 0001.
 - [ ] Old machine processes stopped (ILLink / `run.ps1` / dotnet) if unfinished
 - [ ] Code repo `main` clean (`git status`), pushed
 - [x] Planning artifacts merged into `X:\src\uno-rust` and pushed (no separate folder to copy)

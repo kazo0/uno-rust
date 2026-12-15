@@ -35,6 +35,26 @@ wrapper (`uno-skia`). `skia-safe` stays the documented fallback but is not built
   this is an Uno bug both bindings share, not a reason to switch. Phase 3 must port those effects in current SkSL.
 - The image diff (TOOL-06) shows the C-API scene within 2/255 per channel of Uno's own render on all 45
   Uno-drawable cells.
+- Uno 7 trimmed publishes stall in ILLink 10.0.16, so the TOOL-04 size baseline has trimmed numbers for
+  Uno 6.6 only; see the addendum below. This does not affect the binding.
+
+## Addendum 2026-12-15: Uno 7 trimming stalls in ILLink 10.0.16 (TOOL-04)
+
+All three runs used ILLink 10.0.16, .NET SDK 11.0.101 and `net10.0-desktop`.
+
+| Run | App | Uno.Sdk | Outcome |
+|-----|-----|---------|---------|
+| Observation 1 | Gallery `e724bfda` | 7.0.0-dev.87 | Killed after 3 h 25 min 19 s, 12,270 CPU-s, 24.67 GB, one core saturated, no output after "Optimizing assemblies for size" ([`baseline/BASELINE.md`](../../baseline/BASELINE.md), "Gallery trimmed publish: not completed") |
+| Observation 2 | Chefs `ff4a2a0f` (uno.chefs PR #1781) | 7.0.22 (stable) | Same stage after about 1 h, about 8 GB and growing; stopped ([`.planning/HANDOFF-MACHINE-MOVE.md`](../../.planning/HANDOFF-MACHINE-MOVE.md)) |
+| Control | Chefs `d3591606` | 6.6.42 | Both trimmed publishes finished within minutes |
+
+The stall follows Uno 7 with ILLink 10.0.16, not the prerelease SDK (this answers the prerelease
+hypothesis in 01-10-SUMMARY Open Question 1); the cause inside Uno 7 is not identified yet. Until a Uno 7
+trimmed publish completes, trimmed sizes exist only for Uno 6.6 (Chefs), and Gallery's untrimmed row is an
+upper bound only; the gap-closure re-attempt is tracked in `baseline/BASELINE.md`.
+
+This finding does not change the Decision above (it concerns trimming the measured .NET apps, not the Rust
+Skia binding); it is recorded here because ADR 0001 is where the size-related findings of the gate live.
 
 ## Evidence
 
