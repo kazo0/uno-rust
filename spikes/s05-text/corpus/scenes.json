@@ -1,0 +1,11 @@
+{
+  "cases": [
+    {
+      "id": "latin-hello",
+      "font": "NotoSans-Regular.ttf",
+      "direction": "ltr",
+      "features": [],
+      "text": "Hello, Uno!"
+    }
+  ]
+}

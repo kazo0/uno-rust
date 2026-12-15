@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TextOracle</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Uno's own pins (src/Directory.Packages.props), not the latest. -->
+    <PackageReference Include="HarfBuzzSharp" Version="15.0.0.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.1" />
+    <!-- ICU 77 (icuuc77.dll) for the line/grapheme/bidi oracle. -->
+    <PackageReference Include="Uno.icu-win" Version="77.4.1" />
+  </ItemGroup>
+
+</Project>

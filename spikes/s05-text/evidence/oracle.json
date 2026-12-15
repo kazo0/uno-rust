@@ -1,0 +1,101 @@
+{
+  "cases": [
+    {
+      "id": "latin-hello",
+      "font": "NotoSans-Regular.ttf",
+      "direction": "ltr",
+      "features": [],
+      "text": "Hello, Uno!",
+      "glyphs": [
+        {
+          "gid": 43,
+          "cluster_utf16": 0,
+          "x_advance": 379,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 72,
+          "cluster_utf16": 1,
+          "x_advance": 289,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 79,
+          "cluster_utf16": 2,
+          "x_advance": 132,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 79,
+          "cluster_utf16": 3,
+          "x_advance": 132,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 82,
+          "cluster_utf16": 4,
+          "x_advance": 310,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 15,
+          "cluster_utf16": 5,
+          "x_advance": 137,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 3,
+          "cluster_utf16": 6,
+          "x_advance": 133,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 56,
+          "cluster_utf16": 7,
+          "x_advance": 374,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 81,
+          "cluster_utf16": 8,
+          "x_advance": 316,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 82,
+          "cluster_utf16": 9,
+          "x_advance": 310,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        },
+        {
+          "gid": 4,
+          "cluster_utf16": 10,
+          "x_advance": 138,
+          "y_advance": 0,
+          "x_offset": 0,
+          "y_offset": 0
+        }
+      ]
+    }
+  ]
+}
