@@ -31,19 +31,17 @@ rustup 1.29.3 (winget `Rustlang.Rustup`). An unpinned `nightly` toolchain
 | git-lfs | 3.4.0 | |
 | MSVC | VS 18 Professional, toolset 14.51.36231 | see the known gap below |
 
-## Known local gap: MSVC desktop CRT libraries
+## Local gap resolved: MSVC desktop CRT libraries
 
-The VS 18 install has only the `onecore` CRT libraries
-(`VC\Tools\MSVC\14.51.36231\lib\onecore\x64`); `lib\x64` is absent, so a plain
-`cargo build` fails with `LNK1104: cannot open file 'msvcrt.lib'`. Until the VS
-component "MSVC v14.51 x64/x86 build tools" (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`)
-is added, set `LIB` per shell (nothing in the repo depends on this):
+The original VS 18 install had only the `onecore` CRT libraries
+(`VC\Tools\MSVC\14.51.36231\lib\onecore\x64`), so a plain `cargo build` failed
+with `LNK1104: cannot open file 'msvcrt.lib'`. The owner installed the
+"MSVC v14.51 x64/x86 build tools" component
+(`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) on 2026-12-15;
+`lib\x64\msvcrt.lib` now exists and a plain build links with no `LIB` override.
 
-```bash
-export LIB='C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Tools\MSVC\14.51.36231\lib\onecore\x64'
-```
-
-CI (`windows-latest`) has the desktop libraries and is not affected.
+Do NOT set `LIB` to the onecore folder: it replaces the search path and would
+keep the linker off the desktop libraries.
 
 ## Approvals
 
