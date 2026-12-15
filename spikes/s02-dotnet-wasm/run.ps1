@@ -49,7 +49,8 @@ function Publish($name, [string[]] $extra) {
     Log "PUBLISH_EXIT[$name]=$code (full log: target/publish-$name.log)"
     $text = Get-Content $plog -Raw
     if ($code -ne 0) {
-        Select-String -Path $plog -Pattern 'error' | Select-Object -First 20 | ForEach-Object { Log $_.Line.Trim() }
+        Select-String -Path $plog -Pattern 'error (MSB|CS)\d+|: error :' | Select-Object -ExpandProperty Line -Unique -First 6 |
+            ForEach-Object { $l = $_.Trim(); Log $(if ($l.Length -gt 600) { $l.Substring(0, 600) + ' ...' } else { $l }) }
     }
     return @{ Code = $code; Root = (Join-Path $out 'wwwroot'); Log = $text }
 }
@@ -61,18 +62,43 @@ function RunPage($root, $page, $port) {
     return ($out -join "`n")
 }
 
+# Markers each page must (and must not) show.
+$required = 'ADD=5', 'INIT=0', 'CALLBACK=OK', 'ALLOC_SUM=2016', 'FREE=0', 'ALLOC_LIVE=0', 'DOUBLE_FREE=-1', 'SKIA=1', 'DONE'
+function Check($label, $text, [string[]] $want, [string[]] $forbid) {
+    $res = ([regex]::Match($text, '(?m)^RESULT: (.*)$')).Groups[1].Value
+    $missing = @($want | Where-Object { -not $res.Contains($_) })
+    $present = @($forbid | Where-Object { $res.Contains($_) })
+    foreach ($w in $want) { if ($res.Contains($w)) { Log "[$label] $w" } }
+    if ($missing) { Log "[$label] MISSING: $($missing -join ', ')" }
+    if ($present) { Log "[$label] UNEXPECTED: $($present -join ', ')" }
+    return (-not $missing) -and (-not $present)
+}
+
 Log '== dotnet publish (Mono, default runtime) =='
 $mono = Publish 'mono' @()
 if ($mono.Code -ne 0) { Fail 'MONO PUBLISH FAILED' }
 
-$page = RunPage $mono.Root '/' 8138
-$ok = $page -match 'RESULT: .*ADD=5'
-Log $(if ($page -match 'ADD=5') { 'ADD=5' } else { 'ADD MISSING' })
+# Relink facts (dotnet/runtime #132858): did the native relink and wasm-opt run, and with what.
+$m = [regex]::Match($mono.Log, '"([^"]+[\\/]tools[\\/]bin[\\/])wasm-opt"')
+if (-not $m.Success) { Fail 'COULD NOT LOCATE the Emscripten pack bin dir (no wasm-opt line) in the publish log' }
+$packBin = $m.Groups[1].Value
+$emDir = Join-Path $packBin '../emscripten'
+Log '== relink and toolchain facts =='
+Log "EMSCRIPTEN_PACK_BIN=$packBin"
+Log "emscripten-version.txt=$((Get-Content (Join-Path $emDir 'emscripten-version.txt') -Raw).Trim())"
+Log "emscripten-revision.txt=$((Get-Content (Join-Path $emDir 'emscripten-revision.txt') -Raw).Trim())"
+Log "clang: $(& (Join-Path $packBin "clang$exe") --version | Select-Object -First 1)"
+$wasmOptVersion = (& (Join-Path $packBin "wasm-opt$exe") --version).Trim()
+$relinkRan = $mono.Log -match '_BrowserWasmLinkDotNet:'
+$emccOpt = ([regex]::Matches($mono.Log, '"[^"]+[\\/]wasm-opt" ')).Count
+$postOpt = $mono.Log -match '_RunWasmOptPostLink:'
+Log "RELINK_RAN=$(if ($relinkRan) { 'yes' } else { 'no' }) (_BrowserWasmLinkDotNet)"
+Log "WASM_OPT=$wasmOptVersion; emcc post-link invocations=$emccOpt; SDK _RunWasmOptPostLink=$(if ($postOpt) { 'yes' } else { 'no' }); relink exit status=$($mono.Code) (#132858 --enable-bulk-memory-opt: $(if ($mono.Log -match 'enable-bulk-memory-opt') { 'passed to wasm-opt, accepted' } else { 'not passed' }))"
+$linkLine = ($mono.Log -split "`n" | Where-Object { $_ -match 'wasm-ld' } | Select-Object -First 1)
+Log "LINK_HAS_LIBUNO_SPIKE=$(if ($linkLine -match 'libuno_spike\.a') { 'yes' } else { 'no' }) LINK_HAS_LIBSKIASHARP=$(if ($linkLine -match '([^ ''"]+libSkiaSharp\.a)') { $Matches[1] } else { 'no' })"
+if (-not $relinkRan) { Fail 'RELINK DID NOT RUN' }
 
 # EH instructions: over the Rust staticlib, and over the final dotnet.native.wasm.
-$m = [regex]::Match($mono.Log, '"([^"]+[\\/]tools[\\/]bin[\\/])wasm-opt"')
-if (-not $m.Success) { Fail 'COULD NOT LOCATE the Emscripten pack bin dir in the publish log' }
-$packBin = $m.Groups[1].Value
 $objdump = Join-Path $packBin "llvm-objdump$exe"
 # Returns @{ Eh = <ordered op counts>; Calls = <call count> }. Calls is the scanner's control: if the
 # objdump format ever stops matching, Calls drops to 0 and the run fails instead of reporting a false 0.
@@ -90,6 +116,29 @@ function Fmt($c) { ($c.Eh.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Val
 $rust = EhCounts $staticlib
 if ($rust.Calls -eq 0) { Fail "EH SCANNER CONTROL FAILED: 0 call instructions found in $staticlib" }
 Log "RUST_EH_COUNT=$(($rust.Eh.Values | Measure-Object -Sum).Sum) ($(Fmt $rust); control call=$($rust.Calls))"
+$native = Get-ChildItem (Join-Path $mono.Root '_framework') -Filter 'dotnet.native*.wasm' | Select-Object -First 1
+$fin = EhCounts $native.FullName
+$legacy = $fin.Eh['try'] + $fin.Eh['catch'] + $fin.Eh['delegate'] + $fin.Eh['rethrow']
+$exnref = $fin.Eh['try_table'] + $fin.Eh['throw_ref']
+Log "FINAL_WASM=$($native.Name) bytes=$($native.Length)"
+Log "FINAL_EH=($(Fmt $fin); control call=$($fin.Calls)) exnref(try_table+throw_ref)=$exnref legacy(try+catch+delegate+rethrow)=$legacy"
+
+Log '== headless Chrome: normal page (Mono) =='
+$ok = Check 'mono' (RunPage $mono.Root '/' 8138) $required @('ERROR=')
+Log '== headless Chrome: ?panic=1 (Mono) =='
+$panicOk = Check 'mono-panic' (RunPage $mono.Root '/?panic=1' 8139) @('ADD=5', 'PANIC_CALL', 'PANIC_TRAPPED=') @('PANIC_RETURNED', 'DONE', 'ERROR=')
+$ok = $ok -and $panicOk
+
+# CoreCLR second: recorded, not blocking.
+Log '== CoreCLR (-p:UseMonoRuntime=false), recorded only =='
+$core = Publish 'coreclr' @('-p:UseMonoRuntime=false')
+if ($core.Code -eq 0) {
+    $coreOk = Check 'coreclr' (RunPage $core.Root '/' 8140) $required @('ERROR=')
+    $corePanic = Check 'coreclr-panic' (RunPage $core.Root '/?panic=1' 8141) @('PANIC_TRAPPED=') @('PANIC_RETURNED', 'DONE')
+    Log "CoreCLR RESULT=$(if ($coreOk -and $corePanic) { 'PASS' } else { 'FAIL' }) (not blocking)"
+} else {
+    Log 'CoreCLR RESULT=PUBLISH FAILED (not blocking)'
+}
 
 Log "RESULT=$(if ($ok) { 'PASS' } else { 'FAIL' })"
 exit ([int](-not $ok))

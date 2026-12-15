@@ -1,0 +1,71 @@
+== s02-dotnet-wasm 2026-12-15T00:47:48.3313029-05:00 on Microsoft Windows 10.0.26300 ==
+== toolchain ==
+rustc: rustc 1.101.0-nightly (c980177d8 2026-11-06)
+dotnet: 11.0.101
+workload: wasm-tools                 11.0.100/11.0.100        SDK 11.0.100
+workload: wasm-tools-net10           11.0.100/11.0.100        SDK 11.0.100
+workload: Updates are available for the following workload(s): android ios maccatalyst wasm-tools wasm-tools-net10. Run `dotnet workload update` to get the latest.
+node: v24.4.1
+== cargo build --release (staticlib, -Zbuild-std, panic=abort) ==
+    Finished `release` profile [optimized] target(s) in 0.10s
+== dotnet publish (Mono, default runtime) ==
+PUBLISH_EXIT[mono]=0 (full log: target/publish-mono.log)
+== relink and toolchain facts ==
+EMSCRIPTEN_PACK_BIN=C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools\bin\
+emscripten-version.txt="6.0.3"
+emscripten-revision.txt=6ea9c28c38cdd40c1032fa04400c9d16230ee180
+clang: clang version 23.1.0 (https://dnceng@dev.azure.com/dnceng/internal/_git/dotnet-llvm-project ba8b85b327886a45b1574ba7b3a1cf8bd133a087)
+RELINK_RAN=yes (_BrowserWasmLinkDotNet)
+WASM_OPT=wasm-opt version 129; emcc post-link invocations=1; SDK _RunWasmOptPostLink=yes; relink exit status=0 (#132858 --enable-bulk-memory-opt: passed to wasm-opt, accepted)
+LINK_HAS_LIBUNO_SPIKE=yes LINK_HAS_LIBSKIASHARP=C:\Users\steve\.nuget\packages\skiasharp.nativeassets.webassembly\4.159.0\buildTransitive\netstandard1.0\libSkiaSharp.a\6.0.2\st,simd\libSkiaSharp.a
+RUST_EH_COUNT=0 (try_table=0 throw_ref=0 try=0 catch=0 catch_all=0 delegate=0 rethrow=0 throw=0; control call=7649)
+FINAL_WASM=dotnet.native.0jjilelai2.wasm bytes=3588093
+FINAL_EH=(try_table=205 throw_ref=165 try=0 catch=0 catch_all=0 delegate=0 rethrow=0 throw=1; control call=48510) exnref(try_table+throw_ref)=370 legacy(try+catch+delegate+rethrow)=0
+== headless Chrome: normal page (Mono) ==
+  serving X:\src\uno-rust\spikes\s02-dotnet-wasm\target\publish-mono\wwwroot on http://127.0.0.1:8138/
+  CHROME=Chrome/159.0.8154.59
+  console.log: ADD=5
+  console.log: INIT=0
+  console.log: CALLBACK=OK
+  console.log: ALLOC_SUM=2016 ALLOC_LIVE_BEFORE_FREE=1
+  console.log: FREE=0
+  console.log: ALLOC_LIVE=0
+  console.log: DOUBLE_FREE=-1
+  console.log: SKIA=1
+  console.log: DONE
+  RESULT: ADD=5 INIT=0 CALLBACK=OK ALLOC_SUM=2016 ALLOC_LIVE_BEFORE_FREE=1 FREE=0 ALLOC_LIVE=0 DOUBLE_FREE=-1 SKIA=1 DONE 
+[mono] ADD=5
+[mono] INIT=0
+[mono] CALLBACK=OK
+[mono] ALLOC_SUM=2016
+[mono] FREE=0
+[mono] ALLOC_LIVE=0
+[mono] DOUBLE_FREE=-1
+[mono] SKIA=1
+[mono] DONE
+== headless Chrome: ?panic=1 (Mono) ==
+  serving X:\src\uno-rust\spikes\s02-dotnet-wasm\target\publish-mono\wwwroot on http://127.0.0.1:8139/
+  CHROME=Chrome/159.0.8154.59
+  console.log: ADD=5
+  console.log: INIT=0
+  console.log: CALLBACK=OK
+  console.log: ALLOC_SUM=2016 ALLOC_LIVE_BEFORE_FREE=1
+  console.log: FREE=0
+  console.log: ALLOC_LIVE=0
+  console.log: DOUBLE_FREE=-1
+  console.log: SKIA=1
+  console.log: PANIC_CALL
+  console.error: UNO_PANIC: panicked at src\lib.rs:124:5:
+  console.error: uno_spike_panic called on purpose
+  RESULT: ADD=5 INIT=0 CALLBACK=OK ALLOC_SUM=2016 ALLOC_LIVE_BEFORE_FREE=1 FREE=0 ALLOC_LIVE=0 DOUBLE_FREE=-1 SKIA=1 PANIC_CALL  PANIC_TRAPPED=[runMain] ExitStatus {"name":"ExitStatus","message":"undefined","status":1,"silent":true} stderr: UNO_PANIC: panicked at src\lib.rs:124:5: uno_spike_panic called on purpose
+[mono-panic] ADD=5
+[mono-panic] PANIC_CALL
+[mono-panic] PANIC_TRAPPED=
+== CoreCLR (-p:UseMonoRuntime=false), recorded only ==
+PUBLISH_EXIT[coreclr]=1 (full log: target/publish-coreclr.log)
+1>wasm-ld : error : C:\Users\steve\.nuget\packages\skiasharp.nativeassets.webassembly\4.159.0\buildTransitive\netstandard1.0\libSkiaSharp.a\6.0.2\st,simd\libSkiaSharp.a(libemdawnwebgpu.webgpu.o): undefined symbol: emwgpuDelete [X:\src\uno-rust\spikes\s02-dotnet-wasm\host\Host.csproj]
+1>emcc : error : ''C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools\bin\wasm-ld.exe' -o 'X:\src\uno-rust\spikes\s02-dotnet-wasm\host\obj\Release\net11.0\wasm\for-publish\dotnet.native.wasm' 'C:\Users\steve\AppData\Local\Temp\tmp49wnzhw5libemscripten_js_symbols.so' -Bstatic --export=wgpuTextureRelease --export=wgpuCreateInstance --export=free --export=htons --export=malloc --export=sbrk --export=memalign --export=posix_memalign --export=memset --export=ntohs --export=__stack_pointer --export=__coreclr_wasm_rtlrestorecontext_tag --export=__async_conti ...
+1>C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.WebAssembly.Sdk\11.0.0\Sdk\BrowserWasmApp.CoreCLR.targets(852,5): error MSB3073: The command ""C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\Sdk\..\tools\emscripten\emcc" -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128 "@X:\src\uno-rust\spikes\s02-dotnet-wasm\host\obj\Release\net11.0\wasm\for-publish\emcc-link.rsp"" exited with code 1. [X:\src\uno-rust\spikes\s02-dotnet-wasm\host\Host.csproj]
+wasm-ld : error : C:\Users\steve\.nuget\packages\skiasharp.nativeassets.webassembly\4.159.0\buildTransitive\netstandard1.0\libSkiaSharp.a\6.0.2\st,simd\libSkiaSharp.a(libemdawnwebgpu.webgpu.o): undefined symbol: emwgpuDelete [X:\src\uno-rust\spikes\s02-dotnet-wasm\host\Host.csproj]
+CoreCLR RESULT=PUBLISH FAILED (not blocking)
+RESULT=PASS
