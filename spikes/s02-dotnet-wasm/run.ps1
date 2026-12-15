@@ -79,9 +79,10 @@ $mono = Publish 'mono' @()
 if ($mono.Code -ne 0) { Fail 'MONO PUBLISH FAILED' }
 
 # Relink facts (dotnet/runtime #132858): did the native relink and wasm-opt run, and with what.
-$m = [regex]::Match($mono.Log, '"([^"]+[\\/]tools[\\/]bin[\\/])wasm-opt"')
-if (-not $m.Success) { Fail 'COULD NOT LOCATE the Emscripten pack bin dir (no wasm-opt line) in the publish log' }
-$packBin = $m.Groups[1].Value
+# The pack is located from the SDK's own compile line, so Windows and Linux (CI) resolve the same way.
+$m = [regex]::Match($mono.Log, 'Compiling native assets with (.+?)[\\/]Sdk[\\/]\.\.[\\/]tools[\\/]emscripten[\\/]emcc')
+if (-not $m.Success) { Fail 'COULD NOT LOCATE the Emscripten pack in the publish log' }
+$packBin = Join-Path $m.Groups[1].Value 'tools/bin'
 $emDir = Join-Path $packBin '../emscripten'
 Log '== relink and toolchain facts =='
 Log "EMSCRIPTEN_PACK_BIN=$packBin"
@@ -90,7 +91,7 @@ Log "emscripten-revision.txt=$((Get-Content (Join-Path $emDir 'emscripten-revisi
 Log "clang: $(& (Join-Path $packBin "clang$exe") --version | Select-Object -First 1)"
 $wasmOptVersion = (& (Join-Path $packBin "wasm-opt$exe") --version).Trim()
 $relinkRan = $mono.Log -match '_BrowserWasmLinkDotNet:'
-$emccOpt = ([regex]::Matches($mono.Log, '"[^"]+[\\/]wasm-opt" ')).Count
+$emccOpt = ([regex]::Matches($mono.Log, 'wasm-opt["'']? --strip-target-features')).Count
 $postOpt = $mono.Log -match '_RunWasmOptPostLink:'
 Log "RELINK_RAN=$(if ($relinkRan) { 'yes' } else { 'no' }) (_BrowserWasmLinkDotNet)"
 Log "WASM_OPT=$wasmOptVersion; emcc post-link invocations=$emccOpt; SDK _RunWasmOptPostLink=$(if ($postOpt) { 'yes' } else { 'no' }); relink exit status=$($mono.Code) (#132858 --enable-bulk-memory-opt: $(if ($mono.Log -match 'enable-bulk-memory-opt') { 'passed to wasm-opt, accepted' } else { 'not passed' }))"

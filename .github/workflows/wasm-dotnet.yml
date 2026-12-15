@@ -1,0 +1,53 @@
+name: wasm-dotnet
+
+# SPIKE-02 clean-machine proof: a fresh runner with only the .NET SDK (global.json), the wasm-tools
+# workload and rustup (the spike's pinned nightly) builds the Rust staticlib, relinks it with
+# libSkiaSharp.a into a net11.0 browser-wasm app and runs it in the runner's headless Chrome.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'spikes/s02-dotnet-wasm/**'
+      - '.github/workflows/wasm-dotnet.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  s02:
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          # User-writable SDK location so `dotnet workload install` needs no sudo.
+          # (Step-level: the runner context is not available in job-level env.)
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          global-json-file: global.json
+
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      - name: Install the spike's pinned nightly (rust-toolchain.toml)
+        working-directory: spikes/s02-dotnet-wasm
+        run: rustup toolchain install && rustup show
+
+      - name: Build, relink and run in headless Chrome
+        shell: pwsh
+        run: ./spikes/s02-dotnet-wasm/run.ps1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: s02-evidence
+          path: |
+            spikes/s02-dotnet-wasm/evidence/run.log
+            spikes/s02-dotnet-wasm/target/publish-*.log

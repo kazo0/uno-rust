@@ -1,4 +1,4 @@
-== s02-dotnet-wasm 2026-12-15T00:47:48.3313029-05:00 on Microsoft Windows 10.0.26300 ==
+== s02-dotnet-wasm 2026-12-15T00:49:51.7381593-05:00 on Microsoft Windows 10.0.26300 ==
 == toolchain ==
 rustc: rustc 1.101.0-nightly (c980177d8 2026-11-06)
 dotnet: 11.0.101
@@ -11,7 +11,7 @@ node: v24.4.1
 == dotnet publish (Mono, default runtime) ==
 PUBLISH_EXIT[mono]=0 (full log: target/publish-mono.log)
 == relink and toolchain facts ==
-EMSCRIPTEN_PACK_BIN=C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools\bin\
+EMSCRIPTEN_PACK_BIN=C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools\bin
 emscripten-version.txt="6.0.3"
 emscripten-revision.txt=6ea9c28c38cdd40c1032fa04400c9d16230ee180
 clang: clang version 23.1.0 (https://dnceng@dev.azure.com/dnceng/internal/_git/dotnet-llvm-project ba8b85b327886a45b1574ba7b3a1cf8bd133a087)
@@ -64,7 +64,7 @@ FINAL_EH=(try_table=205 throw_ref=165 try=0 catch=0 catch_all=0 delegate=0 rethr
 == CoreCLR (-p:UseMonoRuntime=false), recorded only ==
 PUBLISH_EXIT[coreclr]=1 (full log: target/publish-coreclr.log)
 1>wasm-ld : error : C:\Users\steve\.nuget\packages\skiasharp.nativeassets.webassembly\4.159.0\buildTransitive\netstandard1.0\libSkiaSharp.a\6.0.2\st,simd\libSkiaSharp.a(libemdawnwebgpu.webgpu.o): undefined symbol: emwgpuDelete [X:\src\uno-rust\spikes\s02-dotnet-wasm\host\Host.csproj]
-1>emcc : error : ''C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools\bin\wasm-ld.exe' -o 'X:\src\uno-rust\spikes\s02-dotnet-wasm\host\obj\Release\net11.0\wasm\for-publish\dotnet.native.wasm' 'C:\Users\steve\AppData\Local\Temp\tmp49wnzhw5libemscripten_js_symbols.so' -Bstatic --export=wgpuTextureRelease --export=wgpuCreateInstance --export=free --export=htons --export=malloc --export=sbrk --export=memalign --export=posix_memalign --export=memset --export=ntohs --export=__stack_pointer --export=__coreclr_wasm_rtlrestorecontext_tag --export=__async_conti ...
+1>emcc : error : ''C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools\bin\wasm-ld.exe' -o 'X:\src\uno-rust\spikes\s02-dotnet-wasm\host\obj\Release\net11.0\wasm\for-publish\dotnet.native.wasm' 'C:\Users\steve\AppData\Local\Temp\tmprtsebqyllibemscripten_js_symbols.so' -Bstatic --export=wgpuTextureRelease --export=wgpuCreateInstance --export=free --export=htons --export=malloc --export=sbrk --export=memalign --export=posix_memalign --export=memset --export=ntohs --export=__stack_pointer --export=__coreclr_wasm_rtlrestorecontext_tag --export=__async_conti ...
 1>C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.WebAssembly.Sdk\11.0.0\Sdk\BrowserWasmApp.CoreCLR.targets(852,5): error MSB3073: The command ""C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\Sdk\..\tools\emscripten\emcc" -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128 "@X:\src\uno-rust\spikes\s02-dotnet-wasm\host\obj\Release\net11.0\wasm\for-publish\emcc-link.rsp"" exited with code 1. [X:\src\uno-rust\spikes\s02-dotnet-wasm\host\Host.csproj]
 wasm-ld : error : C:\Users\steve\.nuget\packages\skiasharp.nativeassets.webassembly\4.159.0\buildTransitive\netstandard1.0\libSkiaSharp.a\6.0.2\st,simd\libSkiaSharp.a(libemdawnwebgpu.webgpu.o): undefined symbol: emwgpuDelete [X:\src\uno-rust\spikes\s02-dotnet-wasm\host\Host.csproj]
 CoreCLR RESULT=PUBLISH FAILED (not blocking)
