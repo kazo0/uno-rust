@@ -1,0 +1,873 @@
+//! `cargo xtask image-diff` (TOOL-06): compare a candidate render with a Uno-made reference.
+//!
+//! ```text
+//! cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--measure]
+//! cargo xtask image-diff --all [--measure]
+//! ```
+//!
+//! A pixel differs when any RGBA channel's absolute difference is strictly greater than
+//! `channel_threshold` (T); the comparison fails when differing / compared pixels exceeds
+//! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12). The diff image is always
+//! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
+//! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
+//! References come only from Uno's own rendering (`tools/oracles/uno-capture`); nothing here writes one.
+//!
+//! Exit codes: 0 pass, 1 fail (differences, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+pub const POLICY_FILE: &str = "image-diff-policy.toml";
+const GOLDEN_DIR: &str = "tests/golden";
+/// Largest accepted side, checked before allocating (T-01-26).
+const MAX_SIDE: u32 = 8192;
+/// Every sidecar must carry these (D-11 provenance); `--all` exits 1 naming the first missing one.
+pub const PROVENANCE_KEYS: [&str; 12] = [
+    "scene",
+    "candidate",
+    "host",
+    "backend",
+    "scale",
+    "dpi",
+    "theme",
+    "fonts",
+    "uno_sha",
+    "skiasharp",
+    "os",
+    "cpu",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Policy {
+    pub channel_threshold: u8,
+    pub max_diff_fraction: f64,
+}
+
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Device-pixel rectangle `[left, top, right)` x `[top, bottom)` skipped by the comparison.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub left: u32,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+}
+
+impl Rect {
+    fn contains(&self, x: u32, y: u32) -> bool {
+        x >= self.left && x < self.right && y >= self.top && y < self.bottom
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Outcome {
+    pub differing: u64,
+    pub compared: u64,
+    pub pass: bool,
+}
+
+impl Outcome {
+    fn percent(&self) -> f64 {
+        if self.compared == 0 {
+            0.0
+        } else {
+            self.differing as f64 * 100.0 / self.compared as f64
+        }
+    }
+}
+
+pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
+    let policy = load_policy(
+        &std::fs::read_to_string(root.join(POLICY_FILE))
+            .map_err(|e| format!("cannot read {POLICY_FILE}: {e}"))?,
+    )?;
+    if args.first().map(String::as_str) == Some("--all") {
+        return all(root, policy, args[1..].iter().any(|a| a == "--measure"));
+    }
+    let (mut pos, mut out, mut measure_flag) = (Vec::new(), None, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--out" => out = Some(PathBuf::from(it.next().ok_or("`--out` needs a value")?)),
+            "--measure" => measure_flag = true,
+            s if s.starts_with("--") => return Err(format!("unknown argument `{s}`")),
+            s => pos.push(PathBuf::from(s)),
+        }
+    }
+    let [cand, reference] = pos.as_slice() else {
+        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--measure] | --all".into());
+    };
+    let (cand, reference) = (root.join(cand), root.join(reference));
+    let out = out
+        .map(|o| root.join(o))
+        .unwrap_or_else(|| default_diff_path(root, &reference));
+    let c = decode(&cand)?;
+    let r = decode(&reference)?;
+    if measure_flag && let Some(text) = measure(&c, &r, &[]) {
+        print!("{text}");
+    }
+    Ok(
+        if diff_pair(&cand, &c, &reference, &r, &[], policy, &out)? {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        },
+    )
+}
+
+fn default_diff_path(root: &Path, reference: &Path) -> PathBuf {
+    let stem = reference
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image".into());
+    root.join("target/image-diff")
+        .join(format!("{stem}.diff.png"))
+}
+
+/// Diffs one pair, writes the diff image and prints the summary line. `Ok(false)` on FAIL or SIZE MISMATCH.
+fn diff_pair(
+    cand_path: &Path,
+    c: &Image,
+    ref_path: &Path,
+    r: &Image,
+    exclude: &[Rect],
+    policy: Policy,
+    out: &Path,
+) -> Result<bool, String> {
+    let names = format!("cand={} ref={}", cand_path.display(), ref_path.display());
+    let Some((outcome, diff)) = compare(c, r, exclude, policy) else {
+        println!(
+            "IMAGE-DIFF {names} SIZE MISMATCH candidate {}x{} reference {}x{} RESULT=FAIL",
+            c.width, c.height, r.width, r.height
+        );
+        return Ok(false);
+    };
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    encode(out, r.width, r.height, &diff)?;
+    println!(
+        "IMAGE-DIFF {names} differing={}/{} ({:.4}%) T={} F={} RESULT={} diff={}",
+        outcome.differing,
+        outcome.compared,
+        outcome.percent(),
+        policy.channel_threshold,
+        policy.max_diff_fraction,
+        if outcome.pass { "PASS" } else { "FAIL" },
+        out.display()
+    );
+    Ok(outcome.pass)
+}
+
+/// Compares two RGBA8 images. `None` when the dimensions differ. Returns the outcome and the diff image.
+pub fn compare(
+    c: &Image,
+    r: &Image,
+    exclude: &[Rect],
+    policy: Policy,
+) -> Option<(Outcome, Vec<u8>)> {
+    if c.width != r.width || c.height != r.height {
+        return None;
+    }
+    let (mut differing, mut compared) = (0u64, 0u64);
+    let mut diff = Vec::with_capacity(r.rgba.len());
+    for (i, (pc, pr)) in c
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(r.rgba.as_chunks::<4>().0)
+        .enumerate()
+    {
+        let (x, y) = (i as u32 % r.width, i as u32 / r.width);
+        let grey =
+            ((pr[0] as u32 * 54 + pr[1] as u32 * 183 + pr[2] as u32 * 19) >> 8) as u8 / 2 + 64;
+        if exclude.iter().any(|e| e.contains(x, y)) {
+            diff.extend_from_slice(&[0, 0, grey, 255]);
+            continue;
+        }
+        compared += 1;
+        if max_channel_delta(pc, pr) > policy.channel_threshold {
+            differing += 1;
+            diff.extend_from_slice(&[255, 0, 0, 255]);
+        } else {
+            diff.extend_from_slice(&[grey, grey, grey, 255]);
+        }
+    }
+    let pass = compared == 0 || (differing as f64 / compared as f64) <= policy.max_diff_fraction;
+    Some((
+        Outcome {
+            differing,
+            compared,
+            pass,
+        },
+        diff,
+    ))
+}
+
+fn max_channel_delta(a: &[u8], b: &[u8]) -> u8 {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| x.abs_diff(*y))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Noise measurement for freezing the policy: histogram of the per-pixel max channel delta and the
+/// differing fraction at T = 0..=16. `None` on a size mismatch.
+pub fn measure(c: &Image, r: &Image, exclude: &[Rect]) -> Option<String> {
+    if c.width != r.width || c.height != r.height {
+        return None;
+    }
+    let mut hist = [0u64; 256];
+    let mut compared = 0u64;
+    for (i, (pc, pr)) in c
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(r.rgba.as_chunks::<4>().0)
+        .enumerate()
+    {
+        let (x, y) = (i as u32 % r.width, i as u32 / r.width);
+        if exclude.iter().any(|e| e.contains(x, y)) {
+            continue;
+        }
+        compared += 1;
+        hist[max_channel_delta(pc, pr) as usize] += 1;
+    }
+    let mut s =
+        format!("MEASURE compared={compared}\nMEASURE histogram (max channel delta: pixels):");
+    for (d, n) in hist.iter().enumerate().filter(|(_, n)| **n > 0) {
+        s += &format!(" {d}:{n}");
+    }
+    s += "\n";
+    for t in 0..=16usize {
+        let over: u64 = hist[t + 1..].iter().sum();
+        s += &format!(
+            "MEASURE T={t} differing={over} fraction={:.6}\n",
+            over as f64 / compared.max(1) as f64
+        );
+    }
+    Some(s)
+}
+
+fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, String> {
+    let dir = root.join(GOLDEN_DIR);
+    let mut goldens: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "png"))
+        .collect();
+    goldens.sort();
+    if goldens.is_empty() {
+        println!("image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass");
+        return Ok(ExitCode::from(1));
+    }
+    let mut failed = 0;
+    for reference in &goldens {
+        let sidecar = reference.with_extension("json");
+        let checked = std::fs::read_to_string(&sidecar)
+            .map_err(|e| format!("missing sidecar {}: {e}", sidecar.display()))
+            .and_then(|text| {
+                check_sidecar(&text).map_err(|e| format!("{}: {e}", sidecar.display()))
+            });
+        let side = match checked {
+            Ok(s) => s,
+            Err(e) => {
+                println!(
+                    "IMAGE-DIFF ref={} PROVENANCE {e} RESULT=FAIL",
+                    reference.display()
+                );
+                failed += 1;
+                continue;
+            }
+        };
+        let cand = root.join(&side.candidate);
+        let (c, r) = (decode(&cand)?, decode(reference)?);
+        if measure_flag && let Some(text) = measure(&c, &r, &side.exclude) {
+            print!("{text}");
+        }
+        let pass = diff_pair(
+            &cand,
+            &c,
+            reference,
+            &r,
+            &side.exclude,
+            policy,
+            &default_diff_path(root, reference),
+        )?;
+        failed += usize::from(!pass);
+    }
+    println!(
+        "image-diff --all: {} golden(s), {failed} failed",
+        goldens.len()
+    );
+    Ok(if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
+#[derive(Debug)]
+pub struct Sidecar {
+    pub candidate: String,
+    pub exclude: Vec<Rect>,
+}
+
+/// Validates provenance and extracts what the diff needs. Errors name the missing or malformed key.
+pub fn check_sidecar(text: &str) -> Result<Sidecar, String> {
+    let json = Json::parse(text)?;
+    let Json::Object(map) = &json else {
+        return Err("sidecar is not a JSON object".into());
+    };
+    let get = |k: &str| map.iter().find(|(key, _)| key == k).map(|(_, v)| v);
+    for key in PROVENANCE_KEYS {
+        match get(key) {
+            None | Some(Json::Null) => return Err(format!("missing provenance key `{key}`")),
+            Some(Json::Str(s)) if s.is_empty() => {
+                return Err(format!("empty provenance key `{key}`"));
+            }
+            _ => {}
+        }
+    }
+    let Some(Json::Arr(fonts)) = get("fonts") else {
+        return Err("`fonts` must be an array".into());
+    };
+    for f in fonts {
+        let Json::Object(f) = f else {
+            return Err("`fonts` entries must be objects".into());
+        };
+        for k in ["file", "sha256"] {
+            if !f
+                .iter()
+                .any(|(key, v)| key == k && matches!(v, Json::Str(s) if !s.is_empty()))
+            {
+                return Err(format!("missing provenance key `fonts[].{k}`"));
+            }
+        }
+    }
+    let Some(Json::Str(candidate)) = get("candidate") else {
+        return Err("`candidate` must be a string".into());
+    };
+    let mut exclude = Vec::new();
+    if let Some(Json::Arr(items)) = get("exclude") {
+        for item in items {
+            let Json::Object(e) = item else {
+                return Err("`exclude` entries must be objects".into());
+            };
+            let field = |k: &str| e.iter().find(|(key, _)| key == k).map(|(_, v)| v);
+            if !matches!(field("reason"), Some(Json::Str(s)) if !s.is_empty()) {
+                return Err("`exclude` entry needs a `reason`".into());
+            }
+            let Some(Json::Arr(r)) = field("rect") else {
+                return Err("`exclude` entry needs `rect: [l, t, r, b]`".into());
+            };
+            let n: Vec<u32> = r
+                .iter()
+                .filter_map(|v| {
+                    if let Json::Num(n) = v {
+                        Some(*n as u32)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let [left, top, right, bottom] = n[..] else {
+                return Err("`exclude.rect` must be four numbers".into());
+            };
+            exclude.push(Rect {
+                left,
+                top,
+                right,
+                bottom,
+            });
+        }
+    }
+    Ok(Sidecar {
+        candidate: candidate.clone(),
+        exclude,
+    })
+}
+
+/// Reads `channel_threshold` and `max_diff_fraction` (flat `key = value` lines, `#` comments).
+pub fn load_policy(text: &str) -> Result<Policy, String> {
+    let (mut t, mut f) = (None, None);
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap().trim();
+        if let Some((k, v)) = line.split_once('=') {
+            match k.trim() {
+                "channel_threshold" => {
+                    t =
+                        Some(v.trim().parse::<u8>().map_err(|_| {
+                            format!("channel_threshold `{}` is not 0..255", v.trim())
+                        })?)
+                }
+                "max_diff_fraction" => {
+                    f =
+                        Some(v.trim().parse::<f64>().map_err(|_| {
+                            format!("max_diff_fraction `{}` is not a number", v.trim())
+                        })?)
+                }
+                _ => {}
+            }
+        }
+    }
+    match (t, f) {
+        (Some(channel_threshold), Some(max_diff_fraction))
+            if (0.0..=1.0).contains(&max_diff_fraction) =>
+        {
+            Ok(Policy {
+                channel_threshold,
+                max_diff_fraction,
+            })
+        }
+        _ => Err(format!(
+            "{POLICY_FILE} needs channel_threshold (0..255) and max_diff_fraction (0..1)"
+        )),
+    }
+}
+
+pub fn decode(path: &Path) -> Result<Image, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    decode_bytes(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn decode_bytes(bytes: &[u8]) -> Result<Image, String> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    if width > MAX_SIDE || height > MAX_SIDE {
+        return Err(format!("{width}x{height} exceeds {MAX_SIDE}x{MAX_SIDE}"));
+    }
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("PNG too large")?];
+    let frame = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let px = (width * height) as usize;
+    let rgba = match frame.color_type {
+        png::ColorType::Rgba => buf[..px * 4].to_vec(),
+        png::ColorType::Rgb => buf[..px * 3]
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => buf[..px * 2]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        png::ColorType::Grayscale => buf[..px].iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        other => return Err(format!("unsupported PNG colour type {other:?}")),
+    };
+    Ok(Image {
+        width,
+        height,
+        rgba,
+    })
+}
+
+fn encode(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut w = enc
+        .write_header()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    w.write_image_data(rgba)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Just enough JSON for the sidecar: objects keep key order, numbers are f64, no escapes beyond `\"`, `\\`, `\/`, `\n`.
+#[derive(Debug, PartialEq)]
+enum Json {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Arr(Vec<Json>),
+    Object(Vec<(String, Json)>),
+}
+
+impl Json {
+    fn parse(text: &str) -> Result<Json, String> {
+        let mut p = Parser {
+            s: text.as_bytes(),
+            i: 0,
+        };
+        let v = p.value()?;
+        p.ws();
+        if p.i != p.s.len() {
+            return Err(format!("sidecar: trailing data at byte {}", p.i));
+        }
+        Ok(v)
+    }
+}
+
+struct Parser<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+
+impl Parser<'_> {
+    fn ws(&mut self) {
+        while self.s.get(self.i).is_some_and(|c| c.is_ascii_whitespace()) {
+            self.i += 1;
+        }
+    }
+    fn err<T>(&self, what: &str) -> Result<T, String> {
+        Err(format!("sidecar: {what} at byte {}", self.i))
+    }
+    fn eat(&mut self, c: u8) -> Result<(), String> {
+        self.ws();
+        if self.s.get(self.i) == Some(&c) {
+            self.i += 1;
+            Ok(())
+        } else {
+            self.err(&format!("expected `{}`", c as char))
+        }
+    }
+    fn value(&mut self) -> Result<Json, String> {
+        self.ws();
+        match self.s.get(self.i) {
+            Some(b'{') => {
+                self.i += 1;
+                let mut items = Vec::new();
+                self.ws();
+                if self.s.get(self.i) == Some(&b'}') {
+                    self.i += 1;
+                    return Ok(Json::Object(items));
+                }
+                loop {
+                    self.ws();
+                    let Json::Str(k) = self.value()? else {
+                        return self.err("expected key");
+                    };
+                    self.eat(b':')?;
+                    items.push((k, self.value()?));
+                    self.ws();
+                    match self.s.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b'}') => {
+                            self.i += 1;
+                            return Ok(Json::Object(items));
+                        }
+                        _ => return self.err("expected `,` or `}`"),
+                    }
+                }
+            }
+            Some(b'[') => {
+                self.i += 1;
+                let mut items = Vec::new();
+                self.ws();
+                if self.s.get(self.i) == Some(&b']') {
+                    self.i += 1;
+                    return Ok(Json::Arr(items));
+                }
+                loop {
+                    items.push(self.value()?);
+                    self.ws();
+                    match self.s.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b']') => {
+                            self.i += 1;
+                            return Ok(Json::Arr(items));
+                        }
+                        _ => return self.err("expected `,` or `]`"),
+                    }
+                }
+            }
+            Some(b'"') => {
+                self.i += 1;
+                let mut out = Vec::new();
+                loop {
+                    match self.s.get(self.i) {
+                        None => return self.err("unterminated string"),
+                        Some(b'"') => break,
+                        Some(b'\\') => {
+                            self.i += 1;
+                            out.push(match self.s.get(self.i) {
+                                Some(b'n') => b'\n',
+                                Some(b't') => b'\t',
+                                Some(b'r') => b'\r',
+                                Some(&c @ (b'"' | b'\\' | b'/')) => c,
+                                Some(b'u') => {
+                                    // \uXXXX (BMP only; the sidecar writer escapes e.g. `'` as \u0027).
+                                    let ch = self
+                                        .s
+                                        .get(self.i + 1..self.i + 5)
+                                        .and_then(|h| {
+                                            u32::from_str_radix(std::str::from_utf8(h).ok()?, 16)
+                                                .ok()
+                                        })
+                                        .and_then(char::from_u32);
+                                    let Some(ch) = ch else {
+                                        return self.err("bad \\u escape");
+                                    };
+                                    self.i += 4;
+                                    out.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
+                                    self.i += 1;
+                                    continue;
+                                }
+                                _ => return self.err("unsupported escape"),
+                            });
+                        }
+                        Some(&c) => out.push(c),
+                    }
+                    self.i += 1;
+                }
+                self.i += 1;
+                String::from_utf8(out)
+                    .map(Json::Str)
+                    .map_err(|_| "sidecar: invalid UTF-8".into())
+            }
+            Some(b't') if self.s[self.i..].starts_with(b"true") => {
+                self.i += 4;
+                Ok(Json::Bool(true))
+            }
+            Some(b'f') if self.s[self.i..].starts_with(b"false") => {
+                self.i += 5;
+                Ok(Json::Bool(false))
+            }
+            Some(b'n') if self.s[self.i..].starts_with(b"null") => {
+                self.i += 4;
+                Ok(Json::Null)
+            }
+            Some(_) => {
+                let start = self.i;
+                while self
+                    .s
+                    .get(self.i)
+                    .is_some_and(|c| matches!(c, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'))
+                {
+                    self.i += 1;
+                }
+                std::str::from_utf8(&self.s[start..self.i])
+                    .ok()
+                    .and_then(|n| n.parse().ok())
+                    .map(Json::Num)
+                    .map_or_else(|| self.err("expected a value"), Ok)
+            }
+            None => self.err("unexpected end"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const P: Policy = Policy {
+        channel_threshold: 8,
+        max_diff_fraction: 0.001,
+    };
+
+    fn img(w: u32, h: u32) -> Image {
+        Image {
+            width: w,
+            height: h,
+            rgba: vec![200; (w * h * 4) as usize],
+        }
+    }
+
+    #[test]
+    fn image_diff_identical_passes_with_zero_differing() {
+        let (a, b) = (img(100, 100), img(100, 100));
+        let (o, diff) = compare(&a, &b, &[], P).unwrap();
+        assert_eq!(
+            o,
+            Outcome {
+                differing: 0,
+                compared: 10_000,
+                pass: true
+            }
+        );
+        assert_eq!(diff.len(), 100 * 100 * 4);
+        assert!(
+            diff.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p[0] == p[1] && p[1] == p[2]),
+            "no red pixels"
+        );
+    }
+
+    #[test]
+    fn image_diff_one_pixel_by_255_is_under_the_cap() {
+        let (mut c, mut r) = (img(100, 100), img(100, 100));
+        c.rgba[4 * 50 + 1] = 0;
+        r.rgba[4 * 50 + 1] = 255;
+        let (o, diff) = compare(&c, &r, &[], P).unwrap();
+        assert_eq!(o.differing, 1);
+        assert!((o.percent() - 0.01).abs() < 1e-9);
+        assert!(o.pass);
+        assert_eq!(&diff[4 * 50..4 * 50 + 4], &[255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn image_diff_one_percent_over_threshold_fails() {
+        let (mut a, b) = (img(100, 100), img(100, 100));
+        for i in 0..100 {
+            a.rgba[i * 4] = 0;
+        }
+        let (o, _) = compare(&a, &b, &[], P).unwrap();
+        assert_eq!(o.differing, 100);
+        assert!(!o.pass);
+    }
+
+    #[test]
+    fn image_diff_delta_of_exactly_t_is_not_counted() {
+        let (mut a, b) = (img(10, 10), img(10, 10));
+        a.rgba.fill(200 + P.channel_threshold);
+        let (o, _) = compare(&a, &b, &[], P).unwrap();
+        assert_eq!(o.differing, 0);
+        a.rgba[0] += 1;
+        assert_eq!(compare(&a, &b, &[], P).unwrap().0.differing, 1);
+    }
+
+    #[test]
+    fn image_diff_size_mismatch_is_reported() {
+        assert!(compare(&img(10, 10), &img(10, 11), &[], P).is_none());
+        let dir = std::env::temp_dir().join(format!("xtask-size-mismatch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok = diff_pair(
+            &dir.join("c.png"),
+            &img(10, 10),
+            &dir.join("r.png"),
+            &img(10, 11),
+            &[],
+            P,
+            &dir.join("d.png"),
+        )
+        .unwrap();
+        assert!(!ok, "SIZE MISMATCH must fail");
+    }
+
+    #[test]
+    fn image_diff_excluded_rects_are_skipped() {
+        let (mut a, b) = (img(10, 10), img(10, 10));
+        a.rgba[(4 * (2 * 10 + 3)) as usize] = 0; // (3, 2)
+        let ex = [Rect {
+            left: 3,
+            top: 2,
+            right: 4,
+            bottom: 3,
+        }];
+        let (o, diff) = compare(
+            &a,
+            &b,
+            &ex,
+            Policy {
+                channel_threshold: 8,
+                max_diff_fraction: 0.0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            o,
+            Outcome {
+                differing: 0,
+                compared: 99,
+                pass: true
+            }
+        );
+        assert_eq!(diff[4 * 23], 0, "excluded pixel is drawn blue");
+    }
+
+    #[test]
+    fn image_diff_png_round_trip_and_measure() {
+        let dir = std::env::temp_dir().join(format!("xtask-png-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut a = img(4, 3);
+        a.rgba[5] = 205; // delta 5
+        let p = dir.join("a.png");
+        encode(&p, 4, 3, &a.rgba).unwrap();
+        let back = decode(&p).unwrap();
+        assert_eq!((back.width, back.height), (4, 3));
+        assert_eq!(back.rgba, a.rgba);
+        let m = measure(&back, &img(4, 3), &[]).unwrap();
+        assert!(m.contains("MEASURE T=0 differing=1"), "{m}");
+        assert!(m.contains("MEASURE T=5 differing=0"), "{m}");
+    }
+
+    #[test]
+    fn image_diff_policy_parses_and_rejects() {
+        assert_eq!(
+            load_policy("# c\nchannel_threshold = 8 # x\nmax_diff_fraction = 0.001\n"),
+            Ok(P)
+        );
+        assert!(load_policy("channel_threshold = 300\nmax_diff_fraction = 0.1\n").is_err());
+        assert!(load_policy("channel_threshold = 8\n").is_err());
+    }
+
+    const SIDECAR: &str = r#"{
+  "scene": "spikes/s01-skia-capi/SCENE.md",
+  "candidate": "spikes/s01-skia-capi/evidence/scene.png",
+  "host": "uno-headless", "backend": "skia-software", "scale": 1, "dpi": 96, "theme": "Light",
+  "fonts": [{ "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf", "sha256": "6530" }],
+  "uno_sha": "2644c82a6f", "skiasharp": "4.158.1", "os": "Windows", "cpu": "x64",
+  "exclude": [{ "cell": 46, "rect": [648, 648, 776, 776], "reason": "C-API-only probe, Uno\u0027s session" }]
+}"#;
+
+    #[test]
+    fn image_diff_sidecar_with_full_provenance_is_accepted() {
+        let s = check_sidecar(SIDECAR).unwrap();
+        assert_eq!(s.candidate, "spikes/s01-skia-capi/evidence/scene.png");
+        assert_eq!(
+            s.exclude,
+            vec![Rect {
+                left: 648,
+                top: 648,
+                right: 776,
+                bottom: 776
+            }]
+        );
+    }
+
+    #[test]
+    fn image_diff_sidecar_missing_fonts_fails() {
+        let without = SIDECAR.replace(r#""fonts": [{ "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf", "sha256": "6530" }],"#, "");
+        assert_ne!(without, SIDECAR);
+        let e = check_sidecar(&without).unwrap_err();
+        assert!(e.contains("`fonts`"), "{e}");
+        for key in PROVENANCE_KEYS {
+            let stripped = SIDECAR.replace(&format!("\"{key}\""), "\"_removed\"");
+            assert!(check_sidecar(&stripped).unwrap_err().contains(key), "{key}");
+        }
+        assert!(
+            check_sidecar(&SIDECAR.replace(r#""sha256": "6530""#, r#""sha": "6530""#))
+                .unwrap_err()
+                .contains("sha256")
+        );
+    }
+
+    #[test]
+    fn image_diff_all_fails_on_missing_provenance() {
+        let root = std::env::temp_dir().join(format!("xtask-all-{}", std::process::id()));
+        let golden = root.join(GOLDEN_DIR);
+        std::fs::create_dir_all(&golden).unwrap();
+        encode(&golden.join("g.png"), 2, 2, &[0; 16]).unwrap();
+        encode(&root.join("c.png"), 2, 2, &[0; 16]).unwrap();
+        let ok = SIDECAR
+            .replace("spikes/s01-skia-capi/evidence/scene.png", "c.png")
+            .replace(r#""exclude""#, r#""_x""#);
+        std::fs::write(golden.join("g.json"), &ok).unwrap();
+        assert_eq!(all(&root, P, false).unwrap(), ExitCode::SUCCESS);
+        std::fs::write(
+            golden.join("g.json"),
+            ok.replace(r#""fonts""#, r#""_fonts""#),
+        )
+        .unwrap();
+        assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
+        std::fs::remove_file(golden.join("g.json")).unwrap();
+        assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
+    }
+}

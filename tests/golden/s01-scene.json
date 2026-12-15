@@ -1,0 +1,31 @@
+{
+  "scene": "spikes/s01-skia-capi/SCENE.md",
+  "candidate": "spikes/s01-skia-capi/evidence/scene.png",
+  "host": "uno-headless",
+  "backend": "skia-software",
+  "scale": 1,
+  "dpi": 96,
+  "theme": "Light",
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    }
+  ],
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "skiasharp": "4.158.1",
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "X64 Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "exclude": [
+    {
+      "cell": 46,
+      "rect": [
+        640,
+        640,
+        768,
+        768
+      ],
+      "reason": "C-API-only probe (current-SkSL colour-filter effect); Uno's session cannot produce it (SCENE.md cell 46)"
+    }
+  ]
+}
