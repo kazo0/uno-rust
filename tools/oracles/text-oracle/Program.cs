@@ -346,19 +346,19 @@ internal static class Icu
             {
                 iterator = ubrk_open(breakType, locale, (IntPtr)p, text.Length, out var status);
                 Check(status, "ubrk_open");
-            }
-            try
-            {
-                var at = ubrk_first(iterator);
-                while (at >= 0)
+                try
                 {
-                    result.Add(Ucd.Utf16ToScalar(text, at));
-                    at = ubrk_next(iterator);
+                    var at = ubrk_first(iterator);
+                    while (at >= 0)
+                    {
+                        result.Add(Ucd.Utf16ToScalar(text, at));
+                        at = ubrk_next(iterator);
+                    }
                 }
-            }
-            finally
-            {
-                ubrk_close(iterator);
+                finally
+                {
+                    ubrk_close(iterator);
+                }
             }
         }
         return result;
