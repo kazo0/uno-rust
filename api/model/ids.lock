@@ -1,0 +1,9 @@
+{
+  "types": {
+    "Microsoft.UI.Xaml.UIElement": 1
+  },
+  "members": {
+    "Microsoft.UI.Xaml.UIElement.Opacity": 1
+  },
+  "tombstones": []
+}

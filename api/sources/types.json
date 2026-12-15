@@ -1,0 +1,11 @@
+{
+  "types": [
+    {
+      "name": "Microsoft.UI.Xaml.UIElement",
+      "kind": "class",
+      "properties": [
+        { "name": "Opacity", "value_type": "f64", "default": "1.0" }
+      ]
+    }
+  ]
+}

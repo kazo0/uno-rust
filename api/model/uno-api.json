@@ -1,0 +1,25 @@
+{
+  "format": "uno-api/1",
+  "abi_version": 1,
+  "fingerprint": "db0e08da22792ea8",
+  "types": [
+    {
+      "id": 1,
+      "name": "Microsoft.UI.Xaml.UIElement",
+      "kind": "class",
+      "base": null,
+      "properties": [
+        {
+          "id": 1,
+          "name": "Opacity",
+          "value_type": "f64",
+          "default": "1.0",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": []
+    }
+  ]
+}
