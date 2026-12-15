@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Spikes, Baseline and Tooling
 status: executing
-stopped_at: Completed 01-14-PLAN.md
-last_updated: "2026-12-15T21:03:11.855Z"
+stopped_at: Completed 01-15-PLAN.md (ESCALATED)
+last_updated: "2026-12-15T23:58:59.262Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 01 execution started
-state_head: 9f58d3680da6f37e7274c5446eb7880207cae430
+state_head: 5d097fbd312919584da7de93cda06b19ea9df556
 progress:
   total_phases: 10
   completed_phases: 0
   total_plans: 16
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-14)
 ## Current Position
 
 Phase: 01 (Spikes, Baseline and Tooling) — EXECUTING
-Plan: 15 of 16
+Plan: 16 of 16
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 01 execution started
 
@@ -60,6 +60,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P12 | 75min | 2 tasks | 3 files |
 | Phase 01 P13 | 10 min | 2 tasks | 3 files |
 | Phase 01 P14 | 6 min | 2 tasks | 1 files |
+| Phase 01 P15 | 2h 54m | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,7 @@ Recent decisions affecting current work:
 - [Phase 01]: Chefs baseline provenance is d3591606 / Uno.Sdk 6.6.42; PR #1781 re-measure on Uno.Sdk 7.0.22 stopped on ILLink 10.0.16 stall
 - [Phase 01]: Trim stall follows Uno 7 + ILLink 10.0.16, not the prerelease SDK; recorded as ADR 0001 addendum
 - [Phase 01]: CR-01 fixed in 9f58d36: Icu.Breaks iterator lifetime inside fixed; SPIKE-05 evidence regenerated identical, verdict unchanged
+- [Phase 01]: Gallery trimmed publish stalls in ILLink TypeMapInfo default-interface mapping (dotnet/runtime #136766) across ILLink 10.0.11/10.0.16/11.0.1 and Uno.Sdk 7.0-dev/7.1-dev; no mitigation adopted, owner escalation open
 
 ### Pending Todos
 
@@ -94,6 +96,7 @@ None yet.
 - [Phase 5]: The manipulation and inertia engine has no DirectManipulation off Windows and is a hidden dependency of every scrolling control.
 - [Phase 6]: The "zero unknowns" corpus gate only holds modulo deferred v2 (Tier 3) controls; the unknowns report is the work queue.
 - Local MSVC lacks desktop CRT libs (only onecore): export LIB='C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Tools\MSVC\14.51.36231\lib\onecore\x64' before cargo, or owner adds VS component Microsoft.VisualStudio.Component.VC.Tools.x86.x64 (see X:/src/uno-rust/TOOLCHAIN.md)
+- TOOL-04 gap 1: owner must pick a Gallery trimmed option in baseline/BASELINE.md Owner escalation; 01-16 halts until decided
 
 ## Deferred Items
 
@@ -105,6 +108,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T21:03:11.724Z
-Stopped at: Completed 01-14-PLAN.md
+Last session: 2026-12-15T23:58:59.129Z
+Stopped at: Completed 01-15-PLAN.md (ESCALATED)
 Resume file: None
