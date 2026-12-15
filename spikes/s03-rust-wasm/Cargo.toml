@@ -7,5 +7,9 @@ publish = false
 # Standalone workspace (README "Workspace layout rule").
 [workspace]
 
+[dependencies]
+# Static-link feature: plain `extern "C"`; libSkiaSharp.a is passed to emcc by .cargo/config.toml.
+uno-skia-sys = { path = "../../crates/uno-skia-sys", default-features = false, features = ["static-link"] }
+
 [profile.release]
 panic = "abort"

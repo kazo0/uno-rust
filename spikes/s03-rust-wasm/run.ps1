@@ -11,6 +11,24 @@ $log = Join-Path $evidence 'run.log'
 
 function Log($m) { $m | Tee-Object -FilePath $log -Append }
 
+# libSkiaSharp.a: fetch and verify the nupkg into .cache/ when absent (T-01-06: verified, never executed).
+$pkgUrl = 'https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.webassembly/4.159.0/skiasharp.nativeassets.webassembly.4.159.0.nupkg'
+$nugetDir = Join-Path $PSScriptRoot '.cache\nuget'
+$nupkg = Join-Path $nugetDir 'skiasharp.nativeassets.webassembly.4.159.0.nupkg'
+$skiaA = Join-Path $nugetDir 'skia-wasm-4.159.0\buildTransitive\netstandard1.0\libSkiaSharp.a\6.0.2\st,simd\libSkiaSharp.a'
+if (-not (Test-Path $skiaA)) {
+    New-Item -ItemType Directory -Force -Path $nugetDir | Out-Null
+    Log '== download + verify SkiaSharp.NativeAssets.WebAssembly 4.159.0 =='
+    Invoke-WebRequest $pkgUrl -OutFile $nupkg
+    & dotnet nuget verify --all $nupkg 2>&1 | Tee-Object -FilePath $log -Append
+    if ($LASTEXITCODE -ne 0) { Log 'NUPKG VERIFICATION FAILED'; exit 1 }
+    $zip = "$nupkg.zip"
+    Copy-Item $nupkg $zip -Force
+    Expand-Archive $zip -DestinationPath (Join-Path $nugetDir 'skia-wasm-4.159.0') -Force
+    Remove-Item $zip
+}
+if (-not (Test-Path $skiaA)) { Log "MISSING $skiaA"; exit 1 }
+
 $pack = 'C:\Program Files\dotnet\packs'
 $sdk = Join-Path $pack 'Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64\11.0.0\tools'
 $objdump = Join-Path $sdk 'bin\llvm-objdump.exe'
@@ -56,10 +74,28 @@ $driverOut = & $node 'serve.mjs' "$port" --chrome $chrome --screenshots $evidenc
 $text = ($driverOut -join "`n")
 $m = [regex]::Match($text, 'FRAMES=(\d+)(?:\s+DISTINCT=(\d+))?')
 $frames = if ($m.Success) { [int]$m.Groups[1].Value } else { -1 }
+$distinct = if ($m.Success -and $m.Groups[2].Success) { [int]$m.Groups[2].Value } else { -1 }
 Log "FRAMES=$frames"
+Log "DISTINCT=$distinct"
 if (-not $m.Success) { Log "PAGE RESULT: $text" }
 
-$ok = ($frames -ge 60) -and ($eh -eq 0) -and ($scanned -gt 0) -and (Test-Path $wasm)
+# Module size, raw and gzip.
+$raw = if (Test-Path $wasm) { (Get-Item $wasm).Length } else { 0 }
+$gzip = 0
+if ($raw -gt 0) {
+    $gzip = [int](& $node -e "const z=require('zlib'),fs=require('fs');process.stdout.write(String(z.gzipSync(fs.readFileSync(process.argv[1]),{level:9}).length))" $wasm)
+}
+Log "WASM_BYTES=$raw"
+Log "WASM_GZIP_BYTES=$gzip"
+
+$shot1 = Join-Path $evidence 'screenshot-1.png'
+$shot2 = Join-Path $evidence 'screenshot-2.png'
+$shotsDiffer = (Test-Path $shot1) -and (Test-Path $shot2) -and
+    ((Get-FileHash $shot1).Hash -ne (Get-FileHash $shot2).Hash)
+Log "SCREENSHOTS_DIFFER=$(if ($shotsDiffer) { 'yes' } else { 'no' })"
+
+$ok = ($frames -ge 60) -and ($distinct -ge 30) -and ($eh -eq 0) -and ($scanned -gt 0) -and
+    ($raw -gt 0) -and ($gzip -gt 0) -and $shotsDiffer
 
 Log "RESULT=$(if ($ok) { 'PASS' } else { 'FAIL' })"
 exit ([int](-not $ok))

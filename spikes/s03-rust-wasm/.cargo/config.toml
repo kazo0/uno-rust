@@ -15,7 +15,10 @@ rustflags = [
   "-Clink-arg=-sWASM_LEGACY_EXCEPTIONS=0",
   "-Clink-arg=-sALLOW_MEMORY_GROWTH=1",
   "-Clink-arg=-sSTACK_SIZE=5MB",
-  "-Clink-arg=-sEXPORTED_FUNCTIONS=_main,_uno_frame",
-  "-Clink-arg=-sEXPORTED_RUNTIME_METHODS=ccall",
+  "-Clink-arg=-sEXPORTED_FUNCTIONS=_main,_uno_frame,_uno_pixels",
+  "-Clink-arg=-sEXPORTED_RUNTIME_METHODS=ccall,HEAPU8",
   "-Clink-arg=-sMODULARIZE=0",
+  # SkiaSharp.NativeAssets.WebAssembly 4.159.0, 6.0.2/st,simd variant (verified nupkg, .cache/).
+  # (-sSUPPORT_LONGJMP=wasm was dropped: the link needs neither it nor any --js-library; see README.)
+  "-Clink-arg=.cache/nuget/skia-wasm-4.159.0/buildTransitive/netstandard1.0/libSkiaSharp.a/6.0.2/st,simd/libSkiaSharp.a",
 ]
