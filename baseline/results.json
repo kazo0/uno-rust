@@ -1,0 +1,163 @@
+{
+  "chefs-default": {
+    "app": "chefs",
+    "config": "default",
+    "repo_url": "https://github.com/unoplatform/uno.chefs",
+    "app_sha": "d3591606dae2e5f4892ab4872a8dd94c2fc9e211",
+    "uno_sdk": "6.6.42",
+    "skiasharp": "3.119.2",
+    "harfbuzzsharp": "8.3.1.2",
+    "uno_winui": "6.6.184",
+    "tfm": "net10.0-desktop",
+    "dotnet_sdk": "11.0.101",
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12800H",
+    "publish_flags": [
+      "-p:PublishTrimmed=true"
+    ],
+    "publish_command": "dotnet publish Chefs/Chefs.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:PublishTrimmed=true -o baseline/.work/out/chefs-default",
+    "traced_publish_note": "Traced runs use the same publish flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true -p:CustomAfterMicrosoftCommonTargets=baseline/frame-hook/Traced.targets (roots 4 reference facades the hook binds to), into baseline/.work/out/chefs-default-traced.",
+    "cold_label": "warm",
+    "cold_label_method": "The machine was not rebooted and the standby list was not flushed; every run is warm. The first run after publish is reported separately.",
+    "publish_bytes": 560760543,
+    "zip_bytes": 286657096,
+    "largest_files": [
+      {
+        "path": "libSkiaSharp.pdb",
+        "bytes": 83832832
+      },
+      {
+        "path": "libvlc/win-x64/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 17332632
+      },
+      {
+        "path": "libvlc/win-x86/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 16906136
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 13732224
+      },
+      {
+        "path": "libSkiaSharp.dll",
+        "bytes": 11611680
+      },
+      {
+        "path": "Uno.UI.dll",
+        "bytes": 9525248
+      },
+      {
+        "path": "Assets/Fonts/MaterialIcons-Regular.ttf",
+        "bytes": 8317080
+      },
+      {
+        "path": "Chefs.dll",
+        "bytes": 6959104
+      },
+      {
+        "path": "coreclr.dll",
+        "bytes": 4614440
+      },
+      {
+        "path": "libvlc/win-x64/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 4256152
+      },
+      {
+        "path": "libvlc/win-x64/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 4255128
+      },
+      {
+        "path": "libvlc/win-x86/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 4247960
+      },
+      {
+        "path": "libvlc/win-x86/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 4246936
+      },
+      {
+        "path": "Uno.UI.pdb",
+        "bytes": 3750164
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 3606400
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 3604352
+      },
+      {
+        "path": "libvlc/win-x64/plugins/codec/liblibass_plugin.dll",
+        "bytes": 3495832
+      },
+      {
+        "path": "libvlc/win-x86/plugins/codec/liblibass_plugin.dll",
+        "bytes": 3435416
+      },
+      {
+        "path": "System.Private.CoreLib.dll",
+        "bytes": 3260416
+      },
+      {
+        "path": "Uno.UI.FluentTheme.v2.dll",
+        "bytes": 3212288
+      }
+    ],
+    "traced_exe": "Chefs.exe",
+    "runs": [
+      {
+        "n": 1,
+        "trace": "traces/chefs-default-1.nettrace",
+        "speedscope": "traces/chefs-default-1.speedscope.json",
+        "cpu_sampling": true,
+        "first_frame_ms": 1708.735,
+        "frame_count": 568,
+        "frame_p50_ms": 31.357,
+        "frame_p95_ms": 32.782,
+        "frame_max_ms": 345.263,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 546.381,
+        "subscribed_ms": 1449.425,
+        "hook_errors": [],
+        "first_event_provider": "Provider(e13c0d23-ccbc-4e12-931b-d9cc2eee27e4)",
+        "first_event_name": "EventID(187)",
+        "first_event_ms": 5.65
+      }
+    ],
+    "first_run_after_publish": {
+      "n": 1,
+      "trace": "traces/chefs-default-1.nettrace",
+      "speedscope": "traces/chefs-default-1.speedscope.json",
+      "cpu_sampling": true,
+      "first_frame_ms": 1708.735,
+      "frame_count": 568,
+      "frame_p50_ms": 31.357,
+      "frame_p95_ms": 32.782,
+      "frame_max_ms": 345.263,
+      "hook_mode": "event",
+      "subscribe_path": "enqueue-high",
+      "subscribe_queued_ms": 546.381,
+      "subscribed_ms": 1449.425,
+      "hook_errors": [],
+      "first_event_provider": "Provider(e13c0d23-ccbc-4e12-931b-d9cc2eee27e4)",
+      "first_event_name": "EventID(187)",
+      "first_event_ms": 5.65
+    },
+    "first_frame_median_ms_runs_2_to_n": 1708.735,
+    "first_frame_min_ms_runs_2_to_n": 1708.735,
+    "first_frame_max_ms_runs_2_to_n": 1708.735,
+    "frame_p50_median_ms": 31.357,
+    "frame_p95_median_ms": 32.782,
+    "frame_max_ms": 345.263
+  },
+  "_meta": {
+    "generated_at": "2026-12-15T13:25:53.6603474Z",
+    "tool": "baseline/run.ps1 + baseline/analyze.cs (Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2)",
+    "first_frame_definition": "Milliseconds from the earliest event the app process emitted in the trace to the first Uno-Baseline FirstFrame event. The EventPipe session is enabled before the process launches, so the earliest event is the first managed-runtime event of the process, not the OS process-creation instant.",
+    "frame_interval_definition": "Nearest-rank percentiles of the deltas between consecutive Uno-Baseline Frame events over the 20 s window.",
+    "cold_label": "warm: no reboot and no standby-list flush before any run.",
+    "traced_build_difference": "Traced runs use the same publish flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true and frame-hook/Traced.targets, which roots System.Runtime, System.Threading, System.Threading.Thread and System.Diagnostics.Tracing facades (trimming disables startup hooks and user EventSources by default and sweeps facades the hook binds to).",
+    "deviation_d09": "TOOL-04 covers Skia Desktop on Windows x64 only (D-09); the WASM baseline is deferred to Phase 10."
+  }
+}

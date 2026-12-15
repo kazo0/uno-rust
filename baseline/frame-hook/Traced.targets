@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    Injected into the TRACED publish only, via
+      -p:CustomAfterMicrosoftCommonTargets=<this file>
+    so the app source stays unmodified.
+
+    The external startup hook (UnoBaselineFrameHook.dll) is compiled against reference
+    facades. A trimmed self-contained publish sweeps every facade the app itself does not
+    use and rewrites references to System.Private.CoreLib, so the hook fails to load with
+    FileNotFoundException. Rooting these four forwarder-only facades keeps them (a few KB);
+    the size build never sees this file.
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Runtime" />
+    <TrimmerRootAssembly Include="System.Threading" />
+    <TrimmerRootAssembly Include="System.Threading.Thread" />
+    <TrimmerRootAssembly Include="System.Diagnostics.Tracing" />
+    <!-- CoreLib members the hook calls but the app does not (e.g. Environment.NewLine). -->
+    <TrimmerRootDescriptor Include="$(MSBuildThisFileDirectory)Traced.Descriptor.xml" />
+  </ItemGroup>
+</Project>

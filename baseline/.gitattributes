@@ -1,0 +1,4 @@
+# SpeedScope conversions of the baseline traces are large JSON payloads;
+# keep them out of the plain git object store like the .nettrace files
+# (the root .gitattributes LFS-tracks *.nettrace).
+*.speedscope.json filter=lfs diff=lfs merge=lfs -text
