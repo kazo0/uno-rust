@@ -10,6 +10,9 @@ publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+# All tests are in tests/header.rs; skip the empty unit/doc harnesses.
+test = false
+doctest = false
 
 [dependencies]
 slotmap = "=1.1.1"
