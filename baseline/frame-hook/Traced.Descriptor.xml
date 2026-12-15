@@ -1,0 +1,33 @@
+<!--
+  ILLink descriptor for the TRACED publish only (see Traced.targets).
+  The trimmer removes CoreLib members the app never calls (observed: Environment.get_NewLine),
+  so the external startup hook would fail with MissingMethodException. These are the types
+  StartupHook.cs touches; each is kept whole. The size build never sees this file.
+-->
+<linker>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.AppDomain" preserve="all" />
+    <type fullname="System.DateTime" preserve="all" />
+    <type fullname="System.Delegate" preserve="all" />
+    <type fullname="System.Enum" preserve="all" />
+    <type fullname="System.Environment" preserve="all" />
+    <type fullname="System.Exception" preserve="all" />
+    <type fullname="System.String" preserve="all" />
+    <type fullname="System.Type" preserve="all" />
+    <type fullname="System.IO.File" preserve="all" />
+    <type fullname="System.Reflection.Assembly" preserve="all" />
+    <type fullname="System.Reflection.EventInfo" preserve="all" />
+    <type fullname="System.Reflection.FieldInfo" preserve="all" />
+    <type fullname="System.Reflection.MemberInfo" preserve="all" />
+    <type fullname="System.Reflection.MethodBase" preserve="all" />
+    <type fullname="System.Reflection.MethodInfo" preserve="all" />
+    <type fullname="System.Reflection.ParameterInfo" preserve="all" />
+    <type fullname="System.Reflection.PropertyInfo" preserve="all" />
+    <type fullname="System.Threading.Interlocked" preserve="all" />
+    <type fullname="System.Threading.SynchronizationContext" preserve="all" />
+    <type fullname="System.Threading.Thread" preserve="all" />
+    <type fullname="System.Diagnostics.Tracing.EventSource" preserve="all" />
+    <type fullname="System.Diagnostics.Tracing.EventSourceAttribute" preserve="all" />
+    <type fullname="System.Diagnostics.Tracing.EventAttribute" preserve="all" />
+  </assembly>
+</linker>

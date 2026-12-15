@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Injected into every baseline publish via
+      -p:AfterTargetFrameworkInferenceTargets=<this file>
+    so the app source stays unmodified. That hook is imported at the end of
+    TargetFrameworkInference targets, after TargetFrameworkIdentifier is known and before
+    the FrameworkReferenceResolution targets that raise NETSDK1124.
+
+    Why: PublishTrimmed must reach the APP only. Passed as a global -p: property it also
+    hits build-time project references that target netstandard2.0 (uno.gallery's
+    Uno.Gallery.SourceGenerators), where the .NET SDK fails with NETSDK1124 ("Trimming
+    assemblies requires .NET Core 3.0 or higher"). run.ps1 therefore passes PublishTrimmed
+    as an ENVIRONMENT variable (overridable per project, unlike -p:) and this file turns
+    it off for .NETStandard projects only. The app itself is trimmed exactly as before.
+  -->
+  <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETStandard'">
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+</Project>

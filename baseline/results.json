@@ -1,0 +1,747 @@
+{
+  "chefs-default": {
+    "app": "chefs",
+    "config": "default",
+    "repo_url": "https://github.com/unoplatform/uno.chefs",
+    "app_sha": "d3591606dae2e5f4892ab4872a8dd94c2fc9e211",
+    "uno_sdk": "6.6.42",
+    "skiasharp": "3.119.2",
+    "harfbuzzsharp": "8.3.1.2",
+    "uno_winui": "6.6.184",
+    "tfm": "net10.0-desktop",
+    "dotnet_sdk": "11.0.101",
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12800H",
+    "publish_flags": [],
+    "publish_command": "dotnet publish Chefs/Chefs.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:PublishTrimmed=true -o baseline/.work/out/chefs-default",
+    "traced_publish_note": "Traced runs use the same flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true -p:CustomAfterMicrosoftCommonTargets=baseline/frame-hook/Traced.targets, into baseline/.work/out/chefs-default-traced.",
+    "cold_label": "warm",
+    "cold_label_method": "The machine was not rebooted and the standby list was not flushed; every run is warm. The first run after publish is reported separately.",
+    "publish_bytes": 560760543,
+    "zip_bytes": 286657096,
+    "largest_files": [
+      {
+        "path": "libSkiaSharp.pdb",
+        "bytes": 83832832
+      },
+      {
+        "path": "libvlc/win-x64/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 17332632
+      },
+      {
+        "path": "libvlc/win-x86/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 16906136
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 13732224
+      },
+      {
+        "path": "libSkiaSharp.dll",
+        "bytes": 11611680
+      },
+      {
+        "path": "Uno.UI.dll",
+        "bytes": 9525248
+      },
+      {
+        "path": "Assets/Fonts/MaterialIcons-Regular.ttf",
+        "bytes": 8317080
+      },
+      {
+        "path": "Chefs.dll",
+        "bytes": 6959104
+      },
+      {
+        "path": "coreclr.dll",
+        "bytes": 4614440
+      },
+      {
+        "path": "libvlc/win-x64/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 4256152
+      },
+      {
+        "path": "libvlc/win-x64/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 4255128
+      },
+      {
+        "path": "libvlc/win-x86/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 4247960
+      },
+      {
+        "path": "libvlc/win-x86/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 4246936
+      },
+      {
+        "path": "Uno.UI.pdb",
+        "bytes": 3750164
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 3606400
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 3604352
+      },
+      {
+        "path": "libvlc/win-x64/plugins/codec/liblibass_plugin.dll",
+        "bytes": 3495832
+      },
+      {
+        "path": "libvlc/win-x86/plugins/codec/liblibass_plugin.dll",
+        "bytes": 3435416
+      },
+      {
+        "path": "System.Private.CoreLib.dll",
+        "bytes": 3260416
+      },
+      {
+        "path": "Uno.UI.FluentTheme.v2.dll",
+        "bytes": 3212288
+      }
+    ],
+    "traced_exe": "Chefs.exe",
+    "runs": [
+      {
+        "n": 1,
+        "trace": "traces/chefs-default-1.nettrace",
+        "speedscope": "traces/chefs-default-1.speedscope.json",
+        "cpu_sampling": true,
+        "first_frame_ms": 1708.735,
+        "frame_count": 568,
+        "frame_p50_ms": 31.357,
+        "frame_p95_ms": 32.782,
+        "frame_max_ms": 345.263,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 546.381,
+        "subscribed_ms": 1449.425,
+        "hook_errors": [],
+        "first_event_provider": "Provider(e13c0d23-ccbc-4e12-931b-d9cc2eee27e4)",
+        "first_event_name": "EventID(187)",
+        "first_event_ms": 5.65
+      },
+      {
+        "n": 2,
+        "trace": "traces/chefs-default-2.nettrace",
+        "speedscope": "traces/chefs-default-2.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1559.579,
+        "frame_count": 566,
+        "frame_p50_ms": 31.048,
+        "frame_p95_ms": 45.568,
+        "frame_max_ms": 307.289,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 472.94,
+        "subscribed_ms": 1291.651,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 6.158
+      },
+      {
+        "n": 3,
+        "trace": "traces/chefs-default-3.nettrace",
+        "speedscope": "traces/chefs-default-3.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1293.583,
+        "frame_count": 584,
+        "frame_p50_ms": 31.01,
+        "frame_p95_ms": 32.943,
+        "frame_max_ms": 274.333,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 361.959,
+        "subscribed_ms": 1055.423,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.972
+      },
+      {
+        "n": 4,
+        "trace": "traces/chefs-default-4.nettrace",
+        "speedscope": "traces/chefs-default-4.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1230.369,
+        "frame_count": 588,
+        "frame_p50_ms": 31.044,
+        "frame_p95_ms": 32.868,
+        "frame_max_ms": 268.711,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 357.948,
+        "subscribed_ms": 1015.021,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.622
+      },
+      {
+        "n": 5,
+        "trace": "traces/chefs-default-5.nettrace",
+        "speedscope": "traces/chefs-default-5.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1266.49,
+        "frame_count": 586,
+        "frame_p50_ms": 30.99,
+        "frame_p95_ms": 33.033,
+        "frame_max_ms": 274.307,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 361.044,
+        "subscribed_ms": 1045.26,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.4
+      }
+    ],
+    "first_run_after_publish": {
+      "n": 1,
+      "trace": "traces/chefs-default-1.nettrace",
+      "speedscope": "traces/chefs-default-1.speedscope.json",
+      "cpu_sampling": true,
+      "first_frame_ms": 1708.735,
+      "frame_count": 568,
+      "frame_p50_ms": 31.357,
+      "frame_p95_ms": 32.782,
+      "frame_max_ms": 345.263,
+      "hook_mode": "event",
+      "subscribe_path": "enqueue-high",
+      "subscribe_queued_ms": 546.381,
+      "subscribed_ms": 1449.425,
+      "hook_errors": [],
+      "first_event_provider": "Provider(e13c0d23-ccbc-4e12-931b-d9cc2eee27e4)",
+      "first_event_name": "EventID(187)",
+      "first_event_ms": 5.65
+    },
+    "first_frame_median_ms_runs_2_to_n": 1280.0365000000002,
+    "first_frame_min_ms_runs_2_to_n": 1230.369,
+    "first_frame_max_ms_runs_2_to_n": 1559.579,
+    "frame_p50_median_ms": 31.044,
+    "frame_p95_median_ms": 32.943,
+    "frame_max_ms": 345.263,
+    "publish_command_note": "Chefs was published by run.ps1 as committed in 98d1f21, with PublishTrimmed as a global -p: property. The later env-var + BaselinePublish.props form (needed for Gallery, NETSDK1124) is equivalent for Chefs, which has no .NETStandard project references."
+  },
+  "_meta": {
+    "generated_at": "2026-12-15T17:05:22.0864418Z",
+    "tool": "baseline/run.ps1 + baseline/analyze.cs (Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2)",
+    "first_frame_definition": "Milliseconds from the earliest event the app process emitted in the trace to the first Uno-Baseline FirstFrame event. The EventPipe session is enabled before the process launches, so the earliest event is the first managed-runtime event of the process, not the OS process-creation instant.",
+    "frame_interval_definition": "Nearest-rank percentiles of the deltas between consecutive Uno-Baseline Frame events over the 20 s window.",
+    "cold_label": "warm: no reboot and no standby-list flush before any run.",
+    "traced_build_difference": "Traced runs use the same publish flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true and frame-hook/Traced.targets, which roots System.Runtime, System.Threading, System.Threading.Thread and System.Diagnostics.Tracing facades (trimming disables startup hooks and user EventSources by default and sweeps facades the hook binds to).",
+    "deviation_d09": "TOOL-04 covers Skia Desktop on Windows x64 only (D-09); the WASM baseline is deferred to Phase 10."
+  },
+  "chefs-aggressive": {
+    "app": "chefs",
+    "config": "aggressive",
+    "repo_url": "https://github.com/unoplatform/uno.chefs",
+    "app_sha": "d3591606dae2e5f4892ab4872a8dd94c2fc9e211",
+    "uno_sdk": "6.6.42",
+    "skiasharp": null,
+    "harfbuzzsharp": null,
+    "uno_winui": null,
+    "tfm": "net10.0-desktop",
+    "dotnet_sdk": "11.0.101",
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12800H",
+    "publish_flags": [
+      "-p:PublishSingleFile=true",
+      "-p:PublishReadyToRun=false"
+    ],
+    "publish_command": "dotnet publish Chefs/Chefs.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:PublishTrimmed=true -p:PublishSingleFile=true -p:PublishReadyToRun=false -o baseline/.work/out/chefs-aggressive",
+    "traced_publish_note": "Traced runs use the same flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true -p:CustomAfterMicrosoftCommonTargets=baseline/frame-hook/Traced.targets, into baseline/.work/out/chefs-aggressive-traced.",
+    "cold_label": "warm",
+    "cold_label_method": "The machine was not rebooted and the standby list was not flushed; every run is warm. The first run after publish is reported separately.",
+    "publish_bytes": 268229921,
+    "zip_bytes": 149507188,
+    "largest_files": [
+      {
+        "path": "libSkiaSharp.pdb",
+        "bytes": 83832832
+      },
+      {
+        "path": "Chefs.exe",
+        "bytes": 50329637
+      },
+      {
+        "path": "libSkiaSharp.dll",
+        "bytes": 11611680
+      },
+      {
+        "path": "Assets/Fonts/MaterialIcons-Regular.ttf",
+        "bytes": 8317080
+      },
+      {
+        "path": "Uno.UI.pdb",
+        "bytes": 3750164
+      },
+      {
+        "path": "icuuc77.dll",
+        "bytes": 3047856
+      },
+      {
+        "path": "Assets/Recipes/chicken_ramen_bowl.png",
+        "bytes": 2956394
+      },
+      {
+        "path": "Assets/Recipes/spicy_salmon_vegetables.png",
+        "bytes": 2835043
+      },
+      {
+        "path": "Assets/Recipes/air_fryer_french_fries.png",
+        "bytes": 2702122
+      },
+      {
+        "path": "Assets/Recipes/strawberry_cream_pie.png",
+        "bytes": 2646896
+      },
+      {
+        "path": "Assets/Recipes/teriyaki_salmon.png",
+        "bytes": 2543770
+      },
+      {
+        "path": "Assets/Recipes/grill_chicken.png",
+        "bytes": 2522213
+      },
+      {
+        "path": "Assets/Videos/CookingVideo.mp4",
+        "bytes": 2518195
+      },
+      {
+        "path": "Assets/Recipes/salmon_croquettes.png",
+        "bytes": 2465949
+      },
+      {
+        "path": "Assets/Recipes/fresh_salad_thaid.png",
+        "bytes": 2456903
+      },
+      {
+        "path": "Assets/Recipes/fresh_salad_pasta.png",
+        "bytes": 2448211
+      },
+      {
+        "path": "Assets/Recipes/tomato_pasta.png",
+        "bytes": 2384080
+      },
+      {
+        "path": "Assets/Recipes/banana_muffins.png",
+        "bytes": 2314153
+      },
+      {
+        "path": "Assets/Recipes/hasselback_potatoes.png",
+        "bytes": 2292666
+      },
+      {
+        "path": "Assets/Recipes/circle_cake.png",
+        "bytes": 2265957
+      }
+    ],
+    "traced_exe": "Chefs.exe",
+    "runs": [
+      {
+        "n": 1,
+        "trace": "traces/chefs-aggressive-1.nettrace",
+        "speedscope": "traces/chefs-aggressive-1.speedscope.json",
+        "cpu_sampling": true,
+        "first_frame_ms": 2099.703,
+        "frame_count": 558,
+        "frame_p50_ms": 31.309,
+        "frame_p95_ms": 32.724,
+        "frame_max_ms": 299.495,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 544.262,
+        "subscribed_ms": 1867.779,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 5.826
+      },
+      {
+        "n": 2,
+        "trace": "traces/chefs-aggressive-2.nettrace",
+        "speedscope": "traces/chefs-aggressive-2.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1309.468,
+        "frame_count": 585,
+        "frame_p50_ms": 30.996,
+        "frame_p95_ms": 32.717,
+        "frame_max_ms": 273.81,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 375.545,
+        "subscribed_ms": 1083.572,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.134
+      },
+      {
+        "n": 3,
+        "trace": "traces/chefs-aggressive-3.nettrace",
+        "speedscope": "traces/chefs-aggressive-3.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1286.851,
+        "frame_count": 585,
+        "frame_p50_ms": 31.021,
+        "frame_p95_ms": 32.932,
+        "frame_max_ms": 265.979,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 357.797,
+        "subscribed_ms": 1061.614,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.149
+      },
+      {
+        "n": 4,
+        "trace": "traces/chefs-aggressive-4.nettrace",
+        "speedscope": "traces/chefs-aggressive-4.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1288.45,
+        "frame_count": 586,
+        "frame_p50_ms": 31.027,
+        "frame_p95_ms": 32.79,
+        "frame_max_ms": 273.553,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 361.799,
+        "subscribed_ms": 1063.281,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.994
+      },
+      {
+        "n": 5,
+        "trace": "traces/chefs-aggressive-5.nettrace",
+        "speedscope": "traces/chefs-aggressive-5.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 1327.693,
+        "frame_count": 584,
+        "frame_p50_ms": 31.056,
+        "frame_p95_ms": 32.884,
+        "frame_max_ms": 282.013,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 374.3,
+        "subscribed_ms": 1096.133,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.623
+      }
+    ],
+    "first_run_after_publish": {
+      "n": 1,
+      "trace": "traces/chefs-aggressive-1.nettrace",
+      "speedscope": "traces/chefs-aggressive-1.speedscope.json",
+      "cpu_sampling": true,
+      "first_frame_ms": 2099.703,
+      "frame_count": 558,
+      "frame_p50_ms": 31.309,
+      "frame_p95_ms": 32.724,
+      "frame_max_ms": 299.495,
+      "hook_mode": "event",
+      "subscribe_path": "enqueue-high",
+      "subscribe_queued_ms": 544.262,
+      "subscribed_ms": 1867.779,
+      "hook_errors": [],
+      "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+      "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+      "first_event_ms": 5.826
+    },
+    "first_frame_median_ms_runs_2_to_n": 1298.959,
+    "first_frame_min_ms_runs_2_to_n": 1286.851,
+    "first_frame_max_ms_runs_2_to_n": 1327.693,
+    "frame_p50_median_ms": 31.027,
+    "frame_p95_median_ms": 32.79,
+    "frame_max_ms": 299.495,
+    "publish_command_note": "Chefs was published by run.ps1 as committed in 98d1f21, with PublishTrimmed as a global -p: property. The later env-var + BaselinePublish.props form (needed for Gallery, NETSDK1124) is equivalent for Chefs, which has no .NETStandard project references."
+  },
+  "gallery-untrimmed": {
+    "app": "gallery",
+    "config": "untrimmed",
+    "repo_url": "https://github.com/unoplatform/uno.gallery",
+    "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354",
+    "uno_sdk": "7.0.0-dev.87",
+    "skiasharp": "4.151.1",
+    "harfbuzzsharp": "14.2.1.1",
+    "uno_winui": "7.0.0-dev.2420",
+    "tfm": "net10.0-desktop",
+    "dotnet_sdk": "11.0.101",
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12800H",
+    "publish_flags": [
+      "-p:PublishTrimmed=false",
+      "-p:PublishSingleFile=false",
+      "-p:PublishReadyToRun=false"
+    ],
+    "publish_command": "PublishTrimmed=False (env) dotnet publish Uno.Gallery/Uno.Gallery.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props -p:PublishTrimmed=false -p:PublishSingleFile=false -p:PublishReadyToRun=false -o baseline/.work/out/gallery-untrimmed",
+    "traced_publish_note": "Traced runs use the same publish flags plus -p:StartupHookSupport=true -p:EventSourceSupport=true -p:CustomAfterMicrosoftCommonTargets=baseline/frame-hook/Traced.targets (roots 4 reference facades the hook binds to), into baseline/.work/out/gallery-untrimmed-traced.",
+    "cold_label": "warm",
+    "cold_label_method": "The machine was not rebooted and the standby list was not flushed; every run is warm. The first run after publish is reported separately.",
+    "publish_bytes": 646330183,
+    "zip_bytes": 276735402,
+    "largest_files": [
+      {
+        "path": "libSkiaSharp.pdb",
+        "bytes": 89137152
+      },
+      {
+        "path": "libHarfBuzzSharp.pdb",
+        "bytes": 23080960
+      },
+      {
+        "path": "DirectN.dll",
+        "bytes": 21902336
+      },
+      {
+        "path": "libvlc/win-x64/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 18907072
+      },
+      {
+        "path": "libvlc/win-x86/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 18192832
+      },
+      {
+        "path": "System.Private.CoreLib.dll",
+        "bytes": 16033616
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/codec/libavcodec_plugin.dll",
+        "bytes": 15486888
+      },
+      {
+        "path": "libSkiaSharp.dll",
+        "bytes": 12272440
+      },
+      {
+        "path": "Uno.UI.dll",
+        "bytes": 12082640
+      },
+      {
+        "path": "Uno.Gallery.dll",
+        "bytes": 10477056
+      },
+      {
+        "path": "System.Private.Xml.dll",
+        "bytes": 7788328
+      },
+      {
+        "path": "coreclr.dll",
+        "bytes": 4614440
+      },
+      {
+        "path": "Uno.WinRT.dll",
+        "bytes": 4430288
+      },
+      {
+        "path": "libvlc/win-x86/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 4352448
+      },
+      {
+        "path": "libvlc/win-x86/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 4352448
+      },
+      {
+        "path": "libvlc/win-x64/plugins/access/libaccess_srt_plugin.dll",
+        "bytes": 4349888
+      },
+      {
+        "path": "libvlc/win-x64/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 4348864
+      },
+      {
+        "path": "Uno.UI.FluentTheme.dll",
+        "bytes": 4329424
+      },
+      {
+        "path": "Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4",
+        "bytes": 3887290
+      },
+      {
+        "path": "libvlc/win-arm64/plugins/access_output/libaccess_output_srt_plugin.dll",
+        "bytes": 3806120
+      }
+    ],
+    "traced_exe": "Uno.Gallery.exe",
+    "runs": [
+      {
+        "n": 1,
+        "trace": "traces/gallery-untrimmed-1.nettrace",
+        "speedscope": "traces/gallery-untrimmed-1.speedscope.json",
+        "cpu_sampling": true,
+        "first_frame_ms": 14233.176,
+        "frame_count": 173,
+        "frame_p50_ms": 31.235,
+        "frame_p95_ms": 31.879,
+        "frame_max_ms": 156.143,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 7245.6,
+        "subscribed_ms": 12948.225,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 5.368
+      },
+      {
+        "n": 2,
+        "trace": "traces/gallery-untrimmed-2.nettrace",
+        "speedscope": "traces/gallery-untrimmed-2.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 2595.772,
+        "frame_count": 556,
+        "frame_p50_ms": 31.261,
+        "frame_p95_ms": 31.736,
+        "frame_max_ms": 55.481,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 197.591,
+        "subscribed_ms": 1470.783,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.418
+      },
+      {
+        "n": 3,
+        "trace": "traces/gallery-untrimmed-3.nettrace",
+        "speedscope": "traces/gallery-untrimmed-3.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 2403.627,
+        "frame_count": 564,
+        "frame_p50_ms": 31.241,
+        "frame_p95_ms": 31.909,
+        "frame_max_ms": 38.579,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 176.189,
+        "subscribed_ms": 1388.123,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.615
+      },
+      {
+        "n": 4,
+        "trace": "traces/gallery-untrimmed-4.nettrace",
+        "speedscope": "traces/gallery-untrimmed-4.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 2218.962,
+        "frame_count": 570,
+        "frame_p50_ms": 31.243,
+        "frame_p95_ms": 31.935,
+        "frame_max_ms": 37.69,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 169.652,
+        "subscribed_ms": 1283.728,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.324
+      },
+      {
+        "n": 5,
+        "trace": "traces/gallery-untrimmed-5.nettrace",
+        "speedscope": "traces/gallery-untrimmed-5.speedscope.json",
+        "cpu_sampling": false,
+        "first_frame_ms": 2214.331,
+        "frame_count": 570,
+        "frame_p50_ms": 31.243,
+        "frame_p95_ms": 31.983,
+        "frame_max_ms": 35.396,
+        "hook_mode": "event",
+        "subscribe_path": "enqueue-high",
+        "subscribe_queued_ms": 164.403,
+        "subscribed_ms": 1284.365,
+        "hook_errors": [],
+        "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+        "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+        "first_event_ms": 4.548
+      }
+    ],
+    "first_run_after_publish": {
+      "n": 1,
+      "trace": "traces/gallery-untrimmed-1.nettrace",
+      "speedscope": "traces/gallery-untrimmed-1.speedscope.json",
+      "cpu_sampling": true,
+      "first_frame_ms": 14233.176,
+      "frame_count": 173,
+      "frame_p50_ms": 31.235,
+      "frame_p95_ms": 31.879,
+      "frame_max_ms": 156.143,
+      "hook_mode": "event",
+      "subscribe_path": "enqueue-high",
+      "subscribe_queued_ms": 7245.6,
+      "subscribed_ms": 12948.225,
+      "hook_errors": [],
+      "first_event_provider": "Microsoft-Windows-DotNETRuntime",
+      "first_event_name": "Task(cd7d3e32-65fe-40cd-9225-a2577d203fc3)",
+      "first_event_ms": 5.368
+    },
+    "first_frame_median_ms_runs_2_to_n": 2311.2945,
+    "first_frame_min_ms_runs_2_to_n": 2214.331,
+    "first_frame_max_ms_runs_2_to_n": 2595.772,
+    "frame_p50_median_ms": 31.243,
+    "frame_p95_median_ms": 31.909,
+    "frame_max_ms": 156.143,
+    "note": "FALLBACK SIZE CEILING, not the D-10 default-trimmed figure: the trimmed Gallery publish did not complete (see gallery-default). No trimming, no single-file, no ReadyToRun. Traces run against the untrimmed traced build (same flags plus StartupHookSupport/EventSourceSupport)."
+  },
+  "gallery-default": {
+    "app": "gallery",
+    "repo_url": "https://github.com/unoplatform/uno.gallery",
+    "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354",
+    "uno_sdk": "7.0.0-dev.87",
+    "uno_winui": "7.0.0-dev.2420",
+    "skiasharp": "4.151.1",
+    "harfbuzzsharp": "14.2.1.1",
+    "tfm": "net10.0-desktop",
+    "dotnet_sdk": "11.0.101",
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12800H",
+    "config": "default",
+    "status": "not_completed",
+    "publish_command": "PublishTrimmed=true (env) dotnet publish Uno.Gallery/Uno.Gallery.csproj -c Release -f net10.0-desktop -p:TargetFrameworkOverride=net10.0-desktop -r win-x64 --self-contained -p:AfterTargetFrameworkInferenceTargets=baseline/frame-hook/BaselinePublish.props -o baseline/.work/out/gallery-default",
+    "failure": {
+      "stage": "ILLink (Optimizing assemblies for size), size build; the traced build was never reached",
+      "illink": "microsoft.net.illink.tasks 10.0.16 (tools/net/illink.dll)",
+      "publish_started_local": "2026-12-15T08:34:41-05:00",
+      "illink_started_local": "2026-12-15T08:35:18-05:00",
+      "killed_local": "2026-12-15T12:00:37-05:00",
+      "illink_wall_clock": "3h25m19s",
+      "illink_cpu_seconds_at_kill": 12270,
+      "illink_working_set_gb_at_kill": 24.67,
+      "illink_peak_working_set_gb": 24.67,
+      "observed": "single core saturated throughout; working set grew from 13.5 GB (10:46) to 24.67 GB (12:00); no output after Optimizing assemblies for size",
+      "decision": "killed at the 12:00 deadline set by the phase orchestrator; not retried",
+      "earlier_attempt": "a first attempt with PublishTrimmed as a global -p: property failed in seconds with NETSDK1124 on Uno.Gallery.SourceGenerators (netstandard2.0)"
+    },
+    "runs": []
+  },
+  "gallery-aggressive": {
+    "app": "gallery",
+    "repo_url": "https://github.com/unoplatform/uno.gallery",
+    "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354",
+    "uno_sdk": "7.0.0-dev.87",
+    "uno_winui": "7.0.0-dev.2420",
+    "skiasharp": "4.151.1",
+    "harfbuzzsharp": "14.2.1.1",
+    "tfm": "net10.0-desktop",
+    "dotnet_sdk": "11.0.101",
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12800H",
+    "config": "aggressive",
+    "status": "not_attempted",
+    "reason": "Needs the same trimmed ILLink pass that did not complete for gallery-default; not retried per the orchestrator deadline instruction.",
+    "runs": []
+  }
+}

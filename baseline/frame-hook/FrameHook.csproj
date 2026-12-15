@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    External startup hook for the TOOL-04 baseline. net8.0 (not netstandard2.0: trimmed publishes drop the netstandard facade) so one build loads
+    into both the Chefs (net9.0-desktop) and Gallery (net10.0-desktop) processes.
+    The assembly has no compile reference to Uno: everything is reflection.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>UnoBaselineFrameHook</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>
