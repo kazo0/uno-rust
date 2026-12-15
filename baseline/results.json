@@ -227,7 +227,7 @@
     "publish_command_note": "Chefs was published by run.ps1 as committed in 98d1f21, with PublishTrimmed as a global -p: property. The later env-var + BaselinePublish.props form (needed for Gallery, NETSDK1124) is equivalent for Chefs, which has no .NETStandard project references."
   },
   "_meta": {
-    "generated_at": "2026-12-15T21:56:58.4640746Z",
+    "generated_at": "2026-12-15T22:53:49.3400944Z",
     "tool": "baseline/run.ps1 + baseline/analyze.cs (Microsoft.Diagnostics.Tracing.TraceEvent 4.0.2)",
     "first_frame_definition": "Milliseconds from the earliest event the app process emitted in the trace to the first Uno-Baseline FirstFrame event. The EventPipe session is enabled before the process launches, so the earliest event is the first managed-runtime event of the process, not the OS process-creation instant.",
     "frame_interval_definition": "Nearest-rank percentiles of the deltas between consecutive Uno-Baseline Frame events over the 20 s window.",
@@ -701,7 +701,7 @@
     "config": "default",
     "repo_url": "https://github.com/unoplatform/uno.gallery",
     "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354",
-    "uno_sdk": "7.0.0-dev.87",
+    "uno_sdk": "7.1.0-dev.74",
     "tfm": "net10.0-desktop",
     "dotnet_sdk": "11.0.101",
     "os": "Microsoft Windows 11 Enterprise 10.0.26300",
@@ -714,491 +714,25 @@
     "failure": {
       "reason": "exit 1",
       "publish_kind": "size",
-      "publish_pid": 24512,
-      "stage": "Optimizing assemblies for size. This process might take a while.",
-      "started_utc": "2026-12-15T21:04:15.9777408Z",
-      "ended_utc": "2026-12-15T21:56:58.444136Z",
-      "wall_s": 3162.5,
-      "illink_cpu_s": 3095.4,
-      "illink_ws_gb": 7.66,
-      "illink_peak_ws_gb": 7.67,
-      "illink_version": "10.0.16",
-      "illink_cmdline": "\"C:\\Program Files\\dotnet\\dotnet.exe\"  \"%USERPROFILE%\\.nuget\\packages\\microsoft.net.illink.tasks\\10.0.16\\tools\\net\\illink.dll\" @\"%USERPROFILE%\\AppData\\Local\\Temp\\MSBuildTempbnlwtft2.2km\\tmp882857abd0604205a5da9a20918d2312.rsp\"",
-      "timeout_minutes": 90.0,
+      "publish_pid": 16644,
+      "stage": "Installed:",
+      "started_utc": "2026-12-15T22:53:39.2910828Z",
+      "ended_utc": "2026-12-15T22:53:49.3121583Z",
+      "wall_s": 10.0,
+      "illink_cpu_s": null,
+      "illink_ws_gb": null,
+      "illink_peak_ws_gb": null,
+      "illink_version": null,
+      "illink_cmdline": null,
+      "timeout_minutes": 60.0,
       "max_ws_gb": 32.0,
       "sample_seconds": 60,
-      "samples": [
-        {
-          "utc": "2026-12-15T21:05:16.0044468Z",
-          "elapsed_s": 60.0,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 20.8,
-          "illink_ws_gb": 1.72,
-          "illink_peak_ws_gb": 1.72
-        },
-        {
-          "utc": "2026-12-15T21:06:16.2120367Z",
-          "elapsed_s": 120.2,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 82.8,
-          "illink_ws_gb": 1.83,
-          "illink_peak_ws_gb": 1.84
-        },
-        {
-          "utc": "2026-12-15T21:07:16.3201651Z",
-          "elapsed_s": 180.3,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 142.8,
-          "illink_ws_gb": 1.99,
-          "illink_peak_ws_gb": 1.99
-        },
-        {
-          "utc": "2026-12-15T21:08:16.4363768Z",
-          "elapsed_s": 240.5,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 202.8,
-          "illink_ws_gb": 2.0,
-          "illink_peak_ws_gb": 2.0
-        },
-        {
-          "utc": "2026-12-15T21:09:16.5312675Z",
-          "elapsed_s": 300.5,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 263.0,
-          "illink_ws_gb": 2.41,
-          "illink_peak_ws_gb": 2.41
-        },
-        {
-          "utc": "2026-12-15T21:10:16.6507516Z",
-          "elapsed_s": 360.7,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 323.0,
-          "illink_ws_gb": 2.42,
-          "illink_peak_ws_gb": 2.42
-        },
-        {
-          "utc": "2026-12-15T21:11:16.7504236Z",
-          "elapsed_s": 420.8,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 383.0,
-          "illink_ws_gb": 2.42,
-          "illink_peak_ws_gb": 2.42
-        },
-        {
-          "utc": "2026-12-15T21:12:16.8524265Z",
-          "elapsed_s": 480.9,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 442.9,
-          "illink_ws_gb": 2.47,
-          "illink_peak_ws_gb": 2.47
-        },
-        {
-          "utc": "2026-12-15T21:13:16.9624176Z",
-          "elapsed_s": 541.0,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 505.6,
-          "illink_ws_gb": 3.15,
-          "illink_peak_ws_gb": 3.18
-        },
-        {
-          "utc": "2026-12-15T21:14:17.0976209Z",
-          "elapsed_s": 601.1,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 566.0,
-          "illink_ws_gb": 3.21,
-          "illink_peak_ws_gb": 3.21
-        },
-        {
-          "utc": "2026-12-15T21:15:17.2200774Z",
-          "elapsed_s": 661.2,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 625.8,
-          "illink_ws_gb": 3.21,
-          "illink_peak_ws_gb": 3.21
-        },
-        {
-          "utc": "2026-12-15T21:16:17.3277063Z",
-          "elapsed_s": 721.3,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 685.9,
-          "illink_ws_gb": 3.21,
-          "illink_peak_ws_gb": 3.21
-        },
-        {
-          "utc": "2026-12-15T21:17:17.4288073Z",
-          "elapsed_s": 781.4,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 745.8,
-          "illink_ws_gb": 3.21,
-          "illink_peak_ws_gb": 3.21
-        },
-        {
-          "utc": "2026-12-15T21:18:17.5494496Z",
-          "elapsed_s": 841.6,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 805.8,
-          "illink_ws_gb": 3.22,
-          "illink_peak_ws_gb": 3.22
-        },
-        {
-          "utc": "2026-12-15T21:19:17.6772876Z",
-          "elapsed_s": 901.7,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 865.8,
-          "illink_ws_gb": 3.23,
-          "illink_peak_ws_gb": 3.23
-        },
-        {
-          "utc": "2026-12-15T21:20:17.7880408Z",
-          "elapsed_s": 961.8,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 925.8,
-          "illink_ws_gb": 3.31,
-          "illink_peak_ws_gb": 3.31
-        },
-        {
-          "utc": "2026-12-15T21:21:17.8998348Z",
-          "elapsed_s": 1021.9,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 985.6,
-          "illink_ws_gb": 3.76,
-          "illink_peak_ws_gb": 3.76
-        },
-        {
-          "utc": "2026-12-15T21:22:17.9961247Z",
-          "elapsed_s": 1082.0,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1046.0,
-          "illink_ws_gb": 4.6,
-          "illink_peak_ws_gb": 4.6
-        },
-        {
-          "utc": "2026-12-15T21:23:18.1102477Z",
-          "elapsed_s": 1142.1,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1108.1,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:24:18.2356309Z",
-          "elapsed_s": 1202.3,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1168.2,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:25:18.3535938Z",
-          "elapsed_s": 1262.4,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1228.1,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:26:18.4620911Z",
-          "elapsed_s": 1322.5,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1288.0,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:27:18.563733Z",
-          "elapsed_s": 1382.6,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1348.0,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:28:18.6764778Z",
-          "elapsed_s": 1442.7,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1407.9,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:29:18.780357Z",
-          "elapsed_s": 1502.8,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1467.9,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:30:18.8935574Z",
-          "elapsed_s": 1562.9,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1527.9,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:31:19.0108517Z",
-          "elapsed_s": 1623.0,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1587.9,
-          "illink_ws_gb": 4.71,
-          "illink_peak_ws_gb": 4.71
-        },
-        {
-          "utc": "2026-12-15T21:32:19.1248405Z",
-          "elapsed_s": 1683.1,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1647.9,
-          "illink_ws_gb": 4.72,
-          "illink_peak_ws_gb": 4.72
-        },
-        {
-          "utc": "2026-12-15T21:33:19.2286339Z",
-          "elapsed_s": 1743.2,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1708.0,
-          "illink_ws_gb": 4.73,
-          "illink_peak_ws_gb": 4.73
-        },
-        {
-          "utc": "2026-12-15T21:34:19.3373764Z",
-          "elapsed_s": 1803.4,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1768.0,
-          "illink_ws_gb": 4.76,
-          "illink_peak_ws_gb": 4.76
-        },
-        {
-          "utc": "2026-12-15T21:35:19.4478838Z",
-          "elapsed_s": 1863.5,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1828.0,
-          "illink_ws_gb": 4.87,
-          "illink_peak_ws_gb": 4.87
-        },
-        {
-          "utc": "2026-12-15T21:36:19.5397082Z",
-          "elapsed_s": 1923.6,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1888.1,
-          "illink_ws_gb": 5.18,
-          "illink_peak_ws_gb": 5.18
-        },
-        {
-          "utc": "2026-12-15T21:37:19.6383452Z",
-          "elapsed_s": 1983.7,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 1952.1,
-          "illink_ws_gb": 5.95,
-          "illink_peak_ws_gb": 5.95
-        },
-        {
-          "utc": "2026-12-15T21:38:19.8126016Z",
-          "elapsed_s": 2043.8,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2014.4,
-          "illink_ws_gb": 7.45,
-          "illink_peak_ws_gb": 7.45
-        },
-        {
-          "utc": "2026-12-15T21:39:19.913484Z",
-          "elapsed_s": 2103.9,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2075.0,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:40:20.0194287Z",
-          "elapsed_s": 2164.0,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2135.1,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:41:20.1176379Z",
-          "elapsed_s": 2224.1,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2195.1,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:42:20.2298978Z",
-          "elapsed_s": 2284.2,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2255.1,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:43:20.3281953Z",
-          "elapsed_s": 2344.3,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2315.2,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:44:20.4298843Z",
-          "elapsed_s": 2404.4,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2375.2,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:45:20.5380985Z",
-          "elapsed_s": 2464.6,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2435.2,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:46:20.6440356Z",
-          "elapsed_s": 2524.7,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2495.2,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:47:20.7428923Z",
-          "elapsed_s": 2584.8,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2555.1,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.66
-        },
-        {
-          "utc": "2026-12-15T21:48:20.8689641Z",
-          "elapsed_s": 2644.9,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2615.1,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:49:20.9880141Z",
-          "elapsed_s": 2705.0,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2675.2,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:50:21.1013587Z",
-          "elapsed_s": 2765.1,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2735.3,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:51:21.2041876Z",
-          "elapsed_s": 2825.2,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2795.3,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:52:21.3071859Z",
-          "elapsed_s": 2885.3,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2855.3,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:53:21.4092674Z",
-          "elapsed_s": 2945.4,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2915.3,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:54:21.5082351Z",
-          "elapsed_s": 3005.5,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 2975.3,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:55:21.6055992Z",
-          "elapsed_s": 3065.6,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 3035.3,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        },
-        {
-          "utc": "2026-12-15T21:56:21.703875Z",
-          "elapsed_s": 3125.7,
-          "stage": "Optimizing assemblies for size. This process might take a while.",
-          "illink_pid": 20928,
-          "illink_cpu_s": 3095.4,
-          "illink_ws_gb": 7.66,
-          "illink_peak_ws_gb": 7.67
-        }
-      ],
-      "samples_file": "baseline/.work/attempts/gallery-default-size-20261215T210415Z.jsonl",
-      "note": "Terminated early by owner decision after the ILLink CPU diagnosis confirmed the stall (two samples 25 min apart, same Monitor.Enter_Slowpath/TypeMapInfo frames). Actual elapsed 52.7 min; not the 90-min cap. Samples: 52."
+      "samples": [],
+      "samples_file": "baseline/.work/attempts/gallery-default-size-20261215T225339Z.jsonl",
+      "note": "Owner-authorized extra attempt (outside the plan mitigation class): Uno.Sdk overridden to 7.1.0-dev.74 in the clone global.json (Gallery SHA unchanged, e724bfda). Restore failed in 10 s with NU1605 (package downgrade: Uno.Core.Extensions.Disposables 5.0.0-dev.34 pinned by Gallery Directory.Packages.props vs 5.0.0 required by Uno.Material.WinUI 9.1.0-dev.67 from the 7.1 SDK); ILLink was never reached, no samples. Not comparable to the 7.0.0-dev.87 cells (D-09/D-10).",
+      "extra_publish_args": [],
+      "uno_sdk": "7.1.0-dev.74",
+      "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354"
     },
     "previous_attempts": [
       {
@@ -1213,7 +747,1040 @@
         "illink_peak_working_set_gb": 24.67,
         "observed": "single core saturated throughout; working set grew from 13.5 GB (10:46) to 24.67 GB (12:00); no output after Optimizing assemblies for size",
         "decision": "killed at the 12:00 deadline set by the phase orchestrator; not retried",
-        "earlier_attempt": "a first attempt with PublishTrimmed as a global -p: property failed in seconds with NETSDK1124 on Uno.Gallery.SourceGenerators (netstandard2.0)"
+        "earlier_attempt": "a first attempt with PublishTrimmed as a global -p: property failed in seconds with NETSDK1124 on Uno.Gallery.SourceGenerators (netstandard2.0)",
+        "extra_publish_args": [],
+        "uno_sdk": "7.0.0-dev.87",
+        "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354"
+      },
+      {
+        "reason": "exit 1",
+        "publish_kind": "size",
+        "publish_pid": 24512,
+        "stage": "Optimizing assemblies for size. This process might take a while.",
+        "started_utc": "2026-12-15T21:04:15.9777408Z",
+        "ended_utc": "2026-12-15T21:56:58.444136Z",
+        "wall_s": 3162.5,
+        "illink_cpu_s": 3095.4,
+        "illink_ws_gb": 7.66,
+        "illink_peak_ws_gb": 7.67,
+        "illink_version": "10.0.16",
+        "illink_cmdline": "\"C:\\Program Files\\dotnet\\dotnet.exe\"  \"%USERPROFILE%\\.nuget\\packages\\microsoft.net.illink.tasks\\10.0.16\\tools\\net\\illink.dll\" @\"%USERPROFILE%\\AppData\\Local\\Temp\\MSBuildTempbnlwtft2.2km\\tmp882857abd0604205a5da9a20918d2312.rsp\"",
+        "timeout_minutes": 90.0,
+        "max_ws_gb": 32.0,
+        "sample_seconds": 60,
+        "samples": [
+          {
+            "utc": "2026-12-15T21:05:16.0044468Z",
+            "elapsed_s": 60.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 20.8,
+            "illink_ws_gb": 1.72,
+            "illink_peak_ws_gb": 1.72
+          },
+          {
+            "utc": "2026-12-15T21:06:16.2120367Z",
+            "elapsed_s": 120.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 82.8,
+            "illink_ws_gb": 1.83,
+            "illink_peak_ws_gb": 1.84
+          },
+          {
+            "utc": "2026-12-15T21:07:16.3201651Z",
+            "elapsed_s": 180.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 142.8,
+            "illink_ws_gb": 1.99,
+            "illink_peak_ws_gb": 1.99
+          },
+          {
+            "utc": "2026-12-15T21:08:16.4363768Z",
+            "elapsed_s": 240.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 202.8,
+            "illink_ws_gb": 2.0,
+            "illink_peak_ws_gb": 2.0
+          },
+          {
+            "utc": "2026-12-15T21:09:16.5312675Z",
+            "elapsed_s": 300.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 263.0,
+            "illink_ws_gb": 2.41,
+            "illink_peak_ws_gb": 2.41
+          },
+          {
+            "utc": "2026-12-15T21:10:16.6507516Z",
+            "elapsed_s": 360.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 323.0,
+            "illink_ws_gb": 2.42,
+            "illink_peak_ws_gb": 2.42
+          },
+          {
+            "utc": "2026-12-15T21:11:16.7504236Z",
+            "elapsed_s": 420.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 383.0,
+            "illink_ws_gb": 2.42,
+            "illink_peak_ws_gb": 2.42
+          },
+          {
+            "utc": "2026-12-15T21:12:16.8524265Z",
+            "elapsed_s": 480.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 442.9,
+            "illink_ws_gb": 2.47,
+            "illink_peak_ws_gb": 2.47
+          },
+          {
+            "utc": "2026-12-15T21:13:16.9624176Z",
+            "elapsed_s": 541.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 505.6,
+            "illink_ws_gb": 3.15,
+            "illink_peak_ws_gb": 3.18
+          },
+          {
+            "utc": "2026-12-15T21:14:17.0976209Z",
+            "elapsed_s": 601.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 566.0,
+            "illink_ws_gb": 3.21,
+            "illink_peak_ws_gb": 3.21
+          },
+          {
+            "utc": "2026-12-15T21:15:17.2200774Z",
+            "elapsed_s": 661.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 625.8,
+            "illink_ws_gb": 3.21,
+            "illink_peak_ws_gb": 3.21
+          },
+          {
+            "utc": "2026-12-15T21:16:17.3277063Z",
+            "elapsed_s": 721.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 685.9,
+            "illink_ws_gb": 3.21,
+            "illink_peak_ws_gb": 3.21
+          },
+          {
+            "utc": "2026-12-15T21:17:17.4288073Z",
+            "elapsed_s": 781.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 745.8,
+            "illink_ws_gb": 3.21,
+            "illink_peak_ws_gb": 3.21
+          },
+          {
+            "utc": "2026-12-15T21:18:17.5494496Z",
+            "elapsed_s": 841.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 805.8,
+            "illink_ws_gb": 3.22,
+            "illink_peak_ws_gb": 3.22
+          },
+          {
+            "utc": "2026-12-15T21:19:17.6772876Z",
+            "elapsed_s": 901.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 865.8,
+            "illink_ws_gb": 3.23,
+            "illink_peak_ws_gb": 3.23
+          },
+          {
+            "utc": "2026-12-15T21:20:17.7880408Z",
+            "elapsed_s": 961.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 925.8,
+            "illink_ws_gb": 3.31,
+            "illink_peak_ws_gb": 3.31
+          },
+          {
+            "utc": "2026-12-15T21:21:17.8998348Z",
+            "elapsed_s": 1021.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 985.6,
+            "illink_ws_gb": 3.76,
+            "illink_peak_ws_gb": 3.76
+          },
+          {
+            "utc": "2026-12-15T21:22:17.9961247Z",
+            "elapsed_s": 1082.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1046.0,
+            "illink_ws_gb": 4.6,
+            "illink_peak_ws_gb": 4.6
+          },
+          {
+            "utc": "2026-12-15T21:23:18.1102477Z",
+            "elapsed_s": 1142.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1108.1,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:24:18.2356309Z",
+            "elapsed_s": 1202.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1168.2,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:25:18.3535938Z",
+            "elapsed_s": 1262.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1228.1,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:26:18.4620911Z",
+            "elapsed_s": 1322.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1288.0,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:27:18.563733Z",
+            "elapsed_s": 1382.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1348.0,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:28:18.6764778Z",
+            "elapsed_s": 1442.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1407.9,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:29:18.780357Z",
+            "elapsed_s": 1502.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1467.9,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:30:18.8935574Z",
+            "elapsed_s": 1562.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1527.9,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:31:19.0108517Z",
+            "elapsed_s": 1623.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1587.9,
+            "illink_ws_gb": 4.71,
+            "illink_peak_ws_gb": 4.71
+          },
+          {
+            "utc": "2026-12-15T21:32:19.1248405Z",
+            "elapsed_s": 1683.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1647.9,
+            "illink_ws_gb": 4.72,
+            "illink_peak_ws_gb": 4.72
+          },
+          {
+            "utc": "2026-12-15T21:33:19.2286339Z",
+            "elapsed_s": 1743.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1708.0,
+            "illink_ws_gb": 4.73,
+            "illink_peak_ws_gb": 4.73
+          },
+          {
+            "utc": "2026-12-15T21:34:19.3373764Z",
+            "elapsed_s": 1803.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1768.0,
+            "illink_ws_gb": 4.76,
+            "illink_peak_ws_gb": 4.76
+          },
+          {
+            "utc": "2026-12-15T21:35:19.4478838Z",
+            "elapsed_s": 1863.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1828.0,
+            "illink_ws_gb": 4.87,
+            "illink_peak_ws_gb": 4.87
+          },
+          {
+            "utc": "2026-12-15T21:36:19.5397082Z",
+            "elapsed_s": 1923.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1888.1,
+            "illink_ws_gb": 5.18,
+            "illink_peak_ws_gb": 5.18
+          },
+          {
+            "utc": "2026-12-15T21:37:19.6383452Z",
+            "elapsed_s": 1983.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 1952.1,
+            "illink_ws_gb": 5.95,
+            "illink_peak_ws_gb": 5.95
+          },
+          {
+            "utc": "2026-12-15T21:38:19.8126016Z",
+            "elapsed_s": 2043.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2014.4,
+            "illink_ws_gb": 7.45,
+            "illink_peak_ws_gb": 7.45
+          },
+          {
+            "utc": "2026-12-15T21:39:19.913484Z",
+            "elapsed_s": 2103.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2075.0,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:40:20.0194287Z",
+            "elapsed_s": 2164.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2135.1,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:41:20.1176379Z",
+            "elapsed_s": 2224.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2195.1,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:42:20.2298978Z",
+            "elapsed_s": 2284.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2255.1,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:43:20.3281953Z",
+            "elapsed_s": 2344.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2315.2,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:44:20.4298843Z",
+            "elapsed_s": 2404.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2375.2,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:45:20.5380985Z",
+            "elapsed_s": 2464.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2435.2,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:46:20.6440356Z",
+            "elapsed_s": 2524.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2495.2,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:47:20.7428923Z",
+            "elapsed_s": 2584.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2555.1,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.66
+          },
+          {
+            "utc": "2026-12-15T21:48:20.8689641Z",
+            "elapsed_s": 2644.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2615.1,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:49:20.9880141Z",
+            "elapsed_s": 2705.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2675.2,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:50:21.1013587Z",
+            "elapsed_s": 2765.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2735.3,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:51:21.2041876Z",
+            "elapsed_s": 2825.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2795.3,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:52:21.3071859Z",
+            "elapsed_s": 2885.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2855.3,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:53:21.4092674Z",
+            "elapsed_s": 2945.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2915.3,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:54:21.5082351Z",
+            "elapsed_s": 3005.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 2975.3,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:55:21.6055992Z",
+            "elapsed_s": 3065.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 3035.3,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          },
+          {
+            "utc": "2026-12-15T21:56:21.703875Z",
+            "elapsed_s": 3125.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 20928,
+            "illink_cpu_s": 3095.4,
+            "illink_ws_gb": 7.66,
+            "illink_peak_ws_gb": 7.67
+          }
+        ],
+        "samples_file": "baseline/.work/attempts/gallery-default-size-20261215T210415Z.jsonl",
+        "note": "Terminated early by owner decision after the ILLink CPU diagnosis confirmed the stall (two samples 25 min apart, same Monitor.Enter_Slowpath/TypeMapInfo frames). Actual elapsed 52.7 min; not the 90-min cap. Samples: 52.",
+        "extra_publish_args": [],
+        "uno_sdk": "7.0.0-dev.87",
+        "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354"
+      },
+      {
+        "reason": "exit 1",
+        "publish_kind": "size",
+        "publish_pid": 18292,
+        "stage": "Optimizing assemblies for size. This process might take a while.",
+        "started_utc": "2026-12-15T21:57:56.7338929Z",
+        "ended_utc": "2026-12-15T22:44:50.7302683Z",
+        "wall_s": 2814.0,
+        "illink_cpu_s": 2744.5,
+        "illink_ws_gb": 7.62,
+        "illink_peak_ws_gb": 7.62,
+        "illink_version": "11.0.1",
+        "illink_cmdline": "\"C:\\Program Files\\dotnet\\dotnet.exe\"  \"%USERPROFILE%\\.nuget\\packages\\microsoft.net.illink.tasks\\11.0.1\\tools\\net\\illink.dll\" @\"%USERPROFILE%\\AppData\\Local\\Temp\\MSBuildTemphxy5u0ei.qem\\tmp27a03eb15a204f3cae7be007260791a4.rsp\"",
+        "timeout_minutes": 60.0,
+        "max_ws_gb": 32.0,
+        "sample_seconds": 60,
+        "samples": [
+          {
+            "utc": "2026-12-15T21:58:56.7508988Z",
+            "elapsed_s": 60.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 37.9,
+            "illink_ws_gb": 1.77,
+            "illink_peak_ws_gb": 1.81
+          },
+          {
+            "utc": "2026-12-15T21:59:56.9800023Z",
+            "elapsed_s": 120.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 97.7,
+            "illink_ws_gb": 1.77,
+            "illink_peak_ws_gb": 1.81
+          },
+          {
+            "utc": "2026-12-15T22:00:57.1213425Z",
+            "elapsed_s": 180.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 157.7,
+            "illink_ws_gb": 1.92,
+            "illink_peak_ws_gb": 1.92
+          },
+          {
+            "utc": "2026-12-15T22:01:57.2738726Z",
+            "elapsed_s": 240.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 217.5,
+            "illink_ws_gb": 1.98,
+            "illink_peak_ws_gb": 1.98
+          },
+          {
+            "utc": "2026-12-15T22:02:57.3919662Z",
+            "elapsed_s": 300.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 277.8,
+            "illink_ws_gb": 2.36,
+            "illink_peak_ws_gb": 2.36
+          },
+          {
+            "utc": "2026-12-15T22:03:57.5003801Z",
+            "elapsed_s": 360.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 337.5,
+            "illink_ws_gb": 2.36,
+            "illink_peak_ws_gb": 2.36
+          },
+          {
+            "utc": "2026-12-15T22:04:57.6159667Z",
+            "elapsed_s": 420.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 397.4,
+            "illink_ws_gb": 2.37,
+            "illink_peak_ws_gb": 2.37
+          },
+          {
+            "utc": "2026-12-15T22:05:57.7065858Z",
+            "elapsed_s": 481.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 457.0,
+            "illink_ws_gb": 2.64,
+            "illink_peak_ws_gb": 2.64
+          },
+          {
+            "utc": "2026-12-15T22:06:57.8173285Z",
+            "elapsed_s": 541.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 519.1,
+            "illink_ws_gb": 3.12,
+            "illink_peak_ws_gb": 3.12
+          },
+          {
+            "utc": "2026-12-15T22:07:57.9324168Z",
+            "elapsed_s": 601.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 579.1,
+            "illink_ws_gb": 3.12,
+            "illink_peak_ws_gb": 3.12
+          },
+          {
+            "utc": "2026-12-15T22:08:58.0593185Z",
+            "elapsed_s": 661.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 639.0,
+            "illink_ws_gb": 3.12,
+            "illink_peak_ws_gb": 3.12
+          },
+          {
+            "utc": "2026-12-15T22:09:58.1637174Z",
+            "elapsed_s": 721.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 699.0,
+            "illink_ws_gb": 3.13,
+            "illink_peak_ws_gb": 3.13
+          },
+          {
+            "utc": "2026-12-15T22:10:58.2831979Z",
+            "elapsed_s": 781.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 758.9,
+            "illink_ws_gb": 3.16,
+            "illink_peak_ws_gb": 3.16
+          },
+          {
+            "utc": "2026-12-15T22:11:58.3897937Z",
+            "elapsed_s": 841.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 819.3,
+            "illink_ws_gb": 3.47,
+            "illink_peak_ws_gb": 3.47
+          },
+          {
+            "utc": "2026-12-15T22:12:58.5161636Z",
+            "elapsed_s": 901.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 879.9,
+            "illink_ws_gb": 4.54,
+            "illink_peak_ws_gb": 4.54
+          },
+          {
+            "utc": "2026-12-15T22:13:58.6249513Z",
+            "elapsed_s": 961.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 939.7,
+            "illink_ws_gb": 4.65,
+            "illink_peak_ws_gb": 4.65
+          },
+          {
+            "utc": "2026-12-15T22:14:58.7405855Z",
+            "elapsed_s": 1022.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 999.6,
+            "illink_ws_gb": 4.65,
+            "illink_peak_ws_gb": 4.65
+          },
+          {
+            "utc": "2026-12-15T22:15:58.8355683Z",
+            "elapsed_s": 1082.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1059.4,
+            "illink_ws_gb": 4.65,
+            "illink_peak_ws_gb": 4.65
+          },
+          {
+            "utc": "2026-12-15T22:16:58.9689597Z",
+            "elapsed_s": 1142.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1119.0,
+            "illink_ws_gb": 4.65,
+            "illink_peak_ws_gb": 4.65
+          },
+          {
+            "utc": "2026-12-15T22:17:59.0921511Z",
+            "elapsed_s": 1202.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1178.9,
+            "illink_ws_gb": 4.65,
+            "illink_peak_ws_gb": 4.65
+          },
+          {
+            "utc": "2026-12-15T22:18:59.2034429Z",
+            "elapsed_s": 1262.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1238.8,
+            "illink_ws_gb": 4.66,
+            "illink_peak_ws_gb": 4.66
+          },
+          {
+            "utc": "2026-12-15T22:19:59.3181736Z",
+            "elapsed_s": 1322.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1298.8,
+            "illink_ws_gb": 4.66,
+            "illink_peak_ws_gb": 4.66
+          },
+          {
+            "utc": "2026-12-15T22:20:59.4330598Z",
+            "elapsed_s": 1382.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1358.7,
+            "illink_ws_gb": 4.67,
+            "illink_peak_ws_gb": 4.67
+          },
+          {
+            "utc": "2026-12-15T22:21:59.5439682Z",
+            "elapsed_s": 1442.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1418.7,
+            "illink_ws_gb": 4.69,
+            "illink_peak_ws_gb": 4.69
+          },
+          {
+            "utc": "2026-12-15T22:22:59.6778953Z",
+            "elapsed_s": 1502.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1480.7,
+            "illink_ws_gb": 4.72,
+            "illink_peak_ws_gb": 4.72
+          },
+          {
+            "utc": "2026-12-15T22:23:59.7952234Z",
+            "elapsed_s": 1563.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1540.7,
+            "illink_ws_gb": 5.0,
+            "illink_peak_ws_gb": 5.0
+          },
+          {
+            "utc": "2026-12-15T22:24:59.9222581Z",
+            "elapsed_s": 1623.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1603.7,
+            "illink_ws_gb": 5.84,
+            "illink_peak_ws_gb": 5.84
+          },
+          {
+            "utc": "2026-12-15T22:26:00.0255882Z",
+            "elapsed_s": 1683.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1666.2,
+            "illink_ws_gb": 7.37,
+            "illink_peak_ws_gb": 7.37
+          },
+          {
+            "utc": "2026-12-15T22:27:00.1439068Z",
+            "elapsed_s": 1743.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1726.0,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:28:00.2558774Z",
+            "elapsed_s": 1803.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1786.0,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:29:00.3817237Z",
+            "elapsed_s": 1863.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1845.9,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:30:00.512164Z",
+            "elapsed_s": 1923.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1905.9,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:31:00.6175391Z",
+            "elapsed_s": 1983.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 1965.7,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:32:00.7413159Z",
+            "elapsed_s": 2044.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2025.6,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:33:00.8615682Z",
+            "elapsed_s": 2104.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2085.4,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:34:00.9866807Z",
+            "elapsed_s": 2164.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2145.2,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:35:01.0948915Z",
+            "elapsed_s": 2224.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2205.1,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:36:01.2096862Z",
+            "elapsed_s": 2284.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2265.0,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:37:01.3251946Z",
+            "elapsed_s": 2344.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2324.8,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:38:01.4132979Z",
+            "elapsed_s": 2404.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2384.7,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:39:01.5158848Z",
+            "elapsed_s": 2464.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2444.7,
+            "illink_ws_gb": 7.59,
+            "illink_peak_ws_gb": 7.59
+          },
+          {
+            "utc": "2026-12-15T22:40:01.6061166Z",
+            "elapsed_s": 2524.9,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2504.6,
+            "illink_ws_gb": 7.6,
+            "illink_peak_ws_gb": 7.6
+          },
+          {
+            "utc": "2026-12-15T22:41:01.6962736Z",
+            "elapsed_s": 2585.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2564.6,
+            "illink_ws_gb": 7.6,
+            "illink_peak_ws_gb": 7.6
+          },
+          {
+            "utc": "2026-12-15T22:42:01.7926475Z",
+            "elapsed_s": 2645.1,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2624.6,
+            "illink_ws_gb": 7.6,
+            "illink_peak_ws_gb": 7.6
+          },
+          {
+            "utc": "2026-12-15T22:43:01.8949483Z",
+            "elapsed_s": 2705.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2684.6,
+            "illink_ws_gb": 7.61,
+            "illink_peak_ws_gb": 7.61
+          },
+          {
+            "utc": "2026-12-15T22:44:01.9785695Z",
+            "elapsed_s": 2765.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 21220,
+            "illink_cpu_s": 2744.5,
+            "illink_ws_gb": 7.62,
+            "illink_peak_ws_gb": 7.62
+          }
+        ],
+        "samples_file": "baseline/.work/attempts/gallery-default-size-20261215T215756Z.jsonl",
+        "note": "M1 (ILLink 11.0.1): same stall profile; terminated early by owner decision at ~46.5 min, not at the 60-min cap.",
+        "extra_publish_args": [
+          "-p:BaselineILLinkPackVersion=11.0.1"
+        ],
+        "uno_sdk": "7.0.0-dev.87",
+        "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354"
+      },
+      {
+        "reason": "exit 1",
+        "publish_kind": "size",
+        "publish_pid": 36908,
+        "stage": "Optimizing assemblies for size. This process might take a while.",
+        "started_utc": "2026-12-15T22:45:03.367229Z",
+        "ended_utc": "2026-12-15T22:53:17.2356103Z",
+        "wall_s": 493.9,
+        "illink_cpu_s": 459.9,
+        "illink_ws_gb": 3.22,
+        "illink_peak_ws_gb": 3.22,
+        "illink_version": "10.0.11",
+        "illink_cmdline": "\"C:\\Program Files\\dotnet\\dotnet.exe\"  \"%USERPROFILE%\\.nuget\\packages\\microsoft.net.illink.tasks\\10.0.11\\tools\\net\\illink.dll\" @\"%USERPROFILE%\\AppData\\Local\\Temp\\MSBuildTempczhtei5k.fwa\\tmp5d5d5e944b05466090fc6b79496a2655.rsp\"",
+        "timeout_minutes": 60.0,
+        "max_ws_gb": 32.0,
+        "sample_seconds": 60,
+        "samples": [
+          {
+            "utc": "2026-12-15T22:46:03.3925583Z",
+            "elapsed_s": 60.0,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 37.6,
+            "illink_ws_gb": 1.81,
+            "illink_peak_ws_gb": 1.84
+          },
+          {
+            "utc": "2026-12-15T22:47:03.5902765Z",
+            "elapsed_s": 120.2,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 97.4,
+            "illink_ws_gb": 1.98,
+            "illink_peak_ws_gb": 1.98
+          },
+          {
+            "utc": "2026-12-15T22:48:03.6954376Z",
+            "elapsed_s": 180.3,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 157.4,
+            "illink_ws_gb": 2.0,
+            "illink_peak_ws_gb": 2.0
+          },
+          {
+            "utc": "2026-12-15T22:49:03.7974896Z",
+            "elapsed_s": 240.4,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 217.8,
+            "illink_ws_gb": 2.41,
+            "illink_peak_ws_gb": 2.41
+          },
+          {
+            "utc": "2026-12-15T22:50:03.901161Z",
+            "elapsed_s": 300.5,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 277.7,
+            "illink_ws_gb": 2.41,
+            "illink_peak_ws_gb": 2.41
+          },
+          {
+            "utc": "2026-12-15T22:51:03.9928987Z",
+            "elapsed_s": 360.6,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 337.6,
+            "illink_ws_gb": 2.54,
+            "illink_peak_ws_gb": 2.54
+          },
+          {
+            "utc": "2026-12-15T22:52:04.0953326Z",
+            "elapsed_s": 420.7,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 400.0,
+            "illink_ws_gb": 3.22,
+            "illink_peak_ws_gb": 3.22
+          },
+          {
+            "utc": "2026-12-15T22:53:04.1946633Z",
+            "elapsed_s": 480.8,
+            "stage": "Optimizing assemblies for size. This process might take a while.",
+            "illink_pid": 29760,
+            "illink_cpu_s": 459.9,
+            "illink_ws_gb": 3.22,
+            "illink_peak_ws_gb": 3.22
+          }
+        ],
+        "samples_file": "baseline/.work/attempts/gallery-default-size-20261215T224503Z.jsonl",
+        "note": "M2 (ILLink 10.0.11): same stall profile (one core, ~3.2 GB, no progress); terminated early by owner decision at ~8 min, not at the 60-min cap.",
+        "extra_publish_args": [
+          "-p:BaselineILLinkPackVersion=10.0.11"
+        ],
+        "uno_sdk": "7.0.0-dev.87",
+        "app_sha": "e724bfda8d59ac72398d6bfb7865d0e298e21354"
       }
     ],
     "runs": []

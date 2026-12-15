@@ -16,4 +16,14 @@
   <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETStandard'">
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
+  <!--
+    TOOL-04 gap-closure attempts (plan 01-15): lets a publish select a different
+    Microsoft.NET.ILLink.Tasks pack version through -p:BaselineILLinkPackVersion=<ver>.
+    This file is imported after Microsoft.NETCoreSdk.BundledVersions.props has defined the
+    KnownILLinkPack items, so the metadata update below applies before the SDK picks the
+    pack. Does nothing when the property is unset.
+  -->
+  <ItemGroup Condition="'$(BaselineILLinkPackVersion)' != ''">
+    <KnownILLinkPack Update="Microsoft.NET.ILLink.Tasks" ILLinkPackVersion="$(BaselineILLinkPackVersion)" />
+  </ItemGroup>
 </Project>
