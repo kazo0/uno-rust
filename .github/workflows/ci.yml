@@ -55,3 +55,53 @@ jobs:
         with:
           name: bloat
           path: bloat.txt
+
+  # TOOL-06: regenerate the Rust SPIKE-01 scene and diff it against the Uno-made goldens in tests/golden
+  # (tolerance frozen in image-diff-policy.toml). windows-latest is the gate; ubuntu-latest is informational
+  # until cross-OS raster differences are measured (the policy was measured on Windows only).
+  image-diff:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            informational: false
+          - os: ubuntu-latest
+            informational: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.informational }}
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      # run.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
+      - name: Build and render the SPIKE-01 scene (candidate)
+        shell: pwsh
+        run: ./spikes/s01-skia-capi/run.ps1
+
+      - name: Image diff against the Uno goldens
+        run: cargo xtask image-diff --all
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: image-diff-${{ matrix.os }}
+          path: |
+            target/image-diff/*.png
+            spikes/s01-skia-capi/evidence/scene.png
+          if-no-files-found: warn

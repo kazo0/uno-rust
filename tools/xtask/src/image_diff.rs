@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--measure]
-//! cargo xtask image-diff --all
+//! cargo xtask image-diff --all [--measure]
 //! ```
 //!
 //! A pixel differs when any RGBA channel's absolute difference is strictly greater than
@@ -87,7 +87,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
             .map_err(|e| format!("cannot read {POLICY_FILE}: {e}"))?,
     )?;
     if args.first().map(String::as_str) == Some("--all") {
-        return all(root, policy);
+        return all(root, policy, args[1..].iter().any(|a| a == "--measure"));
     }
     let (mut pos, mut out, mut measure_flag) = (Vec::new(), None, false);
     let mut it = args.iter();
@@ -257,7 +257,7 @@ pub fn measure(c: &Image, r: &Image, exclude: &[Rect]) -> Option<String> {
     Some(s)
 }
 
-fn all(root: &Path, policy: Policy) -> Result<ExitCode, String> {
+fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, String> {
     let dir = root.join(GOLDEN_DIR);
     let mut goldens: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
@@ -289,11 +289,15 @@ fn all(root: &Path, policy: Policy) -> Result<ExitCode, String> {
             }
         };
         let cand = root.join(&side.candidate);
+        let (c, r) = (decode(&cand)?, decode(reference)?);
+        if measure_flag && let Some(text) = measure(&c, &r, &side.exclude) {
+            print!("{text}");
+        }
         let pass = diff_pair(
             &cand,
-            &decode(&cand)?,
+            &c,
             reference,
-            &decode(reference)?,
+            &r,
             &side.exclude,
             policy,
             &default_diff_path(root, reference),
@@ -856,14 +860,14 @@ mod tests {
             .replace("spikes/s01-skia-capi/evidence/scene.png", "c.png")
             .replace(r#""exclude""#, r#""_x""#);
         std::fs::write(golden.join("g.json"), &ok).unwrap();
-        assert_eq!(all(&root, P).unwrap(), ExitCode::SUCCESS);
+        assert_eq!(all(&root, P, false).unwrap(), ExitCode::SUCCESS);
         std::fs::write(
             golden.join("g.json"),
             ok.replace(r#""fonts""#, r#""_fonts""#),
         )
         .unwrap();
-        assert_eq!(all(&root, P).unwrap(), ExitCode::from(1));
+        assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
         std::fs::remove_file(golden.join("g.json")).unwrap();
-        assert_eq!(all(&root, P).unwrap(), ExitCode::from(1));
+        assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
     }
 }
