@@ -32,4 +32,4 @@ pub use bitmap_image::{
     ImageHandlerToken, ImageOpenedHandlerFn,
 };
 pub use image_source::{BitmapSource, ImageSource};
-pub use ms_appx::{PackagePath, ResolveError, resolve};
+pub use ms_appx::{KNOWN_SCALES, PackagePath, ResolveError, resolve, scale_candidates};

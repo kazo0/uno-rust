@@ -25,16 +25,18 @@ fn ms_appx_png_opens() {
     let requests = support::requests();
     assert!(!requests.is_empty(), "the loader was asked for candidates");
     assert_eq!(requests[0].1, "Assets/uno-overalls.scale-100.png", "first scale probe");
+    // At 100% the matching scale-100 probe misses, then Uno's non-matching fallback finds the
+    // 150% asset (FindApplicableScale(false) probes larger known scales largest-first).
     assert_eq!(
         requests.last().map(|(_, path)| path.as_str()),
-        Some("Assets/uno-overalls.png"),
-        "the unqualified asset is the last candidate"
+        Some("Assets/uno-overalls.scale-150.png"),
+        "the fallback picks the first qualified asset that exists"
     );
 
     assert_eq!(support::opened(), 1, "ImageOpened fires once");
     assert!(support::failed().is_empty(), "no ImageFailed");
-    assert_eq!(BitmapImage::pixel_width(&image), 32, "PixelWidth from the decoded PNG");
-    assert_eq!(BitmapImage::pixel_height(&image), 24, "PixelHeight from the decoded PNG");
+    assert_eq!(BitmapImage::pixel_width(&image), 48, "PixelWidth from the decoded scale-150 PNG");
+    assert_eq!(BitmapImage::pixel_height(&image), 36, "PixelHeight from the decoded scale-150 PNG");
     assert!(BitmapImage::image_frames(&image).is_some(), "decoded frames are held");
 }
 

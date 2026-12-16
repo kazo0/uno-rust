@@ -352,7 +352,7 @@ fn start_load(image: &Strong<DependencyObject>) {
         return;
     };
     let request_id = asset_loader::next_request_id();
-    let candidates = vec![path];
+    let candidates = ms_appx::scale_candidates(&path, asset_loader::display_scale());
     let first = candidates[0].clone();
     asset_loader::insert_pending(
         request_id,

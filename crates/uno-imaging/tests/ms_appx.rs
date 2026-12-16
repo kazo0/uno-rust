@@ -192,11 +192,17 @@ fn scale_200_resolves_scale_200_folder() {
 
 #[test]
 fn scale_100_requests_unqualified_file() {
-    let (image, paths) = load("ms-appx:///Assets/uno-overalls.png", 1.0);
-    assert_eq!(paths.last().map(String::as_str), Some("Assets/uno-overalls.png"));
+    // A path with no qualified variants anywhere: at 100% every probe misses and the unqualified
+    // file is the candidate that loads.
+    let (image, paths) = load("ms-appx:///Assets/scale-200/logo.png", 1.0);
+    assert_eq!(
+        paths.last().map(String::as_str),
+        Some("Assets/scale-200/logo.png"),
+        "unqualified path is the last candidate"
+    );
     assert_eq!(support::opened(), 1, "ImageOpened fires once");
-    assert_eq!(BitmapImage::pixel_width(&image), 32, "unqualified fixture width");
-    assert_eq!(BitmapImage::pixel_height(&image), 24, "unqualified fixture height");
+    assert_eq!(BitmapImage::pixel_width(&image), 16, "unqualified fixture width");
+    assert_eq!(BitmapImage::pixel_height(&image), 16, "unqualified fixture height");
 }
 
 #[test]
