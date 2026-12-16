@@ -29,7 +29,8 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_UNLOADED,
+    EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED, EVENT_FRAMEWORKELEMENT_LOADED,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_FRAMEWORKELEMENT_UNLOADED,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
@@ -68,6 +69,16 @@ impl FrameworkElement {
     /// `FrameworkElement.Unloaded`: captured when the element leaves the live tree and raised
     /// on the next tick, parent before children.
     pub const UNLOADED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_UNLOADED);
+
+    /// `FrameworkElement.SizeChanged`: raised from the layout loop's SizeChanged queue after
+    /// arrange when the render size changes (`CLayoutManager::RaiseSizeChangedEvents`,
+    /// LayoutManager.cpp:566-605). Not routed; the payload is in
+    /// [`RoutedEventArgs::size_changed`](crate::RoutedEventArgs::size_changed).
+    pub const SIZE_CHANGED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED);
+
+    /// `FrameworkElement.LayoutUpdated`: raised once per completed layout pass
+    /// (`CLayoutManager::UpdateLayout`, LayoutManager.cpp:414-444). Not routed.
+    pub const LAYOUT_UPDATED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED);
 
     /// `FrameworkElement.FindName`: resolves `name` in the namescope that governs `element`
     /// (`FrameworkElement::FindNameImpl` -> `CCoreServices::TryGetElementByName`). A template

@@ -34,6 +34,7 @@ pub mod ui_element;
 pub mod ui_element_collection;
 pub mod user_control;
 pub mod visual_tree_helper;
+pub mod xaml_root;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use canvas::Canvas;
@@ -44,7 +45,10 @@ pub use dependency_object_collection::DependencyObjectCollection;
 pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use framework_element::FrameworkElement;
 pub use item_collection::ItemCollection;
-pub use layout_manager::{LayoutError, update_layout};
+pub use layout_manager::{
+    LayoutError, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
+    update_layout,
+};
 pub use layout_storage::LayoutStorage;
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
 pub use namescope::{
@@ -55,9 +59,12 @@ pub use namescope::{
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
-pub use routed_event_args::RoutedEventArgs;
+pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use text_block::TextBlock;
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;
 pub use visual_tree_helper::VisualTreeHelper;
+pub use xaml_root::{
+    XamlRoot, XamlRootChangedEventArgs, XamlRootChangedHandlerFn,
+};

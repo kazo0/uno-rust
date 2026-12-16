@@ -22,12 +22,37 @@ use uno_types::SizeF;
 
 use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
 use crate::live_tree::{self, LiveTreeError};
-use crate::ui_element::is_ui_element;
+use crate::ui_element::{UIElement, is_ui_element};
+use crate::xaml_root::{XamlRoot, XamlRootChangedHandlerList};
 
-struct ContentRootState {
+pub(crate) struct ContentRootState {
     root_visual: RefCell<Option<Strong<DependencyObject>>>,
     rasterization_scale: Cell<f32>,
     size: Cell<SizeF>,
+    /// The window size the last `update_layout` pass ran with (`m_previousPluginWidth`/
+    /// `m_previousPluginHeight` in `CLayoutManager`); a change forces a measure pass
+    /// (LayoutManager.cpp:254-262).
+    previous_layout_size: Cell<Option<SizeF>>,
+    /// `XamlRoot.Changed` handlers (`XamlRootChangedHandlerList`).
+    changed_handlers: RefCell<XamlRootChangedHandlerList>,
+}
+
+impl ContentRootState {
+    pub(crate) fn root_visual(&self) -> Option<Strong<DependencyObject>> {
+        self.root_visual.borrow().clone()
+    }
+
+    pub(crate) fn rasterization_scale(&self) -> f32 {
+        self.rasterization_scale.get()
+    }
+
+    pub(crate) fn size(&self) -> SizeF {
+        self.size.get()
+    }
+
+    pub(crate) fn changed_handlers(&self) -> &RefCell<XamlRootChangedHandlerList> {
+        &self.changed_handlers
+    }
 }
 
 thread_local! {
@@ -77,6 +102,8 @@ impl ContentRoot {
                 root_visual: RefCell::new(None),
                 rasterization_scale: Cell::new(1.0),
                 size: Cell::new(SizeF::default()),
+                previous_layout_size: Cell::new(None),
+                changed_handlers: RefCell::new(XamlRootChangedHandlerList::default()),
             }),
         }
     }
@@ -91,9 +118,23 @@ impl ContentRoot {
         self.state.rasterization_scale.get()
     }
 
-    /// Sets the rasterization scale used by layout rounding for the tree (D-03).
+    /// Sets the rasterization scale used by layout rounding for the tree (D-03). A non-positive
+    /// or non-finite scale is rejected and the previous value kept (T-03-14: a NaN or zero scale
+    /// would corrupt every layout-rounding computation; upstream has no contract for it). A
+    /// change invalidates the root's measure pass — rounding changes for the whole tree — and
+    /// raises `XamlRoot.Changed` once (`RootScale::ApplyScale`, RootScale.mux.cs:127-152).
     pub fn set_rasterization_scale(&self, scale: f32) {
+        if !scale.is_finite() || scale <= 0.0 {
+            return;
+        }
+        if self.state.rasterization_scale.get() == scale {
+            return;
+        }
         self.state.rasterization_scale.set(scale);
+        if let Some(root) = self.root_visual() {
+            UIElement::invalidate_measure(&root);
+        }
+        self.xaml_root().raise_changed();
     }
 
     /// The logical window size the content is laid out against.
@@ -101,9 +142,32 @@ impl ContentRoot {
         self.state.size.get()
     }
 
-    /// Sets the logical window size used by `update_layout`.
+    /// Sets the logical window size used by `update_layout`. A change invalidates the root's
+    /// measure pass and raises `XamlRoot.Changed` once.
     pub fn set_size(&self, size: SizeF) {
+        if self.state.size.get() == size {
+            return;
+        }
         self.state.size.set(size);
+        if let Some(root) = self.root_visual() {
+            UIElement::invalidate_measure(&root);
+        }
+        self.xaml_root().raise_changed();
+    }
+
+    /// The `XamlRoot` for this content root (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64).
+    pub fn xaml_root(&self) -> XamlRoot {
+        XamlRoot::from_state(Rc::clone(&self.state))
+    }
+
+    /// The window size the last `update_layout` pass ran with, or `None` before the first pass.
+    pub(crate) fn previous_layout_size(&self) -> Option<SizeF> {
+        self.state.previous_layout_size.get()
+    }
+
+    /// Records the window size of the layout pass that just ran.
+    pub(crate) fn set_previous_layout_size(&self, size: SizeF) {
+        self.state.previous_layout_size.set(Some(size));
     }
 
     /// Replaces the root visual. The old tree leaves (Unloaded queued parent first), the new
@@ -136,30 +200,41 @@ impl ContentRoot {
     }
 }
 
-/// The rasterization scale layout rounding uses for `element`
-/// (`RootScale::GetRasterizationScaleForElement`): the owning content root's scale, or 1.0 when
-/// the element is not in a live tree. A non-positive or non-finite scale is treated as 1.0
-/// (edge-probe assumption recorded in the plan SUMMARY).
-pub(crate) fn rasterization_scale_for(element: &DependencyObject) -> f32 {
+/// The content root state that owns the tree containing `element`, found by walking parents to
+/// the root element and matching it against the registered roots
+/// (`VisualTree::GetContentRootForElement`).
+fn root_state_for(element: &DependencyObject) -> Option<Rc<ContentRootState>> {
     let mut root_ptr = address(element);
     let mut parent = element.parent();
     while let Some(current) = parent {
         root_ptr = address(&current);
         parent = current.parent();
     }
-    let scale = ROOT_REGISTRY.with(|roots| {
+    ROOT_REGISTRY.with(|roots| {
         let mut roots = roots.borrow_mut();
         roots.retain(|(_, weak)| weak.strong_count() > 0);
         roots
             .iter()
             .find(|(ptr, _)| *ptr == root_ptr)
             .and_then(|(_, weak)| weak.upgrade())
-            .map(|state| state.rasterization_scale.get())
-            .unwrap_or(1.0)
-    });
+    })
+}
+
+/// The rasterization scale layout rounding uses for `element`
+/// (`RootScale::GetRasterizationScaleForElement`): the owning content root's scale, or 1.0 when
+/// the element is not in a live tree. A non-positive or non-finite scale is treated as 1.0
+/// (edge-probe assumption recorded in the plan SUMMARY).
+pub(crate) fn rasterization_scale_for(element: &DependencyObject) -> f32 {
+    let scale = root_state_for(element).map_or(1.0, |state| state.rasterization_scale());
     if scale.is_finite() && scale > 0.0 {
         scale
     } else {
         1.0
     }
+}
+
+/// The `XamlRoot` of the content root whose live tree contains `element`
+/// (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64).
+pub(crate) fn xaml_root_for(element: &DependencyObject) -> Option<XamlRoot> {
+    root_state_for(element).map(XamlRoot::from_state)
 }

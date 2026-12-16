@@ -79,7 +79,7 @@ pub fn is_live(element: &Strong<DependencyObject>) -> bool {
     element.header().flags().contains(ObjFlags::IN_LIVE_TREE)
 }
 
-fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
     let mut children = Vec::new();
     if let Some(for_each_child) = element.class().for_each_child {
         for_each_child(element, &mut |child| children.push(child.clone()));

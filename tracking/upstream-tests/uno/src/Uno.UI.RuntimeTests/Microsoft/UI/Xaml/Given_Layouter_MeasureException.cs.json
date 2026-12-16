@@ -1,0 +1,12 @@
+{
+  "blob": "1dee0026c0bc121427b9a0f6fc529eda54faf20a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_Layouter_MeasureException.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:no exception path in Rust MeasureOverride (returns SizeF); on_measure_stack is cleared after the callout, closest behaviour covered by measure_reinvalidate_recovers_after_override_changes",
+      "name": "When_MeasureThrowsOnce_Then_Recovers_On_Reinvalidate"
+    }
+  ]
+}
