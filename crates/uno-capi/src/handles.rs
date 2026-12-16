@@ -91,8 +91,18 @@ pub fn check_ui_thread() -> ThreadState {
     }
 }
 
-fn key_of(handle: u64) -> DefaultKey {
-    KeyData::from_ffi(handle).into()
+/// Validates a raw handle and converts it to a key.
+///
+/// `KeyData::from_ffi` normalizes the version bits with `| 1`, so handle `0` decodes to the
+/// first key ever issued `(idx 0, version 1)` and an even-version handle aliases the next
+/// live key. Canonical handles round-trip through `as_ffi` exactly; anything else (including
+/// the ABI's null handle `0`) is rejected as stale.
+fn key_of(handle: u64) -> Result<DefaultKey, i32> {
+    let key: DefaultKey = KeyData::from_ffi(handle).into();
+    if handle == 0 || key.data().as_ffi() != handle {
+        return Err(fail(UNO_ERR_STALE_HANDLE, "stale or unknown handle"));
+    }
+    Ok(key)
 }
 
 /// Inserts a strong reference and returns its `u64` generational handle.
@@ -120,7 +130,7 @@ pub fn insert(object: Strong<DependencyObject>) -> u64 {
 
 /// Looks up a live handle, cloning its strong reference, or returns `UNO_ERR_STALE_HANDLE`.
 pub fn get(handle: u64) -> Result<Strong<DependencyObject>, i32> {
-    let key = key_of(handle);
+    let key = key_of(handle)?;
     HANDLES.with(|table| {
         table
             .borrow()
@@ -132,7 +142,7 @@ pub fn get(handle: u64) -> Result<Strong<DependencyObject>, i32> {
 
 /// Removes a live handle, returning its entry so the caller can clean up outside the borrow.
 pub fn remove(handle: u64) -> Result<HandleEntry, i32> {
-    let key = key_of(handle);
+    let key = key_of(handle)?;
     let entry = HANDLES
         .with(|table| table.borrow_mut().remove(key))
         .ok_or_else(|| fail(UNO_ERR_STALE_HANDLE, "stale or unknown handle"))?;
@@ -147,7 +157,9 @@ pub fn remove(handle: u64) -> Result<HandleEntry, i32> {
 
 /// Records `token` as a subscription on `handle`.
 pub fn push_token(handle: u64, token: u64) {
-    let key = key_of(handle);
+    let Ok(key) = key_of(handle) else {
+        return;
+    };
     HANDLES.with(|table| {
         if let Some(entry) = table.borrow_mut().get_mut(key) {
             entry.tokens.push(token);
@@ -157,7 +169,9 @@ pub fn push_token(handle: u64, token: u64) {
 
 /// Forgets `token` on `handle`.
 pub fn remove_token(handle: u64, token: u64) {
-    let key = key_of(handle);
+    let Ok(key) = key_of(handle) else {
+        return;
+    };
     HANDLES.with(|table| {
         if let Some(entry) = table.borrow_mut().get_mut(key) {
             entry.tokens.retain(|candidate| *candidate != token);
@@ -169,7 +183,9 @@ pub fn remove_token(handle: u64, token: u64) {
 ///
 /// An unknown or already-released handle is dropped: there is no owner to route it to.
 pub fn post_release(handle: u64) {
-    let key = key_of(handle);
+    let Ok(key) = key_of(handle) else {
+        return;
+    };
     let owner = {
         let owners = OWNERS
             .lock()

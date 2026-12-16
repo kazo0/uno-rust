@@ -489,3 +489,25 @@ fn change_callback_receives_handle_and_property() {
     assert_eq!(state.count.get(), 2, "unsubscribed callback no longer fires");
     assert_eq!(uno_release(canvas), UNO_OK);
 }
+
+#[test]
+fn null_handle_is_stale_and_leaves_first_object_alive() {
+    init();
+    let canvas = create_canvas();
+    let opacity = prop(TYPE_CANVAS, "Opacity");
+    assert_eq!(uno_set_f64(canvas, opacity, 0.5), UNO_OK);
+
+    // Handle 0 is the ABI null reference; it must not alias the first issued handle.
+    assert_eq!(uno_release(0), UNO_ERR_STALE_HANDLE);
+    assert_eq!(uno_post_release(0), UNO_OK);
+    let mut f = 0.0;
+    // SAFETY: `f` is a valid out pointer.
+    assert_eq!(unsafe { uno_get_f64(canvas, opacity, &mut f) }, UNO_OK);
+    assert_eq!(f, 0.5);
+
+    // An even-version handle that `from_ffi` would normalize to the live version is stale too.
+    assert_eq!(uno_release(0x0000_0002_0000_0000), UNO_ERR_STALE_HANDLE);
+    assert_eq!(uno_set_f64(0, opacity, 1.0), UNO_ERR_STALE_HANDLE);
+
+    assert_eq!(uno_release(canvas), UNO_OK);
+}
