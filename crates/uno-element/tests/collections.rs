@@ -205,6 +205,16 @@ fn foreign() -> Value {
     Value::Foreign(Rc::new(ForeignRef::new(ptr::null_mut(), reentrant_release)))
 }
 
+/// A `SolidColorBrush` whose header owns a `ForeignRef` with the re-entrant release callback.
+/// The returned value holds the only reference, so displacing it frees the object.
+fn foreign_backed_brush() -> Value {
+    let brush = SolidColorBrush::create();
+    brush
+        .header()
+        .set_foreign_state(ForeignRef::new(ptr::null_mut(), reentrant_release));
+    Value::Object(brush)
+}
+
 fn assert_released(times: u32, size_seen: u32) {
     assert!(
         !RELEASE_PANICKED.with(|p| p.get()),
@@ -798,4 +808,89 @@ fn displaced_foreign_release_runs_before_vector_changed_dispatch() {
     assert_released(1, 0);
     assert_eq!(take_order(), vec!["release", "observer"]);
     assert_eq!(take_events(), vec![(CollectionChange::ItemRemoved, 0)]);
+}
+
+#[test]
+fn removing_last_object_with_foreign_release_reenters_vector() {
+    let baseline = live_objects();
+    let vector = vector_target();
+    vector.append(foreign_backed_brush());
+    vector.append(foreign_backed_brush());
+    vector.append(text("sentinel"));
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.remove_at(0).unwrap();
+    assert_released(1, 2);
+    assert_eq!(vector.size(), 1);
+
+    reset_release();
+    RELEASE_REMOVES_LAST.with(|r| r.set(false));
+    vector.set_at(0, text("replacement")).unwrap();
+    assert_released(1, 1);
+
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn clear_last_objects_with_foreign_release_reenters_vector() {
+    let baseline = live_objects();
+    let vector = vector_target();
+    vector.append(foreign_backed_brush());
+    vector.append(foreign_backed_brush());
+
+    vector.clear();
+
+    assert_released(2, 0);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn dependency_object_collection_removal_of_foreign_backed_object_does_not_panic() {
+    reset();
+    let baseline = live_objects();
+    let collection = DependencyObjectCollection::create();
+    CURRENT_COLLECTION.with(|c| *c.borrow_mut() = Some(collection.clone()));
+    RELEASE_TARGET.with(|t| t.set(TARGET_DO_COLLECTION));
+    for _ in 0..3 {
+        DependencyObjectCollection::append(&collection, foreign_backed_brush()).unwrap();
+    }
+
+    let plain = Value::Object(SolidColorBrush::create());
+    DependencyObjectCollection::set_at(&collection, 0, plain).unwrap();
+    assert_released(1, 3);
+
+    reset_release();
+    DependencyObjectCollection::remove_at(&collection, 1).unwrap();
+    assert_released(1, 2);
+
+    reset_release();
+    DependencyObjectCollection::clear(&collection);
+    assert_released(1, 0);
+
+    CURRENT_COLLECTION.with(|c| *c.borrow_mut() = None);
+    drop(collection);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn item_collection_replace_all_drops_displaced_foreign_after_borrow_release() {
+    reset();
+    let baseline = live_objects();
+    let collection = ItemCollection::create();
+    CURRENT_COLLECTION.with(|c| *c.borrow_mut() = Some(collection.clone()));
+    RELEASE_TARGET.with(|t| t.set(TARGET_ITEM_COLLECTION));
+    ItemCollection::append(&collection, foreign());
+    ItemCollection::append(&collection, foreign_backed_brush());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    ItemCollection::replace_all(&collection, vec![text("a"), text("s1"), text("s2")]);
+
+    // Each release re-enters and removes one sentinel: the first sees 3 items, the second 2.
+    assert_released(2, 2);
+    assert_eq!(ItemCollection::size(&collection), 1);
+    assert_eq!(ItemCollection::get_at(&collection, 0).unwrap(), text("a"));
+
+    CURRENT_COLLECTION.with(|c| *c.borrow_mut() = None);
+    drop(collection);
+    assert_eq!(live_objects(), baseline);
 }
