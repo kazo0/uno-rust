@@ -89,7 +89,7 @@ Plans:
   3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
   4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
   5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
-**Plans**: 16/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
+**Plans**: 16/20 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan; plus 4 gap-closure plans in 2 waves)
 
 Plans:
 **Wave 1**
@@ -125,6 +125,12 @@ Plans:
 **Wave 9** *(blocked on Wave 8 completion)*
 - [x] 02-15-PLAN.md — W9: Attached and inherited properties, text formatting family, theme walk (OBJM-04, OBJM-05)
 - [x] 02-16-PLAN.md — W9: Name scopes and FindName (TREE-02)
+
+**Gap closure** *(from 02-VERIFICATION.md, gaps_found 5/9)*
+- [ ] 02-17-PLAN.md — G1: Reject self, ancestor and already-parented Content via a pre-mutation `ClassVTable::validate_set`; owner-guarded collection removals (TREE-01, OBJM-09)
+- [ ] 02-18-PLAN.md — G1: Process-unique handles keyed by owning UI thread; posted releases applied only by the owner's pump (ABI-01)
+- [ ] 02-19-PLAN.md — G2: IsTextScaleFactorEnabled in the text formatting family; subtype-aware owner checks (OBJM-05)
+- [ ] 02-20-PLAN.md — G1: Tracker extractor scans past all attributes, `--check` rejects awaiting on completed plans, stale dispositions fixed (TOOL-01, TOOL-02)
 
 ### Phase 3: Layout, Composition, Text and First Pixels
 **Goal**: A tree of elements measures, arranges, records and paints real text and graphics through Skia into a headless raster target and a live Win32 window, driven only by the pump.
