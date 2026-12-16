@@ -32,8 +32,9 @@ use uno_meta::tables::{
     PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL, PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH,
     PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL, PROP_RELATIVEPANEL_BELOW,
     PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_OPACITY,
-    PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY, TYPE_FRAMEWORKELEMENT,
-    TYPE_UIELEMENT,
+    PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
+    PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN, PROP_VARIABLESIZEDWRAPGRID_ROWSPAN,
+    TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{PointF, RectF, SizeF};
@@ -96,6 +97,15 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     // any RelativePanel attached constraint on a child invalidates the parent panel's measure so
     // it rebuilds its constraint graph.
     if is_relative_panel_attached(change.property)
+        && let Some(parent) = object.parent()
+    {
+        UIElement::invalidate_measure(&parent);
+    }
+    // WinUI `VariableSizedWrapGrid::OnPropertyChanged2` (VariableSizedWrapGrid_Partial.cpp:44-45)
+    // treats RowSpan/ColumnSpan changes as measure-invalidating: a child's span change invalidates
+    // the parent panel's measure so its occupancy map is rebuilt.
+    if (change.property == PropertyIndex(PROP_VARIABLESIZEDWRAPGRID_ROWSPAN)
+        || change.property == PropertyIndex(PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN))
         && let Some(parent) = object.parent()
     {
         UIElement::invalidate_measure(&parent);
