@@ -6,6 +6,7 @@
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
 
 mod image_diff;
+mod port_status;
 mod stub_gate;
 
 use std::path::{Path, PathBuf};
@@ -19,8 +20,9 @@ fn main() -> ExitCode {
         Some("size") => size(&args[1..]),
         Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
         Some("stub-gate") => stub_gate::run(&args[1..], &workspace_root()),
+        Some("port-status") => port_status::run(&args[1..], &workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | port-status [--capture] [--check]"
                 .into(),
         ),
     };
