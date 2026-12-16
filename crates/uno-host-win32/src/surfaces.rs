@@ -83,7 +83,7 @@ impl SoftwareSurface {
         for (dst, src) in buffer
             .iter_mut()
             .take(count)
-            .zip(pixels.rgba.chunks_exact(4))
+            .zip(pixels.rgba.as_chunks::<4>().0)
         {
             *dst = ((src[0] as u32) << 16) | ((src[1] as u32) << 8) | (src[2] as u32);
         }

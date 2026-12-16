@@ -6,13 +6,13 @@
 
 #![cfg(windows)]
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::ThreadId;
 use std::time::Duration;
 
 use uno_composition::frame_snapshot::replay as replay_snapshot;
 use uno_composition::{Compositor, FrameSnapshot};
-use uno_gfx::{DrawingFactory, SoftwareRenderTarget};
+use uno_gfx::{DrawingFactory, DrawingSession, RectF, RenderRecord, SoftwareRenderTarget};
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_host_win32::{
     FramePixels, RenderEvent, RenderJob, RenderTarget, RenderThread, SubmitOutcome,
@@ -38,22 +38,69 @@ struct Observed {
     pixels: Mutex<Option<FramePixels>>,
 }
 
+struct Gate {
+    state: Mutex<GateState>,
+    condvar: Condvar,
+}
+
+#[derive(Default)]
+struct GateState {
+    hold: bool,
+    entered: bool,
+}
+
+impl Gate {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(GateState {
+                hold: true,
+                entered: false,
+            }),
+            condvar: Condvar::new(),
+        }
+    }
+
+    fn enter_and_wait(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.entered = true;
+        self.condvar.notify_all();
+        while state.hold {
+            state = self.condvar.wait(state).unwrap();
+        }
+    }
+
+    fn wait_until_entered(&self) {
+        let mut state = self.state.lock().unwrap();
+        while !state.entered {
+            state = self.condvar.wait(state).unwrap();
+        }
+    }
+
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.hold = false;
+        self.condvar.notify_all();
+    }
+}
+
 struct TestTarget {
     factory: SkiaDrawingFactory,
     target: Option<Box<dyn SoftwareRenderTarget>>,
     width: u32,
     height: u32,
     observed: Arc<Observed>,
+    gate: Option<Arc<Gate>>,
 }
 
 impl TestTarget {
-    fn new(observed: Arc<Observed>) -> Result<Self, String> {
+    fn new(observed: Arc<Observed>, gate: Option<Arc<Gate>>) -> Result<Self, String> {
         Ok(Self {
             factory: factory(),
             target: None,
             width: 0,
             height: 0,
             observed,
+            gate,
         })
     }
 }
@@ -79,6 +126,9 @@ impl RenderTarget for TestTarget {
     }
 
     fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String> {
+        if let Some(gate) = &self.gate {
+            gate.enter_and_wait();
+        }
         let target = self.target.as_mut().ok_or("target not resized")?;
         target.session().clear(0);
         replay_snapshot(snapshot, target.session());
@@ -113,13 +163,14 @@ fn notify(ctx: usize, event: RenderEvent) {
 
 fn spawn_render_thread(
     observed: Arc<Observed>,
+    gate: Option<Arc<Gate>>,
 ) -> (RenderThread, mpsc::Receiver<RenderEvent>) {
     let (sender, receiver) = mpsc::channel();
     let sender = Box::leak(Box::new(sender));
     let ctx = sender as *const mpsc::Sender<RenderEvent> as usize;
     let thread = RenderThread::spawn(
         Box::new(move || {
-            TestTarget::new(observed).map(|target| Box::new(target) as Box<dyn RenderTarget>)
+            TestTarget::new(observed, gate).map(|target| Box::new(target) as Box<dyn RenderTarget>)
         }),
         notify,
         ctx,
@@ -151,7 +202,7 @@ fn render_thread_replays_off_thread() {
     let factory = factory();
     let snapshot = snapshot_with_sprite(&factory, (32, 32));
     let observed = Arc::new(Observed::default());
-    let (thread, events) = spawn_render_thread(Arc::clone(&observed));
+    let (thread, events) = spawn_render_thread(Arc::clone(&observed), None);
 
     assert_eq!(
         thread.submit(RenderJob {
@@ -181,6 +232,149 @@ fn render_thread_replays_off_thread() {
         render_thread,
         std::thread::current().id(),
         "replay ran on the render thread, not the test thread"
+    );
+    drop(thread);
+}
+
+struct PanickingRecord;
+
+impl RenderRecord for PanickingRecord {
+    fn replay(&self, _into: &mut dyn DrawingSession) {
+        panic!("test replay panic");
+    }
+
+    fn bounds(&self) -> RectF {
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 16.0,
+            height: 16.0,
+        }
+    }
+}
+
+#[test]
+fn resize_applies_on_render_thread() {
+    let factory = factory();
+    let first = snapshot_with_sprite(&factory, (16, 16));
+    let second = snapshot_with_sprite(&factory, (32, 24));
+    let observed = Arc::new(Observed::default());
+    let (thread, events) = spawn_render_thread(Arc::clone(&observed), None);
+
+    thread.submit(RenderJob {
+        frame_id: 1,
+        snapshot: first,
+    });
+    assert_eq!(
+        events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("first Presented"),
+        RenderEvent::Presented { frame_id: 1 }
+    );
+    thread.submit(RenderJob {
+        frame_id: 2,
+        snapshot: second,
+    });
+    assert_eq!(
+        events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("second Presented"),
+        RenderEvent::Presented { frame_id: 2 }
+    );
+
+    assert_eq!(
+        *observed.sizes.lock().unwrap(),
+        vec![(16, 16), (32, 24)],
+        "the render thread resized the target for each snapshot"
+    );
+    let pixels = observed.pixels.lock().unwrap().clone().expect("pixels");
+    assert_eq!((pixels.width, pixels.height), (32, 24));
+    assert_eq!(pixels.rgba.len(), 32 * 24 * 4);
+    assert_eq!(pixel(&pixels.rgba, 32, 6, 6), [0, 0, 255, 255]);
+    drop(thread);
+}
+
+#[test]
+fn replay_panic_is_reported() {
+    let factory = factory();
+    let panicking = FrameSnapshot {
+        items: vec![uno_composition::SnapshotItem::Record(Arc::new(PanickingRecord))],
+        damage: Vec::new(),
+        size_px: (16, 16),
+        scale: 1.0,
+    };
+    let good = snapshot_with_sprite(&factory, (16, 16));
+    let observed = Arc::new(Observed::default());
+    let (thread, events) = spawn_render_thread(Arc::clone(&observed), None);
+
+    thread.submit(RenderJob {
+        frame_id: 1,
+        snapshot: panicking,
+    });
+    match events
+        .recv_timeout(Duration::from_secs(10))
+        .expect("Failed event")
+    {
+        RenderEvent::Failed { message } => {
+            assert!(
+                message.contains("test replay panic"),
+                "message names the panic: {message}"
+            );
+        }
+        other => panic!("expected Failed, got {other:?}"),
+    }
+
+    thread.submit(RenderJob {
+        frame_id: 2,
+        snapshot: good,
+    });
+    assert_eq!(
+        events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("Presented after panic"),
+        RenderEvent::Presented { frame_id: 2 },
+        "the render thread survived the panic and presented the next job"
+    );
+    let pixels = observed.pixels.lock().unwrap().clone().expect("pixels");
+    assert_eq!(pixel(&pixels.rgba, 16, 6, 6), [0, 0, 255, 255]);
+    drop(thread);
+}
+
+#[test]
+fn one_frame_in_flight() {
+    let factory = factory();
+    let first = snapshot_with_sprite(&factory, (16, 16));
+    let second = snapshot_with_sprite(&factory, (16, 16));
+    let observed = Arc::new(Observed::default());
+    let gate = Arc::new(Gate::new());
+    let (thread, events) = spawn_render_thread(Arc::clone(&observed), Some(Arc::clone(&gate)));
+
+    thread.submit(RenderJob {
+        frame_id: 1,
+        snapshot: first,
+    });
+    gate.wait_until_entered();
+    assert_eq!(
+        thread.submit(RenderJob {
+            frame_id: 2,
+            snapshot: second,
+        }),
+        SubmitOutcome::Held,
+        "a submit before Presented is held, not dropped"
+    );
+    gate.release();
+    assert_eq!(
+        events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("first Presented"),
+        RenderEvent::Presented { frame_id: 1 }
+    );
+    assert_eq!(
+        events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("held job presented"),
+        RenderEvent::Presented { frame_id: 2 },
+        "the held snapshot is submitted after Presented"
     );
     drop(thread);
 }
