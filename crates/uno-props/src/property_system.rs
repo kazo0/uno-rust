@@ -37,7 +37,8 @@ use uno_meta::metadata_api::{
 };
 use uno_meta::tables::{
     DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_READ_ONLY, PropInfo, VALUE_KIND_BOOL,
-    VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_STRUCT,
+    VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT,
+    VALUE_KIND_STRUCT,
 };
 
 use crate::dependency_object::{DependencyObject, LocalValue, Observer};
@@ -156,6 +157,12 @@ fn is_value_kind(kind: i32) -> bool {
 /// accepted here; the set path rejects it for generated value kinds separately.
 fn value_matches_kind(value: &Value, info: &Resolved) -> bool {
     if matches!(value, Value::Null) {
+        return true;
+    }
+    // A property declared as `object` (VALUE_KIND_OBJECT with no pinned type) accepts any value:
+    // WinUI boxes strings and numbers into a `valueObject` slot (`ContentControl.Content` is
+    // object, and stores a string content without a parent link).
+    if info.value_kind == VALUE_KIND_OBJECT && info.value_type == 0 {
         return true;
     }
     if value.kind() != info.value_kind {

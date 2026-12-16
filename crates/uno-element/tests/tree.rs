@@ -3,20 +3,36 @@
 //! thread-local logs, never boxed closures (binary-size rule).
 
 use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::ptr;
 
 use uno_base::{Strong, live_objects};
 use uno_element::{
-    Panel, UIElementCollection, VisualTreeHelper, activate,
+    Canvas, CollectionChange, CollectionError, ContentControl, Panel, TextBlock, UIElementCollection,
+    UserControl, VisualTreeHelper, activate,
 };
-use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::TYPE_CANVAS;
-use uno_props::{DependencyObject, Value};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_CONTENTCONTROL_CONTENT, PROP_PANEL_CHILDREN, PROP_USERCONTROL_CONTENT, TYPE_CANVAS,
+};
+use uno_props::{DependencyObject, PropertyError, Value};
 
 thread_local! {
-    static EVENTS: RefCell<Vec<(uno_element::CollectionChange, u32)>> =
-        const { RefCell::new(Vec::new()) };
+    static EVENTS: RefCell<Vec<(CollectionChange, u32)>> = const { RefCell::new(Vec::new()) };
     static CURRENT_CHILD: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     static PARENT_SEEN_IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
+}
+
+extern "C" fn record_event(_ctx: *mut c_void, change: CollectionChange, index: u32) {
+    EVENTS.with(|events| events.borrow_mut().push((change, index)));
+    let seen = CURRENT_CHILD.with(|child| {
+        child
+            .borrow()
+            .as_ref()
+            .and_then(|object| object.parent())
+            .is_some()
+    });
+    PARENT_SEEN_IN_CALLBACK.with(|flag| flag.set(seen));
 }
 
 #[test]
@@ -45,4 +61,235 @@ fn tracer_canvas_activate_add_child_parent_and_walk() {
     drop(child);
     drop(root);
     assert_eq!(live_objects(), baseline, "dropping the root releases the tree");
+}
+
+// --- Task 2: Control, ContentControl, UserControl, TextBlock; content parent rules --------
+
+#[test]
+fn content_control_content_sets_and_clears_parent() {
+    let control = ContentControl::create();
+    let first = TextBlock::create();
+    let second = TextBlock::create();
+
+    ContentControl::set_content(&control, Value::Object(first.clone())).unwrap();
+    assert!(first.parent().expect("first parent").ptr_eq(&control));
+    assert_eq!(ContentControl::content(&control), Value::Object(first.clone()));
+
+    ContentControl::set_content(&control, Value::Object(second.clone())).unwrap();
+    assert!(second.parent().expect("second parent").ptr_eq(&control));
+    assert!(
+        first.parent().is_none(),
+        "replacing content clears the old child's parent"
+    );
+
+    ContentControl::set_content(&control, Value::Null).unwrap();
+    assert!(
+        second.parent().is_none(),
+        "clearing content clears the child's parent"
+    );
+}
+
+#[test]
+fn content_control_accepts_string_content_without_parent() {
+    let control = ContentControl::create();
+    ContentControl::set_content(&control, Value::Str("Hello".into())).unwrap();
+    assert_eq!(ContentControl::content(&control), Value::Str("Hello".into()));
+
+    let child = TextBlock::create();
+    ContentControl::set_content(&control, Value::Object(child.clone())).unwrap();
+    assert!(child.parent().expect("parent").ptr_eq(&control));
+
+    ContentControl::set_content(&control, Value::Str("replaced".into())).unwrap();
+    assert_eq!(ContentControl::content(&control), Value::Str("replaced".into()));
+    assert!(
+        child.parent().is_none(),
+        "replacing UIElement content with a string clears the child's parent"
+    );
+    assert_eq!(
+        control.set_value(
+            PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+            Value::Str("direct".into())
+        ),
+        Ok(())
+    );
+    assert_eq!(ContentControl::content(&control), Value::Str("direct".into()));
+}
+
+#[test]
+fn user_control_content_sets_and_clears_parent() {
+    let control = UserControl::create();
+    let first = Canvas::create();
+    let second = TextBlock::create();
+
+    UserControl::set_content(&control, Value::Object(first.clone())).unwrap();
+    assert!(first.parent().expect("parent").ptr_eq(&control));
+
+    UserControl::set_content(&control, Value::Object(second.clone())).unwrap();
+    assert!(second.parent().expect("parent").ptr_eq(&control));
+    assert!(first.parent().is_none());
+
+    assert_eq!(
+        UserControl::set_content(&control, Value::Str("not a UIElement".into())),
+        Err(PropertyError::TypeMismatch),
+        "UserControl.Content is typed UIElement"
+    );
+    assert!(
+        second.parent().expect("parent").ptr_eq(&control),
+        "a refused set leaves content and parent unchanged"
+    );
+    assert_eq!(UserControl::content(&control), Value::Object(second.clone()));
+    assert_eq!(
+        control.set_value(
+            PropertyIndex(PROP_USERCONTROL_CONTENT),
+            Value::Object(second.clone())
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn panel_children_rejects_child_with_parent_and_leaves_both_trees_unchanged() {
+    let first = Canvas::create();
+    let second = Canvas::create();
+    let child = TextBlock::create();
+    let first_children = Panel::children(&first).unwrap();
+    let second_children = Panel::children(&second).unwrap();
+
+    UIElementCollection::append(&first_children, Value::Object(child.clone())).unwrap();
+    let error = UIElementCollection::append(&second_children, Value::Object(child.clone()))
+        .expect_err("child already has a parent");
+    assert_eq!(error, CollectionError::AlreadyParented);
+    assert_eq!(error.to_string(), "element is already the child of another element");
+    assert_eq!(UIElementCollection::size(&first_children), 1);
+    assert_eq!(UIElementCollection::size(&second_children), 0);
+    assert!(child.parent().expect("parent").ptr_eq(&first));
+
+    assert_eq!(
+        UIElementCollection::insert_at(&second_children, 0, Value::Object(child.clone())),
+        Err(CollectionError::AlreadyParented)
+    );
+    assert_eq!(UIElementCollection::size(&second_children), 0);
+}
+
+#[test]
+fn panel_children_rejects_cycle() {
+    let outer = Canvas::create();
+    let inner = Canvas::create();
+    let outer_children = Panel::children(&outer).unwrap();
+    let inner_children = Panel::children(&inner).unwrap();
+
+    UIElementCollection::append(&outer_children, Value::Object(inner.clone())).unwrap();
+    assert_eq!(
+        UIElementCollection::append(&inner_children, Value::Object(outer.clone())),
+        Err(CollectionError::Cycle),
+        "adding an ancestor to a descendant's Children is refused"
+    );
+    assert_eq!(UIElementCollection::size(&inner_children), 0);
+    assert_eq!(UIElementCollection::size(&outer_children), 1);
+    assert!(outer.parent().is_none());
+
+    assert_eq!(
+        UIElementCollection::append(&outer_children, Value::Object(outer.clone())),
+        Err(CollectionError::Cycle),
+        "adding a panel to its own Children is refused"
+    );
+    assert_eq!(UIElementCollection::size(&outer_children), 1);
+}
+
+#[test]
+fn re_adding_child_to_same_parent_is_an_error() {
+    // WinUI CDOCollection::PreAddToCollection checks IsObjectAssociated before inserting, so
+    // re-adding an element that is already in this collection is the same association error.
+    let panel = Canvas::create();
+    let child = TextBlock::create();
+    let children = Panel::children(&panel).unwrap();
+    UIElementCollection::append(&children, Value::Object(child.clone())).unwrap();
+    assert_eq!(
+        UIElementCollection::append(&children, Value::Object(child.clone())),
+        Err(CollectionError::AlreadyParented)
+    );
+    assert_eq!(UIElementCollection::size(&children), 1);
+}
+
+#[test]
+fn removing_and_replacing_children_clears_parent() {
+    let panel = Canvas::create();
+    let children = Panel::children(&panel).unwrap();
+    let a = TextBlock::create();
+    let b = TextBlock::create();
+    let c = TextBlock::create();
+
+    UIElementCollection::append(&children, Value::Object(a.clone())).unwrap();
+    UIElementCollection::append(&children, Value::Object(b.clone())).unwrap();
+
+    UIElementCollection::set_at(&children, 0, Value::Object(c.clone())).unwrap();
+    assert!(a.parent().is_none(), "replaced child loses its parent");
+    assert!(c.parent().expect("c parent").ptr_eq(&panel));
+
+    let d = TextBlock::create();
+    UIElementCollection::insert_at(&children, 1, Value::Object(d.clone())).unwrap();
+    assert!(d.parent().expect("d parent").ptr_eq(&panel));
+
+    UIElementCollection::remove_at(&children, 0).unwrap();
+    assert!(c.parent().is_none());
+
+    assert!(UIElementCollection::remove(&children, &Value::Object(d.clone())));
+    assert!(d.parent().is_none());
+
+    UIElementCollection::remove_at_end(&children).unwrap();
+    assert!(b.parent().is_none());
+    assert_eq!(UIElementCollection::size(&children), 0);
+
+    let e = TextBlock::create();
+    UIElementCollection::append(&children, Value::Object(e.clone())).unwrap();
+    UIElementCollection::clear(&children);
+    assert!(e.parent().is_none(), "cleared children lose their parent");
+    assert_eq!(UIElementCollection::size(&children), 0);
+}
+
+#[test]
+fn children_vector_changed_raises_after_parent_set() {
+    let panel = Canvas::create();
+    let children = Panel::children(&panel).unwrap();
+    let child = TextBlock::create();
+    EVENTS.with(|events| events.borrow_mut().clear());
+    PARENT_SEEN_IN_CALLBACK.with(|flag| flag.set(false));
+    CURRENT_CHILD.with(|current| *current.borrow_mut() = Some(child.clone()));
+
+    let token =
+        UIElementCollection::add_vector_changed(&children, record_event, ptr::null_mut());
+    UIElementCollection::append(&children, Value::Object(child.clone())).unwrap();
+    assert_eq!(
+        EVENTS.with(|events| events.borrow().clone()),
+        vec![(CollectionChange::ItemInserted, 0)]
+    );
+    assert!(
+        PARENT_SEEN_IN_CALLBACK.with(|flag| flag.get()),
+        "parent is set before VectorChanged is raised"
+    );
+
+    UIElementCollection::remove_vector_changed(&children, token);
+    CURRENT_CHILD.with(|current| *current.borrow_mut() = None);
+}
+
+#[test]
+fn panel_children_property_default_is_the_children_collection() {
+    let panel = Canvas::create();
+    let Value::Object(by_property) = panel.get_value(PropertyIndex(PROP_PANEL_CHILDREN)) else {
+        panic!("Panel.Children default is the collection object");
+    };
+    let children = Panel::children(&panel).unwrap();
+    assert!(by_property.ptr_eq(&children));
+    assert_eq!(
+        panel.set_value(PropertyIndex(PROP_PANEL_CHILDREN), Value::Object(children)),
+        Err(PropertyError::ReadOnly)
+    );
+}
+
+#[test]
+fn text_block_stores_text_property() {
+    let block = TextBlock::create();
+    assert_eq!(TextBlock::text(&block), Value::Null);
+    TextBlock::set_text(&block, Value::Str("hello".into())).unwrap();
+    assert_eq!(TextBlock::text(&block), Value::Str("hello".into()));
 }

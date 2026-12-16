@@ -1,0 +1,75 @@
+//! `Microsoft.UI.Xaml.Controls.UserControl`: a Control whose `Content` is a `UIElement` child
+//! (TREE-01).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/UserControl_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/UserControl/UserControl.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/UserControl/UserControl.Properties.cs
+//! Implements: Microsoft.UI.Xaml.Controls.UserControl
+//!
+//! Uno's `OnContentChanged` removes the old child and adds the new one; here the change is
+//! handled in the vtable's `on_property_changed` hook, exactly as for `ContentControl`. The
+//! property is typed `UIElement` in the API model, so a non-UIElement value is a
+//! `PropertyError::TypeMismatch` (WinUI's `UserControl.Content` is `Microsoft.UI.Xaml.UIElement`).
+//! Content is a logical child; before templates (Phase 4) it is not a visual child.
+
+use uno_base::Strong;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_USERCONTROL_CONTENT, TYPE_USERCONTROL};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
+
+use crate::content_control::{ContentHostData, sync_content_parent};
+use crate::control::CONTROL_VTABLE;
+
+pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_USERCONTROL),
+    base: Some(&CONTROL_VTABLE),
+    create: Some(create_user_control),
+    on_property_changed: Some(user_control_property_changed),
+    default_value: None,
+    drain_class_data: None,
+};
+
+fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {
+    let object = DependencyObject::with_type(type_index, &USER_CONTROL_VTABLE);
+    object.set_class_data(ContentHostData {
+        self_weak: object.downgrade(),
+    });
+    object
+}
+
+fn user_control_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = USER_CONTROL_VTABLE
+        .base
+        .and_then(|base| base.on_property_changed)
+    {
+        base(object, change);
+    }
+    sync_content_parent(object, change, PropertyIndex(PROP_USERCONTROL_CONTENT));
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.UserControl`; instances are
+/// `Strong<DependencyObject>` like every other object.
+pub struct UserControl;
+
+impl UserControl {
+    /// The class vtable, for base chaining and activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &USER_CONTROL_VTABLE
+    }
+
+    /// Creates an empty UserControl.
+    pub fn create() -> Strong<DependencyObject> {
+        create_user_control(TypeIndex(TYPE_USERCONTROL))
+    }
+
+    /// The current `Content` value (default null).
+    pub fn content(control: &DependencyObject) -> Value {
+        control.get_value(PropertyIndex(PROP_USERCONTROL_CONTENT))
+    }
+
+    /// Sets `Content` (`SetValue(ContentProperty, value)`).
+    pub fn set_content(control: &DependencyObject, content: Value) -> Result<(), PropertyError> {
+        control.set_value(PropertyIndex(PROP_USERCONTROL_CONTENT), content)
+    }
+}

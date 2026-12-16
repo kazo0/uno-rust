@@ -20,11 +20,15 @@ use uno_meta::tables::{TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
 
 use crate::canvas::Canvas;
+use crate::content_control::ContentControl;
+use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::framework_element::FrameworkElement;
 use crate::item_collection::ItemCollection;
 use crate::panel::Panel;
+use crate::text_block::TextBlock;
 use crate::ui_element::UIElement;
+use crate::user_control::UserControl;
 
 /// Why activation by name did not produce an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +54,11 @@ impl std::error::Error for ActivationError {}
 /// entry here are table-only and return [`ActivationError::NotActivatable`].
 pub static VTABLES: &[&ClassVTable] = &[
     UIElement::class_vtable(),                  // 1
+    ContentControl::class_vtable(),             // 4
+    Control::class_vtable(),                    // 5
     Panel::class_vtable(),                      // 10
+    TextBlock::class_vtable(),                  // 13
+    UserControl::class_vtable(),                // 14
     &DEPENDENCY_OBJECT_VTABLE,                  // 15
     FrameworkElement::class_vtable(),           // 16
     Canvas::class_vtable(),                     // 227
