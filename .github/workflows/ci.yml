@@ -105,6 +105,34 @@ jobs:
       - name: Miri test uno-base
         run: cargo +nightly-2026-11-07 miri test -p uno-base
 
+  # ABI-01/03: generated header drift check and the C harness built against the headers only.
+  capi:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
+      - name: Install cbindgen
+        run: cargo install cbindgen --version 0.29.4 --locked
+
+      - name: C header drift check
+        run: cargo xtask capi-header-check
+
+      - name: C harness
+        run: cargo xtask capi-harness
+
   # TOOL-06: regenerate the Rust SPIKE-01 scene and diff it against the Uno-made goldens in tests/golden
   # (tolerance frozen in image-diff-policy.toml). windows-latest is the gate; ubuntu-latest is informational
   # until cross-OS raster differences are measured (the policy was measured on Windows only).
