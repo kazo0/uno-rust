@@ -18,14 +18,17 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_NAME,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_ITEMSPRESENTER_FOOTER, PROP_ITEMSPRESENTER_HEADER, PROP_ITEMSPRESENTER_PADDING,
-    PROP_VIEWBOX_STRETCH, PROP_VIEWBOX_STRETCHDIRECTION,
+    PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS,
+    PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL,
+    PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, PROP_VIEWBOX_STRETCH,
+    PROP_VIEWBOX_STRETCHDIRECTION,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::{RectF, SizeF, Thickness};
 
 use uno_element::{
     Border, ContentPresenter, FontFamily, FrameworkElement, Grid, ItemsPresenter, RoutedEventArgs,
-    StackPanel, TextBlock, UIElement, Viewbox,
+    ScrollContentPresenter, StackPanel, TextBlock, UIElement, Viewbox,
 };
 
 const SCALES: [f32; 4] = [1.00, 1.25, 1.50, 1.75];
@@ -50,6 +53,12 @@ fn rect(x: f32, y: f32, width: f32, height: f32) -> RectF {
         width,
         height,
     }
+}
+
+fn set_bool(element: &DependencyObject, property: u32, value: bool) {
+    element
+        .set_value(PropertyIndex(property), Value::Bool(value))
+        .expect("bool property");
 }
 
 fn set_name(element: &DependencyObject, name: &str) {
@@ -967,4 +976,149 @@ fn items_presenter_header_footer_stacking() {
     assert_eq!(UIElement::layout_slot(&footer_host).expect("footer arranged"), rect(100.0, 380.0, 100.0, 20.0), "footer slot");
     assert_eq!(UIElement::layout_slot(&item1).expect("item1 arranged"), rect(0.0, 0.0, 100.0, 42.0), "item1 slot");
     assert_eq!(UIElement::layout_slot(&item2).expect("item2 arranged"), rect(0.0, 42.0, 100.0, 46.0), "item2 slot");
+}
+
+
+// --- ScrollContentPresenter --------------------------------------------------------------
+
+fn scroll_scene(
+    scale: f32,
+) -> (support::TestRoot, HashMap<&'static str, Strong<DependencyObject>>) {
+    support::slot_panel::clear();
+    let root = support::TestRoot::new(size(420.0, 240.0), scale);
+    let slot_panel = support::slot_panel::create();
+    set_name(&slot_panel, "root");
+    let mut nodes: HashMap<&'static str, Strong<DependencyObject>> = HashMap::new();
+    nodes.insert("root", slot_panel.clone());
+
+    let child = Border::create();
+    set_name(&child, "scp_child");
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    let scp = ScrollContentPresenter::create();
+    set_name(&scp, "scp");
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL, true);
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, true);
+    ContentPresenter::set_content(&scp, Value::Object(child.clone())).expect("Content");
+    nodes.insert("scp", scp.clone());
+    nodes.insert("scp_child", child);
+    support::slot_panel::add(
+        &slot_panel,
+        scp,
+        size(100.0, 80.0),
+        rect(0.0, 140.0, 100.0, 80.0),
+    );
+    root.set_content(&slot_panel);
+    (root, nodes)
+}
+
+/// With both axes scrollable the child is measured with infinity, the extent is the child's
+/// desired size and the viewport is the arrange size (`ScrollContentPresenter_Partial.cpp:1610-2530`,
+/// Uno `ScrollContentPresenter.cs:107-205`); the oracle records the same numbers.
+#[test]
+fn scroll_content_presenter_extent_matches_oracle() {
+    for scale in SCALES {
+        let (root, nodes) = scroll_scene(scale);
+        root.layout().expect("layout");
+        let oracle = support::oracle("presenters-content", scale);
+        let scp = &nodes["scp"];
+        support::assert_node(scp, &oracle, "scp", scale);
+        support::assert_node(&nodes["scp_child"], &oracle, "scp_child", scale);
+        assert_eq!(ScrollContentPresenter::extent_width(scp), 300.0, "extent width at {scale}");
+        assert_eq!(ScrollContentPresenter::extent_height(scp), 300.0, "extent height at {scale}");
+        assert_eq!(ScrollContentPresenter::viewport_width(scp), 100.0, "viewport width at {scale}");
+        assert_eq!(ScrollContentPresenter::viewport_height(scp), 80.0, "viewport height at {scale}");
+        assert_eq!(ScrollContentPresenter::horizontal_offset(scp), 0.0, "offset X at {scale}");
+        assert_eq!(ScrollContentPresenter::vertical_offset(scp), 0.0, "offset Y at {scale}");
+    }
+}
+
+/// Per-axis infinite measure: only a scrollable axis gets infinity.
+#[test]
+fn scroll_content_presenter_per_axis_infinite_measure() {
+    let root = support::TestRoot::new(size(100.0, 80.0), 1.0);
+    let child = Border::create();
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    let scp = ScrollContentPresenter::create();
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL, true);
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, false);
+    ContentPresenter::set_content(&scp, Value::Object(child.clone())).expect("Content");
+    root.set_content(&scp);
+    root.layout().expect("layout");
+
+    assert_eq!(ScrollContentPresenter::extent_width(&scp), 300.0, "horizontal extent");
+    assert_eq!(ScrollContentPresenter::extent_height(&scp), 80.0, "vertical extent is the viewport");
+    assert_eq!(ScrollContentPresenter::viewport_width(&scp), 100.0, "viewport width");
+    assert_eq!(ScrollContentPresenter::viewport_height(&scp), 80.0, "viewport height");
+    // Vertical offset is ignored when vertical scrolling is disabled.
+    ScrollContentPresenter::set_vertical_offset(&scp, 40.0);
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::vertical_offset(&scp), 0.0, "vertical offset ignored");
+}
+
+/// Setting an offset arranges the child at the negated offset clamped to [0, extent - viewport];
+/// NaN is treated as 0 (T-03-41).
+#[test]
+fn scroll_content_presenter_offset_clamp() {
+    let root = support::TestRoot::new(size(100.0, 80.0), 1.0);
+    let child = Border::create();
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    let scp = ScrollContentPresenter::create();
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL, true);
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, true);
+    ContentPresenter::set_content(&scp, Value::Object(child.clone())).expect("Content");
+    root.set_content(&scp);
+    root.layout().expect("layout");
+
+    ScrollContentPresenter::set_horizontal_offset(&scp, 500.0);
+    ScrollContentPresenter::set_vertical_offset(&scp, -50.0);
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::horizontal_offset(&scp), 200.0, "offset X clamps to extent - viewport");
+    assert_eq!(ScrollContentPresenter::vertical_offset(&scp), 0.0, "negative offset Y clamps to 0");
+    let offset = UIElement::layout_offset(&child);
+    assert_eq!((offset.x, offset.y), (-200.0, 0.0), "child arranged at the negated offset");
+    let slot = UIElement::layout_slot(&child).expect("child arranged");
+    assert_eq!((slot.x, slot.y), (-200.0, 0.0), "child slot at the negated offset");
+
+    ScrollContentPresenter::set_horizontal_offset(&scp, 50.0);
+    ScrollContentPresenter::set_vertical_offset(&scp, 500.0);
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::horizontal_offset(&scp), 50.0, "offset X within range");
+    assert_eq!(ScrollContentPresenter::vertical_offset(&scp), 220.0, "offset Y clamps to extent - viewport");
+    let offset = UIElement::layout_offset(&child);
+    assert_eq!((offset.x, offset.y), (-50.0, -220.0), "child arranged at the negated offset");
+
+    ScrollContentPresenter::set_horizontal_offset(&scp, f64::NAN);
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::horizontal_offset(&scp), 0.0, "NaN offset treated as 0");
+    assert_eq!(UIElement::layout_offset(&child).x, 0.0, "NaN offset arranges at 0");
+}
+
+/// The presenter clips to its bounds unless `CanContentRenderOutsideBounds` is set
+/// (`ScrollContentPresenter_Partial.cpp:2906-2958`; Uno `ScrollContentPresenter.Managed.cs:201`).
+#[test]
+fn scroll_content_presenter_clip() {
+    let root = support::TestRoot::new(size(100.0, 80.0), 1.0);
+    let child = Border::create();
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&child, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    let scp = ScrollContentPresenter::create();
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL, true);
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, true);
+    ContentPresenter::set_content(&scp, Value::Object(child)).expect("Content");
+    root.set_content(&scp);
+    root.layout().expect("layout");
+    assert!(
+        UIElement::visual(&scp).clip().is_some(),
+        "presenter clips to its bounds by default"
+    );
+
+    set_bool(&scp, PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS, true);
+    root.layout().expect("layout");
+    assert!(
+        UIElement::visual(&scp).clip().is_none(),
+        "CanContentRenderOutsideBounds removes the clip"
+    );
 }
