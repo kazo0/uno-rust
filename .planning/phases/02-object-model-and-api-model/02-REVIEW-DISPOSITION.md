@@ -5,20 +5,20 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: fixed
-    title: "Handle 0 aliases the first issued handle, so a null handle mutates or releases the first live object"
+    disposition: open
+    title: "Re-entrant release delivers its VectorChanged before the outer mutation's event, so observers get out-of-order and out-of-range indices"
   - id: WR-01
     severity: warning
-    disposition: fixed
-    title: "Per-thread handle table is a `SecondaryMap` sized by the process-wide slot high-water mark"
+    disposition: open
+    title: "Tests pin the buggy ordering and never observe a re-entrant mutation"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "`remove` comment stays true only because of an implicit invariant"
   - id: WR-02
     severity: warning
     disposition: fixed
     title: "RichTextBlock is mapped for only one of the eight text-formatting family slots"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "The completed-plan awaiting gate never fires for phase-scoped awaiting tokens"
   - id: IN-02
     severity: info
     disposition: open
@@ -95,22 +95,22 @@ findings:
     severity: info
     disposition: open
     title: "The two namescope table types are identical"
-open: 20
+open: 22
 total: 23
-recorded: 2026-12-16T15:50:39.667Z
+recorded: 2026-12-16T16:34:12.495Z
 ---
 
 # Phase 02: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | fixed | 02-REVIEW-FIX.md |
-| WR-01 | warning | fixed | 02-REVIEW-FIX.md |
-| WR-02 | warning | fixed | 02-REVIEW-FIX.md |
+| CR-01 | critical | open | - |
+| WR-01 | warning | open | - |
 | IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
+| WR-02 | warning | fixed | 02-REVIEW-FIX.md (not in the current review) |
+| IN-02 | info | open | - (not in the current review) |
+| IN-03 | info | open | - (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
 | CR-02 | critical | open | - (not in the current review) |
 | WR-03 | warning | open | - (not in the current review) |
 | WR-04 | warning | open | - (not in the current review) |
