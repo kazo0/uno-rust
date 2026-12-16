@@ -20,7 +20,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Object Model (OBJM)
 
-- [ ] **OBJM-01**: Runtime type metadata with name-to-type lookup and activation by type name.
+- [x] **OBJM-01**: Runtime type metadata with name-to-type lookup and activation by type name.
 - [x] **OBJM-02**: `DependencyObject`/`DependencyProperty` with the full value-precedence stack (animation > local > template/style setter > inherited > default).
 - [x] **OBJM-03**: Property metadata — default value, `PropertyChangedCallback`, `CreateDefaultValueCallback`, `ReadLocalValue`, `ClearValue`, `GetAnimationBaseValue`, `RegisterPropertyChangedCallback`.
 - [ ] **OBJM-04**: Attached properties (Grid.Row, Canvas.Left, AutomationProperties.*, …).
@@ -208,7 +208,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SPIKE-06 | Phase 1 | Complete |
 | SPIKE-07 | Phase 1 | Complete |
 | SPIKE-08 | Phase 1 | Complete |
-| OBJM-01 | Phase 2 | Pending |
+| OBJM-01 | Phase 2 | Complete |
 | OBJM-02 | Phase 2 | Complete |
 | OBJM-03 | Phase 2 | Complete |
 | OBJM-04 | Phase 2 | Pending |
