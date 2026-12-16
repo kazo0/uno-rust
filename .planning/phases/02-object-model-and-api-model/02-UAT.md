@@ -31,7 +31,9 @@ blocked: 0
 
 - gap_id: G-02-1
   truth: "Dropping a removed or replaced Value while ObservableVector's items RefCell borrow is held must not run a Foreign release callback that re-enters the collection and panics; displaced Values are dropped after the borrow ends"
-  status: failed
+  status: resolved
+  resolved_by: "02-21-PLAN.md"
+  resolved_at: "2026-12-16"
   reason: "User reported: fix it"
   severity: major
   test: 1

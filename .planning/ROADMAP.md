@@ -22,7 +22,7 @@ The journey: Phase 1 settles the unproven assumptions (Skia binding, Rust in WAS
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Spikes, Baseline and Tooling** - Prove or refute the eight gating assumptions, measure an Uno baseline, put size and image-diff tooling in CI (completed 2026-12-15)
-- [ ] **Phase 2: Object Model and API Model** - Class model, value-precedence property store, trees, routed events, dispatcher, and the generated API model and C ABI slice
+- [x] **Phase 2: Object Model and API Model** - Class model, value-precedence property store, trees, routed events, dispatcher, and the generated API model and C ABI slice (completed 2026-12-16)
 - [ ] **Phase 3: Layout, Composition, Text and First Pixels** - Layout, panels, composition, Skia, text and images painted in a headless host and a live Win32 window
 - [ ] **Phase 4: Styling, Templating, Animation and Binding** - Resources, styles, themes, storyboards, ControlTemplate, VisualStateManager, DataTemplate and `{Binding}`
 - [ ] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract
@@ -89,7 +89,7 @@ Plans:
   3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
   4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
   5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
-**Plans**: 21/21 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan; plus 4 gap-closure plans in 2 waves)
+**Plans**: 21/21 plans complete (9 waves; the 10 topics above, split to 2-3 tasks per plan; plus 4 gap-closure plans in 2 waves)
 
 Plans:
 - [x] 02-21-PLAN.md
@@ -325,7 +325,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
-| 2. Object Model and API Model | 21/21 | In Progress | - |
+| 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
