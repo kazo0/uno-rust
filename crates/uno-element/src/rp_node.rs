@@ -508,11 +508,10 @@ impl RPNode {
                 }
             } else if flags.align_horizontal_center_with {
                 is_horizontally_centered_from_left = true;
-            } else if flags.right_of {
-                if let Some(neighbor) = snapshot.right_of_node {
+            } else if flags.right_of
+                && let Some(neighbor) = snapshot.right_of_node {
                     nodes[neighbor].is_horizontal_leaf = false;
                 }
-            }
         }
 
         if !flags.align_top_with_panel {
@@ -522,11 +521,10 @@ impl RPNode {
                 }
             } else if flags.align_vertical_center_with {
                 is_vertically_centered_from_top = true;
-            } else if flags.below {
-                if let Some(neighbor) = snapshot.below_node {
+            } else if flags.below
+                && let Some(neighbor) = snapshot.below_node {
                     nodes[neighbor].is_vertical_leaf = false;
                 }
-            }
         }
 
         if !flags.align_right_with_panel {
@@ -536,11 +534,10 @@ impl RPNode {
                 }
             } else if flags.align_horizontal_center_with {
                 is_horizontally_centered_from_right = true;
-            } else if flags.left_of {
-                if let Some(neighbor) = snapshot.left_of_node {
+            } else if flags.left_of
+                && let Some(neighbor) = snapshot.left_of_node {
                     nodes[neighbor].is_horizontal_leaf = false;
                 }
-            }
         }
 
         if !flags.align_bottom_with_panel {
@@ -550,24 +547,21 @@ impl RPNode {
                 }
             } else if flags.align_vertical_center_with {
                 is_vertically_centered_from_bottom = true;
-            } else if flags.above {
-                if let Some(neighbor) = snapshot.above_node {
+            } else if flags.above
+                && let Some(neighbor) = snapshot.above_node {
                     nodes[neighbor].is_vertical_leaf = false;
                 }
-            }
         }
 
-        if is_horizontally_centered_from_left && is_horizontally_centered_from_right {
-            if let Some(neighbor) = snapshot.align_horizontal_center_with_node {
+        if is_horizontally_centered_from_left && is_horizontally_centered_from_right
+            && let Some(neighbor) = snapshot.align_horizontal_center_with_node {
                 nodes[neighbor].is_horizontal_leaf = false;
             }
-        }
 
-        if is_vertically_centered_from_top && is_vertically_centered_from_bottom {
-            if let Some(neighbor) = snapshot.align_vertical_center_with_node {
+        if is_vertically_centered_from_top && is_vertically_centered_from_bottom
+            && let Some(neighbor) = snapshot.align_vertical_center_with_node {
                 nodes[neighbor].is_vertical_leaf = false;
             }
-        }
     }
 }
 

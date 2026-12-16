@@ -1,0 +1,116 @@
+{
+  "blob": "6cc098dad38896d2b278da1fbd06f50c63762632",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/RelativePanelUnitTests.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "VerifyAboveAndOutOfPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyAboveVerticallyCenteredRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyBelowAndOutOfPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyBelowVerticallyCenteredRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyChainWithHorizontallyCenteredSiblings"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyChainWithVerticallyCenteredSiblings"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyDownwardPrecedence"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyHorizontalDependencyResolution"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyHorizontalMultiDirectionalLeaf"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyHorizontallyCenteredChains"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyHorizontallyFloatingAndOverlapping"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyLeftAndOutOfPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyLeftOfHorizontallyCenteredRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyLeftwardPrecedence"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyPhysicallyImpossibleDefinitions"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyRightAndOutOfPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyRightOfHorizontallyCenteredRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyRightwardPrecedence"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifySimultaneousLeftAndRightAlignment"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifySimultaneousLeftAndRightAlignmentToChains"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifySimultaneousTopAndBottomAlignment"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifySimultaneousTopAndBottomAlignmentToChains"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyUpwardPrecedence"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyVerticalDependencyResolution"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyVerticalMultiDirectionalLeaf"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyVerticallyCenteredChains"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyVerticallyFloatingAndOverlapping"
+    }
+  ]
+}
