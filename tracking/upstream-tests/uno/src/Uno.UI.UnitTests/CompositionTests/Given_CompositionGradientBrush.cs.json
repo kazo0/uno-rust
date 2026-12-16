@@ -1,0 +1,16 @@
+{
+  "blob": "590682a1e78ee3c1752e635504d33b606efd7b38",
+  "path": "src/Uno.UI.UnitTests/CompositionTests/Given_CompositionGradientBrush.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_LinearGradientBrush_Created_MappingMode_Is_Relative"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RadialGradientBrush_Created_MappingMode_Is_Relative"
+    }
+  ]
+}

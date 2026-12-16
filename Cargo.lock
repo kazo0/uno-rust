@@ -2026,6 +2026,7 @@ dependencies = [
  "uno-base",
  "uno-gfx",
  "uno-gfx-skia",
+ "uno-skia-sys",
  "uno-types",
 ]
 

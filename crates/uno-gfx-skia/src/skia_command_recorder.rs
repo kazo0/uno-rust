@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use uno_gfx::{
     ClipOp, Color, ColorFilter, CommandRecorder, DrawingSession, EdgeExtend, EffectFilter, Font,
-    Geometry, Image, ImageSampling, Matrix4x4, PathInstance, RenderRecord, RoundRect, Shader,
-    StrokeJoin,
+    Geometry, Image, ImageSampling, Matrix4x4, PathData, PathInstance, RenderRecord, RoundRect,
+    Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_gfx::{PointF, RectF};
@@ -114,6 +114,10 @@ impl DrawingSession for SkiaCommandRecorder {
 
     fn clip_path(&mut self, geometry: &dyn Geometry, operation: ClipOp) {
         self.session.clip_path(geometry, operation);
+    }
+
+    fn clip_path_data(&mut self, path: &PathData, operation: ClipOp) -> bool {
+        self.session.clip_path_data(path, operation)
     }
 
     fn clear(&mut self, color: Color) {

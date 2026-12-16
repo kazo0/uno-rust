@@ -1,0 +1,20 @@
+{
+  "blob": "8ecfc175cc3eab5eeef3ef6fc16e482deac49f11",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ShapeVisual.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_ShapeVisual_Has_Many_Moving_Shapes_Then_Frames_Stay_Fast"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_ShapeVisual_ViewBox_Shape_Combinations"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_ShapeVisual_ViewBox_Then_Children_Not_Scaled"
+    }
+  ]
+}

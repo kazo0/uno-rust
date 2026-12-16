@@ -14,3 +14,4 @@ uno-gfx.workspace = true
 
 [dev-dependencies]
 uno-gfx-skia.workspace = true
+uno-skia-sys = { workspace = true, features = ["dynamic"] }

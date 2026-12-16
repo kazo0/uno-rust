@@ -1,0 +1,36 @@
+{
+  "blob": "a088de21c15a60add54c296ca023d28e7f6b484d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_VisualCollection.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_InsertAbove_Then_Directly_Above_Sibling"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InsertAbove_Then_Drawn_Over_Sibling"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InsertBelow_Then_Directly_Below_Sibling"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InsertBelow_Then_Drawn_Under_Sibling"
+    },
+    {
+      "disposition": "awaiting:phase7:controls",
+      "name": "When_ListViewItem_Selected_Then_Content_Drawn_Over_Backplate"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Panel_Children_Insert_Then_ZOrder_Follows_Index"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sibling_Not_In_Collection_Then_Throws"
+    }
+  ]
+}

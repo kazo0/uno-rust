@@ -24,6 +24,7 @@ pub mod image;
 pub mod image_encoder_decoder;
 pub mod image_frames;
 pub mod path_builder;
+pub mod path_data;
 pub mod render_record;
 pub mod round_rectangle;
 pub mod shader;
@@ -50,6 +51,7 @@ pub use image_encoder_decoder::{
 };
 pub use image_frames::ImageFrames;
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
+pub use path_data::{PathCommand, PathData};
 pub use render_record::RenderRecord;
 pub use round_rectangle::RoundRect;
 pub use shader::Shader;

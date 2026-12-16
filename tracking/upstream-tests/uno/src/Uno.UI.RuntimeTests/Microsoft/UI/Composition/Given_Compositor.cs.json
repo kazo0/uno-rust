@@ -1,0 +1,36 @@
+{
+  "blob": "fbf88a751876b00525b045e3b3785921dc4cab8d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_Compositor.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:animation",
+      "name": "When_Frame_Time_Is_Ahead_Of_Real_Clock_Then_KeyFrame_Animation_Never_Steps_Back"
+    },
+    {
+      "disposition": "awaiting:phase4:animation",
+      "name": "When_Frames_Are_Sparse_Then_Frame_Interval_Is_Not_Skewed"
+    },
+    {
+      "disposition": "awaiting:phase4:animation",
+      "name": "When_Motion_Comes_In_Short_Bursts_Then_Frame_Interval_Is_Not_Skewed"
+    },
+    {
+      "disposition": "awaiting:phase4:animation",
+      "name": "When_Other_Target_Records_Then_Animation_Not_Evaluated"
+    },
+    {
+      "disposition": "awaiting:phase4:animation",
+      "name": "When_Recording_Then_KeyFrame_Animation_Evaluates_At_Frame_Time"
+    },
+    {
+      "disposition": "awaiting:03-11:render-backend",
+      "name": "When_Skia_Backend_Then_IsSoftwareRenderer_Populated"
+    },
+    {
+      "disposition": "awaiting:phase4:animation",
+      "name": "When_Started_Between_Frames_Then_First_Frame_Shows_Its_Start"
+    }
+  ]
+}

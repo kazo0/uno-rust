@@ -1,0 +1,64 @@
+{
+  "blob": "837e3e55526f18b14d0b889b29827280dcd05139",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_Visual_Damage.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Ancestor_Clip_Grows_Then_Revealed_Region_Is_Damaged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Clip_Shape_Changes_Within_Same_Bounds_Then_It_Is_Damaged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Container_Is_Hidden_Then_Its_Descendants_Are_Damaged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Damage_Is_Far_Apart_Then_It_Is_Not_Merged"
+    },
+    {
+      "disposition": "n/a:redirect-visual-not-in-rend-01",
+      "name": "When_Live_Visual_Is_In_A_Stable_Subtree_Then_It_Keeps_Reporting_Damage"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Many_Visuals_Move_Then_Collapsed_Damage_Is_A_Superset"
+    },
+    {
+      "disposition": "n/a:redirect-visual-not-in-rend-01",
+      "name": "When_RedirectVisual_Repaints_Then_Its_Own_Region_Is_Damaged"
+    },
+    {
+      "disposition": "n/a:uno-internal-subtree-collapsing-optimization",
+      "name": "When_Scrolled_Collapsed_Subtree_Is_Removed_Then_Its_Current_Area_Is_Damaged"
+    },
+    {
+      "disposition": "n/a:shadow-not-in-rend-01",
+      "name": "When_Scrolled_Shadow_Fallback_Subtree_Is_Removed_Then_Its_Current_Area_Is_Damaged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Shape_Visual_Moves_Then_Damage_Covers_Its_Shapes"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Visual_Is_Scaled_Then_It_Is_Re_Recorded"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Visual_Is_Translated_Then_It_Keeps_Its_Recording_And_Damages_Both_Positions"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Visual_Stops_Moving_Then_Damage_Falls_Silent"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Visual_With_Content_Path_Moves_Then_Both_Positions_Are_Damaged"
+    }
+  ]
+}

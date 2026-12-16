@@ -1,0 +1,76 @@
+{
+  "blob": "2e6eb58b6c0cbb3866ef16f7e4de03ab86456651",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ContainerVisual.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "GetArrangeClipPathInElementCoordinateSpace_NullParentAncestorClip_MapsToElementLocalSpace"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "RenderRootVisual_NullParentAncestorClip_DoesNotThrow"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Ancestor_Clip_Under_Flattening_Transform_Then_Maps_To_Element_Space"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Ancestor_Clip_Under_Unmappable_Flattening_Transform_Then_Narrows_Nothing"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Removed_TotalMatrix_Updated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Children_Change"
+    },
+    {
+      "disposition": "n/a:uno-internal-subtree-collapsing-optimization",
+      "name": "When_Children_Under_Flattening_Transform"
+    },
+    {
+      "disposition": "n/a:uno-internal-subtree-collapsing-optimization",
+      "name": "When_Collapsed_Under_Flattening_Transform_Then_Tilted"
+    },
+    {
+      "disposition": "awaiting:03-12:element-visual",
+      "name": "When_Panel_Layout_Clip_Under_Flattening_Transform"
+    },
+    {
+      "disposition": "n/a:uno-internal-subtree-collapsing-optimization",
+      "name": "When_PictureCollapsing_Produces_Identical_Output"
+    },
+    {
+      "disposition": "n/a:redirect-visual-not-in-rend-01",
+      "name": "When_Redirect_Source_Under_Flattening_Transform"
+    },
+    {
+      "disposition": "n/a:redirect-visual-not-in-rend-01",
+      "name": "When_Redirect_Source_Under_Flattening_Transform_Then_Bounds"
+    },
+    {
+      "disposition": "n/a:redirect-visual-not-in-rend-01",
+      "name": "When_Redirect_Source_Under_Flattening_Transform_Then_Tilted"
+    },
+    {
+      "disposition": "n/a:uno-internal-command-list-fallback",
+      "name": "When_Retained_Fallback_Renders_Identically"
+    },
+    {
+      "disposition": "n/a:uno-internal-subtree-collapsing-optimization",
+      "name": "When_SKPicture_Collapsing_Optimization"
+    },
+    {
+      "disposition": "n/a:shadow-not-in-rend-01",
+      "name": "When_Shadow_Fallback_Under_Flattening_Transform"
+    },
+    {
+      "disposition": "n/a:visual-surface-not-in-rend-01",
+      "name": "When_Visual_Surface_Source_Under_Flattening_Transform"
+    }
+  ]
+}
