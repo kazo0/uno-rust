@@ -90,7 +90,9 @@ impl Drop for Inner {
     fn drop(&mut self) {
         self.alive.store(false, Ordering::SeqCst);
         if thread::current().id() == self.thread {
-            CURRENT.with(|c| *c.borrow_mut() = None);
+            // The queue may be dropped during thread-local destruction (for example when the
+            // C ABI's thread-local handle to it is torn down), after `CURRENT` is gone.
+            let _ = CURRENT.try_with(|c| *c.borrow_mut() = None);
         }
     }
 }

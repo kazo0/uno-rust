@@ -5,6 +5,7 @@
 //! `cargo xtask image-diff ...`: see `image_diff.rs`.
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
 
+mod capi;
 mod image_diff;
 mod port_status;
 mod stub_gate;
@@ -21,8 +22,10 @@ fn main() -> ExitCode {
         Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
         Some("stub-gate") => stub_gate::run(&args[1..], &workspace_root()),
         Some("port-status") => port_status::run(&args[1..], &workspace_root()),
+        Some("capi-header-check") => capi::header_check(&workspace_root()),
+        Some("capi-harness") => capi::harness(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | port-status [--capture] [--check]"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | port-status [--capture] [--check] | capi-header-check | capi-harness"
                 .into(),
         ),
     };
