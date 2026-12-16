@@ -1,6 +1,8 @@
 ---
 phase: 01-spikes-baseline-and-tooling
 reviewed: 2026-12-15T00:00:00Z
+re_reviewed: 2026-12-15T00:00:00Z
+re_review_scope: baseline/BASELINE.md (diff 59caf607..1980415)
 depth: standard
 files_reviewed: 8
 files_reviewed_list:
@@ -15,10 +17,47 @@ files_reviewed_list:
 findings:
   critical: 1
   warning: 10
-  info: 12
-  total: 23
+  info: 14
+  total: 25
   necessity: 2
 status: issues_found
+---
+
+## Incremental re-review: `baseline/BASELINE.md` (commit 1980415)
+
+**Change:** the "Owner review needed (D-09)" paragraph (now line 435) is retitled "Owner sign-off
+(D-09, confirmed 2026-12-16)" and records the owner's confirmation of the two-machine provenance.
+Nothing else in the file changed. The sign-off itself matches `01-UAT.md` test 1 (passed) and
+closes the human item in `01-VERIFICATION.md:201`.
+
+**Prior findings on this file:**
+
+| ID | State | Current location |
+|----|-------|------------------|
+| WR-04 | **Still stands.** The table still reports p50/p95 over all 5 runs and max 345.3 / 156.1 ms from the CPU-sampling run 1, and line 44 still calls the interval "steady-state". Caption (38-39) is accurate about "any run" but the fix is in `run.ps1`. | `BASELINE.md:30-39, 44` |
+| IN-03 | **Still stands, widened.** The new paragraph adds two more "2026-12-16" dates (435, 438-439). Commit 1980415 that records them is 2026-12-15 19:50 -0500, as is 735d477. All occurrences: 19, 35, 214, 399, 431, 435, 438, 439. | as listed |
+| IN-04 | **Still stands.** "6 attempts on 2 machines" (34, 216, 431) still counts attempt 5, which failed at restore; line 17 still says "two ILLink versions" (three were used, line 191/401); options 2-5 (227-249) still read as open after the line-214 decision. | `BASELINE.md:17, 34, 216, 222-249, 431` |
+
+WR-06 (ADR anchor to "Gallery trimmed publish: not completed") is in the ADR, not this file; the
+BASELINE heading is still "Gallery trimmed publish: attempts", so that finding is unchanged.
+
+### IN-13: The sign-off places all Gallery trimmed attempts on the EPYC machine
+
+**File:** `baseline/BASELINE.md:439-440`
+**Issue:** "the AMD EPYC gap-closure machine for the Gallery trimmed attempts". Attempt 1 ran on the
+01-10 laptop (`BASELINE.md:151, 386`); only attempts 2-6 ran on the EPYC machine (`:399`). The
+sentence that the owner signed is therefore looser than the provenance tables it confirms.
+**Fix:** "the 01-10 laptop for Chefs, gallery-untrimmed and Gallery trimmed attempt 1; the AMD EPYC
+gap-closure machine for attempts 2-6".
+
+### IN-14: The sign-off does not say where it is recorded
+
+**File:** `baseline/BASELINE.md:435-439`
+**Issue:** The option-1 decision points to `01-VERIFICATION.md` (line 214); the new two-machine
+confirmation cites nothing. Its record is `01-UAT.md` test 1. Since BASELINE is the D-09
+"costly to reverse" source, the sign-off should be traceable from it.
+**Fix:** Append "(recorded in `.planning/phases/01-spikes-baseline-and-tooling/01-UAT.md`, test 1)".
+
 ---
 
 # Phase 1: Code Review Report
