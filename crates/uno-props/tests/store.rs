@@ -1,8 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr;
+use std::rc::Rc;
 
-use uno_base::{Strong, live_objects};
+use uno_base::{ForeignRef, Strong, live_objects};
 use uno_meta::dynamic_metadata::{DYNAMIC_BASE, register_type};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_info};
 use uno_meta::tables::*;
@@ -1627,4 +1628,477 @@ fn custom_property_registers_above_dynamic_base() {
     )
     .unwrap();
     assert!(p.0 >= DYNAMIC_BASE);
+}
+
+// --- Task 3: custom DPs, CreateDefaultValueCallback, Foreign values -----
+
+extern "C" fn count_release(_ud: *mut c_void) {
+    RELEASES.with(|r| r.set(r.get() + 1));
+}
+
+fn create_counter_default() -> Value {
+    let value = COUNTER.with(|c| {
+        let value = c.get();
+        c.set(value + 1);
+        value
+    });
+    Value::I32(value)
+}
+
+fn create_reads_other_default() -> Value {
+    let other = OTHER
+        .with(|o| o.borrow().clone())
+        .expect("other object is set");
+    other.get_value(PropertyIndex(SAVED.with(|s| s.borrow()[1])))
+}
+
+fn create_null_default() -> Value {
+    Value::Null
+}
+
+fn create_wrong_kind_default() -> Value {
+    Value::Str("wrong".into())
+}
+
+fn create_foreign_default() -> Value {
+    Value::Foreign(Rc::new(ForeignRef::new(ptr::null_mut(), count_release)))
+}
+
+fn create_object_default() -> Value {
+    Value::Object(SolidColorBrush::create())
+}
+
+#[test]
+fn when_create_default_value_callback() {
+    reset();
+    let ty = new_test_type("create_default");
+    let p = DependencyProperty::register(
+        ty,
+        "P",
+        VALUE_KIND_I32,
+        PropertyMetadata {
+            default: Value::Null,
+            create_default: Some(create_counter_default),
+            changed: None,
+        },
+        0,
+    )
+    .unwrap();
+    let obj = new_object(ty);
+    assert_eq!(obj.get_value(p), Value::I32(0));
+    assert_eq!(obj.get_value(p), Value::I32(1));
+    assert_eq!(obj.get_value(p), Value::I32(2));
+    assert_eq!(obj.get_value(p), Value::I32(3));
+
+    obj.set_value(p, Value::I32(7)).unwrap();
+    assert_eq!(obj.get_value(p), Value::I32(7));
+    let after_reads = COUNTER.with(|c| c.get());
+    assert_eq!(obj.get_value(p), Value::I32(7));
+    assert_eq!(
+        COUNTER.with(|c| c.get()),
+        after_reads,
+        "reads of a local value do not call the callback"
+    );
+
+    let before_clear = COUNTER.with(|c| c.get());
+    obj.clear_value(p).unwrap();
+    assert_eq!(
+        COUNTER.with(|c| c.get()),
+        before_clear + 1,
+        "clear_value resolves the default through the callback again"
+    );
+    assert_eq!(obj.get_value(p), Value::I32(before_clear + 1));
+    assert_eq!(COUNTER.with(|c| c.get()), before_clear + 2);
+}
+
+#[test]
+fn create_default_value_callback_per_instance_and_no_borrow() {
+    reset();
+    let ty = new_test_type("create_default_instances");
+    let p = DependencyProperty::register(
+        ty,
+        "P",
+        VALUE_KIND_I32,
+        PropertyMetadata {
+            create_default: Some(create_counter_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let first = new_object(ty);
+    let second = new_object(ty);
+    assert_eq!(first.get_value(p), Value::I32(0));
+    assert_eq!(second.get_value(p), Value::I32(1));
+    assert_eq!(first.get_value(p), Value::I32(2));
+
+    // The callback runs with no store borrow held and may read another object.
+    let other_ty = new_test_type("create_default_other");
+    let other_p = DependencyProperty::register(
+        other_ty,
+        "Other",
+        VALUE_KIND_I32,
+        default_metadata(Value::I32(99)),
+        0,
+    )
+    .unwrap();
+    let other = new_object(other_ty);
+    OTHER.with(|o| *o.borrow_mut() = Some(other.clone()));
+    SAVED.with(|s| s.borrow_mut()[1] = other_p.0);
+    let reading = DependencyProperty::register(
+        ty,
+        "Reading",
+        VALUE_KIND_I32,
+        PropertyMetadata {
+            create_default: Some(create_reads_other_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    assert_eq!(first.get_value(reading), Value::I32(99));
+}
+
+#[test]
+fn create_default_value_callback_null_falls_back_to_zero_of_type() {
+    reset();
+    let ty = new_test_type("create_default_null");
+    let int_property = DependencyProperty::register(
+        ty,
+        "Int",
+        VALUE_KIND_I32,
+        PropertyMetadata {
+            create_default: Some(create_null_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let object_property = DependencyProperty::register(
+        ty,
+        "Object",
+        VALUE_KIND_OBJECT,
+        PropertyMetadata {
+            create_default: Some(create_null_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let obj = new_object(ty);
+    assert_eq!(obj.get_value(int_property), Value::I32(0));
+    assert_eq!(obj.get_value(object_property), Value::Null);
+}
+
+#[test]
+fn create_default_value_callback_wrong_kind_is_type_mismatch() {
+    reset();
+    let ty = new_test_type("create_default_wrong_kind");
+    let p = DependencyProperty::register(
+        ty,
+        "P",
+        VALUE_KIND_I32,
+        PropertyMetadata {
+            create_default: Some(create_wrong_kind_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let obj = new_object(ty);
+    assert_eq!(obj.try_get_value(p), Err(PropertyError::TypeMismatch));
+    assert_eq!(obj.get_value(p), Value::I32(0));
+}
+
+#[test]
+fn create_default_value_callback_foreign_and_object_fresh_per_call() {
+    reset();
+    let baseline = live_objects();
+    let ty = new_test_type("create_default_fresh");
+    let foreign_property = DependencyProperty::register(
+        ty,
+        "Foreign",
+        VALUE_KIND_FOREIGN,
+        PropertyMetadata {
+            create_default: Some(create_foreign_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let object_property = DependencyProperty::register(
+        ty,
+        "Object",
+        VALUE_KIND_OBJECT,
+        PropertyMetadata {
+            create_default: Some(create_object_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let obj = new_object(ty);
+
+    let first = obj.get_value(foreign_property);
+    let second = obj.get_value(foreign_property);
+    match (&first, &second) {
+        (Value::Foreign(a), Value::Foreign(b)) => {
+            assert!(!Rc::ptr_eq(a, b), "each call returns a fresh ForeignRef")
+        }
+        other => panic!("expected Foreign values, got {other:?}"),
+    }
+    assert_eq!(RELEASES.get(), 0, "the caller still holds the values");
+    drop(first);
+    assert_eq!(RELEASES.get(), 1);
+    drop(second);
+    assert_eq!(RELEASES.get(), 2);
+
+    let first_object = obj.get_value(object_property);
+    let second_object = obj.get_value(object_property);
+    match (&first_object, &second_object) {
+        (Value::Object(a), Value::Object(b)) => {
+            assert!(!a.ptr_eq(b), "each call returns a fresh object")
+        }
+        other => panic!("expected Object values, got {other:?}"),
+    }
+    drop(first_object);
+    drop(second_object);
+
+    assert_eq!(
+        obj.read_local_value(foreign_property),
+        LocalValue::Unset,
+        "a created default is never stored as a local value"
+    );
+    assert_eq!(obj.read_local_value(object_property), LocalValue::Unset);
+    drop(obj);
+    assert_eq!(RELEASES.get(), 2, "each created Foreign value is released once");
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn create_default_value_callback_suppressed_by_local_value() {
+    reset();
+    let ty = new_test_type("create_default_local");
+    let p = DependencyProperty::register(
+        ty,
+        "P",
+        VALUE_KIND_I32,
+        PropertyMetadata {
+            create_default: Some(create_counter_default),
+            ..PropertyMetadata::default()
+        },
+        0,
+    )
+    .unwrap();
+    let obj = new_object(ty);
+    obj.set_value(p, Value::I32(7)).unwrap();
+    let after_set = COUNTER.with(|c| c.get());
+    assert_eq!(obj.get_value(p), Value::I32(7));
+    assert_eq!(
+        COUNTER.with(|c| c.get()),
+        after_set,
+        "a local value suppresses the create-default callback"
+    );
+    obj.set_value(p, Value::I32(8)).unwrap();
+    assert_eq!(
+        COUNTER.with(|c| c.get()),
+        after_set,
+        "overwriting a local value does not resolve the default"
+    );
+    assert_eq!(obj.get_value(p), Value::I32(8));
+}
+
+#[test]
+fn custom_dp_every_value_kind_round_trips() {
+    reset();
+    let baseline = live_objects();
+    let ty = new_test_type("round_trip");
+    let obj = new_object(ty);
+
+    let f64_property = DependencyProperty::register(
+        ty,
+        "F64",
+        VALUE_KIND_F64,
+        default_metadata(Value::F64(0.0)),
+        0,
+    )
+    .unwrap();
+    obj.set_value(f64_property, Value::F64(1.5)).unwrap();
+    assert_eq!(obj.get_value(f64_property), Value::F64(1.5));
+
+    let string_property = DependencyProperty::register(
+        ty,
+        "Str",
+        VALUE_KIND_STRING,
+        PropertyMetadata::default(),
+        0,
+    )
+    .unwrap();
+    obj.set_value(string_property, Value::Str("hello".into()))
+        .unwrap();
+    assert_eq!(obj.get_value(string_property), Value::Str("hello".into()));
+
+    let struct_property = DependencyProperty::register_with_type(
+        ty,
+        "Struct",
+        VALUE_KIND_STRUCT,
+        TYPE_THICKNESS,
+        default_metadata(Value::Struct(StructValue::Thickness(Thickness::default()))),
+        0,
+    )
+    .unwrap();
+    let thickness = StructValue::Thickness(Thickness {
+        left: 1.0,
+        top: 2.0,
+        right: 3.0,
+        bottom: 4.0,
+    });
+    obj.set_value(struct_property, Value::Struct(thickness))
+        .unwrap();
+    assert_eq!(obj.get_value(struct_property), Value::Struct(thickness));
+
+    let enum_property = DependencyProperty::register_with_type(
+        ty,
+        "Enum",
+        VALUE_KIND_ENUM,
+        TYPE_VISIBILITY,
+        PropertyMetadata::default(),
+        0,
+    )
+    .unwrap();
+    obj.set_value(enum_property, Value::Enum(1)).unwrap();
+    assert_eq!(obj.get_value(enum_property), Value::Enum(1));
+
+    let object_property = DependencyProperty::register(
+        ty,
+        "Object",
+        VALUE_KIND_OBJECT,
+        PropertyMetadata::default(),
+        0,
+    )
+    .unwrap();
+    let brush = SolidColorBrush::create();
+    obj.set_value(object_property, Value::Object(brush.clone()))
+        .unwrap();
+    match obj.get_value(object_property) {
+        Value::Object(value) => assert!(value.ptr_eq(&brush)),
+        other => panic!("expected Object value, got {other:?}"),
+    }
+
+    let foreign_property = DependencyProperty::register(
+        ty,
+        "Foreign",
+        VALUE_KIND_FOREIGN,
+        PropertyMetadata::default(),
+        0,
+    )
+    .unwrap();
+    let foreign = Rc::new(ForeignRef::new(ptr::null_mut(), count_release));
+    obj.set_value(foreign_property, Value::Foreign(foreign.clone()))
+        .unwrap();
+    match obj.get_value(foreign_property) {
+        Value::Foreign(value) => assert!(Rc::ptr_eq(&value, &foreign)),
+        other => panic!("expected Foreign value, got {other:?}"),
+    }
+    drop(foreign);
+
+    // Generated properties round-trip the same kinds.
+    let element = DependencyObject::with_type(TypeIndex(TYPE_FRAMEWORKELEMENT), &EMPTY_VTABLE);
+    element
+        .set_value(PropertyIndex(PROP_UIELEMENT_OPACITY), Value::F64(0.5))
+        .unwrap();
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)),
+        Value::F64(0.5)
+    );
+    element
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_NAME),
+            Value::Str("name".into()),
+        )
+        .unwrap();
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)),
+        Value::Str("name".into())
+    );
+    let margin = Value::Struct(StructValue::Thickness(Thickness {
+        left: 1.0,
+        top: 1.0,
+        right: 1.0,
+        bottom: 1.0,
+    }));
+    element
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN), margin.clone())
+        .unwrap();
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN)),
+        margin
+    );
+    element
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), Value::Enum(1))
+        .unwrap();
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1)
+    );
+    element
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+            Value::Object(brush.clone()),
+        )
+        .unwrap();
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)) {
+        Value::Object(value) => assert!(value.ptr_eq(&brush)),
+        other => panic!("expected Object value, got {other:?}"),
+    }
+
+    drop(brush);
+    drop(element);
+    drop(obj);
+    assert_eq!(RELEASES.get(), 1, "the Foreign value is released once");
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn foreign_released_once_when_overwritten_cleared_and_owner_drops() {
+    reset();
+    let baseline = live_objects();
+    let ty = new_test_type("foreign_release");
+    let p = DependencyProperty::register(
+        ty,
+        "Payload",
+        VALUE_KIND_FOREIGN,
+        default_metadata(Value::Null),
+        0,
+    )
+    .unwrap();
+    let make = || Value::Foreign(Rc::new(ForeignRef::new(ptr::null_mut(), count_release)));
+    let obj = new_object(ty);
+    obj.set_value(p, make()).unwrap();
+    assert_eq!(RELEASES.get(), 0);
+    obj.set_value(p, make()).unwrap();
+    assert_eq!(RELEASES.get(), 1, "overwrite releases the old value once");
+    obj.clear_value(p).unwrap();
+    assert_eq!(RELEASES.get(), 2, "clear releases the value once");
+    obj.set_value(p, make()).unwrap();
+    assert_eq!(RELEASES.get(), 2);
+    drop(obj);
+    assert_eq!(RELEASES.get(), 3, "dropping the owner releases the value once");
+
+    // Never released while another object still holds a clone.
+    let first = new_object(ty);
+    let second = new_object(ty);
+    let shared = Rc::new(ForeignRef::new(ptr::null_mut(), count_release));
+    first
+        .set_value(p, Value::Foreign(shared.clone()))
+        .unwrap();
+    second
+        .set_value(p, Value::Foreign(shared.clone()))
+        .unwrap();
+    drop(shared);
+    drop(first);
+    assert_eq!(RELEASES.get(), 3, "second object still holds a clone");
+    drop(second);
+    assert_eq!(RELEASES.get(), 4, "the last clone releases once");
+    assert_eq!(live_objects(), baseline);
 }
