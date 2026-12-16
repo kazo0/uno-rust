@@ -34,3 +34,32 @@ pub fn load(path: impl AsRef<std::ffi::OsStr>) -> Result<SkiaSharp, libloading::
     // SAFETY: loading runs the library's initialisers; libSkiaSharp has no unsound ones.
     unsafe { SkiaSharp::new(path) }
 }
+
+/// Locates libSkiaSharp for dev/test convenience: `UNO_SKIA_LIB` if set and the file exists,
+/// else the cache path `tools/fetch-skia.ps1` writes under the workspace root.
+/// Apps pass an explicit path to [`load`] instead of relying on this.
+#[cfg(feature = "dynamic")]
+pub fn locate_library() -> Result<std::path::PathBuf, String> {
+    if let Some(path) = std::env::var_os("UNO_SKIA_LIB") {
+        let path = std::path::PathBuf::from(path);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    let cache = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join(".cache/nuget")
+        .join(if cfg!(windows) {
+            "skiasharp.nativeassets.win32.4.159.0/libSkiaSharp.dll"
+        } else {
+            "skiasharp.nativeassets.linux.4.159.0/libSkiaSharp.so"
+        });
+    if cache.is_file() {
+        return Ok(cache);
+    }
+    Err(format!(
+        "libSkiaSharp not found (UNO_SKIA_LIB unset and `{}` missing); run `pwsh -File tools/fetch-skia.ps1`",
+        cache.display()
+    ))
+}

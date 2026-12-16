@@ -2,9 +2,9 @@
 resolver = "3"
 members = ["tools/xtask", "tools/api-gen", "apps/hello", "crates/*"]
 # Phase 2 folded the survivors in (D-03/D-12): every core crate shares this workspace
-# and its Cargo.lock, so parallel plans never edit this file. Still standalone: the
-# spikes, uno-skia-sys (until Phase 3), the C# oracles and the vendored bindgen.
-exclude = ["spikes", "crates/uno-skia-sys", "tools/oracles", "tools/skia-bindgen"]
+# and its Cargo.lock, so parallel plans never edit this file. Phase 3 joined uno-skia-sys.
+# Still standalone: the spikes, the C# oracles and the vendored bindgen.
+exclude = ["spikes", "tools/oracles", "tools/skia-bindgen"]
 
 [workspace.package]
 edition = "2024"
@@ -22,6 +22,7 @@ uno-meta = { path = "crates/uno-meta" }
 uno-props = { path = "crates/uno-props" }
 uno-dispatch = { path = "crates/uno-dispatch" }
 uno-element = { path = "crates/uno-element" }
+uno-skia-sys = { path = "crates/uno-skia-sys", default-features = false }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check
