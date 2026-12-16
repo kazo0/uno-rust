@@ -432,11 +432,12 @@ measured (Pitfall G).
 
 The local clone `X:\src\uno.gallery` (`54a08b15`, Uno.Sdk 6.5.29) was **not** measured.
 
-**Owner review needed (D-09):** the two apps sit on different Uno generations (Chefs on
+**Owner sign-off (D-09, confirmed 2026-12-16):** the two apps sit on different Uno generations (Chefs on
 stable 6.6, Gallery on a 7.0 prerelease) and different SkiaSharp majors (3.119 vs 4.151).
 Accepting upstream HEAD as "the baseline" means accepting that split. The owner accepted the
-Uno 6.6 vs 7.0-dev split by accepting option 1 on 2026-12-16. The cells also span
-two machines (see the tables above): the 01-10 laptop for Chefs and gallery-untrimmed, and the
-gap-closure machine for the Gallery trimmed attempts. No ILLink mitigation was adopted,
-because none completed. The owner-authorized Uno.Sdk 7.1.0-dev.74 attempts do not change the
-Gallery pin. The Gallery trimmed decision is in [Owner escalation](#owner-escalation-tool-04-gap-1).
+Uno 6.6 vs 7.0-dev split by accepting option 1 on 2026-12-16, and confirmed the two-machine
+provenance on 2026-12-16 (the 01-10 laptop for Chefs and gallery-untrimmed; the AMD EPYC
+gap-closure machine for the Gallery trimmed attempts — see the tables above; sizes compare
+across machines, timings do not). No ILLink mitigation was adopted, because none completed.
+The owner-authorized Uno.Sdk 7.1.0-dev.74 attempts do not change the Gallery pin. The Gallery
+trimmed decision is in [Owner escalation](#owner-escalation-tool-04-gap-1).
