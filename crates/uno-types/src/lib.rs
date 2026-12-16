@@ -1,6 +1,35 @@
-//! WinUI value structs and string converters (OBJM-06): Thickness, GridLength, CornerRadius,
-//! Duration, KeyTime, Matrix, Color, geometry/URI parsing.
+//! WinUI value structs and string converters (OBJM-06): Thickness, GridLength,
+//! CornerRadius, Duration, KeyTime, Matrix, Color, geometry/URI parsing.
 //!
-//! Filled by plan 02-03; no dependencies so `uno-props` stays free of string parsing.
+//! No dependencies so `uno-props` stays free of string parsing.
 
 #![forbid(unsafe_code)]
+
+pub mod color_conversions;
+pub mod corner_radius;
+pub mod duration;
+pub mod geometry;
+pub mod grid_length;
+pub mod key_time;
+pub mod known_colors;
+pub mod matrix;
+pub mod string_conversions;
+pub mod types;
+pub mod uri;
+
+pub use color_conversions::color_from_string;
+pub use corner_radius::corner_radius_from_string;
+pub use duration::duration_from_string;
+pub use geometry::{FillRule, PathData, PathFigure, PathSegment, parse_geometry};
+pub use grid_length::grid_length_from_string;
+pub use key_time::key_time_from_string;
+pub use matrix::matrix_from_string;
+pub use string_conversions::{
+    font_weight_from_string, point_from_string, rect_from_string, size_from_string,
+    thickness_from_string,
+};
+pub use types::{
+    Color, ConvertError, ConvertErrorKind, CornerRadius, Duration, FontWeight, GridLength,
+    GridUnitType, KeyTime, Matrix, Point, Rect, Size, Thickness,
+};
+pub use uri::Uri;

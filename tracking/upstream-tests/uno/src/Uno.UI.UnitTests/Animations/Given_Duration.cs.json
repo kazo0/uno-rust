@@ -1,0 +1,20 @@
+{
+  "blob": "78c2eb9d33dea7b2a3e9fc95f0133a398c222acc",
+  "path": "src/Uno.UI.UnitTests/Animations/Given_Duration.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Duration_Is_Automatic"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Duration_Is_Forever"
+    },
+    {
+      "disposition": "n/a:winui-differs",
+      "name": "When_Duration_Is_TimeSpan"
+    }
+  ]
+}
