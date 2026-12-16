@@ -10,6 +10,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/RectangleClip.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionGeometricClip.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionGeometricClip.skia.cs
+//! Implements: Microsoft.UI.Composition.CompositionClip, Microsoft.UI.Composition.InsetClip, Microsoft.UI.Composition.RectangleClip, Microsoft.UI.Composition.CompositionGeometricClip
 
 use std::ops::Deref;
 
@@ -92,6 +93,24 @@ impl CompositionClip {
 
     pub(crate) fn from_object(object: Strong<CompositionObject>) -> Self {
         Self { object }
+    }
+
+    /// Wraps an existing composition object when it is a composition clip.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        matches!(
+            object.kind(),
+            CompositionKind::InsetClip
+                | CompositionKind::RectangleClip
+                | CompositionKind::CompositionGeometricClip
+        )
+        .then(|| Self {
+            object: object.clone(),
+        })
+    }
+
+    /// The underlying composition object (the C ABI handle table owns one strong reference).
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
     }
 
     pub(crate) fn with_clip<R>(&self, f: impl FnOnce(&ClipData) -> R) -> R {
@@ -264,6 +283,13 @@ impl InsetClip {
         self.clip.clone()
     }
 
+    /// Wraps an existing composition object when it is an `InsetClip`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::InsetClip).then(|| Self {
+            clip: CompositionClip::from_object(object.clone()),
+        })
+    }
+
     fn inset(&self) -> [f32; 4] {
         self.clip.with_clip(|c| match c.kind {
             ClipKindData::Inset {
@@ -372,6 +398,13 @@ impl RectangleClip {
 
     pub fn as_clip(&self) -> CompositionClip {
         self.clip.clone()
+    }
+
+    /// Wraps an existing composition object when it is a `RectangleClip`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::RectangleClip).then(|| Self {
+            clip: CompositionClip::from_object(object.clone()),
+        })
     }
 
     fn fields(&self) -> [f32; 4] {
@@ -554,6 +587,13 @@ impl CompositionGeometricClip {
 
     pub fn as_clip(&self) -> CompositionClip {
         self.clip.clone()
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionGeometricClip`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionGeometricClip).then(|| Self {
+            clip: CompositionClip::from_object(object.clone()),
+        })
     }
 
     pub fn geometry(&self) -> Option<CompositionGeometry> {

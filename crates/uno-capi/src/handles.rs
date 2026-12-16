@@ -3,8 +3,9 @@
 //! Handles are `u64` values from `slotmap`'s `KeyData::as_ffi()` (generation in the upper
 //! bits, slot in the lower). Every handle comes from one process-wide slotmap that records
 //! the owning UI thread, so no two live handles share a value and a removed key never
-//! validates again. Each live handle owns one strong reference to a [`DependencyObject`];
-//! releasing the handle drops that reference.
+//! validates again. Each live handle owns one strong reference to a [`HandleObject`] — a
+//! `DependencyObject` or a lean composition object (D-22); releasing the handle drops that
+//! reference. A call of the wrong kind on a handle returns `UNO_ERR_TYPE_MISMATCH`.
 //!
 //! The strong references live in that thread's table: the core is single-threaded per UI
 //! thread (ADR 0003), so a handle used on any other thread resolves to
@@ -17,14 +18,23 @@ use std::thread::ThreadId;
 
 use slotmap::{DefaultKey, Key, KeyData, SlotMap, SparseSecondaryMap};
 use uno_base::Strong;
+use uno_composition::CompositionObject;
 use uno_props::DependencyObject;
 
-use crate::status::{UNO_ERR_STALE_HANDLE, fail};
+use crate::status::{UNO_ERR_STALE_HANDLE, UNO_ERR_TYPE_MISMATCH, fail};
+
+/// What a handle owns: a `DependencyObject` from the object model, or a lean composition
+/// object (D-22). One handle table serves both; a call of the wrong kind is a type error.
+#[derive(Clone)]
+pub enum HandleObject {
+    DependencyObject(Strong<DependencyObject>),
+    Composition(Strong<CompositionObject>),
+}
 
 /// One live handle: the strong reference owned by the handle table and the subscription
 /// tokens registered through it.
 pub struct HandleEntry {
-    pub object: Strong<DependencyObject>,
+    pub object: HandleObject,
     pub tokens: Vec<u64>,
 }
 
@@ -106,7 +116,7 @@ fn key_of(handle: u64) -> Result<DefaultKey, i32> {
 }
 
 /// Inserts a strong reference and returns its `u64` generational handle.
-pub fn insert(object: Strong<DependencyObject>) -> u64 {
+pub fn insert(object: HandleObject) -> u64 {
     let current = std::thread::current().id();
     let key = {
         let mut owners = OWNERS
@@ -129,7 +139,7 @@ pub fn insert(object: Strong<DependencyObject>) -> u64 {
 }
 
 /// Looks up a live handle, cloning its strong reference, or returns `UNO_ERR_STALE_HANDLE`.
-pub fn get(handle: u64) -> Result<Strong<DependencyObject>, i32> {
+pub fn get(handle: u64) -> Result<HandleObject, i32> {
     let key = key_of(handle)?;
     HANDLES.with(|table| {
         table
@@ -138,6 +148,30 @@ pub fn get(handle: u64) -> Result<Strong<DependencyObject>, i32> {
             .map(|entry| entry.object.clone())
             .ok_or_else(|| fail(UNO_ERR_STALE_HANDLE, "stale or unknown handle"))
     })
+}
+
+/// Looks up a live handle that must own a `DependencyObject`; a composition handle is
+/// `UNO_ERR_TYPE_MISMATCH` (T-03-17).
+pub fn get_dependency_object(handle: u64) -> Result<Strong<DependencyObject>, i32> {
+    match get(handle)? {
+        HandleObject::DependencyObject(object) => Ok(object),
+        HandleObject::Composition(_) => Err(fail(
+            UNO_ERR_TYPE_MISMATCH,
+            "handle is not a DependencyObject",
+        )),
+    }
+}
+
+/// Looks up a live handle that must own a composition object; a `DependencyObject` handle is
+/// `UNO_ERR_TYPE_MISMATCH` (T-03-17).
+pub fn get_composition(handle: u64) -> Result<Strong<CompositionObject>, i32> {
+    match get(handle)? {
+        HandleObject::Composition(object) => Ok(object),
+        HandleObject::DependencyObject(_) => Err(fail(
+            UNO_ERR_TYPE_MISMATCH,
+            "handle is not a composition object",
+        )),
+    }
 }
 
 /// Removes a live handle, returning its entry so the caller can clean up outside the borrow.

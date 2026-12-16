@@ -117,5 +117,43 @@ int main(void) {
     check("release_object", st == UNO_OK);
     check("foreign_released_on_destroy", second.releases == 1);
 
+    /* Composition: create a compositor, build a visual tree, set brush color. */
+    uint64_t compositor = 0;
+    st = uno_compositor_create(&compositor);
+    check("composition_compositor_create", st == UNO_OK && compositor != 0);
+
+    uint64_t root = 0;
+    uint64_t sprite = 0;
+    uint64_t brush = 0;
+    st = uno_composition_create(compositor, UNO_TYPE_CONTAINERVISUAL, &root);
+    check("composition_create_container", st == UNO_OK && root != 0);
+    st = uno_composition_create(compositor, UNO_TYPE_SPRITEVISUAL, &sprite);
+    check("composition_create_sprite", st == UNO_OK && sprite != 0);
+    st = uno_composition_create(compositor, UNO_TYPE_COMPOSITIONCOLORBRUSH, &brush);
+    check("composition_create_color_brush", st == UNO_OK && brush != 0);
+
+    st = uno_composition_set_vec2(sprite, UNO_PROP_VISUAL_SIZE, 16.0, 8.0);
+    check("composition_set_size", st == UNO_OK);
+    st = uno_composition_set_color(brush, UNO_PROP_COMPOSITIONCOLORBRUSH_COLOR, 0xFF336699u);
+    check("composition_set_brush_color", st == UNO_OK);
+    st = uno_composition_set_object(sprite, UNO_PROP_SPRITEVISUAL_BRUSH, brush);
+    check("composition_set_brush", st == UNO_OK);
+    check("composition_dp_type_mismatch",
+          uno_set_f64(sprite, UNO_PROP_UIELEMENT_OPACITY, 0.5) == UNO_ERR_TYPE_MISMATCH);
+
+    st = uno_visual_children_insert_at_top(root, sprite);
+    check("composition_insert_child", st == UNO_OK);
+    uint32_t child_count = 0;
+    st = uno_visual_children_count(root, &child_count);
+    check("composition_child_count", st == UNO_OK && child_count == 1);
+    st = uno_visual_children_remove(root, sprite);
+    check("composition_remove_child", st == UNO_OK);
+    st = uno_visual_children_count(root, &child_count);
+    check("composition_child_count_after_remove", st == UNO_OK && child_count == 0);
+
+    check("composition_release",
+          uno_release(brush) == UNO_OK && uno_release(sprite) == UNO_OK &&
+              uno_release(root) == UNO_OK && uno_release(compositor) == UNO_OK);
+
     return failures == 0 ? 0 : 1;
 }

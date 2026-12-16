@@ -3,11 +3,14 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/SpriteVisual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/SpriteVisual.skia.cs
+//! Implements: Microsoft.UI.Composition.SpriteVisual
 
 use std::ops::Deref;
 
+use uno_base::Strong;
+
 use crate::composition_brush::CompositionBrush;
-use crate::composition_object::CompositionKind;
+use crate::composition_object::{CompositionKind, CompositionObject};
 use crate::container_visual::ContainerVisual;
 use crate::visual::Visual;
 
@@ -22,6 +25,15 @@ impl SpriteVisual {
         Self {
             container: ContainerVisual::new_visual(CompositionKind::SpriteVisual),
         }
+    }
+
+    /// Wraps an existing composition object when it is a `SpriteVisual`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::SpriteVisual).then(|| Self {
+            container: ContainerVisual {
+                visual: Visual::from_object(object.clone()),
+            },
+        })
     }
 
     pub fn as_container(&self) -> &ContainerVisual {

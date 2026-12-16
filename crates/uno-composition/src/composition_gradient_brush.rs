@@ -9,6 +9,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionLinearGradientBrush.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRadialGradientBrush.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRadialGradientBrush.skia.cs
+//! Implements: Microsoft.UI.Composition.CompositionGradientBrush, Microsoft.UI.Composition.CompositionLinearGradientBrush, Microsoft.UI.Composition.CompositionRadialGradientBrush, Microsoft.UI.Composition.CompositionColorGradientStop
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/CompositionTests/Given_CompositionGradientBrush.cs
 
 use std::ops::Deref;
@@ -111,6 +112,18 @@ impl CompositionGradientBrush {
         self.brush.with_data(|data| match data {
             BrushData::Gradient(gradient) => f(gradient),
             _ => unreachable!("a gradient brush holds gradient data"),
+        })
+    }
+
+    /// Wraps an existing composition object when it is a linear or radial gradient brush.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        matches!(
+            object.kind(),
+            CompositionKind::CompositionLinearGradientBrush
+                | CompositionKind::CompositionRadialGradientBrush
+        )
+        .then(|| Self {
+            brush: CompositionBrush::from_object(object.clone()),
         })
     }
 
@@ -333,6 +346,15 @@ impl CompositionLinearGradientBrush {
         }
     }
 
+    /// Wraps an existing composition object when it is a `CompositionLinearGradientBrush`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionLinearGradientBrush).then(|| Self {
+            gradient: CompositionGradientBrush {
+                brush: CompositionBrush::from_object(object.clone()),
+            },
+        })
+    }
+
     pub fn as_gradient(&self) -> CompositionGradientBrush {
         self.gradient.clone()
     }
@@ -393,6 +415,15 @@ impl CompositionRadialGradientBrush {
         Self {
             gradient: CompositionGradientBrush::new_gradient(false),
         }
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionRadialGradientBrush`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionRadialGradientBrush).then(|| Self {
+            gradient: CompositionGradientBrush {
+                brush: CompositionBrush::from_object(object.clone()),
+            },
+        })
     }
 
     pub fn as_gradient(&self) -> CompositionGradientBrush {

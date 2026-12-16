@@ -3,6 +3,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ShapeVisual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ShapeVisual.skia.cs
+//! Implements: Microsoft.UI.Composition.ShapeVisual
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ShapeVisual.cs
 
 use std::ops::Deref;
@@ -115,6 +116,15 @@ impl ShapeVisual {
         Self {
             container: ContainerVisual::new_visual(CompositionKind::ShapeVisual),
         }
+    }
+
+    /// Wraps an existing composition object when it is a `ShapeVisual`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::ShapeVisual).then(|| Self {
+            container: ContainerVisual {
+                visual: Visual::from_object(object.clone()),
+            },
+        })
     }
 
     pub fn as_container(&self) -> &ContainerVisual {

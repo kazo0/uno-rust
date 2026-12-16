@@ -3,6 +3,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ContainerVisual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ContainerVisual.skia.cs
+//! Implements: Microsoft.UI.Composition.ContainerVisual
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ContainerVisual.cs
 
 use std::ops::Deref;
@@ -24,6 +25,13 @@ impl ContainerVisual {
         Self {
             visual: Visual::new_visual(kind),
         }
+    }
+
+    /// Wraps an existing composition object when it is a container visual.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        object.kind().is_container().then(|| Self {
+            visual: Visual::from_object(object.clone()),
+        })
     }
 
     pub fn as_visual(&self) -> &Visual {

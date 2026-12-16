@@ -4,6 +4,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.Damage.skia.cs
+//! Implements: Microsoft.UI.Composition.Visual
 
 use std::ops::Deref;
 use std::sync::Arc;
@@ -104,6 +105,19 @@ impl Visual {
 
     pub(crate) fn from_object(object: Strong<CompositionObject>) -> Self {
         Self { object }
+    }
+
+    /// Wraps an existing composition object when it is a visual; `None` for any other kind.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        object
+            .kind()
+            .is_visual()
+            .then(|| Self { object: object.clone() })
+    }
+
+    /// The underlying composition object (the C ABI handle table owns one strong reference).
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
     }
 
     pub(crate) fn with_data<R>(&self, f: impl FnOnce(&VisualData) -> R) -> R {

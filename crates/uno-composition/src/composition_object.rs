@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionObject.cs
 //!   winui@14364e6c src/dxaml/xcp/core/compositor/
+//! Implements: Microsoft.UI.Composition.CompositionObject
 
 use std::cell::RefCell;
 use std::fmt;
@@ -37,6 +38,7 @@ impl std::error::Error for CompositionError {}
 /// ...) hold a `Strong<CompositionObject>`; this tag is what tells them apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompositionKind {
+    Compositor,
     Visual,
     ContainerVisual,
     SpriteVisual,
@@ -82,6 +84,7 @@ impl CompositionKind {
 /// property store is needed (D-22).
 #[allow(clippy::large_enum_variant)] // One lean allocation per composition object (D-22).
 pub(crate) enum KindData {
+    Compositor(crate::compositor::CompositorData),
     Visual(crate::visual::VisualData),
     Brush(crate::composition_brush::BrushData),
     SpriteShape(crate::composition_shape::SpriteShapeData),
@@ -181,6 +184,7 @@ impl Owner for CompositionObject {
     fn drain_owned(&self, out: &mut Vec<Strong<CompositionObject>>) {
         let mut data = self.data.borrow_mut();
         match &mut *data {
+            KindData::Compositor(_) => {}
             KindData::Visual(visual) => visual.drain_owned(out),
             KindData::Brush(brush) => brush.drain_owned(out),
             KindData::SpriteShape(shape) => shape.drain_owned(out),

@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionBrush.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionBrush.skia.cs
+//! Implements: Microsoft.UI.Composition.CompositionBrush
 
 use std::ops::Deref;
 
@@ -34,6 +35,25 @@ pub struct CompositionBrush {
 impl CompositionBrush {
     pub(crate) fn from_object(object: Strong<CompositionObject>) -> Self {
         Self { object }
+    }
+
+    /// Wraps an existing composition object when it is a brush; `None` for any other kind.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        matches!(
+            object.kind(),
+            CompositionKind::CompositionBrush
+                | CompositionKind::CompositionColorBrush
+                | CompositionKind::CompositionLinearGradientBrush
+                | CompositionKind::CompositionRadialGradientBrush
+        )
+        .then(|| Self {
+            object: object.clone(),
+        })
+    }
+
+    /// The underlying composition object (the C ABI handle table owns one strong reference).
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
     }
 
     pub(crate) fn with_data<R>(&self, f: impl FnOnce(&BrushData) -> R) -> R {

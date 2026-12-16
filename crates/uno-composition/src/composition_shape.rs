@@ -14,6 +14,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRectangleGeometry.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionEllipseGeometry.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRoundedRectangleGeometry.cs
+//! Implements: Microsoft.UI.Composition.CompositionShape, Microsoft.UI.Composition.CompositionSpriteShape, Microsoft.UI.Composition.CompositionGeometry, Microsoft.UI.Composition.CompositionPathGeometry, Microsoft.UI.Composition.CompositionRectangleGeometry, Microsoft.UI.Composition.CompositionEllipseGeometry, Microsoft.UI.Composition.CompositionRoundedRectangleGeometry
 
 use std::ops::Deref;
 use std::sync::Arc;
@@ -521,6 +522,18 @@ pub struct CompositionShape {
 }
 
 impl CompositionShape {
+    /// Wraps an existing composition object when it is a composition shape.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionSpriteShape).then(|| Self {
+            object: object.clone(),
+        })
+    }
+
+    /// The underlying composition object (the C ABI handle table owns one strong reference).
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
+    }
+
     pub(crate) fn with_shape<R>(&self, f: impl FnOnce(&SpriteShapeData) -> R) -> R {
         let data = self.object.data.borrow();
         match &*data {
@@ -672,6 +685,15 @@ impl CompositionSpriteShape {
 
     pub fn as_shape(&self) -> CompositionShape {
         self.shape.clone()
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionSpriteShape`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionSpriteShape).then(|| Self {
+            shape: CompositionShape {
+                object: object.clone(),
+            },
+        })
     }
 
     pub fn geometry(&self) -> Option<CompositionGeometry> {
@@ -937,6 +959,25 @@ impl CompositionGeometry {
         Self { object }
     }
 
+    /// Wraps an existing composition object when it is a composition geometry.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        matches!(
+            object.kind(),
+            CompositionKind::CompositionPathGeometry
+                | CompositionKind::CompositionRectangleGeometry
+                | CompositionKind::CompositionEllipseGeometry
+                | CompositionKind::CompositionRoundedRectangleGeometry
+        )
+        .then(|| Self {
+            object: object.clone(),
+        })
+    }
+
+    /// The underlying composition object (the C ABI handle table owns one strong reference).
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
+    }
+
     pub(crate) fn with_geometry<R>(&self, f: impl FnOnce(&GeometryData) -> R) -> R {
         let data = self.object.data.borrow();
         match &*data {
@@ -1052,6 +1093,13 @@ impl CompositionPathGeometry {
         self.geometry.clone()
     }
 
+    /// Wraps an existing composition object when it is a `CompositionPathGeometry`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionPathGeometry).then(|| Self {
+            geometry: CompositionGeometry::from_object(object.clone()),
+        })
+    }
+
     pub fn path(&self) -> Option<PathData> {
         self.geometry.with_geometry(|g| match &g.kind {
             GeometryKindData::Path(path) => path.clone(),
@@ -1099,6 +1147,13 @@ impl CompositionRectangleGeometry {
 
     pub fn as_geometry(&self) -> CompositionGeometry {
         self.geometry.clone()
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionRectangleGeometry`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionRectangleGeometry).then(|| Self {
+            geometry: CompositionGeometry::from_object(object.clone()),
+        })
     }
 
     pub fn size(&self) -> [f32; 2] {
@@ -1181,6 +1236,13 @@ impl CompositionEllipseGeometry {
         self.geometry.clone()
     }
 
+    /// Wraps an existing composition object when it is a `CompositionEllipseGeometry`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionEllipseGeometry).then(|| Self {
+            geometry: CompositionGeometry::from_object(object.clone()),
+        })
+    }
+
     pub fn radius(&self) -> [f32; 2] {
         self.geometry.with_geometry(|g| match g.kind {
             GeometryKindData::Ellipse { radius, .. } => radius,
@@ -1260,6 +1322,13 @@ impl CompositionRoundedRectangleGeometry {
 
     pub fn as_geometry(&self) -> CompositionGeometry {
         self.geometry.clone()
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionRoundedRectangleGeometry`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionRoundedRectangleGeometry).then(|| Self {
+            geometry: CompositionGeometry::from_object(object.clone()),
+        })
     }
 
     pub fn size(&self) -> [f32; 2] {
