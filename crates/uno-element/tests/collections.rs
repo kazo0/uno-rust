@@ -6,10 +6,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 use std::rc::Rc;
 
-use uno_base::{Strong, live_objects};
+use uno_base::{ForeignRef, Strong, live_objects};
 use uno_element::{
     CollectionChange, CollectionError, DependencyObjectCollection, ItemCollection, ObservableVector,
 };
@@ -24,9 +25,28 @@ thread_local! {
     static CURRENT_VECTOR: RefCell<Option<Rc<ObservableVector>>> = const { RefCell::new(None) };
     static SAVED_TOKEN: Cell<u64> = const { Cell::new(0) };
     static NESTED_DONE: Cell<bool> = const { Cell::new(false) };
+    static RELEASES: Cell<u32> = const { Cell::new(0) };
+    static RELEASE_SIZE: Cell<u32> = const { Cell::new(u32::MAX) };
+    static RELEASE_PANICKED: Cell<bool> = const { Cell::new(false) };
+    static RELEASE_REMOVES_LAST: Cell<bool> = const { Cell::new(false) };
+    static RELEASE_TARGET: Cell<u8> = const { Cell::new(TARGET_VECTOR) };
+}
+
+/// Which collection `reentrant_release` re-enters.
+const TARGET_VECTOR: u8 = 0;
+const TARGET_DO_COLLECTION: u8 = 1;
+const TARGET_ITEM_COLLECTION: u8 = 2;
+
+fn reset_release() {
+    RELEASES.with(|r| r.set(0));
+    RELEASE_SIZE.with(|s| s.set(u32::MAX));
+    RELEASE_PANICKED.with(|p| p.set(false));
 }
 
 fn reset() {
+    reset_release();
+    RELEASE_REMOVES_LAST.with(|r| r.set(false));
+    RELEASE_TARGET.with(|t| t.set(TARGET_VECTOR));
     EVENTS.with(|e| e.borrow_mut().clear());
     CALLS.with(|c| c.set(0));
     ORDER.with(|o| o.borrow_mut().clear());
@@ -117,6 +137,88 @@ extern "C" fn collection_mutating_observer(
         let brush = SolidColorBrush::create();
         DependencyObjectCollection::append(&collection, Value::Object(brush)).unwrap();
     }
+}
+
+fn current_collection() -> Strong<DependencyObject> {
+    CURRENT_COLLECTION
+        .with(|c| c.borrow().clone())
+        .expect("current collection")
+}
+
+fn current_vector() -> Rc<ObservableVector> {
+    CURRENT_VECTOR
+        .with(|v| v.borrow().clone())
+        .expect("current vector")
+}
+
+fn target_size() -> u32 {
+    match RELEASE_TARGET.with(|t| t.get()) {
+        TARGET_DO_COLLECTION => DependencyObjectCollection::size(&current_collection()),
+        TARGET_ITEM_COLLECTION => ItemCollection::size(&current_collection()),
+        _ => current_vector().size(),
+    }
+}
+
+fn target_get_at(index: u32) -> Result<Value, CollectionError> {
+    match RELEASE_TARGET.with(|t| t.get()) {
+        TARGET_DO_COLLECTION => DependencyObjectCollection::get_at(&current_collection(), index),
+        TARGET_ITEM_COLLECTION => ItemCollection::get_at(&current_collection(), index),
+        _ => current_vector().get_at(index),
+    }
+}
+
+fn target_remove_at(index: u32) -> Result<(), CollectionError> {
+    match RELEASE_TARGET.with(|t| t.get()) {
+        TARGET_DO_COLLECTION => DependencyObjectCollection::remove_at(&current_collection(), index),
+        TARGET_ITEM_COLLECTION => ItemCollection::remove_at(&current_collection(), index),
+        _ => current_vector().remove_at(index),
+    }
+}
+
+/// Foreign release callback that re-enters the current collection: reads its size and, when
+/// `RELEASE_REMOVES_LAST` is set, reads and removes the last item (a sentinel). A borrow panic
+/// is caught and recorded so the test fails with an assertion instead of aborting at the
+/// `extern "C"` boundary.
+extern "C" fn reentrant_release(_ud: *mut c_void) {
+    RELEASES.with(|r| r.set(r.get() + 1));
+    ORDER.with(|o| o.borrow_mut().push("release"));
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let size = target_size();
+        if RELEASE_REMOVES_LAST.with(|r| r.get()) && size > 0 {
+            target_get_at(size - 1).expect("sentinel readable");
+            target_remove_at(size - 1).expect("sentinel removable");
+        }
+        size
+    }));
+    match outcome {
+        Ok(size) => RELEASE_SIZE.with(|s| s.set(size)),
+        Err(_) => RELEASE_PANICKED.with(|p| p.set(true)),
+    }
+}
+
+extern "C" fn record_observer_order(_ctx: *mut c_void, change: CollectionChange, index: u32) {
+    ORDER.with(|o| o.borrow_mut().push("observer"));
+    EVENTS.with(|e| e.borrow_mut().push((change, index)));
+}
+
+fn foreign() -> Value {
+    Value::Foreign(Rc::new(ForeignRef::new(ptr::null_mut(), reentrant_release)))
+}
+
+fn assert_released(times: u32, size_seen: u32) {
+    assert!(
+        !RELEASE_PANICKED.with(|p| p.get()),
+        "release callback hit a borrow panic re-entering the collection"
+    );
+    assert_eq!(RELEASES.with(|r| r.get()), times);
+    assert_eq!(RELEASE_SIZE.with(|s| s.get()), size_seen);
+}
+
+fn vector_target() -> Rc<ObservableVector> {
+    reset();
+    let vector = Rc::new(ObservableVector::new());
+    CURRENT_VECTOR.with(|v| *v.borrow_mut() = Some(Rc::clone(&vector)));
+    vector
 }
 
 #[test]
@@ -600,4 +702,100 @@ fn item_collection_drain_releases_items() {
 
     drop(collection);
     assert_eq!(live_objects(), baseline);
+}
+
+// REVIEW WR-03: a displaced value is dropped after the items borrow ends, so a Foreign release
+// callback that re-enters the vector sees the post-mutation state instead of a borrow panic.
+
+#[test]
+fn set_at_drops_displaced_foreign_after_borrow_release() {
+    let vector = vector_target();
+    vector.append(foreign());
+    vector.append(text("sentinel"));
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.set_at(0, text("replacement")).unwrap();
+
+    assert_released(1, 2);
+    assert_eq!(vector.size(), 1);
+    assert_eq!(vector.get_at(0).unwrap(), text("replacement"));
+}
+
+#[test]
+fn remove_at_drops_displaced_foreign_after_borrow_release() {
+    let vector = vector_target();
+    vector.append(foreign());
+    vector.append(text("sentinel"));
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.remove_at(0).unwrap();
+
+    assert_released(1, 1);
+    assert_eq!(vector.size(), 0);
+}
+
+#[test]
+fn remove_at_end_drops_displaced_foreign_after_borrow_release() {
+    let vector = vector_target();
+    vector.append(text("sentinel"));
+    vector.append(foreign());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.remove_at_end().unwrap();
+
+    assert_released(1, 1);
+    assert_eq!(vector.size(), 0);
+}
+
+#[test]
+fn clear_drops_displaced_foreign_after_borrow_release() {
+    let vector = vector_target();
+    vector.append(foreign());
+    vector.append(text("sentinel"));
+
+    vector.clear();
+
+    assert_released(1, 0);
+    assert_eq!(vector.size(), 0);
+}
+
+#[test]
+fn replace_all_drops_displaced_foreign_after_borrow_release() {
+    let vector = vector_target();
+    vector.append(foreign());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.replace_all(vec![text("a"), text("sentinel")]);
+
+    assert_released(1, 2);
+    assert_eq!(vector.size(), 1);
+    assert_eq!(vector.get_at(0).unwrap(), text("a"));
+}
+
+// `remove` compares by identity, so the caller's comparand keeps the Foreign alive through
+// the removal; the release runs when the comparand drops, with no borrow held.
+#[test]
+fn remove_displaced_foreign_does_not_borrow_panic() {
+    let vector = vector_target();
+    let value = foreign();
+    vector.append(value.clone());
+
+    assert!(vector.remove(&value));
+    assert_eq!(RELEASES.with(|r| r.get()), 0);
+    drop(value);
+
+    assert_released(1, 0);
+}
+
+#[test]
+fn displaced_foreign_release_runs_before_vector_changed_dispatch() {
+    let vector = vector_target();
+    vector.append(foreign());
+    vector.add_vector_changed(record_observer_order, ptr::null_mut());
+
+    vector.remove_at(0).unwrap();
+
+    assert_released(1, 0);
+    assert_eq!(take_order(), vec!["release", "observer"]);
+    assert_eq!(take_events(), vec![(CollectionChange::ItemRemoved, 0)]);
 }

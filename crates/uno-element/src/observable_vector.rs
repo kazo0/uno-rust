@@ -17,6 +17,12 @@
 //!
 //! Every mutation updates the list, releases the list borrow, then notifies a snapshot of the
 //! observers; no borrow is held across an observer call.
+//!
+//! Dropping a value can run user code: `ForeignRef::drop` calls its release callback, and
+//! releasing the last `Strong<DependencyObject>` drops the object's `ForeignSlot`. Either may
+//! re-enter the collection, so a mutation moves every displaced value out of the list borrow
+//! and drops it after the borrow is released and before `VectorChanged` dispatch, matching
+//! `uno_props` `property_system::update` (drop displaced, then dispatch).
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -135,11 +141,12 @@ impl ObservableVector {
     /// Like WinUI's `Vector<T>::SetAt` and Uno's indexer, `ItemChanged` is raised even when
     /// the same value is set again.
     pub fn set_at(&self, index: u32, value: Value) -> Result<(), CollectionError> {
-        {
+        let displaced = {
             let mut items = self.items.borrow_mut();
             let i = checked_item_index(index, items.len())?;
-            items[i] = value;
-        }
+            std::mem::replace(&mut items[i], value)
+        };
+        drop(displaced);
         self.raise(CollectionChange::ItemChanged, index);
         Ok(())
     }
@@ -171,25 +178,26 @@ impl ObservableVector {
 
     /// Removes the item at `index` and raises `ItemRemoved(index)`.
     pub fn remove_at(&self, index: u32) -> Result<(), CollectionError> {
-        {
+        let displaced = {
             let mut items = self.items.borrow_mut();
             let i = checked_item_index(index, items.len())?;
-            items.remove(i);
-        }
+            items.remove(i)
+        };
+        drop(displaced);
         self.raise(CollectionChange::ItemRemoved, index);
         Ok(())
     }
 
     /// Removes the last item and raises `ItemRemoved(size() - 1)`.
     pub fn remove_at_end(&self) -> Result<(), CollectionError> {
-        let index = {
+        let (index, displaced) = {
             let mut items = self.items.borrow_mut();
             let Some(index) = items.len().checked_sub(1) else {
                 return Err(CollectionError::OutOfRange);
             };
-            items.pop();
-            index as u32
+            (index as u32, items.pop())
         };
+        drop(displaced);
         self.raise(CollectionChange::ItemRemoved, index);
         Ok(())
     }
@@ -215,7 +223,8 @@ impl ObservableVector {
     /// Uno's `ObservableVector.Clear` and `DependencyObjectCollection.Clear` raise `Reset`
     /// unconditionally, including on an already-empty collection.
     pub fn clear(&self) {
-        self.items.borrow_mut().clear();
+        let displaced = std::mem::take(&mut *self.items.borrow_mut());
+        drop(displaced);
         self.raise(CollectionChange::Reset, 0);
     }
 
@@ -230,7 +239,8 @@ impl ObservableVector {
 
     /// Replaces every item and raises `Reset(0)`.
     pub fn replace_all(&self, items: Vec<Value>) {
-        *self.items.borrow_mut() = items;
+        let displaced = std::mem::replace(&mut *self.items.borrow_mut(), items);
+        drop(displaced);
         self.raise(CollectionChange::Reset, 0);
     }
 
