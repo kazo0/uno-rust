@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Canvas_Larger_Than_Parent_Should_Not_Clip"
     },
     {
@@ -13,15 +13,15 @@
       "name": "When_Measure_CanvasChildren"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Verify_Canvas_In_Canvas"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Verify_Canvas_With_Outer_Clip"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:z-order",
       "name": "When_Verify_Canvas_ZIndex"
     }
   ]

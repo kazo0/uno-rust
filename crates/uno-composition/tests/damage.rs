@@ -479,3 +479,94 @@ fn when_container_is_hidden_then_its_descendants_are_damaged() {
         "hiding the container damages the area its child painted"
     );
 }
+
+/// Ported from Uno `Given_Visual_Damage.cs`
+/// `When_Visual_Is_Translated_Then_It_Keeps_Its_Recording_And_Damages_Both_Positions`: moving a
+/// visual by Offset, ArrangeOffset or AnchorPoint keeps its cached recording and damages both
+/// the vacated and the new bounds.
+#[test]
+fn when_visual_is_translated_then_it_keeps_its_recording_and_damages_both_positions() {
+    let factory = factory();
+    for property in ["Offset", "ArrangeOffset", "AnchorPoint"] {
+        let compositor = Compositor::new();
+        let root = compositor.create_container_visual();
+        root.set_size(200.0, 200.0);
+        let sprite = compositor.create_sprite_visual();
+        sprite.set_size(100.0, 50.0);
+        let brush = magenta(&compositor);
+        sprite.set_brush(Some(&brush.as_brush()));
+        root.children().insert_at_top(&sprite);
+
+        let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
+        compositor.reset_recorded_visual_count();
+
+        match property {
+            "Offset" => sprite.set_offset(0.0, 100.0, 0.0),
+            "ArrangeOffset" => sprite.set_arrange_offset(0.0, 100.0, 0.0),
+            _ => sprite.set_anchor_point(0.0, 100.0),
+        }
+        let snapshot = compositor.commit(&root, &factory, (200, 200), 1.0);
+        assert_eq!(
+            compositor.recorded_visual_count(),
+            0,
+            "changing {property} re-recorded the visual's content"
+        );
+        assert!(
+            damage_contains(&snapshot.damage, 50.0, 25.0),
+            "changing {property}: the vacated region is not damaged ({:?})",
+            snapshot.damage
+        );
+        assert!(
+            damage_contains(&snapshot.damage, 50.0, 125.0),
+            "changing {property}: the new region is not damaged ({:?})",
+            snapshot.damage
+        );
+    }
+}
+
+/// Ported from Uno `Given_Visual_Damage.cs`
+/// `When_Visual_With_Content_Path_Moves_Then_Both_Positions_Are_Damaged`: when only an ancestor
+/// moves, the child's own paint is untouched and both positions are damaged.
+#[test]
+fn when_visual_with_content_path_moves_then_both_positions_are_damaged() {
+    let factory = factory();
+    let compositor = Compositor::new();
+    let root = compositor.create_container_visual();
+    root.set_size(200.0, 200.0);
+    let mover = compositor.create_container_visual();
+    mover.set_size(200.0, 200.0);
+    root.children().insert_at_top(&mover);
+    let child = compositor.create_sprite_visual();
+    child.set_size(100.0, 50.0);
+    let brush = magenta(&compositor);
+    child.set_brush(Some(&brush.as_brush()));
+    mover.children().insert_at_top(&child);
+
+    let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
+    compositor.reset_recorded_visual_count();
+
+    mover.set_offset(0.0, 100.0, 0.0);
+    let snapshot = compositor.commit(&root, &factory, (200, 200), 1.0);
+    assert_eq!(
+        compositor.recorded_visual_count(),
+        0,
+        "an ancestor move keeps the child's recording"
+    );
+    let bounds = damage_bounds(&snapshot.damage).expect("damage exists");
+    assert!(
+        bounds.y <= 0.0 && bounds.y + bounds.height >= 150.0,
+        "damage does not span the vacated and new positions (got {bounds:?})"
+    );
+    assert!(
+        damage_contains(&snapshot.damage, 50.0, 25.0),
+        "the vacated region has a hole"
+    );
+    assert!(
+        damage_contains(&snapshot.damage, 50.0, 125.0),
+        "the new region has a hole"
+    );
+    assert!(
+        bounds.x + bounds.width <= 140.0,
+        "damage is wider than the moved visual (got {bounds:?})"
+    );
+}

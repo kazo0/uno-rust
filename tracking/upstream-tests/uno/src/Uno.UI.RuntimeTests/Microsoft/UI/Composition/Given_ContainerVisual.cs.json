@@ -5,19 +5,19 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:03-12:element-visual",
+      "disposition": "n/a:uno-internal-layout-clip-mapping",
       "name": "GetArrangeClipPathInElementCoordinateSpace_NullParentAncestorClip_MapsToElementLocalSpace"
     },
     {
-      "disposition": "awaiting:03-12:element-visual",
+      "disposition": "awaiting:03-19:layout-clip",
       "name": "RenderRootVisual_NullParentAncestorClip_DoesNotThrow"
     },
     {
-      "disposition": "awaiting:03-12:element-visual",
+      "disposition": "n/a:uno-internal-layout-clip-mapping",
       "name": "When_Ancestor_Clip_Under_Flattening_Transform_Then_Maps_To_Element_Space"
     },
     {
-      "disposition": "awaiting:03-12:element-visual",
+      "disposition": "n/a:uno-internal-layout-clip-mapping",
       "name": "When_Ancestor_Clip_Under_Unmappable_Flattening_Transform_Then_Narrows_Nothing"
     },
     {
@@ -37,7 +37,7 @@
       "name": "When_Collapsed_Under_Flattening_Transform_Then_Tilted"
     },
     {
-      "disposition": "awaiting:03-12:element-visual",
+      "disposition": "awaiting:03-19:layout-clip",
       "name": "When_Panel_Layout_Clip_Under_Flattening_Transform"
     },
     {

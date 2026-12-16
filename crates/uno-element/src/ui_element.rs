@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/UIElement_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
 //! Implements: Microsoft.UI.Xaml.UIElement
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_BorderVisual.cs
 //!
 //! Phase 2 lands the object-model slice: the class vtable in the
 //! DependencyObject -> UIElement -> FrameworkElement chain, the type check other element
@@ -18,11 +19,12 @@
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_composition::{Compositor, ContainerVisual, Visual};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
 use uno_meta::tables::{
     PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
-    PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY, TYPE_FRAMEWORKELEMENT,
-    TYPE_UIELEMENT,
+    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
+    TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{PointF, RectF, SizeF};
@@ -70,6 +72,19 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         UIElement::invalidate_measure(&parent);
     }
+}
+
+/// Per-element render state stored in the object's type-erased render slot (plan 03-12):
+/// the element's composition visual (Uno's `UIElement._visual`) and its render-dirty flag.
+#[derive(Default)]
+pub(crate) struct ElementRenderState {
+    /// The element's `ContainerVisual`, created lazily on first access.
+    pub(crate) visual: Option<Visual>,
+    /// The element's render inputs changed and its content must be re-recorded on the next frame.
+    pub(crate) render_dirty: bool,
+    /// `BorderVisual.BorderThickness` (Uno `BorderHelper.UpdateBorderThickness`): the layout-rounded
+    /// border thickness captured when `BorderThickness`/`UseLayoutRounding` changed.
+    pub(crate) rendered_border_thickness: Option<(f64, f64, f64, f64)>,
 }
 
 /// `CUIElement::IsCollapsed` (components/elements/UIElement.cpp:1662): `Visibility` is
@@ -453,6 +468,115 @@ impl UIElement {
     pub(crate) fn requires_layout(element: &DependencyObject) -> bool {
         Self::requires_measure(element) || Self::requires_arrange(element)
     }
+
+    /// The composition visual that backs `element` (Uno `UIElement.Visual`,
+    /// `ElementCompositionPreview.GetElementVisual`). Created lazily as a `ContainerVisual` and
+    /// owned by the element; its offset, size, opacity and visibility reflect the element's
+    /// current layout state.
+    pub fn visual(element: &Strong<DependencyObject>) -> Visual {
+        visual_for(element)
+    }
+
+    /// Marks `element` render-dirty so the next frame re-records its content (Uno's
+    /// `Compositor.InvalidateRender` path from an element's property-changed hooks).
+    pub fn invalidate_render(element: &DependencyObject) {
+        element.render_state_mut::<ElementRenderState, _>(|state| state.render_dirty = true);
+    }
+
+    /// Synchronises `element`'s visual with its current layout state, marking it render-dirty
+    /// when its render size changed (record bounds follow the size).
+    pub(crate) fn sync_visual(element: &DependencyObject) {
+        let visual = visual_for(element);
+        let size_changed = apply_element_to_visual(element, &visual);
+        if size_changed {
+            element.with_render_state::<ElementRenderState, _>(|state| state.render_dirty = true);
+        }
+    }
+
+    /// The element's existing visual, without creating one.
+    pub(crate) fn existing_visual(element: &DependencyObject) -> Option<Visual> {
+        element.render_state::<ElementRenderState, _>(|state| state.visual.clone()).flatten()
+    }
+
+    /// Clears and returns the element's render-dirty flag.
+    pub(crate) fn take_render_dirty(element: &DependencyObject) -> bool {
+        element
+            .render_state_mut::<ElementRenderState, _>(|state| {
+                let dirty = state.render_dirty;
+                state.render_dirty = false;
+                dirty
+            })
+            .unwrap_or(false)
+    }
+
+    /// Stores the layout-rounded border thickness Uno's `BorderVisual` paints with.
+    pub(crate) fn set_rendered_border_thickness(
+        element: &DependencyObject,
+        thickness: (f64, f64, f64, f64),
+    ) {
+        element.with_render_state::<ElementRenderState, _>(|state| {
+            state.rendered_border_thickness = Some(thickness);
+        });
+    }
+
+    /// The cached `BorderVisual` border thickness, or `None` when no property change captured it.
+    pub(crate) fn rendered_border_thickness(element: &DependencyObject) -> Option<(f64, f64, f64, f64)> {
+        element
+            .render_state::<ElementRenderState, _>(|state| state.rendered_border_thickness)
+            .flatten()
+    }
+}
+
+/// The shared per-thread `Compositor` (`Compositor.GetSharedCompositor()` in Uno).
+fn shared_compositor() -> Compositor {
+    crate::composition_target::shared_compositor()
+}
+
+fn element_opacity(element: &DependencyObject) -> f32 {
+    match element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) {
+        Value::F64(value) => value as f32,
+        _ => 1.0,
+    }
+}
+
+/// The element's visual, created on first access (`UIElement.Visual` getter).
+fn visual_for(element: &DependencyObject) -> Visual {
+    if let Some(visual) = UIElement::existing_visual(element) {
+        return visual;
+    }
+    let visual = shared_compositor().create_container_visual().as_visual().clone();
+    apply_element_to_visual(element, &visual);
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        if let Some(existing) = &state.visual {
+            return existing.clone();
+        }
+        state.visual = Some(visual.clone());
+        // A fresh visual has never recorded its content.
+        state.render_dirty = true;
+        visual
+    })
+}
+
+/// Uno `OnArrangeVisual`: the visual's arrange offset is the element's layout offset and its
+/// size is the render size; visibility and opacity follow `Visibility`/`Opacity`. Returns true
+/// when the size changed.
+fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> bool {
+    let offset = UIElement::layout_offset(element);
+    let size = UIElement::render_size(element);
+    let visible = !is_collapsed(element);
+    let opacity = element_opacity(element);
+    let size_changed = visual.size() != [size.width, size.height];
+    visual.set_arrange_offset(offset.x, offset.y, 0.0);
+    visual.set_size(size.width, size.height);
+    visual.set_is_visible(visible);
+    // Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
+    visual.set_opacity(if visible { opacity } else { 0.0 });
+    size_changed
+}
+
+/// The children collection of a visual, when it is a `ContainerVisual` (every element visual is).
+pub(crate) fn container_children(visual: &Visual) -> Option<uno_composition::VisualCollection> {
+    ContainerVisual::try_from_object(&visual.composition_object()).map(|container| container.children())
 }
 
 /// Whether `element` is a `FrameworkElement` or a subclass.

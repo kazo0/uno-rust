@@ -221,6 +221,17 @@ int32_t uno_visual_children_remove(uint64_t container, uint64_t child);
 int32_t uno_visual_children_count(uint64_t container, uint32_t *out_count);
 
 /**
+ * Returns the composition visual that backs a XAML element
+ * (`ElementCompositionPreview.GetElementVisual`). The visual is owned by the element; the new
+ * handle owns one strong reference to it (release it with `uno_release`). A handle that is not
+ * a `UIElement` (including a composition handle) returns `UNO_ERR_TYPE_MISMATCH`.
+ *
+ * # Safety
+ * `out_visual` must be valid for one `u64` write.
+ */
+int32_t uno_element_get_visual(uint64_t element, uint64_t *out_visual);
+
+/**
  * Appends a color stop (`offset`, `0xAARRGGBB`) to a gradient brush.
  */
 int32_t uno_gradient_brush_append_stop(uint64_t brush, double offset, uint32_t argb);

@@ -17,6 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use uno_base::Strong;
+use uno_composition::ContainerVisual;
 use uno_props::DependencyObject;
 use uno_types::SizeF;
 
@@ -35,6 +36,13 @@ pub(crate) struct ContentRootState {
     previous_layout_size: Cell<Option<SizeF>>,
     /// `XamlRoot.Changed` handlers (`XamlRootChangedHandlerList`).
     changed_handlers: RefCell<XamlRootChangedHandlerList>,
+    /// The content root's root composition visual (plan 03-12): the root element's visual is its
+    /// only child and `composition_target::frame` commits it.
+    composition_root: RefCell<Option<ContainerVisual>>,
+    /// Elements whose content was re-recorded by the last `composition_target::frame` pass.
+    recorded_element_count: Cell<u64>,
+    /// Visuals the compositor recorded by the last `composition_target::frame` pass.
+    recorded_visual_count: Cell<u64>,
 }
 
 impl ContentRootState {
@@ -104,6 +112,9 @@ impl ContentRoot {
                 size: Cell::new(SizeF::default()),
                 previous_layout_size: Cell::new(None),
                 changed_handlers: RefCell::new(XamlRootChangedHandlerList::default()),
+                composition_root: RefCell::new(None),
+                recorded_element_count: Cell::new(0),
+                recorded_visual_count: Cell::new(0),
             }),
         }
     }
@@ -158,6 +169,42 @@ impl ContentRoot {
     /// The `XamlRoot` for this content root (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64).
     pub fn xaml_root(&self) -> XamlRoot {
         XamlRoot::from_state(Rc::clone(&self.state))
+    }
+
+    /// The content root's root composition visual, created lazily (plan 03-12).
+    pub(crate) fn composition_root(&self) -> ContainerVisual {
+        let mut slot = self.state.composition_root.borrow_mut();
+        slot.get_or_insert_with(|| {
+            crate::composition_target::shared_compositor().create_container_visual()
+        })
+        .clone()
+    }
+
+    /// How many elements had their content re-recorded by the last `composition_target::frame`
+    /// pass (tests measure selective re-record).
+    pub fn recorded_element_count(&self) -> u64 {
+        self.state.recorded_element_count.get()
+    }
+
+    /// Resets the recorded-element counter (the frame pass starts at zero).
+    pub(crate) fn reset_recorded_element_count(&self) {
+        self.state.recorded_element_count.set(0);
+    }
+
+    /// Records the number of elements the frame pass re-recorded.
+    pub(crate) fn set_recorded_element_count(&self, count: u64) {
+        self.state.recorded_element_count.set(count);
+    }
+
+    /// How many visuals the `Compositor` recorded in the last `composition_target::frame` pass
+    /// (sprite and shape visuals; element visuals are counted by [`Self::recorded_element_count`]).
+    pub fn recorded_visual_count(&self) -> u64 {
+        self.state.recorded_visual_count.get()
+    }
+
+    /// Records the number of visuals the compositor recorded.
+    pub(crate) fn set_recorded_visual_count(&self, count: u64) {
+        self.state.recorded_visual_count.set(count);
     }
 
     /// The window size the last `update_layout` pass ran with, or `None` before the first pass.

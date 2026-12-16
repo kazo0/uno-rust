@@ -16,7 +16,7 @@ use uno_composition::{
     CompositionStrokeCap, CompositionStrokeLineJoin, Compositor, ContainerVisual, InsetClip,
     RectangleClip, SpriteVisual, Visual,
 };
-use uno_meta::metadata_api::{PropertyIndex, declaring_type};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, declaring_type, is_assignable_from};
 use uno_meta::tables::{
     PROP_COMPOSITIONCLIP_ANCHORPOINT, PROP_COMPOSITIONCLIP_CENTERPOINT, PROP_COMPOSITIONCLIP_OFFSET,
     PROP_COMPOSITIONCLIP_ROTATIONANGLE, PROP_COMPOSITIONCLIP_ROTATIONANGLEINDEGREES,
@@ -57,7 +57,7 @@ use uno_meta::tables::{
     TYPE_COMPOSITIONRADIALGRADIENTBRUSH, TYPE_COMPOSITIONRECTANGLEGEOMETRY,
     TYPE_COMPOSITIONROUNDEDRECTANGLEGEOMETRY, TYPE_COMPOSITIONSHAPE, TYPE_COMPOSITIONSPRITESHAPE,
     TYPE_COMPOSITOR, TYPE_CONTAINERVISUAL, TYPE_INSETCLIP, TYPE_RECTANGLECLIP, TYPE_SHAPEVISUAL,
-    TYPE_SPRITEVISUAL, TYPE_VISUAL, TYPE_VISUALCOLLECTION,
+    TYPE_SPRITEVISUAL, TYPE_UIELEMENT, TYPE_VISUAL, TYPE_VISUALCOLLECTION,
 };
 
 use crate::exports::{finish, guard, require_ui_thread};
@@ -1241,6 +1241,36 @@ pub unsafe extern "C" fn uno_visual_children_count(container: u64, out_count: *m
             // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
             // one u32 write.
             unsafe { *out_count = count };
+            Ok(())
+        };
+        finish(run())
+    })
+}
+
+/// Returns the composition visual that backs a XAML element
+/// (`ElementCompositionPreview.GetElementVisual`). The visual is owned by the element; the new
+/// handle owns one strong reference to it (release it with `uno_release`). A handle that is not
+/// a `UIElement` (including a composition handle) returns `UNO_ERR_TYPE_MISMATCH`.
+///
+/// # Safety
+/// `out_visual` must be valid for one `u64` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_element_get_visual(element: u64, out_visual: *mut u64) -> i32 {
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            if out_visual.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_visual"));
+            }
+            let object = handles::get_dependency_object(element)?;
+            if !is_assignable_from(TypeIndex(TYPE_UIELEMENT), object.type_index()) {
+                return Err(type_mismatch("handle is not a UIElement"));
+            }
+            let visual = uno_element::ElementCompositionPreview::get_element_visual(&object);
+            let handle = handles::insert(HandleObject::Composition(visual.composition_object()));
+            // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
+            // one u64 write.
+            unsafe { *out_visual = handle };
             Ok(())
         };
         finish(run())

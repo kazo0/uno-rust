@@ -1,0 +1,165 @@
+//! The frame pipeline: update layout, synchronise element visuals, re-record render-dirty
+//! elements and commit the visual tree into a frozen `FrameSnapshot` (APP-04, REND-01, D-13,
+//! D-18).
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CompositionTarget.cpp
+//!
+//! `frame` is synchronous and reads no clock: the host supplies `now_ns` (unused until
+//! animations land) and drives the pass. Elements that are render-dirty re-record their own
+//! content through the class `record` slot into their visual's `content` record; the
+//! `Compositor` then records only visuals whose content or transform changed and flattens the
+//! tree into a `Send` snapshot.
+
+use uno_base::Strong;
+use uno_composition::{Compositor, ContainerVisual, FrameSnapshot, Visual};
+use uno_gfx::{DrawingFactory, RectF};
+use uno_props::DependencyObject;
+
+use crate::content_root::ContentRoot;
+use crate::layout_manager::{LayoutError, update_layout};
+use crate::live_tree::children_of;
+use crate::ui_element::{UIElement, container_children};
+
+thread_local! {
+    /// `Compositor.GetSharedCompositor()` (Uno): one lean compositor per UI thread.
+    static SHARED_COMPOSITOR: Compositor = Compositor::new();
+}
+
+/// The thread's shared `Compositor` (Uno `Compositor.GetSharedCompositor`).
+pub(crate) fn shared_compositor() -> Compositor {
+    SHARED_COMPOSITOR.with(Clone::clone)
+}
+
+/// Runs one frame of the `CompositionTarget` pipeline on `root`:
+/// `update_layout` -> visual sync -> record render-dirty elements -> `Compositor::commit`.
+///
+/// `now_ns` is the host-supplied time; the pipeline reads no clock (D-18). Returns
+/// [`LayoutError::Cycle`] when the layout pass cannot settle.
+pub fn frame(
+    root: &ContentRoot,
+    factory: &dyn DrawingFactory,
+    now_ns: u64,
+) -> Result<FrameSnapshot, LayoutError> {
+    // Host-supplied time; animations arrive in a later plan.
+    let _ = now_ns;
+    update_layout(root)?;
+    root.reset_recorded_element_count();
+    let container = root.composition_root();
+    if let Some(content) = root.root_visual() {
+        let mut elements = Vec::new();
+        collect_elements(&content, &mut elements);
+        sync_visual_tree(&content, &container);
+        let recorded = record_dirty_elements(&elements, factory);
+        root.set_recorded_element_count(recorded);
+    } else {
+        container.children().remove_all();
+    }
+    let size = root.size();
+    let scale = root.rasterization_scale();
+    let size_px = (
+        (f64::from(size.width) * f64::from(scale)).round().max(0.0) as u32,
+        (f64::from(size.height) * f64::from(scale)).round().max(0.0) as u32,
+    );
+    let compositor = shared_compositor();
+    compositor.reset_recorded_visual_count();
+    let snapshot = compositor.commit(container.as_visual(), factory, size_px, scale);
+    root.set_recorded_visual_count(compositor.recorded_visual_count());
+    Ok(snapshot)
+}
+
+/// Whether the content root's tree has no pending layout work (`CLayoutManager::UpdateLayout`
+/// would return without laying out).
+pub fn layout_is_clean(root: &ContentRoot) -> bool {
+    root.root_visual()
+        .is_none_or(|content| !UIElement::requires_layout(&content))
+}
+
+/// Collects the element tree in pre-order (iterative: a 10,000-deep tree must not overflow).
+fn collect_elements(root: &Strong<DependencyObject>, out: &mut Vec<Strong<DependencyObject>>) {
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        out.push(element.clone());
+        for child in children_of(&element).into_iter().rev() {
+            stack.push(child);
+        }
+    }
+}
+
+/// Synchronises every element's visual with layout and makes each container visual's children
+/// mirror the live tree order.
+fn sync_visual_tree(root: &Strong<DependencyObject>, root_container: &ContainerVisual) {
+    reconcile_children(root_container.as_visual(), &[UIElement::visual(root)]);
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        UIElement::sync_visual(&element);
+        let visual = UIElement::visual(&element);
+        let children = children_of(&element);
+        let desired: Vec<Visual> = children.iter().map(UIElement::visual).collect();
+        reconcile_children(&visual, &desired);
+        for child in children.into_iter().rev() {
+            stack.push(child);
+        }
+    }
+}
+
+/// Makes `parent`'s visual children equal `desired`, in order (insertion order is render order,
+/// bottom to top, matching Uno's `Visual.Children`).
+fn reconcile_children(parent: &Visual, desired: &[Visual]) {
+    let Some(collection) = container_children(parent) else {
+        return;
+    };
+    let current = collection.to_vec();
+    let same = current.len() == desired.len()
+        && current
+            .iter()
+            .zip(desired)
+            .all(|(current, desired)| current.same_object(desired));
+    if same {
+        return;
+    }
+    collection.remove_all();
+    for child in desired {
+        collection.insert_at_top(child);
+    }
+}
+
+/// Re-records every render-dirty element whose class has a `record` hook and returns how many
+/// were recorded.
+fn record_dirty_elements(
+    elements: &[Strong<DependencyObject>],
+    factory: &dyn DrawingFactory,
+) -> u64 {
+    let mut recorded = 0;
+    for element in elements {
+        if !UIElement::take_render_dirty(element) {
+            continue;
+        }
+        let Some(record) = element.class().find_record() else {
+            continue;
+        };
+        let Some(visual) = UIElement::existing_visual(element) else {
+            continue;
+        };
+        let size = UIElement::render_size(element);
+        let bounds = RectF {
+            x: 0.0,
+            y: 0.0,
+            width: size.width.max(0.0),
+            height: size.height.max(0.0),
+        };
+        if bounds.width <= 0.0 || bounds.height <= 0.0 {
+            visual.set_content(None);
+            continue;
+        }
+        let Ok(mut recorder) = factory.create_recording(&bounds) else {
+            continue;
+        };
+        record(element, recorder.as_mut());
+        visual.set_content(Some(recorder.finish()));
+        recorded += 1;
+    }
+    recorded
+}

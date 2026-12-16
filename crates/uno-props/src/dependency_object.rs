@@ -78,6 +78,10 @@ pub struct DependencyObject {
     /// element crate owns the `LayoutStorage` type. Kept apart from `class_data` because every
     /// element carries layout state whatever its own class data is.
     layout_state: RefCell<Option<Box<dyn Any>>>,
+    /// Per-object render state (plan 03-12: the element's composition visual and render-dirty
+    /// flag, Uno's `UIElement._visual`), type-erased so the element crate owns the type. Kept
+    /// apart from `layout_state` and `class_data` for the same reasons.
+    render_state: RefCell<Option<Box<dyn Any>>>,
     /// Per-object effective theme and theme-walk guard (`CDependencyObject::m_theme` and
     /// `fIsProcessingThemeWalk`): not a dependency property value. See `crate::theming`.
     pub(crate) theme: RefCell<crate::theming::ThemeState>,
@@ -98,6 +102,7 @@ impl DependencyObject {
             class_data: RefCell::new(None),
             event_list: RefCell::new(None),
             layout_state: RefCell::new(None),
+            render_state: RefCell::new(None),
             theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
         })
@@ -215,6 +220,32 @@ impl DependencyObject {
         slot.as_ref()?.downcast_ref::<T>().map(f)
     }
 
+    /// Runs `f` with the object's render state, creating a default one when absent. The borrow
+    /// is held only for `f`: never call class override code inside it (ADR 0003).
+    pub fn with_render_state<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut slot = self.render_state.borrow_mut();
+        let entry = slot.get_or_insert_with(|| Box::new(T::default()));
+        if entry.downcast_ref::<T>().is_none() {
+            *entry = Box::new(T::default());
+        }
+        let value = entry
+            .downcast_mut::<T>()
+            .expect("render state was just created with type T");
+        f(value)
+    }
+
+    /// Runs `f` with the object's render state if one exists and is of type `T`.
+    pub fn render_state<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let slot = self.render_state.borrow();
+        slot.as_ref()?.downcast_ref::<T>().map(f)
+    }
+
+    /// Runs `f` with a mutable reference to the object's render state if present.
+    pub fn render_state_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let mut slot = self.render_state.borrow_mut();
+        slot.as_mut()?.downcast_mut::<T>().map(f)
+    }
+
     /// Registers a property-changed observer on `property` and returns its token.
     ///
     /// Observers fire in registration order for their property, after the property's metadata
@@ -270,6 +301,8 @@ impl Owner for DependencyObject {
         drop(data);
         let layout = self.layout_state.borrow_mut().take();
         drop(layout);
+        let render = self.render_state.borrow_mut().take();
+        drop(render);
         // Handler records drop last, outside the borrow: their `release` callbacks may re-enter.
         let events = self.event_list.borrow_mut().take();
         drop(events);

@@ -17,26 +17,40 @@
 //! layout-rounded per side when `UseLayoutRounding` is set; padding is never rounded (WinUI's
 //! comment: padding is not drawn by the border). The helpers are shared with `StackPanel`,
 //! which has the same border/padding properties (`CFrameworkElement::GetBorderThickness`/
-//! `GetPadding` virtuals). Background and border drawing are plan 03-12.
+//! `GetPadding` virtuals).
+//!
+//! Painting is `BorderVisual.RebuildPathsAndCornerClip`/`Paint` (BorderVisual.skia.cs): the
+//! background fills the inner rounded rect (or the outer one for `OuterBorderEdge`), offset by
+//! the border thickness, and the border is the rounded-rect ring between the outer and inner
+//! rects. `BorderHelper.UpdateBorderThickness` layout-rounds the thickness into the visual when
+//! `BorderThickness`/`UseLayoutRounding` changes, so the painted thickness is rounded at the
+//! scale in effect when the property was set (the layout pass rounds at its own scale).
 //!
 //! `Child` is a single logical child: the `validate_set` hook refuses an already-parented or
 //! cyclic child (`AddLogicalChild`), and the `on_property_changed` hook maintains the parent
 //! link and live tree (`sync_content_parent`), as for `ContentControl.Content`.
 
 use uno_base::Strong;
+use uno_gfx::{ClipOp, DrawingSession, RoundRect};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD, PROP_BORDER_PADDING, PROP_STACKPANEL_BORDERTHICKNESS,
-    PROP_STACKPANEL_PADDING, TYPE_BORDER, TYPE_STACKPANEL,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BORDERBRUSH,
+    PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD, PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING,
+    PROP_STACKPANEL_BORDERTHICKNESS, PROP_STACKPANEL_PADDING, PROP_UIELEMENT_USELAYOUTROUNDING,
+    TYPE_BORDER, TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
-use uno_types::{RectF, SizeF};
+use uno_props::{
+    ClassVTable, DependencyObject, PropertyChange, PropertyError, SolidColorBrush, StructValue,
+    Value,
+};
+use uno_types::{CornerRadius, PointF, RectF, SizeF};
 
 use crate::content_control::{
     ContentHostData, content_for_each_child, sync_content_parent, validate_content,
 };
+use crate::content_root::rasterization_scale_for;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
-use crate::ui_element::{UIElement, is_ui_element, use_layout_rounding};
+use crate::ui_element::{UIElement, is_ui_element, use_layout_rounding, xcp_round};
 
 pub(crate) static BORDER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_BORDER),
@@ -47,6 +61,7 @@ pub(crate) static BORDER_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(border_for_each_child),
     measure_override: Some(border_measure),
     arrange_override: Some(border_arrange),
+    record: Some(border_record),
     ..ClassVTable::EMPTY
 };
 
@@ -74,6 +89,60 @@ fn border_property_changed(object: &DependencyObject, change: &PropertyChange) {
         base(object, change);
     }
     sync_content_parent(object, change, PropertyIndex(PROP_BORDER_CHILD));
+    if change.property == PropertyIndex(PROP_BORDER_BACKGROUND)
+        || change.property == PropertyIndex(PROP_BORDER_BORDERBRUSH)
+        || change.property == PropertyIndex(PROP_BORDER_BORDERTHICKNESS)
+        || change.property == PropertyIndex(PROP_BORDER_CORNERRADIUS)
+        || change.property == PropertyIndex(PROP_BORDER_BACKGROUNDSIZING)
+    {
+        UIElement::invalidate_render(object);
+    }
+    // BorderHelper.UpdateBorderThickness runs from OnBorderThicknessChanged and
+    // OnUseLayoutRoundingChanged; it captures the layout-rounded thickness at the scale in
+    // effect now (1.0 while detached).
+    if change.property == PropertyIndex(PROP_BORDER_BORDERTHICKNESS)
+        || change.property == PropertyIndex(PROP_UIELEMENT_USELAYOUTROUNDING)
+    {
+        let thickness = rendered_border_thickness_now(object);
+        UIElement::set_rendered_border_thickness(object, thickness);
+    }
+}
+
+/// Reads `BorderThickness` as `(left, top, right, bottom)` in `f64` (the DP's own precision).
+fn raw_border_thickness(element: &DependencyObject) -> (f64, f64, f64, f64) {
+    match element.get_value(PropertyIndex(PROP_BORDER_BORDERTHICKNESS)) {
+        Value::Struct(StructValue::Thickness(t)) => (t.left, t.top, t.right, t.bottom),
+        _ => (0.0, 0.0, 0.0, 0.0),
+    }
+}
+
+/// `BorderHelper.UpdateBorderThickness`: `UIElement.LayoutRound(Thickness)` at the element's
+/// current rasterization scale (each side layout-rounded; `XcpRound(x + 0.5)`).
+fn rendered_border_thickness_now(element: &DependencyObject) -> (f64, f64, f64, f64) {
+    let (left, top, right, bottom) = raw_border_thickness(element);
+    if !use_layout_rounding(element) {
+        return (left, top, right, bottom);
+    }
+    let scale = f64::from(rasterization_scale_for(element));
+    let round = |value: f64| -> f64 {
+        if scale != 1.0 {
+            xcp_round(value * scale) / scale
+        } else {
+            xcp_round(value)
+        }
+    };
+    (round(left), round(top), round(right), round(bottom))
+}
+
+/// The `BorderVisual.BorderThickness` the border paints with: the value captured by the
+/// property-change hook, or computed now when no change ran (the default is zero).
+fn rendered_border_thickness(element: &DependencyObject) -> (f64, f64, f64, f64) {
+    if let Some(thickness) = UIElement::rendered_border_thickness(element) {
+        return thickness;
+    }
+    let thickness = rendered_border_thickness_now(element);
+    UIElement::set_rendered_border_thickness(element, thickness);
+    thickness
 }
 
 fn border_for_each_child(
@@ -219,6 +288,300 @@ pub(crate) fn helper_get_inner_rect(element: &DependencyObject, outer_size: Size
     }
     let inner = deflate_rect(outer, border_thickness);
     deflate_rect(inner, element_padding(element))
+}
+
+/// The element's `Border.CornerRadius`.
+fn element_corner_radius(element: &DependencyObject) -> CornerRadius {
+    match element.get_value(PropertyIndex(PROP_BORDER_CORNERRADIUS)) {
+        Value::Struct(StructValue::CornerRadius(corner_radius)) => corner_radius,
+        _ => CornerRadius::default(),
+    }
+}
+
+/// `CornerRadius.GetRadii` (`CornerRadius.cs:126`): the outer radii grow by half the border
+/// thickness, the inner radii shrink by it, and overlapping corners are distributed along the
+/// side. Computed in `f64` and cast to `f32` as Uno does.
+fn corner_radii(
+    corner_radius: CornerRadius,
+    size: (f64, f64),
+    (left, top, right, bottom): (f64, f64, f64, f64),
+    outer: bool,
+) -> Radii {
+    let half_left = left * 0.5;
+    let half_top = top * 0.5;
+    let half_right = right * 0.5;
+    let half_bottom = bottom * 0.5;
+
+    let mut left_top = 0.0_f64;
+    let mut top_left = 0.0_f64;
+    let mut top_right = 0.0_f64;
+    let mut right_top = 0.0_f64;
+    let mut right_bottom = 0.0_f64;
+    let mut bottom_right = 0.0_f64;
+    let mut left_bottom = 0.0_f64;
+    let mut bottom_left = 0.0_f64;
+
+    if outer {
+        if !is_close_real(corner_radius.top_left, 0.0) {
+            left_top = corner_radius.top_left + half_left;
+            top_left = corner_radius.top_left + half_top;
+        }
+        if !is_close_real(corner_radius.top_right, 0.0) {
+            top_right = corner_radius.top_right + half_top;
+            right_top = corner_radius.top_right + half_right;
+        }
+        if !is_close_real(corner_radius.bottom_right, 0.0) {
+            right_bottom = corner_radius.bottom_right + half_right;
+            bottom_right = corner_radius.bottom_right + half_bottom;
+        }
+        if !is_close_real(corner_radius.bottom_left, 0.0) {
+            bottom_left = corner_radius.bottom_left + half_bottom;
+            left_bottom = corner_radius.bottom_left + half_left;
+        }
+    } else {
+        left_top = (corner_radius.top_left - half_left).max(0.0);
+        top_left = (corner_radius.top_left - half_top).max(0.0);
+        top_right = (corner_radius.top_right - half_top).max(0.0);
+        right_top = (corner_radius.top_right - half_right).max(0.0);
+        right_bottom = (corner_radius.bottom_right - half_right).max(0.0);
+        bottom_right = (corner_radius.bottom_right - half_bottom).max(0.0);
+        bottom_left = (corner_radius.bottom_left - half_bottom).max(0.0);
+        left_bottom = (corner_radius.bottom_left - half_left).max(0.0);
+    }
+
+    let (width, height) = size;
+    if left_top + right_top > width {
+        let ratio = left_top / (left_top + right_top);
+        left_top = ratio * width;
+        right_top = width - left_top;
+    }
+    if top_right + bottom_right > height {
+        let ratio = top_right / (top_right + bottom_right);
+        top_right = ratio * height;
+        bottom_right = height - top_right;
+    }
+    if right_bottom + left_bottom > width {
+        let ratio = right_bottom / (right_bottom + left_bottom);
+        right_bottom = ratio * width;
+        left_bottom = width - right_bottom;
+    }
+    if bottom_left + top_left > height {
+        let ratio = bottom_left / (bottom_left + top_left);
+        bottom_left = ratio * height;
+        top_left = height - bottom_left;
+    }
+
+    Radii {
+        top_left: PointF {
+            x: left_top as f32,
+            y: top_left as f32,
+        },
+        top_right: PointF {
+            x: right_top as f32,
+            y: top_right as f32,
+        },
+        bottom_right: PointF {
+            x: right_bottom as f32,
+            y: bottom_right as f32,
+        },
+        bottom_left: PointF {
+            x: left_bottom as f32,
+            y: left_bottom as f32,
+        },
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Radii {
+    top_left: PointF,
+    top_right: PointF,
+    bottom_right: PointF,
+    bottom_left: PointF,
+}
+
+/// `NonUniformCornerRadius.IsEmpty`: every corner radius is zero.
+fn radii_are_empty(radii: Radii) -> bool {
+    let zero = PointF { x: 0.0, y: 0.0 };
+    radii.top_left == zero
+        && radii.top_right == zero
+        && radii.bottom_right == zero
+        && radii.bottom_left == zero
+}
+
+/// `MathHelpers.IsCloseReal(double, double)` (`Uno.WinRT/Helpers/MathHelpers.cs:254`).
+fn is_close_real(a: f64, b: f64) -> bool {
+    let denominator = if b == 0.0 { 1.0 } else { b };
+    ((a - b) / denominator).abs() < 10.0 * f64::from(f32::EPSILON)
+}
+
+/// The `#AARRGGBB` colour of a `SolidColorBrush` property with the brush's opacity applied
+/// (`Brush.GetColorWithOpacity`), or `None` when the brush is absent, not a solid colour brush,
+/// or fully transparent (`CompositionColorBrush.CanPaint`).
+fn brush_color(element: &DependencyObject, property: u32) -> Option<u32> {
+    let Value::Object(brush) = element.get_value(PropertyIndex(property)) else {
+        return None;
+    };
+    if !is_assignable_from(TypeIndex(TYPE_SOLIDCOLORBRUSH), brush.type_index()) {
+        return None;
+    }
+    let color = SolidColorBrush::color(&brush)?;
+    let opacity = SolidColorBrush::opacity(&brush).unwrap_or(1.0);
+    let alpha = (opacity * f64::from(color.a)) as u8;
+    let argb = (u32::from(alpha) << 24)
+        | (u32::from(color.r) << 16)
+        | (u32::from(color.g) << 8)
+        | u32::from(color.b);
+    (argb != 0).then_some(argb)
+}
+
+/// `BorderVisual.RebuildPathsAndCornerClip`/`Paint`: paints the background rounded rect (inner
+/// area for `InnerBorderEdge`, the default) and the border ring between the outer and inner
+/// rounded rects.
+fn border_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
+    let size = UIElement::render_size(element);
+    let size_x = size.width;
+    let size_y = size.height;
+    if !(size_x > 0.0 && size_y > 0.0) {
+        return;
+    }
+
+    let (left, top, right, bottom) = rendered_border_thickness(element);
+    let border_left = left as f32;
+    let border_top = top as f32;
+    let inner_width = (f64::from(size_x) - (left + right)).max(0.0) as f32;
+    let inner_height = (f64::from(size_y) - (top + bottom)).max(0.0) as f32;
+    let outer_area = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: size_x,
+        height: size_y,
+    };
+    let inner_area = RectF {
+        x: border_left,
+        y: border_top,
+        width: inner_width,
+        height: inner_height,
+    };
+    let corner_radius = element_corner_radius(element);
+    let outer_radii = corner_radii(
+        corner_radius,
+        (f64::from(size_x), f64::from(size_y)),
+        (left, top, right, bottom),
+        true,
+    );
+    let inner_radii = corner_radii(
+        corner_radius,
+        (f64::from(size_x), f64::from(size_y)),
+        (left, top, right, bottom),
+        false,
+    );
+
+    // BackgroundSizing: InnerBorderEdge (0, the default) or OuterBorderEdge (1).
+    let use_inner_background = !matches!(
+        element.get_value(PropertyIndex(PROP_BORDER_BACKGROUNDSIZING)),
+        Value::Enum(1)
+    );
+
+    // BorderVisual.ApplyPrePaintingClipping clips the whole visual to `_borderPathOuterRect`
+    // when the border brush exists and any corner radius is non-zero. The border ring is then
+    // drawn through this clip too, squaring the antialiased coverage of its outer edge.
+    let border_brush_present = matches!(
+        element.get_value(PropertyIndex(PROP_BORDER_BORDERBRUSH)),
+        Value::Object(_)
+    );
+    let corner_radius_is_zero = corner_radius == CornerRadius::default();
+    let outer_clip_active = border_brush_present && !corner_radius_is_zero;
+    if outer_clip_active {
+        session.save();
+        let outer_clip = RoundRect {
+            rect: outer_area,
+            top_left: outer_radii.top_left,
+            top_right: outer_radii.top_right,
+            bottom_right: outer_radii.bottom_right,
+            bottom_left: outer_radii.bottom_left,
+        };
+        session.clip_round_rect(&outer_clip, ClipOp::Intersect);
+    }
+
+    if let Some(color) = brush_color(element, PROP_BORDER_BACKGROUND) {
+        let (bg_rect, bg_radii, offset_x, offset_y) = if use_inner_background {
+            (
+                RectF {
+                    x: 0.0,
+                    y: 0.0,
+                    width: inner_width,
+                    height: inner_height,
+                },
+                inner_radii,
+                border_left,
+                border_top,
+            )
+        } else {
+            (outer_area, outer_radii, 0.0, 0.0)
+        };
+        let round_rect = RoundRect {
+            rect: bg_rect,
+            top_left: bg_radii.top_left,
+            top_right: bg_radii.top_right,
+            bottom_right: bg_radii.bottom_right,
+            bottom_left: bg_radii.bottom_left,
+        };
+        // BorderVisual.Paint clips the background to `_backgroundClip` (a RectangleClip with the
+        // inner radii, or the outer ones for OuterBorderEdge) whenever any corner radius is
+        // non-zero. The clip and the shape are the same rounded rect, so the antialiased edge
+        // coverage is squared, as in Uno's output.
+        let full_radius_empty = radii_are_empty(outer_radii) && radii_are_empty(inner_radii);
+        session.save();
+        if !full_radius_empty {
+            let clip_rect = if use_inner_background {
+                RoundRect {
+                    rect: inner_area,
+                    top_left: inner_radii.top_left,
+                    top_right: inner_radii.top_right,
+                    bottom_right: inner_radii.bottom_right,
+                    bottom_left: inner_radii.bottom_left,
+                }
+            } else {
+                RoundRect {
+                    rect: outer_area,
+                    top_left: outer_radii.top_left,
+                    top_right: outer_radii.top_right,
+                    bottom_right: outer_radii.bottom_right,
+                    bottom_left: outer_radii.bottom_left,
+                }
+            };
+            session.clip_round_rect(&clip_rect, ClipOp::Intersect);
+        }
+        if offset_x != 0.0 || offset_y != 0.0 {
+            session.translate(offset_x, offset_y);
+        }
+        session.draw_rounded_rect(&round_rect, color);
+        session.restore();
+    }
+
+    if let Some(color) = brush_color(element, PROP_BORDER_BORDERBRUSH)
+        && (left > 0.0 || top > 0.0 || right > 0.0 || bottom > 0.0)
+    {
+        let outer = RoundRect {
+            rect: outer_area,
+            top_left: outer_radii.top_left,
+            top_right: outer_radii.top_right,
+            bottom_right: outer_radii.bottom_right,
+            bottom_left: outer_radii.bottom_left,
+        };
+        let inner = RoundRect {
+            rect: inner_area,
+            top_left: inner_radii.top_left,
+            top_right: inner_radii.top_right,
+            bottom_right: inner_radii.bottom_right,
+            bottom_left: inner_radii.bottom_left,
+        };
+        session.draw_rounded_rect_border(&outer, &inner, color);
+    }
+
+    if outer_clip_active {
+        session.restore();
+    }
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.Border`; instances are

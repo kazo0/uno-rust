@@ -5,31 +5,31 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "n/a:upstream-inconclusive",
       "name": "Border_AntiAlias"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:corner-radius-clipping",
       "name": "Border_CornerRadiusAndClip_Clipping"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:phase6:xaml",
       "name": "Border_CornerRadius_BorderThickness"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:corner-radius-clipping",
       "name": "Border_CornerRadius_Clipping"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:corner-radius-clipping",
       "name": "Border_CornerRadius_Content_Clipping"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-20:gradient-brushes",
       "name": "Border_CornerRadius_GradientBrush"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-20:gradient-brushes",
       "name": "Border_LinearGradient"
     },
     {
@@ -37,7 +37,7 @@
       "name": "Check_Border_Margin"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:phase6:xaml",
       "name": "Check_CornerRadius_Border_Basic"
     },
     {
@@ -65,67 +65,67 @@
       "name": "When_Child_Set_Same_Reference"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Clip_And_CornerRadius"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:transforms",
       "name": "When_Clipped_With_TransformMatrix"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-21:shapes",
       "name": "When_CornerRadius"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "ported",
       "name": "When_CornerRadius_AntiAliasing"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "n/a:shadows-not-in-rend-01",
       "name": "When_Elevation_Renders_Analytic_Shadow_Pipeline"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "n/a:shadows-not-in-rend-01",
       "name": "When_Elevation_Renders_NonAnalytic_Shadow_Fallback"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-20:gradient-brushes",
       "name": "When_Gradient_Rendered_At_Twice_The_Scale_Then_Edges_Stay_Opaque"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:recording-sharing",
       "name": "When_Identical_Border_Is_Inserted_Before_Another_Then_Both_Render"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Nested_Rounded_Clips_Exceed_Four"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "ported",
       "name": "When_Non_Empty_Null_Border"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Opaque_Background_Covers_Target_But_Parent_Clip_Cuts_It"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "n/a:uno-internal-paint-optimisation",
       "name": "When_Opaque_Background_Covers_Target_Same_Color_Draws_Above_Other_Content"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "n/a:uno-internal-paint-optimisation",
       "name": "When_Opaque_Background_Is_Clipped_Short_Of_Target"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-23:scale-parity",
       "name": "When_Rendered_At_Another_Scale_Then_Edges_Stay_Sharp"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:clips",
       "name": "When_Rendered_At_Twice_The_Scale_Then_Clipped_Edges_Stay_Sharp"
     },
     {
-      "disposition": "awaiting:03-12:render",
+      "disposition": "awaiting:03-19:transforms",
       "name": "When_Rotated_Rounded_Clip"
     }
   ]
