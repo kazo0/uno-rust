@@ -21,7 +21,7 @@ The journey: Phase 1 settles the unproven assumptions (Skia binding, Rust in WAS
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Spikes, Baseline and Tooling** - Prove or refute the eight gating assumptions, measure an Uno baseline, put size and image-diff tooling in CI
+- [x] **Phase 1: Spikes, Baseline and Tooling** - Prove or refute the eight gating assumptions, measure an Uno baseline, put size and image-diff tooling in CI (completed 2026-12-15)
 - [ ] **Phase 2: Object Model and API Model** - Class model, value-precedence property store, trees, routed events, dispatcher, and the generated API model and C ABI slice
 - [ ] **Phase 3: Layout, Composition, Text and First Pixels** - Layout, panels, composition, Skia, text and images painted in a headless host and a live Win32 window
 - [ ] **Phase 4: Styling, Templating, Animation and Binding** - Resources, styles, themes, storyboards, ControlTemplate, VisualStateManager, DataTemplate and `{Binding}`
@@ -44,7 +44,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A `winit` desktop host driven only by `init`/`pump`/`next_wake`/`post` survives window resize and the Windows modal loop. The re-entrancy torture test (a property callback that sets other properties and triggers `MeasureOverride`) passes in the chosen object-storage design with zero "already borrowed" panics. A cross-language reference cycle is freed on both sides through the tracker hook.
   4. Text output (shaping, line breaks, bidi) for the Latin, Arabic, Devanagari, Thai, CJK and emoji corpus is diffed against Uno's HarfBuzz and ICU, with the shaper and bidi source recorded. One API model produces Rust tables, a C header and stable IDs for about 20 types, and the fingerprint changes only when the model does.
   5. A trimmed, published Uno app (Chefs and Gallery) has startup and frame-time traces and sizes committed to the repo. The size-budget CI fails a deliberately regressed build. The image-diff harness compares a candidate render against stored reference renders (with host, DPI, theme and font recorded) and reports a diff image.
-**Plans**: 15/16 plans executed: 11/11 original plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09), plus 5 gap-closure plans (01-12..01-16, 3 waves) from 01-VERIFICATION.md
+**Plans**: 15/15 plans complete: 11/11 original plans executed in 5 waves (re-numbered at planning: a Wave-0 bootstrap plan added, SPIKE-03 before SPIKE-02, SPIKE-06/07 split, gate record folded into the last-wave TOOL-06 plan; TOOL-04 is Skia Desktop only per D-09), plus 5 gap-closure plans (01-12..01-16, 3 waves) from 01-VERIFICATION.md
 
 Plans:
 **Wave 1**
@@ -293,7 +293,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Spikes, Baseline and Tooling | 15/16 | In Progress | - |
+| 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 0/10 | Not started | - |
 | 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |

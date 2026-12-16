@@ -9,14 +9,14 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Spikes (Phase 1 gates)
 
-- [ ] **SPIKE-01**: Skia C API coverage — a coverage table of every `SK*` call Uno's paint code makes, deciding `libSkiaSharp` C API (go/no-go) vs `skia-safe` fallback.
-- [ ] **SPIKE-02**: Rust into .NET 11 WASM — a clean-machine link of a Rust `staticlib` into the .NET runtime module, resolving the `exnref` encoding mismatch and the `wasm-opt` relink failure ([dotnet/runtime #132858](https://github.com/dotnet/runtime/issues/132858)).
-- [ ] **SPIKE-03**: Rust-owned WASM — a Rust host running on `wasm32-unknown-emscripten` with the Skia backend and a requestAnimationFrame frame source.
-- [ ] **SPIKE-04**: Tick-driven host — the pump contract (`init`/`pump`/`next_wake`/`post`) proven with a `winit` desktop host.
-- [ ] **SPIKE-05**: Text fidelity — shaping and line-breaking output diffed against Uno/HarfBuzz on a corpus, plus a bidi implementation choice.
-- [ ] **SPIKE-06**: Re-entrancy torture test — property callbacks and layout re-entry without "already borrowed" panics.
-- [ ] **SPIKE-07**: Cross-collector lifetime — a refcounted object header with an external-root bit, weak slot and tracker hook, proven breakable for cross-language cycles.
-- [ ] **SPIKE-08**: API-model generation — one machine-readable model producing Rust tables, C header, and IDs.
+- [x] **SPIKE-01**: Skia C API coverage — a coverage table of every `SK*` call Uno's paint code makes, deciding `libSkiaSharp` C API (go/no-go) vs `skia-safe` fallback.
+- [x] **SPIKE-02**: Rust into .NET 11 WASM — a clean-machine link of a Rust `staticlib` into the .NET runtime module, resolving the `exnref` encoding mismatch and the `wasm-opt` relink failure ([dotnet/runtime #132858](https://github.com/dotnet/runtime/issues/132858)).
+- [x] **SPIKE-03**: Rust-owned WASM — a Rust host running on `wasm32-unknown-emscripten` with the Skia backend and a requestAnimationFrame frame source.
+- [x] **SPIKE-04**: Tick-driven host — the pump contract (`init`/`pump`/`next_wake`/`post`) proven with a `winit` desktop host.
+- [x] **SPIKE-05**: Text fidelity — shaping and line-breaking output diffed against Uno/HarfBuzz on a corpus, plus a bidi implementation choice.
+- [x] **SPIKE-06**: Re-entrancy torture test — property callbacks and layout re-entry without "already borrowed" panics.
+- [x] **SPIKE-07**: Cross-collector lifetime — a refcounted object header with an external-root bit, weak slot and tracker hook, proven breakable for cross-language cycles.
+- [x] **SPIKE-08**: API-model generation — one machine-readable model producing Rust tables, C header, and IDs.
 
 ### Object Model (OBJM)
 
@@ -138,9 +138,9 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **TOOL-01**: Upstream WinUI/Uno tests ported with each file; no `todo!()` stubs.
 - [ ] **TOOL-02**: Per-file port tracking generated from source, with a `todo!`/`#[ignore]` gate and a deviations register.
 - [ ] **TOOL-03**: Control catalog app running the ported Fluent theme on Skia Desktop, then WASM.
-- [ ] **TOOL-04**: Measured Uno baseline — a trimmed, published app with startup and frame-time traces.
-- [ ] **TOOL-05**: Size-budget CI from the first thousand files.
-- [ ] **TOOL-06**: Headless image-diff harness against reference renders.
+- [x] **TOOL-04**: Measured Uno baseline — a trimmed, published app with startup and frame-time traces.
+- [x] **TOOL-05**: Size-budget CI from the first thousand files.
+- [x] **TOOL-06**: Headless image-diff harness against reference renders.
 
 ## v2 Requirements
 
@@ -200,14 +200,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SPIKE-01 | Phase 1 | Pending |
-| SPIKE-02 | Phase 1 | Pending |
-| SPIKE-03 | Phase 1 | Pending |
-| SPIKE-04 | Phase 1 | Pending |
-| SPIKE-05 | Phase 1 | Pending |
-| SPIKE-06 | Phase 1 | Pending |
-| SPIKE-07 | Phase 1 | Pending |
-| SPIKE-08 | Phase 1 | Pending |
+| SPIKE-01 | Phase 1 | Complete |
+| SPIKE-02 | Phase 1 | Complete |
+| SPIKE-03 | Phase 1 | Complete |
+| SPIKE-04 | Phase 1 | Complete |
+| SPIKE-05 | Phase 1 | Complete |
+| SPIKE-06 | Phase 1 | Complete |
+| SPIKE-07 | Phase 1 | Complete |
+| SPIKE-08 | Phase 1 | Complete |
 | OBJM-01 | Phase 2 | Pending |
 | OBJM-02 | Phase 2 | Pending |
 | OBJM-03 | Phase 2 | Pending |
@@ -287,9 +287,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TOOL-01 | Phase 2 | Pending |
 | TOOL-02 | Phase 2 | Pending |
 | TOOL-03 | Phase 10 | Pending |
-| TOOL-04 | Phase 1 | Pending |
-| TOOL-05 | Phase 1 | Gaps Found |
-| TOOL-06 | Phase 1 | Pending |
+| TOOL-04 | Phase 1 | Complete |
+| TOOL-05 | Phase 1 | Complete |
+| TOOL-06 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 90 total
