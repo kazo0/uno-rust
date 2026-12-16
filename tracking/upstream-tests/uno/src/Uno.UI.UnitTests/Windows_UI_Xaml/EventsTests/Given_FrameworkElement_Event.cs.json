@@ -1,0 +1,24 @@
+{
+  "blob": "ca248adb29594629f8877f8317644446c397cf05",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/EventsTests/Given_FrameworkElement_Event.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_ControlTemplateEvent"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_DataTemplateEvent"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_DataTemplateEvent_OtherControl"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_ItemsPanelTemplateEvent"
+    }
+  ]
+}

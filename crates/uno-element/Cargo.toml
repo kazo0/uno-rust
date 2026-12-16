@@ -13,3 +13,6 @@ uno-types.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
 uno-dispatch.workspace = true
+
+[dev-dependencies]
+uno-host.workspace = true

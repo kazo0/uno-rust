@@ -9,7 +9,9 @@
 //!
 //! Phase 2 lands the object-model slice: the class vtable in the
 //! DependencyObject -> UIElement -> FrameworkElement chain, the type check other element
-//! classes use, and `AddHandler`/`RemoveHandler` (`CUIElement::AddEventListener`, :1880-1925).
+//! classes use, and `AddHandler`/`RemoveHandler` (`CUIElement::AddEventListener`, :1880-1925;
+//! a Loaded handler added to a live element joins the pending Loaded list). Enter/Leave
+//! (`EnterImpl` :1251, `LeaveImpl` :1625) are the iterative walks in `live_tree`.
 //! Layout and rendering are Phase 3 (those members are reported as not present by the port
 //! tracker).
 
@@ -31,6 +33,7 @@ pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 /// Entry points for `Microsoft.UI.Xaml.UIElement`; instances are `Strong<DependencyObject>`

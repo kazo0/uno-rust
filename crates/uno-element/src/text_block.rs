@@ -25,6 +25,7 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {

@@ -18,7 +18,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_USERCONTROL_CONTENT, TYPE_USERCONTROL};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
-use crate::content_control::{ContentHostData, sync_content_parent};
+use crate::content_control::{ContentHostData, content_for_each_child, sync_content_parent};
 use crate::control::CONTROL_VTABLE;
 
 pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -28,6 +28,7 @@ pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(user_control_property_changed),
     default_value: None,
     drain_class_data: None,
+    for_each_child: Some(user_control_for_each_child),
 };
 
 fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -36,6 +37,13 @@ fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {
         self_weak: object.downgrade(),
     });
     object
+}
+
+fn user_control_for_each_child(
+    object: &DependencyObject,
+    f: &mut dyn FnMut(&Strong<DependencyObject>),
+) {
+    content_for_each_child(object, PropertyIndex(PROP_USERCONTROL_CONTENT), f);
 }
 
 fn user_control_property_changed(object: &DependencyObject, change: &PropertyChange) {

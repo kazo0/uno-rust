@@ -1,43 +1,100 @@
-//! The event manager: routed-event raising (TREE-03).
+//! The event manager: routed-event raising (TREE-03), the Loaded list and the deferred
+//! Unloaded queue (TREE-01 ordering).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/dll/eventmgr.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/inc/eventmgr.h
+//!   winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.RoutedEvents.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/EventManager.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/RoutedEventTests/Given_TappedRoutedEvent.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/EventsTests/Given_FrameworkElement_Event.cs
 //!
-//! `RaiseRoutedEventBubbling` (eventmgr.cpp:1309-1395): starting at the source, raise on the
-//! element, then move to its parent, until there is no parent. The parent is read after the
-//! element's handlers ran, as WinUI does. On each element the handlers registered for the
-//! event are copied out first (re-entrant add/remove is safe, no borrow is held while app code
-//! runs); a handler removed by an earlier handler in the same raise is skipped, because its
-//! `release` may already have freed its context. A handler runs when `handled` is false or it
-//! was added with `handled_events_too` (WinUI `REQUEST::m_bHandledEventsToo`).
-//!
+//! **Routed events.** `RaiseRoutedEventBubbling` (eventmgr.cpp:1309-1395): starting at the
+//! source, raise on the element, then move to its parent, until there is no parent. The parent
+//! is read after the element's handlers ran, as WinUI does. On each element the handlers
+//! registered for the event are copied out first (re-entrant add/remove is safe, no borrow is
+//! held while app code runs); a handler removed by an earlier handler in the same raise is
+//! skipped, because its `release` may already have freed its context. A handler runs when
+//! `handled` is false or it was added with `handled_events_too` (`REQUEST::m_bHandledEventsToo`).
 //! Phase 2 raises routed events on any element tree, live or not (Uno's `RaiseEvent` does the
 //! same; WinUI only finds requests for live elements). Class handlers (the `On*` input
 //! overrides) arrive with input in Phase 5 and slot into the same per-element step.
+//!
+//! **Loaded.** `AddRequest` (:425-460) appends the element to the Loaded list when a Loaded
+//! request is added: on Enter (after the element's children, see `live_tree`) or when a Loaded
+//! handler is added to a live element. Removing the element's last Loaded request (on Leave, or
+//! `remove_handler`) drops it from the list (`RemoveFromLoadedEventList`, :1883). The list is
+//! raised only after `RequestRaiseLoadedEventOnNextTick` (`eventmgr.h:134`), which setting the
+//! root visual (`VisualTree.cpp:499`, `xcpcore.cpp:8119-8123`) and adding a live child
+//! (`UIElementCollection.cpp:92`) request. `RaiseLoadedEvent` (:774-830) walks the list in
+//! order, re-reading its length (entries appended by a handler are raised in the same pass),
+//! nulling each entry before raising, and clears it at the end; each request fires once per
+//! live session (`m_bFired`, `bRefire == FALSE`).
+//!
+//! **Unloaded.** `CFrameworkElement::LeaveImpl` raises it through `Raise` with `fRaiseSync`
+//! false (`eventmgr.h:83-91`): the element's Unloaded handlers are captured at Leave and run
+//! later. A handler removed before the run is skipped (its context may be released).
+//!
+//! **Next tick.** Phase 2 has no layout, so the "next tick" is the next `DispatcherQueue::pump`:
+//! one work item, enqueued when the lists need raising, drains the Unloaded queue and then the
+//! Loaded list (WinUI's `Tick` processes the async event queue before the draw pass that raises
+//! Loaded). Phase 3 inserts layout before the Loaded step.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_props::DependencyObject;
 
+use crate::framework_element::FrameworkElement;
+use crate::live_tree::{LiveTreeError, is_live};
 use crate::routed_event::{
-    EventIndex, EventList, HandlerRecord, HandlerToken, ReleaseFn, RoutedEventHandlerFn,
+    EventIndex, EventList, HandlerRecord, HandlerSnapshot, HandlerToken, ReleaseFn,
+    RoutedEventHandlerFn,
 };
 use crate::routed_event_args::RoutedEventArgs;
 
+const LOADED: EventIndex = FrameworkElement::LOADED;
+const UNLOADED: EventIndex = FrameworkElement::UNLOADED;
+
+/// Pending Loaded/Unloaded state for this thread's UI.
+struct Pending {
+    /// `m_pLoadedEventList`; `None` entries were raised (nulled) during the current pass.
+    loaded_list: Vec<Option<Strong<DependencyObject>>>,
+    /// `m_fRaiseLoadedEventNeeded`.
+    raise_loaded_needed: bool,
+    /// Unloaded raises captured at Leave, parent first.
+    unloaded: VecDeque<(Strong<DependencyObject>, Vec<HandlerSnapshot>)>,
+    /// A drain work item is already on the dispatcher queue.
+    // ponytail: goes stale if the thread's queue is dropped or replaced before it pumps (the
+    // item is lost with it); track the queue's identity if hosts ever swap queues mid-session.
+    work_queued: bool,
+}
+
 thread_local! {
     static NEXT_HANDLER_TOKEN: Cell<u64> = const { Cell::new(1) };
+    static PENDING: RefCell<Pending> = const {
+        RefCell::new(Pending {
+            loaded_list: Vec::new(),
+            raise_loaded_needed: false,
+            unloaded: VecDeque::new(),
+            work_queued: false,
+        })
+    };
+}
+
+fn same(a: &DependencyObject, b: &DependencyObject) -> bool {
+    std::ptr::eq(a, b)
 }
 
 /// Appends a handler record to `element`'s list and returns its token
-/// (`CEventManager::AddEventListener`).
+/// (`CEventManager::AddEventListener`). A Loaded handler added to a live element is a new
+/// request, so the element joins the Loaded list (`IsFiringEvents` -> `AddRequest`).
 pub(crate) fn add_handler_record(
-    element: &DependencyObject,
+    element: &Strong<DependencyObject>,
     event: EventIndex,
     handler: RoutedEventHandlerFn,
     ctx: *mut c_void,
@@ -57,8 +114,12 @@ pub(crate) fn add_handler_record(
             ctx,
             release,
             handled_events_too,
+            fired: false,
         });
     });
+    if event == LOADED && is_live(element) {
+        PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
+    }
     token
 }
 
@@ -76,14 +137,142 @@ pub(crate) fn remove_handler_record(
         .flatten()?;
     let event = record.event;
     record.release();
+    if event == LOADED && !has_handler(element, LOADED) {
+        remove_from_loaded_list(element);
+    }
     Some(event)
 }
 
-/// Invokes `element`'s handlers for `event` in registration order, honouring `handled`.
-fn invoke_handlers(element: &DependencyObject, event: EventIndex, args: &mut RoutedEventArgs) {
-    let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(event)) else {
+fn has_handler(element: &DependencyObject, event: EventIndex) -> bool {
+    element
+        .event_list::<EventList, _>(|list| list.has(event))
+        .unwrap_or(false)
+}
+
+/// `RemoveFromLoadedEventList`: erases every entry for `element`. Removed references drop
+/// after the borrow ends (dropping one may free the element and re-enter).
+fn remove_from_loaded_list(element: &DependencyObject) {
+    let mut removed = Vec::new();
+    PENDING.with(|p| {
+        p.borrow_mut().loaded_list.retain_mut(|entry| {
+            if entry.as_ref().is_some_and(|e| same(e, element)) {
+                removed.push(entry.take());
+                false
+            } else {
+                true
+            }
+        });
+    });
+    drop(removed);
+}
+
+/// Enter step after the element's children (`AddRequestsInOrder`): a new live session starts,
+/// and an element with Loaded handlers joins the Loaded list.
+pub(crate) fn add_requests_in_order(element: &Strong<DependencyObject>) {
+    let has_loaded = element
+        .event_list::<EventList, _>(|list| {
+            list.reset_fired();
+            list.has(LOADED)
+        })
+        .unwrap_or(false);
+    if has_loaded {
+        PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
+    }
+}
+
+/// Leave step (`RemoveAllEventListeners`): the element's requests go, so it leaves the Loaded
+/// list.
+pub(crate) fn remove_requests(element: &DependencyObject) {
+    remove_from_loaded_list(element);
+}
+
+/// Captures `element`'s Unloaded handlers to be raised on the next pump. Scheduling failure is
+/// ignored here: callers check `has_dispatcher` before changing a live tree.
+pub(crate) fn queue_unloaded(element: &Strong<DependencyObject>) {
+    let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(UNLOADED)) else {
         return;
     };
+    if snapshot.is_empty() {
+        return;
+    }
+    PENDING.with(|p| p.borrow_mut().unloaded.push_back((element.clone(), snapshot)));
+    let _ = schedule();
+}
+
+/// `RequestRaiseLoadedEventOnNextTick`: the Loaded list is raised on the next pump.
+pub(crate) fn request_raise_loaded_on_next_tick() -> Result<(), LiveTreeError> {
+    PENDING.with(|p| p.borrow_mut().raise_loaded_needed = true);
+    schedule()
+}
+
+/// Whether this thread has a `DispatcherQueue` to raise Loaded/Unloaded from.
+pub(crate) fn has_dispatcher() -> bool {
+    DispatcherQueue::get_for_current_thread().is_some()
+}
+
+fn schedule() -> Result<(), LiveTreeError> {
+    if PENDING.with(|p| p.borrow().work_queued) {
+        return Ok(());
+    }
+    let queue = DispatcherQueue::get_for_current_thread().ok_or(LiveTreeError::NoDispatcherQueue)?;
+    if !queue.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        raise_pending_events,
+        std::ptr::null_mut(),
+    ) {
+        return Err(LiveTreeError::NoDispatcherQueue);
+    }
+    PENDING.with(|p| p.borrow_mut().work_queued = true);
+    Ok(())
+}
+
+/// The work item run by the pump: Unloaded queue first, then the Loaded list.
+extern "C" fn raise_pending_events(_ctx: *mut c_void) {
+    PENDING.with(|p| p.borrow_mut().work_queued = false);
+
+    while let Some((element, snapshot)) = PENDING.with(|p| p.borrow_mut().unloaded.pop_front()) {
+        invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
+    }
+
+    if !PENDING.with(|p| p.borrow().raise_loaded_needed) {
+        return;
+    }
+    let mut index = 0;
+    loop {
+        let entry = PENDING.with(|p| {
+            let mut p = p.borrow_mut();
+            if index < p.loaded_list.len() {
+                // Null the entry before raising, guarding re-entrant removal.
+                Some(p.loaded_list[index].take())
+            } else {
+                None
+            }
+        });
+        let Some(entry) = entry else {
+            break;
+        };
+        index += 1;
+        if let Some(element) = entry {
+            let snapshot = element
+                .event_list::<EventList, _>(|list| list.take_unfired(LOADED))
+                .unwrap_or_default();
+            invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
+        }
+    }
+    let cleared = PENDING.with(|p| {
+        let mut p = p.borrow_mut();
+        p.raise_loaded_needed = false;
+        std::mem::take(&mut p.loaded_list)
+    });
+    drop(cleared);
+}
+
+/// Invokes the snapshot's handlers that are still registered on `element`, honouring `handled`.
+fn invoke_snapshot(
+    element: &DependencyObject,
+    snapshot: Vec<HandlerSnapshot>,
+    args: &mut RoutedEventArgs,
+) {
     for entry in snapshot {
         let still_registered = element
             .event_list::<EventList, _>(|list| list.contains(entry.token))
@@ -94,6 +283,13 @@ fn invoke_handlers(element: &DependencyObject, event: EventIndex, args: &mut Rou
         if !args.handled() || entry.handled_events_too {
             (entry.handler)(entry.ctx, element, args);
         }
+    }
+}
+
+/// Invokes `element`'s handlers for `event` in registration order, honouring `handled`.
+fn invoke_handlers(element: &DependencyObject, event: EventIndex, args: &mut RoutedEventArgs) {
+    if let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(event)) {
+        invoke_snapshot(element, snapshot, args);
     }
 }
 

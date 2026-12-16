@@ -13,12 +13,14 @@
 
 pub mod activation;
 pub mod canvas;
+pub mod content_root;
 pub mod content_control;
 pub mod control;
 pub mod dependency_object_collection;
 pub mod event_manager;
 pub mod framework_element;
 pub mod item_collection;
+pub mod live_tree;
 pub mod observable_vector;
 pub mod panel;
 pub mod routed_event;
@@ -31,12 +33,14 @@ pub mod visual_tree_helper;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use canvas::Canvas;
+pub use content_root::ContentRoot;
 pub use content_control::ContentControl;
 pub use control::Control;
 pub use dependency_object_collection::DependencyObjectCollection;
 pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use framework_element::FrameworkElement;
 pub use item_collection::ItemCollection;
+pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};

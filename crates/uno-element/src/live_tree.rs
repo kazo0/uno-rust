@@ -1,0 +1,128 @@
+//! The live tree: Enter and Leave walks (TREE-01 ordering).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/depends.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/uielement.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/FrameworkElement.cs
+//!
+//! `CDependencyObject::Enter` (depends.cpp:777) -> `CDependencyObject::EnterImpl` (:950)
+//! marks the object live first; `CUIElement::EnterImpl` (uielement.cpp:1251-1418) then enters
+//! the children and only afterwards hands the element's handlers to the event manager
+//! (`AddRequestsInOrder`, which appends Loaded listeners to the Loaded list). So `IN_LIVE_TREE`
+//! is set in pre-order and the Loaded list fills in post-order (children before parent).
+//!
+//! `CFrameworkElement::LeaveImpl` (framework.cpp:2404-2444) raises Unloaded asynchronously
+//! before `CUIElement::LeaveImpl` leaves the children, so Unloaded is queued parent first
+//! (pre-order); `CUIElement::LeaveImpl` (:1625-1838) removes the element's requests, which
+//! drops it from a pending Loaded list.
+//!
+//! WinUI recurses through `Enter`/`Leave`; here both walks use an explicit stack in the same
+//! order so a 10,000-deep tree does not overflow a small thread stack
+//! (`tracking/deviations/02-13-iterative-enter-leave.md`). As in WinUI's
+//! `IsProcessingEnterLeave` guard, a subtree already live is not entered twice, and only live
+//! elements are left.
+
+use std::cell::Cell;
+
+use uno_base::{ObjFlags, Strong};
+use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
+use uno_meta::tables::TYPE_FRAMEWORKELEMENT;
+use uno_props::DependencyObject;
+
+use crate::event_manager;
+
+/// Error returned when a live-tree change cannot be scheduled or is invalid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LiveTreeError {
+    /// There is no `DispatcherQueue` on this thread to raise Loaded/Unloaded from.
+    NoDispatcherQueue,
+    /// The root visual must be a `UIElement`.
+    NotUIElement,
+    /// The root visual already has a parent.
+    AlreadyParented,
+}
+
+impl std::fmt::Display for LiveTreeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            LiveTreeError::NoDispatcherQueue => "no DispatcherQueue on the current thread",
+            LiveTreeError::NotUIElement => "the root visual must be a UIElement",
+            LiveTreeError::AlreadyParented => "element is already the child of another element",
+        })
+    }
+}
+
+impl std::error::Error for LiveTreeError {}
+
+/// Diagnostics observer called synchronously as each element enters (`true`) or leaves
+/// (`false`) the live tree, in walk order (WinUI's element added/removed trace events).
+pub type LiveTreeObserverFn = fn(&DependencyObject, bool);
+
+thread_local! {
+    static OBSERVER: Cell<Option<LiveTreeObserverFn>> = const { Cell::new(None) };
+}
+
+/// Installs (or clears) this thread's live-tree observer.
+pub fn set_live_tree_observer(observer: Option<LiveTreeObserverFn>) {
+    OBSERVER.with(|cell| cell.set(observer));
+}
+
+fn notify(element: &DependencyObject, entering: bool) {
+    if let Some(observer) = OBSERVER.with(Cell::get) {
+        observer(element, entering);
+    }
+}
+
+/// Whether `element` is in a live tree (`CDependencyObject::IsActive`).
+pub fn is_live(element: &Strong<DependencyObject>) -> bool {
+    element.header().flags().contains(ObjFlags::IN_LIVE_TREE)
+}
+
+fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    let mut children = Vec::new();
+    if let Some(for_each_child) = element.class().for_each_child {
+        for_each_child(element, &mut |child| children.push(child.clone()));
+    }
+    children
+}
+
+/// Enters `root` and its subtree into the live tree: `IN_LIVE_TREE` in pre-order, then each
+/// element's handlers are handed to the event manager after its children (post-order).
+pub(crate) fn enter(root: &Strong<DependencyObject>) {
+    // (element, children done)
+    let mut stack: Vec<(Strong<DependencyObject>, bool)> = vec![(root.clone(), false)];
+    while let Some((element, children_done)) = stack.pop() {
+        if children_done {
+            event_manager::add_requests_in_order(&element);
+            continue;
+        }
+        if is_live(&element) {
+            continue;
+        }
+        element.header().set_flag(ObjFlags::IN_LIVE_TREE);
+        notify(&element, true);
+        let children = children_of(&element);
+        stack.push((element, true));
+        stack.extend(children.into_iter().rev().map(|child| (child, false)));
+    }
+}
+
+/// Leaves `root` and its live subtree, in pre-order: Unloaded is queued (FrameworkElements
+/// only), `IN_LIVE_TREE` cleared and the element dropped from the pending Loaded list.
+pub(crate) fn leave(root: &Strong<DependencyObject>) {
+    let mut stack: Vec<Strong<DependencyObject>> = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        if !is_live(&element) {
+            continue;
+        }
+        if is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index()) {
+            event_manager::queue_unloaded(&element);
+        }
+        element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        event_manager::remove_requests(&element);
+        notify(&element, false);
+        let children = children_of(&element);
+        stack.extend(children.into_iter().rev());
+    }
+}

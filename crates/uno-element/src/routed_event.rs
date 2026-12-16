@@ -45,6 +45,9 @@ pub(crate) struct HandlerRecord {
     pub(crate) ctx: *mut c_void,
     pub(crate) release: Option<ReleaseFn>,
     pub(crate) handled_events_too: bool,
+    /// Set once the Loaded raise has invoked this handler for the current live session
+    /// (WinUI `REQUEST::m_bFired`, raised with `bRefire == FALSE`); cleared on Enter.
+    pub(crate) fired: bool,
 }
 
 impl HandlerRecord {
@@ -83,6 +86,33 @@ impl EventList {
                 handled_events_too: r.handled_events_too,
             })
             .collect()
+    }
+
+    pub(crate) fn has(&self, event: EventIndex) -> bool {
+        self.records.iter().any(|r| r.event == event)
+    }
+
+    /// Copies out the handlers for `event` that have not fired this live session and marks
+    /// them fired (the Loaded raise).
+    pub(crate) fn take_unfired(&mut self, event: EventIndex) -> Vec<HandlerSnapshot> {
+        let mut out = Vec::new();
+        for r in self.records.iter_mut().filter(|r| r.event == event && !r.fired) {
+            r.fired = true;
+            out.push(HandlerSnapshot {
+                token: r.token,
+                handler: r.handler,
+                ctx: r.ctx,
+                handled_events_too: r.handled_events_too,
+            });
+        }
+        out
+    }
+
+    /// A new live session starts: every handler may fire once again.
+    pub(crate) fn reset_fired(&mut self) {
+        for r in &mut self.records {
+            r.fired = false;
+        }
     }
 
     pub(crate) fn contains(&self, token: HandlerToken) -> bool {

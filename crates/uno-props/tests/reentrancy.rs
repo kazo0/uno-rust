@@ -75,6 +75,7 @@ static EMPTY_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 fn new_test_type(prefix: &str) -> TypeIndex {
