@@ -10,11 +10,19 @@
 
 use std::fmt;
 
+pub mod color_filter;
 pub mod command_recorder;
 pub mod drawing_enums;
+pub mod effect_filter;
 pub mod drawing_factory;
 pub mod drawing_session;
+pub mod font;
+pub mod font_file;
+pub mod font_provider;
 pub mod geometry;
+pub mod image;
+pub mod image_encoder_decoder;
+pub mod image_frames;
 pub mod path_builder;
 pub mod render_record;
 pub mod round_rectangle;
@@ -22,7 +30,9 @@ pub mod shader;
 pub mod software_render_target;
 pub mod stroke_style;
 
+pub use color_filter::ColorFilter;
 pub use command_recorder::CommandRecorder;
+pub use effect_filter::{EffectFilter, EffectNode};
 pub use drawing_enums::{
     ClipOp, GeometryCombineMode, GeometryFillRule, GradientTileMode, StrokeCap, StrokeJoin,
 };
@@ -30,7 +40,15 @@ pub use drawing_factory::DrawingFactory;
 pub use drawing_session::{
     Color, DrawingSession, IDENTITY_3X2, IDENTITY_4X4, Matrix3x2, Matrix4x4, PathInstance,
 };
+pub use font::{Font, FontFace, FontStretch, FontStyle, FontWeight};
+pub use font_file::{ByteArrayFontFile, FontFile};
+pub use font_provider::FontProvider;
 pub use geometry::{Geometry, GeometryFactory};
+pub use image::{EdgeExtend, Image, ImageSampling};
+pub use image_encoder_decoder::{
+    ImageEncoderDecoder, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,
+};
+pub use image_frames::ImageFrames;
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
 pub use render_record::RenderRecord;
 pub use round_rectangle::RoundRect;
@@ -50,6 +68,10 @@ pub enum GfxError {
     LibraryLoad(String),
     /// PNG encoding failed.
     PngEncode,
+    /// Image bytes could not be decoded (malformed, empty or zero-dimension).
+    Decode,
+    /// The image header exceeds `MAX_IMAGE_PIXELS` or `MAX_GIF_FRAMES` (T-03-09).
+    TooLarge,
 }
 
 impl fmt::Display for GfxError {
@@ -61,6 +83,8 @@ impl fmt::Display for GfxError {
             }
             GfxError::LibraryLoad(message) => write!(f, "cannot load libSkiaSharp: {message}"),
             GfxError::PngEncode => write!(f, "sk_pngencoder_encode failed"),
+            GfxError::Decode => write!(f, "image could not be decoded"),
+            GfxError::TooLarge => write!(f, "image header exceeds the decode caps"),
         }
     }
 }

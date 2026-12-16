@@ -538,6 +538,22 @@ pub(crate) struct SkData {
 }
 
 impl SkData {
+    /// Copies `bytes` into a fresh `sk_data_t` (SkiaSharp's `SKData.CreateCopy`).
+    pub(crate) fn new_with_copy(lib: &Arc<SkiaLibrary>, bytes: &[u8]) -> Result<Self, GfxError> {
+        // SAFETY: bytes is a valid slice for the duration of the call; Skia copies it.
+        let raw = nn(
+            unsafe {
+                lib.sk
+                    .sk_data_new_with_copy(bytes.as_ptr().cast(), bytes.len())
+            },
+            "sk_data_new_with_copy",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
     pub(crate) fn from_raw(lib: &Arc<SkiaLibrary>, raw: *mut sys::sk_data_t) -> Option<Self> {
         if raw.is_null() {
             None
@@ -547,6 +563,10 @@ impl SkData {
                 raw,
             })
         }
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_data_t {
+        self.raw
     }
 
     pub(crate) fn bytes(&self) -> &[u8] {
@@ -564,6 +584,293 @@ impl Drop for SkData {
         // SAFETY: raw is an owned data reference; unref once on drop.
         unsafe { self.lib.sk.sk_data_unref(self.raw) };
     }
+}
+
+/// Copies an `sk_string_t` into a Rust `String` and destroys the native string (SkiaSharp's
+/// `SKString` wrapper disposes the native string it was handed).
+pub(crate) fn take_sk_string(lib: &Arc<SkiaLibrary>, raw: *mut sys::sk_string_t) -> String {
+    if raw.is_null() {
+        return String::new();
+    }
+    // SAFETY: raw is a live owned sk_string_t; c_str/size are valid until destructor.
+    unsafe {
+        let sk = &lib.sk;
+        let ptr = sk.sk_string_get_c_str(raw);
+        let len = sk.sk_string_get_size(raw);
+        let bytes = if ptr.is_null() {
+            &[][..]
+        } else {
+            std::slice::from_raw_parts(ptr.cast::<u8>(), len)
+        };
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        sk.sk_string_destructor(raw);
+        text
+    }
+}
+
+pub(crate) struct SkTypeface {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_typeface_t,
+}
+
+impl SkTypeface {
+    pub(crate) fn from_raw(lib: &Arc<SkiaLibrary>, raw: *mut sys::sk_typeface_t) -> Option<Self> {
+        if raw.is_null() {
+            None
+        } else {
+            Some(Self {
+                lib: Arc::clone(lib),
+                raw,
+            })
+        }
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_typeface_t {
+        self.raw
+    }
+}
+
+impl Drop for SkTypeface {
+    fn drop(&mut self) {
+        // SAFETY: raw is an owned typeface reference; unref once on drop.
+        unsafe { self.lib.sk.sk_typeface_unref(self.raw) };
+    }
+}
+
+pub(crate) struct SkFontMgr {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_fontmgr_t,
+}
+
+impl SkFontMgr {
+    /// The platform's default font manager (`SKFontManager.Default`).
+    pub(crate) fn default_manager(lib: &Arc<SkiaLibrary>) -> Result<Self, GfxError> {
+        // SAFETY: allocates the platform default font manager.
+        let raw = nn(
+            unsafe { lib.sk.sk_fontmgr_create_default() },
+            "sk_fontmgr_create_default",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
+    /// Creates the typeface at `index` of the font `data` (`SKTypeface.FromData`).
+    pub(crate) fn create_from_data(
+        &self,
+        data: *mut sys::sk_data_t,
+        index: i32,
+    ) -> Option<SkTypeface> {
+        // SAFETY: manager and data are live; Skia takes its own reference to the data.
+        let raw = unsafe {
+            self.lib
+                .sk
+                .sk_fontmgr_create_from_data(self.raw, data, index)
+        };
+        SkTypeface::from_raw(&self.lib, raw)
+    }
+}
+
+impl Drop for SkFontMgr {
+    fn drop(&mut self) {
+        // SAFETY: raw is an owned font manager reference; unref once on drop.
+        unsafe { self.lib.sk.sk_fontmgr_unref(self.raw) };
+    }
+}
+
+pub(crate) struct SkFont {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_font_t,
+}
+
+impl SkFont {
+    pub(crate) fn new(
+        lib: &Arc<SkiaLibrary>,
+        typeface: *mut sys::sk_typeface_t,
+        size: f32,
+    ) -> Result<Self, GfxError> {
+        // SAFETY: typeface is live; sk_font_new_with_values takes its own reference to it.
+        let raw = nn(
+            unsafe { lib.sk.sk_font_new_with_values(typeface, size, 1.0, 0.0) },
+            "sk_font_new_with_values",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_font_t {
+        self.raw
+    }
+}
+
+impl Drop for SkFont {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_font_new_with_values and is not used after this drop.
+        unsafe { self.lib.sk.sk_font_delete(self.raw) };
+    }
+}
+
+pub(crate) struct SkTextBlobBuilder {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_textblob_builder_t,
+}
+
+impl SkTextBlobBuilder {
+    pub(crate) fn new(lib: &Arc<SkiaLibrary>) -> Result<Self, GfxError> {
+        // SAFETY: allocates a fresh text blob builder.
+        let raw = nn(
+            unsafe { lib.sk.sk_textblob_builder_new() },
+            "sk_textblob_builder_new",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
+    /// Allocates a positioned run, copies `glyphs`/`positions` in, and returns the built blob
+    /// (ownership of the blob passes to the caller, who must unref it).
+    pub(crate) fn build_positioned_run(
+        &self,
+        font: *const sys::sk_font_t,
+        glyphs: &[u16],
+        positions: &[uno_gfx::PointF],
+    ) -> *mut sys::sk_textblob_t {
+        // SAFETY: builder, font and buffers are live for the call; the run buffers are owned by the
+        // builder and valid until make()/delete.
+        unsafe {
+            let sk = &self.lib.sk;
+            let mut run: sys::sk_textblob_builder_runbuffer_t = std::mem::zeroed();
+            sk.sk_textblob_builder_alloc_run_pos(
+                self.raw,
+                font,
+                glyphs.len() as i32,
+                std::ptr::null(),
+                &mut run,
+            );
+            if !run.glyphs.is_null() && !run.pos.is_null() {
+                std::ptr::copy_nonoverlapping(
+                    glyphs.as_ptr(),
+                    run.glyphs.cast::<u16>(),
+                    glyphs.len(),
+                );
+                for (i, p) in positions.iter().enumerate() {
+                    let dst = run.pos.cast::<f32>().add(i * 2);
+                    *dst = p.x;
+                    *dst.add(1) = p.y;
+                }
+            }
+            sk.sk_textblob_builder_make(self.raw)
+        }
+    }
+}
+
+impl Drop for SkTextBlobBuilder {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_textblob_builder_new and is not used after this drop.
+        unsafe { self.lib.sk.sk_textblob_builder_delete(self.raw) };
+    }
+}
+
+pub(crate) struct SkCodec {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_codec_t,
+}
+
+impl SkCodec {
+    /// Creates a codec from encoded image bytes (`SKCodec.Create`); `None` for undecodable bytes.
+    pub(crate) fn from_bytes(lib: &Arc<SkiaLibrary>, bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() {
+            return None;
+        }
+        let data = SkData::new_with_copy(lib, bytes).ok()?;
+        // SAFETY: data is live; SkCodec::MakeFromData takes its own reference to it.
+        let raw = unsafe { lib.sk.sk_codec_new_from_data(data.raw()) };
+        if raw.is_null() {
+            None
+        } else {
+            Some(Self {
+                lib: Arc::clone(lib),
+                raw,
+            })
+        }
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_codec_t {
+        self.raw
+    }
+
+    /// The encoded image's header size (`sk_codec_get_info`).
+    pub(crate) fn info_size(&self) -> (i32, i32) {
+        // SAFETY: codec is live; info is a valid output struct.
+        unsafe {
+            let mut info: sys::sk_imageinfo_t = std::mem::zeroed();
+            self.lib.sk.sk_codec_get_info(self.raw, &mut info);
+            (info.width, info.height)
+        }
+    }
+
+    pub(crate) fn frame_count(&self) -> i32 {
+        // SAFETY: codec is live.
+        unsafe { self.lib.sk.sk_codec_get_frame_count(self.raw) }
+    }
+
+    pub(crate) fn frame_info(&self, index: i32) -> Option<sys::sk_codec_frameinfo_t> {
+        // SAFETY: codec is live; info is a valid output struct.
+        let mut info: sys::sk_codec_frameinfo_t = unsafe { std::mem::zeroed() };
+        let ok = unsafe {
+            self.lib
+                .sk
+                .sk_codec_get_frame_info_for_index(self.raw, index, &mut info)
+        };
+        ok.then_some(info)
+    }
+
+    pub(crate) fn repetition_count(&self) -> i32 {
+        // SAFETY: codec is live.
+        unsafe { self.lib.sk.sk_codec_get_repetition_count(self.raw) }
+    }
+}
+
+impl Drop for SkCodec {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_codec_new_from_data and is not used after this drop.
+        unsafe { self.lib.sk.sk_codec_destroy(self.raw) };
+    }
+}
+
+/// Encodes a peeked pixmap as PNG (`SKBitmap.Encode` through `sk_pngencoder_encode`).
+pub(crate) fn encode_pixmap_to_png(
+    lib: &Arc<SkiaLibrary>,
+    pixmap: &SkPixmap,
+) -> Result<Vec<u8>, GfxError> {
+    let stream = SkDynamicMemoryWStream::new(lib)?;
+    let options = sys::sk_pngencoder_options_t {
+        fFilterFlags: sys::sk_pngencoder_filterflags_t_ALL_SK_PNGENCODER_FILTER_FLAGS,
+        fZLibLevel: 6,
+        fComments: std::ptr::null_mut(),
+        fGainmap: std::ptr::null(),
+        fGainmapInfo: std::ptr::null(),
+    };
+    // SAFETY: stream and pixmap are live; options is a valid options struct.
+    let ok = unsafe {
+        lib.sk
+            .sk_pngencoder_encode(stream.raw().cast(), pixmap.raw(), &options)
+    };
+    if !ok {
+        return Err(GfxError::PngEncode);
+    }
+    // SAFETY: detach_as_data transfers ownership of the encoded bytes to the returned data.
+    let data_raw = unsafe {
+        lib.sk
+            .sk_dynamicmemorywstream_detach_as_data(stream.raw())
+    };
+    let data = nn(data_raw, "sk_dynamicmemorywstream_detach_as_data")?;
+    let data = SkData::from_raw(lib, data).ok_or(GfxError::PngEncode)?;
+    Ok(data.bytes().to_vec())
 }
 
 // --- paint builders (SkiaDrawingSession.Spare/FillPaint/...) ---
@@ -612,6 +919,94 @@ pub(crate) fn shader_paint(
         sk.sk_paint_set_color(paint.raw(), 0xFFFF_FFFF);
         sk.sk_paint_set_antialias(paint.raw(), true);
         sk.sk_paint_set_shader(paint.raw(), shader);
+    }
+    Ok(paint)
+}
+
+/// Uno's `ImagePaint(opacity, colorFilter)`: the image is the source, so RGB is ignored and the
+/// paint's alpha modulates it.
+pub(crate) fn image_paint(lib: &Arc<SkiaLibrary>, opacity: f32) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    let a = (255.0 * opacity.clamp(0.0, 1.0)) as u8 as u32;
+    // SAFETY: paint is a fresh live paint; setters configure it.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        sk.sk_paint_set_color(paint.raw(), (a << 24) | 0x00FF_FFFF);
+        sk.sk_paint_set_antialias(paint.raw(), true);
+    }
+    Ok(paint)
+}
+
+/// SkiaSharp's `SKSamplingOptions(SKFilterMode)` for the seam's sampling enum.
+pub(crate) fn sk_sampling(sampling: uno_gfx::ImageSampling) -> sys::sk_sampling_options_t {
+    sys::sk_sampling_options_t {
+        fMaxAniso: 0,
+        fUseCubic: false,
+        fCubic: sys::sk_cubic_resampler_t { fB: 0.0, fC: 0.0 },
+        fFilter: match sampling {
+            uno_gfx::ImageSampling::Nearest => sys::sk_filter_mode_t_NEAREST_SK_FILTER_MODE,
+            uno_gfx::ImageSampling::Linear => sys::sk_filter_mode_t_LINEAR_SK_FILTER_MODE,
+        },
+        fMipmap: sys::sk_mipmap_mode_t_NONE_SK_MIPMAP_MODE,
+    }
+}
+
+/// `EdgeExtend` to Skia's shader tile mode (Uno `ToSK(EdgeExtend)`).
+pub(crate) fn sk_edge_extend(extend: uno_gfx::EdgeExtend) -> sys::sk_shader_tilemode_t {
+    match extend {
+        uno_gfx::EdgeExtend::Clamp => sys::sk_shader_tilemode_t_CLAMP_SK_SHADER_TILEMODE,
+        uno_gfx::EdgeExtend::Wrap => sys::sk_shader_tilemode_t_REPEAT_SK_SHADER_TILEMODE,
+        uno_gfx::EdgeExtend::Mirror => sys::sk_shader_tilemode_t_MIRROR_SK_SHADER_TILEMODE,
+        uno_gfx::EdgeExtend::None => sys::sk_shader_tilemode_t_DECAL_SK_SHADER_TILEMODE,
+    }
+}
+
+/// Uno's `LayerPaint(colorFilter, SrcOver)` for `SaveLayer(IColorFilter)`.
+pub(crate) fn layer_color_filter_paint(
+    lib: &Arc<SkiaLibrary>,
+    color_filter: *mut sys::sk_colorfilter_t,
+) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    // SAFETY: paint is a fresh live paint; setters configure it.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        sk.sk_paint_set_antialias(paint.raw(), true);
+        sk.sk_paint_set_blendmode(paint.raw(), sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE);
+        if !color_filter.is_null() {
+            sk.sk_paint_set_colorfilter(paint.raw(), color_filter);
+        }
+    }
+    Ok(paint)
+}
+
+/// Uno's `LayerPaint(null, DstIn)` for `SaveLayerMask`.
+pub(crate) fn mask_layer_paint(lib: &Arc<SkiaLibrary>) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    // SAFETY: paint is a fresh live paint; setters configure it.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        sk.sk_paint_set_antialias(paint.raw(), true);
+        sk.sk_paint_set_blendmode(paint.raw(), sys::sk_blendmode_t_DSTIN_SK_BLENDMODE);
+    }
+    Ok(paint)
+}
+
+/// Uno's `SaveLayer(IEffectFilter)`: a default paint carrying the image filter.
+pub(crate) fn layer_effect_paint(
+    lib: &Arc<SkiaLibrary>,
+    image_filter: *mut sys::sk_imagefilter_t,
+) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    // SAFETY: paint is a fresh live paint; the paint refs the image filter.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        if !image_filter.is_null() {
+            sk.sk_paint_set_imagefilter(paint.raw(), image_filter);
+        }
     }
     Ok(paint)
 }

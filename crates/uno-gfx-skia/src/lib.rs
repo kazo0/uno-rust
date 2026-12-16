@@ -10,15 +10,24 @@
 // single-threaded core (D-18); `Arc` is the published handle shape and backends may be `Send`.
 #![allow(clippy::arc_with_non_send_sync)]
 
+mod skia_color_filter;
 mod skia_command_recorder;
 mod skia_drawing_factory;
 mod skia_drawing_session;
+mod skia_effect_filter;
+mod skia_font;
+mod skia_font_face;
+mod skia_font_provider;
 mod skia_geometry_factory;
 mod skia_handles;
+mod skia_image;
+mod skia_image_decoder;
 mod skia_path_builder;
 mod skia_render_record;
 mod skia_shader;
 mod skia_software_target;
 
 pub use skia_drawing_factory::SkiaDrawingFactory;
+pub use skia_font_provider::SkiaFontProvider;
+pub use skia_image_decoder::SkiaImageDecoder;
 pub use uno_gfx::GfxError;

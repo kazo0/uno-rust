@@ -8,14 +8,17 @@ use std::ptr::null;
 use std::sync::Arc;
 
 use uno_gfx::{
-    Color, CommandRecorder, DrawingFactory, GeometryFactory, GfxError, GradientTileMode, Matrix3x2,
-    Shader, SoftwareRenderTarget,
+    Color, ColorFilter, CommandRecorder, DrawingFactory, EffectFilter, EffectNode, GeometryFactory,
+    GfxError, GradientTileMode, ImageEncoderDecoder, Matrix3x2, Shader, SoftwareRenderTarget,
 };
 use uno_skia_sys as sys;
 use uno_gfx::{PointF, RectF};
 
+use crate::skia_color_filter::SkiaColorFilter;
 use crate::skia_command_recorder::SkiaCommandRecorder;
+use crate::skia_effect_filter::{SkiaEffectFilter, SkiaEffectFuser};
 use crate::skia_geometry_factory::SkiaGeometryFactory;
+use crate::skia_image_decoder::SkiaImageDecoder;
 use crate::skia_handles::{
     invert_matrix3x2, mul_matrix3x2, sk_matrix, sk_point, sk_rect, sk_tile_mode,
     SkPictureRecorder, SkShader, SkiaLibrary,
@@ -128,6 +131,99 @@ impl DrawingFactory for SkiaDrawingFactory {
         Box::new(SkiaGeometryFactory {
             lib: Arc::clone(&self.lib),
         })
+    }
+
+    fn create_image_decoder(&self) -> Box<dyn ImageEncoderDecoder> {
+        Box::new(SkiaImageDecoder::new(Arc::clone(&self.lib)))
+    }
+
+    fn create_tint_color_filter(&self, color: Color) -> Result<Arc<dyn ColorFilter>, GfxError> {
+        // Uno SkiaDrawingFactory.CreateTintColorFilter: SrcIn blend mode over the tint colour.
+        // SAFETY: creates a fresh color filter.
+        let raw = unsafe {
+            self.lib
+                .sk
+                .sk_colorfilter_new_mode(color, sys::sk_blendmode_t_SRCIN_SK_BLENDMODE)
+        };
+        let filter = SkiaColorFilter::from_raw(&self.lib, raw)
+            .ok_or(GfxError::NullHandle("sk_colorfilter_new_mode"))?;
+        Ok(Arc::new(filter))
+    }
+
+    fn create_color_matrix_color_filter(
+        &self,
+        matrix: &[f32; 20],
+    ) -> Result<Arc<dyn ColorFilter>, GfxError> {
+        // SAFETY: matrix is 20 contiguous floats; Skia copies them.
+        let raw = unsafe {
+            self.lib
+                .sk
+                .sk_colorfilter_new_color_matrix(matrix.as_ptr())
+        };
+        let filter = SkiaColorFilter::from_raw(&self.lib, raw)
+            .ok_or(GfxError::NullHandle("sk_colorfilter_new_color_matrix"))?;
+        Ok(Arc::new(filter))
+    }
+
+    fn create_effect_filter(
+        &self,
+        tree: &EffectNode,
+        bounds: &RectF,
+    ) -> Option<Arc<dyn EffectFilter>> {
+        let mut fuser = SkiaEffectFuser::new(Arc::clone(&self.lib));
+        let raw = fuser.fuse_graph(tree, bounds);
+        // Uno logs the fuser's failure reason and returns null; this seam returns None.
+        let _reason = fuser.failure_reason();
+        let filter = SkiaEffectFilter::from_raw(&self.lib, raw)?;
+        Some(Arc::new(filter))
+    }
+
+    fn create_drop_shadow_filter(
+        &self,
+        dx: f32,
+        dy: f32,
+        sigma_x: f32,
+        sigma_y: f32,
+        color: Color,
+    ) -> Result<Arc<dyn EffectFilter>, GfxError> {
+        // Uno SkiaDrawingFactory.CreateDropShadowFilter: offset(compose(blur, modulate tint)).
+        // Skia filters are refcounted and each parent takes its own reference, so every interior
+        // wrapper is released as soon as the root is built.
+        // SAFETY: every handle is live and released in order; null results propagate as errors.
+        unsafe {
+            let sk = &self.lib.sk;
+            let tint = sk.sk_colorfilter_new_mode(color, sys::sk_blendmode_t_MODULATE_SK_BLENDMODE);
+            if tint.is_null() {
+                return Err(GfxError::NullHandle("sk_colorfilter_new_mode"));
+            }
+            let tint_filter = sk.sk_imagefilter_new_color_filter(tint, null(), null());
+            sk.sk_colorfilter_unref(tint);
+            if tint_filter.is_null() {
+                return Err(GfxError::NullHandle("sk_imagefilter_new_color_filter"));
+            }
+            let blur = sk.sk_imagefilter_new_blur(
+                sigma_x,
+                sigma_y,
+                sys::sk_shader_tilemode_t_DECAL_SK_SHADER_TILEMODE,
+                null(),
+                null(),
+            );
+            if blur.is_null() {
+                sk.sk_imagefilter_unref(tint_filter);
+                return Err(GfxError::NullHandle("sk_imagefilter_new_blur"));
+            }
+            let composed = sk.sk_imagefilter_new_compose(blur, tint_filter);
+            sk.sk_imagefilter_unref(blur);
+            sk.sk_imagefilter_unref(tint_filter);
+            if composed.is_null() {
+                return Err(GfxError::NullHandle("sk_imagefilter_new_compose"));
+            }
+            let root = sk.sk_imagefilter_new_offset(dx, dy, composed, null());
+            sk.sk_imagefilter_unref(composed);
+            let filter = SkiaEffectFilter::from_raw(&self.lib, root)
+                .ok_or(GfxError::NullHandle("sk_imagefilter_new_offset"))?;
+            Ok(Arc::new(filter))
+        }
     }
 }
 
