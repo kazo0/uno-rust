@@ -18,11 +18,13 @@
 use std::ffi::c_void;
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
 use uno_meta::tables::{
-    PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
+    PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
+    PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY, TYPE_FRAMEWORKELEMENT,
+    TYPE_UIELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
@@ -34,8 +36,51 @@ use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandle
 pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENT),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
+    on_property_changed: Some(ui_element_property_changed),
     ..ClassVTable::EMPTY
 };
+
+/// `CUIElement::OnPropertySet` (uielement.cpp:763-1060): a property whose metadata carries
+/// `AffectsMeasure`/`AffectsArrange` propagates layout dirty to the element and its ancestors
+/// (`CDependencyObject::PropagateLayoutDirty`, PropertySystem.cpp:1970-1973). `Canvas.Left`/
+/// `Canvas.Top` changes invalidate the parent's arrange (Uno `Canvas.OnLeftChanged`/
+/// `OnTopChanged`, Canvas.cs:23-33/40-50), and a `Visibility` change invalidates the parent's
+/// measure so layout algorithms that inspect child visibility (StackPanel spacing) re-evaluate
+/// (Uno `UIElement.OnVisibilityChanged`, UIElement.cs:573-581).
+fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if is_ui_element(object)
+        && let Some(prop) = property_info(change.property)
+    {
+        let flags = prop.flags();
+        if flags & PROP_FLAG_AFFECTS_MEASURE != 0 {
+            UIElement::invalidate_measure(object);
+        }
+        if flags & PROP_FLAG_AFFECTS_ARRANGE != 0 {
+            UIElement::invalidate_arrange(object);
+        }
+    }
+    if change.property == PropertyIndex(PROP_CANVAS_LEFT)
+        || change.property == PropertyIndex(PROP_CANVAS_TOP)
+    {
+        if let Some(parent) = object.parent() {
+            UIElement::invalidate_arrange(&parent);
+        }
+    }
+    if change.property == PropertyIndex(PROP_UIELEMENT_VISIBILITY) {
+        if let Some(parent) = object.parent() {
+            UIElement::invalidate_measure(&parent);
+        }
+    }
+}
+
+/// `CUIElement::IsCollapsed` (components/elements/UIElement.cpp:1662): `Visibility` is
+/// `Collapsed` (enum value 1; `Visible` is 0 and the default).
+pub(crate) fn is_collapsed(element: &DependencyObject) -> bool {
+    matches!(
+        element.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+        Value::Enum(1)
+    )
+}
 
 /// Entry points for `Microsoft.UI.Xaml.UIElement`; instances are `Strong<DependencyObject>`
 /// like every other object.
@@ -102,10 +147,12 @@ impl UIElement {
                 });
                 let previous_desired = Self::desired_size(element);
                 crate::layout_manager::enter_measure();
-                let desired = if is_framework_element(element) {
-                    crate::framework_element::measure_core(element, available)
-                } else {
+                let desired = if is_collapsed(element) || !is_framework_element(element) {
+                    // `CUIElement::MeasureInternal` (uielement.cpp:4065-4078): a collapsed
+                    // element is layout-suspended and measures to 0x0 without MeasureCore.
                     SizeF::default()
+                } else {
+                    crate::framework_element::measure_core(element, available)
                 };
                 crate::layout_manager::exit_measure();
                 element.with_layout_storage::<LayoutStorage, _>(|state| {
@@ -211,22 +258,30 @@ impl UIElement {
                     state.final_rect = Some(rect);
                 });
                 let old_render_size = Self::render_size(element);
-                crate::layout_manager::enter_arrange();
-                if is_framework_element(element) {
-                    crate::framework_element::arrange_core(element, rect);
-                } else {
+                if is_collapsed(element) {
+                    // `CUIElement::ArrangeInternal` (uielement.cpp:4365-4371): layout-suspended
+                    // elements record the slot and skip ArrangeCore; RenderSize reads 0x0.
                     element.with_layout_storage::<LayoutStorage, _>(|state| {
-                        state.render_size = SizeF {
-                            width: rect.width,
-                            height: rect.height,
-                        };
-                        state.offset = PointF {
-                            x: rect.x,
-                            y: rect.y,
-                        };
+                        state.render_size = SizeF::default();
                     });
+                } else {
+                    crate::layout_manager::enter_arrange();
+                    if is_framework_element(element) {
+                        crate::framework_element::arrange_core(element, rect);
+                    } else {
+                        element.with_layout_storage::<LayoutStorage, _>(|state| {
+                            state.render_size = SizeF {
+                                width: rect.width,
+                                height: rect.height,
+                            };
+                            state.offset = PointF {
+                                x: rect.x,
+                                y: rect.y,
+                            };
+                        });
+                    }
+                    crate::layout_manager::exit_arrange();
                 }
-                crate::layout_manager::exit_arrange();
                 element.with_layout_storage::<LayoutStorage, _>(|state| {
                     state.on_arrange_stack = false;
                 });

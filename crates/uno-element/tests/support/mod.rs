@@ -11,10 +11,11 @@ use std::rc::Rc;
 use serde::Deserialize;
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
-use uno_element::ContentRoot;
+use uno_element::{ContentRoot, UIElement};
 use uno_host::HostCallbacks;
-use uno_props::DependencyObject;
-use uno_types::SizeF;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_props::{DependencyObject, StructValue, Value};
+use uno_types::{RectF, SizeF, Thickness};
 
 /// One named element's expected layout numbers from the oracle JSON.
 #[derive(Debug, Deserialize)]
@@ -114,5 +115,227 @@ impl TestRoot {
     /// Pumps the test `DispatcherQueue` once (`now_ns = 0`), raising deferred Loaded/Unloaded.
     pub fn pump(&self) {
         self._queue.pump(0).expect("pump on the UI thread");
+    }
+}
+
+/// Sets a `f64` dependency property on `element`.
+pub fn set_f64(element: &DependencyObject, property: u32, value: f64) {
+    element
+        .set_value(PropertyIndex(property), Value::F64(value))
+        .expect("f64 property");
+}
+
+/// Sets an enum dependency property on `element`.
+pub fn set_enum(element: &DependencyObject, property: u32, value: i64) {
+    element
+        .set_value(PropertyIndex(property), Value::Enum(value))
+        .expect("enum property");
+}
+
+/// Sets a `Thickness` dependency property on `element`.
+pub fn set_thickness(element: &DependencyObject, property: u32, thickness: Thickness) {
+    element
+        .set_value(
+            PropertyIndex(property),
+            Value::Struct(StructValue::Thickness(thickness)),
+        )
+        .expect("thickness property");
+}
+
+/// Sets `Visibility` (`Visible = 0`, `Collapsed = 1`).
+pub fn set_visibility(element: &DependencyObject, visible: bool) {
+    set_enum(element, uno_meta::tables::PROP_UIELEMENT_VISIBILITY, if visible { 0 } else { 1 });
+}
+
+/// Asserts `element`'s desired size, layout slot, render size and offset against the oracle
+/// node `name` as `f32` (D-01).
+pub fn assert_node(
+    element: &DependencyObject,
+    oracle: &OracleScene,
+    name: &str,
+    scale: f32,
+) {
+    assert_node_with_offset(element, oracle, name, scale, None);
+}
+
+/// `assert_node`, with `offset_override` supplying the WinUI C++ value where Uno's layout
+/// disagrees by a sub-pixel amount (D-02).
+pub fn assert_node_with_offset(
+    element: &DependencyObject,
+    oracle: &OracleScene,
+    name: &str,
+    scale: f32,
+    offset_override: Option<(f32, f32)>,
+) {
+    assert_node_override(element, oracle, name, scale, None, None, offset_override);
+}
+
+/// `assert_node` with per-field WinUI-value overrides (D-02).
+pub fn assert_node_override(
+    element: &DependencyObject,
+    oracle: &OracleScene,
+    name: &str,
+    scale: f32,
+    desired_override: Option<(f32, f32)>,
+    slot_override: Option<RectF>,
+    offset_override: Option<(f32, f32)>,
+) {
+    let expected = oracle.node(name);
+    let expected_desired = desired_override.unwrap_or((
+        expected.desired[0] as f32,
+        expected.desired[1] as f32,
+    ));
+    assert_eq!(
+        UIElement::desired_size(element),
+        SizeF {
+            width: expected_desired.0,
+            height: expected_desired.1,
+        },
+        "{name} desired size at scale {scale}"
+    );
+    let expected_slot = slot_override.unwrap_or(RectF {
+        x: expected.layout_slot[0] as f32,
+        y: expected.layout_slot[1] as f32,
+        width: expected.layout_slot[2] as f32,
+        height: expected.layout_slot[3] as f32,
+    });
+    assert_eq!(
+        UIElement::layout_slot(element).expect("arranged"),
+        expected_slot,
+        "{name} layout slot at scale {scale}"
+    );
+    assert_eq!(
+        UIElement::render_size(element),
+        SizeF {
+            width: expected.render_size[0] as f32,
+            height: expected.render_size[1] as f32,
+        },
+        "{name} render size at scale {scale}"
+    );
+    let offset = UIElement::layout_offset(element);
+    let expected_offset = offset_override.unwrap_or((
+        expected.actual_offset[0] as f32,
+        expected.actual_offset[1] as f32,
+    ));
+    assert_eq!(
+        (offset.x, offset.y),
+        expected_offset,
+        "{name} actual offset at scale {scale}"
+    );
+}
+
+/// Uno's `LayoutSlotWithMarginsAndAlignments`: the arranged rect in the parent's coordinates,
+/// `(ActualOffset, RenderSize)` (`FrameworkElement.Layout.cs:1007`).
+pub fn arranged_rect(element: &DependencyObject) -> RectF {
+    let offset = UIElement::layout_offset(element);
+    let render = UIElement::render_size(element);
+    RectF {
+        x: offset.x,
+        y: offset.y,
+        width: render.width,
+        height: render.height,
+    }
+}
+
+/// Appends `child` to a panel's `Children` collection.
+pub fn append_child(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+    let children = uno_element::Panel::children(parent).expect("panel children");
+    uno_element::UIElementCollection::append(&children, Value::Object(child.clone()))
+        .expect("append child");
+}
+
+/// A minimal custom Panel that measures each child with a configured available size and
+/// arranges it in a configured slot: the Rust counterpart of the oracle scenes' `SlotPanel`.
+pub mod slot_panel {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use uno_element::{Panel, UIElementCollection};
+    use uno_meta::tables::TYPE_PANEL;
+    use uno_props::ClassVTable;
+
+    thread_local! {
+        static SLOTS: RefCell<HashMap<usize, Vec<(SizeF, RectF)>>> = RefCell::new(HashMap::new());
+    }
+
+    fn address(element: &DependencyObject) -> usize {
+        element as *const DependencyObject as usize
+    }
+
+    static SLOT_PANEL_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        create: Some(create_slot_panel),
+        measure_override: Some(slot_panel_measure),
+        arrange_override: Some(slot_panel_arrange),
+        ..ClassVTable::EMPTY
+    };
+
+    fn create_slot_panel(type_index: TypeIndex) -> Strong<DependencyObject> {
+        Panel::create_with_vtable(type_index, &SLOT_PANEL_VTABLE)
+    }
+
+    /// Creates an empty SlotPanel.
+    pub fn create() -> Strong<DependencyObject> {
+        create_slot_panel(TypeIndex(TYPE_PANEL))
+    }
+
+    /// Clears the per-address slot table (a test thread reuses element addresses across scales).
+    pub fn clear() {
+        SLOTS.with(|slots| slots.borrow_mut().clear());
+    }
+
+    /// Appends `child` to `panel` with the available size and slot it is measured and arranged in.
+    pub fn add(
+        panel: &Strong<DependencyObject>,
+        child: Strong<DependencyObject>,
+        available: SizeF,
+        slot: RectF,
+    ) {
+        append_child(panel, &child);
+        let ptr = address(panel);
+        SLOTS.with(|slots| {
+            slots
+                .borrow_mut()
+                .entry(ptr)
+                .or_default()
+                .push((available, slot))
+        });
+    }
+
+    fn slots_for(element: &DependencyObject) -> Vec<(SizeF, RectF)> {
+        let ptr = address(element);
+        SLOTS.with(|slots| slots.borrow().get(&ptr).cloned().unwrap_or_default())
+    }
+
+    fn slot_panel_measure(element: &DependencyObject, _available: SizeF) -> SizeF {
+        let slots = slots_for(element);
+        if let Some(children) = Panel::children(element) {
+            for (index, (available, _)) in slots.iter().enumerate() {
+                if let Ok(Value::Object(child)) =
+                    UIElementCollection::get_at(&children, index as u32)
+                {
+                    UIElement::measure(&child, *available);
+                }
+            }
+        }
+        SizeF::default()
+    }
+
+    fn slot_panel_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+        let slots = slots_for(element);
+        if let Some(children) = Panel::children(element) {
+            for (index, (_, slot)) in slots.iter().enumerate() {
+                if let Ok(Value::Object(child)) =
+                    UIElementCollection::get_at(&children, index as u32)
+                {
+                    UIElement::arrange(&child, *slot);
+                }
+            }
+        }
+        SizeF {
+            width: final_size.width,
+            height: final_size.height,
+        }
     }
 }

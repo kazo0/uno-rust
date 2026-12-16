@@ -688,7 +688,7 @@ impl DependencyObject {
         if let Some(callback) = with_metadata(property, |m| m.changed).flatten() {
             callback(self, &change);
         }
-        if let Some(callback) = self.class.on_property_changed {
+        if let Some(callback) = self.class.find_property_changed() {
             callback(self, &change);
         }
         // `UpdateEffectiveValue` (PropertySystem.cpp:1897-1900) triggers the theme handling for

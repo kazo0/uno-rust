@@ -1,0 +1,28 @@
+{
+  "blob": "18826f2c265796f63d8b58de4e4df75236ea4e28",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/BorderTests/Given_Border.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Border_Has_Fixed_Size"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Border_Has_Margin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Is_Not_Stretch"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Is_Stretch_With_MaxSize"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Is_Stretch_With_MaxSize_And_MinSize"
+    }
+  ]
+}

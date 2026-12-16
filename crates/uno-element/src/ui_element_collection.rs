@@ -32,7 +32,7 @@ use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
 use crate::live_tree::{self, is_live};
 use crate::observable_vector::{CollectionError, ObservableVector, VectorChangedFn};
-use crate::ui_element::{is_self_or_ancestor, is_ui_element};
+use crate::ui_element::{UIElement, is_self_or_ancestor, is_ui_element};
 
 /// A live owner's children can change only when Loaded/Unloaded can be raised.
 fn check_live_owner(owner: Option<&Strong<DependencyObject>>) -> Result<(), CollectionError> {
@@ -167,6 +167,8 @@ impl UIElementCollection {
         check_live_owner(Some(&owner))?;
         child.set_parent(Some(&owner));
         let index = Self::vector(collection).append(value);
+        // `CUIElementCollection::Append` (UIElementCollection.cpp:451): the owner re-measures.
+        UIElement::invalidate_measure(&owner);
         child_added(&owner, &child);
         Ok(index)
     }
@@ -188,6 +190,8 @@ impl UIElementCollection {
             child.set_parent(None);
             return Err(error);
         }
+        // `CUIElementCollection::Insert` (UIElementCollection.cpp:485): the owner re-measures.
+        UIElement::invalidate_measure(&owner);
         child_added(&owner, &child);
         Ok(())
     }
@@ -210,6 +214,7 @@ impl UIElementCollection {
             child_removing(&old_child);
             old_child.set_parent(None);
         }
+        UIElement::invalidate_measure(&owner);
         child_added(&owner, &child);
         Ok(())
     }
@@ -221,7 +226,14 @@ impl UIElementCollection {
         let owner = Self::owner(collection);
         check_live_owner(owner.as_ref())?;
         detach_child(owner.as_ref(), &value);
-        vector.remove_at(index)
+        let result = vector.remove_at(index);
+        if result.is_ok()
+            && let Some(owner) = owner.as_ref()
+        {
+            // `CUIElementCollection::Remove` (UIElementCollection.cpp:1212).
+            UIElement::invalidate_measure(owner);
+        }
+        result
     }
 
     /// Removes the last child and clears its parent link when the collection owns it.
@@ -235,7 +247,13 @@ impl UIElementCollection {
         let owner = Self::owner(collection);
         check_live_owner(owner.as_ref())?;
         detach_child(owner.as_ref(), &value);
-        vector.remove_at_end()
+        let result = vector.remove_at_end();
+        if result.is_ok()
+            && let Some(owner) = owner.as_ref()
+        {
+            UIElement::invalidate_measure(owner);
+        }
+        result
     }
 
     /// Removes the first child equal to `value`, returning whether one was found.
@@ -259,6 +277,9 @@ impl UIElementCollection {
             }
         }
         vector.clear();
+        if let Some(owner) = owner.as_ref() {
+            UIElement::invalidate_measure(owner);
+        }
         Ok(())
     }
 
@@ -292,6 +313,7 @@ impl UIElementCollection {
             child.set_parent(Some(&owner));
         }
         vector.replace_all(items);
+        UIElement::invalidate_measure(&owner);
         for child in &checked {
             child_added(&owner, child);
         }

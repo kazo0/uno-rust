@@ -707,3 +707,156 @@ fn measure_reinvalidate_recovers_after_override_changes() {
         }
     );
 }
+
+// --- Ported from Uno Given_FrameworkElement_Layouting.cs (03-09 sweep) -------------------
+
+thread_local! {
+    static LAYOUT_UPDATED_COUNTS: RefCell<(u32, u32)> = RefCell::new((0, 0));
+}
+
+extern "C" fn on_sut_layout_updated(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow_mut().0 += 1);
+}
+
+extern "C" fn on_item_layout_updated(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow_mut().1 += 1);
+}
+
+/// Ported from `Given_FrameworkElement.When_LayoutUpdated`
+/// (`src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_Layouting.cs:25-82`):
+/// direct Measure/Arrange calls do not raise LayoutUpdated; the layout loop raises it once per
+/// pass and not again when the tree is clean. The original uses a Grid; here a StackPanel with
+/// a Border child (Grid is plan 03-15).
+#[test]
+fn when_layout_updated() {
+    LAYOUT_UPDATED_COUNTS.with(|counts| *counts.borrow_mut() = (0, 0));
+    let sut = uno_element::StackPanel::create();
+    let item = uno_element::Border::create();
+    append_child(&sut, &item);
+    UIElement::add_handler(
+        &sut,
+        FrameworkElement::LAYOUT_UPDATED,
+        on_sut_layout_updated,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        &item,
+        FrameworkElement::LAYOUT_UPDATED,
+        on_item_layout_updated,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 2.0,
+            height: 2.0,
+        },
+        1.0,
+    );
+    root.set_content(&sut);
+
+    UIElement::measure(
+        &sut,
+        SizeF {
+            width: 1.0,
+            height: 1.0,
+        },
+    );
+    UIElement::arrange(
+        &sut,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        },
+    );
+    let sut_update_1 = LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow().0);
+
+    UIElement::measure(
+        &sut,
+        SizeF {
+            width: 2.0,
+            height: 2.0,
+        },
+    );
+    UIElement::arrange(
+        &sut,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 2.0,
+            height: 2.0,
+        },
+    );
+    let sut_update_2 = LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow().0);
+
+    UIElement::arrange(
+        &sut,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 2.0,
+            height: 2.0,
+        },
+    );
+    let sut_update_3 = LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow().0);
+
+    UIElement::invalidate_measure(&sut);
+    root.layout().expect("layout pass");
+    let sut_update_4 = LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow().0);
+
+    root.layout().expect("clean layout pass");
+    let sut_update_5 = LAYOUT_UPDATED_COUNTS.with(|counts| counts.borrow().0);
+
+    assert_eq!(sut_update_1, 0, "sut-1");
+    assert_eq!(sut_update_2, 0, "sut-2");
+    assert_eq!(sut_update_3, 0, "sut-3");
+    assert_eq!(sut_update_4, 1, "sut-4");
+    assert_eq!(sut_update_5, 1, "sut-5");
+}
+
+extern "C" fn noop_layout_updated(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+}
+
+/// Ported from `Given_FrameworkElement.When_LayoutUpdated_Should_Not_Keep_Elements_Alive`
+/// (`Given_FrameworkElement_Layouting.cs:113-132`): the LayoutUpdated subscriber list holds
+/// only weak references, so subscribing does not keep an otherwise unreachable element alive.
+#[test]
+fn when_layout_updated_should_not_keep_elements_alive() {
+    let weak = {
+        let element = DependencyObject::with_type(
+            TypeIndex(TYPE_FRAMEWORKELEMENT),
+            FrameworkElement::class_vtable(),
+        );
+        UIElement::add_handler(
+            &element,
+            FrameworkElement::LAYOUT_UPDATED,
+            noop_layout_updated,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        element.downgrade()
+    };
+    assert!(
+        weak.upgrade().is_none(),
+        "the LayoutUpdated subscriber list must not keep the element alive"
+    );
+}
