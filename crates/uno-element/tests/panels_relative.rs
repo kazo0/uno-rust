@@ -945,7 +945,7 @@ fn verify_right_and_out_of_panel() {
     assert_node_rects(&graph, node1, rect(100.0, 0.0, 0.0, 100.0), rect(100.0, 0.0, 0.0, 100.0), "node1");
 }
 
-fn vertical_multi_directional_leaf_case(final_h: f32) {
+fn vertical_multi_directional_leaf_case(final_h: f32) -> RPGraph {
     let available = size(2000.0, 2000.0);
     let final_rect = rect(0.0, 0.0, 100.0, final_h);
     let mut graph = RPGraph::new();
@@ -963,17 +963,24 @@ fn vertical_multi_directional_leaf_case(final_h: f32) {
     assert_node_rects(&graph, node0, rect(0.0, 0.0, 100.0, final_h), rect(0.0, 0.0, 100.0, 100.0), "node0");
     assert_node_rects(&graph, node1, rect(0.0, 0.0, 100.0, final_h), rect(0.0, final_h - 200.0, 100.0, 200.0), "node1");
     assert_node_rects(&graph, node2, rect(0.0, 100.0, 100.0, final_h - 300.0), rect(0.0, 100.0, 100.0, final_h - 300.0), "node2");
+    graph
 }
 
 /// `RelativePanelUnitTests.VerifyVerticalMultiDirectionalLeaf` (RelativePanelUnitTests.cs:898-1010).
 #[test]
 fn verify_vertical_multi_directional_leaf() {
-    vertical_multi_directional_leaf_case(550.0);
-    vertical_multi_directional_leaf_case(450.0);
-    vertical_multi_directional_leaf_case(350.0);
+    for (index, final_h) in [550.0_f32, 450.0, 350.0].into_iter().enumerate() {
+        let graph = vertical_multi_directional_leaf_case(final_h);
+        assert_eq!(
+            graph.node(2).arrange_rect.height,
+            final_h - 300.0,
+            "case {} node2 arrange height",
+            index + 1
+        );
+    }
 }
 
-fn horizontal_multi_directional_leaf_case(final_w: f32) {
+fn horizontal_multi_directional_leaf_case(final_w: f32) -> RPGraph {
     let available = size(2000.0, 2000.0);
     let final_rect = rect(0.0, 0.0, final_w, 100.0);
     let mut graph = RPGraph::new();
@@ -991,14 +998,21 @@ fn horizontal_multi_directional_leaf_case(final_w: f32) {
     assert_node_rects(&graph, node0, rect(0.0, 0.0, final_w, 100.0), rect(0.0, 0.0, 100.0, 100.0), "node0");
     assert_node_rects(&graph, node1, rect(0.0, 0.0, final_w, 100.0), rect(final_w - 200.0, 0.0, 200.0, 100.0), "node1");
     assert_node_rects(&graph, node2, rect(100.0, 0.0, final_w - 300.0, 100.0), rect(100.0, 0.0, final_w - 300.0, 100.0), "node2");
+    graph
 }
 
 /// `RelativePanelUnitTests.VerifyHorizontalMultiDirectionalLeaf` (RelativePanelUnitTests.cs:1012-1124).
 #[test]
 fn verify_horizontal_multi_directional_leaf() {
-    horizontal_multi_directional_leaf_case(550.0);
-    horizontal_multi_directional_leaf_case(450.0);
-    horizontal_multi_directional_leaf_case(350.0);
+    for (index, final_w) in [550.0_f32, 450.0, 350.0].into_iter().enumerate() {
+        let graph = horizontal_multi_directional_leaf_case(final_w);
+        assert_eq!(
+            graph.node(2).arrange_rect.width,
+            final_w - 300.0,
+            "case {} node2 arrange width",
+            index + 1
+        );
+    }
 }
 
 /// `RelativePanelUnitTests.VerifyAboveVerticallyCenteredRoot` (RelativePanelUnitTests.cs:1126-1181).
