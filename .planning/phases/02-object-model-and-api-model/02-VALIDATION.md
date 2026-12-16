@@ -84,6 +84,14 @@ created: "2026-12-15"
 | 02-15-03 | 15 | 9 | OBJM-05 | T-02-34 | RequestedTheme walk and theme on Enter | unit | `cargo test -p uno-props -p uno-element && cargo xtask stub-gate && cargo clippy --workspace --all-targets -- -D warnings && cargo xtask port-status --check` | ✅ | ✅ green |
 | 02-16-01 | 16 | 9 | TREE-02 | T-02-35 | Name registered in page scope found from descendant | tracer | `cargo test -p uno-element --test namescope && cargo xtask port-status --check` | ✅ | ✅ green |
 | 02-16-02 | 16 | 9 | TREE-02 | T-02-36 | Template/UserControl scopes, duplicates, weak registrations, ported Uno tests | unit | `cargo test -p uno-element && cargo xtask port-status --check && cargo xtask stub-gate && cargo clippy -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
+| 02-17-01 | 17 | 1 | TREE-01, OBJM-09 | T-02-SC | Content self/ancestor/already-parented rejected before store mutation | tracer | `cargo test -p uno-element -p uno-props && cargo xtask capi-harness` | ✅ | ✅ green |
+| 02-17-02 | 17 | 1 | TREE-01, OBJM-09 | T-02-SC | Collection removals clear parent only when owned; clear no-dispatcher guard | unit | `cargo test -p uno-element -p uno-props && cargo xtask capi-harness` | ✅ | ✅ green |
+| 02-18-01 | 18 | 1 | ABI-01 | T-02-SC | Handles issued process-wide keyed by owning thread | tracer | `cargo test -p uno-capi --test threads` | ✅ | ✅ green |
+| 02-18-02 | 18 | 1 | ABI-01 | T-02-SC | Posted releases routed to owning thread | unit | `cargo test -p uno-capi && cargo xtask capi-header-check && cargo xtask capi-harness` | ✅ | ✅ green |
+| 02-19-01 | 19 | 2 | OBJM-05 | T-02-SC | IsTextScaleFactorEnabled cross-DP family inheritance | tracer | `cargo test -p uno-props -p uno-element` | ✅ | ✅ green |
+| 02-19-02 | 19 | 2 | OBJM-05 | T-02-SC | Family owner matching by assignability | unit | `cargo test -p uno-props -p uno-element && cargo xtask stub-gate` | ✅ | ✅ green |
+| 02-20-01 | 20 | 1 | TOOL-01, TOOL-02 | T-02-SC | Extractor scans past all attributes; awaiting on completed plans rejected | tracer | `cargo test -p xtask port_status && cargo xtask port-status --check` | ✅ | ✅ green |
+| 02-20-02 | 20 | 1 | TOOL-01 | T-02-SC | when_set_parent ported; stale dispositions re-grounded | unit | `cargo test -p uno-props && cargo xtask port-status --check && cargo xtask stub-gate` | ✅ | ✅ green |
 
 Generated from the 16 plans / 9 waves (waves: 1 = 02-01; 2 = 02-02..02-05; 3 = 02-06; 4 = 02-07, 02-08; 5 = 02-09; 6 = 02-10, 02-11; 7 = 02-12; 8 = 02-13, 02-14; 9 = 02-15, 02-16). Every task has an `<automated>` verify; the slow gates (Miri, `pwsh` XamlOM build, C harness, `cargo test --workspace`) sit at the end of their plan or in the wave gate, not in the per-task loop.
 
