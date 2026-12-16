@@ -1,11 +1,14 @@
-//! Composition C ABI tests (REND-01, D-13, D-22): a host creates a compositor and visuals
-//! over the generic ABI, configures them by member ID, and a DependencyProperty call on a
-//! composition handle is refused with `UNO_ERR_TYPE_MISMATCH`.
+//! Composition C ABI tests (REND-01, D-13, D-22): a host creates a compositor, visuals,
+//! brushes and clips over the generic ABI, configures them by member ID, builds a visual
+//! tree, and wrong handle kinds are refused with `UNO_ERR_TYPE_MISMATCH`.
 
 use uno_base::live_objects;
 use uno_capi::*;
 use uno_meta::tables::{
-    PROP_UIELEMENT_OPACITY, PROP_VISUAL_SIZE, TYPE_CANVAS, TYPE_COMPOSITIONOBJECT,
+    PROP_COMPOSITIONCOLORBRUSH_COLOR, PROP_COMPOSITIONGRADIENTBRUSH_MAPPINGMODE,
+    PROP_COMPOSITIONLINEARGRADIENTBRUSH_STARTPOINT, PROP_SPRITEVISUAL_BRUSH, PROP_UIELEMENT_OPACITY,
+    PROP_VISUAL_OPACITY, PROP_VISUAL_SIZE, TYPE_CANVAS, TYPE_COMPOSITIONCOLORBRUSH,
+    TYPE_COMPOSITIONLINEARGRADIENTBRUSH, TYPE_COMPOSITIONOBJECT, TYPE_CONTAINERVISUAL,
     TYPE_SPRITEVISUAL,
 };
 
@@ -29,6 +32,16 @@ fn create_composition(compositor: u64, type_id: u32) -> u64 {
     assert_eq!(status, UNO_OK);
     assert_ne!(handle, 0);
     handle
+}
+
+fn child_count(container: u64) -> u32 {
+    let mut count = 0u32;
+    // SAFETY: `count` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_visual_children_count(container, &mut count) },
+        UNO_OK
+    );
+    count
 }
 
 #[test]
@@ -116,6 +129,260 @@ fn every_dp_entry_point_rejects_composition_handles() {
     );
 
     assert_eq!(uno_release(sprite), UNO_OK);
+    assert_eq!(uno_release(compositor), UNO_OK);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn visual_children_insert_at_top_remove_and_count() {
+    init();
+    let baseline = live_objects();
+    let compositor = create_compositor();
+    let container = create_composition(compositor, TYPE_CONTAINERVISUAL);
+    let sprite_a = create_composition(compositor, TYPE_SPRITEVISUAL);
+    let sprite_b = create_composition(compositor, TYPE_SPRITEVISUAL);
+
+    assert_eq!(
+        uno_visual_children_insert_at_top(container, sprite_a),
+        UNO_OK
+    );
+    assert_eq!(
+        uno_visual_children_insert_at_top(container, sprite_b),
+        UNO_OK
+    );
+    assert_eq!(child_count(container), 2);
+
+    assert_eq!(uno_visual_children_remove(container, sprite_a), UNO_OK);
+    assert_eq!(child_count(container), 1);
+
+    assert_eq!(
+        uno_visual_children_insert_at_bottom(container, sprite_a),
+        UNO_OK
+    );
+    assert_eq!(child_count(container), 2);
+
+    // A brush is not a visual and cannot be inserted as a child.
+    let brush = create_composition(compositor, TYPE_COMPOSITIONCOLORBRUSH);
+    assert_eq!(
+        uno_visual_children_insert_at_top(container, brush),
+        UNO_ERR_TYPE_MISMATCH
+    );
+    let mut count = 0u32;
+    // SAFETY: `count` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_visual_children_count(brush, &mut count) },
+        UNO_ERR_TYPE_MISMATCH
+    );
+
+    assert_eq!(uno_release(brush), UNO_OK);
+    assert_eq!(uno_release(sprite_a), UNO_OK);
+    assert_eq!(uno_release(sprite_b), UNO_OK);
+    assert_eq!(uno_release(container), UNO_OK);
+    assert_eq!(uno_release(compositor), UNO_OK);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn brush_color_is_set_and_assigned_to_sprite() {
+    init();
+    let baseline = live_objects();
+    let compositor = create_compositor();
+    let sprite = create_composition(compositor, TYPE_SPRITEVISUAL);
+    let brush = create_composition(compositor, TYPE_COMPOSITIONCOLORBRUSH);
+
+    assert_eq!(
+        uno_composition_set_color(brush, PROP_COMPOSITIONCOLORBRUSH_COLOR, 0xFF11_2233),
+        UNO_OK
+    );
+    let mut color = 0u32;
+    // SAFETY: `color` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_composition_get_color(brush, PROP_COMPOSITIONCOLORBRUSH_COLOR, &mut color) },
+        UNO_OK
+    );
+    assert_eq!(color, 0xFF11_2233);
+
+    assert_eq!(
+        uno_composition_set_object(sprite, PROP_SPRITEVISUAL_BRUSH, brush),
+        UNO_OK
+    );
+    let mut got = 0u64;
+    // SAFETY: `got` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_composition_get_object(sprite, PROP_SPRITEVISUAL_BRUSH, &mut got) },
+        UNO_OK
+    );
+    assert_ne!(got, 0);
+    let mut got_color = 0u32;
+    // SAFETY: `got_color` is a valid out pointer.
+    assert_eq!(
+        unsafe {
+            uno_composition_get_color(got, PROP_COMPOSITIONCOLORBRUSH_COLOR, &mut got_color)
+        },
+        UNO_OK
+    );
+    assert_eq!(got_color, 0xFF11_2233);
+
+    // Clearing the brush writes handle 0.
+    assert_eq!(
+        uno_composition_set_object(sprite, PROP_SPRITEVISUAL_BRUSH, 0),
+        UNO_OK
+    );
+    let mut cleared = 99u64;
+    // SAFETY: `cleared` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_composition_get_object(sprite, PROP_SPRITEVISUAL_BRUSH, &mut cleared) },
+        UNO_OK
+    );
+    assert_eq!(cleared, 0);
+
+    assert_eq!(uno_release(got), UNO_OK);
+    assert_eq!(uno_release(brush), UNO_OK);
+    assert_eq!(uno_release(sprite), UNO_OK);
+    assert_eq!(uno_release(compositor), UNO_OK);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn unknown_member_and_wrong_setter_return_errors() {
+    init();
+    let baseline = live_objects();
+    let compositor = create_compositor();
+    let sprite = create_composition(compositor, TYPE_SPRITEVISUAL);
+
+    assert_eq!(
+        uno_composition_set_f64(sprite, 0xFFFF_FFFF, 1.0),
+        UNO_ERR_UNKNOWN_PROPERTY
+    );
+    let mut value = 0.0;
+    // SAFETY: `value` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_composition_get_f64(sprite, 0xFFFF_FFFF, &mut value) },
+        UNO_ERR_UNKNOWN_PROPERTY
+    );
+    assert_eq!(
+        uno_composition_set_vec2(sprite, 0xFFFF_FFFF, 1.0, 1.0),
+        UNO_ERR_UNKNOWN_PROPERTY
+    );
+    // A known member of the wrong value kind is a type mismatch, not an unknown property.
+    assert_eq!(
+        uno_composition_set_f64(sprite, PROP_VISUAL_SIZE, 1.0),
+        UNO_ERR_TYPE_MISMATCH
+    );
+    // A member declared on another composition type is also a type mismatch.
+    assert_eq!(
+        uno_composition_set_color(sprite, PROP_COMPOSITIONCOLORBRUSH_COLOR, 0xFF00_0000),
+        UNO_ERR_TYPE_MISMATCH
+    );
+
+    // The visual members still work on a SpriteVisual (it derives from Visual).
+    assert_eq!(
+        uno_composition_set_f64(sprite, PROP_VISUAL_OPACITY, 0.25),
+        UNO_OK
+    );
+    // SAFETY: `value` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_composition_get_f64(sprite, PROP_VISUAL_OPACITY, &mut value) },
+        UNO_OK
+    );
+    assert_eq!(value, 0.25);
+
+    assert_eq!(uno_release(sprite), UNO_OK);
+    assert_eq!(uno_release(compositor), UNO_OK);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn object_type_mismatch_on_wrong_value_handle() {
+    init();
+    let baseline = live_objects();
+    let compositor = create_compositor();
+    let sprite = create_composition(compositor, TYPE_SPRITEVISUAL);
+    let other_sprite = create_composition(compositor, TYPE_SPRITEVISUAL);
+    let mut canvas = 0u64;
+    // SAFETY: `canvas` is a valid out pointer.
+    assert_eq!(unsafe { uno_create(TYPE_CANVAS, &mut canvas) }, UNO_OK);
+
+    // A DependencyObject handle is not a composition object.
+    assert_eq!(
+        uno_composition_set_object(sprite, PROP_SPRITEVISUAL_BRUSH, canvas),
+        UNO_ERR_TYPE_MISMATCH
+    );
+    // A composition handle of the wrong kind is also a type mismatch.
+    assert_eq!(
+        uno_composition_set_object(sprite, PROP_SPRITEVISUAL_BRUSH, other_sprite),
+        UNO_ERR_TYPE_MISMATCH
+    );
+    // And a composition call on a DependencyObject handle is refused too.
+    assert_eq!(
+        uno_composition_set_object(canvas, PROP_SPRITEVISUAL_BRUSH, sprite),
+        UNO_ERR_TYPE_MISMATCH
+    );
+
+    assert_eq!(uno_release(canvas), UNO_OK);
+    assert_eq!(uno_release(other_sprite), UNO_OK);
+    assert_eq!(uno_release(sprite), UNO_OK);
+    assert_eq!(uno_release(compositor), UNO_OK);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn gradient_brush_stops_and_members_round_trip() {
+    init();
+    let baseline = live_objects();
+    let compositor = create_compositor();
+    let brush = create_composition(compositor, TYPE_COMPOSITIONLINEARGRADIENTBRUSH);
+    let color_brush = create_composition(compositor, TYPE_COMPOSITIONCOLORBRUSH);
+
+    assert_eq!(uno_gradient_brush_append_stop(brush, 0.0, 0xFFFF_0000), UNO_OK);
+    assert_eq!(uno_gradient_brush_append_stop(brush, 1.0, 0xFF00_00FF), UNO_OK);
+    assert_eq!(
+        uno_composition_set_vec2(
+            brush,
+            PROP_COMPOSITIONLINEARGRADIENTBRUSH_STARTPOINT,
+            0.0,
+            0.5
+        ),
+        UNO_OK
+    );
+    let mut x = 0.0;
+    let mut y = 0.0;
+    // SAFETY: both out pointers are valid.
+    assert_eq!(
+        unsafe {
+            uno_composition_get_vec2(
+                brush,
+                PROP_COMPOSITIONLINEARGRADIENTBRUSH_STARTPOINT,
+                &mut x,
+                &mut y,
+            )
+        },
+        UNO_OK
+    );
+    assert_eq!((x, y), (0.0, 0.5));
+
+    assert_eq!(
+        uno_composition_set_enum(brush, PROP_COMPOSITIONGRADIENTBRUSH_MAPPINGMODE, 0),
+        UNO_OK
+    );
+    let mut mode = -1i64;
+    // SAFETY: `mode` is a valid out pointer.
+    assert_eq!(
+        unsafe {
+            uno_composition_get_enum(brush, PROP_COMPOSITIONGRADIENTBRUSH_MAPPINGMODE, &mut mode)
+        },
+        UNO_OK
+    );
+    assert_eq!(mode, 0);
+
+    // Appending a stop on a non-gradient brush is a type mismatch.
+    assert_eq!(
+        uno_gradient_brush_append_stop(color_brush, 0.5, 0xFF00_FF00),
+        UNO_ERR_TYPE_MISMATCH
+    );
+
+    assert_eq!(uno_release(color_brush), UNO_OK);
+    assert_eq!(uno_release(brush), UNO_OK);
     assert_eq!(uno_release(compositor), UNO_OK);
     assert_eq!(live_objects(), baseline);
 }

@@ -100,6 +100,19 @@ int32_t uno_compositor_create(uint64_t *out_handle);
 int32_t uno_composition_create(uint64_t compositor, uint32_t type_id, uint64_t *out_handle);
 
 /**
+ * Sets an `f64` member by stable composition member ID.
+ */
+int32_t uno_composition_set_f64(uint64_t handle, uint32_t member_id, double value);
+
+/**
+ * Reads an `f64` member by stable composition member ID.
+ *
+ * # Safety
+ * `out_value` must be valid for one `f64` write.
+ */
+int32_t uno_composition_get_f64(uint64_t handle, uint32_t member_id, double *out_value);
+
+/**
  * Sets a 2D vector member (`x`, `y`) by stable composition member ID.
  */
 int32_t uno_composition_set_vec2(uint64_t handle, uint32_t member_id, double x, double y);
@@ -111,6 +124,106 @@ int32_t uno_composition_set_vec2(uint64_t handle, uint32_t member_id, double x, 
  * `out_x` and `out_y` must be valid for one `f64` write each.
  */
 int32_t uno_composition_get_vec2(uint64_t handle, uint32_t member_id, double *out_x, double *out_y);
+
+/**
+ * Sets a 3D vector member (`x`, `y`, `z`) by stable composition member ID.
+ */
+int32_t uno_composition_set_vec3(uint64_t handle, uint32_t member_id, double x, double y, double z);
+
+/**
+ * Reads a 3D vector member (`x`, `y`, `z`) by stable composition member ID.
+ *
+ * # Safety
+ * `out_x`, `out_y` and `out_z` must be valid for one `f64` write each.
+ */
+int32_t uno_composition_get_vec3(uint64_t handle,
+                                 uint32_t member_id,
+                                 double *out_x,
+                                 double *out_y,
+                                 double *out_z);
+
+/**
+ * Sets a `bool` member by stable composition member ID.
+ */
+int32_t uno_composition_set_bool(uint64_t handle, uint32_t member_id, bool value);
+
+/**
+ * Reads a `bool` member by stable composition member ID.
+ *
+ * # Safety
+ * `out_value` must be valid for one `bool` write.
+ */
+int32_t uno_composition_get_bool(uint64_t handle, uint32_t member_id, bool *out_value);
+
+/**
+ * Sets a color member (`0xAARRGGBB`) by stable composition member ID.
+ */
+int32_t uno_composition_set_color(uint64_t handle, uint32_t member_id, uint32_t argb);
+
+/**
+ * Reads a color member (`0xAARRGGBB`) by stable composition member ID.
+ *
+ * # Safety
+ * `out_argb` must be valid for one `u32` write.
+ */
+int32_t uno_composition_get_color(uint64_t handle, uint32_t member_id, uint32_t *out_argb);
+
+/**
+ * Sets an object member to the composition object named by `value_handle`; handle 0 clears
+ * the member.
+ */
+int32_t uno_composition_set_object(uint64_t handle, uint32_t member_id, uint64_t value_handle);
+
+/**
+ * Gets an object member and mints a new handle owning one strong reference to it (release
+ * it with `uno_release`). A cleared member writes 0.
+ *
+ * # Safety
+ * `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_composition_get_object(uint64_t handle, uint32_t member_id, uint64_t *out_handle);
+
+/**
+ * Sets an enum member by stable composition member ID.
+ */
+int32_t uno_composition_set_enum(uint64_t handle, uint32_t member_id, int64_t value);
+
+/**
+ * Reads an enum member by stable composition member ID.
+ *
+ * # Safety
+ * `out_value` must be valid for one `i64` write.
+ */
+int32_t uno_composition_get_enum(uint64_t handle, uint32_t member_id, int64_t *out_value);
+
+/**
+ * Inserts `child` at the top of `container`'s children (rendered last, above every sibling).
+ */
+int32_t uno_visual_children_insert_at_top(uint64_t container, uint64_t child);
+
+/**
+ * Inserts `child` at the bottom of `container`'s children (rendered first).
+ */
+int32_t uno_visual_children_insert_at_bottom(uint64_t container, uint64_t child);
+
+/**
+ * Removes `child` from `container`'s children. Removing a child that is not present is a
+ * no-op (Uno's `VisualCollection.Remove` returns void).
+ */
+int32_t uno_visual_children_remove(uint64_t container, uint64_t child);
+
+/**
+ * Writes the number of children of `container`.
+ *
+ * # Safety
+ * `out_count` must be valid for one `u32` write.
+ */
+int32_t uno_visual_children_count(uint64_t container, uint32_t *out_count);
+
+/**
+ * Appends a color stop (`offset`, `0xAARRGGBB`) to a gradient brush.
+ */
+int32_t uno_gradient_brush_append_stop(uint64_t brush, double offset, uint32_t argb);
 
 /**
  * Registers the host callbacks, records the calling thread as the UI thread and creates

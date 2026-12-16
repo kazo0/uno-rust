@@ -117,6 +117,15 @@ impl ShapeVisual {
         }
     }
 
+    /// Wraps an existing composition object when it is a `ShapeVisual`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::ShapeVisual).then(|| Self {
+            container: ContainerVisual {
+                visual: Visual::from_object(object.clone()),
+            },
+        })
+    }
+
     pub fn as_container(&self) -> &ContainerVisual {
         &self.container
     }

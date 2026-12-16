@@ -114,6 +114,18 @@ impl CompositionGradientBrush {
         })
     }
 
+    /// Wraps an existing composition object when it is a linear or radial gradient brush.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        matches!(
+            object.kind(),
+            CompositionKind::CompositionLinearGradientBrush
+                | CompositionKind::CompositionRadialGradientBrush
+        )
+        .then(|| Self {
+            brush: CompositionBrush::from_object(object.clone()),
+        })
+    }
+
     fn with_gradient_mut<R>(&self, f: impl FnOnce(&mut GradientBrushData) -> R) -> R {
         let mut data = self.brush.object.data.borrow_mut();
         match &mut *data {
@@ -333,6 +345,15 @@ impl CompositionLinearGradientBrush {
         }
     }
 
+    /// Wraps an existing composition object when it is a `CompositionLinearGradientBrush`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionLinearGradientBrush).then(|| Self {
+            gradient: CompositionGradientBrush {
+                brush: CompositionBrush::from_object(object.clone()),
+            },
+        })
+    }
+
     pub fn as_gradient(&self) -> CompositionGradientBrush {
         self.gradient.clone()
     }
@@ -393,6 +414,15 @@ impl CompositionRadialGradientBrush {
         Self {
             gradient: CompositionGradientBrush::new_gradient(false),
         }
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionRadialGradientBrush`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionRadialGradientBrush).then(|| Self {
+            gradient: CompositionGradientBrush {
+                brush: CompositionBrush::from_object(object.clone()),
+            },
+        })
     }
 
     pub fn as_gradient(&self) -> CompositionGradientBrush {

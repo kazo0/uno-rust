@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "7f7f79c7f9a70409",
+  "fingerprint": "4557c8014812530b",
   "types": [
     {
       "id": 22,
@@ -34,6 +34,63 @@
       "template_parts": []
     },
     {
+      "id": 957,
+      "name": "Microsoft.UI.Composition.CompositionClip",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionObject",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4642,
+          "name": "AnchorPoint",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4643,
+          "name": "CenterPoint",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4644,
+          "name": "Offset",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4645,
+          "name": "RotationAngle",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4646,
+          "name": "RotationAngleInDegrees",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4647,
+          "name": "Scale",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4648,
+          "name": "TransformMatrix",
+          "value_type": "System.Numerics.Matrix3x2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 951,
       "name": "Microsoft.UI.Composition.CompositionColorBrush",
       "kind": "class",
@@ -55,12 +112,464 @@
       "template_parts": []
     },
     {
+      "id": 958,
+      "name": "Microsoft.UI.Composition.CompositionColorGradientStop",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionObject",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4649,
+          "name": "Color",
+          "value_type": "Windows.UI.Color",
+          "flags": []
+        },
+        {
+          "id": 4650,
+          "name": "Offset",
+          "value_type": "f32",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 959,
+      "name": "Microsoft.UI.Composition.CompositionEllipseGeometry",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionGeometry",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4651,
+          "name": "Center",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4652,
+          "name": "Radius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 960,
+      "name": "Microsoft.UI.Composition.CompositionGeometricClip",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionClip",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4653,
+          "name": "Geometry",
+          "value_type": "Microsoft.UI.Composition.CompositionGeometry",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 961,
+      "name": "Microsoft.UI.Composition.CompositionGeometry",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionObject",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4654,
+          "name": "TrimEnd",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4655,
+          "name": "TrimOffset",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4656,
+          "name": "TrimStart",
+          "value_type": "f32",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 962,
+      "name": "Microsoft.UI.Composition.CompositionGradientBrush",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionBrush",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4657,
+          "name": "CenterPoint",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4658,
+          "name": "ColorStops",
+          "value_type": "Microsoft.UI.Composition.CompositionColorGradientStopCollection",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4659,
+          "name": "ExtendMode",
+          "value_type": "Microsoft.UI.Composition.CompositionGradientExtendMode",
+          "flags": []
+        },
+        {
+          "id": 4660,
+          "name": "MappingMode",
+          "value_type": "Microsoft.UI.Composition.CompositionMappingMode",
+          "flags": []
+        },
+        {
+          "id": 4661,
+          "name": "Offset",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4662,
+          "name": "RotationAngle",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4663,
+          "name": "RotationAngleInDegrees",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4664,
+          "name": "Scale",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4665,
+          "name": "TransformMatrix",
+          "value_type": "System.Numerics.Matrix3x2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 963,
+      "name": "Microsoft.UI.Composition.CompositionLinearGradientBrush",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionGradientBrush",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4666,
+          "name": "EndPoint",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4667,
+          "name": "StartPoint",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 952,
       "name": "Microsoft.UI.Composition.CompositionObject",
       "kind": "class",
       "base": null,
       "flags": [],
       "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 964,
+      "name": "Microsoft.UI.Composition.CompositionPathGeometry",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionGeometry",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4668,
+          "name": "Path",
+          "value_type": "Microsoft.UI.Composition.CompositionPath",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 965,
+      "name": "Microsoft.UI.Composition.CompositionRadialGradientBrush",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionGradientBrush",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4669,
+          "name": "EllipseCenter",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4670,
+          "name": "EllipseRadius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4671,
+          "name": "GradientOriginOffset",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 966,
+      "name": "Microsoft.UI.Composition.CompositionRectangleGeometry",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionGeometry",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4672,
+          "name": "Offset",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4673,
+          "name": "Size",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 967,
+      "name": "Microsoft.UI.Composition.CompositionRoundedRectangleGeometry",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionGeometry",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4674,
+          "name": "CornerRadius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4675,
+          "name": "Offset",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4676,
+          "name": "Size",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 968,
+      "name": "Microsoft.UI.Composition.CompositionShape",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionObject",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4677,
+          "name": "CenterPoint",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4678,
+          "name": "Offset",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4679,
+          "name": "RotationAngle",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4680,
+          "name": "RotationAngleInDegrees",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4681,
+          "name": "Scale",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4682,
+          "name": "TransformMatrix",
+          "value_type": "System.Numerics.Matrix3x2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 969,
+      "name": "Microsoft.UI.Composition.CompositionSpriteShape",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionShape",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4683,
+          "name": "FillBrush",
+          "value_type": "Microsoft.UI.Composition.CompositionBrush",
+          "flags": []
+        },
+        {
+          "id": 4684,
+          "name": "Geometry",
+          "value_type": "Microsoft.UI.Composition.CompositionGeometry",
+          "flags": []
+        },
+        {
+          "id": 4685,
+          "name": "StrokeBrush",
+          "value_type": "Microsoft.UI.Composition.CompositionBrush",
+          "flags": []
+        },
+        {
+          "id": 4686,
+          "name": "StrokeDashArray",
+          "value_type": "Microsoft.UI.Composition.CompositionStrokeDashArray",
+          "flags": []
+        },
+        {
+          "id": 4687,
+          "name": "StrokeDashCap",
+          "value_type": "Microsoft.UI.Composition.CompositionStrokeCap",
+          "flags": []
+        },
+        {
+          "id": 4688,
+          "name": "StrokeDashOffset",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4689,
+          "name": "StrokeEndCap",
+          "value_type": "Microsoft.UI.Composition.CompositionStrokeCap",
+          "flags": []
+        },
+        {
+          "id": 4690,
+          "name": "StrokeLineJoin",
+          "value_type": "Microsoft.UI.Composition.CompositionStrokeLineJoin",
+          "flags": []
+        },
+        {
+          "id": 4691,
+          "name": "StrokeMiterLimit",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4692,
+          "name": "StrokeStartCap",
+          "value_type": "Microsoft.UI.Composition.CompositionStrokeCap",
+          "flags": []
+        },
+        {
+          "id": 4693,
+          "name": "StrokeThickness",
+          "value_type": "f32",
+          "flags": []
+        }
+      ],
       "events": [],
       "methods": [],
       "overridables": [],
@@ -193,6 +702,131 @@
       "template_parts": []
     },
     {
+      "id": 970,
+      "name": "Microsoft.UI.Composition.InsetClip",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionClip",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4694,
+          "name": "BottomInset",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4695,
+          "name": "LeftInset",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4696,
+          "name": "RightInset",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4697,
+          "name": "TopInset",
+          "value_type": "f32",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 971,
+      "name": "Microsoft.UI.Composition.RectangleClip",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionClip",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4698,
+          "name": "Bottom",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4699,
+          "name": "BottomLeftRadius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4700,
+          "name": "BottomRightRadius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4701,
+          "name": "Left",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4702,
+          "name": "Right",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4703,
+          "name": "Top",
+          "value_type": "f32",
+          "flags": []
+        },
+        {
+          "id": 4704,
+          "name": "TopLeftRadius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        },
+        {
+          "id": 4705,
+          "name": "TopRightRadius",
+          "value_type": "System.Numerics.Vector2",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 972,
+      "name": "Microsoft.UI.Composition.ShapeVisual",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.ContainerVisual",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4706,
+          "name": "Shapes",
+          "value_type": "Microsoft.UI.Composition.CompositionShapeCollection",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 955,
       "name": "Microsoft.UI.Composition.SpriteVisual",
       "kind": "class",
@@ -289,6 +923,99 @@
       ],
       "events": [],
       "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 973,
+      "name": "Microsoft.UI.Composition.VisualCollection",
+      "kind": "class",
+      "base": "Microsoft.UI.Composition.CompositionObject",
+      "flags": [],
+      "properties": [
+        {
+          "id": 4707,
+          "name": "Count",
+          "value_type": "i32",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4708,
+          "name": "InsertAbove",
+          "params": [
+            {
+              "name": "newChild",
+              "type": "Microsoft.UI.Composition.Visual"
+            },
+            {
+              "name": "sibling",
+              "type": "Microsoft.UI.Composition.Visual"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4709,
+          "name": "InsertAtBottom",
+          "params": [
+            {
+              "name": "newChild",
+              "type": "Microsoft.UI.Composition.Visual"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4710,
+          "name": "InsertAtTop",
+          "params": [
+            {
+              "name": "newChild",
+              "type": "Microsoft.UI.Composition.Visual"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4711,
+          "name": "InsertBelow",
+          "params": [
+            {
+              "name": "newChild",
+              "type": "Microsoft.UI.Composition.Visual"
+            },
+            {
+              "name": "sibling",
+              "type": "Microsoft.UI.Composition.Visual"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4712,
+          "name": "Remove",
+          "params": [
+            {
+              "name": "child",
+              "type": "Microsoft.UI.Composition.Visual"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4713,
+          "name": "RemoveAll",
+          "params": [],
+          "returns": "void"
+        }
+      ],
       "overridables": [],
       "enum_values": [],
       "fields": [],
