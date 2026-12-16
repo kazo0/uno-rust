@@ -4,6 +4,9 @@ version = "0.0.0"
 edition.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [features]
 # Deliberate 256 KiB regression; CI proves `cargo xtask size` rejects it.
 size-canary = []

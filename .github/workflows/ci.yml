@@ -27,7 +27,26 @@ jobs:
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install && rustup show
 
-      - run: cargo test --workspace
+      # TOOL-01/D-11: deny stubs and warnings across the whole workspace.
+      - name: Clippy (deny warnings, workspace lints)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Stub gate (no todo/unimplemented/unwaived ignore)
+        run: cargo xtask stub-gate
+
+      # One test run feeds both this step's failure and the tracker below.
+      - name: Tests
+        run: |
+          set -o pipefail
+          cargo test --workspace --no-fail-fast 2>&1 | tee target/test.log
+
+      # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
+      - name: Port status check
+        run: cargo xtask port-status --check --test-log target/test.log
+
+      # Generated API outputs must not drift from api/model/uno-api.json.
+      - name: api-gen drift check
+        run: cargo run -p api-gen -- check
 
       # Each job checks only its own host triple's entry in size-budget.toml.
       - name: Size budget
@@ -42,6 +61,14 @@ jobs:
             echo "expected exit 1 (OVER BUDGET) from the canary build, got $code"
             exit 1
           fi
+
+      # Per-file port-status report from the tracker step (present even when it fails).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: porting-${{ matrix.os }}
+          path: target/port-status/PORTING.json
+          if-no-files-found: warn
 
       - name: Per-crate size report (informational)
         if: runner.os == 'Linux'
