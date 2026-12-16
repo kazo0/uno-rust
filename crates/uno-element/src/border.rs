@@ -422,7 +422,7 @@ fn is_close_real(a: f64, b: f64) -> bool {
 /// The `#AARRGGBB` colour of a `SolidColorBrush` property with the brush's opacity applied
 /// (`Brush.GetColorWithOpacity`), or `None` when the brush is absent, not a solid colour brush,
 /// or fully transparent (`CompositionColorBrush.CanPaint`).
-fn brush_color(element: &DependencyObject, property: u32) -> Option<u32> {
+pub(crate) fn brush_color(element: &DependencyObject, property: u32) -> Option<u32> {
     let Value::Object(brush) = element.get_value(PropertyIndex(property)) else {
         return None;
     };

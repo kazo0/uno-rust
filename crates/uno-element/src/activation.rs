@@ -24,6 +24,7 @@ use crate::canvas::Canvas;
 use crate::content_control::ContentControl;
 use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
+use crate::font_family::FontFamily;
 use crate::framework_element::FrameworkElement;
 use crate::grid::Grid;
 use crate::grid_definitions::{
@@ -77,6 +78,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
     DependencyObjectCollection::class_vtable(), // 509
+    FontFamily::class_vtable(),                 // 779
     SolidColorBrush::class_vtable(),            // 840
 ];
 

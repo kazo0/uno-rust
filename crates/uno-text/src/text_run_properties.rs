@@ -12,6 +12,8 @@
 //! (`TextRunProperties`) and the `TextBlock` properties (`TextParagraphProperties`). The
 //! `FlowDirection` and `TextLineBounds` types live with the ICU/bidi and font-metrics ports.
 
+use std::cell::Cell;
+
 use uno_gfx::{Color, FontStretch, FontStyle, FontWeight};
 
 use crate::font_details::TextLineBounds;
@@ -20,6 +22,24 @@ use crate::unicode_text_shaped_text::ShapingFeature;
 
 /// `TextRunProperties.CharacterSpacingScale`: character spacing is in 1000ths of the em size.
 pub const CHARACTER_SPACING_SCALE: f32 = 1000.0;
+
+thread_local! {
+    /// The UI thread's OS text scale (`CoreServices.Instance.FontScale`, `UpdateFontScale`).
+    static TEXT_SCALE_FACTOR: Cell<f32> = const { Cell::new(1.0) };
+}
+
+/// The current text scale factor (default `1.0`, no scaling).
+pub fn text_scale_factor() -> f32 {
+    TEXT_SCALE_FACTOR.with(Cell::get)
+}
+
+/// Sets the OS text scale factor (`CoreServices.Instance.UpdateFontScale`). Non-finite or
+/// non-positive values are ignored; values below `1.0` do not shrink text (`scale_font_size`).
+pub fn set_text_scale_factor(scale: f32) {
+    if scale.is_finite() && scale > 0.0 {
+        TEXT_SCALE_FACTOR.with(|cell| cell.set(scale));
+    }
+}
 
 /// `Microsoft.UI.Xaml.TextWrapping`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

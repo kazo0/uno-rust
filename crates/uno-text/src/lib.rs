@@ -23,10 +23,13 @@ pub use font_details::{FontDetails, TextLineBounds};
 pub use font_details_cache::{
     get_face, get_font, get_font_for_codepoint, install_font_provider, reset_font_cache,
 };
-pub use font_source::{DEFAULT_FONT_FAMILY, FontSource, ResolvedFont};
+pub use font_source::{
+    DEFAULT_FONT_FAMILY, FontSource, ResolvedFont, has_font_source, install_font_source,
+    with_font_source,
+};
 pub use text_run_properties::{
     CHARACTER_SPACING_SCALE, LineStackingStrategy, TextAlignment, TextParagraphProperties,
-    TextRunProperties, TextTrimming, TextWrapping,
+    TextRunProperties, TextTrimming, TextWrapping, set_text_scale_factor, text_scale_factor,
 };
 pub use unicode_text::{
     SHAPING_CACHE_MAX_ENTRIES, SHAPING_CACHE_MAX_GLYPHS, SYMBOLS_FONT, ShapingCache, TextLineInfo,

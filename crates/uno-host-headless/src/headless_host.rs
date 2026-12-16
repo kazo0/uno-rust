@@ -5,16 +5,18 @@
 
 use std::cell::Cell;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue};
 use uno_element::{ContentRoot, composition_target};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
-use uno_gfx_skia::SkiaDrawingFactory;
+use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
 use uno_props::DependencyObject;
+use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
 
 /// Fake-clock step per frame: 60 Hz, in nanoseconds. The host supplies time; the core never
@@ -24,6 +26,34 @@ const FRAME_STEP_NS: u64 = 16_666_667;
 /// Frame budget for [`HeadlessHost::run_until_idle`] (T-03-28): a scene that never settles
 /// (a perpetual timer or invalidation loop) returns [`HostError::NotIdle`] instead of hanging.
 const MAX_FRAMES: u32 = 600;
+
+/// The committed font files (D-08), in the oracle's registration order: Open Sans, then the
+/// SPIKE-05 Noto set. The headless host reads them from the repository (a host crate may read
+/// files; the core never does, D-18) and never consults system fonts (T-03-37).
+const COMMITTED_FONTS: [&str; 7] = [
+    "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+    "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+    "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+    "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+    "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+    "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+    "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+];
+
+/// Installs the committed font collection and the Skia font provider on the current UI thread
+/// (D-08): the headless host's default font environment.
+fn install_committed_fonts() -> Result<(), HostError> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut fonts = Vec::with_capacity(COMMITTED_FONTS.len());
+    for relative in COMMITTED_FONTS {
+        fonts.push(std::fs::read(root.join(relative))?);
+    }
+    let provider = SkiaFontProvider::load_default()?;
+    reset_font_cache();
+    install_font_provider(Arc::new(provider));
+    install_font_source(FontSource::committed(fonts));
+    Ok(())
+}
 
 thread_local! {
     /// Set by the dispatcher's `request_frame` callback (the host records frame requests).
@@ -117,6 +147,7 @@ impl HeadlessHost {
     /// Loads libSkiaSharp (`locate_library`), creates the dispatcher with no-op wake and a
     /// frame-request-recording callback, and a content root with that size and scale.
     pub fn new(width_dip: f32, height_dip: f32, scale: f32) -> Result<HeadlessHost, HostError> {
+        install_committed_fonts()?;
         let factory = SkiaDrawingFactory::load_default()?;
         let dispatcher = DispatcherQueue::create_on_current_thread(HostCallbacks {
             ctx: std::ptr::null_mut(),

@@ -33,6 +33,13 @@ impl SkiaFontProvider {
         })
     }
 
+    /// Loads libSkiaSharp from `UNO_SKIA_LIB` or the workspace cache written by
+    /// `tools/fetch-skia.ps1`.
+    pub fn load_default() -> Result<Self, GfxError> {
+        let path = uno_skia_sys::locate_library().map_err(GfxError::LibraryLoad)?;
+        Self::load(path)
+    }
+
     fn create_skia_face(
         &self,
         data: Arc<[u8]>,

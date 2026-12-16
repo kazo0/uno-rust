@@ -1,32 +1,389 @@
-//! `Microsoft.UI.Xaml.Controls.TextBlock`: the text element (TREE-01 object model only).
+//! `Microsoft.UI.Xaml.Controls.TextBlock`: the text element (TREE-01, REND-03).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/text/TextBlock/TextBlock.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/TextBlock_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBlock/TextBlock.cs
 //! Implements: Microsoft.UI.Xaml.Controls.TextBlock
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock_ICU.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock_TextScaling.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock_ShapingCache.skia.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/TextBlockTests/Given_TextBlock.cs
 //!
-//! **Object model only.** Phase 2 lands the class vtable chained to FrameworkElement, its
-//! generated property storage (`Text`, `FontSize`, ... through the 02-09 store) and its tree
-//! position as a child of a Panel. Text layout, shaping, measuring, trimming and rendering are
-//! Phase 3 and are not implemented here.
+//! Layout and rendering go through `uno_text::UnicodeText` (port of Uno's `UnicodeText.cs`):
+//! `MeasureOverride` parses the text at the available size without the padding, adds the
+//! padding and ceiling-rounds to the rasterization grid when `UseLayoutRounding` is set
+//! (`TextBlock.cs:1680-1708`); `ArrangeOverride` re-parses at the final size when it differs
+//! from the measured size (`TextBlock.cs:1868-1917`); `record` translates by the padding and
+//! replays the layout's glyph runs (`TextBlock.cs:1966-2000`). The font collection is the one
+//! installed on the UI thread (D-09); no font file is opened here (D-18).
+
+use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_TEXTBLOCK_TEXT, TYPE_TEXTBLOCK};
-use uno_props::{ClassVTable, DependencyObject, PropertyError, Value};
+use uno_gfx::{Color, DrawingSession, FontStretch, FontStyle, FontWeight, PointF};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    PROP_FONTFAMILY_SOURCE, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_TEXTBLOCK_CHARACTERSPACING,
+    PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FONTSTRETCH,
+    PROP_TEXTBLOCK_FONTSTYLE, PROP_TEXTBLOCK_FONTWEIGHT, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, PROP_TEXTBLOCK_LINEHEIGHT,
+    PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES, PROP_TEXTBLOCK_PADDING,
+    PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, TYPE_FONTFAMILY, TYPE_TEXTBLOCK,
+};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
+use uno_text::{
+    FlowDirection, LineStackingStrategy, ShapingCache, TextAlignment, TextLineBounds,
+    TextParagraphProperties, TextRunProperties, TextTrimming, TextWrapping, UnicodeText,
+};
+use uno_types::{RectF, SizeF};
 
+use crate::border::brush_color;
+use crate::content_root::rasterization_scale_for;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
+use crate::ui_element::{UIElement, use_layout_rounding};
 
 pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_TEXTBLOCK),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
     create: Some(create_text_block),
+    on_property_changed: Some(text_block_property_changed),
+    default_value: Some(text_block_default_value),
+    measure_override: Some(text_block_measure),
+    arrange_override: Some(text_block_arrange),
+    record: Some(text_block_record),
     ..ClassVTable::EMPTY
 };
 
+/// Per-TextBlock layout state: the last parsed `UnicodeText` and its shaping cache
+/// (`TextBlock.ParsedText` and the shaping it reuses across sizes).
+#[derive(Default)]
+struct TextBlockData {
+    shaping_cache: ShapingCache,
+    layout: Option<UnicodeText>,
+    measured_available: Option<SizeF>,
+    calculated: SizeF,
+}
+
 fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {
-    DependencyObject::with_type(type_index, &TEXT_BLOCK_VTABLE)
+    let object = DependencyObject::with_type(type_index, &TEXT_BLOCK_VTABLE);
+    object.set_class_data(TextBlockData::default());
+    object
+}
+
+/// `TextBlock.CoerceText` / `TextProperty` default: `Text` is the empty string when unset.
+fn text_block_default_value(_object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    if property == PropertyIndex(PROP_TEXTBLOCK_TEXT) {
+        return Some(Value::Str(Rc::from("")));
+    }
+    None
+}
+
+/// `TextBlock` property hooks (`TextBlock.cs` `On*Changed`): text and formatting changes
+/// invalidate measure (and render, since a same-size text change still repaints); `Foreground`
+/// invalidates render only.
+fn text_block_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = TEXT_BLOCK_VTABLE
+        .base
+        .and_then(|base| base.find_property_changed())
+    {
+        base(object, change);
+    }
+    match change.property.0 {
+        PROP_TEXTBLOCK_FOREGROUND => UIElement::invalidate_render(object),
+        PROP_TEXTBLOCK_TEXT
+        | PROP_TEXTBLOCK_FONTFAMILY
+        | PROP_TEXTBLOCK_FONTSIZE
+        | PROP_TEXTBLOCK_FONTWEIGHT
+        | PROP_TEXTBLOCK_FONTSTYLE
+        | PROP_TEXTBLOCK_FONTSTRETCH
+        | PROP_TEXTBLOCK_CHARACTERSPACING
+        | PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED
+        | PROP_TEXTBLOCK_TEXTWRAPPING
+        | PROP_TEXTBLOCK_TEXTTRIMMING
+        | PROP_TEXTBLOCK_MAXLINES
+        | PROP_TEXTBLOCK_LINEHEIGHT
+        | PROP_TEXTBLOCK_LINESTACKINGSTRATEGY
+        | PROP_TEXTBLOCK_TEXTLINEBOUNDS
+        | PROP_TEXTBLOCK_TEXTALIGNMENT
+        | PROP_TEXTBLOCK_PADDING
+        | PROP_FRAMEWORKELEMENT_FLOWDIRECTION => {
+            UIElement::invalidate_measure(object);
+            UIElement::invalidate_render(object);
+        }
+        _ => {}
+    }
+}
+
+fn f64_value(element: &DependencyObject, property: u32) -> f32 {
+    match element.get_value(PropertyIndex(property)) {
+        Value::F64(value) => value as f32,
+        _ => 0.0,
+    }
+}
+
+fn i32_value(element: &DependencyObject, property: u32) -> i32 {
+    match element.get_value(PropertyIndex(property)) {
+        Value::I32(value) => value,
+        _ => 0,
+    }
+}
+
+fn bool_value(element: &DependencyObject, property: u32, default: bool) -> bool {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Bool(value) => value,
+        _ => default,
+    }
+}
+
+fn enum_value(element: &DependencyObject, property: u32) -> i64 {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    }
+}
+
+/// `TextBlock.Padding` as `(left, top, right, bottom)` in `f32` (D-01).
+fn padding(element: &DependencyObject) -> (f32, f32, f32, f32) {
+    match element.get_value(PropertyIndex(PROP_TEXTBLOCK_PADDING)) {
+        Value::Struct(StructValue::Thickness(t)) => {
+            (t.left as f32, t.top as f32, t.right as f32, t.bottom as f32)
+        }
+        _ => (0.0, 0.0, 0.0, 0.0),
+    }
+}
+
+/// The family name of a `FontFamily` object property (`FontFamily.Source`), or `None`.
+fn font_family(element: &DependencyObject, property: u32) -> Option<String> {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Object(family)
+            if is_assignable_from(TypeIndex(TYPE_FONTFAMILY), family.type_index()) =>
+        {
+            match family.get_value(PropertyIndex(PROP_FONTFAMILY_SOURCE)) {
+                Value::Str(source) => Some(source.to_string()),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn font_weight(element: &DependencyObject, property: u32) -> FontWeight {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Struct(StructValue::FontWeight(weight)) => FontWeight(weight.weight),
+        _ => FontWeight::NORMAL,
+    }
+}
+
+fn font_stretch(element: &DependencyObject, property: u32) -> FontStretch {
+    match enum_value(element, property) {
+        1 => FontStretch::UltraCondensed,
+        2 => FontStretch::ExtraCondensed,
+        3 => FontStretch::Condensed,
+        4 => FontStretch::SemiCondensed,
+        5 => FontStretch::Normal,
+        6 => FontStretch::SemiExpanded,
+        7 => FontStretch::Expanded,
+        8 => FontStretch::ExtraExpanded,
+        9 => FontStretch::UltraExpanded,
+        _ => FontStretch::Normal,
+    }
+}
+
+fn font_style(element: &DependencyObject, property: u32) -> FontStyle {
+    match enum_value(element, property) {
+        1 => FontStyle::Oblique,
+        2 => FontStyle::Italic,
+        _ => FontStyle::Normal,
+    }
+}
+
+/// The run's foreground color: the `SolidColorBrush` color with its opacity applied, or black
+/// when unset (`TextBlock`'s default theme foreground).
+fn foreground_color(element: &DependencyObject, property: u32) -> Color {
+    brush_color(element, property).unwrap_or(0xFF00_0000)
+}
+
+fn text_alignment(element: &DependencyObject) -> TextAlignment {
+    match enum_value(element, PROP_TEXTBLOCK_TEXTALIGNMENT) {
+        0 => TextAlignment::Center,
+        1 => TextAlignment::Left,
+        2 => TextAlignment::Right,
+        3 => TextAlignment::Justify,
+        4 => TextAlignment::DetectFromContent,
+        _ => TextAlignment::Left,
+    }
+}
+
+fn text_wrapping(element: &DependencyObject) -> TextWrapping {
+    match enum_value(element, PROP_TEXTBLOCK_TEXTWRAPPING) {
+        2 => TextWrapping::Wrap,
+        3 => TextWrapping::WrapWholeWords,
+        _ => TextWrapping::NoWrap,
+    }
+}
+
+fn text_trimming(element: &DependencyObject) -> TextTrimming {
+    match enum_value(element, PROP_TEXTBLOCK_TEXTTRIMMING) {
+        1 => TextTrimming::CharacterEllipsis,
+        2 => TextTrimming::WordEllipsis,
+        3 => TextTrimming::Clip,
+        _ => TextTrimming::None,
+    }
+}
+
+fn line_stacking_strategy(element: &DependencyObject) -> LineStackingStrategy {
+    match enum_value(element, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY) {
+        1 => LineStackingStrategy::BlockLineHeight,
+        2 => LineStackingStrategy::BaselineToBaseline,
+        _ => LineStackingStrategy::MaxHeight,
+    }
+}
+
+fn text_line_bounds(element: &DependencyObject) -> TextLineBounds {
+    match enum_value(element, PROP_TEXTBLOCK_TEXTLINEBOUNDS) {
+        1 => TextLineBounds::TrimToCapHeight,
+        2 => TextLineBounds::TrimToBaseline,
+        3 => TextLineBounds::Tight,
+        _ => TextLineBounds::Full,
+    }
+}
+
+fn flow_direction(element: &DependencyObject) -> FlowDirection {
+    match enum_value(element, PROP_FRAMEWORKELEMENT_FLOWDIRECTION) {
+        1 => FlowDirection::RightToLeft,
+        _ => FlowDirection::LeftToRight,
+    }
+}
+
+/// Builds the `UnicodeText` for the TextBlock's current `Text` and inherited formatting
+/// (`TextBlock.GetDefaultFontDetails` + `UnicodeText` constructor inputs).
+fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
+    let units: Vec<u16> = match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
+        Value::Str(text) => text.encode_utf16().collect(),
+        _ => Vec::new(),
+    };
+    let run = TextRunProperties {
+        font_family: font_family(element, PROP_TEXTBLOCK_FONTFAMILY),
+        font_size: f64_value(element, PROP_TEXTBLOCK_FONTSIZE),
+        font_weight: font_weight(element, PROP_TEXTBLOCK_FONTWEIGHT),
+        font_stretch: font_stretch(element, PROP_TEXTBLOCK_FONTSTRETCH),
+        font_style: font_style(element, PROP_TEXTBLOCK_FONTSTYLE),
+        foreground: foreground_color(element, PROP_TEXTBLOCK_FOREGROUND),
+        character_spacing: i32_value(element, PROP_TEXTBLOCK_CHARACTERSPACING) as f32,
+        features: Vec::new(),
+        language: None,
+        is_text_scale_factor_enabled: bool_value(
+            element,
+            PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+            true,
+        ),
+    };
+    let paragraph = TextParagraphProperties {
+        max_lines: i32_value(element, PROP_TEXTBLOCK_MAXLINES),
+        line_height: f64_value(element, PROP_TEXTBLOCK_LINEHEIGHT),
+        line_stacking_strategy: line_stacking_strategy(element),
+        text_line_bounds: text_line_bounds(element),
+        flow_direction: flow_direction(element),
+        text_alignment: text_alignment(element),
+        text_wrapping: text_wrapping(element),
+        text_trimming: text_trimming(element),
+        text_scale_factor: uno_text::text_scale_factor(),
+        include_trailing_whitespace_in_measurement: false,
+        default_tab_stop: 0.0,
+        alignment_includes_trailing_whitespace: false,
+    };
+    UnicodeText::new(&units, run, paragraph)
+}
+
+/// Parses the text at `inner_available` (the available size without padding), stores the
+/// layout and returns its calculated size (`TextBlock.ParseText`). Without an installed font
+/// collection the layout is empty.
+fn layout_text_block(element: &DependencyObject, inner_available: SizeF) -> SizeF {
+    let mut layout = build_unicode_text(element);
+    element
+        .class_data_mut::<TextBlockData, _>(|data| {
+            let calculated = uno_text::with_font_source(|source| {
+                layout.measure(source, inner_available, Some(&mut data.shaping_cache))
+            })
+            .unwrap_or_default();
+            data.layout = Some(layout);
+            data.measured_available = Some(inner_available);
+            data.calculated = calculated;
+            calculated
+        })
+        .unwrap_or_default()
+}
+
+/// `TextBlock.MeasureOverride` (`TextBlock.cs:1680-1708`): parses at the available size minus
+/// padding, adds the padding and ceiling-rounds to the rasterization grid when layout rounding
+/// is on.
+fn text_block_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    let (left, top, right, bottom) = padding(element);
+    let inner_available = SizeF {
+        width: if available.width.is_finite() {
+            (available.width - left - right).max(0.0)
+        } else {
+            f32::INFINITY
+        },
+        height: if available.height.is_finite() {
+            (available.height - top - bottom).max(0.0)
+        } else {
+            f32::INFINITY
+        },
+    };
+    let calculated = layout_text_block(element, inner_available);
+    let mut desired = SizeF {
+        width: calculated.width + left + right,
+        height: calculated.height + top + bottom,
+    };
+    if use_layout_rounding(element) {
+        // Ceiling of the rescaled size, to prevent text clipping at scales other than 1.0x.
+        let scale = f64::from(rasterization_scale_for(element));
+        desired.width = ((f64::from(desired.width) * scale).ceil() / scale) as f32;
+        desired.height = ((f64::from(desired.height) * scale).ceil() / scale) as f32;
+    }
+    desired
+}
+
+/// `TextBlock.ArrangeOverride` (`TextBlock.cs:1868-1917`): re-parses at the final size minus
+/// padding when that differs from the measured size; returns the final size.
+fn text_block_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+    let (left, top, right, bottom) = padding(element);
+    let inner = SizeF {
+        width: (final_size.width - left - right).max(0.0),
+        height: (final_size.height - top - bottom).max(0.0),
+    };
+    let measured = element
+        .class_data::<TextBlockData, _>(|data| data.measured_available)
+        .flatten();
+    if measured != Some(inner) {
+        layout_text_block(element, inner);
+        UIElement::invalidate_render(element);
+    }
+    SizeF {
+        width: final_size.width,
+        height: final_size.height,
+    }
+}
+
+/// `TextBlock.Draw` (`TextBlock.cs:1966-2000`): translates by the padding and draws the
+/// parsed text's glyph runs.
+fn text_block_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
+    let (left, top, _, _) = padding(element);
+    element.class_data::<TextBlockData, _>(|data| {
+        if let Some(layout) = &data.layout {
+            layout.draw(
+                session,
+                PointF {
+                    x: left,
+                    y: top,
+                },
+            );
+        }
+    });
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.TextBlock`; instances are
@@ -44,7 +401,7 @@ impl TextBlock {
         create_text_block(TypeIndex(TYPE_TEXTBLOCK))
     }
 
-    /// The `Text` property (default null).
+    /// The `Text` property (default empty string).
     pub fn text(block: &DependencyObject) -> Value {
         block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT))
     }
