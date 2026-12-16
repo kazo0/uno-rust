@@ -144,7 +144,7 @@ Plans:
   3. One scene with shapes, solid, gradient and image brushes, PNG, JPEG, WebP and GIF images, clips, transforms, CornerRadius clipping and opacity renders within the diff tolerance identically in the headless host and in a live Win32 window, and changing a brush color repaints its owners without a tree rebuild.
   4. The headless host, driven by a fake clock, produces deterministic frames for golden-image tests through the Phase 1 harness, and the Win32 host paces frames from the display. In both, the core creates no thread, never blocks and never reads the clock directly.
   5. The build links one Skia and one shaper, and no Skia type appears above the `uno-skia` trait.
-**Plans**: 15/23 plans executed
+**Plans**: 16/23 plans executed
 
 Plans:
 **Wave 1**
@@ -175,7 +175,7 @@ Plans:
 - [x] 03-15-PLAN.md — Grid and definitions, Uno Grid suites, panels golden (LAYT-02)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 03-16-PLAN.md — TextBlock with inlines, corpus metrics through the element, text golden (REND-03)
+- [x] 03-16-PLAN.md — TextBlock with inlines, corpus metrics through the element, text golden (REND-03)
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 03-17-PLAN.md — RelativePanel and VariableSizedWrapGrid (WrapGrid per D-21) (LAYT-02)
@@ -366,7 +366,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
-| 3. Layout, Composition, Text and First Pixels | 15/23 | In Progress | - |
+| 3. Layout, Composition, Text and First Pixels | 16/23 | In Progress | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
