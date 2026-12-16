@@ -26,6 +26,13 @@ impl ContainerVisual {
         }
     }
 
+    /// Wraps an existing composition object when it is a container visual.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        object.kind().is_container().then(|| Self {
+            visual: Visual::from_object(object.clone()),
+        })
+    }
+
     pub fn as_visual(&self) -> &Visual {
         &self.visual
     }

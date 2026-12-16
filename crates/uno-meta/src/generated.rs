@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x68ff112c4bd85cc9;
+pub const API_FINGERPRINT: u64 = 0x7f7f79c7f9a70409;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -5666,6 +5666,41 @@ pub const ENUM_TYPEKIND_CUSTOM: u32 = 4611;
 pub const ENUM_TYPEKIND_METADATA: u32 = 4612;
 pub const ENUM_TYPEKIND_PRIMITIVE: u32 = 4613;
 pub const TYPE_TYPENAME: u32 = 949;
+pub const TYPE_COMPOSITIONBRUSH: u32 = 950;
+pub const TYPE_COMPOSITIONCOLORBRUSH: u32 = 951;
+pub const PROP_COMPOSITIONCOLORBRUSH_COLOR: u32 = 4614;
+pub const TYPE_COMPOSITIONOBJECT: u32 = 952;
+pub const TYPE_COMPOSITOR: u32 = 953;
+pub const METHOD_COMPOSITOR_CREATECOLORBRUSH: u32 = 4615;
+pub const METHOD_COMPOSITOR_CREATECONTAINERVISUAL: u32 = 4616;
+pub const METHOD_COMPOSITOR_CREATEELLIPSEGEOMETRY: u32 = 4617;
+pub const METHOD_COMPOSITOR_CREATEGEOMETRICCLIP: u32 = 4618;
+pub const METHOD_COMPOSITOR_CREATEINSETCLIP: u32 = 4619;
+pub const METHOD_COMPOSITOR_CREATELINEARGRADIENTBRUSH: u32 = 4620;
+pub const METHOD_COMPOSITOR_CREATEPATHGEOMETRY: u32 = 4621;
+pub const METHOD_COMPOSITOR_CREATERADIALGRADIENTBRUSH: u32 = 4622;
+pub const METHOD_COMPOSITOR_CREATERECTANGLECLIP: u32 = 4623;
+pub const METHOD_COMPOSITOR_CREATERECTANGLEGEOMETRY: u32 = 4624;
+pub const METHOD_COMPOSITOR_CREATEROUNDEDRECTANGLEGEOMETRY: u32 = 4625;
+pub const METHOD_COMPOSITOR_CREATESHAPEVISUAL: u32 = 4626;
+pub const METHOD_COMPOSITOR_CREATESPRITESHAPE: u32 = 4627;
+pub const METHOD_COMPOSITOR_CREATESPRITEVISUAL: u32 = 4628;
+pub const TYPE_CONTAINERVISUAL: u32 = 954;
+pub const PROP_CONTAINERVISUAL_CHILDREN: u32 = 4629;
+pub const TYPE_SPRITEVISUAL: u32 = 955;
+pub const PROP_SPRITEVISUAL_BRUSH: u32 = 4630;
+pub const TYPE_VISUAL: u32 = 956;
+pub const PROP_VISUAL_ANCHORPOINT: u32 = 4631;
+pub const PROP_VISUAL_CENTERPOINT: u32 = 4632;
+pub const PROP_VISUAL_CLIP: u32 = 4633;
+pub const PROP_VISUAL_ISVISIBLE: u32 = 4634;
+pub const PROP_VISUAL_OFFSET: u32 = 4635;
+pub const PROP_VISUAL_OPACITY: u32 = 4636;
+pub const PROP_VISUAL_ROTATIONANGLE: u32 = 4637;
+pub const PROP_VISUAL_ROTATIONANGLEINDEGREES: u32 = 4638;
+pub const PROP_VISUAL_SCALE: u32 = 4639;
+pub const PROP_VISUAL_SIZE: u32 = 4640;
+pub const PROP_VISUAL_TRANSFORMMATRIX: u32 = 4641;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -24943,7 +24978,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 4405, name: "AppWindow", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4406, name: "Bounds", value_kind: 10, value_type: 934, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4407, name: "Compositor", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4407, name: "Compositor", value_kind: 7, value_type: 953, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4408, name: "Content", value_kind: 7, value_type: 1, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4409, name: "CoreWindow", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4410, name: "Current", value_kind: 7, value_type: 915, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -25750,10 +25785,150 @@ pub static TYPES: &[TypeInfo] = &[
             FieldInfo { name: "Name", ty: "string" },
         ],
     },
+    TypeInfo {
+        id: 950,
+        name: "Microsoft.UI.Composition.CompositionBrush",
+        base: 952,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 951,
+        name: "Microsoft.UI.Composition.CompositionColorBrush",
+        base: 950,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 4614, name: "Color", value_kind: 10, value_type: 942, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 952,
+        name: "Microsoft.UI.Composition.CompositionObject",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 953,
+        name: "Microsoft.UI.Composition.Compositor",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4615, name: "CreateColorBrush" }, MemberInfo { id: 4616, name: "CreateContainerVisual" }, MemberInfo { id: 4617, name: "CreateEllipseGeometry" }, MemberInfo { id: 4618, name: "CreateGeometricClip" }, MemberInfo { id: 4619, name: "CreateInsetClip" }, MemberInfo { id: 4620, name: "CreateLinearGradientBrush" }, MemberInfo { id: 4621, name: "CreatePathGeometry" }, MemberInfo { id: 4622, name: "CreateRadialGradientBrush" }, MemberInfo { id: 4623, name: "CreateRectangleClip" }, MemberInfo { id: 4624, name: "CreateRectangleGeometry" }, MemberInfo { id: 4625, name: "CreateRoundedRectangleGeometry" }, MemberInfo { id: 4626, name: "CreateShapeVisual" }, MemberInfo { id: 4627, name: "CreateSpriteShape" }, MemberInfo { id: 4628, name: "CreateSpriteVisual" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 954,
+        name: "Microsoft.UI.Composition.ContainerVisual",
+        base: 956,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 4629, name: "Children", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 955,
+        name: "Microsoft.UI.Composition.SpriteVisual",
+        base: 954,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 4630, name: "Brush", value_kind: 7, value_type: 950, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 956,
+        name: "Microsoft.UI.Composition.Visual",
+        base: 952,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 4631, name: "AnchorPoint", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4632, name: "CenterPoint", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4633, name: "Clip", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4634, name: "IsVisible", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4635, name: "Offset", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4636, name: "Opacity", value_kind: 2, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4637, name: "RotationAngle", value_kind: 2, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4638, name: "RotationAngleInDegrees", value_kind: 2, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4639, name: "Scale", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4640, name: "Size", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4641, name: "TransformMatrix", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Colors", 22),
+    ("Microsoft.UI.Composition.CompositionBrush", 950),
+    ("Microsoft.UI.Composition.CompositionColorBrush", 951),
+    ("Microsoft.UI.Composition.CompositionObject", 952),
+    ("Microsoft.UI.Composition.Compositor", 953),
+    ("Microsoft.UI.Composition.ContainerVisual", 954),
+    ("Microsoft.UI.Composition.SpriteVisual", 955),
+    ("Microsoft.UI.Composition.Visual", 956),
     ("Microsoft.UI.Dispatching.DispatcherQueue", 23),
     ("Microsoft.UI.Dispatching.DispatcherQueueTimer", 24),
     ("Microsoft.UI.Input.HoldingState", 25),
@@ -29030,4 +29205,18 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4442, 924),
     (4443, 924),
     (4444, 924),
+    (4614, 951),
+    (4629, 954),
+    (4630, 955),
+    (4631, 956),
+    (4632, 956),
+    (4633, 956),
+    (4634, 956),
+    (4635, 956),
+    (4636, 956),
+    (4637, 956),
+    (4638, 956),
+    (4639, 956),
+    (4640, 956),
+    (4641, 956),
 ];

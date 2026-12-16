@@ -84,6 +84,35 @@ extern "C" {
 #endif // __cplusplus
 
 /**
+ * Creates a compositor and returns a handle that owns one strong reference to it.
+ *
+ * # Safety
+ * `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_compositor_create(uint64_t *out_handle);
+
+/**
+ * Creates a composition object of `type_id` through `compositor`'s factory method.
+ *
+ * # Safety
+ * `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_composition_create(uint64_t compositor, uint32_t type_id, uint64_t *out_handle);
+
+/**
+ * Sets a 2D vector member (`x`, `y`) by stable composition member ID.
+ */
+int32_t uno_composition_set_vec2(uint64_t handle, uint32_t member_id, double x, double y);
+
+/**
+ * Reads a 2D vector member (`x`, `y`) by stable composition member ID.
+ *
+ * # Safety
+ * `out_x` and `out_y` must be valid for one `f64` write each.
+ */
+int32_t uno_composition_get_vec2(uint64_t handle, uint32_t member_id, double *out_x, double *out_y);
+
+/**
  * Registers the host callbacks, records the calling thread as the UI thread and creates
  * that thread's `DispatcherQueue`.
  *

@@ -6,6 +6,8 @@
 
 use std::ops::Deref;
 
+use uno_base::Strong;
+
 use crate::composition_brush::{BrushData, CompositionBrush};
 use crate::composition_object::{CompositionKind, CompositionObject, KindData};
 
@@ -27,6 +29,13 @@ impl CompositionColorBrush {
                 KindData::Brush(BrushData::Color(ColorBrushData { color: 0 })),
             )),
         }
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionColorBrush`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionColorBrush).then(|| Self {
+            brush: CompositionBrush::from_object(object.clone()),
+        })
     }
 
     pub fn as_brush(&self) -> CompositionBrush {

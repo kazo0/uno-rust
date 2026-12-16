@@ -37,13 +37,20 @@ use crate::visual::{
     local_matrix, mat_mul, rect_intersect, rect_union, transform_rect, Visual,
 };
 
+/// Per-compositor state. The compositor is a lean composition object (D-22) so the C ABI's
+/// one handle table can own it through `HandleObject::Composition`.
+pub(crate) struct CompositorData {
+    pub(crate) recorded_visual_count: Cell<u64>,
+}
+
 /// Creates composition objects and commits a visual tree.
 ///
 /// Like Uno's `Compositor`, it holds no backend state; `commit` takes the `DrawingFactory` so
 /// the core never owns a global renderer. The only state is the test-visible count of visuals
 /// re-recorded by `commit`.
+#[derive(Clone)]
 pub struct Compositor {
-    recorded_visual_count: Cell<u64>,
+    object: Strong<CompositionObject>,
 }
 
 impl Default for Compositor {
@@ -55,7 +62,32 @@ impl Default for Compositor {
 impl Compositor {
     pub fn new() -> Self {
         Self {
-            recorded_visual_count: Cell::new(0),
+            object: CompositionObject::new(
+                CompositionKind::Compositor,
+                KindData::Compositor(CompositorData {
+                    recorded_visual_count: Cell::new(0),
+                }),
+            ),
+        }
+    }
+
+    /// Wraps an existing composition object when it is a `Compositor`; `None` for any other kind.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::Compositor).then(|| Self {
+            object: object.clone(),
+        })
+    }
+
+    /// The underlying composition object (the C ABI handle table owns one strong reference).
+    pub fn composition_object(&self) -> Strong<CompositionObject> {
+        self.object.clone()
+    }
+
+    fn with_data<R>(&self, f: impl FnOnce(&CompositorData) -> R) -> R {
+        let data = self.object.data.borrow();
+        match &*data {
+            KindData::Compositor(compositor) => f(compositor),
+            _ => unreachable!("a Compositor wrapper always holds a compositor object"),
         }
     }
 
@@ -123,12 +155,19 @@ impl Compositor {
 
     /// How many visuals `commit` has recorded (created a recording for) so far.
     pub fn recorded_visual_count(&self) -> u64 {
-        self.recorded_visual_count.get()
+        self.with_data(|data| data.recorded_visual_count.get())
     }
 
     /// Resets the recorded-visual counter (tests measure re-records per commit).
     pub fn reset_recorded_visual_count(&self) {
-        self.recorded_visual_count.set(0);
+        self.with_data(|data| data.recorded_visual_count.set(0));
+    }
+
+    fn bump_recorded_visual_count(&self) {
+        self.with_data(|data| {
+            data.recorded_visual_count
+                .set(data.recorded_visual_count.get() + 1);
+        });
     }
 
     /// Records every visual that is dirty (or never recorded), flattens the tree into a `Send`
@@ -392,8 +431,7 @@ impl Compositor {
         if !paint_brush_over_rect(brush_object, factory, recorder.as_mut(), bounds, 1.0) {
             return None;
         }
-        self.recorded_visual_count
-            .set(self.recorded_visual_count.get() + 1);
+        self.bump_recorded_visual_count();
         Some(recorder.finish())
     }
 
@@ -428,8 +466,7 @@ impl Compositor {
         for shape in &state.shapes {
             paint_shape(shape, factory, recorder.as_mut());
         }
-        self.recorded_visual_count
-            .set(self.recorded_visual_count.get() + 1);
+        self.bump_recorded_visual_count();
         Some(recorder.finish())
     }
 }

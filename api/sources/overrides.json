@@ -46,6 +46,208 @@
         "flags": []
       },
       "reason": "XamlOM types Setter.Property as the internal Microsoft.UI.Xaml.Internal.DependencyPropertyProxy, which the IDL check excludes. The public IDL at the pin (coretypes.idl:2632) declares Microsoft.UI.Xaml.DependencyProperty."
+    },
+    {
+      "type": "Microsoft.UI.Composition.CompositionObject",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.CompositionObject",
+        "kind": "class",
+        "flags": []
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/CompositionObject.cs declares Microsoft.UI.Composition.CompositionObject; crates/uno-composition/src/composition_object.rs Implements it as the shared lean composition object header (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Composition.Compositor",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.Compositor",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ],
+        "methods": [
+          {
+            "name": "CreateContainerVisual",
+            "returns": "Microsoft.UI.Composition.ContainerVisual"
+          },
+          {
+            "name": "CreateSpriteVisual",
+            "returns": "Microsoft.UI.Composition.SpriteVisual"
+          },
+          {
+            "name": "CreateShapeVisual",
+            "returns": "Microsoft.UI.Composition.ShapeVisual"
+          },
+          {
+            "name": "CreateColorBrush",
+            "returns": "Microsoft.UI.Composition.CompositionColorBrush"
+          },
+          {
+            "name": "CreateLinearGradientBrush",
+            "returns": "Microsoft.UI.Composition.CompositionLinearGradientBrush"
+          },
+          {
+            "name": "CreateRadialGradientBrush",
+            "returns": "Microsoft.UI.Composition.CompositionRadialGradientBrush"
+          },
+          {
+            "name": "CreateSpriteShape",
+            "returns": "Microsoft.UI.Composition.CompositionSpriteShape"
+          },
+          {
+            "name": "CreatePathGeometry",
+            "returns": "Microsoft.UI.Composition.CompositionPathGeometry"
+          },
+          {
+            "name": "CreateRectangleGeometry",
+            "returns": "Microsoft.UI.Composition.CompositionRectangleGeometry"
+          },
+          {
+            "name": "CreateEllipseGeometry",
+            "returns": "Microsoft.UI.Composition.CompositionEllipseGeometry"
+          },
+          {
+            "name": "CreateRoundedRectangleGeometry",
+            "returns": "Microsoft.UI.Composition.CompositionRoundedRectangleGeometry"
+          },
+          {
+            "name": "CreateInsetClip",
+            "returns": "Microsoft.UI.Composition.InsetClip"
+          },
+          {
+            "name": "CreateRectangleClip",
+            "returns": "Microsoft.UI.Composition.RectangleClip"
+          },
+          {
+            "name": "CreateGeometricClip",
+            "returns": "Microsoft.UI.Composition.CompositionGeometricClip"
+          }
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/Compositor.cs declares Microsoft.UI.Composition.Compositor; crates/uno-composition/src/compositor.rs Implements it (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Composition.Visual",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.Visual",
+        "kind": "class",
+        "base": "Microsoft.UI.Composition.CompositionObject",
+        "flags": [],
+        "properties": [
+          {
+            "name": "AnchorPoint",
+            "value_type": "System.Numerics.Vector2"
+          },
+          {
+            "name": "CenterPoint",
+            "value_type": "System.Numerics.Vector3"
+          },
+          {
+            "name": "Clip",
+            "value_type": "Microsoft.UI.Composition.CompositionClip"
+          },
+          {
+            "name": "IsVisible",
+            "value_type": "bool"
+          },
+          {
+            "name": "Offset",
+            "value_type": "System.Numerics.Vector3"
+          },
+          {
+            "name": "Opacity",
+            "value_type": "f32"
+          },
+          {
+            "name": "RotationAngle",
+            "value_type": "f32"
+          },
+          {
+            "name": "RotationAngleInDegrees",
+            "value_type": "f32"
+          },
+          {
+            "name": "Scale",
+            "value_type": "System.Numerics.Vector3"
+          },
+          {
+            "name": "Size",
+            "value_type": "System.Numerics.Vector2"
+          },
+          {
+            "name": "TransformMatrix",
+            "value_type": "System.Numerics.Matrix4x4"
+          }
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/Visual.cs declares Microsoft.UI.Composition.Visual; crates/uno-composition/src/visual.rs Implements it (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Composition.ContainerVisual",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.ContainerVisual",
+        "kind": "class",
+        "base": "Microsoft.UI.Composition.Visual",
+        "flags": [],
+        "properties": [
+          {
+            "name": "Children",
+            "value_type": "Microsoft.UI.Composition.VisualCollection",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/ContainerVisual.cs declares Microsoft.UI.Composition.ContainerVisual; crates/uno-composition/src/container_visual.rs Implements it (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Composition.SpriteVisual",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.SpriteVisual",
+        "kind": "class",
+        "base": "Microsoft.UI.Composition.ContainerVisual",
+        "flags": [],
+        "properties": [
+          {
+            "name": "Brush",
+            "value_type": "Microsoft.UI.Composition.CompositionBrush"
+          }
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/SpriteVisual.cs declares Microsoft.UI.Composition.SpriteVisual; crates/uno-composition/src/sprite_visual.rs Implements it (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Composition.CompositionBrush",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.CompositionBrush",
+        "kind": "class",
+        "base": "Microsoft.UI.Composition.CompositionObject",
+        "flags": []
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/CompositionBrush.cs declares Microsoft.UI.Composition.CompositionBrush; crates/uno-composition/src/composition_brush.rs Implements it (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Composition.CompositionColorBrush",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Composition.CompositionColorBrush",
+        "kind": "class",
+        "base": "Microsoft.UI.Composition.CompositionBrush",
+        "flags": [],
+        "properties": [
+          {
+            "name": "Color",
+            "value_type": "Windows.UI.Color"
+          }
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/CompositionColorBrush.cs declares Microsoft.UI.Composition.CompositionColorBrush; crates/uno-composition/src/composition_color_brush.rs Implements it (D-13, D-22)."
     }
   ]
 }

@@ -32,7 +32,7 @@ use uno_types::{
     Rect, Size, Thickness,
 };
 
-use crate::handles::{self, HandleEntry, ThreadState};
+use crate::handles::{self, HandleEntry, HandleObject, ThreadState};
 use crate::status::{
     UNO_ERR_BUFFER_TOO_SMALL, UNO_ERR_INVALID_ARGUMENT, UNO_ERR_NOT_INITIALIZED,
     UNO_ERR_NULL_POINTER, UNO_ERR_PANIC, UNO_ERR_TYPE_MISMATCH, UNO_ERR_UNKNOWN_PROPERTY,
@@ -101,14 +101,14 @@ pub(crate) fn guard(f: impl FnOnce() -> i32) -> i32 {
     }
 }
 
-fn finish(result: Result<(), i32>) -> i32 {
+pub(crate) fn finish(result: Result<(), i32>) -> i32 {
     match result {
         Ok(()) => UNO_OK,
         Err(code) => code,
     }
 }
 
-fn require_ui_thread() -> Result<(), i32> {
+pub(crate) fn require_ui_thread() -> Result<(), i32> {
     match handles::check_ui_thread() {
         ThreadState::Ok => Ok(()),
         ThreadState::NotInitialized => Err(fail(
@@ -171,7 +171,7 @@ fn with_object(handle: u64, f: impl FnOnce(&Strong<DependencyObject>) -> Result<
     guard(|| {
         let run = || -> Result<(), i32> {
             require_ui_thread()?;
-            let object = handles::get(handle)?;
+            let object = handles::get_dependency_object(handle)?;
             f(&object)
         };
         finish(run())
@@ -473,7 +473,7 @@ pub unsafe extern "C" fn uno_create(type_id: u32, out_handle: *mut u64) -> i32 {
                 return Err(fail(UNO_ERR_NULL_POINTER, "null out_handle"));
             }
             let object = activate_type(TypeIndex(type_id)).map_err(map_activation_error)?;
-            let handle = handles::insert(object);
+            let handle = handles::insert(HandleObject::DependencyObject(object));
             // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
             // one u64 write.
             unsafe { *out_handle = handle };
@@ -502,7 +502,7 @@ pub unsafe extern "C" fn uno_create_by_name(
             }
             let name = read_utf8(name_ptr, name_len)?;
             let object = activate(&name).map_err(map_activation_error)?;
-            let handle = handles::insert(object);
+            let handle = handles::insert(HandleObject::DependencyObject(object));
             // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
             // one u64 write.
             unsafe { *out_handle = handle };
@@ -670,7 +670,7 @@ pub unsafe extern "C" fn uno_get_string(
         if let Err(code) = require_ui_thread() {
             return code;
         }
-        let object = match handles::get(handle) {
+        let object = match handles::get_dependency_object(handle) {
             Ok(object) => object,
             Err(code) => return code,
         };
@@ -695,7 +695,7 @@ pub extern "C" fn uno_set_object(handle: u64, prop_id: u32, value_handle: u64) -
         let value = if value_handle == 0 {
             Value::Null
         } else {
-            Value::Object(handles::get(value_handle)?)
+            Value::Object(handles::get_dependency_object(value_handle)?)
         };
         object
             .set_value(PropertyIndex(prop_id), value)
@@ -726,7 +726,7 @@ pub unsafe extern "C" fn uno_get_object(
                 Ok(())
             }
             Value::Object(target) => {
-                let minted = handles::insert(target);
+                let minted = handles::insert(HandleObject::DependencyObject(target));
                 // SAFETY: non-null checked above; the caller guarantees the pointer is valid
                 // for one u64 write.
                 unsafe { *out_handle = minted };
@@ -968,7 +968,7 @@ pub unsafe extern "C" fn uno_subscribe_property_changed(
             let Some(cb) = cb else {
                 return Err(fail(UNO_ERR_NULL_POINTER, "null change callback"));
             };
-            let object = handles::get(handle)?;
+            let object = handles::get_dependency_object(handle)?;
             let property = check_property_on_type(&object, prop_id)?;
             let id = NEXT_SUBSCRIPTION_ID.with(|cell| {
                 let id = cell.get();
@@ -1009,7 +1009,7 @@ pub extern "C" fn uno_unsubscribe(handle: u64, token: u64) -> i32 {
     guard(|| {
         let run = || -> Result<(), i32> {
             require_ui_thread()?;
-            let object = handles::get(handle)?;
+            let object = handles::get_dependency_object(handle)?;
             let removed = SUBSCRIPTIONS.with(|subs| {
                 let mut subs = subs.borrow_mut();
                 let position = subs.iter().position(|sub| sub.token == token)?;

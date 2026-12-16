@@ -5,9 +5,11 @@
 //! design). `bindings/c/uno_generic.h` is generated from this crate by cbindgen; see
 //! `crates/uno-capi/cbindgen.toml` and `cargo xtask capi-header-check`.
 
+mod composition_exports;
 mod exports;
 mod handles;
 mod status;
 
+pub use composition_exports::*;
 pub use exports::*;
 pub use status::*;
