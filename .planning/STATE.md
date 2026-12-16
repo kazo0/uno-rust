@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Object Model and API Model
 status: executing
-stopped_at: Completed 02-17-PLAN.md
-last_updated: "2026-12-16T15:37:01.053Z"
+stopped_at: Completed 02-18-PLAN.md
+last_updated: "2026-12-16T15:38:39.163Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 02 execution started
-state_head: 244a22675d353505840c604b0f4c1ee242e44048
+state_head: bca4ed2f5e5738c54f84b3d2ca22a330afaa2a0b
 progress:
   total_phases: 10
   completed_phases: 1
   total_plans: 35
-  completed_plans: 32
+  completed_plans: 33
   percent: 10
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 ## Current Position
 
 Phase: 02 (Object Model and API Model) — EXECUTING
-Plan: 18 of 20
+Plan: 19 of 20
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 02 execution started
 
@@ -62,6 +62,7 @@ Progress: [█░░░░░░░░░] 10%
 | Phase 01 P14 | 6 min | 2 tasks | 1 files |
 | Phase 01 P15 | 2h 54m | 3 tasks | 5 files |
 | Phase 02 P17 | 2 min | 2 tasks | 23 files |
+| Phase 02 P18 | 1 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -83,6 +84,8 @@ Recent decisions affecting current work:
 - [Phase 01]: CR-01 fixed in 9f58d36: Icu.Breaks iterator lifetime inside fixed; SPIKE-05 evidence regenerated identical, verdict unchanged
 - [Phase 01]: Gallery trimmed publish stalls in ILLink TypeMapInfo default-interface mapping (dotnet/runtime #136766) across ILLink 10.0.11/10.0.16/11.0.1 and Uno.Sdk 7.0-dev/7.1-dev; no mitigation adopted; owner accepted the override (option 1, 2026-12-16): Chefs on Uno 6.6 is the trimmed baseline, Gallery untrimmed ceiling only
 - [Phase 02]: New PropertyError variants AlreadyParented and Cycle map to UNO_ERR_INVALID_ARGUMENT with distinct last-error messages, so bindings/c headers stay unchanged
+- [Phase 02]: Handles issued from one process-wide OWNERS slotmap keyed by owning ThreadId; per-thread SecondaryMap holds strong entries — Two UI threads must never mint the same handle value and foreign handles must be stale (ABI-01, CR-02)
+- [Phase 02]: POST_RELEASE entries carry the owning ThreadId; only that thread's uno_pump drains them — A posted release must free only the object it names on the thread that owns it
 
 ### Pending Todos
 
@@ -106,6 +109,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-16T15:37:00.719Z
-Stopped at: Completed 02-17-PLAN.md
+Last session: 2026-12-16T15:38:38.814Z
+Stopped at: Completed 02-18-PLAN.md
 Resume file: None
