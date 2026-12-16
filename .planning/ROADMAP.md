@@ -144,7 +144,7 @@ Plans:
   3. One scene with shapes, solid, gradient and image brushes, PNG, JPEG, WebP and GIF images, clips, transforms, CornerRadius clipping and opacity renders within the diff tolerance identically in the headless host and in a live Win32 window, and changing a brush color repaints its owners without a tree rebuild.
   4. The headless host, driven by a fake clock, produces deterministic frames for golden-image tests through the Phase 1 harness, and the Win32 host paces frames from the display. In both, the core creates no thread, never blocks and never reads the clock directly.
   5. The build links one Skia and one shaper, and no Skia type appears above the `uno-skia` trait.
-**Plans**: 11/23 plans executed
+**Plans**: 13/23 plans executed
 
 Plans:
 **Wave 1**
@@ -167,8 +167,8 @@ Plans:
 - [x] 03-11-PLAN.md — Win32 winit host: render thread, software and GL contexts, DwmFlush pacing (APP-03)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 03-12-PLAN.md — Element visuals, frame pipeline, Border painting, headless host and first goldens (APP-04, REND-01, LAYT-02)
-- [ ] 03-13-PLAN.md — Text foundations: harfrust shaping, ICU4X segmentation/bidi, fontique fonts and fallback (REND-03)
+- [x] 03-12-PLAN.md — Element visuals, frame pipeline, Border painting, headless host and first goldens (APP-04, REND-01, LAYT-02)
+- [x] 03-13-PLAN.md — Text foundations: harfrust shaping, ICU4X segmentation/bidi, fontique fonts and fallback (REND-03)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 03-14-PLAN.md — UnicodeText layout: wrapping, trimming, MaxLines, line height, shaped-run cache (REND-03)
@@ -366,7 +366,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
-| 3. Layout, Composition, Text and First Pixels | 11/23 | In Progress | - |
+| 3. Layout, Composition, Text and First Pixels | 13/23 | In Progress | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
