@@ -23,6 +23,7 @@ use uno_composition::{Compositor, ContainerVisual, Visual};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
 use uno_meta::tables::{
     PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
+    PROP_GRID_COLUMN, PROP_GRID_COLUMNSPAN, PROP_GRID_ROW, PROP_GRID_ROWSPAN,
     PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
     TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
 };
@@ -68,6 +69,17 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
         UIElement::invalidate_arrange(&parent);
     }
     if change.property == PropertyIndex(PROP_UIELEMENT_VISIBILITY)
+        && let Some(parent) = object.parent()
+    {
+        UIElement::invalidate_measure(&parent);
+    }
+    // Uno `Grid.OnRowChanged`/`OnColumnChanged`/`OnRowSpanChanged`/`OnColumnSpanChanged`
+    // (Grid.Properties.cs:86-181): a Grid child's cell placement change invalidates the
+    // parent Grid's measure, so the Grid re-runs its layout with the new cell.
+    if (change.property == PropertyIndex(PROP_GRID_ROW)
+        || change.property == PropertyIndex(PROP_GRID_COLUMN)
+        || change.property == PropertyIndex(PROP_GRID_ROWSPAN)
+        || change.property == PropertyIndex(PROP_GRID_COLUMNSPAN))
         && let Some(parent) = object.parent()
     {
         UIElement::invalidate_measure(&parent);
