@@ -446,7 +446,7 @@ fn invalidate_measure_sets_dirty_path_and_update_layout_clears_it() {
 }
 
 #[test]
-fn second_update_layout_with_nothing_invalidated_runs_no_measure_override() {
+fn second_update_layout_with_nothing_invalidated_runs_no_remeasure() {
     reset_probes();
     let root = support::TestRoot::new(WINDOW, 1.0);
     let root_panel = probe_panel("root");
