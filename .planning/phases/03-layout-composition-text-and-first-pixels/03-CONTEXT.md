@@ -47,6 +47,10 @@ Scope is fixed by ROADMAP.md §Phase 3: LAYT-01, LAYT-02, LAYT-06..LAYT-10, REND
 - **D-19 [informational]:** WinUI pin `winui3/release/1.6-stable` `14364e6c`, with Uno `2644c82a6f` as guide and pixel reference. Deviations get logged with citations (Phase 2 D-13, SPIKE-REPORT "Source-of-truth precedence").
 - **D-20 [informational]:** Once `apps/hello` draws, re-measure and record the size budget per `size-budget.toml`'s rule (PROJECT.md Key Decisions, STATE.md blocker).
 
+### Decided at plan time (2026-12-16, after research)
+- **D-21:** **Criterion 1's "WrapGrid" is satisfied by VariableSizedWrapGrid in this phase.** WinUI `WrapGrid` is an `OrientedVirtualizingPanel` items host (controls.idl:2191, `WrapGrid_Partial.cpp`), so it moves to Phase 7 (LAYT-03) with its tests inventoried as `awaiting:phase7:items-host`. Phase 3 ports VariableSizedWrapGrid plus the shared alignment helper (`WrapGrid.ComputeAlignmentOffsets`).
+- **D-22:** **Composition objects are not DependencyObjects** (matches WinUI, where they share only the COM/WinRT refcounted base, and Uno, where `CompositionObject` is a plain class). A lean composition object type shares `uno-base`'s `ObjHeader`/`Strong` refcount but carries no property store, observers, theme, event list or DO parent. The one C ABI handle table stays: `HandleEntry` (`crates/uno-capi/src/handles.rs`) holds a two-variant object (DependencyObject | composition object), and a DP call on a composition handle returns a type error, like a failed WinRT QueryInterface. Composition types enter the API model via `api/sources/overrides.json` `add_type` patches citing Uno's `Microsoft.UI.Composition` generated sources. — **Reversibility:** one-way (part of D-13's published ABI contract); decided by the owner, so no further checkpoint is needed.
+
 ### Claude's Discretion
 - Frame-pacing source on Win32 (GL swap interval / DWM flush / `winit` redraw) and GL loader details.
 - Crate boundaries and names within ARCHITECTURE.md's structure (`uno-layout` or in `uno-element`, `uno-composition`, `uno-gfx`, `uno-gfx-skia`, `uno-text`, `uno-imaging`, host crates).
