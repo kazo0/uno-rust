@@ -1,5 +1,19 @@
 # SPIKE-08: one API model to Rust tables, C header and stable IDs
 
+## Graduated
+
+This spike graduated into Phase 2:
+
+- The generator is `tools/api-gen`; it writes the Rust tables to
+  `crates/uno-meta/src/generated.rs` (included by `crates/uno-meta/src/lib.rs` as
+  `uno_meta::tables`) and the C defines to `bindings/c/uno.h`.
+- The generic C surface (`uno_type_count`, `uno_type_name`, `uno_api_fingerprint`,
+  `uno_property_value_kind`) moves to `crates/uno-capi` in plan 02-14.
+- `bindings/c/uno_generic.h` stays checked in unchanged until then.
+- The spike crate (`Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `src/api_tables.rs`)
+  was pruned; this README and `cbindgen.toml` remain as the record and the config
+  02-14 moves.
+
 ## Question
 
 Can one machine-readable API model produce Rust tables, a C header and stable IDs
