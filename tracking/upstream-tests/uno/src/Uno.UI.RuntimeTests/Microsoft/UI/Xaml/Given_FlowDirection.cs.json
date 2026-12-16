@@ -1,0 +1,56 @@
+{
+  "blob": "b250c40b1430030588cb8fd395beaba022277fba",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FlowDirection.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase5:flyout",
+      "name": "When_Flyout_Opened_From_LTR_Target"
+    },
+    {
+      "disposition": "awaiting:phase5:flyout",
+      "name": "When_Flyout_Opened_From_RTL_Target"
+    },
+    {
+      "disposition": "awaiting:phase5:flyout",
+      "name": "When_MenuFlyout_Opened_From_RTL_Target"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RTL"
+    },
+    {
+      "disposition": "awaiting:phase7:layout-clip",
+      "name": "When_RTL_Element_Overflows_LTR_Slot"
+    },
+    {
+      "disposition": "awaiting:phase7:layout-clip",
+      "name": "When_RTL_Element_Overflows_Nested_RTL_LTR_RTL"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_RTL_HitTesting"
+    },
+    {
+      "disposition": "awaiting:phase7:layout-clip",
+      "name": "When_RTL_Panel_Overflows_LTR_Slot"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RTL_RenderTransform_Composite"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RTL_RenderTransform_Scaling"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RTL_RenderTransform_Translation"
+    },
+    {
+      "disposition": "awaiting:phase7:layout-clip",
+      "name": "When_RTL_TextBlock_Overflows_Slot"
+    }
+  ]
+}

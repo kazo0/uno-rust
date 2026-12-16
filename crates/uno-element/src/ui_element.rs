@@ -7,6 +7,9 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
 //! Implements: Microsoft.UI.Xaml.UIElement
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_BorderVisual.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_Opacity.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.TransformToVisual.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FlowDirection.cs
 //!
 //! Phase 2 lands the object-model slice: the class vtable in the
 //! DependencyObject -> UIElement -> FrameworkElement chain, the type check other element
@@ -20,25 +23,26 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_composition::{Compositor, ContainerVisual, Visual};
+use uno_gfx::{GeometryFillRule, PathData};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
 use uno_meta::tables::{
     PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
-    PROP_GRID_COLUMN, PROP_GRID_COLUMNSPAN, PROP_GRID_ROW, PROP_GRID_ROWSPAN,
-    PROP_RELATIVEPANEL_ABOVE, PROP_RELATIVEPANEL_ALIGNBOTTOMWITH,
+    PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_GRID_COLUMN, PROP_GRID_COLUMNSPAN, PROP_GRID_ROW,
+    PROP_GRID_ROWSPAN, PROP_RELATIVEPANEL_ABOVE, PROP_RELATIVEPANEL_ALIGNBOTTOMWITH,
     PROP_RELATIVEPANEL_ALIGNBOTTOMWITHPANEL, PROP_RELATIVEPANEL_ALIGNHORIZONTALCENTERWITH,
     PROP_RELATIVEPANEL_ALIGNHORIZONTALCENTERWITHPANEL, PROP_RELATIVEPANEL_ALIGNLEFTWITH,
     PROP_RELATIVEPANEL_ALIGNLEFTWITHPANEL, PROP_RELATIVEPANEL_ALIGNRIGHTWITH,
     PROP_RELATIVEPANEL_ALIGNRIGHTWITHPANEL, PROP_RELATIVEPANEL_ALIGNTOPWITH,
     PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL, PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH,
     PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL, PROP_RELATIVEPANEL_BELOW,
-    PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_OPACITY,
-    PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
+    PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_CLIP,
+    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
     PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
-    PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN, PROP_VARIABLESIZEDWRAPGRID_ROWSPAN,
-    TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
+    PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN, PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_BORDER,
+    TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK, TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
-use uno_types::{PointF, RectF, SizeF};
+use uno_types::{Matrix, PointF, RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -92,6 +96,18 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     }
     if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN) {
         UIElement::on_render_transform_changed(object);
+    }
+    // Uno `OnFlowDirectionChanged`: the element-level mirror transform is part of the visual
+    // transform matrix (`GetFlowDirectionTransform`).
+    if change.property == PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION) {
+        UIElement::on_render_transform_changed(object);
+    }
+    // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
+    // immediately and marks it transform-dirty only (no content re-record).
+    if change.property == PropertyIndex(PROP_UIELEMENT_CLIP)
+        && let Some(visual) = UIElement::existing_visual(object)
+    {
+        apply_element_clip(object, &visual);
     }
     if (change.property == PropertyIndex(PROP_CANVAS_LEFT)
         || change.property == PropertyIndex(PROP_CANVAS_TOP))
@@ -175,6 +191,42 @@ pub(crate) struct ElementRenderState {
     /// Address of the `RenderTransform` this element registered as a weak owner of, so the
     /// visual sync registers it once (`sync_render_transform_owner`).
     pub(crate) registered_transform: Option<usize>,
+    /// The cached `UIElement.Clip` composition clip and the geometry inputs it was built from.
+    pub(crate) clip_state: Option<ElementClipState>,
+    /// The cached `Border` CornerRadius children clip and its key.
+    pub(crate) children_clip_state: Option<ChildrenClipState>,
+}
+
+/// The geometry inputs a `UIElement.Clip` composition clip was built from, so the sync rebuilds
+/// the path only when the geometry, its rectangle/radii or its transform changed.
+#[derive(Clone, Copy, PartialEq)]
+struct ClipKey {
+    geometry: usize,
+    matrix: [f32; 6],
+    rect: [f32; 4],
+    radius_x: f32,
+    radius_y: f32,
+}
+
+pub(crate) struct ElementClipState {
+    key: ClipKey,
+}
+
+/// The cached children-only clip key of a rounded `Border` (the visual owns the clip object).
+pub(crate) struct ChildrenClipState {
+    key: ChildrenClipKey,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct ChildrenClipKey {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+    top_left: [f32; 2],
+    top_right: [f32; 2],
+    bottom_right: [f32; 2],
+    bottom_left: [f32; 2],
 }
 
 /// `CUIElement::IsCollapsed` (components/elements/UIElement.cpp:1662): `Visibility` is
@@ -582,6 +634,52 @@ impl UIElement {
             .flatten()
     }
 
+    /// `CUIElement::TransformToVisual` (`uielement.cpp:3087-3172`; Uno `UIElement.GetTransform`):
+    /// the 2D matrix mapping `element`'s local coordinates into `other`'s, or into the tree root
+    /// when `other` is `None`. Includes layout offsets, render transforms (about their origin),
+    /// FlowDirection mirroring and layout transforms. Returns identity when the elements are the
+    /// same, not in a live tree, or when a reverse mapping is not invertible (WinUI
+    /// `matTransform.SetToIdentity()`), and for ScaleX/ScaleY 0 (T-03-42).
+    pub fn transform_to_visual(
+        element: &Strong<DependencyObject>,
+        other: Option<&Strong<DependencyObject>>,
+    ) -> Matrix {
+        if !crate::live_tree::is_live(element) {
+            return Matrix::IDENTITY;
+        }
+        if let Some(other) = other
+            && (!crate::live_tree::is_live(other) || element.ptr_eq(other))
+        {
+            return Matrix::IDENTITY;
+        }
+        let chain = ancestor_chain(element);
+        let Some(other) = other else {
+            // TransformToVisual(null): to the tree root, including the root's own local matrix.
+            return to_matrix(&product_up_to(&chain));
+        };
+        let other_ptr = address(other);
+        if let Some(index) = chain.iter().position(|current| address(current) == other_ptr) {
+            // `other` is an ancestor: the product from `element` up to (excluding) `other`.
+            return to_matrix(&product_up_to(&chain[..index]));
+        }
+        let other_chain = ancestor_chain(other);
+        if let Some(index) = other_chain
+            .iter()
+            .position(|current| current.ptr_eq(element))
+        {
+            // `other` is a descendant: invert its transform to `element`.
+            let reverse = product_up_to(&other_chain[..index]);
+            return to_matrix(&invert_or_identity(&reverse));
+        }
+        // Sibling branches: from -> root, then root -> other (inverse of other -> root).
+        let from_to_root = product_up_to(&chain);
+        let other_to_root = product_up_to(&other_chain);
+        to_matrix(&mat3x2_mul(
+            &from_to_root,
+            &invert_or_identity(&other_to_root),
+        ))
+    }
+
     /// Marks `element` render-dirty so the next frame re-records its content (Uno's
     /// `Compositor.InvalidateRender` path from an element's property-changed hooks).
     pub fn invalidate_render(element: &DependencyObject) {
@@ -690,12 +788,251 @@ fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> bool 
     visual.set_is_visible(visible);
     // Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
     visual.set_opacity(if visible { opacity } else { 0.0 });
-    // RenderTransform (about RenderTransformOrigin) followed by the layout transform (Viewbox's
-    // child scale) becomes the visual's transform matrix; the visual's own local matrix appends
-    // the arrange offset after it (`Visual.LocalMatrix`).
+    // RenderTransform (about RenderTransformOrigin) followed by the FlowDirection mirror and
+    // the layout transform (Viewbox's child scale) becomes the visual's transform matrix; the
+    // visual's own local matrix appends the arrange offset after it (`Visual.LocalMatrix`).
     let matrix = mat4x4_from_3x2(&element_transform_matrix(element));
     visual.set_transform_matrix(&matrix);
+    apply_element_clip(element, visual);
+    apply_element_children_clip(element, visual);
     size_changed
+}
+
+fn address(object: &DependencyObject) -> usize {
+    object as *const DependencyObject as usize
+}
+
+/// `UIElement.Clip` (a `Geometry`) as a `CompositionGeometricClip` on the element's visual,
+/// built in element-local coordinates (the geometry's own `Transform` applied to its path).
+/// Cached by geometry/rect/radii/transform key so the path is rebuilt only on change.
+fn apply_element_clip(element: &DependencyObject, visual: &Visual) {
+    let Value::Object(geometry) = element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP)) else {
+        clear_element_clip(element, visual);
+        return;
+    };
+    if !crate::geometry::Geometry::is_geometry(&geometry) {
+        clear_element_clip(element, visual);
+        return;
+    }
+    let key = clip_key(&geometry);
+    let cached_matches = element
+        .render_state::<ElementRenderState, _>(|state| {
+            state
+                .clip_state
+                .as_ref()
+                .is_some_and(|cached| cached.key == key)
+        })
+        .unwrap_or(false);
+    if cached_matches {
+        return;
+    }
+
+    let path = crate::geometry::Geometry::path(&geometry).unwrap_or_else(|| PathData {
+        commands: Vec::new(),
+        fill_rule: GeometryFillRule::NonZero,
+    });
+    let compositor = shared_compositor();
+    let path_geometry = compositor.create_path_geometry();
+    path_geometry.set_path(path);
+    let geometric_clip = compositor.create_geometric_clip();
+    geometric_clip.set_geometry(Some(&path_geometry.as_geometry()));
+    let clip = geometric_clip.as_clip();
+    visual.set_clip(Some(&clip));
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        state.clip_state = Some(ElementClipState { key });
+    });
+}
+
+fn clear_element_clip(element: &DependencyObject, visual: &Visual) {
+    let had_clip = element
+        .render_state::<ElementRenderState, _>(|state| state.clip_state.is_some())
+        .unwrap_or(false);
+    if had_clip {
+        visual.set_clip(None);
+        element.with_render_state::<ElementRenderState, _>(|state| state.clip_state = None);
+    }
+}
+
+fn clip_key(geometry: &DependencyObject) -> ClipKey {
+    use uno_meta::tables::{
+        PROP_RECTANGLEGEOMETRY_RADIUSX, PROP_RECTANGLEGEOMETRY_RADIUSY,
+        PROP_RECTANGLEGEOMETRY_RECT, TYPE_RECTANGLEGEOMETRY,
+    };
+    let mut rect = [0.0f32; 4];
+    let mut radius_x = 0.0f32;
+    let mut radius_y = 0.0f32;
+    if is_assignable_from(TypeIndex(TYPE_RECTANGLEGEOMETRY), geometry.type_index()) {
+        let r = crate::geometry::rect_property(geometry, PROP_RECTANGLEGEOMETRY_RECT);
+        rect = [r.x, r.y, r.width, r.height];
+        radius_x = match geometry.get_value(PropertyIndex(PROP_RECTANGLEGEOMETRY_RADIUSX)) {
+            Value::F64(value) => value as f32,
+            _ => 0.0,
+        };
+        radius_y = match geometry.get_value(PropertyIndex(PROP_RECTANGLEGEOMETRY_RADIUSY)) {
+            Value::F64(value) => value as f32,
+            _ => 0.0,
+        };
+    }
+    ClipKey {
+        geometry: address(geometry),
+        matrix: crate::geometry::Geometry::transform_matrix(geometry).unwrap_or(IDENTITY_3X2),
+        rect,
+        radius_x,
+        radius_y,
+    }
+}
+
+/// `BorderVisual._childClipCausedByCornerRadius`: a rounded `Border` clips its children to its
+/// inner rounded rect (`apply_element_children_clip` sets the visual's children-only clip).
+fn apply_element_children_clip(element: &DependencyObject, visual: &Visual) {
+    if !is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index()) {
+        clear_children_clip(element, visual);
+        return;
+    }
+    let Some(spec) = crate::border::children_corner_clip(element) else {
+        clear_children_clip(element, visual);
+        return;
+    };
+    let key = ChildrenClipKey {
+        left: spec.left,
+        top: spec.top,
+        right: spec.right,
+        bottom: spec.bottom,
+        top_left: spec.top_left,
+        top_right: spec.top_right,
+        bottom_right: spec.bottom_right,
+        bottom_left: spec.bottom_left,
+    };
+    let cached_matches = element
+        .render_state::<ElementRenderState, _>(|state| {
+            state
+                .children_clip_state
+                .as_ref()
+                .is_some_and(|cached| cached.key == key)
+        })
+        .unwrap_or(false);
+    if cached_matches {
+        return;
+    }
+    let clip = shared_compositor().create_rectangle_clip();
+    clip.set_left(spec.left);
+    clip.set_top(spec.top);
+    clip.set_right(spec.right);
+    clip.set_bottom(spec.bottom);
+    clip.set_top_left_radius(spec.top_left[0], spec.top_left[1]);
+    clip.set_top_right_radius(spec.top_right[0], spec.top_right[1]);
+    clip.set_bottom_right_radius(spec.bottom_right[0], spec.bottom_right[1]);
+    clip.set_bottom_left_radius(spec.bottom_left[0], spec.bottom_left[1]);
+    visual.set_children_clip(Some(&clip.as_clip()));
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        state.children_clip_state = Some(ChildrenClipState { key });
+    });
+}
+
+fn clear_children_clip(element: &DependencyObject, visual: &Visual) {
+    let had_clip = element
+        .render_state::<ElementRenderState, _>(|state| state.children_clip_state.is_some())
+        .unwrap_or(false);
+    if had_clip {
+        visual.set_children_clip(None);
+        element.with_render_state::<ElementRenderState, _>(|state| {
+            state.children_clip_state = None;
+        });
+    }
+}
+
+/// The ancestor chain from `element` to its tree root, inclusive.
+fn ancestor_chain(element: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+    let mut chain = vec![element.clone()];
+    let mut current = element.parent();
+    while let Some(parent) = current {
+        let next = parent.parent();
+        chain.push(parent);
+        current = next;
+    }
+    chain
+}
+
+/// The row-vector product of each element's local matrix from the leaf up:
+/// `local(chain[0]) * local(chain[1]) * ...`.
+fn product_up_to(chain: &[Strong<DependencyObject>]) -> [f32; 6] {
+    let mut result = IDENTITY_3X2;
+    for element in chain {
+        result = mat3x2_mul(&result, &element_local_matrix(element));
+    }
+    result
+}
+
+/// The element's full local matrix: transform (render * flow * layout) then arrange offset.
+fn element_local_matrix(element: &DependencyObject) -> [f32; 6] {
+    let offset = UIElement::layout_offset(element);
+    mat3x2_mul(
+        &element_transform_matrix(element),
+        &crate::transform::mat3x2_translation(offset.x, offset.y),
+    )
+}
+
+/// Inverts a row-vector 3x2 matrix; a singular or non-finite matrix becomes identity (WinUI
+/// `CMatrixTransform` reverse mapping `matTransform.SetToIdentity()`, T-03-42).
+fn invert_or_identity(m: &[f32; 6]) -> [f32; 6] {
+    let det = m[0] * m[3] - m[1] * m[2];
+    if det == 0.0 || !det.is_finite() {
+        return IDENTITY_3X2;
+    }
+    let inv = 1.0 / det;
+    let inverse = [
+        m[3] * inv,
+        -m[1] * inv,
+        -m[2] * inv,
+        m[0] * inv,
+        (m[2] * m[5] - m[3] * m[4]) * inv,
+        (m[1] * m[4] - m[0] * m[5]) * inv,
+    ];
+    if inverse.iter().all(|v| v.is_finite()) {
+        inverse
+    } else {
+        IDENTITY_3X2
+    }
+}
+
+fn to_matrix(m: &[f32; 6]) -> Matrix {
+    Matrix {
+        m11: f64::from(m[0]),
+        m12: f64::from(m[1]),
+        m21: f64::from(m[2]),
+        m22: f64::from(m[3]),
+        offset_x: f64::from(m[4]),
+        offset_y: f64::from(m[5]),
+    }
+}
+
+/// `CUIElement::GetShouldFlipRTL` (`uielement.cpp:2130-2175`) / Uno `GetFlowDirectionTransform`:
+/// an element whose effective FlowDirection differs from its parent's is mirrored horizontally
+/// about its render width (`[-1, 0, 0, 1, width, 0]`). A `TextBlock` with RightToLeft lays its
+/// own text out right-to-left, so Uno suppresses the element-level flip there.
+fn flow_direction_transform(element: &DependencyObject) -> [f32; 6] {
+    if !is_framework_element(element) {
+        return IDENTITY_3X2;
+    }
+    let Some(parent) = element.parent() else {
+        return IDENTITY_3X2;
+    };
+    let is_rtl = |object: &DependencyObject| {
+        matches!(
+            object.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+            Value::Enum(1)
+        )
+    };
+    if is_rtl(element) == is_rtl(&parent) {
+        return IDENTITY_3X2;
+    }
+    let is_text_surface = is_rtl(element)
+        && is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), element.type_index());
+    if is_text_surface {
+        return IDENTITY_3X2;
+    }
+    let width = UIElement::render_size(element).width;
+    [-1.0, 0.0, 0.0, 1.0, width, 0.0]
 }
 
 /// Registers `element` as a weak owner of its current `RenderTransform`, once per transform
@@ -754,12 +1091,14 @@ fn render_transform_matrix(element: &DependencyObject) -> [f32; 6] {
     )
 }
 
-/// The element's local 3x2 transform: `RenderTransform` (about its origin), then the layout
+/// The element's local 3x2 transform: `RenderTransform` (about its origin), then the
+/// FlowDirection mirror (`XamlLocalTransformBuilder::ApplyFlowDirection`), then the layout
 /// transform (Viewbox's child scale). The visual's local matrix appends the arrange offset.
 pub(crate) fn element_transform_matrix(element: &DependencyObject) -> [f32; 6] {
     let render = render_transform_matrix(element);
+    let flow = flow_direction_transform(element);
     let layout = UIElement::layout_transform(element).unwrap_or(IDENTITY_3X2);
-    mat3x2_mul(&render, &layout)
+    mat3x2_mul(&mat3x2_mul(&render, &flow), &layout)
 }
 
 /// Widens a row-vector `Matrix3x2` (`[m11, m12, m21, m22, m31, m32]`) into a `Matrix4x4`

@@ -9,7 +9,7 @@
       "name": "Border_AntiAlias"
     },
     {
-      "disposition": "awaiting:03-19:corner-radius-clipping",
+      "disposition": "ported",
       "name": "Border_CornerRadiusAndClip_Clipping"
     },
     {
@@ -17,11 +17,11 @@
       "name": "Border_CornerRadius_BorderThickness"
     },
     {
-      "disposition": "awaiting:03-19:corner-radius-clipping",
+      "disposition": "awaiting:phase6:xaml",
       "name": "Border_CornerRadius_Clipping"
     },
     {
-      "disposition": "awaiting:03-19:corner-radius-clipping",
+      "disposition": "ported",
       "name": "Border_CornerRadius_Content_Clipping"
     },
     {
@@ -65,11 +65,11 @@
       "name": "When_Child_Set_Same_Reference"
     },
     {
-      "disposition": "awaiting:03-19:clips",
+      "disposition": "ported",
       "name": "When_Clip_And_CornerRadius"
     },
     {
-      "disposition": "awaiting:03-19:transforms",
+      "disposition": "ported",
       "name": "When_Clipped_With_TransformMatrix"
     },
     {
@@ -93,11 +93,11 @@
       "name": "When_Gradient_Rendered_At_Twice_The_Scale_Then_Edges_Stay_Opaque"
     },
     {
-      "disposition": "awaiting:03-19:recording-sharing",
+      "disposition": "ported",
       "name": "When_Identical_Border_Is_Inserted_Before_Another_Then_Both_Render"
     },
     {
-      "disposition": "awaiting:03-19:clips",
+      "disposition": "ported",
       "name": "When_Nested_Rounded_Clips_Exceed_Four"
     },
     {
@@ -105,7 +105,7 @@
       "name": "When_Non_Empty_Null_Border"
     },
     {
-      "disposition": "awaiting:03-19:clips",
+      "disposition": "ported",
       "name": "When_Opaque_Background_Covers_Target_But_Parent_Clip_Cuts_It"
     },
     {
@@ -121,11 +121,11 @@
       "name": "When_Rendered_At_Another_Scale_Then_Edges_Stay_Sharp"
     },
     {
-      "disposition": "awaiting:03-19:clips",
+      "disposition": "ported",
       "name": "When_Rendered_At_Twice_The_Scale_Then_Clipped_Edges_Stay_Sharp"
     },
     {
-      "disposition": "awaiting:03-19:transforms",
+      "disposition": "ported",
       "name": "When_Rotated_Rounded_Clip"
     }
   ]

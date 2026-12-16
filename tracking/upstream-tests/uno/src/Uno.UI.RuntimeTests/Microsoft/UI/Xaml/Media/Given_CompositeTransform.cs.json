@@ -1,0 +1,40 @@
+{
+  "blob": "0d22d73ed8a07f8875e395d52d08b7fe5d120986",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_CompositeTransform.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_AllSubTransforms_HonourOrigin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ClockHand_RotatesFromBase"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnlyLocalCenter_NoOrigin_MatchesRotateTransform"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnlyTranslate_OriginIsIrrelevant"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Origin_AndLocalCenter_Stack"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Rotation_AndOrigin_PivotsAroundOrigin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Scale_AndOrigin_PivotsAroundOrigin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Skew_AndOrigin_PivotsAroundOrigin"
+    }
+  ]
+}

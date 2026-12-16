@@ -28,6 +28,10 @@ pub(crate) struct VisualData {
     pub(crate) rotation_angle: f32,
     pub(crate) scale: [f32; 3],
     pub(crate) clip: Option<Strong<CompositionObject>>,
+    /// A clip that applies to this visual's children only (Uno's `BorderVisual`
+    /// `_childClipCausedByCornerRadius`, applied post-painting so the border's own paint is
+    /// not clipped). Applied in this visual's local coordinates.
+    pub(crate) children_clip: Option<Strong<CompositionObject>>,
     /// Element-owned content record (plan 03-12): composition replays it without calling back
     /// into the element.
     pub(crate) content: Option<Arc<dyn RenderRecord>>,
@@ -62,6 +66,7 @@ impl VisualData {
             rotation_angle: 0.0,
             scale: [1.0; 3],
             clip: None,
+            children_clip: None,
             content: None,
             record: None,
             children: Vec::new(),
@@ -85,6 +90,9 @@ impl VisualData {
             out.push(brush);
         }
         if let Some(clip) = self.clip.take() {
+            out.push(clip);
+        }
+        if let Some(clip) = self.children_clip.take() {
             out.push(clip);
         }
     }
@@ -307,6 +315,41 @@ impl Visual {
             }
             v.dirty_transform = true;
             let old = std::mem::replace(&mut v.clip, new_object.clone());
+            (true, Some(old))
+        });
+        drop(old);
+        if changed
+            && let Some(clip) = clip
+        {
+            clip.object.add_dependent(&self.object);
+        }
+    }
+
+    /// The clip applied to this visual's children only, if any.
+    pub fn children_clip(&self) -> Option<CompositionClip> {
+        self.with_data(|v| {
+            v.children_clip
+                .as_ref()
+                .map(|clip| CompositionClip::from_object(clip.clone()))
+        })
+    }
+
+    /// Sets (or clears) the clip applied to this visual's children only. Like `set_clip`, a
+    /// change alters what is visible without changing recorded content, so it marks the visual
+    /// transform-dirty only.
+    pub fn set_children_clip(&self, clip: Option<&CompositionClip>) {
+        let new_object = clip.map(|c| c.object.clone());
+        let (changed, old) = self.with_data_mut(|v| {
+            let same = match (&v.children_clip, &new_object) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.ptr_eq(b),
+                _ => false,
+            };
+            if same {
+                return (false, None);
+            }
+            v.dirty_transform = true;
+            let old = std::mem::replace(&mut v.children_clip, new_object.clone());
             (true, Some(old))
         });
         drop(old);

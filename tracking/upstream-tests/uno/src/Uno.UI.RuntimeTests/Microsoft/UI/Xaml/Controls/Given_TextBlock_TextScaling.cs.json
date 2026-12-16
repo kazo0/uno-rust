@@ -9,7 +9,7 @@
       "name": "When_ConfigurationRefresh_Reevaluates_TextScale"
     },
     {
-      "disposition": "awaiting:03-18:content-presenter",
+      "disposition": "ported",
       "name": "When_ContentPresenter_IsTextScaleFactorEnabled_Default_Is_True"
     },
     {

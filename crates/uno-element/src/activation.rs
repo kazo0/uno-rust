@@ -21,6 +21,7 @@ use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
 
 use crate::border::Border;
 use crate::canvas::Canvas;
+use crate::composite_transform::CompositeTransform;
 use crate::content_control::ContentControl;
 use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
@@ -35,7 +36,9 @@ use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
 use crate::items_presenter::ItemsPresenter;
 use crate::line_break::LineBreak;
+use crate::matrix_transform::MatrixTransform;
 use crate::panel::Panel;
+use crate::rectangle_geometry::RectangleGeometry;
 use crate::relative_panel::RelativePanel;
 use crate::run::Run;
 use crate::scroll_content_presenter::ScrollContentPresenter;
@@ -43,6 +46,7 @@ use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
 use crate::transform::{RotateTransform, ScaleTransform, SkewTransform, TranslateTransform};
+use crate::transform_group::{TransformCollection, TransformGroup};
 use crate::ui_element::UIElement;
 use crate::user_control::UserControl;
 use crate::variable_sized_wrap_grid::VariableSizedWrapGrid;
@@ -102,11 +106,16 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    CompositeTransform::class_vtable(),         // 772
     FontFamily::class_vtable(),                 // 779
+    MatrixTransform::class_vtable(),            // 813
+    RectangleGeometry::class_vtable(),          // 833
     RotateTransform::class_vtable(),            // 836
     ScaleTransform::class_vtable(),             // 837
     SkewTransform::class_vtable(),              // 839
     SolidColorBrush::class_vtable(),            // 840
+    TransformCollection::class_vtable(),        // 848
+    TransformGroup::class_vtable(),             // 849
     TranslateTransform::class_vtable(),         // 850
 ];
 

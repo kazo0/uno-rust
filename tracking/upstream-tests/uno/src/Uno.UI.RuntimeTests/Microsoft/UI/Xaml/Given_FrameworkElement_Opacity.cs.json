@@ -1,0 +1,16 @@
+{
+  "blob": "a1341aef0d9bf4e4a5e6341d79c182aabe2489ff",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_Opacity.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Opacity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Opacity_Inner"
+    }
+  ]
+}

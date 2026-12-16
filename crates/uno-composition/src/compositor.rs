@@ -195,7 +195,7 @@ impl Compositor {
         // and collect per-node damage bookkeeping.
         while let Some(action) = stack.pop() {
             match action {
-                FrameAction::Pop => items.push(SnapshotItem::Pop),
+                FrameAction::Pop | FrameAction::PopClip => items.push(SnapshotItem::Pop),
                 FrameAction::Enter {
                     object,
                     parent,
@@ -223,6 +223,19 @@ impl Compositor {
                     };
                     let clip_is_empty =
                         effective_clip.is_some_and(|rect| rect.width <= 0.0 || rect.height <= 0.0);
+                    // A children-only clip (a rounded Border's inner corner clip) applies to this
+                    // visual's children, not its own paint: narrow the clip inherited by children
+                    // and emit an extra snapshot clip layer around them.
+                    let children_clip_world = state.children_clip.as_ref().and_then(|clip_object| {
+                        let local = clip_local_bounds(clip_object, state.size, factory)?;
+                        Some(transform_rect(&world, local).unwrap_or_default())
+                    });
+                    let children_inherited_clip = match (effective_clip, children_clip_world) {
+                        (Some(a), Some(b)) => Some(rect_intersect(a, b).unwrap_or_default()),
+                        (Some(a), None) => Some(a),
+                        (None, Some(b)) => Some(b),
+                        (None, None) => None,
+                    };
 
                     let (old_bounds, old_matrix, dirty_content, dirty_transform, first_commit) = {
                         let data = object.data.borrow();
@@ -281,26 +294,39 @@ impl Compositor {
                     };
 
                     if !suppressed {
-                        let snapshot_clip = state
+                        let own_snapshot_clip = state
                             .clip
                             .as_ref()
                             .and_then(|clip| snapshot_clip(clip, state.size));
                         items.push(SnapshotItem::Push {
                             matrix: state.local,
-                            clip: snapshot_clip,
+                            clip: own_snapshot_clip,
                             opacity: state.opacity,
                         });
                         if let Some(record) = record_for_snapshot.clone() {
                             items.push(SnapshotItem::Record(record));
                         }
                         stack.push(FrameAction::Pop);
+                        if !state.children.is_empty()
+                            && let Some(clip) = state
+                                .children_clip
+                                .as_ref()
+                                .and_then(|clip_object| snapshot_clip(clip_object, state.size))
+                        {
+                            items.push(SnapshotItem::Push {
+                                matrix: IDENTITY_4X4,
+                                clip: Some(clip),
+                                opacity: 1.0,
+                            });
+                            stack.push(FrameAction::PopClip);
+                        }
                     }
                     for child in state.children.iter().rev() {
                         stack.push(FrameAction::Enter {
                             object: child.clone(),
                             parent: Some(node_index),
                             parent_world: world,
-                            parent_clip: effective_clip,
+                            parent_clip: children_inherited_clip,
                             parent_suppressed: suppressed,
                         });
                     }
@@ -481,6 +507,8 @@ enum FrameAction {
         parent_suppressed: bool,
     },
     Pop,
+    /// Closes the children-only clip layer opened after this visual's own content.
+    PopClip,
 }
 
 struct NodeInfo {
@@ -507,6 +535,7 @@ struct VisualState {
     brush: Option<Strong<CompositionObject>>,
     shapes: Vec<Strong<CompositionObject>>,
     clip: Option<Strong<CompositionObject>>,
+    children_clip: Option<Strong<CompositionObject>>,
     recorded: bool,
     dirty_content: bool,
 }
@@ -527,6 +556,7 @@ fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
         brush: visual.brush.clone(),
         shapes: visual.shapes.clone(),
         clip: visual.clip.clone(),
+        children_clip: visual.children_clip.clone(),
         recorded: visual.recorded,
         dirty_content: visual.dirty_content,
     }

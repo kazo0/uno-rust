@@ -24,7 +24,7 @@ use uno_types::{GridLength, GridUnitType, RectF, SizeF, Thickness};
 
 use uno_element::{
     Border, ColumnDefinition, ColumnDefinitionCollection, Grid, RowDefinition,
-    RowDefinitionCollection, UIElement,
+    RowDefinitionCollection, TextBlock, UIElement,
 };
 
 const SCALES: [f32; 4] = [1.00, 1.25, 1.50, 1.75];
@@ -3237,4 +3237,32 @@ fn when_padding_set_in_size_changed() {
     root.layout().expect("layout");
     assert_eq!(UIElement::layout_offset(&border).y, 200.0, "child offset Y");
     PADDING_SUT.with(|cell| *cell.borrow_mut() = None);
+}
+
+/// `Given_Grid.When_Definitions_Cleared_And_Empty` (RuntimeTests Given_Grid.cs): clearing the
+/// column definitions leaves the grid arranging its children; the TextBlock still measures
+/// above zero.
+#[test]
+fn when_definitions_cleared_and_empty() {
+    support::install_committed_fonts();
+    let root = support::TestRoot::new(size(300.0, 300.0), 1.0);
+    let sut = Grid::create();
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    set_attached(&border, PROP_GRID_ROW, 0);
+    set_attached(&border, PROP_GRID_COLUMN, 0);
+    support::append_child(&sut, &border);
+    let text_block = TextBlock::create();
+    TextBlock::set_text(&text_block, Value::Str("Text".into())).expect("Text");
+    set_attached(&text_block, PROP_GRID_ROW, 0);
+    set_attached(&text_block, PROP_GRID_COLUMN, 0);
+    support::append_child(&sut, &text_block);
+
+    root.set_content(&sut);
+    ColumnDefinitionCollection::clear(&Grid::column_definitions(&sut)).expect("clear columns");
+    root.layout().expect("layout");
+    let size = UIElement::render_size(&text_block);
+    assert!(size.width > 0.0, "TextBlock width is {}", size.width);
+    assert!(size.height > 0.0, "TextBlock height is {}", size.height);
 }

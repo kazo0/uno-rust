@@ -9,7 +9,7 @@
       "name": "GetArrangeClipPathInElementCoordinateSpace_NullParentAncestorClip_MapsToElementLocalSpace"
     },
     {
-      "disposition": "awaiting:03-19:layout-clip",
+      "disposition": "awaiting:phase7:layout-clip",
       "name": "RenderRootVisual_NullParentAncestorClip_DoesNotThrow"
     },
     {
@@ -37,7 +37,7 @@
       "name": "When_Collapsed_Under_Flattening_Transform_Then_Tilted"
     },
     {
-      "disposition": "awaiting:03-19:layout-clip",
+      "disposition": "awaiting:phase7:layout-clip",
       "name": "When_Panel_Layout_Clip_Under_Flattening_Transform"
     },
     {

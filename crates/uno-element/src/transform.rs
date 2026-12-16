@@ -39,8 +39,9 @@ use uno_meta::tables::{
     PROP_SCALETRANSFORM_CENTERX, PROP_SCALETRANSFORM_CENTERY, PROP_SCALETRANSFORM_SCALEX,
     PROP_SCALETRANSFORM_SCALEY, PROP_SKEWTRANSFORM_ANGLEX, PROP_SKEWTRANSFORM_ANGLEY,
     PROP_SKEWTRANSFORM_CENTERX, PROP_SKEWTRANSFORM_CENTERY, PROP_TRANSLATETRANSFORM_X,
-    PROP_TRANSLATETRANSFORM_Y, TYPE_GENERALTRANSFORM, TYPE_ROTATETRANSFORM, TYPE_SCALETRANSFORM,
-    TYPE_SKEWTRANSFORM, TYPE_TRANSFORM, TYPE_TRANSLATETRANSFORM,
+    PROP_TRANSLATETRANSFORM_Y, TYPE_COMPOSITETRANSFORM, TYPE_GENERALTRANSFORM,
+    TYPE_MATRIXTRANSFORM, TYPE_ROTATETRANSFORM, TYPE_SCALETRANSFORM, TYPE_SKEWTRANSFORM,
+    TYPE_TRANSFORM, TYPE_TRANSFORMGROUP, TYPE_TRANSLATETRANSFORM,
 };
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value,
@@ -97,7 +98,7 @@ fn address(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
 }
 
-fn install_transform_data(object: &DependencyObject) {
+pub(crate) fn install_transform_data(object: &DependencyObject) {
     object.set_class_data(TransformData::default());
 }
 
@@ -365,6 +366,9 @@ impl Transform {
                 f64_property(transform, PROP_SKEWTRANSFORM_CENTERX),
                 f64_property(transform, PROP_SKEWTRANSFORM_CENTERY),
             ),
+            TYPE_COMPOSITETRANSFORM => crate::composite_transform::matrix(transform),
+            TYPE_MATRIXTRANSFORM => crate::matrix_transform::matrix(transform),
+            TYPE_TRANSFORMGROUP => crate::transform_group::matrix(transform),
             _ => IDENTITY_3X2,
         }
     }
