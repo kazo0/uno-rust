@@ -1,0 +1,24 @@
+{
+  "blob": "10972916c371f0f0905f591545e9b3cf3923c2fa",
+  "path": "src/Uno.UI.UnitTests/Windows_UI/Given_Color.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:culture-formatted-ifomattable",
+      "name": "When_Formatted_Through_IFormattable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ParsingWellKnownColors"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UsingToString"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UsingToStringOnWellKnownColors"
+    }
+  ]
+}
