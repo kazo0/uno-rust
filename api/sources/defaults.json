@@ -1,476 +1,1016 @@
 {
   "defaults": {
-    "Microsoft.UI.Xaml.Controls.Border.Background": {
+    "Microsoft.UI.Xaml.Automation.AutomationProperties.AccessibilityView": {
+      "value": "Content",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:868"
+    },
+    "Microsoft.UI.Xaml.Automation.AutomationProperties.IsDataValidForForm": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Automation.AutomationProperties.Level": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:884"
+    },
+    "Microsoft.UI.Xaml.Automation.AutomationProperties.Name": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:873"
     },
-    "Microsoft.UI.Xaml.Controls.Border.BackgroundSizing": {
-      "value": "InnerBorderEdge",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Automation.AutomationProperties.PositionInSet": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:884"
     },
-    "Microsoft.UI.Xaml.Controls.Border.BorderBrush": {
+    "Microsoft.UI.Xaml.Automation.AutomationProperties.SizeOfSet": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:884"
+    },
+    "Microsoft.UI.Xaml.Controls.AppBar.ClosedDisplayMode": {
+      "value": "Compact",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:456"
+    },
+    "Microsoft.UI.Xaml.Controls.AppBarButton.LabelPosition": {
+      "value": "Default",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:464"
+    },
+    "Microsoft.UI.Xaml.Controls.AppBarToggleButton.LabelPosition": {
+      "value": "Default",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:468"
+    },
+    "Microsoft.UI.Xaml.Controls.AutoSuggestBox.AutoMaximizeSuggestionArea": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.AutoSuggestBox.MaxSuggestionListHeight": {
+      "value": "Infinity",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:878"
+    },
+    "Microsoft.UI.Xaml.Controls.AutoSuggestBox.UpdateTextOnSelect": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.BitmapIconSource.ShowAsMonochrome": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:909"
+    },
+    "Microsoft.UI.Xaml.Controls.BitmapIconSource.UriSource": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:905"
     },
-    "Microsoft.UI.Xaml.Controls.Border.BorderThickness": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.CalendarIdentifier": {
+      "value": "GregorianCalendar",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:852"
     },
-    "Microsoft.UI.Xaml.Controls.Border.Child": {
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.Date": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:420"
     },
-    "Microsoft.UI.Xaml.Controls.Border.CornerRadius": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.DisplayMode": {
+      "value": "Month",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:452"
     },
-    "Microsoft.UI.Xaml.Controls.Border.Padding": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.FirstDayOfWeek": {
+      "value": "Sunday",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:443"
     },
-    "Microsoft.UI.Xaml.Controls.Button.Flyout": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.IsCalendarOpen": {
+      "value": "false",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:349"
     },
-    "Microsoft.UI.Xaml.Controls.ContentControl.Content": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.IsGroupLabelVisible": {
+      "value": "false",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:349"
     },
-    "Microsoft.UI.Xaml.Controls.ContentControl.ContentTemplate": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.IsOutOfScopeEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Controls.ContentControl.ContentTemplateRoot": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarDatePicker.IsTodayHighlighted": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Controls.ContentControl.ContentTemplateSelector": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarView.DisplayMode": {
+      "value": "Month",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:452"
     },
-    "Microsoft.UI.Xaml.Controls.Control.Background": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarView.FirstDayOfWeek": {
+      "value": "Sunday",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:443"
     },
-    "Microsoft.UI.Xaml.Controls.Control.BorderBrush": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarView.IsGroupLabelVisible": {
+      "value": "false",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:349"
     },
-    "Microsoft.UI.Xaml.Controls.Control.BorderThickness": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarView.IsOutOfScopeEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Controls.Control.CornerRadius": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarView.IsTodayHighlighted": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Controls.Control.FontFamily": {
-      "value": "XamlAutoFontFamily",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarView.SelectionMode": {
+      "value": "Single",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:447"
     },
-    "Microsoft.UI.Xaml.Controls.Control.FontSize": {
-      "value": "14.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.CalendarViewDayItem.IsBlackout": {
+      "value": "false",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:349"
     },
-    "Microsoft.UI.Xaml.Controls.Control.FontWeight": {
-      "value": "400",
-      "source": "spike-08 hand (unchecked); Normal weight = 400"
+    "Microsoft.UI.Xaml.Controls.ColumnDefinition.MaxWidth": {
+      "value": "Infinity",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:438"
     },
-    "Microsoft.UI.Xaml.Controls.Control.Foreground": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ComboBox.IsTextSearchEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ComboBox.MaxDropDownHeight": {
+      "value": "Infinity",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:878"
+    },
+    "Microsoft.UI.Xaml.Controls.CommandBar.DefaultLabelPosition": {
+      "value": "Bottom",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:460"
+    },
+    "Microsoft.UI.Xaml.Controls.CommandBar.IsDynamicOverflowEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:372"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentDialog.IsPrimaryButtonEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentDialog.IsSecondaryButtonEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentPresenter.HorizontalContentAlignment": {
+      "value": "Stretch",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:610"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentPresenter.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentPresenter.VerticalContentAlignment": {
+      "value": "Stretch",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:617"
     },
     "Microsoft.UI.Xaml.Controls.Control.HorizontalContentAlignment": {
       "value": "Center",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:647"
     },
     "Microsoft.UI.Xaml.Controls.Control.IsEnabled": {
       "value": "true",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Controls.Control.Padding": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Control.TabNavigation": {
-      "value": "Local",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Control.Template": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Control.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
     "Microsoft.UI.Xaml.Controls.Control.VerticalContentAlignment": {
       "value": "Center",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:651"
     },
-    "Microsoft.UI.Xaml.Controls.Grid.Column": {
-      "value": "0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.DatePicker.CalendarIdentifier": {
+      "value": "GregorianCalendar",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:852"
     },
-    "Microsoft.UI.Xaml.Controls.Grid.ColumnDefinitions": {
+    "Microsoft.UI.Xaml.Controls.DatePicker.DayFormat": {
+      "value": "day",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:864"
+    },
+    "Microsoft.UI.Xaml.Controls.DatePicker.DayVisible": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.DatePicker.MonthFormat": {
+      "value": "{month.full}",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:860"
+    },
+    "Microsoft.UI.Xaml.Controls.DatePicker.MonthVisible": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.DatePicker.Orientation": {
+      "value": "Horizontal",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:593"
+    },
+    "Microsoft.UI.Xaml.Controls.DatePicker.SelectedDate": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:955"
     },
-    "Microsoft.UI.Xaml.Controls.Grid.ColumnSpacing": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.DatePicker.YearFormat": {
+      "value": "year.full",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:856"
+    },
+    "Microsoft.UI.Xaml.Controls.DatePicker.YearVisible": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.FlipView.UseTouchAnimationsForAllNavigation": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:826"
+    },
+    "Microsoft.UI.Xaml.Controls.FlyoutPresenter.IsDefaultShadowEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:1011"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIcon.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIconSource.FontSize": {
+      "value": "20.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:917"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIconSource.FontStyle": {
+      "value": "Normal",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:933"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIconSource.FontWeight": {
+      "value": "400",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:929"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIconSource.Glyph": {
+      "value": "null",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:913"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIconSource.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:937"
+    },
+    "Microsoft.UI.Xaml.Controls.FontIconSource.MirroredWhenRightToLeft": {
+      "value": "false",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:941"
+    },
+    "Microsoft.UI.Xaml.Controls.Frame.CacheSize": {
+      "value": "10",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:711"
+    },
+    "Microsoft.UI.Xaml.Controls.Frame.IsNavigationStackEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
     "Microsoft.UI.Xaml.Controls.Grid.ColumnSpan": {
       "value": "1",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Grid.Padding": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Grid.Row": {
-      "value": "0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Grid.RowDefinitions": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Grid.RowSpacing": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:846"
     },
     "Microsoft.UI.Xaml.Controls.Grid.RowSpan": {
       "value": "1",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:846"
     },
-    "Microsoft.UI.Xaml.Controls.Image.NineGrid": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Hub.DefaultSectionIndex": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:219"
     },
-    "Microsoft.UI.Xaml.Controls.Image.Source": {
+    "Microsoft.UI.Xaml.Controls.Hub.Orientation": {
+      "value": "Horizontal",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:593"
+    },
+    "Microsoft.UI.Xaml.Controls.IconSource.Foreground": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:901"
     },
     "Microsoft.UI.Xaml.Controls.Image.Stretch": {
       "value": "Uniform",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:747"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.DisplayMemberPath": {
-      "value": "",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsStackPanel.AreStickyGroupHeadersEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:372"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.IsGrouping": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsStackPanel.GroupHeaderPlacement": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:574"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemContainerStyle": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsStackPanel.ItemsUpdatingScrollMode": {
+      "value": "KeepItemsInView",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:569"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemTemplate": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsStackPanel.Orientation": {
+      "value": "Vertical",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:588"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.Items": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsWrapGrid.AreStickyGroupHeadersEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:372"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemsPanel": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsWrapGrid.GroupHeaderPlacement": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:574"
     },
-    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemsSource": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsWrapGrid.ItemHeight": {
+      "value": "NaN",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
     },
-    "Microsoft.UI.Xaml.Controls.Page.Frame": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ItemsWrapGrid.ItemWidth": {
+      "value": "NaN",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
     },
-    "Microsoft.UI.Xaml.Controls.Page.NavigationCacheMode": {
+    "Microsoft.UI.Xaml.Controls.ItemsWrapGrid.MaximumRowsOrColumns": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:219"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsWrapGrid.Orientation": {
+      "value": "Vertical",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:588"
+    },
+    "Microsoft.UI.Xaml.Controls.ListBox.SelectionMode": {
+      "value": "Single",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:643"
+    },
+    "Microsoft.UI.Xaml.Controls.ListViewBase.DataFetchSize": {
+      "value": "3.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:684"
+    },
+    "Microsoft.UI.Xaml.Controls.ListViewBase.IncrementalLoadingTrigger": {
+      "value": "Edge",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:631"
+    },
+    "Microsoft.UI.Xaml.Controls.ListViewBase.IsMultiSelectCheckBoxEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ListViewBase.IsSwipeEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ListViewBase.ReorderMode": {
       "value": "Disabled",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:639"
     },
-    "Microsoft.UI.Xaml.Controls.Panel.Background": {
+    "Microsoft.UI.Xaml.Controls.ListViewBase.SelectionMode": {
+      "value": "Single",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:635"
+    },
+    "Microsoft.UI.Xaml.Controls.ListViewBase.ShowsScrollingPlaceholders": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:826"
+    },
+    "Microsoft.UI.Xaml.Controls.MenuFlyoutPresenter.IsDefaultShadowEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:1014"
+    },
+    "Microsoft.UI.Xaml.Controls.PathIconSource.Data": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Panel.Children": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Panel.ChildrenTransitions": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.Panel.IsItemsHost": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:945"
     },
     "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.ClickMode": {
       "value": "Release",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:480"
     },
-    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.Command": {
+    "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.AreOpenCloseAnimationsEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:557"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.ShowMode": {
+      "value": "Standard",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:553"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.GridViewItemPresenter.GridViewItemPresenterHorizontalContentAlignment": {
+      "value": "Stretch",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:610"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.GridViewItemPresenter.GridViewItemPresenterVerticalContentAlignment": {
+      "value": "Stretch",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:617"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.GridViewItemPresenter.SelectionCheckMarkVisualEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter.ListViewItemPresenterHorizontalContentAlignment": {
+      "value": "Stretch",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:610"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter.ListViewItemPresenterVerticalContentAlignment": {
+      "value": "Stretch",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:617"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter.SelectionCheckMarkVisualEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter.SelectionIndicatorMode": {
+      "value": "Overlay",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:578"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.Popup.Child": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:420"
     },
-    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.CommandParameter": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Primitives.Popup.ShouldConstrainToRootBounds": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:1008"
     },
-    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.IsPointerOver": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton.Delay": {
+      "value": "500",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:715"
     },
-    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.IsPressed": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton.Interval": {
+      "value": "33",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:719"
     },
-    "Microsoft.UI.Xaml.Controls.StackPanel.BorderBrush": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Primitives.ScrollBar.IndicatorMode": {
+      "value": "None",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:565"
     },
-    "Microsoft.UI.Xaml.Controls.StackPanel.BorderThickness": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.StackPanel.CornerRadius": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.StackPanel.Orientation": {
+    "Microsoft.UI.Xaml.Controls.Primitives.ScrollBar.Orientation": {
       "value": "Vertical",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:588"
     },
-    "Microsoft.UI.Xaml.Controls.StackPanel.Padding": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.StackPanel.Spacing": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.TextBlock.FontSize": {
-      "value": "14.0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.TextBlock.Foreground": {
+    "Microsoft.UI.Xaml.Controls.Primitives.Selector.IsSynchronizedWithCurrentItem": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:420"
     },
-    "Microsoft.UI.Xaml.Controls.TextBlock.IsTextSelectionEnabled": {
+    "Microsoft.UI.Xaml.Controls.Primitives.Selector.SelectedIndex": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:219"
+    },
+    "Microsoft.UI.Xaml.Controls.RichEditBox.AcceptsReturn": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.RichEditBox.IsColorFontEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:826"
+    },
+    "Microsoft.UI.Xaml.Controls.RichEditBox.IsSpellCheckEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.RichEditBox.IsTextPredictionEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.RichEditBox.TextAlignment": {
+      "value": "Left",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:732"
+    },
+    "Microsoft.UI.Xaml.Controls.RichEditBox.TextWrapping": {
+      "value": "NoWrap",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:742"
+    },
+    "Microsoft.UI.Xaml.Controls.RichTextBlock.IsColorFontEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:826"
+    },
+    "Microsoft.UI.Xaml.Controls.RichTextBlock.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.RichTextBlock.IsTextSelectionEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.RichTextBlock.TextAlignment": {
+      "value": "Left",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:732"
+    },
+    "Microsoft.UI.Xaml.Controls.RichTextBlock.TextWrapping": {
+      "value": "Wrap",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:736"
+    },
+    "Microsoft.UI.Xaml.Controls.RowDefinition.MaxHeight": {
+      "value": "Infinity",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:438"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.BringIntoViewOnFocusChange": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.ComputedHorizontalScrollBarVisibility": {
+      "value": "Visible",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:523"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.ComputedVerticalScrollBarVisibility": {
+      "value": "Visible",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:523"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.HorizontalScrollBarVisibility": {
+      "value": "Disabled",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:513"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.HorizontalScrollMode": {
+      "value": "Enabled",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:505"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.HorizontalSnapPointsAlignment": {
+      "value": "Near",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:528"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.HorizontalSnapPointsType": {
+      "value": "Optional",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:534"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsDeferredScrollingEnabled": {
       "value": "false",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:349"
     },
-    "Microsoft.UI.Xaml.Controls.TextBlock.IsTextTrimmed": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsHorizontalRailEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Controls.TextBlock.LineHeight": {
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsHorizontalScrollChainingEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsScrollInertiaEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsVerticalRailEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsVerticalScrollChainingEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsZoomChainingEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.IsZoomInertiaEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.MaxZoomFactor": {
+      "value": "10.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:223"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.MinZoomFactor": {
+      "value": "0.1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:211"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.VerticalScrollBarVisibility": {
+      "value": "Visible",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:518"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.VerticalScrollMode": {
+      "value": "Enabled",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:505"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.VerticalSnapPointsAlignment": {
+      "value": "Near",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:528"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.VerticalSnapPointsType": {
+      "value": "Optional",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:534"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.ZoomFactor": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.ZoomMode": {
+      "value": "Enabled",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:509"
+    },
+    "Microsoft.UI.Xaml.Controls.ScrollViewer.ZoomSnapPointsType": {
+      "value": "Optional",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:534"
+    },
+    "Microsoft.UI.Xaml.Controls.SemanticZoom.CanChangeViews": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.SemanticZoom.IsZoomOutButtonEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.SemanticZoom.IsZoomedInViewActive": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.Slider.IsThumbToolTipEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.Slider.Orientation": {
+      "value": "Horizontal",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:484"
+    },
+    "Microsoft.UI.Xaml.Controls.Slider.SnapsTo": {
+      "value": "StepValues",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:488"
+    },
+    "Microsoft.UI.Xaml.Controls.Slider.StepFrequency": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:492"
+    },
+    "Microsoft.UI.Xaml.Controls.Slider.TickFrequency": {
       "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:496"
     },
-    "Microsoft.UI.Xaml.Controls.TextBlock.MaxLines": {
-      "value": "0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.Slider.TickPlacement": {
+      "value": "Inline",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:500"
     },
-    "Microsoft.UI.Xaml.Controls.TextBlock.Padding": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.SymbolIcon.Symbol": {
+      "value": "Emoji",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:801"
     },
-    "Microsoft.UI.Xaml.Controls.TextBlock.Text": {
-      "value": "",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Controls.SymbolIconSource.Symbol": {
+      "value": "Emoji",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:949"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.IsColorFontEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:826"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
     "Microsoft.UI.Xaml.Controls.TextBlock.TextAlignment": {
       "value": "Left",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Controls.TextBlock.TextTrimming": {
-      "value": "None",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:732"
     },
     "Microsoft.UI.Xaml.Controls.TextBlock.TextWrapping": {
       "value": "NoWrap",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:742"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBox.IsColorFontEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:826"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBox.IsTextPredictionEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBox.TextAlignment": {
+      "value": "Left",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:732"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBox.TextWrapping": {
+      "value": "NoWrap",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:742"
+    },
+    "Microsoft.UI.Xaml.Controls.TimePicker.MinuteIncrement": {
+      "value": "1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:846"
+    },
+    "Microsoft.UI.Xaml.Controls.TimePicker.SelectedTime": {
+      "value": "null",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:958"
+    },
+    "Microsoft.UI.Xaml.Controls.ToolTip.Placement": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:549"
+    },
+    "Microsoft.UI.Xaml.Controls.ToolTip.PlacementRect": {
+      "value": "null",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:952"
+    },
+    "Microsoft.UI.Xaml.Controls.ToolTipService.Placement": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:549"
     },
     "Microsoft.UI.Xaml.Controls.UserControl.Content": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:420"
     },
-    "Microsoft.UI.Xaml.DependencyObject.DispatcherQueue": {
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.ColumnSpan": {
+      "value": "1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:846"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.HorizontalChildrenAlignment": {
+      "value": "Left",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:598"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.ItemHeight": {
+      "value": "NaN",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.ItemWidth": {
+      "value": "NaN",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.MaximumRowsOrColumns": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:219"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.Orientation": {
+      "value": "Vertical",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:588"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.RowSpan": {
+      "value": "1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:846"
+    },
+    "Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid.VerticalChildrenAlignment": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:603"
+    },
+    "Microsoft.UI.Xaml.Controls.Viewbox.Stretch": {
+      "value": "Uniform",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:747"
+    },
+    "Microsoft.UI.Xaml.Controls.Viewbox.StretchDirection": {
+      "value": "Both",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:759"
+    },
+    "Microsoft.UI.Xaml.Controls.VirtualizingStackPanel.Orientation": {
+      "value": "Vertical",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:588"
+    },
+    "Microsoft.UI.Xaml.Controls.VirtualizingStackPanel.VirtualizationMode": {
+      "value": "Recycling",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:783"
+    },
+    "Microsoft.UI.Xaml.Controls.WrapGrid.HorizontalChildrenAlignment": {
+      "value": "Left",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:598"
+    },
+    "Microsoft.UI.Xaml.Controls.WrapGrid.ItemHeight": {
+      "value": "NaN",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
+    },
+    "Microsoft.UI.Xaml.Controls.WrapGrid.ItemWidth": {
+      "value": "NaN",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
+    },
+    "Microsoft.UI.Xaml.Controls.WrapGrid.MaximumRowsOrColumns": {
+      "value": "-1",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:219"
+    },
+    "Microsoft.UI.Xaml.Controls.WrapGrid.Orientation": {
+      "value": "Vertical",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:588"
+    },
+    "Microsoft.UI.Xaml.Controls.WrapGrid.VerticalChildrenAlignment": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:603"
+    },
+    "Microsoft.UI.Xaml.Data.Binding.Mode": {
+      "value": "OneWay",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:472"
+    },
+    "Microsoft.UI.Xaml.Data.Binding.UpdateSourceTrigger": {
+      "value": "Default",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:476"
+    },
+    "Microsoft.UI.Xaml.Documents.Glyphs.FontUri": {
       "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:873"
     },
-    "Microsoft.UI.Xaml.FrameworkElement.ActualHeight": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Documents.Hyperlink.IsTabStop": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:372"
     },
-    "Microsoft.UI.Xaml.FrameworkElement.ActualWidth": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Documents.Hyperlink.TabIndex": {
+      "value": "2147483647",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:664"
     },
-    "Microsoft.UI.Xaml.FrameworkElement.DataContext": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Documents.Hyperlink.UnderlineStyle": {
+      "value": "Single",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:620"
     },
-    "Microsoft.UI.Xaml.FrameworkElement.FlowDirection": {
-      "value": "LeftToRight",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Documents.TextElement.ExitDisplayModeOnAccessKeyInvoked": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Documents.TextElement.IsTextScaleFactorEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
     "Microsoft.UI.Xaml.FrameworkElement.Height": {
       "value": "NaN",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
     },
     "Microsoft.UI.Xaml.FrameworkElement.HorizontalAlignment": {
       "value": "Stretch",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.Margin": {
-      "value": "0,0,0,0",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:610"
     },
     "Microsoft.UI.Xaml.FrameworkElement.MaxHeight": {
       "value": "Infinity",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:438"
     },
     "Microsoft.UI.Xaml.FrameworkElement.MaxWidth": {
       "value": "Infinity",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.MinHeight": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.MinWidth": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.Name": {
-      "value": "",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.RequestedTheme": {
-      "value": "Default",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.Style": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.FrameworkElement.Tag": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:438"
     },
     "Microsoft.UI.Xaml.FrameworkElement.VerticalAlignment": {
       "value": "Stretch",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:617"
     },
     "Microsoft.UI.Xaml.FrameworkElement.Width": {
       "value": "NaN",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:431"
     },
-    "Microsoft.UI.Xaml.Setter.Property": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.BackEase.Amplitude": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
     },
-    "Microsoft.UI.Xaml.Setter.Target": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.BounceEase.Bounces": {
+      "value": "3",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:707"
     },
-    "Microsoft.UI.Xaml.Setter.Value": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.BounceEase.Bounciness": {
+      "value": "2.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:679"
     },
-    "Microsoft.UI.Xaml.SetterBase.IsSealed": {
+    "Microsoft.UI.Xaml.Media.Animation.ContentThemeTransition.HorizontalOffset": {
+      "value": "0.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:693"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.ContentThemeTransition.VerticalOffset": {
+      "value": "28.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:698"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.DragOverThemeAnimation.Direction": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:544"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.EdgeUIThemeTransition.Edge": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:623"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.ElasticEase.Oscillations": {
+      "value": "3",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:707"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.ElasticEase.Springiness": {
+      "value": "3.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:684"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition.FromHorizontalOffset": {
+      "value": "0.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:693"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition.FromVerticalOffset": {
+      "value": "28.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:698"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition.IsStaggeringEnabled": {
       "value": "false",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:341"
     },
-    "Microsoft.UI.Xaml.Shapes.Rectangle.RadiusX": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.ExponentialEase.Exponent": {
+      "value": "2.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:679"
     },
-    "Microsoft.UI.Xaml.Shapes.Rectangle.RadiusY": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.PaneThemeTransition.Edge": {
+      "value": "Right",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:627"
     },
-    "Microsoft.UI.Xaml.Shapes.Shape.Fill": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.PopInThemeAnimation.FromHorizontalOffset": {
+      "value": "40.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:538"
     },
-    "Microsoft.UI.Xaml.Shapes.Shape.Stretch": {
-      "value": "None",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.PopupThemeTransition.FromVerticalOffset": {
+      "value": "40.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:688"
     },
-    "Microsoft.UI.Xaml.Shapes.Shape.Stroke": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.PowerEase.Power": {
+      "value": "2.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:679"
     },
-    "Microsoft.UI.Xaml.Shapes.Shape.StrokeDashOffset": {
-      "value": "0.0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition.IsStaggeringEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.SplitCloseThemeAnimation.ContentTranslationDirection": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:544"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.SplitOpenThemeAnimation.ContentTranslationDirection": {
+      "value": "Top",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:544"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.SwipeBackThemeAnimation.FromVerticalOffset": {
+      "value": "10.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:725"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.SwipeHintThemeAnimation.ToVerticalOffset": {
+      "value": "10.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:725"
+    },
+    "Microsoft.UI.Xaml.Media.Animation.Timeline.SpeedRatio": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.Brush.Opacity": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.CompositeTransform.ScaleX": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.CompositeTransform.ScaleY": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.GradientBrush.ColorInterpolationMode": {
+      "value": "SRgbLinearInterpolation",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:755"
+    },
+    "Microsoft.UI.Xaml.Media.GradientBrush.MappingMode": {
+      "value": "RelativeToBoundingBox",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:763"
+    },
+    "Microsoft.UI.Xaml.Media.Imaging.BitmapImage.AutoPlay": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:888"
+    },
+    "Microsoft.UI.Xaml.Media.Media3D.CompositeTransform3D.ScaleX": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.Media3D.CompositeTransform3D.ScaleY": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.Media3D.CompositeTransform3D.ScaleZ": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.PathFigure.IsFilled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.Media.PlaneProjection.CenterOfRotationX": {
+      "value": "0.5",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:673"
+    },
+    "Microsoft.UI.Xaml.Media.PlaneProjection.CenterOfRotationY": {
+      "value": "0.5",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:673"
+    },
+    "Microsoft.UI.Xaml.Media.ScaleTransform.ScaleX": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.ScaleTransform.ScaleY": {
+      "value": "1.0",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
+    },
+    "Microsoft.UI.Xaml.Media.TileBrush.AlignmentX": {
+      "value": "Center",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:655"
+    },
+    "Microsoft.UI.Xaml.Media.TileBrush.AlignmentY": {
+      "value": "Center",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:659"
+    },
+    "Microsoft.UI.Xaml.Media.TileBrush.Stretch": {
+      "value": "Fill",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:751"
     },
     "Microsoft.UI.Xaml.Shapes.Shape.StrokeMiterLimit": {
       "value": "10.0",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:725"
     },
     "Microsoft.UI.Xaml.Shapes.Shape.StrokeThickness": {
       "value": "1.0",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
     },
-    "Microsoft.UI.Xaml.Style.BasedOn": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.UIElement.ExitDisplayModeOnAccessKeyInvoked": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.Style.IsSealed": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.UIElement.FocusState": {
+      "value": "Unfocused",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:668"
     },
-    "Microsoft.UI.Xaml.Style.Setters": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.Style.TargetType": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.UIElement.AllowDrop": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.UIElement.DesiredSize": {
-      "value": "0,0",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.UIElement.IsDoubleTapEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
     "Microsoft.UI.Xaml.UIElement.IsHitTestVisible": {
       "value": "true",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     },
-    "Microsoft.UI.Xaml.UIElement.IsTabStop": {
-      "value": "false",
-      "source": "spike-08 hand (unchecked)"
+    "Microsoft.UI.Xaml.UIElement.IsHoldingEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.UIElement.IsRightTapEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.UIElement.IsTapEnabled": {
+      "value": "true",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
+    },
+    "Microsoft.UI.Xaml.UIElement.ManipulationMode": {
+      "value": "System",
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:561"
     },
     "Microsoft.UI.Xaml.UIElement.Opacity": {
       "value": "1.0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.UIElement.RenderSize": {
-      "value": "0,0",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.UIElement.RenderTransform": {
-      "value": "null",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:156"
     },
     "Microsoft.UI.Xaml.UIElement.TabIndex": {
       "value": "2147483647",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:664"
     },
     "Microsoft.UI.Xaml.UIElement.UseLayoutRounding": {
       "value": "true",
-      "source": "spike-08 hand (unchecked)"
-    },
-    "Microsoft.UI.Xaml.UIElement.Visibility": {
-      "value": "Visible",
-      "source": "spike-08 hand (unchecked)"
+      "source": "winui@14364e6c src/dxaml/xcp/components/DependencyObject/DependencyProperty.cpp:337"
     }
   },
   "computed": []

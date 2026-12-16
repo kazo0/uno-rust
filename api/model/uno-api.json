@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "4d57eb8b6934d105",
+  "fingerprint": "80c3cda8728acfd5",
   "types": [
     {
       "id": 22,
@@ -1145,6 +1145,7 @@
           "id": 306,
           "name": "AccessibilityView",
           "value_type": "Microsoft.UI.Xaml.Automation.Peers.AccessibilityView",
+          "default": "Content",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -1270,6 +1271,7 @@
           "id": 318,
           "name": "IsDataValidForForm",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -1350,6 +1352,7 @@
           "id": 326,
           "name": "Level",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -1390,6 +1393,7 @@
           "id": 330,
           "name": "Name",
           "value_type": "string",
+          "default": "null",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -1400,6 +1404,7 @@
           "id": 331,
           "name": "PositionInSet",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -1410,6 +1415,7 @@
           "id": 332,
           "name": "SizeOfSet",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -7876,6 +7882,7 @@
           "id": 928,
           "name": "ClosedDisplayMode",
           "value_type": "Microsoft.UI.Xaml.Controls.AppBarClosedDisplayMode",
+          "default": "Compact",
           "flags": [
             "dp_handle_public"
           ]
@@ -8025,6 +8032,7 @@
           "id": 944,
           "name": "LabelPosition",
           "value_type": "Microsoft.UI.Xaml.Controls.CommandBarLabelPosition",
+          "default": "Default",
           "flags": [
             "dp_handle_public"
           ]
@@ -8142,6 +8150,7 @@
           "id": 952,
           "name": "LabelPosition",
           "value_type": "Microsoft.UI.Xaml.Controls.CommandBarLabelPosition",
+          "default": "Default",
           "flags": [
             "dp_handle_public"
           ]
@@ -8174,6 +8183,7 @@
           "id": 954,
           "name": "AutoMaximizeSuggestionArea",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -8222,6 +8232,7 @@
           "id": 960,
           "name": "MaxSuggestionListHeight",
           "value_type": "f64",
+          "default": "Infinity",
           "flags": [
             "dp_handle_public"
           ]
@@ -8270,6 +8281,7 @@
           "id": 966,
           "name": "UpdateTextOnSelect",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -8489,6 +8501,7 @@
           "id": 982,
           "name": "ShowAsMonochrome",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -8497,6 +8510,7 @@
           "id": 983,
           "name": "UriSource",
           "value_type": "Windows.Foundation.Uri",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -8523,7 +8537,6 @@
           "id": 2,
           "name": "Background",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -8532,7 +8545,6 @@
           "id": 3,
           "name": "BackgroundSizing",
           "value_type": "Microsoft.UI.Xaml.Controls.BackgroundSizing",
-          "default": "InnerBorderEdge",
           "flags": [
             "dp_handle_public"
           ]
@@ -8547,7 +8559,6 @@
           "id": 4,
           "name": "BorderBrush",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -8556,7 +8567,6 @@
           "id": 5,
           "name": "BorderThickness",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -8566,7 +8576,6 @@
           "id": 6,
           "name": "Child",
           "value_type": "Microsoft.UI.Xaml.UIElement",
-          "default": "null",
           "flags": [
             "affects_measure"
           ]
@@ -8583,7 +8592,6 @@
           "id": 7,
           "name": "CornerRadius",
           "value_type": "Microsoft.UI.Xaml.CornerRadius",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public"
           ]
@@ -8592,7 +8600,6 @@
           "id": 8,
           "name": "Padding",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -8619,7 +8626,6 @@
           "id": 9,
           "name": "Flyout",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -8645,6 +8651,7 @@
           "id": 986,
           "name": "CalendarIdentifier",
           "value_type": "string",
+          "default": "GregorianCalendar",
           "flags": [
             "dp_handle_public"
           ]
@@ -8661,6 +8668,7 @@
           "id": 988,
           "name": "Date",
           "value_type": "Windows.Foundation.DateTime",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -8693,6 +8701,7 @@
           "id": 992,
           "name": "DisplayMode",
           "value_type": "Microsoft.UI.Xaml.Controls.CalendarViewDisplayMode",
+          "default": "Month",
           "flags": [
             "dp_handle_public"
           ]
@@ -8701,6 +8710,7 @@
           "id": 993,
           "name": "FirstDayOfWeek",
           "value_type": "Windows.Globalization.DayOfWeek",
+          "default": "Sunday",
           "flags": [
             "dp_handle_public"
           ]
@@ -8733,6 +8743,7 @@
           "id": 997,
           "name": "IsCalendarOpen",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -8741,6 +8752,7 @@
           "id": 998,
           "name": "IsGroupLabelVisible",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -8749,6 +8761,7 @@
           "id": 999,
           "name": "IsOutOfScopeEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -8757,6 +8770,7 @@
           "id": 1000,
           "name": "IsTodayHighlighted",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -9056,6 +9070,7 @@
           "id": 1033,
           "name": "DisplayMode",
           "value_type": "Microsoft.UI.Xaml.Controls.CalendarViewDisplayMode",
+          "default": "Month",
           "flags": [
             "dp_handle_public"
           ]
@@ -9064,6 +9079,7 @@
           "id": 1034,
           "name": "FirstDayOfWeek",
           "value_type": "Windows.Globalization.DayOfWeek",
+          "default": "Sunday",
           "flags": [
             "dp_handle_public"
           ]
@@ -9184,6 +9200,7 @@
           "id": 1049,
           "name": "IsGroupLabelVisible",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -9192,6 +9209,7 @@
           "id": 1050,
           "name": "IsOutOfScopeEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -9200,6 +9218,7 @@
           "id": 1051,
           "name": "IsTodayHighlighted",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -9392,6 +9411,7 @@
           "id": 1075,
           "name": "SelectionMode",
           "value_type": "Microsoft.UI.Xaml.Controls.CalendarViewSelectionMode",
+          "default": "Single",
           "flags": [
             "dp_handle_public"
           ]
@@ -9561,6 +9581,7 @@
           "id": 1093,
           "name": "IsBlackout",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -10046,6 +10067,7 @@
           "id": 1131,
           "name": "MaxWidth",
           "value_type": "f64",
+          "default": "Infinity",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -10167,6 +10189,7 @@
           "id": 1142,
           "name": "IsTextSearchEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -10183,6 +10206,7 @@
           "id": 1144,
           "name": "MaxDropDownHeight",
           "value_type": "f64",
+          "default": "Infinity",
           "flags": [
             "dp_handle_public"
           ]
@@ -10432,6 +10456,7 @@
           "id": 1164,
           "name": "DefaultLabelPosition",
           "value_type": "Microsoft.UI.Xaml.Controls.CommandBarDefaultLabelPosition",
+          "default": "Bottom",
           "flags": [
             "dp_handle_public"
           ]
@@ -10440,6 +10465,7 @@
           "id": 1165,
           "name": "IsDynamicOverflowEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -10802,7 +10828,6 @@
           "id": 10,
           "name": "Content",
           "value_type": "object",
-          "default": "null",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -10812,7 +10837,6 @@
           "id": 11,
           "name": "ContentTemplate",
           "value_type": "Microsoft.UI.Xaml.DataTemplate",
-          "default": "null",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -10822,7 +10846,6 @@
           "id": 12,
           "name": "ContentTemplateRoot",
           "value_type": "Microsoft.UI.Xaml.UIElement",
-          "default": "null",
           "flags": [
             "read_only"
           ]
@@ -10831,7 +10854,6 @@
           "id": 13,
           "name": "ContentTemplateSelector",
           "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -10959,6 +10981,7 @@
           "id": 1202,
           "name": "IsPrimaryButtonEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -10967,6 +10990,7 @@
           "id": 1203,
           "name": "IsSecondaryButtonEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -11596,6 +11620,7 @@
           "id": 1258,
           "name": "HorizontalContentAlignment",
           "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Stretch",
           "flags": [
             "dp_handle_public",
             "affects_arrange"
@@ -11605,6 +11630,7 @@
           "id": 1259,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11678,6 +11704,7 @@
           "id": 1267,
           "name": "VerticalContentAlignment",
           "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Stretch",
           "flags": [
             "dp_handle_public",
             "affects_arrange"
@@ -11772,7 +11799,6 @@
           "id": 16,
           "name": "Background",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -11789,7 +11815,6 @@
           "id": 17,
           "name": "BorderBrush",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -11798,7 +11823,6 @@
           "id": 18,
           "name": "BorderThickness",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -11818,7 +11842,6 @@
           "id": 19,
           "name": "CornerRadius",
           "value_type": "Microsoft.UI.Xaml.CornerRadius",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public"
           ]
@@ -11843,7 +11866,6 @@
           "id": 20,
           "name": "FontFamily",
           "value_type": "Microsoft.UI.Xaml.Media.FontFamily",
-          "default": "XamlAutoFontFamily",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11854,7 +11876,6 @@
           "id": 21,
           "name": "FontSize",
           "value_type": "f64",
-          "default": "14.0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11885,7 +11906,6 @@
           "id": 22,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
-          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11896,7 +11916,6 @@
           "id": 23,
           "name": "Foreground",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -11961,6 +11980,7 @@
           "id": 1283,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11971,7 +11991,6 @@
           "id": 26,
           "name": "Padding",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -11989,7 +12008,6 @@
           "id": 27,
           "name": "TabNavigation",
           "value_type": "Microsoft.UI.Xaml.Input.KeyboardNavigationMode",
-          "default": "Local",
           "flags": [
             "dp_handle_public"
           ]
@@ -11998,7 +12016,6 @@
           "id": 28,
           "name": "Template",
           "value_type": "Microsoft.UI.Xaml.Controls.ControlTemplate",
-          "default": "null",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -12470,6 +12487,7 @@
           "id": 1311,
           "name": "CalendarIdentifier",
           "value_type": "string",
+          "default": "GregorianCalendar",
           "flags": [
             "dp_handle_public"
           ]
@@ -12486,6 +12504,7 @@
           "id": 1313,
           "name": "DayFormat",
           "value_type": "string",
+          "default": "day",
           "flags": [
             "dp_handle_public"
           ]
@@ -12494,6 +12513,7 @@
           "id": 1314,
           "name": "DayVisible",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -12552,6 +12572,7 @@
           "id": 1321,
           "name": "MonthFormat",
           "value_type": "string",
+          "default": "{month.full}",
           "flags": [
             "dp_handle_public"
           ]
@@ -12560,6 +12581,7 @@
           "id": 1322,
           "name": "MonthVisible",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -12568,6 +12590,7 @@
           "id": 1323,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Horizontal",
           "flags": [
             "dp_handle_public"
           ]
@@ -12576,6 +12599,7 @@
           "id": 1324,
           "name": "SelectedDate",
           "value_type": "Windows.Foundation.DateTime",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -12584,6 +12608,7 @@
           "id": 1325,
           "name": "YearFormat",
           "value_type": "string",
+          "default": "year.full",
           "flags": [
             "dp_handle_public"
           ]
@@ -12592,6 +12617,7 @@
           "id": 1326,
           "name": "YearVisible",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -12872,6 +12898,7 @@
           "id": 1346,
           "name": "UseTouchAnimationsForAllNavigation",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -12946,6 +12973,7 @@
           "id": 1349,
           "name": "IsDefaultShadowEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -13056,6 +13084,7 @@
           "id": 1356,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -13098,6 +13127,7 @@
           "id": 1359,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "20.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -13106,6 +13136,7 @@
           "id": 1360,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "dp_handle_public"
           ]
@@ -13114,6 +13145,7 @@
           "id": 1361,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "dp_handle_public"
           ]
@@ -13122,6 +13154,7 @@
           "id": 1362,
           "name": "Glyph",
           "value_type": "string",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -13130,6 +13163,7 @@
           "id": 1363,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -13138,6 +13172,7 @@
           "id": 1364,
           "name": "MirroredWhenRightToLeft",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -13180,6 +13215,7 @@
           "id": 1367,
           "name": "CacheSize",
           "value_type": "i32",
+          "default": "10",
           "flags": [
             "dp_handle_public"
           ]
@@ -13221,6 +13257,7 @@
           "id": 1372,
           "name": "IsNavigationStackEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -13419,7 +13456,6 @@
           "id": 42,
           "name": "Column",
           "value_type": "i32",
-          "default": "0",
           "flags": [
             "attached",
             "dp_handle_public",
@@ -13431,7 +13467,6 @@
           "id": 43,
           "name": "ColumnDefinitions",
           "value_type": "Microsoft.UI.Xaml.Controls.ColumnDefinitionCollection",
-          "default": "null",
           "flags": [
             "read_only",
             "affects_measure"
@@ -13441,7 +13476,6 @@
           "id": 44,
           "name": "ColumnSpacing",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -13471,7 +13505,6 @@
           "id": 46,
           "name": "Padding",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -13481,7 +13514,6 @@
           "id": 47,
           "name": "Row",
           "value_type": "i32",
-          "default": "0",
           "flags": [
             "attached",
             "dp_handle_public",
@@ -13493,7 +13525,6 @@
           "id": 48,
           "name": "RowDefinitions",
           "value_type": "Microsoft.UI.Xaml.Controls.RowDefinitionCollection",
-          "default": "null",
           "flags": [
             "read_only",
             "affects_measure"
@@ -13503,7 +13534,6 @@
           "id": 49,
           "name": "RowSpacing",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -13726,6 +13756,7 @@
           "id": 1401,
           "name": "DefaultSectionIndex",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "dp_handle_public"
           ]
@@ -13750,6 +13781,7 @@
           "id": 1404,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Horizontal",
           "flags": [
             "dp_handle_public"
           ]
@@ -14620,6 +14652,7 @@
           "id": 1471,
           "name": "Foreground",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -14690,7 +14723,6 @@
           "id": 51,
           "name": "NineGrid",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public"
           ]
@@ -14699,7 +14731,6 @@
           "id": 52,
           "name": "Source",
           "value_type": "Microsoft.UI.Xaml.Media.ImageSource",
-          "default": "null",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -15281,7 +15312,6 @@
           "id": 57,
           "name": "DisplayMemberPath",
           "value_type": "string",
-          "default": "",
           "flags": [
             "dp_handle_public"
           ]
@@ -15306,7 +15336,6 @@
           "id": 58,
           "name": "IsGrouping",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -15323,7 +15352,6 @@
           "id": 59,
           "name": "ItemContainerStyle",
           "value_type": "Microsoft.UI.Xaml.Style",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -15348,7 +15376,6 @@
           "id": 60,
           "name": "ItemTemplate",
           "value_type": "Microsoft.UI.Xaml.DataTemplate",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -15365,7 +15392,6 @@
           "id": 61,
           "name": "Items",
           "value_type": "Microsoft.UI.Xaml.Controls.ItemCollection",
-          "default": "null",
           "flags": [
             "read_only"
           ]
@@ -15374,7 +15400,6 @@
           "id": 62,
           "name": "ItemsPanel",
           "value_type": "Microsoft.UI.Xaml.Controls.ItemsPanelTemplate",
-          "default": "null",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -15392,7 +15417,6 @@
           "id": 63,
           "name": "ItemsSource",
           "value_type": "object",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -15681,6 +15705,7 @@
           "id": 1536,
           "name": "AreStickyGroupHeadersEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -15713,6 +15738,7 @@
           "id": 1540,
           "name": "GroupHeaderPlacement",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.GroupHeaderPlacement",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -15729,6 +15755,7 @@
           "id": 1542,
           "name": "ItemsUpdatingScrollMode",
           "value_type": "Microsoft.UI.Xaml.Controls.ItemsUpdatingScrollMode",
+          "default": "KeepItemsInView",
           "flags": []
         },
         {
@@ -15751,6 +15778,7 @@
           "id": 1545,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
           "flags": [
             "dp_handle_public"
           ]
@@ -15814,6 +15842,7 @@
           "id": 1550,
           "name": "AreStickyGroupHeadersEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -15846,6 +15875,7 @@
           "id": 1554,
           "name": "GroupHeaderPlacement",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.GroupHeaderPlacement",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -15862,6 +15892,7 @@
           "id": 1556,
           "name": "ItemHeight",
           "value_type": "f64",
+          "default": "NaN",
           "flags": [
             "dp_handle_public"
           ]
@@ -15870,6 +15901,7 @@
           "id": 1557,
           "name": "ItemWidth",
           "value_type": "f64",
+          "default": "NaN",
           "flags": [
             "dp_handle_public"
           ]
@@ -15894,6 +15926,7 @@
           "id": 1560,
           "name": "MaximumRowsOrColumns",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "dp_handle_public"
           ]
@@ -15902,6 +15935,7 @@
           "id": 1561,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
           "flags": [
             "dp_handle_public"
           ]
@@ -16059,6 +16093,7 @@
           "id": 1575,
           "name": "SelectionMode",
           "value_type": "Microsoft.UI.Xaml.Controls.SelectionMode",
+          "default": "Single",
           "flags": [
             "dp_handle_public"
           ]
@@ -16159,6 +16194,7 @@
           "id": 1581,
           "name": "DataFetchSize",
           "value_type": "f64",
+          "default": "3.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -16223,6 +16259,7 @@
           "id": 1589,
           "name": "IncrementalLoadingTrigger",
           "value_type": "Microsoft.UI.Xaml.Controls.IncrementalLoadingTrigger",
+          "default": "Edge",
           "flags": [
             "dp_handle_public"
           ]
@@ -16239,6 +16276,7 @@
           "id": 1591,
           "name": "IsMultiSelectCheckBoxEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -16247,6 +16285,7 @@
           "id": 1592,
           "name": "IsSwipeEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -16255,6 +16294,7 @@
           "id": 1593,
           "name": "ReorderMode",
           "value_type": "Microsoft.UI.Xaml.Controls.ListViewReorderMode",
+          "default": "Disabled",
           "flags": [
             "dp_handle_public"
           ]
@@ -16279,6 +16319,7 @@
           "id": 1596,
           "name": "SelectionMode",
           "value_type": "Microsoft.UI.Xaml.Controls.ListViewSelectionMode",
+          "default": "Single",
           "flags": [
             "dp_handle_public"
           ]
@@ -16287,6 +16328,7 @@
           "id": 1597,
           "name": "ShowsScrollingPlaceholders",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -17208,6 +17250,7 @@
           "id": 1675,
           "name": "IsDefaultShadowEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -17336,7 +17379,6 @@
           "id": 70,
           "name": "Frame",
           "value_type": "Microsoft.UI.Xaml.Controls.Frame",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -17345,7 +17387,6 @@
           "id": 71,
           "name": "NavigationCacheMode",
           "value_type": "Microsoft.UI.Xaml.Navigation.NavigationCacheMode",
-          "default": "Disabled",
           "flags": []
         },
         {
@@ -17412,7 +17453,6 @@
           "id": 75,
           "name": "Background",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -17427,7 +17467,6 @@
           "id": 76,
           "name": "Children",
           "value_type": "Microsoft.UI.Xaml.Controls.UIElementCollection",
-          "default": "null",
           "flags": [
             "read_only"
           ]
@@ -17436,7 +17475,6 @@
           "id": 77,
           "name": "ChildrenTransitions",
           "value_type": "Microsoft.UI.Xaml.Media.Animation.TransitionCollection",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -17445,7 +17483,6 @@
           "id": 78,
           "name": "IsItemsHost",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "read_only",
             "dp_handle_public"
@@ -17772,6 +17809,7 @@
           "id": 1716,
           "name": "Data",
           "value_type": "Microsoft.UI.Xaml.Media.Geometry",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -17968,7 +18006,6 @@
           "id": 80,
           "name": "Command",
           "value_type": "Microsoft.UI.Xaml.Input.ICommand",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -17977,7 +18014,6 @@
           "id": 81,
           "name": "CommandParameter",
           "value_type": "object",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -17986,7 +18022,6 @@
           "id": 82,
           "name": "IsPointerOver",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -17995,7 +18030,6 @@
           "id": 83,
           "name": "IsPressed",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -18671,6 +18705,7 @@
           "id": 1804,
           "name": "AreOpenCloseAnimationsEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -18754,6 +18789,7 @@
           "id": 1814,
           "name": "ShowMode",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowMode",
+          "default": "Standard",
           "flags": [
             "dp_handle_public"
           ]
@@ -19212,6 +19248,7 @@
           "id": 1864,
           "name": "GridViewItemPresenterHorizontalContentAlignment",
           "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Stretch",
           "flags": [
             "dp_handle_public"
           ]
@@ -19228,6 +19265,7 @@
           "id": 1866,
           "name": "GridViewItemPresenterVerticalContentAlignment",
           "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Stretch",
           "flags": [
             "dp_handle_public"
           ]
@@ -19309,6 +19347,7 @@
           "id": 1876,
           "name": "SelectionCheckMarkVisualEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -19776,6 +19815,7 @@
           "id": 1920,
           "name": "ListViewItemPresenterHorizontalContentAlignment",
           "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Stretch",
           "flags": [
             "dp_handle_public"
           ]
@@ -19792,6 +19832,7 @@
           "id": 1922,
           "name": "ListViewItemPresenterVerticalContentAlignment",
           "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Stretch",
           "flags": [
             "dp_handle_public"
           ]
@@ -19977,6 +20018,7 @@
           "id": 1945,
           "name": "SelectionCheckMarkVisualEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -20010,6 +20052,7 @@
           "id": 1949,
           "name": "SelectionIndicatorMode",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenterSelectionIndicatorMode",
+          "default": "Overlay",
           "flags": [
             "dp_handle_public",
             "affects_measure",
@@ -20426,6 +20469,7 @@
           "id": 1990,
           "name": "Child",
           "value_type": "Microsoft.UI.Xaml.UIElement",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -20498,6 +20542,7 @@
           "id": 1999,
           "name": "ShouldConstrainToRootBounds",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -20781,6 +20826,7 @@
           "id": 2029,
           "name": "Delay",
           "value_type": "i32",
+          "default": "500",
           "flags": [
             "dp_handle_public"
           ]
@@ -20789,6 +20835,7 @@
           "id": 2030,
           "name": "Interval",
           "value_type": "i32",
+          "default": "33",
           "flags": [
             "dp_handle_public"
           ]
@@ -20815,6 +20862,7 @@
           "id": 2031,
           "name": "IndicatorMode",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.ScrollingIndicatorMode",
+          "default": "None",
           "flags": [
             "dp_handle_public"
           ]
@@ -20823,6 +20871,7 @@
           "id": 2032,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
           "flags": [
             "dp_handle_public"
           ]
@@ -20984,6 +21033,7 @@
           "id": 2049,
           "name": "IsSynchronizedWithCurrentItem",
           "value_type": "bool",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -20992,6 +21042,7 @@
           "id": 2050,
           "name": "SelectedIndex",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "dp_handle_public"
           ]
@@ -21796,6 +21847,7 @@
           "id": 2123,
           "name": "AcceptsReturn",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -21895,6 +21947,7 @@
           "id": 2135,
           "name": "IsColorFontEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -21912,6 +21965,7 @@
           "id": 2137,
           "name": "IsSpellCheckEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -21920,6 +21974,7 @@
           "id": 2138,
           "name": "IsTextPredictionEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -21986,6 +22041,7 @@
           "id": 2146,
           "name": "TextAlignment",
           "value_type": "Microsoft.UI.Xaml.TextAlignment",
+          "default": "Left",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -22012,6 +22068,7 @@
           "id": 2149,
           "name": "TextWrapping",
           "value_type": "Microsoft.UI.Xaml.TextWrapping",
+          "default": "NoWrap",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -22327,6 +22384,7 @@
           "id": 2182,
           "name": "IsColorFontEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public",
             "affects_arrange"
@@ -22336,6 +22394,7 @@
           "id": 2183,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -22346,6 +22405,7 @@
           "id": 2184,
           "name": "IsTextSelectionEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -22458,6 +22518,7 @@
           "id": 2197,
           "name": "TextAlignment",
           "value_type": "Microsoft.UI.Xaml.TextAlignment",
+          "default": "Left",
           "flags": [
             "dp_handle_public",
             "affects_arrange"
@@ -22521,6 +22582,7 @@
           "id": 2204,
           "name": "TextWrapping",
           "value_type": "Microsoft.UI.Xaml.TextWrapping",
+          "default": "Wrap",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -22739,6 +22801,7 @@
           "id": 2225,
           "name": "MaxHeight",
           "value_type": "f64",
+          "default": "Infinity",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -23093,6 +23156,7 @@
           "id": 2262,
           "name": "BringIntoViewOnFocusChange",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23113,6 +23177,7 @@
           "id": 2264,
           "name": "ComputedHorizontalScrollBarVisibility",
           "value_type": "Microsoft.UI.Xaml.Visibility",
+          "default": "Visible",
           "flags": [
             "dp_handle_public"
           ]
@@ -23121,6 +23186,7 @@
           "id": 2265,
           "name": "ComputedVerticalScrollBarVisibility",
           "value_type": "Microsoft.UI.Xaml.Visibility",
+          "default": "Visible",
           "flags": [
             "dp_handle_public"
           ]
@@ -23161,6 +23227,7 @@
           "id": 2270,
           "name": "HorizontalScrollBarVisibility",
           "value_type": "Microsoft.UI.Xaml.Controls.ScrollBarVisibility",
+          "default": "Disabled",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23171,6 +23238,7 @@
           "id": 2271,
           "name": "HorizontalScrollMode",
           "value_type": "Microsoft.UI.Xaml.Controls.ScrollMode",
+          "default": "Enabled",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23181,6 +23249,7 @@
           "id": 2272,
           "name": "HorizontalSnapPointsAlignment",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment",
+          "default": "Near",
           "flags": [
             "dp_handle_public"
           ]
@@ -23189,6 +23258,7 @@
           "id": 2273,
           "name": "HorizontalSnapPointsType",
           "value_type": "Microsoft.UI.Xaml.Controls.SnapPointsType",
+          "default": "Optional",
           "flags": [
             "dp_handle_public"
           ]
@@ -23197,6 +23267,7 @@
           "id": 2274,
           "name": "IsDeferredScrollingEnabled",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23207,6 +23278,7 @@
           "id": 2275,
           "name": "IsHorizontalRailEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23217,6 +23289,7 @@
           "id": 2276,
           "name": "IsHorizontalScrollChainingEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23227,6 +23300,7 @@
           "id": 2277,
           "name": "IsScrollInertiaEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23237,6 +23311,7 @@
           "id": 2278,
           "name": "IsVerticalRailEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23247,6 +23322,7 @@
           "id": 2279,
           "name": "IsVerticalScrollChainingEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23257,6 +23333,7 @@
           "id": 2280,
           "name": "IsZoomChainingEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23267,6 +23344,7 @@
           "id": 2281,
           "name": "IsZoomInertiaEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23285,6 +23363,7 @@
           "id": 2283,
           "name": "MaxZoomFactor",
           "value_type": "f64",
+          "default": "10.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -23293,6 +23372,7 @@
           "id": 2284,
           "name": "MinZoomFactor",
           "value_type": "f64",
+          "default": "0.1",
           "flags": [
             "dp_handle_public"
           ]
@@ -23357,6 +23437,7 @@
           "id": 2292,
           "name": "VerticalScrollBarVisibility",
           "value_type": "Microsoft.UI.Xaml.Controls.ScrollBarVisibility",
+          "default": "Visible",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23367,6 +23448,7 @@
           "id": 2293,
           "name": "VerticalScrollMode",
           "value_type": "Microsoft.UI.Xaml.Controls.ScrollMode",
+          "default": "Enabled",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23377,6 +23459,7 @@
           "id": 2294,
           "name": "VerticalSnapPointsAlignment",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment",
+          "default": "Near",
           "flags": [
             "dp_handle_public"
           ]
@@ -23385,6 +23468,7 @@
           "id": 2295,
           "name": "VerticalSnapPointsType",
           "value_type": "Microsoft.UI.Xaml.Controls.SnapPointsType",
+          "default": "Optional",
           "flags": [
             "dp_handle_public"
           ]
@@ -23409,6 +23493,7 @@
           "id": 2298,
           "name": "ZoomFactor",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -23417,6 +23502,7 @@
           "id": 2299,
           "name": "ZoomMode",
           "value_type": "Microsoft.UI.Xaml.Controls.ZoomMode",
+          "default": "Enabled",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -23436,6 +23522,7 @@
           "id": 2301,
           "name": "ZoomSnapPointsType",
           "value_type": "Microsoft.UI.Xaml.Controls.SnapPointsType",
+          "default": "Optional",
           "flags": [
             "dp_handle_public"
           ]
@@ -23760,6 +23847,7 @@
           "id": 2327,
           "name": "CanChangeViews",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -23768,6 +23856,7 @@
           "id": 2328,
           "name": "IsZoomOutButtonEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -23776,6 +23865,7 @@
           "id": 2329,
           "name": "IsZoomedInViewActive",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -23942,6 +24032,7 @@
           "id": 2345,
           "name": "IsThumbToolTipEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -23950,6 +24041,7 @@
           "id": 2346,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Horizontal",
           "flags": [
             "dp_handle_public"
           ]
@@ -23958,6 +24050,7 @@
           "id": 2347,
           "name": "SnapsTo",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.SliderSnapsTo",
+          "default": "StepValues",
           "flags": [
             "dp_handle_public"
           ]
@@ -23966,6 +24059,7 @@
           "id": 2348,
           "name": "StepFrequency",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -23982,6 +24076,7 @@
           "id": 2350,
           "name": "TickFrequency",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -23990,6 +24085,7 @@
           "id": 2351,
           "name": "TickPlacement",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.TickPlacement",
+          "default": "Inline",
           "flags": [
             "dp_handle_public"
           ]
@@ -24285,7 +24381,6 @@
           "id": 85,
           "name": "BorderBrush",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -24294,7 +24389,6 @@
           "id": 86,
           "name": "BorderThickness",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -24304,7 +24398,6 @@
           "id": 87,
           "name": "CornerRadius",
           "value_type": "Microsoft.UI.Xaml.CornerRadius",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public"
           ]
@@ -24313,7 +24406,6 @@
           "id": 88,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
-          "default": "Vertical",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -24323,7 +24415,6 @@
           "id": 89,
           "name": "Padding",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -24333,7 +24424,6 @@
           "id": 90,
           "name": "Spacing",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -25491,6 +25581,7 @@
           "id": 2585,
           "name": "Symbol",
           "value_type": "Microsoft.UI.Xaml.Controls.Symbol",
+          "default": "Emoji",
           "flags": [
             "dp_handle_public"
           ]
@@ -25516,6 +25607,7 @@
           "id": 2586,
           "name": "Symbol",
           "value_type": "Microsoft.UI.Xaml.Controls.Symbol",
+          "default": "Emoji",
           "flags": [
             "dp_handle_public"
           ]
@@ -25586,7 +25678,6 @@
           "id": 91,
           "name": "FontSize",
           "value_type": "f64",
-          "default": "14.0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25627,7 +25718,6 @@
           "id": 92,
           "name": "Foreground",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -25654,6 +25744,7 @@
           "id": 2597,
           "name": "IsColorFontEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -25663,6 +25754,7 @@
           "id": 2598,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25673,7 +25765,6 @@
           "id": 93,
           "name": "IsTextSelectionEnabled",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -25682,7 +25773,6 @@
           "id": 94,
           "name": "IsTextTrimmed",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "read_only",
             "dp_handle_public"
@@ -25692,7 +25782,6 @@
           "id": 95,
           "name": "LineHeight",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -25711,7 +25800,6 @@
           "id": 96,
           "name": "MaxLines",
           "value_type": "i32",
-          "default": "0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -25730,7 +25818,6 @@
           "id": 97,
           "name": "Padding",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -25781,7 +25868,6 @@
           "id": 98,
           "name": "Text",
           "value_type": "string",
-          "default": "",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -25837,7 +25923,6 @@
           "id": 100,
           "name": "TextTrimming",
           "value_type": "Microsoft.UI.Xaml.TextTrimming",
-          "default": "None",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -26031,6 +26116,7 @@
           "id": 2624,
           "name": "IsColorFontEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -26056,6 +26142,7 @@
           "id": 2627,
           "name": "IsTextPredictionEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -26156,6 +26243,7 @@
           "id": 2640,
           "name": "TextAlignment",
           "value_type": "Microsoft.UI.Xaml.TextAlignment",
+          "default": "Left",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -26174,6 +26262,7 @@
           "id": 2642,
           "name": "TextWrapping",
           "value_type": "Microsoft.UI.Xaml.TextWrapping",
+          "default": "NoWrap",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -26672,6 +26761,7 @@
           "id": 2686,
           "name": "MinuteIncrement",
           "value_type": "i32",
+          "default": "1",
           "flags": [
             "dp_handle_public"
           ]
@@ -26680,6 +26770,7 @@
           "id": 2687,
           "name": "SelectedTime",
           "value_type": "Windows.Foundation.TimeSpan",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -26981,6 +27072,7 @@
           "id": 2712,
           "name": "Placement",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.PlacementMode",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -26989,6 +27081,7 @@
           "id": 2713,
           "name": "PlacementRect",
           "value_type": "Windows.Foundation.Rect",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -27053,6 +27146,7 @@
           "id": 2719,
           "name": "Placement",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.PlacementMode",
+          "default": "Top",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -27161,6 +27255,7 @@
           "id": 2723,
           "name": "ColumnSpan",
           "value_type": "i32",
+          "default": "1",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -27171,6 +27266,7 @@
           "id": 2724,
           "name": "HorizontalChildrenAlignment",
           "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Left",
           "flags": [
             "dp_handle_public"
           ]
@@ -27179,6 +27275,7 @@
           "id": 2725,
           "name": "ItemHeight",
           "value_type": "f64",
+          "default": "NaN",
           "flags": [
             "dp_handle_public"
           ]
@@ -27187,6 +27284,7 @@
           "id": 2726,
           "name": "ItemWidth",
           "value_type": "f64",
+          "default": "NaN",
           "flags": [
             "dp_handle_public"
           ]
@@ -27195,6 +27293,7 @@
           "id": 2727,
           "name": "MaximumRowsOrColumns",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "dp_handle_public"
           ]
@@ -27203,6 +27302,7 @@
           "id": 2728,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
           "flags": [
             "dp_handle_public"
           ]
@@ -27211,6 +27311,7 @@
           "id": 2729,
           "name": "RowSpan",
           "value_type": "i32",
+          "default": "1",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -27221,6 +27322,7 @@
           "id": 2730,
           "name": "VerticalChildrenAlignment",
           "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -27255,6 +27357,7 @@
           "id": 2732,
           "name": "Stretch",
           "value_type": "Microsoft.UI.Xaml.Media.Stretch",
+          "default": "Uniform",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -27264,6 +27367,7 @@
           "id": 2733,
           "name": "StretchDirection",
           "value_type": "Microsoft.UI.Xaml.Controls.StretchDirection",
+          "default": "Both",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -27392,6 +27496,7 @@
           "id": 2742,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
           "flags": [
             "dp_handle_public"
           ]
@@ -27400,6 +27505,7 @@
           "id": 2743,
           "name": "VirtualizationMode",
           "value_type": "Microsoft.UI.Xaml.Controls.VirtualizationMode",
+          "default": "Recycling",
           "flags": [
             "attached",
             "dp_handle_public"
@@ -27448,6 +27554,7 @@
           "id": 2746,
           "name": "HorizontalChildrenAlignment",
           "value_type": "Microsoft.UI.Xaml.HorizontalAlignment",
+          "default": "Left",
           "flags": [
             "dp_handle_public"
           ]
@@ -27456,6 +27563,7 @@
           "id": 2747,
           "name": "ItemHeight",
           "value_type": "f64",
+          "default": "NaN",
           "flags": [
             "dp_handle_public"
           ]
@@ -27464,6 +27572,7 @@
           "id": 2748,
           "name": "ItemWidth",
           "value_type": "f64",
+          "default": "NaN",
           "flags": [
             "dp_handle_public"
           ]
@@ -27472,6 +27581,7 @@
           "id": 2749,
           "name": "MaximumRowsOrColumns",
           "value_type": "i32",
+          "default": "-1",
           "flags": [
             "dp_handle_public"
           ]
@@ -27480,6 +27590,7 @@
           "id": 2750,
           "name": "Orientation",
           "value_type": "Microsoft.UI.Xaml.Controls.Orientation",
+          "default": "Vertical",
           "flags": [
             "dp_handle_public"
           ]
@@ -27488,6 +27599,7 @@
           "id": 2751,
           "name": "VerticalChildrenAlignment",
           "value_type": "Microsoft.UI.Xaml.VerticalAlignment",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -27599,6 +27711,7 @@
           "id": 2759,
           "name": "Mode",
           "value_type": "Microsoft.UI.Xaml.Data.BindingMode",
+          "default": "OneWay",
           "flags": []
         },
         {
@@ -27629,6 +27742,7 @@
           "id": 2764,
           "name": "UpdateSourceTrigger",
           "value_type": "Microsoft.UI.Xaml.Data.UpdateSourceTrigger",
+          "default": "Default",
           "flags": []
         }
       ],
@@ -28880,7 +28994,6 @@
           "id": 108,
           "name": "DispatcherQueue",
           "value_type": "Microsoft.UI.Dispatching.DispatcherQueue",
-          "default": "null",
           "flags": [
             "read_only"
           ]
@@ -29328,6 +29441,7 @@
           "id": 2880,
           "name": "FontUri",
           "value_type": "Windows.Foundation.Uri",
+          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -29436,6 +29550,7 @@
           "id": 2890,
           "name": "IsTabStop",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -29452,6 +29567,7 @@
           "id": 2892,
           "name": "TabIndex",
           "value_type": "i32",
+          "default": "2147483647",
           "flags": [
             "dp_handle_public"
           ]
@@ -29460,6 +29576,7 @@
           "id": 2893,
           "name": "UnderlineStyle",
           "value_type": "Microsoft.UI.Xaml.Documents.UnderlineStyle",
+          "default": "Single",
           "flags": [
             "dp_handle_public"
           ]
@@ -29883,6 +30000,7 @@
           "id": 2922,
           "name": "ExitDisplayModeOnAccessKeyInvoked",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -29953,6 +30071,7 @@
           "id": 2930,
           "name": "IsTextScaleFactorEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -32033,7 +32152,6 @@
           "id": 116,
           "name": "ActualHeight",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "read_only",
             "dp_handle_public"
@@ -32052,7 +32170,6 @@
           "id": 117,
           "name": "ActualWidth",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "read_only",
             "dp_handle_public"
@@ -32088,7 +32205,6 @@
           "id": 118,
           "name": "DataContext",
           "value_type": "object",
-          "default": "null",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -32098,7 +32214,6 @@
           "id": 119,
           "name": "FlowDirection",
           "value_type": "Microsoft.UI.Xaml.FlowDirection",
-          "default": "LeftToRight",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -32186,7 +32301,6 @@
           "id": 122,
           "name": "Margin",
           "value_type": "Microsoft.UI.Xaml.Thickness",
-          "default": "0,0,0,0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -32216,7 +32330,6 @@
           "id": 125,
           "name": "MinHeight",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -32226,7 +32339,6 @@
           "id": 126,
           "name": "MinWidth",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -32236,7 +32348,6 @@
           "id": 127,
           "name": "Name",
           "value_type": "string",
-          "default": "",
           "flags": [
             "dp_handle_public"
           ]
@@ -32253,7 +32364,6 @@
           "id": 128,
           "name": "RequestedTheme",
           "value_type": "Microsoft.UI.Xaml.ElementTheme",
-          "default": "Default",
           "flags": [
             "dp_handle_public"
           ]
@@ -32268,7 +32378,6 @@
           "id": 129,
           "name": "Style",
           "value_type": "Microsoft.UI.Xaml.Style",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -32277,7 +32386,6 @@
           "id": 130,
           "name": "Tag",
           "value_type": "object",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -38482,6 +38590,7 @@
           "id": 3636,
           "name": "Amplitude",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -38547,6 +38656,7 @@
           "id": 3638,
           "name": "Bounces",
           "value_type": "i32",
+          "default": "3",
           "flags": [
             "dp_handle_public"
           ]
@@ -38555,6 +38665,7 @@
           "id": 3639,
           "name": "Bounciness",
           "value_type": "f64",
+          "default": "2.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -38975,6 +39086,7 @@
           "id": 3669,
           "name": "HorizontalOffset",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -38983,6 +39095,7 @@
           "id": 3670,
           "name": "VerticalOffset",
           "value_type": "f64",
+          "default": "28.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -39276,6 +39389,7 @@
           "id": 3681,
           "name": "Direction",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.AnimationDirection",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -39589,6 +39703,7 @@
           "id": 3701,
           "name": "Edge",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.EdgeTransitionLocation",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -39614,6 +39729,7 @@
           "id": 3702,
           "name": "Oscillations",
           "value_type": "i32",
+          "default": "3",
           "flags": [
             "dp_handle_public"
           ]
@@ -39622,6 +39738,7 @@
           "id": 3703,
           "name": "Springiness",
           "value_type": "f64",
+          "default": "3.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -39648,6 +39765,7 @@
           "id": 3704,
           "name": "FromHorizontalOffset",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -39656,6 +39774,7 @@
           "id": 3705,
           "name": "FromVerticalOffset",
           "value_type": "f64",
+          "default": "28.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -39664,6 +39783,7 @@
           "id": 3706,
           "name": "IsStaggeringEnabled",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -39689,6 +39809,7 @@
           "id": 3707,
           "name": "Exponent",
           "value_type": "f64",
+          "default": "2.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -40068,6 +40189,7 @@
           "id": 3725,
           "name": "Edge",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.EdgeTransitionLocation",
+          "default": "Right",
           "flags": [
             "dp_handle_public"
           ]
@@ -40289,6 +40411,7 @@
           "id": 3737,
           "name": "FromHorizontalOffset",
           "value_type": "f64",
+          "default": "40.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -40365,6 +40488,7 @@
           "id": 3742,
           "name": "FromVerticalOffset",
           "value_type": "f64",
+          "default": "40.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -40390,6 +40514,7 @@
           "id": 3743,
           "name": "Power",
           "value_type": "f64",
+          "default": "2.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -40580,6 +40705,7 @@
           "id": 3750,
           "name": "IsStaggeringEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -40740,6 +40866,7 @@
           "id": 3759,
           "name": "ContentTranslationDirection",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.AnimationDirection",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -40846,6 +40973,7 @@
           "id": 3770,
           "name": "ContentTranslationDirection",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.AnimationDirection",
+          "default": "Top",
           "flags": [
             "dp_handle_public"
           ]
@@ -41047,6 +41175,7 @@
           "id": 3790,
           "name": "FromVerticalOffset",
           "value_type": "f64",
+          "default": "10.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -41097,6 +41226,7 @@
           "id": 3794,
           "name": "ToVerticalOffset",
           "value_type": "f64",
+          "default": "10.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -41274,6 +41404,7 @@
           "id": 3819,
           "name": "SpeedRatio",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -41482,6 +41613,7 @@
           "id": 3829,
           "name": "Opacity",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -41671,6 +41803,7 @@
           "id": 3842,
           "name": "ScaleX",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -41679,6 +41812,7 @@
           "id": 3843,
           "name": "ScaleY",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -42141,6 +42275,7 @@
           "id": 3877,
           "name": "ColorInterpolationMode",
           "value_type": "Microsoft.UI.Xaml.Media.ColorInterpolationMode",
+          "default": "SRgbLinearInterpolation",
           "flags": [
             "dp_handle_public"
           ]
@@ -42157,6 +42292,7 @@
           "id": 3879,
           "name": "MappingMode",
           "value_type": "Microsoft.UI.Xaml.Media.BrushMappingMode",
+          "default": "RelativeToBoundingBox",
           "flags": [
             "dp_handle_public"
           ]
@@ -42354,6 +42490,7 @@
           "id": 3891,
           "name": "AutoPlay",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -43388,6 +43525,7 @@
           "id": 3967,
           "name": "ScaleX",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -43396,6 +43534,7 @@
           "id": 3968,
           "name": "ScaleY",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -43404,6 +43543,7 @@
           "id": 3969,
           "name": "ScaleZ",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -43635,6 +43775,7 @@
           "id": 3979,
           "name": "IsFilled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -43827,6 +43968,7 @@
           "id": 3991,
           "name": "CenterOfRotationX",
           "value_type": "f64",
+          "default": "0.5",
           "flags": [
             "dp_handle_public"
           ]
@@ -43835,6 +43977,7 @@
           "id": 3992,
           "name": "CenterOfRotationY",
           "value_type": "f64",
+          "default": "0.5",
           "flags": [
             "dp_handle_public"
           ]
@@ -44253,6 +44396,7 @@
           "id": 4019,
           "name": "ScaleX",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -44261,6 +44405,7 @@
           "id": 4020,
           "name": "ScaleY",
           "value_type": "f64",
+          "default": "1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -44574,6 +44719,7 @@
           "id": 4041,
           "name": "AlignmentX",
           "value_type": "Microsoft.UI.Xaml.Media.AlignmentX",
+          "default": "Center",
           "flags": [
             "dp_handle_public"
           ]
@@ -44582,6 +44728,7 @@
           "id": 4042,
           "name": "AlignmentY",
           "value_type": "Microsoft.UI.Xaml.Media.AlignmentY",
+          "default": "Center",
           "flags": [
             "dp_handle_public"
           ]
@@ -44590,6 +44737,7 @@
           "id": 4043,
           "name": "Stretch",
           "value_type": "Microsoft.UI.Xaml.Media.Stretch",
+          "default": "Fill",
           "flags": [
             "dp_handle_public"
           ]
@@ -46273,21 +46421,18 @@
           "id": 145,
           "name": "Property",
           "value_type": "Microsoft.UI.Xaml.DependencyProperty",
-          "default": "null",
           "flags": []
         },
         {
           "id": 146,
           "name": "Target",
           "value_type": "Microsoft.UI.Xaml.TargetPropertyPath",
-          "default": "null",
           "flags": []
         },
         {
           "id": 147,
           "name": "Value",
           "value_type": "object",
-          "default": "null",
           "flags": []
         }
       ],
@@ -46311,7 +46456,6 @@
           "id": 148,
           "name": "IsSealed",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "read_only"
           ]
@@ -46529,7 +46673,6 @@
           "id": 149,
           "name": "RadiusX",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -46539,7 +46682,6 @@
           "id": 150,
           "name": "RadiusY",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -46567,7 +46709,6 @@
           "id": 151,
           "name": "Fill",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -46584,7 +46725,6 @@
           "id": 152,
           "name": "Stretch",
           "value_type": "Microsoft.UI.Xaml.Media.Stretch",
-          "default": "None",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -46594,7 +46734,6 @@
           "id": 153,
           "name": "Stroke",
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
-          "default": "null",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -46620,7 +46759,6 @@
           "id": 154,
           "name": "StrokeDashOffset",
           "value_type": "f64",
-          "default": "0.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -46871,14 +47009,12 @@
           "id": 158,
           "name": "BasedOn",
           "value_type": "Microsoft.UI.Xaml.Style",
-          "default": "null",
           "flags": []
         },
         {
           "id": 159,
           "name": "IsSealed",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "read_only"
           ]
@@ -46887,7 +47023,6 @@
           "id": 160,
           "name": "Setters",
           "value_type": "Microsoft.UI.Xaml.SetterBaseCollection",
-          "default": "null",
           "flags": [
             "read_only"
           ]
@@ -46896,7 +47031,6 @@
           "id": 161,
           "name": "TargetType",
           "value_type": "Windows.UI.Xaml.Interop.TypeName",
-          "default": "null",
           "flags": []
         }
       ],
@@ -47336,7 +47470,6 @@
           "id": 163,
           "name": "AllowDrop",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -47428,7 +47561,6 @@
           "id": 164,
           "name": "DesiredSize",
           "value_type": "Windows.Foundation.Size",
-          "default": "0,0",
           "flags": [
             "read_only"
           ]
@@ -47477,6 +47609,7 @@
           "id": 4233,
           "name": "ExitDisplayModeOnAccessKeyInvoked",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -47485,6 +47618,7 @@
           "id": 4234,
           "name": "FocusState",
           "value_type": "Microsoft.UI.Xaml.FocusState",
+          "default": "Unfocused",
           "flags": [
             "read_only",
             "dp_handle_public"
@@ -47535,6 +47669,7 @@
           "id": 4240,
           "name": "IsDoubleTapEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -47552,6 +47687,7 @@
           "id": 4241,
           "name": "IsHoldingEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -47560,6 +47696,7 @@
           "id": 4242,
           "name": "IsRightTapEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -47568,7 +47705,6 @@
           "id": 166,
           "name": "IsTabStop",
           "value_type": "bool",
-          "default": "false",
           "flags": [
             "dp_handle_public"
           ]
@@ -47577,6 +47713,7 @@
           "id": 4243,
           "name": "IsTapEnabled",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -47702,6 +47839,7 @@
           "id": 4258,
           "name": "ManipulationMode",
           "value_type": "Microsoft.UI.Xaml.Input.ManipulationModes",
+          "default": "System",
           "flags": [
             "dp_handle_public"
           ]
@@ -47853,7 +47991,6 @@
           "id": 167,
           "name": "RenderSize",
           "value_type": "Windows.Foundation.Size",
-          "default": "0,0",
           "flags": [
             "read_only"
           ]
@@ -47862,7 +47999,6 @@
           "id": 168,
           "name": "RenderTransform",
           "value_type": "Microsoft.UI.Xaml.Media.Transform",
-          "default": "null",
           "flags": [
             "dp_handle_public"
           ]
@@ -48013,7 +48149,6 @@
           "id": 171,
           "name": "Visibility",
           "value_type": "Microsoft.UI.Xaml.Visibility",
-          "default": "Visible",
           "flags": [
             "dp_handle_public",
             "affects_measure"
