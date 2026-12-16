@@ -9,6 +9,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/FrameworkElement.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/IFrameworkElement.cs
 //! Implements: Microsoft.UI.Xaml.FrameworkElement
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/FrameworkElementTests/Given_FindName.cs
 //!
 //! Phase 2 lands the object-model slice: the class vtable in the
 //! UIElement -> FrameworkElement -> Panel/Control chain, the `Loaded`/`Unloaded` events and

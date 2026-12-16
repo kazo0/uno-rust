@@ -18,6 +18,7 @@ use uno_props::DependencyObject;
 use super::NameScopeError;
 use super::name_scope_table::NameScopeTable;
 use super::standard_name_scope_table::StandardNameScopeTable;
+use super::template_name_scope_table::TemplateNameScopeTable;
 
 /// Which kind of namescope a table is (`Jupiter::NameScoping::NameScopeType`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -36,6 +37,10 @@ struct ScopeEntry {
 /// The per-thread table registry.
 pub struct NameScopeRoot {
     tables: BTreeMap<(usize, NameScopeType), ScopeEntry>,
+    /// Template member -> templated parent (both weak). WinUI's template expansion sets the
+    /// templated parent and `IsTemplateNamescopeMember` on every instantiated member; until
+    /// Phase 4, registering through a `TemplateNamescope` records the association here.
+    template_members: BTreeMap<usize, (Weak<DependencyObject>, Weak<DependencyObject>)>,
 }
 
 impl Default for NameScopeRoot {
@@ -49,6 +54,7 @@ impl NameScopeRoot {
     pub fn new() -> Self {
         Self {
             tables: BTreeMap::new(),
+            template_members: BTreeMap::new(),
         }
     }
 
@@ -56,69 +62,115 @@ impl NameScopeRoot {
         std::ptr::from_ref(owner) as usize
     }
 
-    /// Drops tables whose owner has been released (`RemoveNameScope` on owner death).
+    /// Drops tables whose owner has been released (`RemoveNameScope` on owner death) and
+    /// template-member links that are no longer live.
     fn prune_dead(&mut self) {
         self.tables.retain(|_, entry| entry.owner.upgrade().is_some());
+        self.template_members.retain(|_, (member, parent)| {
+            member.upgrade().is_some() && parent.upgrade().is_some()
+        });
     }
 
-    fn ensure_standard_table(&mut self, owner: &Strong<DependencyObject>) -> &mut dyn NameScopeTable {
+    fn ensure_table(
+        &mut self,
+        owner: &Strong<DependencyObject>,
+        scope_type: NameScopeType,
+    ) -> &mut dyn NameScopeTable {
         self.prune_dead();
-        let key = (Self::owner_key(owner), NameScopeType::StandardNameScope);
+        let key = (Self::owner_key(owner), scope_type);
         let entry = self.tables.entry(key).or_insert_with(|| ScopeEntry {
             owner: owner.downgrade(),
-            table: Box::new(StandardNameScopeTable::new()),
+            table: match scope_type {
+                NameScopeType::StandardNameScope => Box::new(StandardNameScopeTable::new()),
+                NameScopeType::TemplateNameScope => Box::new(TemplateNameScopeTable::new()),
+            },
         });
         entry.table.as_mut()
     }
 
-    /// `EnsureNameScope(owner, nullptr)`: creates the owner's standard table if absent.
-    pub fn ensure_standard_name_scope(&mut self, owner: &Strong<DependencyObject>) {
-        self.ensure_standard_table(owner);
+    /// `EnsureNameScope(owner, nullptr | templateContent)`: creates the owner's table if absent.
+    pub fn ensure_name_scope(&mut self, owner: &Strong<DependencyObject>, scope_type: NameScopeType) {
+        self.ensure_table(owner, scope_type);
     }
 
-    /// Whether `owner` has a standard namescope table (`HasStandardNameScopeTable`).
-    pub fn has_standard_name_scope(&mut self, owner: &DependencyObject) -> bool {
+    /// Whether `owner` has a table of `scope_type` (`HasStandardNameScopeTable` for standard).
+    pub fn has_name_scope(&mut self, owner: &DependencyObject, scope_type: NameScopeType) -> bool {
         self.prune_dead();
-        self.tables
-            .contains_key(&(Self::owner_key(owner), NameScopeType::StandardNameScope))
+        self.tables.contains_key(&(Self::owner_key(owner), scope_type))
     }
 
-    /// `SetNamedObject(name, owner, StandardNameScope, element)`.
+    /// `SetNamedObject(name, owner, scope_type, element)`.
     pub fn register_name(
         &mut self,
         owner: &Strong<DependencyObject>,
+        scope_type: NameScopeType,
         name: &str,
         element: &Strong<DependencyObject>,
     ) -> Result<(), NameScopeError> {
-        self.ensure_standard_table(owner).register_name(name, element)
+        self.ensure_table(owner, scope_type).register_name(name, element)
     }
 
-    /// `ClearNamedObject`: removes `name` from `owner`'s standard table.
-    pub fn unregister_name(&mut self, owner: &DependencyObject, name: &str) -> bool {
+    /// `ClearNamedObject` / `UnregisterName`: removes `name` from `owner`'s table.
+    pub fn unregister_name(
+        &mut self,
+        owner: &DependencyObject,
+        scope_type: NameScopeType,
+        name: &str,
+    ) -> bool {
         self.prune_dead();
         self.tables
-            .get_mut(&(Self::owner_key(owner), NameScopeType::StandardNameScope))
+            .get_mut(&(Self::owner_key(owner), scope_type))
             .is_some_and(|entry| entry.table.unregister_name(name))
     }
 
-    /// `GetNamedObjectIfExists`: resolves `name` in `owner`'s standard table.
+    /// `GetNamedObjectIfExists`: resolves `name` in `owner`'s table.
     pub fn get_named_object(
         &mut self,
         owner: &DependencyObject,
+        scope_type: NameScopeType,
         name: &str,
     ) -> Option<Strong<DependencyObject>> {
         self.prune_dead();
         self.tables
-            .get(&(Self::owner_key(owner), NameScopeType::StandardNameScope))
+            .get(&(Self::owner_key(owner), scope_type))
             .and_then(|entry| entry.table.try_get_element(name))
     }
 
-    /// `RemoveNameScope`: drops `owner`'s standard table.
-    pub fn remove_name_scope(&mut self, owner: &DependencyObject) -> bool {
+    /// `RemoveNameScope`: drops `owner`'s table of `scope_type`.
+    pub fn remove_name_scope(
+        &mut self,
+        owner: &DependencyObject,
+        scope_type: NameScopeType,
+    ) -> bool {
         self.prune_dead();
         self.tables
-            .remove(&(Self::owner_key(owner), NameScopeType::StandardNameScope))
+            .remove(&(Self::owner_key(owner), scope_type))
             .is_some()
+    }
+
+    /// Records `element` as a template member of `templated_parent`
+    /// (`CDependencyObject::SetTemplatedParent` + `IsTemplateNamescopeMember`).
+    pub fn set_templated_parent(
+        &mut self,
+        element: &Strong<DependencyObject>,
+        templated_parent: &Strong<DependencyObject>,
+    ) {
+        self.prune_dead();
+        self.template_members.insert(
+            Self::owner_key(element),
+            (element.downgrade(), templated_parent.downgrade()),
+        );
+    }
+
+    /// The templated parent of `element` when it is a template member.
+    pub fn templated_parent(
+        &mut self,
+        element: &DependencyObject,
+    ) -> Option<Strong<DependencyObject>> {
+        self.prune_dead();
+        self.template_members
+            .get(&Self::owner_key(element))
+            .and_then(|(_, parent)| parent.upgrade())
     }
 
     /// Number of live tables after pruning dead owners.

@@ -45,8 +45,8 @@ pub use item_collection::ItemCollection;
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
 pub use namescope::{
     NameScopeError, NameScopeRoot, NameScopeTable, NameScopeTableEntry, NameScopeType,
-    StandardNameScopeTable, ensure_name_scope, register_name, remove_name_scope, scope_count,
-    unregister_name,
+    StandardNameScopeTable, TemplateNameScopeTable, TemplateNamescope, ensure_name_scope,
+    register_name, remove_name_scope, scope_count, unregister_name,
 };
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
