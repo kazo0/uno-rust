@@ -1,8 +1,8 @@
 ---
 phase: 01-spikes-baseline-and-tooling
-verified: 2026-12-15T20:10:00Z
+verified: 2026-12-16T01:00:00Z
 status: gaps_found
-score: 9/11 must-haves verified
+score: 14/16 must-haves verified
 covered_files:
   - ".github/workflows/ci.yml"
   - ".github/workflows/wasm-dotnet.yml"
@@ -28,11 +28,22 @@ covered_files:
   - ".planning/phases/01-spikes-baseline-and-tooling/01-10-SUMMARY.md"
   - ".planning/phases/01-spikes-baseline-and-tooling/01-11-PLAN.md"
   - ".planning/phases/01-spikes-baseline-and-tooling/01-11-SUMMARY.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-12-PLAN.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-12-SUMMARY.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-13-PLAN.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-13-SUMMARY.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-14-PLAN.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-14-SUMMARY.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-15-PLAN.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-15-SUMMARY.md"
+  - ".planning/phases/01-spikes-baseline-and-tooling/01-16-PLAN.md"
   - "SPIKE-REPORT.md"
   - "api/model/ids.lock"
   - "baseline/BASELINE.md"
+  - "baseline/frame-hook/BaselinePublish.props"
   - "baseline/results.json"
   - "baseline/run.ps1"
+  - "baseline/smoke.ps1"
   - "bindings/c/uno.h"
   - "crates/uno-host/src/lib.rs"
   - "docs/adr/0001-skia-binding.md"
@@ -49,6 +60,7 @@ covered_files:
   - "spikes/s04-winit-pump/evidence/pump.log"
   - "spikes/s05-text/README.md"
   - "spikes/s05-text/evidence/diff.md"
+  - "spikes/s05-text/evidence/oracle.json"
   - "spikes/s06-reentrancy/README.md"
   - "spikes/s07-lifetime/README.md"
   - "spikes/s08-api-model/README.md"
@@ -57,7 +69,7 @@ covered_files:
   - "tools/oracles/text-oracle/Program.cs"
   - "tools/xtask/src/image_diff.rs"
   - "tools/xtask/src/main.rs"
-covered_digest: "v4:sha256:5c7a2fa307db26dbbe66252685e85cc9037ad5df6a8f00400dbafdb6c492396c"
+covered_digest: "v4:sha256:e645a8e541eee8a91ca9d458c5e140aeba2f29b400167018095df098d3235c5b"
 behavior_unverified: 1
 overrides_applied: 1
 overrides:
@@ -65,27 +77,24 @@ overrides:
     reason: "Uno 7 + ILLink trim does not complete (dotnet/runtime #136766; Gallery 3h25m/24.7 GB; 6 attempts on 2 machines across ILLink 10.0.11/10.0.16/11.0.1 and Uno.Sdk 7.0.0-dev.87/7.1.0-dev.74). Chefs (Uno 6.6) is the trimmed baseline; Gallery is recorded untrimmed as a size ceiling only."
     accepted_by: "Steve Bilogan"
     accepted_at: "2026-12-16T00:15:00Z"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 9/11
+  gaps_closed:
+    - "SC5 / 01-10 truth 1: Gallery trimmed baseline (closed by the accepted owner override, option 1; 01-15 re-attempt evidence committed; 01-16 superseded)"
+    - "SPIKE-REPORT.md is an accurate gate decision record (D-08): Chefs provenance corrected by 01-13 (a060c82); ADR 0001 addendum added (1de9c6d)"
+  gaps_remaining: []
+  regressions: []
 gaps:
-  - truth: "SC5 / 01-10 truth 1: A trimmed, published Uno app (Chefs AND Gallery) has startup and frame-time traces and sizes committed, in two configurations (default trimmed, aggressive)"
+  - truth: "01-12 truth 1 (WR-09): a results.json cell's runs come from one app SHA, one .NET SDK and one traced publish; when a publish is redone the earlier runs and traces are discarded instead of appended to"
     status: partial
-    reason: "Chefs is measured trimmed in both configurations at d3591606 (Uno.Sdk 6.6.42) with 20 LFS traces. Gallery has no trimmed measurement at all: gallery-default is 'not_completed' (ILLink killed after 3 h 25 min, 24.7 GB), gallery-aggressive is 'not_attempted'. Only an untrimmed size-ceiling row exists, and BASELINE.md says it must not be used as the trimmed figure. No later phase picks this up."
+    reason: "Holds on the normal path (smoke cases B/C/D per 01-12-SUMMARY), but fails when a traced run throws after a reset. run.ps1 computes $resetReason only from this invocation's $needSize/$needTraced and the stored app_sha/dotnet_sdk (lines 475-478), deletes the cell's traces (482-484), and persists results.json only at the end (620). If dotnet-trace (518) or analyze.cs (536) throws mid-loop, results.json keeps the old build's runs. On the next invocation the new stamps are current and SHA/SDK match after -Force or an argument change, so the old runs are reused (488) and new-build runs are appended after them, pointing at deleted trace files. The runs carry traced_publish_utc, but nothing compares it. Same finding as 01-REVIEW.md CR-01 (disposition: open). No committed cell is affected: Chefs and gallery-untrimmed predate 01-12, and gallery-default is a failure record with 0 runs."
     artifacts:
-      - path: "baseline/results.json"
-        issue: "gallery-default status=not_completed, gallery-aggressive status=not_attempted"
-      - path: "baseline/BASELINE.md"
-        issue: "Gallery rows 'not completed' / 'not attempted'; Owner review (D-09) of the Chefs 6.6 vs Gallery 7.0-dev split is still open"
+      - path: "baseline/run.ps1"
+        issue: "Lines 466-489 and 620: reset not persisted before the run loop; stored runs not filtered by traced_publish_utc"
     missing:
-      - "A trimmed Gallery measurement (default + aggressive), OR an owner-accepted override recording that Uno 7 + ILLink 10.0.16 trim is pathological and Gallery stands as untrimmed ceiling only"
-      - "Owner sign-off on the baseline SHAs/traces (D-09), which BASELINE.md asks for"
-  - truth: "SPIKE-REPORT.md is an accurate gate decision record (D-08)"
-    status: failed
-    reason: "SPIKE-REPORT.md line 33 says 'Chefs was re-measured at the head of uno.chefs PR #1781'. The committed data contradicts this: results.json and BASELINE.md both carry Chefs at d3591606 (Uno.Sdk 6.6.42). HANDOFF-MACHINE-MOVE.md records that the re-measure at ff4a2a0f was attempted and stopped (Uno 7 ILLink stall), with its checkbox still unticked. The gate record makes a provenance claim the evidence does not support."
-    artifacts:
-      - path: "SPIKE-REPORT.md"
-        issue: "Line 33 claims a Chefs re-measure at PR #1781 that the baseline files do not show"
-    missing:
-      - "Correct SPIKE-REPORT.md TOOL-04 note: Chefs measured at d3591606 / Uno.Sdk 6.6.42; re-measure at ff4a2a0f (Uno.Sdk 7.0.22) stopped on the same ILLink stall as Gallery"
-      - "Record the 'Uno 7 + ILLink 10.0.16' finding in ADR 0001 / the size-budget note, as HANDOFF-MACHINE-MOVE.md asks"
+      - "Reuse only stored runs whose traced_publish_utc equals the current traced stamp's finished_utc (needs Read-Results to keep dates as strings, review WR-02), and/or persist the reset (runs emptied) before the first traced run"
+      - "Or: an owner override deferring CR-01 until the next baseline re-measure (no phase-1 consumer remains now that 01-16 is superseded)"
 behavior_unverified_items:
   - truth: "SC3a: a winit desktop host driven only by init/pump/next_wake/post survives window resize and the Windows modal loop"
     test: "On an interactive Windows desktop, run `pwsh -File spikes/s04-winit-pump/run.ps1` (it moves the real cursor)"
@@ -95,138 +104,135 @@ human_verification:
   - test: "Re-run the s04 modal-loop measurement interactively"
     expected: "SetTimer workaround PASS during resize and caption hold, matching spikes/s04-winit-pump/evidence/pump.log"
     why_human: "Moves the real cursor; not automatable here"
-  - test: "Owner sign-off on TOOL-04 baseline provenance (app SHAs, Uno generations split 6.6 vs 7.0-dev, traces)"
-    expected: "Owner accepts or redirects the baseline SHAs per D-09"
-    why_human: "Explicit owner decision requested in BASELINE.md"
+  - test: "Confirm the D-09 sign-off covers the two-machine provenance (01-10 laptop vs AMD EPYC gap-closure machine), then retitle BASELINE.md 'Owner review needed (D-09)'"
+    expected: "Owner confirms; the paragraph records the Uno split as accepted but its heading still reads 'needed' and the machine split is only stated, not explicitly signed off"
+    why_human: "Owner decision; the verifier cannot record it"
 ---
 
 # Phase 1: Spikes, Baseline and Tooling Verification Report
 
 **Phase Goal:** Every gating assumption is proven or refuted in writing, an Uno baseline is measured, and size and image-diff tooling are in CI before any porting starts.
-**Verified:** 2026-12-15T20:10:00Z
+**Verified:** 2026-12-16T01:00:00Z
 **Status:** gaps_found
-**Re-verification:** No (initial verification)
+**Re-verification:** Yes, after gap closure (plans 01-12..01-15; 01-16 superseded)
 
 ## Goal Achievement
 
-All eight gating spikes hold up against evidence I reproduced, and both tools run in CI. The gap is the baseline. Chefs is measured. Gallery, which roadmap SC5 names explicitly, has no trimmed measurement. The gate record (SPIKE-REPORT.md) also claims a Chefs re-measure that never landed.
+The roadmap contract holds: all eleven success criteria are met, one of them through the owner's override, and one (SC3a, the s04 modal loop) is backed by a committed log rather than a re-run. Both earlier gaps are closed. Gap 1 is closed by the override, with the 01-15 re-attempt evidence committed. Gap 2 is closed by 01-13's corrected SPIKE-REPORT.
+
+One new gap is in the gap-closure tooling itself. The WR-09 fix in `baseline/run.ps1` (01-12) can still mix builds in one cell if a traced run fails after a reset. No committed baseline data is affected. The fix is small, and an override is a reasonable alternative.
 
 ### Observable Truths
 
-| # | Truth (roadmap SC) | Status | Evidence |
+| # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: coverage table of every `SK*` call vs the C API, headless raster scene in Uno's paint vocabulary, go/no-go recorded | ✓ VERIFIED | `coverage.md`/`.csv`: 1,120 call sites, 372 members, 0 unexported in 4.158.1/4.159.0. README: `Verdict: GO`. ADR 0001. Scene drawn through the C API: `cargo xtask image-diff --all` gives 0/1,032,192 px differing from the Uno-made golden, RESULT=PASS (run by verifier) |
-| 2 | SC2a: Rust staticlib links into a .NET 11 browser-wasm app from a clean machine; calls both directions | ✓ VERIFIED | `wasm-dotnet` CI run 49535141925 (success) log: `ADD=5 CALLBACK=OK ALLOC_LIVE=0 SKIA=1 ... PANIC_TRAPPED ... RESULT=PASS`. Workflow installs only `wasm-tools` + rustup. ADR 0002 |
-| 3 | SC2b: Rust host on `wasm32-unknown-emscripten` draws a Skia frame from requestAnimationFrame | ✓ VERIFIED | `spikes/s03-rust-wasm/evidence/run.log`: `FRAMES=120 DISTINCT=120 RESULT=PASS`, two screenshots. The same emcc/libSkiaSharp.a/nightly recipe is independently proven on a clean CI runner by SC2a. The s03 EH count was produced by a broken scanner (documented); s02's fixed scanner with a positive control is the evidence relied on |
-| 4 | SC3a: winit host via `init`/`pump`/`next_wake`/`post` survives resize and the Windows modal loop | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | `crates/uno-host` tests pass (5/5, run by verifier). `pump.log` records None=FAIL, Paint=PASS, SetTimer=PASS. The test is interactive, never runs in CI, and the verifier could not reproduce it. See Human Verification |
-| 5 | SC3b: re-entrancy torture test passes in the chosen storage design with zero "already borrowed" panics | ✓ VERIFIED | `cargo test` s06: 6/6 pass, including `rc_matches_expected_order` and `both_designs_produce_identical_logs` (run by verifier). Committed Miri log: 6 passed. ADR 0003 |
-| 6 | SC3c: a cross-language reference cycle is freed on both sides through the tracker hook | ✓ VERIFIED | Verifier ran `spikes/s07-lifetime/run.ps1`: positive `NATIVE_LIVE=0 MANAGED_ALIVE=false PASS`; no-hook negative control `NATIVE_LIVE=1 MANAGED_ALIVE=true`; live-tree rooted kept, unrooted freed. cargo tests 6/6 |
-| 7 | SC4a: Latin/Arabic/Devanagari/Thai/CJK/emoji shaping, line breaks and bidi diffed vs HarfBuzz+ICU; shaper and bidi source recorded | ✓ VERIFIED | `spike05_diff` test passes. `diff.md`: every script exact, including 9/9 emoji; residuals classified version/tailoring, 0 bug. The verifier re-ran the oracle into scratch and the output matches the committed `oracle.json` semantically (so CR-01 did not corrupt this evidence). ADR 0004 |
-| 8 | SC4b: one API model → Rust tables, C header, stable IDs for ~20 types; fingerprint changes only when the model does | ✓ VERIFIED | api-gen tests 9/9 (t1 determinism, t2 add-type, t3 value-type, t4 whitespace, t5 edited lock refused, t6 interrupted write, tombstone, ~20 types). `api-gen check` exit 0. s08 `header_fingerprint_matches` passes |
-| 9 | SC5a: trimmed published Uno app (Chefs **and** Gallery) has startup/frame-time traces and sizes committed | ✗ FAILED (partial) | Chefs default+aggressive trimmed: sizes, 20 nettrace files in LFS, first-frame and interval stats. **Gallery: no trimmed result** (default `not_completed`, aggressive `not_attempted`), untrimmed ceiling only. Runs 2-5 `.speedscope.json` are empty profiles (no sampling provider on those runs) |
-| 10 | SC5b: size-budget CI fails a deliberately regressed build | ✓ VERIFIED | Verifier ran `cargo xtask size`: 108,544 ≤ 174,080, exit 0. With `--features size-canary`: `OVER BUDGET by 203264 bytes`, exit 1. ci.yml runs both on windows+ubuntu; recent `ci` runs succeed |
-| 11 | SC5c: image-diff harness compares candidate vs stored references (host/DPI/theme/font recorded) and reports a diff image | ✓ VERIFIED | `cargo xtask image-diff --all` writes `target/image-diff/s01-scene.diff.png`, PASS. xtask tests 12/12, including `all_fails_on_missing_provenance` and `sidecar_missing_fonts_fails`. CI job `image-diff` gates on windows-latest (run 49619220544 success) |
+| 1 | SC1: Skia C API coverage table, raster scene, go/no-go | ✓ VERIFIED | Regression: `cargo xtask image-diff --all` gives 0/1,032,192 px, RESULT=PASS (re-run now) |
+| 2 | SC2a: Rust staticlib links into .NET 11 browser-wasm from a clean machine | ✓ VERIFIED | Unchanged since the last verification (CI run 49535141925) |
+| 3 | SC2b: Rust host on wasm32-unknown-emscripten draws Skia from rAF | ✓ VERIFIED | Unchanged (committed run.log, 120 distinct frames) |
+| 4 | SC3a: winit host survives resize and the Windows modal loop | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | Unchanged. Interactive-only test, so the verifier relies on the committed pump.log. See Human Verification |
+| 5 | SC3b: re-entrancy torture test, zero "already borrowed" | ✓ VERIFIED | `cargo test` s06: 6 passed (re-run; evidence log restored afterwards) |
+| 6 | SC3c: cross-language cycle freed via tracker hook | ✓ VERIFIED | Unchanged files; previous run evidence stands |
+| 7 | SC4a: text shaping, breaks and bidi diffed vs HarfBuzz+ICU | ✓ VERIFIED | `cargo test` s05 passes. Re-ran the **fixed** oracle (post-9f58d36) into scratch: `ORACLE SAME` against the committed oracle.json. This also settles review WR-09 (evidence predates the fix) |
+| 8 | SC4b: API model generates Rust tables, C header and stable IDs | ✓ VERIFIED | api-gen tests 9 passed, `api-gen check` exit 0 |
+| 9 | SC5a: trimmed published Uno app (Chefs **and** Gallery) with traces and sizes | ✓ PASSED (override) | Override: Uno 7 + ILLink trim does not complete (#136766); Chefs on Uno 6.6 is the trimmed baseline and Gallery is an untrimmed ceiling. Accepted by Steve Bilogan on 2026-12-16T00:15:00Z. The data matches: Chefs default/aggressive have 5 runs each and 10 nettrace files in LFS; gallery-default is `not_completed` with 60 samples and 5 previous_attempts; BASELINE.md records "Owner decision (2026-12-16): option 1 accepted" |
+| 10 | SC5b: size-budget CI fails a deliberately regressed build | ✓ VERIFIED | `cargo xtask size`: 108,544 ≤ 174,080, exit 0. `--features size-canary`: exit 1 (re-run now) |
+| 11 | SC5c: image-diff harness with provenance and a diff image | ✓ VERIFIED | Re-run PASS, diff.png written. xtask tests 12 passed |
+| 12 | 01-12 (WR-09): one build per cell; runs and traces discarded when the publish is redone | ✗ FAILED (partial) | Normal path implemented (`Test-PublishCurrent` ×3, per-run `app_sha`/`dotnet_sdk`/`traced_publish_utc`). Interrupted-run path mixes builds, confirmed by reading run.ps1:466-489/620 (= review CR-01). See Gaps |
+| 13 | 01-12: bounded, sampled publish; capped or failed publish recorded as not_completed with previous_attempts | ✓ VERIFIED | Exercised for real by 01-15: the gallery-default `failure` has reason `timeout`, 60 samples and `illink_version` 10.0.16; previous_attempts keeps the 01-10 record (3h25m19s) plus 4 rungs. No user-profile path in results.json. Success path (status `measured`, no `failure`) is present at run.ps1:587 and was proven by smoke case B per the SUMMARY (smoke not re-run: it clones and opens an app window) |
+| 14 | 01-13: SPIKE-REPORT states the Chefs provenance the data supports; ADR 0001 records the Uno 7 ILLink finding | ✓ VERIFIED | The false "re-measured at the head" sentence is gone; `d3591606`/6.6.42 and `ff4a2a0f`/7.0.22 are present; the TOOL-04 row carries the override outcome. ADR 0001 has one `## Addendum` with the Decision untouched |
+| 15 | 01-14: ICU break iterator stays inside `fixed`; evidence unchanged | ✓ VERIFIED | Program.cs:345-362: `ubrk_open`/`first`/`next`/`close` all inside `fixed (char* p = text)`. Oracle re-run gives ORACLE SAME |
+| 16 | 01-15: Gallery default re-attempted bounded, diagnosed, ladder tried, outcome recorded and escalated | ✓ VERIFIED | results.json diff vs 492e6fe changes only `gallery-default` and `_meta` (checked per key). BASELINE.md has the attempts table, per-machine provenance (i7-12800H and AMD EPYC) and `## Owner escalation` with the decision recorded |
 
-**Score:** 9/11 truths verified (1 present but behavior-unverified, 1 failed)
+**Score:** 14/16 verified (1 present but behavior-unverified, 1 failed). All 11 roadmap SCs are met, one by override.
 
-### Required Artifacts (summary)
+### Required Artifacts
 
 | Artifact | Status | Details |
 |----------|--------|---------|
-| Spike READMEs s01-s08 with `Verdict:` | ✓ VERIFIED | GO / PROVEN x7 |
-| `SPIKE-REPORT.md`, `docs/adr/0001-0004` | ⚠️ PARTIAL | ADRs Accepted with Decision sections. SPIKE-REPORT has a false provenance note (gap 2) |
-| `size-budget.toml`, `tools/xtask/src/main.rs`, `.github/workflows/ci.yml` | ✓ VERIFIED | Wired: alias → xtask → budget → CI |
-| `tools/xtask/src/image_diff.rs`, `image-diff-policy.toml`, `tests/golden/s01-scene.{png,json}` | ✓ VERIFIED | Policy frozen T=4, F=0.0001 with measurement recorded |
-| `baseline/{run.ps1,analyze.cs,BASELINE.md,results.json,traces/}` | ⚠️ PARTIAL | Present for Chefs. Gallery trimmed cells empty |
-| `api/model/{ids.lock,uno-api.json}`, `bindings/c/uno.h`, `tools/api-gen` | ✓ VERIFIED | Drift check clean |
+| Spike READMEs, SPIKE-REPORT.md, ADR 0001-0004 | ✓ VERIFIED | SPIKE-REPORT corrected (gap 2 closed) |
+| size-budget / image-diff tooling + ci.yml | ✓ VERIFIED | Regression re-run green |
+| `baseline/{run.ps1,smoke.ps1,BASELINE.md,results.json,traces/}` | ⚠️ PARTIAL | Data and docs are consistent. run.ps1 has the CR-01 reset defect (gap) |
+| `baseline/frame-hook/BaselinePublish.props` | ✓ VERIFIED | `BaselineILLinkPackVersion` override, a no-op when unset. 11.0.1 and 10.0.11 confirmed in the recorded `illink_version` |
+| `tools/oracles/text-oracle/Program.cs` | ✓ VERIFIED | CR-01 (previous review) fixed |
 
 ### Key Link Verification
 
 | From | To | Status | Details |
 |------|----|--------|---------|
-| ci.yml | xtask size / canary | WIRED | Inverted canary step expects exit 1 |
-| ci.yml | xtask image-diff --all | WIRED | Rebuilds the s01 scene through the C API first |
-| wasm-dotnet.yml | s02 run.ps1 | WIRED | Clean runner, wasm-tools + rustup only |
-| frame-hook EventSource | baseline/traces | WIRED (Chefs) | FirstFrame/Frame events parsed by analyze.cs into results.json |
-| uno-capture | tests/golden/s01-scene.png | WIRED | Sidecar records host, backend, DPI, theme, fonts+SHA |
+| run.ps1 | results.json (failure + previous_attempts) | WIRED | Real 01-15 records present |
+| run.ps1 | results.json (runs from one build) | PARTIAL | Reset not persisted, stored runs not filtered by traced stamp |
+| SPIKE-REPORT.md | results.json Chefs cells | WIRED | SHA and Uno.Sdk match the `chefs-*` cells |
+| Program.cs | spikes/s05-text/evidence/oracle.json | WIRED | Regenerated output is identical |
+| ci.yml | xtask size / canary / image-diff | WIRED | Unchanged |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Size budget passes | `cargo xtask size` | actual=108544 max=174080, exit 0 | ✓ PASS |
-| Canary fails budget | `cargo xtask size --features size-canary` | OVER BUDGET by 203264, exit 1 | ✓ PASS |
-| Image diff | `cargo xtask image-diff --all` | 0/1032192, RESULT=PASS, diff.png written | ✓ PASS |
+| Size budget | `cargo xtask size` | actual=108544 max=174080, exit 0 | ✓ PASS |
+| Canary | `cargo xtask size --features size-canary` | exit 1 | ✓ PASS |
+| Image diff | `cargo xtask image-diff --all` | 0/1032192, RESULT=PASS | ✓ PASS |
 | xtask tests | `cargo test -p xtask` | 12 passed | ✓ PASS |
-| API model | `cargo test` api-gen + `api-gen check` + s08 tests | 9 + 3 passed, check exit 0 | ✓ PASS |
-| Re-entrancy | `cargo test` s06 | 6 passed | ✓ PASS |
-| Lifetime cycle | `pwsh spikes/s07-lifetime/run.ps1` | positive/no-hook/live-tree all PASS | ✓ PASS |
-| Text diff | `cargo test` s05 + oracle re-run to scratch | 2 passed; oracle JSON semantically identical | ✓ PASS |
-| Pump contract | `cargo test` uno-host | 5 passed | ✓ PASS |
-| Modal loop (s04) | interactive | not run | ? SKIP → human |
-| WASM (s02/s03) | browser | CI log (s02) / committed log (s03) | ✓ (CI evidence) |
-
-Note: the s06 and s07 test runs overwrite their committed evidence logs (review IN-07). The verifier restored both files with `git checkout`.
+| api-gen | tests + `check` | 9 passed, exit 0 | ✓ PASS |
+| s05 diff | `cargo test` s05 | passed | ✓ PASS |
+| Fixed oracle | `dotnet run text-oracle` to scratch + semantic compare | ORACLE SAME (40 cases) | ✓ PASS |
+| s06 torture | `cargo test` s06 | 6 passed | ✓ PASS |
+| results.json integrity | per-key compare vs 492e6fe | only `gallery-default`, `_meta` changed | ✓ PASS |
+| baseline smoke | `pwsh baseline/smoke.ps1` | not run (clones Chefs, opens a window, minutes) | ? SKIP |
+| s04 modal loop | interactive | not run | ? SKIP → human |
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Status | Evidence |
 |-------------|-------------|--------|----------|
 | SPIKE-01 | 01-02 | ✓ SATISFIED | Truth 1 |
-| SPIKE-02 | 01-04 | ✓ SATISFIED | Truth 2 (exnref/relink answered in README; #132858 does not reproduce) |
+| SPIKE-02 | 01-04 | ✓ SATISFIED | Truth 2 |
 | SPIKE-03 | 01-03 | ✓ SATISFIED | Truth 3 |
-| SPIKE-04 | 01-05 | ? NEEDS HUMAN | Truth 4 (log-backed, not reproduced) |
-| SPIKE-05 | 01-06 | ✓ SATISFIED | Truth 7 |
+| SPIKE-04 | 01-05 | ? NEEDS HUMAN | Truth 4 |
+| SPIKE-05 | 01-06, 01-14 | ✓ SATISFIED | Truths 7, 15 |
 | SPIKE-06 | 01-07 | ✓ SATISFIED | Truth 5 |
 | SPIKE-07 | 01-08 | ✓ SATISFIED | Truth 6 |
 | SPIKE-08 | 01-09 | ✓ SATISFIED | Truth 8 |
-| TOOL-04 | 01-10 | ⚠️ PARTIAL | Requirement text ("a trimmed, published app") is met by Chefs. Roadmap SC5's Chefs **and** Gallery is not |
+| TOOL-04 | 01-10, 01-12, 01-13, 01-15 (01-16 superseded) | ✓ SATISFIED (override) | Requirement text ("a trimmed, published app") met by Chefs; SC5's Gallery part covered by the override. Tooling gap in truth 12 does not affect the committed baseline |
 | TOOL-05 | 01-01 | ✓ SATISFIED | Truth 10 |
 | TOOL-06 | 01-11 | ✓ SATISFIED | Truth 11 |
 
-Orphaned requirements: none. REQUIREMENTS.md maps exactly these 11 IDs to Phase 1, and every one is claimed by a plan. (REQUIREMENTS.md still shows SPIKE-* and TOOL-04/06 as Pending. That is housekeeping, not a gap.)
+No requirements are orphaned. REQUIREMENTS.md still lists all eleven as Pending, which is housekeeping for the phase-complete step.
 
-### Prohibitions (judgment-tier, non-authoritative LLM verdict, flagged for human review)
+### Prohibitions (judgment-tier, non-authoritative, flagged for human review)
 
-The spot-checked prohibitions show no violation. No reference was generated from the Rust candidate (the golden comes from uno-capture). T and F were not loosened. Spike crates were kept. The baseline is Uno-only, with no port claim. The stale local clones were not measured (BASELINE.md records the local clone SHAs as excluded). No SDK pack files were edited (s02 passes on a clean runner). These are **unverified-prohibition — human review recommended**, not a silent pass.
+Spot checks found no violations. 01-13 changed no baseline numbers and left the ADR Decision section alone. 01-14 changed only `Breaks`. 01-15 did not modify Gallery sources (the 7.1-dev global.json change was in the gitignored clone and was restored, per the SUMMARY), changed no chefs-* or gallery-untrimmed cell (verified per key), raised no cap above its limit, re-ran no capped rung, and did not decide the override itself (the owner did, commit 735d477). The 01-15 Uno.Sdk 7.1-dev and `NoWarn=NU1605` attempts fall outside the plan's mitigation class. They were owner-directed and disclosed. **unverified-prohibition: human review recommended.**
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `tools/oracles/text-oracle/Program.cs` | 345-358 | CR-01: `ubrk_*` iteration outside the `fixed` scope | ⚠️ Warning | Latent memory-safety bug. The verifier's re-run reproduced identical oracle output, so the SPIKE-05 evidence holds. Fix before the oracle is reused |
-| `SPIKE-REPORT.md` | 33 | Provenance claim contradicted by data | 🛑 Blocker (gap 2) | Gate record inaccurate |
-| `.github/workflows/ci.yml` | 30 | WR-01: api-gen, uno-host, s08 and the header smoke test are not run in CI | ⚠️ Warning | SC5 only requires size and image-diff in CI (met), but drift goes unchecked |
-| `tools/xtask/src/image_diff.rs` | ~202 | WR-05: a full-image exclusion passes with 0 compared pixels | ⚠️ Warning | Gate can pass silently |
-| `baseline/run.ps1` | 120-336 | WR-09: mixes runs across SHAs | ⚠️ Warning | Directly relevant to the pending Chefs re-measure. Fix before re-running |
-| `baseline/traces/*-[2-5].speedscope.json` | — | Empty profiles (240 bytes) | ℹ️ Info | Only run 1 carries CPU samples. Timings come from the nettrace files |
+| `baseline/run.ps1` | 466-489, 620 | Review CR-01: reset not persisted; stale runs mixed after a failed traced run | 🛑 Blocker (gap, truth 12) | Future re-measures only; committed data unaffected |
+| `baseline/run.ps1` | 573-608 | Review WR-01: a cell rewrite drops hand-written `note` / `comparability_note` keys | ⚠️ Warning | Would lose the machine-readable "size ceiling" guard on gallery-untrimmed if it is ever re-run |
+| `docs/adr/0001-skia-binding.md` | 38, 43, 61-64 | Review WR-06: "ILLink 10.0.16"-only wording and "is tracked" contradict the addendum's later paragraph and the owner decision | ⚠️ Warning | Gate record internally inconsistent; outcome itself stated at line 57 |
+| `baseline/BASELINE.md` | 435 | Heading "Owner review needed (D-09)" after the decision was recorded | ℹ️ Info | See human item 2 |
+| override `accepted_at` | — | 00:15Z, four minutes after the commit that records it (735d477, 00:10:59Z) (review IN-03) | ℹ️ Info | Cosmetic. The override was written into the files by an agent-co-authored commit under the owner's name; treated as owner-accepted per the orchestrator's instruction |
 
-No TBD/FIXME/XXX debt markers found in the phase files.
+No TBD/FIXME/XXX markers in the files these plans modified.
 
 ### Human Verification Required
 
-1. **s04 modal-loop re-run.** Test: `pwsh -File spikes/s04-winit-pump/run.ps1` on an interactive Windows desktop. Expected: SetTimer workaround PASS through the drag-resize and the caption hold. Why human: it moves the real cursor and is never run in CI.
-2. **TOOL-04 owner sign-off.** Test: review the BASELINE.md SHAs and the Uno 6.6 vs 7.0-dev split. Expected: owner accepts or redirects. Why human: BASELINE.md asks for an explicit owner decision (D-09).
+1. **s04 modal-loop re-run.** Test: `pwsh -File spikes/s04-winit-pump/run.ps1` on an interactive Windows desktop. Expected: the SetTimer workaround passes through the drag-resize and the caption hold. Why human: it moves the real cursor.
+2. **D-09 provenance sign-off wording.** Test: confirm the two-machine split is accepted, then retitle the BASELINE.md "Owner review needed (D-09)" paragraph. Expected: an explicit sign-off. Why human: this is an owner decision.
 
 ### Gaps Summary
 
-Both gaps share one root cause: the baseline work stopped on the Uno 7 + ILLink 10.0.16 trim stall.
-
-1. **Gallery trimmed baseline missing.** SC5 names Chefs and Gallery. Only Chefs has trimmed numbers. No later phase covers it, so it is not deferred. The deviation looks intentional and well-documented, so it may be accepted as an override rather than closed by more measurement:
+There is one gap, and it sits in the tooling that gap closure produced, not in the phase goal. `baseline/run.ps1` keeps a cell to one build on every path except one: a traced run fails after a reset, and the next run then appends to the old build's runs. The fix is a few lines. Filter the stored runs by `traced_publish_utc`, or persist the emptied cell before the first traced run. Nothing in phase 1 will re-run `run.ps1` now that 01-16 is superseded. If you'd rather defer it to the next baseline re-measure, this override closes the gap:
 
 ```yaml
 overrides:
-  - must_have: "A trimmed, published Uno app (Chefs and Gallery) has startup and frame-time traces and sizes committed to the repo"
-    reason: "Uno 7 + ILLink 10.0.16 trim does not complete (Gallery 3h25m/24.7 GB; Chefs on Uno.Sdk 7.0.22 the same). Chefs (Uno 6.6) is the trimmed baseline; Gallery is recorded untrimmed as a size ceiling only."
+  - must_have: "01-12 truth 1 (WR-09): a results.json cell's runs come from one app SHA, one .NET SDK and one traced publish; when a publish is redone the earlier runs and traces are discarded instead of appended to"
+    reason: "Normal path verified; the interrupted-traced-run path (review CR-01) affects only future re-measures, and no phase-1 plan re-runs run.ps1. Fix before the next baseline measurement."
     accepted_by: "<owner>"
     accepted_at: "<ISO timestamp>"
 ```
 
-2. **SPIKE-REPORT.md misstates Chefs provenance.** This is a one-line correction plus the ADR 0001 note on the ILLink finding. It must be fixed whatever is decided about gap 1, because downstream phases read the gate record.
-
-Everything else in the phase goal holds. All gating assumptions are proven in writing with reproducible evidence, and size and image-diff tooling gate in CI.
-
 ---
 
-_Verified: 2026-12-15T20:10:00Z_
+_Verified: 2026-12-16T01:00:00Z_
 _Verifier: Claude (gsd-verifier)_
