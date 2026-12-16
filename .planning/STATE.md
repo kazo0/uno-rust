@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Layout, Composition, Text and First Pixels
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-16T19:56:18.724Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-12-16T20:15:48.406Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 03 execution started
-state_head: 267323bb6e330cfba64faee3e74f860caf0be8a1
+state_head: 6564684ba38eb126b2bb0727bd6b2c4e68352c6e
 progress:
   total_phases: 10
   completed_phases: 2
   total_plans: 59
-  completed_plans: 37
+  completed_plans: 38
   percent: 20
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 ## Current Position
 
 Phase: 03 (Layout, Composition, Text and First Pixels) — EXECUTING
-Plan: 2 of 23
+Plan: 3 of 23
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 03 execution started
 
@@ -68,6 +68,7 @@ Progress: [██░░░░░░░░] 20%
 | Phase 02 P19 | 1 min | 2 tasks | 2 files |
 | Phase 02 P21 | 2min | 2 tasks | 2 files |
 | Phase 03 P01 | 4 min | 3 tasks | 31 files |
+| Phase 03 P02 | 15 min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -98,6 +99,11 @@ Recent decisions affecting current work:
 - [Phase 02]: CR-01 (0b2ab13): re-entrant VectorChanged is delivered in mutation order; no RefCell borrow is held across any callback
 - [Phase 02]: apps/hello does not link the object model yet; size budget unchanged at 108544, revisit when hello draws in Phase 3
 - [Phase 03]: Plan 03-01: uno-skia-sys joined the workspace; Phase 3 crate graph with final edges and exact pins; f32 PointF/SizeF/RectF in uno-types; skia-gate and core-purity xtask gates wired into CI
+- [Phase 03]: Layout oracle drives the CoreWindow ContentRoot/VisualTree/RootScale directly (reflection) instead of creating a Window, because the pinned Uno headless Window ctor raises XamlRoot.Changed before XamlRootMap registration
+- [Phase 03]: Layout JSON window is logical size; headless raw pixels = logical * scale so only layout rounding differs across scales
+- [Phase 03]: ElementSceneBase pre-seeds DisplayInformation for the next WindowId with a headless extension carrying raw size/scale, then uses the real headless Window and RenderTargetBitmap at device pixels
+- [Phase 03]: Both oracles use a committed-only font provider (OpenSans + SPIKE-05 Noto set), never system fonts
+- [Phase 03]: Smoke scene root Border has fractional BorderThickness so the child LayoutSlot x is layout-rounded differently per scale
 
 ### Pending Todos
 
@@ -124,6 +130,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-16T19:56:18.332Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-12-16T20:15:47.932Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None
