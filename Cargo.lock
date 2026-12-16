@@ -2163,6 +2163,7 @@ dependencies = [
  "uno-gfx",
  "uno-gfx-skia",
  "uno-imaging",
+ "uno-skia-sys",
  "uno-types",
 ]
 

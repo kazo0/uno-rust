@@ -24,5 +24,7 @@ fontique.workspace = true
 
 [dev-dependencies]
 uno-gfx-skia.workspace = true
+# Test-only: locate libSkiaSharp for the Skia-backed font provider, as uno-imaging does (03-10).
+uno-skia-sys.workspace = true
 serde.workspace = true
 serde_json.workspace = true

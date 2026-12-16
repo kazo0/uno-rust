@@ -9,3 +9,9 @@
 //! `system` only behind the `system-fonts` feature (D-09, RESEARCH Pitfall 5).
 
 #![forbid(unsafe_code)]
+
+pub mod unicode_text_shaped_text;
+
+pub use unicode_text_shaped_text::{
+    SHAPE_SCALE, ShapedRun, ShapingFeature, TextDirection, shape,
+};
