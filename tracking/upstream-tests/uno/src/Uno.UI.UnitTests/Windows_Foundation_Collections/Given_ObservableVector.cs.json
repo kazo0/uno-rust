@@ -1,0 +1,36 @@
+{
+  "blob": "643c35fa3b64205299c26ed4ae89d5383dc44663",
+  "path": "src/Uno.UI.UnitTests/Windows_Foundation_Collections/Given_ObservableVector.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-only-ilist-override-indexer",
+      "name": "When_IListOverride_IndexOf"
+    },
+    {
+      "disposition": "n/a:non-generic-value-vector-has-no-element-type",
+      "name": "When_Incompatible_Item_Added_Through_IList"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Added_Through_IList"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Added_VectorChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Removed_VectorChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Set_VectorChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Same_Item_Set_VectorChanged"
+    }
+  ]
+}

@@ -1,0 +1,317 @@
+//! The one non-generic observable vector over [`Value`] (OBJM-07).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/Collection.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/Collection/DOCollection.cpp
+//!   uno@2644c82a6f src/Uno.Foundation/Collections/Internal/ObservableVector.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_Foundation_Collections/Given_ObservableVector.cs
+//!
+//! WinUI's `CDOCollection`/`CCollection` keep a list of `CDependencyObject*` and raise
+//! `DependencyObject_OnCollectionChanged` after each mutation; Uno's `ObservableVector<T>` is
+//! the same shape over a list of values, raising `CollectionChange.ItemInserted`,
+//! `ItemRemoved`, `ItemChanged` and `Reset`. This is that vector in Rust: one non-generic list
+//! of [`Value`] (no per-element-type instantiation, ARCHITECTURE anti-pattern 2), a list of
+//! type-erased observers, and a per-vector pending queue so a mutation raised while observers
+//! are dispatching is delivered after the current notification instead of recursing into the
+//! observer list.
+//!
+//! Every mutation updates the list, releases the list borrow, then notifies a snapshot of the
+//! observers; no borrow is held across an observer call.
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::ffi::c_void;
+use std::fmt;
+use std::rc::Rc;
+
+use uno_base::Strong;
+use uno_props::{DependencyObject, Value};
+
+/// The kind of change a vector mutation raises, numbered as WinRT
+/// `Windows.Foundation.Collections.CollectionChange`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum CollectionChange {
+    Reset = 0,
+    ItemInserted = 1,
+    ItemRemoved = 2,
+    ItemChanged = 3,
+}
+
+/// Why an indexed vector operation did not apply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CollectionError {
+    /// The index is outside the range the operation accepts; nothing was mutated or raised.
+    OutOfRange,
+    /// The value is not of the kind this collection accepts (a `DependencyObjectCollection`
+    /// accepts only [`Value::Object`]).
+    TypeMismatch,
+}
+
+impl fmt::Display for CollectionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CollectionError::OutOfRange => f.write_str("collection index out of range"),
+            CollectionError::TypeMismatch => f.write_str("value is not a DependencyObject"),
+        }
+    }
+}
+
+impl std::error::Error for CollectionError {}
+
+/// `VectorChanged` observer: a C-ABI callback plus its context pointer.
+///
+/// `change` and `index` describe the mutation that just happened; `index` is 0 for `Reset`.
+pub type VectorChangedFn = extern "C" fn(ctx: *mut c_void, change: CollectionChange, index: u32);
+
+#[derive(Clone, Copy)]
+struct VectorObserver {
+    token: u64,
+    callback: VectorChangedFn,
+    ctx: *mut c_void,
+}
+
+thread_local! {
+    static NEXT_TOKEN: Cell<u64> = const { Cell::new(1) };
+}
+
+/// A non-generic observable vector over [`Value`].
+pub struct ObservableVector {
+    items: RefCell<Vec<Value>>,
+    observers: RefCell<Vec<VectorObserver>>,
+    pending: RefCell<VecDeque<(CollectionChange, u32)>>,
+    dispatching: Cell<bool>,
+}
+
+impl Default for ObservableVector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ObservableVector {
+    pub fn new() -> Self {
+        ObservableVector {
+            items: RefCell::new(Vec::new()),
+            observers: RefCell::new(Vec::new()),
+            pending: RefCell::new(VecDeque::new()),
+            dispatching: Cell::new(false),
+        }
+    }
+
+    /// Number of items (`IObservableVector.Size`).
+    pub fn size(&self) -> u32 {
+        self.items.borrow().len() as u32
+    }
+
+    /// The item at `index`, cloned out of the list.
+    pub fn get_at(&self, index: u32) -> Result<Value, CollectionError> {
+        let items = self.items.borrow();
+        let i = checked_item_index(index, items.len())?;
+        Ok(items[i].clone())
+    }
+
+    /// Replaces the item at `index` and raises `ItemChanged(index)`.
+    ///
+    /// Like WinUI's `Vector<T>::SetAt` and Uno's indexer, `ItemChanged` is raised even when
+    /// the same value is set again.
+    pub fn set_at(&self, index: u32, value: Value) -> Result<(), CollectionError> {
+        {
+            let mut items = self.items.borrow_mut();
+            let i = checked_item_index(index, items.len())?;
+            items[i] = value;
+        }
+        self.raise(CollectionChange::ItemChanged, index);
+        Ok(())
+    }
+
+    /// Inserts `value` at `index`; `index == size()` appends.
+    ///
+    /// An index past the end returns [`CollectionError::OutOfRange`] and raises nothing.
+    pub fn insert_at(&self, index: u32, value: Value) -> Result<(), CollectionError> {
+        {
+            let mut items = self.items.borrow_mut();
+            let i = checked_insert_index(index, items.len())?;
+            items.insert(i, value);
+        }
+        self.raise(CollectionChange::ItemInserted, index);
+        Ok(())
+    }
+
+    /// Appends `value` and returns its index.
+    pub fn append(&self, value: Value) -> u32 {
+        let index = {
+            let mut items = self.items.borrow_mut();
+            let index = items.len() as u32;
+            items.push(value);
+            index
+        };
+        self.raise(CollectionChange::ItemInserted, index);
+        index
+    }
+
+    /// Removes the item at `index` and raises `ItemRemoved(index)`.
+    pub fn remove_at(&self, index: u32) -> Result<(), CollectionError> {
+        {
+            let mut items = self.items.borrow_mut();
+            let i = checked_item_index(index, items.len())?;
+            items.remove(i);
+        }
+        self.raise(CollectionChange::ItemRemoved, index);
+        Ok(())
+    }
+
+    /// Removes the last item and raises `ItemRemoved(size() - 1)`.
+    pub fn remove_at_end(&self) -> Result<(), CollectionError> {
+        let index = {
+            let mut items = self.items.borrow_mut();
+            let Some(index) = items.len().checked_sub(1) else {
+                return Err(CollectionError::OutOfRange);
+            };
+            items.pop();
+            index as u32
+        };
+        self.raise(CollectionChange::ItemRemoved, index);
+        Ok(())
+    }
+
+    /// Removes the first item equal to `value`, returning whether one was found.
+    pub fn remove(&self, value: &Value) -> bool {
+        let index = {
+            let items = self.items.borrow();
+            items.iter().position(|item| item == value)
+        };
+        match index {
+            Some(index) => {
+                // The index was just read from the list and no callout ran in between.
+                let _ = self.remove_at(index as u32);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Removes every item and raises `Reset(0)`.
+    ///
+    /// Uno's `ObservableVector.Clear` and `DependencyObjectCollection.Clear` raise `Reset`
+    /// unconditionally, including on an already-empty collection.
+    pub fn clear(&self) {
+        self.items.borrow_mut().clear();
+        self.raise(CollectionChange::Reset, 0);
+    }
+
+    /// The index of the first item equal to `value`, or `-1` when absent.
+    pub fn index_of(&self, value: &Value) -> i32 {
+        self.items
+            .borrow()
+            .iter()
+            .position(|item| item == value)
+            .map_or(-1, |i| i as i32)
+    }
+
+    /// Replaces every item and raises `Reset(0)`.
+    pub fn replace_all(&self, items: Vec<Value>) {
+        *self.items.borrow_mut() = items;
+        self.raise(CollectionChange::Reset, 0);
+    }
+
+    /// Registers a `VectorChanged` observer and returns its token.
+    pub fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        let token = NEXT_TOKEN.with(|c| {
+            let token = c.get();
+            c.set(token.wrapping_add(1));
+            token
+        });
+        self.observers.borrow_mut().push(VectorObserver {
+            token,
+            callback,
+            ctx,
+        });
+        token
+    }
+
+    /// Removes the observer registered under `token`.
+    pub fn remove_vector_changed(&self, token: u64) {
+        self.observers.borrow_mut().retain(|o| o.token != token);
+    }
+
+    /// Moves every item out without raising a notification (class-data release).
+    pub(crate) fn drain_items(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.items.borrow_mut())
+    }
+
+    /// Queues one notification and drains the queue when this vector is not already
+    /// dispatching. A mutation made by an observer queues its notification behind the current
+    /// one; the outer dispatch delivers it after the current observer loop finishes.
+    fn raise(&self, change: CollectionChange, index: u32) {
+        self.pending.borrow_mut().push_back((change, index));
+        self.drain_pending();
+    }
+
+    fn drain_pending(&self) {
+        if self.dispatching.replace(true) {
+            return;
+        }
+        loop {
+            let Some((change, index)) = self.pending.borrow_mut().pop_front() else {
+                break;
+            };
+            let snapshot: Vec<VectorObserver> = self.observers.borrow().clone();
+            for observer in snapshot {
+                // An observer removed during an earlier callback of this dispatch does not
+                // receive the notification.
+                let registered = self
+                    .observers
+                    .borrow()
+                    .iter()
+                    .any(|o| o.token == observer.token);
+                if registered {
+                    (observer.callback)(observer.ctx, change, index);
+                }
+            }
+        }
+        self.dispatching.set(false);
+    }
+}
+
+fn checked_item_index(index: u32, len: usize) -> Result<usize, CollectionError> {
+    let i = index as usize;
+    if i < len {
+        Ok(i)
+    } else {
+        Err(CollectionError::OutOfRange)
+    }
+}
+
+fn checked_insert_index(index: u32, len: usize) -> Result<usize, CollectionError> {
+    let i = index as usize;
+    if i <= len {
+        Ok(i)
+    } else {
+        Err(CollectionError::OutOfRange)
+    }
+}
+
+/// The [`ObservableVector`] stored in a collection object's `class_data` slot.
+///
+/// Cloning the `Rc` releases the `class_data` borrow before any vector operation, so a
+/// `VectorChanged` observer can call back into the collection without hitting a borrow panic.
+pub(crate) fn class_data_vector(object: &DependencyObject) -> Option<Rc<ObservableVector>> {
+    object.class_data::<Rc<ObservableVector>, _>(Rc::clone)
+}
+
+/// `ClassVTable::drain_class_data` hook shared by the collection classes: moves the owned
+/// `Value::Object` items into the release worklist so they are released iteratively.
+pub(crate) fn drain_vector_class_data(
+    object: &DependencyObject,
+    out: &mut Vec<Strong<DependencyObject>>,
+) {
+    let Some(vector) = class_data_vector(object) else {
+        return;
+    };
+    for value in vector.drain_items() {
+        if let Value::Object(inner) = value {
+            out.push(inner);
+        }
+    }
+}
