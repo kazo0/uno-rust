@@ -19,8 +19,9 @@ use std::process::{Command, ExitCode};
 /// Rust file on a `files:` line.
 const WINUI_PIN: &str = "14364e6c";
 const UNO_PIN: &str = "2644c82a6f";
-/// The SPIKE-08 model has 21 types; plan 02-06 lands the full model and flips this to `true`.
-const UNKNOWN_TYPE_IS_ERROR: bool = false;
+/// Every `Implements:` type must be in the API model (plan 02-06 flipped this on once the
+/// full XamlOM extraction landed; the model is now the source of truth for the tracker).
+const UNKNOWN_TYPE_IS_ERROR: bool = true;
 const DEFAULT_WINUI_REPO: &str = "X:/src/microsoft-ui-xaml";
 const DEFAULT_UNO_REPO: &str = "X:/src/uno";
 
@@ -1160,7 +1161,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_type_warns_without_failing() {
+    fn unknown_type_fails_check() {
         let root = fixture(
             "unknown-type",
             &[
@@ -1173,7 +1174,14 @@ mod tests {
             ],
         );
         let report = check(&root, "");
-        assert!(report.violations.is_empty(), "{:?}", report.violations);
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.contains("Microsoft.UI.Xaml.NotInModel") && v.contains("not in the API model")),
+            "{:?}",
+            report.violations
+        );
         assert!(
             report
                 .warnings
