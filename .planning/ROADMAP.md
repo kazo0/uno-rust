@@ -147,28 +147,55 @@ Plans:
 **Plans**: 23 plans
 
 Plans:
+**Wave 1**
 - [ ] 03-01-PLAN.md — uno-skia-sys joins the workspace, verified Skia fetch, Phase 3 crate graph, `skia-gate` and `core-purity` gates (REND-02)
 - [ ] 03-02-PLAN.md — Uno layout oracle at four scales and uno-capture scene registry (LAYT-01, REND-03)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 03-03-PLAN.md — `uno-gfx` drawing seam and Skia backend core: record/replay, clips, paths, shaders (REND-02)
 - [ ] 03-04-PLAN.md — Measure/Arrange slots and wrappers in f32, margin/alignment/min/max, WinUI layout rounding (LAYT-01, LAYT-10)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 03-05-PLAN.md — Skia fonts and glyph runs, sk_codec image decoding with caps, filters (REND-02, LAYT-09)
 - [ ] 03-06-PLAN.md — Layout manager loop, 250-iteration cycle guard, SizeChanged/LayoutUpdated, XamlRoot scale (LAYT-01, LAYT-10)
 - [ ] 03-07-PLAN.md — Composition layer: lean objects, visuals, brushes, damage, Send frame snapshot (REND-01)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 03-08-PLAN.md — Composition types in the API model and two-variant C ABI handles (REND-01)
 - [ ] 03-09-PLAN.md — Border, StackPanel and Canvas layout (LAYT-02)
 - [ ] 03-10-PLAN.md — `ms-appx:///` resolver, host asset loader, BitmapImage, DPI qualifiers (LAYT-09)
 - [ ] 03-11-PLAN.md — Win32 winit host: render thread, software and GL contexts, DwmFlush pacing (APP-03)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 03-12-PLAN.md — Element visuals, frame pipeline, Border painting, headless host and first goldens (APP-04, REND-01, LAYT-02)
 - [ ] 03-13-PLAN.md — Text foundations: harfrust shaping, ICU4X segmentation/bidi, fontique fonts and fallback (REND-03)
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 03-14-PLAN.md — UnicodeText layout: wrapping, trimming, MaxLines, line height, shaped-run cache (REND-03)
 - [ ] 03-15-PLAN.md — Grid and definitions, Uno Grid suites, panels golden (LAYT-02)
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 03-16-PLAN.md — TextBlock with inlines, corpus metrics through the element, text golden (REND-03)
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 03-17-PLAN.md — RelativePanel and VariableSizedWrapGrid (WrapGrid per D-21) (LAYT-02)
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 03-18-PLAN.md — Viewbox, ContentPresenter, ItemsPresenter, ScrollContentPresenter (LAYT-02)
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 03-19-PLAN.md — Transforms, clips, opacity, FlowDirection, CornerRadius clipping, TransformToVisual (LAYT-06, LAYT-10)
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 03-20-PLAN.md — Brushes with live invalidation, gradients, XamlCompositionBrushBase (LAYT-08)
+
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 03-21-PLAN.md — Shapes and geometry with stroke styles (LAYT-07)
+
+**Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 03-22-PLAN.md — Image element and ImageBrush, GIF animation from host time (LAYT-09, LAYT-08)
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 03-23-PLAN.md — Combined criterion-3 scene in headless and Win32, Win32 element hosting, hello draws, size re-measure (APP-03, APP-04)
 
 ### Phase 4: Styling, Templating, Animation and Binding
