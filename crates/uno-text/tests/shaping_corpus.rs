@@ -13,7 +13,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use uno_gfx::{FontFace, FontProvider, FontStretch, FontStyle, FontWeight};
 use uno_gfx_skia::SkiaFontProvider;
-use uno_text::{SHAPE_SCALE, ShapedRun, ShapingFeature, TextDirection, shape};
+use uno_text::{SHAPE_SCALE, ShapeRequest, ShapedRun, ShapingFeature, TextDirection, shape};
 
 #[derive(Debug, Deserialize)]
 struct Oracle {
@@ -180,16 +180,12 @@ fn shaping_corpus_matches_harfbuzz_oracle() {
         };
         // Shape at SHAPE_SCALE so the font_size / 512 scale factor is 1 and advances/offsets
         // compare directly against the oracle's 512-scale integers.
-        let actual = shape(
-            face.as_ref(),
-            &units,
-            0..units.len(),
-            direction_of(case),
-            None,
-            None,
-            &features,
-            SHAPE_SCALE as f32,
-        );
+        let request = ShapeRequest {
+            direction: direction_of(case),
+            features: &features,
+            ..ShapeRequest::new(0..units.len(), SHAPE_SCALE as f32)
+        };
+        let actual = shape(face.as_ref(), &units, &request);
         assert_eq!(actual.font_size, SHAPE_SCALE as f32);
         assert_eq!(actual.direction, direction_of(case));
         assert_matches(&case.id, &case.glyphs, &actual);
@@ -225,12 +221,7 @@ fn shaping_scales_advances_to_font_size() {
     let run = shape(
         face.as_ref(),
         &units,
-        0..units.len(),
-        TextDirection::LeftToRight,
-        None,
-        None,
-        &[],
-        32.0,
+        &ShapeRequest::new(0..units.len(), 32.0),
     );
     let scale = 32.0 / SHAPE_SCALE as f32;
     for (index, glyph) in case.glyphs.iter().enumerate() {

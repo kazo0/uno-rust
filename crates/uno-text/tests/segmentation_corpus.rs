@@ -15,8 +15,8 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use uno_text::{
-    FlowDirection, bidi_paragraph, grapheme_breaks, is_right_to_left_paragraph, line_breaks,
-    visual_order, word_breaks,
+    FlowDirection, bidi_paragraph, bidi_paragraph_with_base, grapheme_breaks,
+    is_right_to_left_paragraph, line_breaks, visual_order, word_breaks,
 };
 
 fn spike_root() -> PathBuf {
@@ -148,7 +148,7 @@ fn line_breaks_match_oracle_scenes() {
             mismatches.push(format!("{id}: expected {expected:?}, got {actual:?}"));
         }
     }
-    assert_eq!(compared, 37, "SPIKE-05 line-break hand scenes");
+    assert_eq!(compared, 31, "non-empty SPIKE-05 line-break hand scenes (37 scenes, 6 empty)");
     assert!(
         mismatches.is_empty(),
         "line breaks differ from ICU:\n{}",
@@ -191,7 +191,7 @@ fn bidi_levels_match_oracle_scenes() {
             ));
         }
     }
-    assert_eq!(compared, 37, "SPIKE-05 bidi hand scenes");
+    assert_eq!(compared, 31, "non-empty SPIKE-05 bidi hand scenes (37 scenes, 6 empty)");
     assert!(
         mismatches.is_empty(),
         "bidi differs from ICU:\n{}",
@@ -225,7 +225,7 @@ fn bidi_visual_runs_cover_text_in_visual_order() {
         .filter_map(|case| case.text.map(|text| (case.id, text)))
         .collect();
     let mut compared = 0;
-    for (id, _) in &oracle.bidi {
+    for id in oracle.bidi.keys() {
         let Some(text) = scenes.get(id) else {
             continue;
         };
@@ -235,7 +235,9 @@ fn bidi_visual_runs_cover_text_in_visual_order() {
         compared += 1;
         let units = utf16(text);
         let paragraph = bidi_paragraph(&units, FlowDirection::LeftToRight);
-        let mut visual_start = 0usize;
+
+        // Runs partition the logical text exactly once and each carries its start's level.
+        let mut covered = vec![false; units.len()];
         for run in &paragraph.runs {
             assert!(
                 run.logical_start + run.length <= units.len(),
@@ -246,21 +248,41 @@ fn bidi_visual_runs_cover_text_in_visual_order() {
                 paragraph.levels[run.logical_start],
                 "{id}: run level matches the logical start's level"
             );
-            let run_text: Vec<u16> = units[run.logical_start..run.logical_start + run.length].to_vec();
-            let visual_units: Vec<u16> = paragraph
-                .visual
-                .encode_utf16()
-                .collect::<Vec<u16>>();
-            assert_eq!(
-                &visual_units[visual_start..visual_start + run_text.len()],
-                run_text.as_slice(),
-                "{id}: run is in visual order"
-            );
-            visual_start += run_text.len();
+            for (offset, slot) in covered[run.logical_start..run.logical_start + run.length]
+                .iter_mut()
+                .enumerate()
+            {
+                assert!(
+                    !*slot,
+                    "{id}: runs overlap at {}",
+                    run.logical_start + offset
+                );
+                *slot = true;
+            }
         }
-        assert_eq!(visual_start, units.len(), "{id}: runs cover the paragraph");
+        assert!(covered.iter().all(|&c| c), "{id}: runs cover the paragraph");
+
+        // The visual block order of the runs (from the L2 reordering of the levels) is the
+        // order of `runs`, as ubidi_getVisualRun reports them.
+        let order = visual_order(&paragraph.levels);
+        let run_of = |logical: usize| {
+            paragraph
+                .runs
+                .iter()
+                .position(|run| logical >= run.logical_start && logical < run.logical_start + run.length)
+                .expect("every index belongs to a run")
+        };
+        let mut block_order: Vec<usize> = Vec::new();
+        for &logical in &order {
+            let run = run_of(logical);
+            if block_order.last() != Some(&run) {
+                block_order.push(run);
+            }
+        }
+        let expected: Vec<usize> = (0..paragraph.runs.len()).collect();
+        assert_eq!(block_order, expected, "{id}: runs are in visual order");
     }
-    assert_eq!(compared, 37, "SPIKE-05 bidi hand scenes");
+    assert_eq!(compared, 31, "non-empty SPIKE-05 bidi hand scenes");
 }
 
 #[test]
@@ -289,15 +311,8 @@ fn visual_order_matches_uno_reordering() {
             expected.visual,
             "{id}: L2 reordering of levels"
         );
-        // L2 on the paragraph levels equals the visual order of the runs.
-        let run_order: Vec<usize> = paragraph
-            .runs
-            .iter()
-            .flat_map(|run| run.logical_start..run.logical_start + run.length)
-            .collect();
-        assert_eq!(order, run_order, "{id}: levels reordering matches visual runs");
     }
-    assert_eq!(compared, 37, "SPIKE-05 bidi hand scenes");
+    assert_eq!(compared, 31, "non-empty SPIKE-05 bidi hand scenes");
 }
 
 // ---- graphemes ----
@@ -515,11 +530,13 @@ fn bidi_levels_ucd_matches_spike05_residual() {
             continue;
         }
         let units = utf16(&text);
-        let flow = match para {
-            Some(true) => FlowDirection::RightToLeft,
-            _ => FlowDirection::LeftToRight,
+        // Field 1: 0 = explicit LTR, 1 = explicit RTL, 2 = auto (default LTR).
+        let base_level = match para {
+            Some(true) => Some(1),
+            Some(false) => Some(0),
+            None => None,
         };
-        let paragraph = bidi_paragraph(&units, flow);
+        let paragraph = bidi_paragraph_with_base(&units, base_level, FlowDirection::LeftToRight);
         let actual = collapse_levels(&text, &paragraph.levels);
         if actual.len() != expected.len()
             || expected

@@ -115,22 +115,56 @@ impl AsRef<[u8]> for SharedBytes {
     }
 }
 
-/// Shapes `text_utf16[range]` with `face`, returning glyphs scaled to `font_size`.
+/// Inputs to [`shape`]: the text range, direction, script, language, features and font size.
+///
+/// Mirrors Uno's `ShapingOptions` plus the range and size `SkiaFont.Shape` reads.
+#[derive(Clone, Debug)]
+pub struct ShapeRequest<'a> {
+    /// Range of `text_utf16` to shape; clusters are relative to `range.start`.
+    pub range: Range<usize>,
+    /// Direction to shape in (Uno overrides the guessed direction with the run's).
+    pub direction: TextDirection,
+    /// Explicit script, or `None` to let the shaper guess it.
+    pub script: Option<harfrust::Script>,
+    /// BCP 47 language tag, or `None`.
+    pub language: Option<&'a str>,
+    /// OpenType features (Uno's `HarfBuzzShapingOptions` list).
+    pub features: &'a [ShapingFeature],
+    /// Font size the advances and offsets are scaled to (`font_size / SHAPE_SCALE`).
+    pub font_size: f32,
+}
+
+impl ShapeRequest<'_> {
+    /// A left-to-right request for `range` with no script, language or features.
+    pub fn new(range: Range<usize>, font_size: f32) -> Self {
+        Self {
+            range,
+            direction: TextDirection::LeftToRight,
+            script: None,
+            language: None,
+            features: &[],
+            font_size,
+        }
+    }
+}
+
+/// Shapes `text_utf16[request.range]` with `face`, returning glyphs scaled to
+/// `request.font_size`.
 ///
 /// Port of `SkiaFont.Shape(ReadOnlySpan<char>, TextDirection, ShapingOptions)` +
 /// `ReadGlyphRun`: UTF-16 units in, `guess_segment_properties`, explicit direction override,
 /// then `font_size / SHAPE_SCALE` scaling. A malformed font or out-of-range request yields an
 /// empty run rather than a panic (T-03-29).
-pub fn shape(
-    face: &dyn FontFace,
-    text_utf16: &[u16],
-    range: Range<usize>,
-    direction: TextDirection,
-    script: Option<harfrust::Script>,
-    language: Option<&str>,
-    features: &[ShapingFeature],
-    font_size: f32,
-) -> ShapedRun {
+pub fn shape(face: &dyn FontFace, text_utf16: &[u16], request: &ShapeRequest<'_>) -> ShapedRun {
+    let ShapeRequest {
+        range,
+        direction,
+        script,
+        language,
+        features,
+        font_size,
+    } = request;
+    let (direction, script, font_size) = (*direction, *script, *font_size);
     if range.start > range.end || range.end > text_utf16.len() {
         return ShapedRun::empty(font_size, direction, script);
     }
@@ -143,7 +177,7 @@ pub fn shape(
     };
 
     let mut buffer = Buffer::new();
-    buffer.push_utf16(&text_utf16[range], 0);
+    buffer.push_utf16(&text_utf16[range.clone()], 0);
     if let Some(language) = language.filter(|language| !language.is_empty())
         && let Ok(language) = language.parse()
     {
