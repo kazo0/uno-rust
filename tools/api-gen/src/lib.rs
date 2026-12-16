@@ -934,12 +934,15 @@ fn parse_default(
     match types.get(prop.value_type.as_str()) {
         Some(t) => match t.kind {
             Kind::Enum => {
-                let v = t
-                    .enum_values
-                    .iter()
-                    .find(|e| e.name == raw)
-                    .ok_or_else(|| format!("{full}: {raw:?} is not a value of enum {}", t.name))?;
-                Ok(ResolvedDefault::Enum(v.value))
+                if let Some(v) = t.enum_values.iter().find(|e| e.name == raw) {
+                    Ok(ResolvedDefault::Enum(v.value))
+                } else if let Ok(n) = raw.parse::<i64>() {
+                    // A WinUI sentinel outside the public enum's named values (e.g.
+                    // KeyboardNavigationMode 3, TAB_NAVIGATION_NOTSET).
+                    Ok(ResolvedDefault::Enum(n))
+                } else {
+                    Err(format!("{full}: {raw:?} is not a value of enum {}", t.name))
+                }
             }
             Kind::Struct => {
                 let nums: Vec<f64> = raw

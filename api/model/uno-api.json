@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "80c3cda8728acfd5",
+  "fingerprint": "68ff112c4bd85cc9",
   "types": [
     {
       "id": 22,
@@ -1202,7 +1202,8 @@
             "attached",
             "dp_handle_public"
           ],
-          "target_type": "Microsoft.UI.Xaml.DependencyObject"
+          "target_type": "Microsoft.UI.Xaml.DependencyObject",
+          "default_computed": true
         },
         {
           "id": 312,
@@ -8789,7 +8790,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1003,
@@ -8797,7 +8799,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1004,
@@ -8936,7 +8939,8 @@
           "value_type": "string",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1017,
@@ -9229,7 +9233,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1053,
@@ -9237,7 +9242,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1054,
@@ -9285,7 +9291,8 @@
           "value_type": "i32",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1060,
@@ -11509,6 +11516,7 @@
           "id": 1246,
           "name": "CharacterSpacing",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11565,12 +11573,14 @@
             "inherits",
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1253,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "11.0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11581,6 +11591,7 @@
           "id": 1254,
           "name": "FontStretch",
           "value_type": "Windows.UI.Text.FontStretch",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11591,6 +11602,7 @@
           "id": 1255,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11601,6 +11613,7 @@
           "id": 1256,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11614,7 +11627,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1258,
@@ -11653,7 +11667,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1262,
@@ -11671,7 +11686,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1264,
@@ -11689,7 +11705,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1266,
@@ -11698,7 +11715,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1267,
@@ -11832,6 +11850,7 @@
           "id": 1274,
           "name": "CharacterSpacing",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11870,12 +11889,14 @@
             "inherits",
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 21,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "11.0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11886,6 +11907,7 @@
           "id": 1277,
           "name": "FontStretch",
           "value_type": "Windows.UI.Text.FontStretch",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11896,6 +11918,7 @@
           "id": 1278,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11906,6 +11929,7 @@
           "id": 22,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -11919,7 +11943,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 24,
@@ -12008,6 +12033,7 @@
           "id": 27,
           "name": "TabNavigation",
           "value_type": "Microsoft.UI.Xaml.Input.KeyboardNavigationMode",
+          "default": "3",
           "flags": [
             "dp_handle_public"
           ]
@@ -12498,7 +12524,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1313,
@@ -12558,7 +12585,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1320,
@@ -12566,7 +12594,8 @@
           "value_type": "Windows.Foundation.DateTime",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1321,
@@ -13043,12 +13072,14 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1352,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "20.0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -13058,6 +13089,7 @@
           "id": 1353,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -13067,6 +13099,7 @@
           "id": 1354,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -13121,7 +13154,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.FontFamily",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1359,
@@ -13792,7 +13826,8 @@
           "value_type": "Microsoft.UI.Xaml.Controls.ItemCollection",
           "flags": [
             "read_only"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1406,
@@ -14629,7 +14664,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         }
       ],
       "events": [],
@@ -15716,7 +15752,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1538,
@@ -15853,7 +15890,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1552,
@@ -17658,7 +17696,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1704,
@@ -18687,6 +18726,7 @@
           "id": 1802,
           "name": "AllowFocusOnInteraction",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -18696,6 +18736,7 @@
           "id": 1803,
           "name": "AllowFocusWhenDisabled",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -18783,7 +18824,8 @@
           "value_type": "bool",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1814,
@@ -19210,7 +19252,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1860,
@@ -19234,7 +19277,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1863,
@@ -19290,6 +19334,7 @@
           "id": 1869,
           "name": "PointerOverBackgroundMargin",
           "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0.0,0.0,0.0,0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -19301,7 +19346,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1871,
@@ -19317,7 +19363,8 @@
           "value_type": "Microsoft.UI.Xaml.Thickness",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1873,
@@ -19620,6 +19667,7 @@
           "id": 1896,
           "name": "CheckBoxCornerRadius",
           "value_type": "Microsoft.UI.Xaml.CornerRadius",
+          "default": "3.0,3.0,3.0,3.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -19769,7 +19817,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1915,
@@ -19793,7 +19842,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1918,
@@ -19857,6 +19907,7 @@
           "id": 1925,
           "name": "PointerOverBackgroundMargin",
           "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0.0,0.0,0.0,0.0",
           "flags": [
             "dp_handle_public",
             "affects_measure"
@@ -19892,7 +19943,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1930,
@@ -19948,7 +20000,8 @@
           "value_type": "Microsoft.UI.Xaml.Thickness",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 1937,
@@ -20036,6 +20089,7 @@
           "id": 1947,
           "name": "SelectionIndicatorCornerRadius",
           "value_type": "Microsoft.UI.Xaml.CornerRadius",
+          "default": "1.5,1.5,1.5,1.5",
           "flags": [
             "dp_handle_public"
           ]
@@ -20082,7 +20136,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         }
       ],
       "events": [],
@@ -20686,7 +20741,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2019,
@@ -20694,7 +20750,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2020,
@@ -20710,7 +20767,8 @@
           "value_type": "f64",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2022,
@@ -22027,7 +22085,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2145,
@@ -22281,6 +22340,7 @@
           "id": 2171,
           "name": "CharacterSpacing",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -22311,12 +22371,14 @@
             "inherits",
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2175,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "11.0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -22327,6 +22389,7 @@
           "id": 2176,
           "name": "FontStretch",
           "value_type": "Windows.UI.Text.FontStretch",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -22337,6 +22400,7 @@
           "id": 2177,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -22347,6 +22411,7 @@
           "id": 2178,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -22360,7 +22425,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2180,
@@ -22496,7 +22562,8 @@
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2195,
@@ -22504,7 +22571,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2196,
@@ -22528,6 +22596,7 @@
           "id": 2198,
           "name": "TextDecorations",
           "value_type": "Windows.UI.Text.TextDecorations",
+          "default": "None",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25642,6 +25711,7 @@
           "id": 2588,
           "name": "CharacterSpacing",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25672,12 +25742,14 @@
             "inherits",
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 91,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "11.0",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25688,6 +25760,7 @@
           "id": 2592,
           "name": "FontStretch",
           "value_type": "Windows.UI.Text.FontStretch",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25698,6 +25771,7 @@
           "id": 2593,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25708,6 +25782,7 @@
           "id": 2594,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -25721,7 +25796,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2595,
@@ -25846,7 +25922,8 @@
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2604,
@@ -25854,7 +25931,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2605,
@@ -25887,6 +25965,7 @@
           "id": 2606,
           "name": "TextDecorations",
           "value_type": "Windows.UI.Text.TextDecorations",
+          "default": "None",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -26209,7 +26288,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2636,
@@ -26721,7 +26801,8 @@
           "value_type": "string",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2682,
@@ -26781,7 +26862,8 @@
           "value_type": "Windows.Foundation.TimeSpan",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         }
       ],
       "events": [
@@ -26941,7 +27023,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2701,
@@ -26958,7 +27041,8 @@
           "value_type": "object",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2703,
@@ -29593,6 +29677,7 @@
           "id": 2895,
           "name": "XYFocusDownNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -29610,6 +29695,7 @@
           "id": 2897,
           "name": "XYFocusLeftNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -29627,6 +29713,7 @@
           "id": 2899,
           "name": "XYFocusRightNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -29644,6 +29731,7 @@
           "id": 2901,
           "name": "XYFocusUpNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -29877,6 +29965,7 @@
           "id": 2911,
           "name": "FlowDirection",
           "value_type": "Microsoft.UI.Xaml.FlowDirection",
+          "default": "LeftToRight",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -29950,6 +30039,7 @@
           "id": 2916,
           "name": "AllowFocusOnInteraction",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -29959,6 +30049,7 @@
           "id": 2917,
           "name": "CharacterSpacing",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30012,12 +30103,14 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2924,
           "name": "FontSize",
           "value_type": "f64",
+          "default": "11.0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30027,6 +30120,7 @@
           "id": 2925,
           "name": "FontStretch",
           "value_type": "Windows.UI.Text.FontStretch",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30036,6 +30130,7 @@
           "id": 2926,
           "name": "FontStyle",
           "value_type": "Windows.UI.Text.FontStyle",
+          "default": "Normal",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30045,6 +30140,7 @@
           "id": 2927,
           "name": "FontWeight",
           "value_type": "Windows.UI.Text.FontWeight",
+          "default": "400",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30057,7 +30153,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2929,
@@ -30082,6 +30179,7 @@
           "id": 2931,
           "name": "KeyTipHorizontalOffset",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30091,6 +30189,7 @@
           "id": 2932,
           "name": "KeyTipPlacementMode",
           "value_type": "Microsoft.UI.Xaml.Input.KeyTipPlacementMode",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30100,6 +30199,7 @@
           "id": 2933,
           "name": "KeyTipVerticalOffset",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30112,7 +30212,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 2935,
@@ -30126,6 +30227,7 @@
           "id": 2936,
           "name": "TextDecorations",
           "value_type": "Windows.UI.Text.TextDecorations",
+          "default": "None",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -30360,6 +30462,7 @@
           "id": 2953,
           "name": "AnnotationAlternates",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "attached",
             "inherits",
@@ -30371,6 +30474,7 @@
           "id": 2954,
           "name": "CapitalSpacing",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30382,6 +30486,7 @@
           "id": 2955,
           "name": "Capitals",
           "value_type": "Microsoft.UI.Xaml.FontCapitals",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -30393,6 +30498,7 @@
           "id": 2956,
           "name": "CaseSensitiveForms",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30404,6 +30510,7 @@
           "id": 2957,
           "name": "ContextualAlternates",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "inherits",
@@ -30415,6 +30522,7 @@
           "id": 2958,
           "name": "ContextualLigatures",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "inherits",
@@ -30426,6 +30534,7 @@
           "id": 2959,
           "name": "ContextualSwashes",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "attached",
             "inherits",
@@ -30437,6 +30546,7 @@
           "id": 2960,
           "name": "DiscretionaryLigatures",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30448,6 +30558,7 @@
           "id": 2961,
           "name": "EastAsianExpertForms",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30459,6 +30570,7 @@
           "id": 2962,
           "name": "EastAsianLanguage",
           "value_type": "Microsoft.UI.Xaml.FontEastAsianLanguage",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -30470,6 +30582,7 @@
           "id": 2963,
           "name": "EastAsianWidths",
           "value_type": "Microsoft.UI.Xaml.FontEastAsianWidths",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -30481,6 +30594,7 @@
           "id": 2964,
           "name": "Fraction",
           "value_type": "Microsoft.UI.Xaml.FontFraction",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -30492,6 +30606,7 @@
           "id": 2965,
           "name": "HistoricalForms",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30503,6 +30618,7 @@
           "id": 2966,
           "name": "HistoricalLigatures",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30514,6 +30630,7 @@
           "id": 2967,
           "name": "Kerning",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "inherits",
@@ -30525,6 +30642,7 @@
           "id": 2968,
           "name": "MathematicalGreek",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30536,6 +30654,7 @@
           "id": 2969,
           "name": "NumeralAlignment",
           "value_type": "Microsoft.UI.Xaml.FontNumeralAlignment",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -30547,6 +30666,7 @@
           "id": 2970,
           "name": "NumeralStyle",
           "value_type": "Microsoft.UI.Xaml.FontNumeralStyle",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -30558,6 +30678,7 @@
           "id": 2971,
           "name": "SlashedZero",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30569,6 +30690,7 @@
           "id": 2972,
           "name": "StandardLigatures",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "attached",
             "inherits",
@@ -30580,6 +30702,7 @@
           "id": 2973,
           "name": "StandardSwashes",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "attached",
             "inherits",
@@ -30591,6 +30714,7 @@
           "id": 2974,
           "name": "StylisticAlternates",
           "value_type": "i32",
+          "default": "0",
           "flags": [
             "attached",
             "inherits",
@@ -30602,6 +30726,7 @@
           "id": 2975,
           "name": "StylisticSet1",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30613,6 +30738,7 @@
           "id": 2976,
           "name": "StylisticSet10",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30624,6 +30750,7 @@
           "id": 2977,
           "name": "StylisticSet11",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30635,6 +30762,7 @@
           "id": 2978,
           "name": "StylisticSet12",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30646,6 +30774,7 @@
           "id": 2979,
           "name": "StylisticSet13",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30657,6 +30786,7 @@
           "id": 2980,
           "name": "StylisticSet14",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30668,6 +30798,7 @@
           "id": 2981,
           "name": "StylisticSet15",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30679,6 +30810,7 @@
           "id": 2982,
           "name": "StylisticSet16",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30690,6 +30822,7 @@
           "id": 2983,
           "name": "StylisticSet17",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30701,6 +30834,7 @@
           "id": 2984,
           "name": "StylisticSet18",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30712,6 +30846,7 @@
           "id": 2985,
           "name": "StylisticSet19",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30723,6 +30858,7 @@
           "id": 2986,
           "name": "StylisticSet2",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30734,6 +30870,7 @@
           "id": 2987,
           "name": "StylisticSet20",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30745,6 +30882,7 @@
           "id": 2988,
           "name": "StylisticSet3",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30756,6 +30894,7 @@
           "id": 2989,
           "name": "StylisticSet4",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30767,6 +30906,7 @@
           "id": 2990,
           "name": "StylisticSet5",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30778,6 +30918,7 @@
           "id": 2991,
           "name": "StylisticSet6",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30789,6 +30930,7 @@
           "id": 2992,
           "name": "StylisticSet7",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30800,6 +30942,7 @@
           "id": 2993,
           "name": "StylisticSet8",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30811,6 +30954,7 @@
           "id": 2994,
           "name": "StylisticSet9",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "attached",
             "inherits",
@@ -30822,6 +30966,7 @@
           "id": 2995,
           "name": "Variants",
           "value_type": "Microsoft.UI.Xaml.FontVariants",
+          "default": "Normal",
           "flags": [
             "attached",
             "inherits",
@@ -32179,6 +32324,7 @@
           "id": 3119,
           "name": "AllowFocusOnInteraction",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -32188,6 +32334,7 @@
           "id": 3120,
           "name": "AllowFocusWhenDisabled",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -32205,6 +32352,7 @@
           "id": 118,
           "name": "DataContext",
           "value_type": "object",
+          "default": "null",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -32214,6 +32362,7 @@
           "id": 119,
           "name": "FlowDirection",
           "value_type": "Microsoft.UI.Xaml.FlowDirection",
+          "default": "LeftToRight",
           "flags": [
             "inherits",
             "dp_handle_public",
@@ -32224,6 +32373,7 @@
           "id": 3122,
           "name": "FocusVisualMargin",
           "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "0.0,0.0,0.0,0.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -32234,12 +32384,14 @@
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 3124,
           "name": "FocusVisualPrimaryThickness",
           "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "2.0,2.0,2.0,2.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -32250,12 +32402,14 @@
           "value_type": "Microsoft.UI.Xaml.Media.Brush",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 3126,
           "name": "FocusVisualSecondaryThickness",
           "value_type": "Microsoft.UI.Xaml.Thickness",
+          "default": "1.0,1.0,1.0,1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -32295,7 +32449,8 @@
           "flags": [
             "inherits",
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 122,
@@ -40750,7 +40905,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.Animation.KeySpline",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         }
       ],
       "events": [],
@@ -40776,7 +40932,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.Animation.KeySpline",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         }
       ],
       "events": [],
@@ -40802,7 +40959,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.Animation.KeySpline",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         }
       ],
       "events": [],
@@ -41042,7 +41200,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.Animation.TimelineCollection",
           "flags": [
             "read_only"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 3777,
@@ -41398,7 +41557,8 @@
           "value_type": "Microsoft.UI.Xaml.Media.Animation.RepeatBehavior",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 3819,
@@ -43126,6 +43286,7 @@
           "id": 3935,
           "name": "EndPoint",
           "value_type": "Windows.Foundation.Point",
+          "default": "1.0,1.0",
           "flags": [
             "dp_handle_public"
           ]
@@ -46728,7 +46889,8 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 153,
@@ -47470,6 +47632,7 @@
           "id": 163,
           "name": "AllowDrop",
           "value_type": "bool",
+          "default": "false",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -47547,7 +47710,8 @@
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 4227,
@@ -47636,6 +47800,7 @@
           "id": 4236,
           "name": "HighContrastAdjustment",
           "value_type": "Microsoft.UI.Xaml.ElementHighContrastAdjustment",
+          "default": "Application",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -47707,7 +47872,8 @@
           "value_type": "bool",
           "flags": [
             "dp_handle_public"
-          ]
+          ],
+          "default_computed": true
         },
         {
           "id": 4243,
@@ -47730,6 +47896,7 @@
           "id": 4245,
           "name": "KeyTipHorizontalOffset",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -47739,6 +47906,7 @@
           "id": 4246,
           "name": "KeyTipPlacementMode",
           "value_type": "Microsoft.UI.Xaml.Input.KeyTipPlacementMode",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -47756,6 +47924,7 @@
           "id": 4248,
           "name": "KeyTipVerticalOffset",
           "value_type": "f64",
+          "default": "0.0",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -47773,6 +47942,7 @@
           "id": 4250,
           "name": "KeyboardAcceleratorPlacementMode",
           "value_type": "Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -48067,6 +48237,7 @@
           "id": 4284,
           "name": "TabFocusNavigation",
           "value_type": "Microsoft.UI.Xaml.Input.KeyboardNavigationMode",
+          "default": "3",
           "flags": [
             "dp_handle_public"
           ]
@@ -48166,6 +48337,7 @@
           "id": 4293,
           "name": "XYFocusDownNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -48191,6 +48363,7 @@
           "id": 4296,
           "name": "XYFocusLeftNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -48208,6 +48381,7 @@
           "id": 4298,
           "name": "XYFocusRightNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"
@@ -48225,6 +48399,7 @@
           "id": 4300,
           "name": "XYFocusUpNavigationStrategy",
           "value_type": "Microsoft.UI.Xaml.Input.XYFocusNavigationStrategy",
+          "default": "Auto",
           "flags": [
             "inherits",
             "dp_handle_public"

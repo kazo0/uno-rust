@@ -319,6 +319,7 @@ const PARSING: &str = r#"{ "types": [
     { "name": "Big", "value_type": "i64", "default": "9000000000" },
     { "name": "Text", "value_type": "string", "default": "hi" },
     { "name": "Vis", "value_type": "Microsoft.UI.Xaml.Visibility", "default": "Collapsed" },
+    { "name": "Sentinel", "value_type": "Microsoft.UI.Xaml.Visibility", "default": "3" },
     { "name": "Box", "value_type": "Windows.Foundation.Thickness", "default": "1,2,3,4" },
     { "name": "Obj", "value_type": "object", "default": "null" },
     { "name": "Legacy", "value_type": "B.UnknownEnum", "default": "Visible" }
@@ -338,6 +339,7 @@ fn default_strings_parse_by_value_type() {
     assert!(prop_line(&rust, "Big").contains("DefaultValue::I64(9000000000)"));
     assert!(prop_line(&rust, "Text").contains("DefaultValue::Str(\"hi\")"));
     assert!(prop_line(&rust, "Vis").contains("DefaultValue::Enum(1)"));
+    assert!(prop_line(&rust, "Sentinel").contains("DefaultValue::Enum(3)"));
     assert!(prop_line(&rust, "Box").contains("DefaultValue::Struct(&[1.0, 2.0, 3.0, 4.0])"));
     assert!(prop_line(&rust, "Obj").contains("DefaultValue::Null"));
     assert!(prop_line(&rust, "Legacy").contains("DefaultValue::Str(\"Visible\")"));
