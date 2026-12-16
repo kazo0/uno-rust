@@ -1,336 +1,336 @@
 ---
 phase: 01-spikes-baseline-and-tooling
-reviewed: 2026-12-15T19:33:17Z
+reviewed: 2026-12-15T00:00:00Z
 depth: standard
-files_reviewed: 66
+files_reviewed: 8
 files_reviewed_list:
-  - .cargo/config.toml
-  - .github/workflows/ci.yml
-  - .github/workflows/wasm-dotnet.yml
-  - Cargo.toml
-  - apps/hello/src/main.rs
-  - baseline/analyze.cs
-  - baseline/frame-hook/StartupHook.cs
+  - SPIKE-REPORT.md
+  - baseline/BASELINE.md
+  - baseline/frame-hook/BaselinePublish.props
+  - baseline/results.json
   - baseline/run.ps1
-  - bindings/c/uno.h
-  - bindings/c/uno_generic.h
-  - crates/uno-host/Cargo.toml
-  - crates/uno-host/src/lib.rs
-  - crates/uno-skia-sys/src/lib.rs
-  - image-diff-policy.toml
-  - rust-toolchain.toml
-  - size-budget.toml
-  - spikes/s01-skia-capi/run.ps1
-  - spikes/s01-skia-capi/src/main.rs
-  - spikes/s02-dotnet-wasm/.cargo/config.toml
-  - spikes/s02-dotnet-wasm/Cargo.toml
-  - spikes/s02-dotnet-wasm/host/Program.cs
-  - spikes/s02-dotnet-wasm/host/wwwroot/main.js
-  - spikes/s02-dotnet-wasm/run.ps1
-  - spikes/s02-dotnet-wasm/rust-toolchain.toml
-  - spikes/s02-dotnet-wasm/serve.mjs
-  - spikes/s02-dotnet-wasm/src/lib.rs
-  - spikes/s03-rust-wasm/.cargo/config.toml
-  - spikes/s03-rust-wasm/Cargo.toml
-  - spikes/s03-rust-wasm/run.ps1
-  - spikes/s03-rust-wasm/rust-toolchain.toml
-  - spikes/s03-rust-wasm/serve.mjs
-  - spikes/s03-rust-wasm/src/main.rs
-  - spikes/s03-rust-wasm/web/glue.js
-  - spikes/s04-winit-pump/Cargo.toml
-  - spikes/s04-winit-pump/run.ps1
-  - spikes/s04-winit-pump/src/main.rs
-  - spikes/s05-text/Cargo.toml
-  - spikes/s05-text/run.ps1
-  - spikes/s05-text/src/lib.rs
-  - spikes/s05-text/tests/diff.rs
-  - spikes/s06-reentrancy/Cargo.toml
-  - spikes/s06-reentrancy/src/arena.rs
-  - spikes/s06-reentrancy/src/lib.rs
-  - spikes/s06-reentrancy/src/rc.rs
-  - spikes/s06-reentrancy/src/script.rs
-  - spikes/s06-reentrancy/tests/torture.rs
-  - spikes/s07-lifetime/Cargo.toml
-  - spikes/s07-lifetime/run.ps1
-  - spikes/s07-lifetime/src/lib.rs
-  - spikes/s07-lifetime/tests/header.rs
-  - spikes/s08-api-model/Cargo.toml
-  - spikes/s08-api-model/cbindgen.toml
-  - spikes/s08-api-model/src/api_tables.rs
-  - spikes/s08-api-model/src/lib.rs
-  - tests/c/header_smoke.c
-  - tools/api-gen/Cargo.toml
-  - tools/api-gen/src/lib.rs
-  - tools/api-gen/src/main.rs
-  - tools/api-gen/tests/model.rs
-  - tools/oracles/gc-host/Program.cs
-  - tools/oracles/skia-audit/audit.cs
+  - baseline/smoke.ps1
+  - docs/adr/0001-skia-binding.md
   - tools/oracles/text-oracle/Program.cs
-  - tools/oracles/uno-capture/Program.cs
-  - tools/skia-bindgen/src/main.rs
-  - tools/xtask/Cargo.toml
-  - tools/xtask/src/image_diff.rs
-  - tools/xtask/src/main.rs
 findings:
   critical: 1
-  warning: 15
-  info: 11
-  total: 27
-  necessity: 0
+  warning: 10
+  info: 12
+  total: 23
+  necessity: 2
 status: issues_found
 ---
 
-# Phase 01: Code Review Report
+# Phase 1: Code Review Report
 
-**Reviewed:** 2026-12-15T19:33:17Z
+**Reviewed:** 2026-12-15
 **Depth:** standard
-**Files Reviewed:** 66
+**Files Reviewed:** 8
 **Status:** issues_found
 
 ## Summary
 
-I reviewed every file in scope. The permanent infrastructure (`tools/`, `crates/`, `bindings/`, `.github/workflows/`) got the closest reading. I read the spikes for bugs that would make their gate evidence wrong, not for production polish. The generated `bindings_dynamic.rs` and `bindings_static.rs` were excluded as instructed. I reviewed their generator, `tools/skia-bindgen`.
+Reviewed the TOOL-04 baseline harness (`run.ps1`, `smoke.ps1`, `BaselinePublish.props`), the
+committed data (`results.json`) and its write-ups (`BASELINE.md`, `SPIKE-REPORT.md`, ADR 0001), and
+the SPIKE-05 text oracle.
 
-Key concerns:
+The main problem is in `run.ps1`. WR-09 says a cell holds runs from one build only, but the
+script keeps that promise only in memory. If a trace run fails after a publish is redone, the old
+runs stay in `results.json`. The next invocation then appends to them, so runs from two builds end
+up in one cell (CR-01). The stamp that decides whether a publish can be reused also leaves out
+inputs that change the build, including the state of the clone's working tree. That gap was hit
+in practice when `global.json` was overridden for the Uno.Sdk 7.1 attempts (WR-03). Any rewrite
+of a cell silently drops the hand-written caveats in `results.json`, among them the note that marks
+the Gallery row as a ceiling and not the D-10 figure (WR-01).
 
-1. **The text oracle has a memory-safety bug.** `tools/oracles/text-oracle` passes a pinned string pointer to `ubrk_open`, which aliases the text rather than copying it. The iteration then runs after the `fixed` scope ends. A GC compaction during a run can corrupt the ICU line-break evidence that SPIKE-05 is gated on (CR-01).
-2. **CI does not exercise most of the permanent tooling.** `cargo test --workspace` only reaches `xtask` and `hello`. No workflow runs the `uno-host` tests, the `api-gen` tests, `api-gen check` (ID/header drift), the s08 fingerprint test or `header_smoke.c` (WR-01). The WASM proof workflow also misses changes to `crates/uno-skia-sys` (WR-02), and no job sets a timeout (WR-03).
-3. **Several gates can pass silently or measure the wrong thing:**
-   - `xtask size` can measure a stale binary (WR-04).
-   - `xtask image-diff` passes when a sidecar excludes the whole image (WR-05).
-   - The EH-instruction scanners can report a false zero (WR-13).
-   - The skia audit under-approximates virtual dispatch while claiming an upper bound (WR-11).
-   - `baseline/run.ps1` mixes runs from different builds into one median (WR-09).
+The frame-interval aggregates include the CPU-sampling run 1, which the first-frame aggregate
+excludes. This inflates the reported Gallery frame max about 3x (WR-04).
 
-The `necessity-review.md` and `cicd-review-patterns.md` references were read and applied. No finding met the necessity evidence rule, so no necessity findings are reported.
+ADR 0001's addendum contradicts the gap-closure evidence it now contains (WR-06). The text oracle
+labels the Unicode version as the ICU version, and that wrong label has reached the SPIKE-05
+evidence (WR-07). The oracle's committed `oracle.json` was produced before the CR-01 use-after-unpin
+fix and was never regenerated (WR-09).
+
+## Narrative Findings (AI reviewer)
 
 ## Critical Issues
 
-### CR-01: ICU break iterator keeps a pointer to an unpinned managed string
+### CR-01: A failed trace run after a redone publish leaves stale runs that are later mixed with the new build
 
-**File:** `tools/oracles/text-oracle/Program.cs:343-362`
-**Issue:** `ubrk_open` does not copy its text. The iterator keeps a reference to the buffer passed in, and `ubrk_first` and `ubrk_next` read it later. The `fixed (char* p = text)` block closes at line 349, right after `ubrk_open`. The `ubrk_first`/`ubrk_next` loop at lines 350-358 runs after `text` is no longer pinned. If the GC compacts and moves the string during the loop (the UCD runs call this tens of thousands of times), ICU reads freed or relocated memory. The result is wrong break positions written to `oracle.json`, or an access violation. SPIKE-05's line-break residual classification is computed from these values. `Bidi()` (lines 378-401) does this correctly and keeps every ICU call inside `fixed`.
-**Fix:** Keep the whole iterator lifetime inside the pinned scope:
-```csharp
-fixed (char* p = text)
-{
-    iterator = ubrk_open(breakType, locale, (IntPtr)p, text.Length, out var status);
-    Check(status, "ubrk_open");
-    try
-    {
-        for (var at = ubrk_first(iterator); at >= 0; at = ubrk_next(iterator))
-            result.Add(Ucd.Utf16ToScalar(text, at));
-    }
-    finally { ubrk_close(iterator); }
+**File:** `baseline/run.ps1:475-489, 495-540, 620`
+**Issue:** When `$resetReason` is set (publish redone by `-Force`, changed arguments, and so on),
+the script deletes the cell's trace files (482-484) and starts `$runList` empty. It does not write
+`results.json` until the very end (620). If `dotnet-trace` or `analyze.cs` throws during the loop
+(518, 536), `results.json` keeps the old cell, whose runs point to trace files that have just been
+deleted.
+
+On the next invocation `Test-PublishCurrent` passes, because the new stamps are current. The
+stored `app_sha` and `dotnet_sdk` still match after `-Force`, an argument change or a
+`Traced.targets` change, so `$resetReason` is `$null`. The script therefore reuses the old build's
+runs (488) and appends new-build runs after them. That is the build mixing WR-09 was meant to
+prevent, and the merged cell refers to traces that no longer exist. The runs already carry
+`traced_publish_utc`, but nothing compares it.
+
+**Fix:** Reuse only the runs that belong to the current traced build, and save the reset as soon as
+it happens.
+```powershell
+$tracedFinished = $tracedStamp['finished_utc']
+$storedRuns = @($storedRuns | Where-Object { "$($_['traced_publish_utc'])" -eq "$tracedFinished" })
+# and when $resetReason is set, persist immediately:
+if ($resetReason -and $stored) {
+    $results[$cell]['runs'] = @(); $results[$cell]['status'] = 'reset'
+    $results | ConvertTo-Json -Depth 20 | Set-Content $ResultsPath -Encoding utf8
 }
 ```
-Then regenerate `spikes/s05-text/evidence/oracle.json` and `diff.md`.
+This also needs `Read-Results` to keep dates as strings (WR-02); otherwise the comparison is
+between a `DateTime` and a string.
 
 ## Warnings
 
-### WR-01: CI never runs the tests or drift check of the permanent tooling outside the root workspace
+### WR-01: Rewriting a cell drops the hand-written caveats in results.json
 
-**File:** `.github/workflows/ci.yml:30`, `Cargo.toml:6`
-**Issue:** `Cargo.toml` excludes `crates`, `tools/api-gen`, `tools/skia-bindgen` and `spikes` from the workspace. So `cargo test --workspace` (ci.yml:30) only builds and tests `tools/xtask` and `apps/hello`. No workflow runs any of these:
-- `cargo test` for `crates/uno-host` (the pump contract).
-- `cargo test` for `tools/api-gen` (ID permanence and determinism tests).
-- `api-gen check`, which detects drift between `api/sources`, `ids.lock`, `uno.h` and `api_tables.rs`.
-- The s08 `header_fingerprint_matches` test.
-- A compile of `tests/c/header_smoke.c`.
+**File:** `baseline/run.ps1:403-421, 573-608` (data: `baseline/results.json:227, 466, 697, 2358, 2374`)
+**Issue:** Both write paths build `$results[$cell]` from scratch. Several keys exist only because
+they were added by hand, and any later run deletes them:
+- `gallery-untrimmed.note` ("FALLBACK SIZE CEILING, not the D-10 default-trimmed figure"). This is
+  the only machine-readable guard against using that row as the trimmed baseline.
+- `gallery-default.comparability_note`.
+- `chefs-*.publish_command_note`.
+- `gallery-aggressive.reason`.
 
-Nothing checks that `bindings/c/uno_generic.h` still matches `cbindgen` output. As a result, a hand edit to `uno.h`, an edited `ids.lock`, or a broken dispatcher reaches `main` green.
-**Fix:** Add a job, or steps in the `size` job:
-```yaml
-- run: cargo test --manifest-path crates/uno-host/Cargo.toml
-- run: cargo test --manifest-path tools/api-gen/Cargo.toml
-- run: cargo run --manifest-path tools/api-gen/Cargo.toml -- check
-- run: cargo test --manifest-path spikes/s08-api-model/Cargo.toml
-- run: cbindgen --config spikes/s08-api-model/cbindgen.toml --crate s08-api-model spikes/s08-api-model -o target/uno_generic.h && diff -u bindings/c/uno_generic.h target/uno_generic.h
-- run: cc -std=c11 -Wall -Werror -Ibindings/c -c tests/c/header_smoke.c -o /dev/null
-```
+`BASELINE.md` states that every later size comparison derives from this file ("costly to reverse").
+**Fix:** Copy unknown or annotation keys from `$stored` forward, for example
+`foreach ($k in 'note','comparability_note','publish_command_note') { if ($stored -and $stored[$k]) { $results[$cell][$k] = $stored[$k] } }`.
+Alternatively, have `run.ps1` write the caveat itself for the `untrimmed` config.
 
-### WR-02: wasm-dotnet path filter misses the crate and SDK pin the spike depends on
+### WR-02: Read-Results parses timestamps, so a rewrite changes hand-written evidence
 
-**File:** `.github/workflows/wasm-dotnet.yml:9-11`
-**Issue:** The workflow only triggers on `spikes/s02-dotnet-wasm/**` and its own file. The spike links `uno-skia-sys` through a path dependency (`spikes/s02-dotnet-wasm/Cargo.toml:16`), and its .NET SDK comes from `global.json`. Two kinds of change never re-run the clean-machine WASM proof:
-- Regenerating `crates/uno-skia-sys/src/bindings_static.rs`, which is exactly the file whose link this proves.
-- Bumping `global.json`, which changes emsdk and the EH mode.
-**Fix:** Add `'crates/uno-skia-sys/**'` and `'global.json'` to `paths`.
+**File:** `baseline/run.ps1:297`
+**Issue:** `ConvertFrom-Json -AsHashtable` is called without `-DateKind String`. `Read-Stamp` (84),
+the failure path (395) and `smoke.ps1:36` all pass that switch. Without it, every ISO string becomes
+a `DateTime` and is re-serialized in the current machine's time zone and format. For example,
+`previous_attempts[0].publish_started_local` `"2026-12-15T08:34:41-05:00"` would be rewritten with
+the host's offset on any machine that is not on UTC-5. Every `utc` field also round-trips through
+`DateTime`.
+**Fix:** `ConvertFrom-Json -AsHashtable -DateKind String`.
 
-### WR-03: No job timeouts, and the CDP driver can hang forever
+### WR-03: The publish stamp leaves out inputs that change the build, including a dirty clone
 
-**File:** `.github/workflows/ci.yml:12,62`, `.github/workflows/wasm-dotnet.yml:18`, `spikes/s02-dotnet-wasm/serve.mjs:112-117`
-**Issue:** None of the three jobs sets `timeout-minutes`. In `serve.mjs`, `send()` returns a promise that only resolves when a matching CDP reply arrives. If Chrome crashes or stalls after the WebSocket opens, `await send(...)` never settles. `chrome.on('exit')` only rejects the port promise, so the job holds a runner until GitHub's 6-hour default.
-**Fix:** Add `timeout-minutes:` to each job (for example 30 for `size`, 45 for `image-diff` and `s02`). In `send`, race the reply against a timer:
-```js
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++nextId;
-  const t = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)); }, 30000);
-  pending.set(id, (m) => { clearTimeout(t); resolve(m); });
-  ws.send(JSON.stringify({ id, method, params }));
-});
-```
+**File:** `baseline/run.ps1:87-94, 268-280, 330-334`
+**Issue:** A publish is reused when the SHA, the SDK and the argument string match. None of the
+following is part of that key, and section 1 never checks or resets the working tree:
+- `BaselinePublish.props`, `Traced.targets` and `Traced.Descriptor.xml`. Their contents change the
+  trim, but only their paths appear in the arguments.
+- The hook DLL, which is rebuilt on every invocation.
+- Local changes in the clone.
 
-### WR-04: `xtask size` measures `<root>/target` even when Cargo builds somewhere else
+That last case happened: attempts 5 and 6 overrode `global.json` in `.work/gallery` while
+`app_sha` still recorded `e724bfda` (`results.json:1279, 2351`). A cell can therefore reuse a
+publish built from modified sources, or append runs across such a change, while its provenance
+claims pristine upstream.
+**Fix:**
+- Refuse to run on a dirty clone, or record the dirty state:
+  `if (git -C $src status --porcelain) { throw "clone $src has local changes" }`.
+  An explicit `-AllowDirty` switch that writes `dirty: true` into the stamp and the cell covers the
+  override case.
+- Add a hash of the files in `frame-hook/` and the Uno.Sdk value to the stamp.
 
-**File:** `tools/xtask/src/main.rs:79`
-**Issue:** The artefact path is hard-coded as `root/target/<triple>/dist/hello[.exe]`. If `CARGO_TARGET_DIR` or `build.target-dir` is set, `cargo build` writes to that directory. `xtask` then either fails (exit 3) or, worse, stats a stale binary left in `./target` by an earlier build and reports a pass for a binary it did not build.
-**Fix:** Ask Cargo where the artefact is. Run `cargo build ... --message-format=json-render-diagnostics` and take `executable` from the `compiler-artifact` message for `hello`. As a minimal alternative, honour `std::env::var_os("CARGO_TARGET_DIR")` before falling back to `root.join("target")`.
+### WR-04: Frame-interval aggregates include the CPU-sampling run 1, which first-frame excludes
 
-### WR-05: image-diff accepts sidecar exclusions that hide the whole image
+**File:** `baseline/run.ps1:569-571, 605-607`; `baseline/BASELINE.md:36-39`
+**Issue:** First frame is reported for runs 2..N only, because run 1 is the cold and
+CPU-sampling run. `frame_p50_median_ms`, `frame_p95_median_ms` and `frame_max_ms` are taken over
+all runs, run 1 included. The reported maxima come from the profiled run:
+- gallery-untrimmed: max 156.1 ms comes from run 1. Runs 2-5 peak at 55.5 ms (`results.json:585`
+  vs `604`).
+- chefs-default: 345.3 ms comes from run 1, against 307.3 ms for runs 2-5.
 
-**File:** `tools/xtask/src/image_diff.rs:202, 369-391`
-**Issue:** `compare` returns `pass = compared == 0 || ...`. A sidecar whose `exclude` rect covers the full image (for example `[0,0,99999,99999]`) therefore yields `RESULT=PASS` with 0 pixels compared. Rect parsing also silently drops non-number entries (`filter_map`), so `["a",0,0,10,10]` is accepted as four numbers. Negative and NaN values saturate to 0 through `as u32`, and `left >= right` is not rejected. Every other path in this tool refuses to pass silently ("no goldens ... refusing to pass"), but this one does not.
-**Fix:** Validate each rect: exactly four finite, non-negative integers, `left < right`, `top < bottom`, and inside the image. Fail when `compared == 0`, or when excluded pixels exceed a small fraction of the image:
-```rust
-let pass = compared > 0 && (differing as f64 / compared as f64) <= policy.max_diff_fraction;
-```
+The table presents these as steady-state figures.
+**Fix:** Aggregate the frame metrics over `$tail`, as first frame already is, and report run 1
+separately: `$p50s = @($tail | ForEach-Object { $_['frame_p50_ms'] } ...)`. Then regenerate the
+BASELINE table.
 
-### WR-06: `uno_skia_sys::load` is a safe function that runs arbitrary library initialisers
+### WR-05: The `*_runs_2_to_n` fields are filled from run 1 when only one run exists
 
-**File:** `crates/uno-skia-sys/src/lib.rs:32-36`
-**Issue:** `load(path)` is safe, but loading a library runs its `DllMain` or static constructors. The path is caller-controlled, so it can point at any library. The SAFETY comment ("libSkiaSharp has no unsound initialisers") argues about one specific binary, but nothing checks that `path` is that binary. Safe code can therefore cause arbitrary native code execution and UB. This crate is permanent and is the only seam where `unsafe` is meant to live.
-**Fix:** Make it `pub unsafe fn load(...)` with a `# Safety` section stating that `path` must name a genuine libSkiaSharp of the pinned version, and move the SAFETY argument to the call sites.
+**File:** `baseline/run.ps1:566-567, 602-604`
+**Issue:** `if ($tail.Count -eq 0) { $tail = @($runList) }` puts run 1, the profiled
+first-after-publish run, into fields whose names promise runs 2..N. The smoke `-Runs 1` cases
+produce this, and so would any partial cell.
+**Fix:** Leave the fields `$null` when `$tail` is empty. Do not fall back to run 1.
 
-### WR-07: skia-bindgen stamps a hard-coded commit regardless of the headers it was given
+### WR-06: ADR 0001's addendum contradicts its own gap-closure paragraph and the BASELINE
 
-**File:** `tools/skia-bindgen/src/main.rs:11, 46-49`
-**Issue:** `COMMIT` is a constant, and every regeneration writes "`@ b2cfee47...`" into the generated bindings header, whatever `<root>` actually contains. Regenerating from a different mono/skia checkout produces bindings that claim the old provenance. That defeats the "review the diff per milestone bump" process in CLAUDE.md.
-**Fix:** Take the commit as a required argument, or read it with `git -C <root> rev-parse HEAD`. Fail if it differs from the pin recorded in `HEADERS.md` unless an explicit `--bump` flag is passed.
+**File:** `docs/adr/0001-skia-binding.md:38, 43, 47, 61-64`
+**Issue:**
+- Line 43 says "All three runs used ILLink 10.0.16". The paragraph at 51-57 then adds runs with
+  ILLink 11.0.1 and 10.0.11.
+- Line 38 says "Uno 7 trimmed publishes stall in ILLink 10.0.16", and line 61 says "The stall
+  follows Uno 7 with ILLink 10.0.16". The evidence shows the stall does not depend on the ILLink
+  version (`BASELINE.md:191`).
+- Lines 63-64 say the re-attempt "is tracked" in BASELINE. It has been decided (option 1).
+- Line 47 links to the section "Gallery trimmed publish: not completed". That heading is now
+  "Gallery trimmed publish: attempts".
+**Fix:**
+- Reword 38/61 to "Uno 7 trimmed publishes stall in ILLink (10.0.11, 10.0.16, 11.0.1)".
+- Scope line 43 to the table rows.
+- Replace 63-64 with the owner decision.
+- Fix the anchor.
 
-### WR-08: ID permanence relies on hand-edits never deleting a tombstoned lock entry
+### WR-07: The text oracle writes the Unicode version into `icu_version`
 
-**File:** `tools/api-gen/src/lib.rs:251-283, 285-292`
-**Issue:** `check_lock` compares the lock only against the previous model's live types and members. A tombstoned name is by definition not in the previous model. If someone deletes a tombstoned entry from `ids.lock` (both the `types`/`members` key and the `tombstones` entry) and that entry held the highest ID, `assign` (`max + 1`) hands the same ID to the next new name. That silently reuses an ID, which the module doc forbids ("keep their ID forever"). Nothing checks that every tombstone still has an ID in a map either.
-**Fix:** Record the high-water marks in the lock (`next_type_id`, `next_member_id`) and assign from them, never from `max(values)`. In `check_lock`, require every `tombstones` name to exist in `types` or `members`, and require the high-water mark to be above every assigned ID.
+**File:** `tools/oracles/text-oracle/Program.cs:90`
+**Issue:** `IcuVersion = oracle.UnicodeVersion` stores `u_getUnicodeVersion` ("16.0.0.0") under
+`ucd.icu_version`. The ICU library is 77. The wrong label has reached the evidence:
+`spikes/s05-text/evidence/diff.md:5` reads "ICU 16.0.0.0 (oracle)".
+**Fix:** Import `u_getVersion_77` and write its result to `IcuVersion`, or rename the field to
+`unicode_version`. Then regenerate `oracle.json` and `diff.md`.
 
-### WR-09: baseline/run.ps1 aggregates runs from different SHAs or publishes into one result
+### WR-08: Bidi `visual` reverses surrogate pairs inside RTL runs
 
-**File:** `baseline/run.ps1:120-128, 163-175, 218-222, 296-336`
-**Issue:** Existing runs for a cell (`$cell = "$App-$Config"`) are always reloaded from `results.json`. That still happens when `-Sha` checks out a different commit or `-Force` republishes. New runs are appended to the old list. `app_sha`, `publish_bytes` and the medians (`first_frame_median_ms_runs_2_to_n` and the others) are then written as if all runs came from the current build. With `-Force` and `-Runs` not above the existing count, no new run happens at all. The size fields describe the new publish, but the timings describe the old one.
-**Fix:** Store `app_sha`/`dotnet_sdk` with each run, and discard existing runs when they differ from the current build or when a republish happened:
+**File:** `tools/oracles/text-oracle/Program.cs:390-398`
+**Issue:** `ubidi_getVisualMap` maps UTF-16 code units. Inside an RTL run the two halves of a
+surrogate pair come out in reverse order. `map.Select(li => text[li])` then builds a string with a
+low surrogate before its high surrogate: invalid UTF-16 and a wrong visual string. The current
+corpus has no non-BMP character inside an RTL run (checked), so this is latent. The first emoji
+inside Arabic text will produce a wrong oracle, or a serializer failure.
+**Fix:** Build the visual order with `ubidi_writeReordered(..., UBIDI_DO_MIRRORING=0)`, which keeps
+surrogate pairs together. Alternatively, rebuild per code point by mapping each code point's lead
+unit and copying the whole rune.
+
+### WR-09: The SPIKE-05 evidence predates the CR-01 oracle fix and was never regenerated
+
+**File:** `tools/oracles/text-oracle/Program.cs:343-363`
+**Issue:** Commit `9f58d36` (2026-12-15 16:02) moved the ICU break iteration inside the
+`fixed` scope, because the iterator was reading unpinned string memory. The committed
+`spikes/s05-text/evidence/oracle.json` comes from `a738085` (00:11 that day), produced by the
+unsafe code. The PROVEN verdict in `SPIKE-REPORT.md:16` therefore rests on output from the
+version with the bug. The output is probably identical, because a GC move during that window is
+unlikely, but nobody checked.
+**Fix:** Re-run `spikes/s05-text/run.ps1`. Commit the regenerated `oracle.json` and `diff.md`, or
+record that the regenerated output is byte-identical.
+
+### WR-10: The profile-path scrub is case-sensitive and covers only backslash JSON paths
+
+**File:** `baseline/run.ps1:393-394`
+**Issue:** The repository is public, and the comment promises that no local user name reaches the
+committed file. `String.Replace` is ordinal and case-sensitive, and it matches only the
+JSON-escaped backslash form. A lowercase `c:\users\<name>` from a process command line or an
+MSBuild log line (`stage`), or a `C:/Users/<name>` form, passes through unchanged into
+`results.json`.
+**Fix:**
 ```powershell
-if ($Force -or $needSize -or $needTraced -or ($results.Contains($cell) -and $results[$cell]['app_sha'] -ne $appSha)) { $runList.Clear() }
+$prof = [regex]::Escape(($env:USERPROFILE | ConvertTo-Json).Trim('"'))
+$json = [regex]::Replace($json, $prof, '%USERPROFILE%', 'IgnoreCase')
+$json = [regex]::Replace($json, [regex]::Escape($env:USERPROFILE.Replace('\','/')), '%USERPROFILE%', 'IgnoreCase')
 ```
-
-### WR-10: `run.ps1 -Backend skia-safe` cannot work
-
-**File:** `spikes/s01-skia-capi/run.ps1:6,41`, `spikes/s01-skia-capi/src/main.rs:40-42`
-**Issue:** The script advertises `-Backend skia-safe` and passes `--features skia-safe`. `spikes/s01-skia-capi/Cargo.toml` defines no `skia-safe` feature, so `cargo run` fails. Even if the feature existed, `main.rs` returns "unsupported backend" for anything but `capi`. The fallback path named in the Phase 1 decision has no working entry point here.
-**Fix:** Remove the `skia-safe` option from `ValidateSet` and the `$features` plumbing, or implement the backend and feature.
-
-### WR-11: The skia audit claims an upper bound but resolves virtual calls only against the root receiver
-
-**File:** `tools/oracles/skia-audit/audit.cs:11-12, 526-531`
-**Issue:** For a `callvirt` inside the walk, the override is looked up with `FindOverride(root.TypeName, ...)`, which uses the type of the Uno call site's receiver. It does not use the declaring type of the inner call, or the types that actually derive from it. Some calls are missed entirely:
-- A virtual or abstract call on another object (for example a stream or shader held by the receiver) whose override lives on an unrelated type.
-- Interface calls (`MethodDefinition` with RVA 0 is skipped at line 514).
-
-The C functions those calls reach never enter `Natives`. `coverage.csv` then under-reports what Uno reaches, while the header says the walk is "an upper bound". SPIKE-01's "is the C API sufficient" gate reads this file.
-**Fix:** For virtual or abstract targets, push every override of that method across all loaded `SkiaSharp*` types, matching by name, parameter count and a base-type chain that includes the declaring type. Alternatively, correct the header to say the walk is a lower bound and flag rows with unresolved virtual targets for review.
-
-### WR-12: s07 has a process-global release queue over thread-local object tables
-
-**File:** `spikes/s07-lifetime/src/lib.rs:44-50, 227-248`
-**Issue:** `OBJECTS` is `thread_local!`, but `RELEASE_QUEUE` is a process-wide `Mutex`. Handles are `KeyData::as_ffi()`, and two `SlotMap`s on different threads issue identical keys (the first object on every thread gets the same idx/version). Consider an app with two UI threads, as WinUI 3 multi-window allows. A finalizer posts a release for an object of thread A, and thread B pumps first. `uno_pump` on B then releases B's unrelated live object with the same handle and calls its `release_fn`. This is exactly the silent use-after-free the generational handle was meant to turn into `STALE_HANDLE`. The spike's gate conclusion ("a finalizer can safely post releases") inherits this gap.
-**Fix:** Make the queue per UI thread (register a queue per thread and have `uno_post_release` take the target dispatcher or thread ID), or encode a thread or table ID in the handle and have `release` reject foreign-table handles. Record the limitation in the spike report if the design is deferred.
-
-### WR-13: The EH-instruction scanners can still report a false zero
-
-**File:** `spikes/s03-rust-wasm/run.ps1:61-74,104`, `spikes/s02-dotnet-wasm/run.ps1:120-125`
-**Issue:**
-- **s03:** the regex counts `try_table|catch_all|throw_ref|rethrow|delegate|try` but not `catch` or `throw`. Legacy `catch` and exnref `throw` are never counted. Objects that `llvm-objdump` fails on are listed in `EH_SCAN_FAILED` but do not fail the gate. `$ok` only requires `$scanned -gt 0`, so if every `.rlib` failed and only the crate object scanned, `RUST_EH_COUNT=0` passes.
-- **s02:** `$native` is never null-checked, and `$fin.Calls` has no control check like the one `$rust.Calls` has (line 118). A renamed or missing `dotnet.native*.wasm` yields all-zero `FINAL_EH` that looks like a real measurement.
-**Fix:** In s03, add `catch` and `throw` to the alternation and require `$failed.Count -eq 0` in `$ok`. In s02, `if (-not $native) { Fail 'NO dotnet.native wasm' }` and `if ($fin.Calls -eq 0) { Fail 'EH SCANNER CONTROL FAILED on final wasm' }`.
-
-### WR-14: The uno-host contract is not actually C-ABI shaped, and posted work cannot request a frame
-
-**File:** `crates/uno-host/src/lib.rs:6-8, 30, 34-35, 41-50`
-**Issue:** The module doc says callbacks keep "the same shape [that] crosses the C ABI unchanged". `TimerFn` is `extern "C" fn(*mut c_void, &mut TimerCtx)`, though. `TimerCtx` is not `#[repr(C)]`, has a private field, and exposes `request_frame` only as a Rust method, so a C or C# timer callback cannot request a frame. `PumpResult.needs_frame` is documented as "A timer *or posted item* asked for a frame". `WorkFn` gets only `ctx`, so posted items have no way to set it, and `HostCallbacks.request_frame` is never called by `pump`. Milestone two hosts this crate through the C ABI, so this contract mismatch matters.
-**Fix:** Make `TimerCtx` `#[repr(C)]` with a public `needs_frame: bool` (or pass `*mut TimerCtx` plus an exported `uno_timer_request_frame`). Give `WorkFn` the same context. Alternatively, correct the docs to say posted items must call `Dispatcher::request_frame` through the host.
-
-### WR-15: The NuGet signature check pins no signer, and cached extracted binaries are never re-verified
-
-**File:** `spikes/s01-skia-capi/run.ps1:20-36`, `spikes/s03-rust-wasm/run.ps1:19-29`, `tools/oracles/skia-audit/audit.cs:185-209`
-**Issue:**
-- **No pinned signer.** `dotnet nuget verify --all` accepts any valid signature. nuget.org repository-signs every package, so this only proves "came from nuget.org", which HTTPS already gives. It does not prove an author signature from Microsoft/.NET Foundation.
-- **Cached binaries are never re-checked.** The check runs on the `.nupkg`, but the extracted `libSkiaSharp.dll`/`.so`/`.a` in `.cache/` is reused when present (`if (-not (Test-Path $dll))`, `if (File.Exists(dest)) return;`) and never re-checked. s03 does not verify at all once `$skiaA` exists. A tampered or stale file in the cache gets loaded into the process (s01 executes it).
-**Fix:** Pin the author certificate with `dotnet nuget verify --all --certificate-fingerprint <sha256>`. Re-extract (or compare a recorded SHA-256) every run instead of trusting an existing extracted file.
 
 ## Info
 
-### IN-01: The `max_bytes` doc overstates validation, and `allow_growth_bytes` is never read
+### IN-01: `UbidiDefaultRtl` has the wrong value and is unused
 
-**File:** `tools/xtask/src/main.rs:112-113`, `size-budget.toml:8,13`
-**Issue:** The doc says "anything else in that table is an error", but other keys are silently ignored. `allow_growth_bytes` is never read by `xtask`; it is documentation only.
-**Fix:** Correct the comment. Either have `xtask` check `max_bytes` against a recorded measurement plus `allow_growth_bytes`, or turn the key into a comment.
+**File:** `tools/oracles/text-oracle/Program.cs:240`
+**Issue:** ICU's `UBIDI_DEFAULT_RTL` is `0xFF`, not `0x7F`. Nothing references the constant.
+**Fix:** Delete it, or set it to `0xFF`.
 
-### IN-02: Negative status macros in `uno_generic.h` are not parenthesised
+### IN-02: SkiaSharp, HarfBuzzSharp and Uno.WinUI versions are null for single-file publishes
 
-**File:** `bindings/c/uno_generic.h:9-15`
-**Issue:** `#define UNO_ERR_UNKNOWN_TYPE -1` expands `x-UNO_ERR_UNKNOWN_TYPE` to `x--1` (a decrement, which is a compile error). This is a classic macro hazard in a public header.
-**Fix:** Emit the constants as an enum, or post-process them to `(-1)`. cbindgen has no paren option, so use `[enum]` with `#[repr(i32)] enum UnoStatus`.
+**File:** `baseline/run.ps1:448-458` (data: `results.json:244-246`)
+**Issue:** `-p:PublishSingleFile=true` bundles `*.deps.json` into the executable, so
+`Get-DepsVersion` returns `$null` for every aggressive cell.
+**Fix:** Read the versions from the traced or untrimmed output, or from
+`obj/project.assets.json`.
 
-### IN-03: api-gen does not detect collisions in generated constant names
+### IN-03: The owner decision is dated after the commit that records it
 
-**File:** `tools/api-gen/src/lib.rs:185-192, 223-236, 398, 445`
-**Issue:** Member uniqueness is checked case-sensitively on qualified names, but the C and Rust constants are uppercased, and `_` is allowed in identifiers. Two cases produce the same macro:
-- `Text`/`TEXT` on one type.
-- Type `Foo_Bar` member `Baz` against type `Foo` member `Bar_Baz`.
+**File:** `baseline/BASELINE.md:19, 214`; `SPIKE-REPORT.md:20`; `docs/adr/0001-skia-binding.md:57`
+**Issue:** These files say "2026-12-16". Commit `735d477`, which records the decision, is dated
+2026-12-15 19:10 -0500, and every other date in these files is local time.
+**Fix:** Use 2026-12-15, or mark the date as UTC.
 
-In both cases the C header gets a redefinition, or a silent wrong value in Rust.
-**Fix:** In `validate`, collect the generated constant names (`{PREFIX}_{TN}_{MEMBER}`) into a set and reject duplicates.
+### IN-04: BASELINE attempt counts and the escalation wording are loose
 
-### IN-04: `add_timer` and the reschedule overflow on huge intervals
+**File:** `baseline/BASELINE.md:17, 34, 222-250`
+**Issue:**
+- "ILLink stalls (6 attempts)" counts attempt 5, which failed at restore and never reached ILLink.
+- "With two ILLink versions" means two override versions; three ILLink versions were tried in
+  total.
+- The escalation options 2-5 still read as open after the decision.
+**Fix:** Say "5 reached ILLink", list all three versions, and label options 2-5 as "not chosen".
 
-**File:** `crates/uno-host/src/lib.rs:118, 142-145`
-**Issue:** `self.now_ns + interval_ns` and `t.due_ns += t.interval_ns` panic in debug or wrap in release when `interval_ns` is near `u64::MAX`. When they wrap, the timer becomes due on every pump.
-**Fix:** Use `saturating_add`.
+### IN-05: `publish_command` duplicates `Get-PublishArgs` and misstates the untrimmed environment
 
-### IN-05: The frame hook assumes `NativeDispatcherPriority.High == 0` and spams failures
+**File:** `baseline/run.ps1:368`
+**Issue:** The recorded command is assembled separately from the real argument list, so the two
+can drift apart. For `untrimmed` it records `PublishTrimmed=False (env)`, but no environment
+variable is set in that case.
+**Fix:** Derive the command from `$sizeArgs`, with `$OutDir` made relative. Write the env prefix
+only when the variable is actually set.
 
-**File:** `baseline/frame-hook/StartupHook.cs:177, 50-120`
-**Issue:** `Enum.ToObject(..., 0)` relies on the enum's numeric layout, not the name `High`. If both subscribe fallbacks fail, `SubscribeFailed` is emitted every 20 ms for 120 s (up to about 6,000 events), which bloats `hook_errors` in `results.json`.
-**Fix:** `Enum.Parse(parameters[1].ParameterType, "High")`, and stop retrying after the first failure, or back off.
+### IN-06: A stale `analysis-part.json` can be reused, and the speedscope path is recorded even when conversion failed
 
-### IN-06: The s06 rc design allows UB through its safe trait methods
+**File:** `baseline/run.ps1:529-547`
+**Issue:** The part file is never deleted before `analyze.cs` runs. A failed speedscope conversion
+only produces a warning, but `speedscope` is still written into the run.
+**Fix:** `Remove-Item $partPath -ErrorAction SilentlyContinue` before the analysis. Store `$null`
+for `speedscope` when the conversion fails.
 
-**File:** `spikes/s06-reentrancy/src/rc.rs:237-241, 322-340`
-**Issue:** `node(h)` turns any `u64` into `&'static RcNode`. Safe `Store` methods with a stale handle, or with the dangling `parent` left on children by `destroy`, cause use-after-free. `strong` is never incremented, so the "refcount" is cosmetic. The module documents this, but the "zero UB (Miri)" claim in `tests/torture.rs:2` holds only for the scripted path.
-**Fix:** Mark the rc `Store` impl's handle-taking methods `unsafe`, or note in the spike report that Miri covered only the happy path.
+### IN-07: The CPU name is not trimmed
 
-### IN-07: Tests write evidence into the source tree
+**File:** `baseline/run.ps1:365` (data: `results.json:708`)
+**Fix:** `.Name.Trim()`.
 
-**File:** `spikes/s05-text/tests/diff.rs:482`, `spikes/s06-reentrancy/tests/torture.rs:284-306`
-**Issue:** `cargo test` rewrites the committed `evidence/diff.md` and `torture.log`. Two s06 tests write the same file concurrently, and plain test runs dirty the working tree.
-**Fix:** Write evidence only behind an env var (for example `UNO_WRITE_EVIDENCE=1`), and from a single test.
+### IN-08: Phantom requirement: the `ICU_PROBE` mode has no caller
 
-### IN-08: CI runs only after code reaches `main`
+**File:** `tools/oracles/text-oracle/Program.cs:28-33`
+**Category:** necessity
+**Issue:** Nothing in the repository sets `ICU_PROBE` (`spikes/s05-text/run.ps1` does not), and
+the same facts are already in the main output (`unicode_version`, `grapheme_available`). It looks
+like a leftover from bring-up; whether it is still wanted is a judgment call.
+**Fix:** Remove it, or document it in the usage line.
 
-**File:** `.github/workflows/ci.yml:3-6`
-**Issue:** There is no `pull_request` trigger, so the size and image-diff gates detect regressions only after they are on `main`.
-**Fix:** Add `pull_request: branches: [main]`.
+### IN-09: Already defended elsewhere: matching ILLink by command line
 
-### IN-09: `git ls-remote` failure is not checked
+**File:** `baseline/run.ps1:113-117`
+**Category:** necessity
+**Issue:** Publishes run with `--disable-build-servers`, so ILLink is always a descendant of the
+root process and the tree walk finds it. The code's own comment, and the recorded
+`illink_cmdline` (`results.json:730`, which holds only an `.rsp` under %TEMP%), show that the
+command line does not name `$src` or `obj`. The `$src`/`$projObj` match therefore adds nothing in
+the observed setup, and it could catch another publish of the same app (see IN-11).
+**Fix:** Drop the command-line arm, or keep it only as a fallback for when the tree walk finds no
+ILLink.
 
-**File:** `baseline/run.ps1:122`
-**Issue:** If `ls-remote` fails, `$target` becomes an empty string. The later `git fetch origin ""` fails with a confusing message.
-**Fix:** Check `$LASTEXITCODE` and throw "could not resolve upstream HEAD".
+### IN-10: smoke.ps1 skips two documented guarantees, and Case A depends on timing
 
-### IN-10: Dead return value, and hard-coded residual class in s05
+**File:** `baseline/smoke.ps1:58-109`
+**Issue:**
+- No case covers "a failure never overwrites a measured cell".
+- No case covers a reset caused by changed arguments or SDK (via `-ExtraPublishArgs`).
+- No case covers the CR-01 path.
+- Case A assumes the publish takes longer than 3 s.
+**Fix:**
+- Add a Case E: run with `-PublishTimeoutMinutes 0.05` against the measured cell and assert it is
+  unchanged.
+- Add a Case F with `-ExtraPublishArgs '-p:Foo=1'`, asserting a reset.
 
-**File:** `spikes/s05-text/src/lib.rs:86-89`, `spikes/s05-text/tests/diff.rs:275, 289`
-**Issue:** `make_font` returns an unused `Vec<Feature>`. Every hand-scene line or bidi mismatch is labelled `tailoring` without any classification logic, which contradicts the header's "classified (version / tailoring / bug)".
-**Fix:** Drop the tuple. Label hand-scene residuals `unclassified` until real classification exists.
+### IN-11: Concurrent runs for the same app share the clone and the `bin`/`obj` directories without a lock
 
-### IN-11: The golden provenance records the Uno SHA but not whether the working tree was dirty
+**File:** `baseline/run.ps1:158-162, 315`
+**Issue:** Two configurations of one app, run at the same time, delete each other's `bin`/`obj`.
+The kill logic can also terminate the other run's ILLink.
+**Fix:** Take a lock file per app (`.work/<app>.lock`), or state in BASELINE that runs must be
+sequential.
 
-**File:** `tools/oracles/uno-capture/Program.cs:528, 545-551`
-**Issue:** `uno_sha` is `git rev-parse HEAD`. A golden captured from a locally modified Uno checkout records a clean-looking SHA.
-**Fix:** Append `-dirty` when `git status --porcelain` is non-empty, or refuse to capture.
+### IN-12: `GraphemeAvailable` treats any ICU error as "data missing"
+
+**File:** `tools/oracles/text-oracle/Program.cs:324-335`
+**Issue:** Any `InvalidOperationException` disables the grapheme category silently. The comment,
+however, says only `U_FILE_ACCESS_ERROR` (4) is expected.
+**Fix:** Have `Check` throw a typed exception that carries the status, and return false only when
+the status is 4.
 
 ---
 
-_Reviewed: 2026-12-15T19:33:17Z_
+_Reviewed: 2026-12-15_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
