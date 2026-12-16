@@ -1,0 +1,72 @@
+{
+  "blob": "61702466c8f4489664796ff749caffcb3be2a5bf",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_StackPanel.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Adding_Or_Removing_Child_Should_Re_Measure"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Both_Max_Constraints_Are_Applied"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InsertingChildren_Then_ResultIsInRightOrder"
+    },
+    {
+      "disposition": "awaiting:phase7:snap-points",
+      "name": "When_Many_Children_IrregularSnapPoints_Capped"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MaxHeight_Is_Applied"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MaxWidth_IsApplied"
+    },
+    {
+      "disposition": "awaiting:phase7:snap-points",
+      "name": "When_No_Children_SnapPoints"
+    },
+    {
+      "disposition": "awaiting:phase7:snap-points",
+      "name": "When_One_Of_Two_SnapPointsChanged_Handlers_Removed"
+    },
+    {
+      "disposition": "awaiting:phase7:snap-points",
+      "name": "When_Orientation_Changes_Before_SnapPoints_Queried"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Padding_Set_In_SizeChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Spacing_All_Collapsed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Spacing_All_Visible"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Spacing_Last_Two_Collapsed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Spacing_Middle_Collapsed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Spacing_Multiple_Collapsed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Spacing_Outer_Collapsed"
+    }
+  ]
+}

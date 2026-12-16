@@ -8,6 +8,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/StackPanel/StackPanel.Properties.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/StackPanel/StackPanel.uno.cs
 //! Implements: Microsoft.UI.Xaml.Controls.StackPanel
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_StackPanel.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_StackPanel.Layout.cs
 //!
 //! `MeasureOverride` (StackPanel.cpp:24-88): each child is measured with infinite space on the
 //! stacking axis and the available size minus the combined border/padding on the other axis;

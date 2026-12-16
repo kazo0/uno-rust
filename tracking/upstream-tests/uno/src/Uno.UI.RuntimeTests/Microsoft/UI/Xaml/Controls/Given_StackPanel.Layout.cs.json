@@ -1,0 +1,72 @@
+{
+  "blob": "313c487444160de547664cd02f7961bd57d1076a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_StackPanel.Layout.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_And_ArrangeIsBiggerThanMeasure"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_And_Fixed_Height_Item"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_And_Fixed_Width_Item_And_Measured_Height_is_Valid"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_And_SimpleLayout"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_And_SimpleLayout_With_Spacing"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_And_Three_With_Spacing"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_ArrangeIsBiggerThanMeasure"
+    },
+    {
+      "disposition": "n/a:ignored-upstream",
+      "name": "When_Vertical_And_Fixed_Height_And_Width_Item_With_Margin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_Fixed_Height_Item_ArrangeOverride"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_Fixed_Height_Item_With_Margin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_Fixed_MaxWidth_Oversized"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_Fixed_MaxWidth_UnderSized"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_Fixed_Width_Item"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_SimpleLayout"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_SimpleLayout_With_Spacing"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Vertical_And_Three_With_Spacing"
+    }
+  ]
+}
