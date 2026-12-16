@@ -148,9 +148,10 @@ jobs:
       - name: C harness
         run: cargo xtask capi-harness
 
-  # TOOL-06: regenerate the Rust SPIKE-01 scene and diff it against the Uno-made goldens in tests/golden
-  # (tolerance frozen in image-diff-policy.toml). windows-latest is the gate; ubuntu-latest is informational
-  # until cross-OS raster differences are measured (the policy was measured on Windows only).
+  # TOOL-06/APP-04: render the headless golden candidates through the real renderer and diff every
+  # golden in tests/golden against its candidate (tolerance frozen in image-diff-policy.toml).
+  # windows-latest is the gate; ubuntu-latest is informational until cross-OS raster differences are
+  # measured (the policy was measured on Windows only).
   image-diff:
     strategy:
       fail-fast: false
@@ -174,7 +175,7 @@ jobs:
           lfs: true
           persist-credentials: false
 
-      # run.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
+      # fetch-skia.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -182,9 +183,14 @@ jobs:
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install && rustup show
 
-      - name: Build and render the SPIKE-01 scene (candidate)
+      - name: Fetch and verify libSkiaSharp
         shell: pwsh
-        run: ./spikes/s01-skia-capi/run.ps1
+        run: ./tools/fetch-skia.ps1
+
+      # Every goldens_*.rs test's name contains `golden`; each writes its candidate to
+      # target/golden-candidates/<name>-<pct>.png, the path its Uno sidecar names.
+      - name: Render the headless golden candidates
+        run: cargo test -p uno-host-headless --tests -- golden
 
       - name: Image diff against the Uno goldens
         run: cargo xtask image-diff --all
@@ -195,5 +201,6 @@ jobs:
           name: image-diff-${{ matrix.os }}
           path: |
             target/image-diff/*.png
+            target/golden-candidates/*.png
             spikes/s01-skia-capi/evidence/scene.png
           if-no-files-found: warn
