@@ -25,7 +25,7 @@
       "name": "When_Recording_Then_KeyFrame_Animation_Evaluates_At_Frame_Time"
     },
     {
-      "disposition": "awaiting:03-11:render-backend",
+      "disposition": "n/a:uno-internal-software-renderer-flag",
       "name": "When_Skia_Backend_Then_IsSoftwareRenderer_Populated"
     },
     {

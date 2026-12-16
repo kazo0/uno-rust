@@ -7,9 +7,9 @@ use uno_capi::*;
 use uno_meta::tables::{
     PROP_COMPOSITIONCOLORBRUSH_COLOR, PROP_COMPOSITIONGRADIENTBRUSH_MAPPINGMODE,
     PROP_COMPOSITIONLINEARGRADIENTBRUSH_STARTPOINT, PROP_SPRITEVISUAL_BRUSH, PROP_UIELEMENT_OPACITY,
-    PROP_VISUAL_OPACITY, PROP_VISUAL_SIZE, TYPE_CANVAS, TYPE_COMPOSITIONCOLORBRUSH,
+    PROP_VISUAL_OPACITY, PROP_VISUAL_SIZE, TYPE_BORDER, TYPE_CANVAS, TYPE_COMPOSITIONCOLORBRUSH,
     TYPE_COMPOSITIONLINEARGRADIENTBRUSH, TYPE_COMPOSITIONOBJECT, TYPE_CONTAINERVISUAL,
-    TYPE_SPRITEVISUAL,
+    TYPE_SOLIDCOLORBRUSH, TYPE_SPRITEVISUAL,
 };
 
 fn init() {
@@ -383,6 +383,103 @@ fn gradient_brush_stops_and_members_round_trip() {
 
     assert_eq!(uno_release(color_brush), UNO_OK);
     assert_eq!(uno_release(brush), UNO_OK);
+    assert_eq!(uno_release(compositor), UNO_OK);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn element_get_visual_returns_the_elements_visual_and_rejects_non_elements() {
+    init();
+    // The first element visual creates the thread's shared compositor, which lives for the
+    // thread; warm it up so the baseline counts only the objects this test creates and frees.
+    let mut warmup = 0u64;
+    // SAFETY: `warmup` is a valid out pointer.
+    assert_eq!(unsafe { uno_create(TYPE_BORDER, &mut warmup) }, UNO_OK);
+    let mut warmup_visual = 0u64;
+    // SAFETY: `warmup_visual` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_element_get_visual(warmup, &mut warmup_visual) },
+        UNO_OK
+    );
+    assert_eq!(uno_release(warmup_visual), UNO_OK);
+    assert_eq!(uno_release(warmup), UNO_OK);
+    let baseline = live_objects();
+    let mut border = 0u64;
+    // SAFETY: `border` is a valid out pointer.
+    assert_eq!(unsafe { uno_create(TYPE_BORDER, &mut border) }, UNO_OK);
+
+    let mut visual = 0u64;
+    // SAFETY: `visual` is a valid out pointer.
+    assert_eq!(unsafe { uno_element_get_visual(border, &mut visual) }, UNO_OK);
+    assert_ne!(visual, 0);
+
+    // A fresh element has not been arranged, so its render size is 0x0 and so is its visual's.
+    let mut width = 0.0;
+    let mut height = 0.0;
+    // SAFETY: both out pointers are valid.
+    assert_eq!(
+        unsafe { uno_composition_get_vec2(visual, PROP_VISUAL_SIZE, &mut width, &mut height) },
+        UNO_OK
+    );
+    assert_eq!((width, height), (0.0, 0.0));
+
+    // Both handles refer to the element's one visual object: a write through one is visible
+    // through the other.
+    let mut visual_again = 0u64;
+    // SAFETY: `visual_again` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_element_get_visual(border, &mut visual_again) },
+        UNO_OK
+    );
+    assert_ne!(visual_again, 0);
+    assert_eq!(
+        uno_composition_set_vec2(visual, PROP_VISUAL_SIZE, 12.0, 34.0),
+        UNO_OK
+    );
+    let mut width_again = 0.0;
+    let mut height_again = 0.0;
+    // SAFETY: both out pointers are valid.
+    assert_eq!(
+        unsafe {
+            uno_composition_get_vec2(
+                visual_again,
+                PROP_VISUAL_SIZE,
+                &mut width_again,
+                &mut height_again,
+            )
+        },
+        UNO_OK
+    );
+    assert_eq!((width_again, height_again), (12.0, 34.0));
+
+    // A DependencyObject that is not a UIElement is a type mismatch.
+    let mut brush = 0u64;
+    // SAFETY: `brush` is a valid out pointer.
+    assert_eq!(unsafe { uno_create(TYPE_SOLIDCOLORBRUSH, &mut brush) }, UNO_OK);
+    let mut out = 0u64;
+    // SAFETY: `out` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_element_get_visual(brush, &mut out) },
+        UNO_ERR_TYPE_MISMATCH
+    );
+    // A composition handle is a type mismatch too.
+    let compositor = create_compositor();
+    // SAFETY: `out` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_element_get_visual(compositor, &mut out) },
+        UNO_ERR_TYPE_MISMATCH
+    );
+    // A null out pointer is refused.
+    // SAFETY: null is a valid argument value to reject.
+    assert_eq!(
+        unsafe { uno_element_get_visual(border, std::ptr::null_mut()) },
+        UNO_ERR_NULL_POINTER
+    );
+
+    assert_eq!(uno_release(visual), UNO_OK);
+    assert_eq!(uno_release(visual_again), UNO_OK);
+    assert_eq!(uno_release(brush), UNO_OK);
+    assert_eq!(uno_release(border), UNO_OK);
     assert_eq!(uno_release(compositor), UNO_OK);
     assert_eq!(live_objects(), baseline);
 }

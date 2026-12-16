@@ -4,7 +4,7 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs (visual ownership and arrange sync)
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CompositionTarget.cpp
 //!
 //! `frame` is synchronous and reads no clock: the host supplies `now_ns` (unused until
@@ -64,7 +64,10 @@ pub fn frame(
         (f64::from(size.height) * f64::from(scale)).round().max(0.0) as u32,
     );
     let compositor = shared_compositor();
-    Ok(compositor.commit(container.as_visual(), factory, size_px, scale))
+    compositor.reset_recorded_visual_count();
+    let snapshot = compositor.commit(container.as_visual(), factory, size_px, scale);
+    root.set_recorded_visual_count(compositor.recorded_visual_count());
+    Ok(snapshot)
 }
 
 /// Whether the content root's tree has no pending layout work (`CLayoutManager::UpdateLayout`

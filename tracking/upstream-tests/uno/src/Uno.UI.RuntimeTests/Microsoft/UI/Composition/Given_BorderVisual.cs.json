@@ -1,0 +1,12 @@
+{
+  "blob": "0d0a0042b2655865ad45093e4c98f5b8c2d4c977",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_BorderVisual.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-internal-subtree-collapsing-optimization",
+      "name": "When_Rows_Enter_Viewport_While_Scrolling_Then_Content_Is_Collapsed"
+    }
+  ]
+}

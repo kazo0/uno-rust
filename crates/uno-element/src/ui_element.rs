@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/UIElement_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
 //! Implements: Microsoft.UI.Xaml.UIElement
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_BorderVisual.cs
 //!
 //! Phase 2 lands the object-model slice: the class vtable in the
 //! DependencyObject -> UIElement -> FrameworkElement chain, the type check other element
