@@ -8,8 +8,8 @@ use std::ptr::null;
 use std::sync::Arc;
 
 use uno_gfx::{
-    ClipOp, Color, DrawingSession, Font, Geometry, Matrix4x4, PathInstance, PointF, RectF,
-    RoundRect, Shader, StrokeJoin,
+    ClipOp, Color, DrawingSession, EdgeExtend, Font, Geometry, Image, ImageSampling, Matrix4x4,
+    PathInstance, PointF, RectF, RoundRect, Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_skia_sys::SkiaSharp;
@@ -17,10 +17,11 @@ use uno_skia_sys::SkiaSharp;
 use crate::skia_font::SkiaFont;
 use crate::skia_geometry_factory::skia_geometry;
 use crate::skia_handles::{
-    fill_paint, layer_alpha_paint, shader_paint, sk_clip_op, sk_fill_rule, sk_rect,
-    sk_stroke_join, stroke_paint, translate_matrix, SkPath, SkPathBuilder, SkRRect, SkTextBlobBuilder,
-    SkiaLibrary,
+    fill_paint, image_paint, layer_alpha_paint, shader_paint, sk_clip_op, sk_edge_extend,
+    sk_fill_rule, sk_rect, sk_rect_ltrb, sk_sampling, sk_stroke_join, stroke_paint,
+    translate_matrix, SkPath, SkPathBuilder, SkRRect, SkTextBlobBuilder, SkiaLibrary,
 };
+use crate::skia_image::SkiaImage;
 use crate::skia_shader::skia_shader;
 
 pub(crate) struct SkiaDrawingSession {
@@ -397,6 +398,143 @@ impl DrawingSession for SkiaDrawingSession {
             return;
         };
         self.draw_text_blob(skia_font, glyphs, positions, baseline_y, paint.raw());
+    }
+
+    fn draw_image(
+        &mut self,
+        image: &dyn Image,
+        src: RectF,
+        dst: RectF,
+        sampling: ImageSampling,
+        opacity: f32,
+    ) {
+        let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() else {
+            return;
+        };
+        let Ok(paint) = image_paint(&self.lib, opacity) else {
+            return;
+        };
+        let src = sk_rect(&src);
+        let dst = sk_rect(&dst);
+        let sampling = sk_sampling(sampling);
+        // SAFETY: canvas, image, paint and rects are live for the call.
+        unsafe {
+            self.sk().sk_canvas_draw_image_rect(
+                self.canvas,
+                skia.raw(),
+                &src,
+                &dst,
+                &sampling,
+                paint.raw(),
+            );
+        }
+    }
+
+    fn draw_image_tiled(
+        &mut self,
+        image: &dyn Image,
+        dst: RectF,
+        extend_x: EdgeExtend,
+        extend_y: EdgeExtend,
+        opacity: f32,
+    ) {
+        let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() else {
+            return;
+        };
+        // Anchored at the destination origin so the repeat unit lands on whole texels.
+        let local = translate_matrix(dst.x, dst.y);
+        let sampling = sk_sampling(ImageSampling::Linear);
+        // SAFETY: image is live; local matrix and sampling options are valid.
+        let shader = unsafe {
+            self.sk().sk_image_make_shader(
+                skia.raw(),
+                sk_edge_extend(extend_x),
+                sk_edge_extend(extend_y),
+                &sampling,
+                &local,
+            )
+        };
+        if shader.is_null() {
+            return;
+        }
+        let Ok(paint) = image_paint(&self.lib, opacity) else {
+            // SAFETY: shader is a live reference we own.
+            unsafe { self.sk().sk_shader_unref(shader) };
+            return;
+        };
+        let dst_rect = sk_rect(&dst);
+        // SAFETY: canvas, paint, shader and rect are live; the paint refs the shader and we unref
+        // our own reference once.
+        unsafe {
+            let sk = self.sk();
+            sk.sk_paint_set_shader(paint.raw(), shader);
+            sk.sk_canvas_draw_rect(self.canvas, &dst_rect, paint.raw());
+            sk.sk_shader_unref(shader);
+        }
+    }
+
+    fn draw_image_nine_slice(
+        &mut self,
+        image: &dyn Image,
+        center: RectF,
+        dst: RectF,
+        center_hollow: bool,
+    ) {
+        let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() else {
+            return;
+        };
+        let Ok(paint) = image_paint(&self.lib, 1.0) else {
+            return;
+        };
+        let center = sys::sk_irect_t {
+            left: center.x as i32,
+            top: center.y as i32,
+            right: (center.x + center.width) as i32,
+            bottom: (center.y + center.height) as i32,
+        };
+        let dst_rect = sk_rect(&dst);
+        // SKCanvas.DrawImageNinePatch's filter mode (SPIKE-01 scene cell 30; Uno passes the same
+        // center slice and destination rects).
+        let mode = sys::sk_filter_mode_t_NEAREST_SK_FILTER_MODE;
+        // SAFETY: canvas, image and paint are live; the save/restore pair is balanced.
+        unsafe {
+            let sk = self.sk();
+            if center_hollow {
+                sk.sk_canvas_save(self.canvas);
+                // Uno clips the center slice rect (image pixels) in canvas space, as written
+                // (Phase 1 Uno-as-written finding, SCENE.md cells 11/40/30).
+                let clip = sk_rect_ltrb(
+                    center.left as f32,
+                    center.top as f32,
+                    center.right as f32,
+                    center.bottom as f32,
+                );
+                sk.sk_canvas_clip_rect_with_operation(
+                    self.canvas,
+                    &clip,
+                    sys::sk_clipop_t_DIFFERENCE_SK_CLIPOP,
+                    true,
+                );
+                sk.sk_canvas_draw_image_nine(
+                    self.canvas,
+                    skia.raw(),
+                    &center,
+                    &dst_rect,
+                    mode,
+                    paint.raw(),
+                );
+                sk.sk_canvas_restore(self.canvas);
+            } else {
+                sk.sk_canvas_draw_image_nine(
+                    self.canvas,
+                    skia.raw(),
+                    &center,
+                    &dst_rect,
+                    mode,
+                    paint.raw(),
+                );
+            }
+        }
     }
 }
 

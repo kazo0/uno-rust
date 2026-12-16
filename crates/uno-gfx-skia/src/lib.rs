@@ -18,6 +18,8 @@ mod skia_font_face;
 mod skia_font_provider;
 mod skia_geometry_factory;
 mod skia_handles;
+mod skia_image;
+mod skia_image_decoder;
 mod skia_path_builder;
 mod skia_render_record;
 mod skia_shader;
@@ -25,4 +27,5 @@ mod skia_software_target;
 
 pub use skia_drawing_factory::SkiaDrawingFactory;
 pub use skia_font_provider::SkiaFontProvider;
+pub use skia_image_decoder::SkiaImageDecoder;
 pub use uno_gfx::GfxError;

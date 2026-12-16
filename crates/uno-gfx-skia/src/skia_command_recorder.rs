@@ -7,8 +7,8 @@ use std::any::Any;
 use std::sync::Arc;
 
 use uno_gfx::{
-    ClipOp, Color, CommandRecorder, DrawingSession, Font, Geometry, Matrix4x4, PathInstance,
-    RenderRecord, RoundRect, Shader, StrokeJoin,
+    ClipOp, Color, CommandRecorder, DrawingSession, EdgeExtend, Font, Geometry, Image,
+    ImageSampling, Matrix4x4, PathInstance, RenderRecord, RoundRect, Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_gfx::{PointF, RectF};
@@ -168,6 +168,40 @@ impl DrawingSession for SkiaCommandRecorder {
     ) {
         self.session
             .stroke_glyph_run(font, glyphs, positions, baseline_y, color, stroke_width);
+    }
+
+    fn draw_image(
+        &mut self,
+        image: &dyn Image,
+        src: RectF,
+        dst: RectF,
+        sampling: ImageSampling,
+        opacity: f32,
+    ) {
+        self.session.draw_image(image, src, dst, sampling, opacity);
+    }
+
+    fn draw_image_tiled(
+        &mut self,
+        image: &dyn Image,
+        dst: RectF,
+        extend_x: EdgeExtend,
+        extend_y: EdgeExtend,
+        opacity: f32,
+    ) {
+        self.session
+            .draw_image_tiled(image, dst, extend_x, extend_y, opacity);
+    }
+
+    fn draw_image_nine_slice(
+        &mut self,
+        image: &dyn Image,
+        center: RectF,
+        dst: RectF,
+        center_hollow: bool,
+    ) {
+        self.session
+            .draw_image_nine_slice(image, center, dst, center_hollow);
     }
 }
 

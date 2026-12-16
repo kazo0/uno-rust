@@ -775,6 +775,104 @@ impl Drop for SkTextBlobBuilder {
     }
 }
 
+pub(crate) struct SkCodec {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_codec_t,
+}
+
+impl SkCodec {
+    /// Creates a codec from encoded image bytes (`SKCodec.Create`); `None` for undecodable bytes.
+    pub(crate) fn from_bytes(lib: &Arc<SkiaLibrary>, bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() {
+            return None;
+        }
+        let data = SkData::new_with_copy(lib, bytes).ok()?;
+        // SAFETY: data is live; SkCodec::MakeFromData takes its own reference to it.
+        let raw = unsafe { lib.sk.sk_codec_new_from_data(data.raw()) };
+        if raw.is_null() {
+            None
+        } else {
+            Some(Self {
+                lib: Arc::clone(lib),
+                raw,
+            })
+        }
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_codec_t {
+        self.raw
+    }
+
+    /// The encoded image's header size (`sk_codec_get_info`).
+    pub(crate) fn info_size(&self) -> (i32, i32) {
+        // SAFETY: codec is live; info is a valid output struct.
+        unsafe {
+            let mut info: sys::sk_imageinfo_t = std::mem::zeroed();
+            self.lib.sk.sk_codec_get_info(self.raw, &mut info);
+            (info.width, info.height)
+        }
+    }
+
+    pub(crate) fn frame_count(&self) -> i32 {
+        // SAFETY: codec is live.
+        unsafe { self.lib.sk.sk_codec_get_frame_count(self.raw) }
+    }
+
+    pub(crate) fn frame_info(&self, index: i32) -> Option<sys::sk_codec_frameinfo_t> {
+        // SAFETY: codec is live; info is a valid output struct.
+        let mut info: sys::sk_codec_frameinfo_t = unsafe { std::mem::zeroed() };
+        let ok = unsafe {
+            self.lib
+                .sk
+                .sk_codec_get_frame_info_for_index(self.raw, index, &mut info)
+        };
+        ok.then_some(info)
+    }
+
+    pub(crate) fn repetition_count(&self) -> i32 {
+        // SAFETY: codec is live.
+        unsafe { self.lib.sk.sk_codec_get_repetition_count(self.raw) }
+    }
+}
+
+impl Drop for SkCodec {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_codec_new_from_data and is not used after this drop.
+        unsafe { self.lib.sk.sk_codec_destroy(self.raw) };
+    }
+}
+
+/// Encodes a peeked pixmap as PNG (`SKBitmap.Encode` through `sk_pngencoder_encode`).
+pub(crate) fn encode_pixmap_to_png(
+    lib: &Arc<SkiaLibrary>,
+    pixmap: &SkPixmap,
+) -> Result<Vec<u8>, GfxError> {
+    let stream = SkDynamicMemoryWStream::new(lib)?;
+    let options = sys::sk_pngencoder_options_t {
+        fFilterFlags: sys::sk_pngencoder_filterflags_t_ALL_SK_PNGENCODER_FILTER_FLAGS,
+        fZLibLevel: 6,
+        fComments: std::ptr::null_mut(),
+        fGainmap: std::ptr::null(),
+        fGainmapInfo: std::ptr::null(),
+    };
+    // SAFETY: stream and pixmap are live; options is a valid options struct.
+    let ok = unsafe {
+        lib.sk
+            .sk_pngencoder_encode(stream.raw().cast(), pixmap.raw(), &options)
+    };
+    if !ok {
+        return Err(GfxError::PngEncode);
+    }
+    // SAFETY: detach_as_data transfers ownership of the encoded bytes to the returned data.
+    let data_raw = unsafe {
+        lib.sk
+            .sk_dynamicmemorywstream_detach_as_data(stream.raw())
+    };
+    let data = nn(data_raw, "sk_dynamicmemorywstream_detach_as_data")?;
+    let data = SkData::from_raw(lib, data).ok_or(GfxError::PngEncode)?;
+    Ok(data.bytes().to_vec())
+}
+
 // --- paint builders (SkiaDrawingSession.Spare/FillPaint/...) ---
 
 pub(crate) fn fill_paint(lib: &Arc<SkiaLibrary>, color: Color) -> Result<SkPaint, GfxError> {
@@ -823,6 +921,45 @@ pub(crate) fn shader_paint(
         sk.sk_paint_set_shader(paint.raw(), shader);
     }
     Ok(paint)
+}
+
+/// Uno's `ImagePaint(opacity, colorFilter)`: the image is the source, so RGB is ignored and the
+/// paint's alpha modulates it.
+pub(crate) fn image_paint(lib: &Arc<SkiaLibrary>, opacity: f32) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    let a = (255.0 * opacity.clamp(0.0, 1.0)) as u8 as u32;
+    // SAFETY: paint is a fresh live paint; setters configure it.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        sk.sk_paint_set_color(paint.raw(), (a << 24) | 0x00FF_FFFF);
+        sk.sk_paint_set_antialias(paint.raw(), true);
+    }
+    Ok(paint)
+}
+
+/// SkiaSharp's `SKSamplingOptions(SKFilterMode)` for the seam's sampling enum.
+pub(crate) fn sk_sampling(sampling: uno_gfx::ImageSampling) -> sys::sk_sampling_options_t {
+    sys::sk_sampling_options_t {
+        fMaxAniso: 0,
+        fUseCubic: false,
+        fCubic: sys::sk_cubic_resampler_t { fB: 0.0, fC: 0.0 },
+        fFilter: match sampling {
+            uno_gfx::ImageSampling::Nearest => sys::sk_filter_mode_t_NEAREST_SK_FILTER_MODE,
+            uno_gfx::ImageSampling::Linear => sys::sk_filter_mode_t_LINEAR_SK_FILTER_MODE,
+        },
+        fMipmap: sys::sk_mipmap_mode_t_NONE_SK_MIPMAP_MODE,
+    }
+}
+
+/// `EdgeExtend` to Skia's shader tile mode (Uno `ToSK(EdgeExtend)`).
+pub(crate) fn sk_edge_extend(extend: uno_gfx::EdgeExtend) -> sys::sk_shader_tilemode_t {
+    match extend {
+        uno_gfx::EdgeExtend::Clamp => sys::sk_shader_tilemode_t_CLAMP_SK_SHADER_TILEMODE,
+        uno_gfx::EdgeExtend::Wrap => sys::sk_shader_tilemode_t_REPEAT_SK_SHADER_TILEMODE,
+        uno_gfx::EdgeExtend::Mirror => sys::sk_shader_tilemode_t_MIRROR_SK_SHADER_TILEMODE,
+        uno_gfx::EdgeExtend::None => sys::sk_shader_tilemode_t_DECAL_SK_SHADER_TILEMODE,
+    }
 }
 
 pub(crate) fn layer_alpha_paint(lib: &Arc<SkiaLibrary>, alpha: f32) -> Result<SkPaint, GfxError> {

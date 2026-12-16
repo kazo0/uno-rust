@@ -11,6 +11,7 @@ use crate::command_recorder::CommandRecorder;
 use crate::drawing_enums::GradientTileMode;
 use crate::drawing_session::{Color, Matrix3x2};
 use crate::geometry::GeometryFactory;
+use crate::image_encoder_decoder::ImageEncoderDecoder;
 use crate::shader::Shader;
 use crate::software_render_target::SoftwareRenderTarget;
 use crate::GfxError;
@@ -53,4 +54,7 @@ pub trait DrawingFactory {
 
     /// Creates the backend's geometry factory.
     fn geometry_factory(&self) -> Box<dyn GeometryFactory>;
+
+    /// Creates the backend's image codec (`IImageEncoderDecoder`), bound to the same native library.
+    fn create_image_decoder(&self) -> Box<dyn ImageEncoderDecoder>;
 }

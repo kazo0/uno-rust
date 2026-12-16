@@ -8,14 +8,15 @@ use std::ptr::null;
 use std::sync::Arc;
 
 use uno_gfx::{
-    Color, CommandRecorder, DrawingFactory, GeometryFactory, GfxError, GradientTileMode, Matrix3x2,
-    Shader, SoftwareRenderTarget,
+    Color, CommandRecorder, DrawingFactory, GeometryFactory, GfxError, GradientTileMode,
+    ImageEncoderDecoder, Matrix3x2, Shader, SoftwareRenderTarget,
 };
 use uno_skia_sys as sys;
 use uno_gfx::{PointF, RectF};
 
 use crate::skia_command_recorder::SkiaCommandRecorder;
 use crate::skia_geometry_factory::SkiaGeometryFactory;
+use crate::skia_image_decoder::SkiaImageDecoder;
 use crate::skia_handles::{
     invert_matrix3x2, mul_matrix3x2, sk_matrix, sk_point, sk_rect, sk_tile_mode,
     SkPictureRecorder, SkShader, SkiaLibrary,
@@ -128,6 +129,10 @@ impl DrawingFactory for SkiaDrawingFactory {
         Box::new(SkiaGeometryFactory {
             lib: Arc::clone(&self.lib),
         })
+    }
+
+    fn create_image_decoder(&self) -> Box<dyn ImageEncoderDecoder> {
+        Box::new(SkiaImageDecoder::new(Arc::clone(&self.lib)))
     }
 }
 

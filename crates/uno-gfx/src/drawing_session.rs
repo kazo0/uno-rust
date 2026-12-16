@@ -11,6 +11,7 @@ use uno_types::{PointF, RectF};
 use crate::drawing_enums::{ClipOp, StrokeJoin};
 use crate::font::Font;
 use crate::geometry::Geometry;
+use crate::image::{EdgeExtend, Image, ImageSampling};
 use crate::round_rectangle::RoundRect;
 use crate::shader::Shader;
 
@@ -102,5 +103,33 @@ pub trait DrawingSession: Any {
         baseline_y: f32,
         color: Color,
         stroke_width: f32,
+    );
+
+    /// Draws the `src` region of `image` into `dst`, sampled per `sampling`, modulated by `opacity`.
+    fn draw_image(
+        &mut self,
+        image: &dyn Image,
+        src: RectF,
+        dst: RectF,
+        sampling: ImageSampling,
+        opacity: f32,
+    );
+    /// Tiles `image` across `dst`, extending past its own rect per `extend_x`/`extend_y`.
+    fn draw_image_tiled(
+        &mut self,
+        image: &dyn Image,
+        dst: RectF,
+        extend_x: EdgeExtend,
+        extend_y: EdgeExtend,
+        opacity: f32,
+    );
+    /// Draws `image` as a nine-slice with `center` (image pixels) stretched across `dst`'s centre;
+    /// `center_hollow` clips the centre slice out (Uno's `DrawImageNineSlice` flag semantics).
+    fn draw_image_nine_slice(
+        &mut self,
+        image: &dyn Image,
+        center: RectF,
+        dst: RectF,
+        center_hollow: bool,
     );
 }

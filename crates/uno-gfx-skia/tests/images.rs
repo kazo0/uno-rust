@@ -7,8 +7,8 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
 
 use uno_gfx::{
-    check_image_caps, DrawingFactory, EdgeExtend, GfxError, ImageEncoderDecoder, ImageSampling,
-    RectF, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS,
+    check_image_caps, DrawingFactory, EdgeExtend, GfxError, ImageSampling, RectF, MAX_GIF_FRAMES,
+    MAX_IMAGE_PIXELS,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_skia_sys as sys;
@@ -115,7 +115,7 @@ fn png_roundtrip_matches_pixels() {
 }
 
 #[test]
-fn animated_gif_decodes_multiple_frames_with_durations() {
+fn animated_frames_decode_with_sk_codec_durations() {
     let decoder = factory().create_image_decoder();
     let frames = decoder.decode(ANIMATED_GIF).expect("animated.gif decodes");
     assert!(frames.frames().len() > 1, "animated.gif has multiple frames");
@@ -149,10 +149,10 @@ fn animated_gif_decodes_multiple_frames_with_durations() {
 #[test]
 fn invalid_image_returns_decode_error() {
     let decoder = factory().create_image_decoder();
-    assert_eq!(decoder.decode(INVALID_JPG), Err(GfxError::Decode));
+    assert!(matches!(decoder.decode(INVALID_JPG), Err(GfxError::Decode)));
     assert_eq!(decoder.decode_header(INVALID_JPG), Err(GfxError::Decode));
     // Edge-probe assumption (LAYT-09): zero-byte input is Decode, never a panic.
-    assert_eq!(decoder.decode(&[]), Err(GfxError::Decode));
+    assert!(matches!(decoder.decode(&[]), Err(GfxError::Decode)));
 }
 
 #[test]
@@ -169,39 +169,30 @@ fn too_large_header_is_rejected_before_allocation() {
     assert_eq!(check_image_caps(0, 16, 1), Err(GfxError::Decode));
     assert_eq!(check_image_caps(16, 16, 0), Err(GfxError::Decode));
 
-    // A synthetic PNG header claiming 70000x70000 is rejected by decode_header before any pixel
-    // allocation (T-03-09).
+    // A synthetic image header claiming a 30000x30000 screen (900 Mpx, over MAX_IMAGE_PIXELS) is
+    // rejected by decode_header from the header alone, before any pixel allocation (T-03-09).
     let decoder = factory().create_image_decoder();
-    assert_eq!(decoder.decode_header(&synthetic_png_header(70_000, 70_000)), Err(GfxError::TooLarge));
+    let header = synthetic_gif_header(30_000, 30_000);
+    assert_eq!(decoder.decode_header(&header), Err(GfxError::TooLarge));
 }
 
-/// A minimal PNG signature + IHDR chunk claiming `width` x `height` (no pixel data).
-fn synthetic_png_header(width: u32, height: u32) -> Vec<u8> {
-    let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&width.to_be_bytes());
-    ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]); // 8-bit RGBA, deflate, no filter, no interlace
-    png.extend_from_slice(&13u32.to_be_bytes());
-    png.extend_from_slice(b"IHDR");
-    png.extend_from_slice(&ihdr);
-    png.extend_from_slice(&crc32(&[b"IHDR".as_slice(), ihdr.as_slice()].concat()).to_be_bytes());
-    png.extend_from_slice(&0u32.to_be_bytes());
-    png.extend_from_slice(b"IEND");
-    png.extend_from_slice(&crc32(b"IEND").to_be_bytes());
-    png
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in bytes {
-        crc ^= b as u32;
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
-    }
-    !crc
+/// A minimal GIF89a header claiming a `width` x `height` logical screen with one 1x1 frame
+/// descriptor and no real pixel data — enough for sk_codec to read the header.
+fn synthetic_gif_header(width: u16, height: u16) -> Vec<u8> {
+    let mut gif = Vec::new();
+    gif.extend_from_slice(b"GIF89a");
+    gif.extend_from_slice(&width.to_le_bytes());
+    gif.extend_from_slice(&height.to_le_bytes());
+    gif.extend_from_slice(&[0x00, 0x00, 0x00]); // no global colour table, bg 0, aspect 0
+    // Image descriptor: 1x1 frame at (0,0), no local colour table.
+    gif.push(0x2C);
+    gif.extend_from_slice(&[0, 0, 0, 0]);
+    gif.extend_from_slice(&1u16.to_le_bytes());
+    gif.extend_from_slice(&1u16.to_le_bytes());
+    gif.push(0x00);
+    // LZW min code size 2, one sub-block of 2 bytes, block terminator, trailer.
+    gif.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00, 0x3B]);
+    gif
 }
 
 /// Builds a 24x24 source image: 8 px purple border around an 8x8 yellow centre.
