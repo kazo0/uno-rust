@@ -27,7 +27,8 @@ pub mod ms_appx;
 pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
 pub use asset_loader::{
     AssetLoadFn, AssetLoader, LoadError, complete_load, display_scale, install_asset_loader,
-    install_image_decoder, set_display_scale, uninstall_asset_loader, uninstall_image_decoder,
+    install_image_decoder, request_asset, set_display_scale, take_asset_result,
+    uninstall_asset_loader, uninstall_image_decoder,
 };
 pub use bitmap_image::{
     BitmapImage, ImageFailedEventArgs, ImageFailedHandlerFn, ImageHandlerReleaseFn,
