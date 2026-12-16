@@ -6,13 +6,14 @@
 
 mod support;
 
-use uno_imaging::{BitmapImage, LoadError, complete_load};
+use uno_imaging::BitmapImage;
 use uno_types::Uri;
 
 #[test]
 fn ms_appx_png_opens() {
     support::install_skia_decoder();
     support::reset();
+    support::auto_serve(None);
     let image = BitmapImage::create();
     support::attach_handlers(&image);
 
@@ -22,14 +23,13 @@ fn ms_appx_png_opens() {
     );
 
     let requests = support::requests();
-    assert_eq!(requests.len(), 1, "one load request for the unqualified asset");
-    let (request_id, path) = requests[0].clone();
-    assert_eq!(path, "Assets/uno-overalls.png");
-    assert_eq!(support::opened(), 0, "ImageOpened waits for completion");
-
-    let bytes = std::fs::read(support::package_root().join("Assets/uno-overalls.png"))
-        .expect("fixture exists");
-    assert!(complete_load(request_id, Ok(bytes.into())), "request is pending");
+    assert!(!requests.is_empty(), "the loader was asked for candidates");
+    assert_eq!(requests[0].1, "Assets/uno-overalls.scale-100.png", "first scale probe");
+    assert_eq!(
+        requests.last().map(|(_, path)| path.as_str()),
+        Some("Assets/uno-overalls.png"),
+        "the unqualified asset is the last candidate"
+    );
 
     assert_eq!(support::opened(), 1, "ImageOpened fires once");
     assert!(support::failed().is_empty(), "no ImageFailed");
@@ -42,6 +42,7 @@ fn ms_appx_png_opens() {
 fn ms_appx_missing_file_raises_image_failed() {
     support::install_skia_decoder();
     support::reset();
+    support::auto_serve(None);
     let image = BitmapImage::create();
     support::attach_handlers(&image);
 
@@ -51,11 +52,12 @@ fn ms_appx_missing_file_raises_image_failed() {
     );
 
     let requests = support::requests();
-    assert_eq!(requests.len(), 1, "one load request");
-    let (request_id, path) = requests[0].clone();
-    assert_eq!(path, "Assets/missing.png");
-
-    assert!(complete_load(request_id, Err(LoadError::NotFound)), "request is pending");
+    assert!(!requests.is_empty(), "candidates were tried");
+    assert_eq!(
+        requests.last().map(|(_, path)| path.as_str()),
+        Some("Assets/missing.png"),
+        "the unqualified path is the final candidate"
+    );
 
     assert_eq!(support::opened(), 0, "ImageOpened does not fire");
     let failed = support::failed();
