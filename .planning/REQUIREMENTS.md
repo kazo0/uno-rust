@@ -23,8 +23,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **OBJM-01**: Runtime type metadata with name-to-type lookup and activation by type name.
 - [x] **OBJM-02**: `DependencyObject`/`DependencyProperty` with the full value-precedence stack (animation > local > template/style setter > inherited > default).
 - [x] **OBJM-03**: Property metadata — default value, `PropertyChangedCallback`, `CreateDefaultValueCallback`, `ReadLocalValue`, `ClearValue`, `GetAnimationBaseValue`, `RegisterPropertyChangedCallback`.
-- [ ] **OBJM-04**: Attached properties (Grid.Row, Canvas.Left, AutomationProperties.*, …).
-- [ ] **OBJM-05**: Inherited properties (DataContext, FlowDirection, font properties, Foreground, RequestedTheme, text scale) flowing along the tree.
+- [x] **OBJM-04**: Attached properties (Grid.Row, Canvas.Left, AutomationProperties.*, …).
+- [x] **OBJM-05**: Inherited properties (DataContext, FlowDirection, font properties, Foreground, RequestedTheme, text scale) flowing along the tree.
 - [x] **OBJM-06**: Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, collections, Uri).
 - [x] **OBJM-07**: Collections with change notifications (DependencyObjectCollection, UIElementCollection, ItemCollection, observable vectors).
 - [x] **OBJM-08**: Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, `RunAsync`).
@@ -33,7 +33,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Trees, Events, Input, Focus (TREE)
 
 - [x] **TREE-01**: Logical and visual trees with `VisualTreeHelper`, `Parent`, and WinUI's Loaded/Unloaded/enter/leave ordering.
-- [ ] **TREE-02**: Name scopes (`x:Name`, `FindName`, per-template and per-UserControl scopes).
+- [x] **TREE-02**: Name scopes (`x:Name`, `FindName`, per-template and per-UserControl scopes).
 - [x] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
 - [ ] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
 - [ ] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
@@ -211,14 +211,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 | OBJM-01 | Phase 2 | Complete |
 | OBJM-02 | Phase 2 | Complete |
 | OBJM-03 | Phase 2 | Complete |
-| OBJM-04 | Phase 2 | Pending |
-| OBJM-05 | Phase 2 | Pending |
+| OBJM-04 | Phase 2 | Complete |
+| OBJM-05 | Phase 2 | Complete |
 | OBJM-06 | Phase 2 | Complete |
 | OBJM-07 | Phase 2 | Complete |
 | OBJM-08 | Phase 2 | Complete |
 | OBJM-09 | Phase 2 | Complete |
 | TREE-01 | Phase 2 | Complete |
-| TREE-02 | Phase 2 | Pending |
+| TREE-02 | Phase 2 | Complete |
 | TREE-03 | Phase 2 | Complete |
 | TREE-04 | Phase 5 | Pending |
 | TREE-05 | Phase 5 | Pending |
