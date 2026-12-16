@@ -18,11 +18,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod animated_frames;
 pub mod asset_loader;
 pub mod bitmap_image;
 pub mod image_source;
 pub mod ms_appx;
 
+pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
 pub use asset_loader::{
     AssetLoadFn, AssetLoader, LoadError, complete_load, display_scale, install_asset_loader,
     install_image_decoder, set_display_scale, uninstall_asset_loader, uninstall_image_decoder,
