@@ -106,8 +106,36 @@ impl DependencyObject {
     ///
     /// Framework-internal, not part of the projected API: tree operations (`UIElementCollection`
     /// and `ContentControl`/`UserControl` content changes) call this; app code does not.
+    ///
+    /// A move that changes the parent re-evaluates the inherited properties the old or new
+    /// ancestor chain sets, and fires change callouts on the object and its descendants whose
+    /// effective inherited value changed (Uno's parent-change propagation; WinUI inherits
+    /// lazily on read, so the callouts are the observable difference).
     pub fn set_parent(&self, parent: Option<&Strong<DependencyObject>>) {
+        let old_parent = self.parent();
+        let unchanged = match (&old_parent, parent) {
+            (Some(old), Some(new)) => old.ptr_eq(new),
+            (None, None) => true,
+            _ => false,
+        };
+        if unchanged {
+            *self.parent.borrow_mut() = parent.map(Strong::downgrade);
+            return;
+        }
+        let mut candidates =
+            crate::inherited_properties::inherited_properties_set_on_chain(old_parent.as_ref());
+        candidates.extend(
+            crate::inherited_properties::inherited_properties_set_on_chain(parent),
+        );
+        candidates.sort_unstable();
+        candidates.dedup();
+        let snapshot = (!candidates.is_empty()).then(|| {
+            crate::inherited_properties::snapshot_parent_change(self, &candidates)
+        });
         *self.parent.borrow_mut() = parent.map(Strong::downgrade);
+        if let Some(snapshot) = snapshot {
+            crate::inherited_properties::apply_parent_change(self, snapshot);
+        }
     }
 
     /// Allocates an object of the vtable's own type index.

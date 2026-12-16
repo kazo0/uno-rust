@@ -224,6 +224,14 @@ impl DependencyObject {
             if !is_assignable_from(owner, self.type_index) {
                 return Err(PropertyError::NotOnType);
             }
+        } else {
+            // Attached properties are valid on the model's `target_type` and its subclasses
+            // (`MetadataAPI::IsAssignableFrom(targetType, type)`, DependencyObject.cpp:1117);
+            // custom properties carry no target type and accept any object.
+            let target = inherited_properties::property_target_type(property);
+            if target != 0 && !is_assignable_from(TypeIndex(target), self.type_index) {
+                return Err(PropertyError::NotOnType);
+            }
         }
         Ok(Resolved {
             value_kind,

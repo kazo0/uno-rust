@@ -1,5 +1,5 @@
 //! Inherited dependency properties along the tree (OBJM-05): the lazy same-DP walk and change
-//! propagation (the text-formatting family lives in [`crate::text_formatting`]).
+//! propagation, including the cross-DP text-formatting family ([`crate::text_formatting`]).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp
@@ -14,14 +14,18 @@
 //! walks the inheritance parent chain to the first ancestor that is of the declaring type and
 //! whose value is not the default (`IsPropertyDefault`, :2831); when none is found it falls
 //! back to `GetDefaultInheritedPropertyValue` (xcpcore.cpp:1468). A style-set value counts as
-//! not-default, so it is inherited by descendants.
+//! not-default, so it is inherited by descendants. The text formatting family is resolved the
+//! same way, but the ancestor's property is the corresponding DP of the same family
+//! (`GetCorrespondingInheritedProperty`, InheritedProperties.cpp:502) instead of the same DP.
 //!
 //! When an inherited property's effective value changes, `OnPropertySet` (:1956) calls
 //! `MarkInheritedPropertyDirty`; `CUIElement::MarkInheritedPropertyDirty` (uielement.cpp:14408)
 //! walks the children pre-order and raises a change notification on every descendant that does
 //! not set the property locally, skipping a locally-set child's whole subtree. The walk here is
 //! iterative (explicit stack) so a 10,000-deep tree cannot overflow a small thread stack
-//! (T-02-33), and it calls out through the one change path with no borrow held (T-02-34).
+//! (T-02-33), and it calls out through the one change path with no borrow held (T-02-34). A
+//! parent-link change runs the same comparison for the inherited properties any ancestor sets,
+//! so attaching a child to a tree notifies it of the values it now inherits.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{
@@ -30,6 +34,7 @@ use uno_meta::metadata_api::{
 use uno_meta::tables::{PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS};
 
 use crate::dependency_object::DependencyObject;
+use crate::text_formatting;
 use crate::value::Value;
 
 /// Whether `property` is value-inherited (`PROP_FLAG_INHERITS`, XamlOM `IsValueInherited`).
@@ -61,6 +66,19 @@ pub(crate) fn property_applies_to(property: PropertyIndex, object: &DependencyOb
     }
 }
 
+/// The property of the same inheritance family on `object` that `property` corresponds to:
+/// the same property for same-DP inheritance, the element's own owner-type DP for a text
+/// formatting family property (`GetCorrespondingInheritedProperty`).
+fn corresponding_property_for(
+    property: PropertyIndex,
+    object: &DependencyObject,
+) -> Option<PropertyIndex> {
+    match text_formatting::family_of(property) {
+        Some(family) => text_formatting::corresponding_property(family, object),
+        None => property_applies_to(property, object).then_some(property),
+    }
+}
+
 /// Whether `object` sets `property` itself (any base level or an animation), which shadows any
 /// ancestor value (`!IsPropertyDefault`, PropertySystem.cpp:2831).
 pub(crate) fn has_own_value(object: &DependencyObject, property: PropertyIndex) -> bool {
@@ -79,13 +97,15 @@ pub(crate) fn children_of(object: &DependencyObject) -> Vec<Strong<DependencyObj
     children
 }
 
-/// The own effective value of `property` on `object`, if `object` sets it.
+/// The own effective value of `property` on `object`, if `object` sets the property of the
+/// same family itself.
 fn own_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
-    if property_applies_to(property, object) && has_own_value(object, property) {
+    let target = corresponding_property_for(property, object)?;
+    if has_own_value(object, target) {
         Some(
             object
-                .stored_effective(property)
-                .unwrap_or_else(|| object.default_value_for(property)),
+                .stored_effective(target)
+                .unwrap_or_else(|| object.default_value_for(target)),
         )
     } else {
         None
@@ -93,7 +113,8 @@ fn own_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value
 }
 
 /// `GetValueInherited` (PropertySystem.cpp:858-884): walk from `object` up the parent chain to
-/// the first object that supports `property` and sets it; `None` when no ancestor does.
+/// the first object that supports `property`'s family and sets it; `None` when no ancestor
+/// does.
 pub(crate) fn inherited_walk(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
     if let Some(value) = own_value(object, property) {
         return Some(value);
@@ -141,19 +162,19 @@ pub(crate) fn snapshot_descendants(
             stack.extend(children.into_iter().rev().map(|child| (child, true)));
             continue;
         }
-        if !property_applies_to(property, &node) {
+        let Some(target) = corresponding_property_for(property, &node) else {
             stack.extend(children.into_iter().rev().map(|child| (child, false)));
             continue;
-        }
-        if has_own_value(&node, property) {
+        };
+        if has_own_value(&node, target) {
             // A locally-set child blocks inheritance of this property for its whole subtree.
             stack.extend(children.into_iter().rev().map(|child| (child, true)));
             continue;
         }
-        let old_value = node.get_value(property);
+        let old_value = node.get_value(target);
         out.push(DescendantChange {
             node: node.clone(),
-            property,
+            property: target,
             old_value,
         });
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
@@ -172,9 +193,99 @@ pub(crate) fn propagate_change(snapshot: Vec<DescendantChange>) {
         }
         let new_value = change.node.get_value(change.property);
         if new_value != change.old_value {
-            change.node
+            change
+                .node
                 .dispatch_change(change.property, change.old_value, new_value);
         }
     }
 }
 
+/// The inherited properties that any object on `start`'s ancestor chain sets itself. Only
+/// these can change value on a parent change, so the parent-change snapshot is limited to them
+/// and a tree with no inherited values pays nothing.
+pub(crate) fn inherited_properties_set_on_chain(
+    start: Option<&Strong<DependencyObject>>,
+) -> Vec<PropertyIndex> {
+    let mut out = Vec::new();
+    let mut current = start.cloned();
+    while let Some(node) = current {
+        {
+            let store = node.store.borrow();
+            for (property, entry) in store.iter() {
+                if (entry.base().is_some() || entry.modifier.is_some())
+                    && property_inherits(*property)
+                {
+                    out.push(*property);
+                }
+            }
+        }
+        current = node.parent();
+    }
+    out
+}
+
+/// Old effective values of a subtree across a parent-link change, limited to `candidates`.
+pub(crate) struct ParentChangeSnapshot {
+    self_entries: Vec<(PropertyIndex, Value)>,
+    descendants: Vec<DescendantChange>,
+}
+
+/// The distinct family properties on `object` that `candidates` map to.
+fn targets_for(node: &DependencyObject, candidates: &[PropertyIndex]) -> Vec<PropertyIndex> {
+    let mut targets: Vec<PropertyIndex> = candidates
+        .iter()
+        .filter_map(|&property| corresponding_property_for(property, node))
+        .collect();
+    targets.sort_unstable();
+    targets.dedup();
+    targets
+}
+
+/// Records `root`'s and its descendants' effective values for every candidate inherited
+/// property, before the parent link is changed.
+pub(crate) fn snapshot_parent_change(
+    root: &DependencyObject,
+    candidates: &[PropertyIndex],
+) -> ParentChangeSnapshot {
+    let self_entries = targets_for(root, candidates)
+        .into_iter()
+        .map(|property| (property, root.get_value(property)))
+        .collect();
+    let mut descendants = Vec::new();
+    let mut stack: Vec<Strong<DependencyObject>> = children_of(root).into_iter().rev().collect();
+    while let Some(node) = stack.pop() {
+        for property in targets_for(&node, candidates) {
+            let old_value = node.get_value(property);
+            descendants.push(DescendantChange {
+                node: node.clone(),
+                property,
+                old_value,
+            });
+        }
+        let children = children_of(&node);
+        stack.extend(children.into_iter().rev());
+    }
+    ParentChangeSnapshot {
+        self_entries,
+        descendants,
+    }
+}
+
+/// Fires the change callouts of `root` and its descendants whose effective inherited value
+/// changed because `root`'s parent link moved.
+pub(crate) fn apply_parent_change(root: &DependencyObject, snapshot: ParentChangeSnapshot) {
+    for (property, old_value) in snapshot.self_entries {
+        let new_value = root.get_value(property);
+        if new_value != old_value {
+            root.dispatch_change(property, old_value, new_value);
+        }
+    }
+    for change in snapshot.descendants {
+        let new_value = change.node.get_value(change.property);
+        if new_value != change.old_value {
+            change
+                .node
+                .dispatch_change(change.property, change.old_value, new_value);
+        }
+    }
+}
