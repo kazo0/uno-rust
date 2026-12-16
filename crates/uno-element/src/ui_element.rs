@@ -20,7 +20,6 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_composition::{Compositor, ContainerVisual, Visual};
-use uno_gfx::IDENTITY_4X4;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
 use uno_meta::tables::{
     PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
@@ -33,11 +32,12 @@ use uno_meta::tables::{
     PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL, PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH,
     PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL, PROP_RELATIVEPANEL_BELOW,
     PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_OPACITY,
+    PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
     PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
     PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN, PROP_VARIABLESIZEDWRAPGRID_ROWSPAN,
     TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
@@ -45,6 +45,7 @@ use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
+use crate::transform::{IDENTITY_3X2, Transform, mat3x2_mul};
 
 pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENT),
@@ -71,6 +72,26 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
         if flags & PROP_FLAG_AFFECTS_ARRANGE != 0 {
             UIElement::invalidate_arrange(object);
         }
+    }
+    // `CUIElement::NWSetTransformDirty` / Uno `OnRenderTransformChanged`: a render transform or
+    // origin change updates the owner's visual transform matrix only — no re-measure and no
+    // content re-record. The element registers itself as a weak owner of the transform so later
+    // transform property changes notify it (one type-erased observer, no closures).
+    if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM) {
+        if let Value::Object(old) = &change.old_value
+            && Transform::is_transform(old)
+        {
+            crate::transform::unregister_transform_owner(old, object);
+        }
+        // The new transform's weak owner is registered by the visual sync, where the element's
+        // `Strong` is available; clearing the marker makes the next sync register it.
+        object.render_state_mut::<ElementRenderState, _>(|state| {
+            state.registered_transform = None;
+        });
+        UIElement::on_render_transform_changed(object);
+    }
+    if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN) {
+        UIElement::on_render_transform_changed(object);
     }
     if (change.property == PropertyIndex(PROP_CANVAS_LEFT)
         || change.property == PropertyIndex(PROP_CANVAS_TOP))
@@ -151,6 +172,9 @@ pub(crate) struct ElementRenderState {
     /// the element's visual by the layout pass. Viewbox sets its child's scale here
     /// (`CViewbox`'s `ScaleTransform` on its container, Viewbox.cpp:20-21); `None` is identity.
     pub(crate) layout_transform: Option<[f32; 6]>,
+    /// Address of the `RenderTransform` this element registered as a weak owner of, so the
+    /// visual sync registers it once (`sync_render_transform_owner`).
+    pub(crate) registered_transform: Option<usize>,
 }
 
 /// `CUIElement::IsCollapsed` (components/elements/UIElement.cpp:1662): `Visibility` is
@@ -564,9 +588,23 @@ impl UIElement {
         element.render_state_mut::<ElementRenderState, _>(|state| state.render_dirty = true);
     }
 
+    /// Recomputes `element`'s visual transform matrix in place after its `RenderTransform`, its
+    /// `RenderTransformOrigin` or a property of its transform changed (`CTransform::NWSetRenderDirty`
+    /// -> `UIElement::NWSetTransformDirty`). Touches only the visual transform: no layout pass and
+    /// no content re-record.
+    pub(crate) fn on_render_transform_changed(element: &DependencyObject) {
+        if let Some(visual) = Self::existing_visual(element) {
+            let matrix = mat4x4_from_3x2(&element_transform_matrix(element));
+            visual.set_transform_matrix(&matrix);
+        }
+    }
+
     /// Synchronises `element`'s visual with its current layout state, marking it render-dirty
-    /// when its render size changed (record bounds follow the size).
-    pub(crate) fn sync_visual(element: &DependencyObject) {
+    /// when its render size changed (record bounds follow the size). Also registers the element
+    /// as a weak owner of its `RenderTransform` so transform property changes update the visual
+    /// transform in place.
+    pub(crate) fn sync_visual(element: &Strong<DependencyObject>) {
+        sync_render_transform_owner(element);
         let visual = visual_for(element);
         let size_changed = apply_element_to_visual(element, &visual);
         if size_changed {
@@ -652,13 +690,76 @@ fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> bool 
     visual.set_is_visible(visible);
     // Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
     visual.set_opacity(if visible { opacity } else { 0.0 });
-    // A layout transform (Viewbox's child scale) becomes the visual's transform matrix.
-    let matrix = match UIElement::layout_transform(element) {
-        Some(transform) => mat4x4_from_3x2(&transform),
-        None => IDENTITY_4X4,
-    };
+    // RenderTransform (about RenderTransformOrigin) followed by the layout transform (Viewbox's
+    // child scale) becomes the visual's transform matrix; the visual's own local matrix appends
+    // the arrange offset after it (`Visual.LocalMatrix`).
+    let matrix = mat4x4_from_3x2(&element_transform_matrix(element));
     visual.set_transform_matrix(&matrix);
     size_changed
+}
+
+/// Registers `element` as a weak owner of its current `RenderTransform`, once per transform
+/// object (the transform's one observer then notifies this element of property changes).
+fn sync_render_transform_owner(element: &Strong<DependencyObject>) {
+    let Value::Object(transform) =
+        element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM))
+    else {
+        return;
+    };
+    if !Transform::is_transform(&transform) {
+        return;
+    }
+    let ptr = &*transform as *const DependencyObject as usize;
+    let already = element
+        .render_state::<ElementRenderState, _>(|state| state.registered_transform == Some(ptr))
+        .unwrap_or(false);
+    if already {
+        return;
+    }
+    crate::transform::register_transform_owner(&transform, element.downgrade());
+    element.with_render_state::<ElementRenderState, _>(|state| {
+        state.registered_transform = Some(ptr);
+    });
+}
+
+/// The element's `RenderTransformOrigin` as a fraction of the render size (default 0,0).
+fn render_transform_origin(element: &DependencyObject) -> PointF {
+    match element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN)) {
+        Value::Struct(StructValue::Point(point)) => PointF {
+            x: point.x as f32,
+            y: point.y as f32,
+        },
+        _ => PointF { x: 0.0, y: 0.0 },
+    }
+}
+
+/// The element's `RenderTransform` matrix with `RenderTransformOrigin` applied: the origin is
+/// `RenderTransformOrigin * RenderSize` in element-local pixels (`XamlLocalTransformBuilder::
+/// ApplyTransform`, `UIElement.cpp:252-260`). Identity when no transform is set.
+fn render_transform_matrix(element: &DependencyObject) -> [f32; 6] {
+    let Value::Object(transform) =
+        element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM))
+    else {
+        return IDENTITY_3X2;
+    };
+    if !Transform::is_transform(&transform) {
+        return IDENTITY_3X2;
+    }
+    let origin = render_transform_origin(element);
+    let size = UIElement::render_size(element);
+    Transform::matrix_with_origin(
+        &transform,
+        origin.x * size.width,
+        origin.y * size.height,
+    )
+}
+
+/// The element's local 3x2 transform: `RenderTransform` (about its origin), then the layout
+/// transform (Viewbox's child scale). The visual's local matrix appends the arrange offset.
+pub(crate) fn element_transform_matrix(element: &DependencyObject) -> [f32; 6] {
+    let render = render_transform_matrix(element);
+    let layout = UIElement::layout_transform(element).unwrap_or(IDENTITY_3X2);
+    mat3x2_mul(&render, &layout)
 }
 
 /// Widens a row-vector `Matrix3x2` (`[m11, m12, m21, m22, m31, m32]`) into a `Matrix4x4`

@@ -42,6 +42,7 @@ use crate::scroll_content_presenter::ScrollContentPresenter;
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
+use crate::transform::{RotateTransform, ScaleTransform, SkewTransform, TranslateTransform};
 use crate::ui_element::UIElement;
 use crate::user_control::UserControl;
 use crate::variable_sized_wrap_grid::VariableSizedWrapGrid;
@@ -102,7 +103,11 @@ pub static VTABLES: &[&ClassVTable] = &[
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
     FontFamily::class_vtable(),                 // 779
+    RotateTransform::class_vtable(),            // 836
+    ScaleTransform::class_vtable(),             // 837
+    SkewTransform::class_vtable(),              // 839
     SolidColorBrush::class_vtable(),            // 840
+    TranslateTransform::class_vtable(),         // 850
 ];
 
 fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
