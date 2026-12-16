@@ -1,0 +1,1260 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        120,
+        400
+      ],
+      "layout_slot": [
+        0,
+        0,
+        400,
+        400
+      ],
+      "name": "root",
+      "render_size": [
+        400,
+        4118
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        120,
+        22
+      ],
+      "layout_slot": [
+        0,
+        0,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-None-latin",
+      "render_size": [
+        335,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        22
+      ],
+      "desired": [
+        115,
+        22
+      ],
+      "layout_slot": [
+        0,
+        22,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-CharacterEllipsis-latin",
+      "render_size": [
+        120,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        44
+      ],
+      "desired": [
+        85,
+        22
+      ],
+      "layout_slot": [
+        0,
+        44,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-WordEllipsis-latin",
+      "render_size": [
+        120,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        66
+      ],
+      "desired": [
+        120,
+        22
+      ],
+      "layout_slot": [
+        0,
+        66,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-Clip-latin",
+      "render_size": [
+        335,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        88
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        88,
+        120,
+        88
+      ],
+      "name": "wrap-Wrap-None-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        176
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        176,
+        120,
+        88
+      ],
+      "name": "wrap-Wrap-CharacterEllipsis-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        264
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        264,
+        120,
+        88
+      ],
+      "name": "wrap-Wrap-WordEllipsis-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        352
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        352,
+        120,
+        88
+      ],
+      "name": "wrap-Wrap-Clip-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        440
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        440,
+        120,
+        88
+      ],
+      "name": "wrap-WrapWholeWords-None-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        528
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        528,
+        120,
+        88
+      ],
+      "name": "wrap-WrapWholeWords-CharacterEllipsis-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        616
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        616,
+        120,
+        88
+      ],
+      "name": "wrap-WrapWholeWords-WordEllipsis-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        704
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        704,
+        120,
+        88
+      ],
+      "name": "wrap-WrapWholeWords-Clip-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        792
+      ],
+      "desired": [
+        89,
+        44
+      ],
+      "layout_slot": [
+        0,
+        792,
+        120,
+        44
+      ],
+      "name": "maxlines2-latin",
+      "render_size": [
+        120,
+        44
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        836
+      ],
+      "desired": [
+        113,
+        96
+      ],
+      "layout_slot": [
+        0,
+        836,
+        120,
+        96
+      ],
+      "name": "lineheight24-MaxHeight-latin",
+      "render_size": [
+        120,
+        96
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        932
+      ],
+      "desired": [
+        113,
+        96
+      ],
+      "layout_slot": [
+        0,
+        932,
+        120,
+        96
+      ],
+      "name": "lineheight24-BlockLineHeight-latin",
+      "render_size": [
+        120,
+        96
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1028
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        1028,
+        120,
+        88
+      ],
+      "name": "align-Center-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1116
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        1116,
+        120,
+        88
+      ],
+      "name": "align-Right-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1204
+      ],
+      "desired": [
+        120,
+        88
+      ],
+      "layout_slot": [
+        0,
+        1204,
+        120,
+        88
+      ],
+      "name": "align-Justify-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1292
+      ],
+      "desired": [
+        113,
+        88
+      ],
+      "layout_slot": [
+        0,
+        1292,
+        120,
+        88
+      ],
+      "name": "flow-rtl-latin",
+      "render_size": [
+        120,
+        88
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1380
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1380,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-None-arabic",
+      "render_size": [
+        314,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1414
+      ],
+      "desired": [
+        117,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1414,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-CharacterEllipsis-arabic",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1448
+      ],
+      "desired": [
+        95,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1448,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-WordEllipsis-arabic",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1482
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1482,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-Clip-arabic",
+      "render_size": [
+        314,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1516
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1516,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-None-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1618
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1618,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-CharacterEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1720
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1720,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-WordEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1822
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1822,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-Clip-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1924
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1924,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-None-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2026
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2026,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-CharacterEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2128
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2128,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-WordEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2230
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2230,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-Clip-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2332
+      ],
+      "desired": [
+        112,
+        68
+      ],
+      "layout_slot": [
+        0,
+        2332,
+        120,
+        68
+      ],
+      "name": "maxlines2-arabic",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2400
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2400,
+        120,
+        102
+      ],
+      "name": "lineheight24-MaxHeight-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2502
+      ],
+      "desired": [
+        109,
+        72
+      ],
+      "layout_slot": [
+        0,
+        2502,
+        120,
+        72
+      ],
+      "name": "lineheight24-BlockLineHeight-arabic",
+      "render_size": [
+        120,
+        72
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2574
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2574,
+        120,
+        102
+      ],
+      "name": "align-Center-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2676
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2676,
+        120,
+        102
+      ],
+      "name": "align-Right-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2778
+      ],
+      "desired": [
+        120,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2778,
+        120,
+        102
+      ],
+      "name": "align-Justify-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2880
+      ],
+      "desired": [
+        109,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2880,
+        120,
+        102
+      ],
+      "name": "flow-rtl-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2982
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        2982,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-None-mixed",
+      "render_size": [
+        192,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3016
+      ],
+      "desired": [
+        116,
+        34
+      ],
+      "layout_slot": [
+        0,
+        3016,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-CharacterEllipsis-mixed",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3050
+      ],
+      "desired": [
+        90,
+        34
+      ],
+      "layout_slot": [
+        0,
+        3050,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-WordEllipsis-mixed",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3084
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        3084,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-Clip-mixed",
+      "render_size": [
+        192,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3118
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3118,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-None-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3186
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3186,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-CharacterEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3254
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3254,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-WordEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3322
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3322,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-Clip-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3390
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3390,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-None-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3458
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3458,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-CharacterEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3526
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3526,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-WordEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3594
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3594,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-Clip-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3662
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3662,
+        120,
+        68
+      ],
+      "name": "maxlines2-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3730
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3730,
+        120,
+        68
+      ],
+      "name": "lineheight24-MaxHeight-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3798
+      ],
+      "desired": [
+        111,
+        48
+      ],
+      "layout_slot": [
+        0,
+        3798,
+        120,
+        48
+      ],
+      "name": "lineheight24-BlockLineHeight-mixed",
+      "render_size": [
+        120,
+        48
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3846
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3846,
+        120,
+        68
+      ],
+      "name": "align-Center-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3914
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3914,
+        120,
+        68
+      ],
+      "name": "align-Right-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3982
+      ],
+      "desired": [
+        120,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3982,
+        120,
+        68
+      ],
+      "name": "align-Justify-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        4050
+      ],
+      "desired": [
+        111,
+        68
+      ],
+      "layout_slot": [
+        0,
+        4050,
+        120,
+        68
+      ],
+      "name": "flow-rtl-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    }
+  ],
+  "scale": 1,
+  "scene": "text-wrap-trim",
+  "source": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs:376-1011",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    400,
+    400
+  ]
+}

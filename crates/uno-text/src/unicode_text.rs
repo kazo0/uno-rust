@@ -121,6 +121,8 @@ pub struct TextLineInfo {
     pub baseline: f32,
     /// Whether the line ends with an ellipsis cluster.
     pub has_ellipsis: bool,
+    /// Text offset where the ellipsis replaced the rest of the line, when trimmed.
+    pub ellipsis_start: Option<usize>,
     /// Number of clusters drawn on the line (ellipsis included).
     pub cluster_count: usize,
 }
@@ -301,6 +303,9 @@ impl UnicodeText {
                     height: line.line_height,
                     baseline: line.baseline_offset,
                     has_ellipsis: line.has_ellipsis,
+                    ellipsis_start: line
+                        .ellipsis
+                        .map(|ellipsis| layout.clusters[ellipsis].start),
                     cluster_count: visual.clusters.len(),
                 })
                 .collect()
@@ -1458,7 +1463,23 @@ fn itemize_and_shape(
         rtl = bidi.para_level % 2 == 1;
         para_level = bidi.para_level;
         bidi_levels = bidi.levels;
-        bidi_breaks = bidi_breaks_from_levels(&bidi_levels, text.len());
+        // Uno builds its shaping bidi breaks from `ubidi_getVisualRun`, which reports runs in
+        // visual order (UnicodeText.ShapedText.cs:363-367); the shaping-run walker consumes that
+        // list as-is, so keep the visual order exactly.
+        bidi_breaks = bidi
+            .runs
+            .iter()
+            .map(|run| {
+                (
+                    run.logical_start + run.length,
+                    if run.level % 2 == 1 {
+                        FlowDirection::RightToLeft
+                    } else {
+                        FlowDirection::LeftToRight
+                    },
+                )
+            })
+            .collect();
         if let Some(run) = bidi.runs.iter().find(|run| run.logical_start == 0) {
             let run_rtl = run.level % 2 == 1;
             let flow_rtl = paragraph.flow_direction == FlowDirection::RightToLeft;
@@ -1643,33 +1664,3 @@ fn make_cluster(
     }
 }
 
-fn bidi_breaks_from_levels(levels: &[u8], text_len: usize) -> Vec<(usize, FlowDirection)> {
-    let mut breaks = Vec::new();
-    if text_len == 0 {
-        return breaks;
-    }
-    let mut current_rtl = levels.first().copied().unwrap_or(0) % 2 == 1;
-    for index in 1..text_len {
-        let rtl = levels.get(index).copied().unwrap_or(0) % 2 == 1;
-        if rtl != current_rtl {
-            breaks.push((
-                index,
-                if current_rtl {
-                    FlowDirection::RightToLeft
-                } else {
-                    FlowDirection::LeftToRight
-                },
-            ));
-            current_rtl = rtl;
-        }
-    }
-    breaks.push((
-        text_len,
-        if current_rtl {
-            FlowDirection::RightToLeft
-        } else {
-            FlowDirection::LeftToRight
-        },
-    ));
-    breaks
-}
