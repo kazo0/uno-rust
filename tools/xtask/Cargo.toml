@@ -4,6 +4,9 @@ version = "0.0.0"
 edition.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # PNG decode/encode for `image-diff` (TOOL-06). Discretionary (D-15), recorded in SPIKE-REPORT.md.
 png = "=0.18.1"

@@ -1,0 +1,20 @@
+[package]
+name = "uno-capi"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+uno-base.workspace = true
+uno-types.workspace = true
+uno-meta.workspace = true
+uno-props.workspace = true
+uno-dispatch.workspace = true
+uno-element.workspace = true
+slotmap.workspace = true

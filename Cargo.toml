@@ -1,12 +1,34 @@
 [workspace]
 resolver = "3"
-members = ["tools/xtask", "apps/hello"]
-# Phase 1 spikes and crates carry their own [workspace] and Cargo.lock so
-# parallel plans never edit this file. Phase 2 folds survivors in (D-03).
-exclude = ["spikes", "crates", "tools/oracles", "tools/api-gen", "tools/skia-bindgen"]
+members = ["tools/xtask", "tools/api-gen", "apps/hello", "crates/*"]
+# Phase 2 folded the survivors in (D-03/D-12): every core crate shares this workspace
+# and its Cargo.lock, so parallel plans never edit this file. Still standalone: the
+# spikes, uno-skia-sys (until Phase 3), the C# oracles and the vendored bindgen.
+exclude = ["spikes", "crates/uno-skia-sys", "tools/oracles", "tools/skia-bindgen"]
 
 [workspace.package]
 edition = "2024"
+
+[workspace.dependencies]
+# D-06 pins (RESEARCH package-legitimacy audit, all OK). Never a caret.
+slotmap = "=1.1.1"
+smallvec = "=1.16.6"
+bitflags = "=2.13.2"
+# Phase 2 core crates (D-12 crate graph).
+uno-host = { path = "crates/uno-host" }
+uno-types = { path = "crates/uno-types" }
+uno-base = { path = "crates/uno-base" }
+uno-meta = { path = "crates/uno-meta" }
+uno-props = { path = "crates/uno-props" }
+uno-dispatch = { path = "crates/uno-dispatch" }
+uno-element = { path = "crates/uno-element" }
+
+[workspace.lints.clippy]
+# TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check
+# clippy cannot express. Every member opts in with `[lints] workspace = true`.
+todo = "deny"
+unimplemented = "deny"
+ignore_without_reason = "deny"
 
 [profile.release]
 

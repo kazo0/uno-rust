@@ -3,8 +3,10 @@
 //! `cargo xtask size [--features F] [--target T]` exit codes: 0 within budget, 1 over budget,
 //! 2 no budget entry for the target (never a silent pass), 3 usage or build error.
 //! `cargo xtask image-diff ...`: see `image_diff.rs`.
+//! `cargo xtask stub-gate`: see `stub_gate.rs`.
 
 mod image_diff;
+mod stub_gate;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -16,7 +18,11 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("size") => size(&args[1..]),
         Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
-        _ => Err("usage: cargo xtask size [--features F] [--target T] | image-diff ...".into()),
+        Some("stub-gate") => stub_gate::run(&args[1..], &workspace_root()),
+        _ => Err(
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate"
+                .into(),
+        ),
     };
     match result {
         Ok(code) => code,
