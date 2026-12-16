@@ -9,7 +9,7 @@ findings:
     title: "Re-entrant release delivers its VectorChanged before the outer mutation's event, so observers get out-of-order and out-of-range indices"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Tests pin the buggy ordering and never observe a re-entrant mutation"
   - id: IN-01
     severity: info
@@ -95,9 +95,9 @@ findings:
     severity: info
     disposition: open
     title: "The two namescope table types are identical"
-open: 22
+open: 21
 total: 23
-recorded: 2026-12-16T16:34:12.495Z
+recorded: 2026-12-16T16:38:11.022Z
 ---
 
 # Phase 02: Code Review Disposition
@@ -105,7 +105,7 @@ recorded: 2026-12-16T16:34:12.495Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
+| WR-01 | warning | fixed | 02-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | WR-02 | warning | fixed | 02-REVIEW-FIX.md (not in the current review) |
 | IN-02 | info | open | - (not in the current review) |
