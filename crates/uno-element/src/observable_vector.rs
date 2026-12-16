@@ -20,9 +20,12 @@
 //!
 //! Dropping a value can run user code: `ForeignRef::drop` calls its release callback, and
 //! releasing the last `Strong<DependencyObject>` drops the object's `ForeignSlot`. Either may
-//! re-enter the collection, so a mutation moves every displaced value out of the list borrow
-//! and drops it after the borrow is released and before `VectorChanged` dispatch, matching
-//! `uno_props` `property_system::update` (drop displaced, then dispatch).
+//! re-enter the collection, so a mutation moves every displaced value out of the list borrow,
+//! queues its own `VectorChanged` notification, then drops the displaced value with no borrow
+//! held, then dispatches. A mutation made by the release callback queues behind the outer
+//! notification, so observers receive events in the order the mutations happened (the
+//! notification carries an index captured before the drop, which is only valid in that order).
+//! The release callback can run before the outer notification is delivered.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -146,8 +149,7 @@ impl ObservableVector {
             let i = checked_item_index(index, items.len())?;
             std::mem::replace(&mut items[i], value)
         };
-        drop(displaced);
-        self.raise(CollectionChange::ItemChanged, index);
+        self.raise_after_drop(CollectionChange::ItemChanged, index, displaced);
         Ok(())
     }
 
@@ -183,8 +185,7 @@ impl ObservableVector {
             let i = checked_item_index(index, items.len())?;
             items.remove(i)
         };
-        drop(displaced);
-        self.raise(CollectionChange::ItemRemoved, index);
+        self.raise_after_drop(CollectionChange::ItemRemoved, index, displaced);
         Ok(())
     }
 
@@ -197,8 +198,7 @@ impl ObservableVector {
             };
             (index as u32, items.pop())
         };
-        drop(displaced);
-        self.raise(CollectionChange::ItemRemoved, index);
+        self.raise_after_drop(CollectionChange::ItemRemoved, index, displaced);
         Ok(())
     }
 
@@ -224,8 +224,7 @@ impl ObservableVector {
     /// unconditionally, including on an already-empty collection.
     pub fn clear(&self) {
         let displaced = std::mem::take(&mut *self.items.borrow_mut());
-        drop(displaced);
-        self.raise(CollectionChange::Reset, 0);
+        self.raise_after_drop(CollectionChange::Reset, 0, displaced);
     }
 
     /// The index of the first item equal to `value`, or `-1` when absent.
@@ -240,8 +239,7 @@ impl ObservableVector {
     /// Replaces every item and raises `Reset(0)`.
     pub fn replace_all(&self, items: Vec<Value>) {
         let displaced = std::mem::replace(&mut *self.items.borrow_mut(), items);
-        drop(displaced);
-        self.raise(CollectionChange::Reset, 0);
+        self.raise_after_drop(CollectionChange::Reset, 0, displaced);
     }
 
     /// Registers a `VectorChanged` observer and returns its token.
@@ -274,6 +272,15 @@ impl ObservableVector {
     /// one; the outer dispatch delivers it after the current observer loop finishes.
     fn raise(&self, change: CollectionChange, index: u32) {
         self.pending.borrow_mut().push_back((change, index));
+        self.drain_pending();
+    }
+
+    /// Queues the notification for a mutation that displaced `displaced`, drops it with no
+    /// borrow held, then drains. A mutation made by the displaced value's release callback
+    /// queues behind this notification, so observers receive events in mutation order.
+    fn raise_after_drop<T>(&self, change: CollectionChange, index: u32, displaced: T) {
+        self.pending.borrow_mut().push_back((change, index));
+        drop(displaced);
         self.drain_pending();
     }
 
