@@ -1,4 +1,4 @@
-/* C harness for the generic ABI (ABI-01): built only against the generated headers.
+/* C harness for the generic ABI (ABI-01/03): built only against the generated headers.
  * Each check prints `ok <name>` or `FAIL <name>`; the program exits non-zero on any FAIL. */
 #include "uno.h"
 #include "uno_generic.h"
@@ -21,6 +21,28 @@ static void check(const char *name, int ok) {
 static void on_wake(void *ctx) { (void)ctx; }
 static void on_request_frame(void *ctx) { (void)ctx; }
 
+typedef struct {
+    int releases;
+} host_thing;
+
+typedef struct {
+    int count;
+    uint64_t handle;
+    uint32_t prop;
+} callback_state;
+
+static void release_thing(void *ud) {
+    host_thing *thing = (host_thing *)ud;
+    thing->releases++;
+}
+
+static void on_property_changed(void *ctx, uint64_t handle, uint32_t prop_id) {
+    callback_state *state = (callback_state *)ctx;
+    state->count++;
+    state->handle = handle;
+    state->prop = prop_id;
+}
+
 int main(void) {
     int32_t st = uno_init(on_wake, on_request_frame, NULL);
     check("init", st == UNO_OK);
@@ -37,6 +59,11 @@ int main(void) {
         check("release_by_name", uno_release(by_name) == UNO_OK);
     }
 
+    const char *button_name = "Microsoft.UI.Xaml.Controls.Button";
+    uint64_t button = 0;
+    st = uno_create_by_name((const uint8_t *)button_name, strlen(button_name), &button);
+    check("not_activatable", st == UNO_ERR_NOT_ACTIVATABLE);
+
     st = uno_set_f64(canvas, UNO_PROP_UIELEMENT_OPACITY, 0.5);
     check("set_opacity", st == UNO_OK);
 
@@ -50,6 +77,45 @@ int main(void) {
     double after = 0.0;
     st = uno_get_f64(canvas, UNO_PROP_UIELEMENT_OPACITY, &after);
     check("stale_handle", st == UNO_ERR_STALE_HANDLE);
+
+    /* Custom Foreign property, change callback and release-once semantics. */
+    uint64_t object = 0;
+    st = uno_create(UNO_TYPE_CANVAS, &object);
+    check("create_for_foreign", st == UNO_OK && object != 0);
+
+    const char *foreign_name = "HostThing";
+    uint32_t foreign_prop = 0;
+    st = uno_register_property(UNO_TYPE_CANVAS, (const uint8_t *)foreign_name,
+                               strlen(foreign_name), UNO_VALUE_KIND_FOREIGN, 0,
+                               &foreign_prop);
+    check("register_foreign_property", st == UNO_OK && foreign_prop >= UNO_DYNAMIC_BASE);
+
+    callback_state callbacks = {0, 0, 0};
+    uint64_t token = 0;
+    st = uno_subscribe_property_changed(object, foreign_prop, on_property_changed,
+                                        &callbacks, NULL, &token);
+    check("subscribe", st == UNO_OK && token != 0);
+
+    host_thing first = {0};
+    st = uno_set_foreign(object, foreign_prop, &first, release_thing);
+    check("set_foreign", st == UNO_OK);
+    check("change_callback",
+          callbacks.count == 1 && callbacks.handle == object &&
+          callbacks.prop == foreign_prop);
+
+    host_thing second = {0};
+    st = uno_set_foreign(object, foreign_prop, &second, release_thing);
+    check("overwrite_foreign", st == UNO_OK);
+    check("foreign_released_once", first.releases == 1 && second.releases == 0);
+    check("change_callback_twice", callbacks.count == 2);
+
+    void *got_ud = NULL;
+    st = uno_get_foreign(object, foreign_prop, &got_ud);
+    check("get_foreign", st == UNO_OK && got_ud == &second);
+
+    st = uno_release(object);
+    check("release_object", st == UNO_OK);
+    check("foreign_released_on_destroy", second.releases == 1);
 
     return failures == 0 ? 0 : 1;
 }

@@ -7,6 +7,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 /**
  * Success.
@@ -180,6 +181,157 @@ int32_t uno_set_f64(uint64_t handle, uint32_t prop_id, double value);
  * `out_value` must be valid for one `f64` write.
  */
 int32_t uno_get_f64(uint64_t handle, uint32_t prop_id, double *out_value);
+
+/**
+ * Sets an `i32` property value by stable property ID.
+ */
+int32_t uno_set_i32(uint64_t handle, uint32_t prop_id, int32_t value);
+
+/**
+ * Gets an `i32` property value by stable property ID.
+ *
+ * # Safety
+ * `out_value` must be valid for one `i32` write.
+ */
+int32_t uno_get_i32(uint64_t handle, uint32_t prop_id, int32_t *out_value);
+
+/**
+ * Sets a `bool` property value by stable property ID.
+ */
+int32_t uno_set_bool(uint64_t handle, uint32_t prop_id, bool value);
+
+/**
+ * Gets a `bool` property value by stable property ID.
+ *
+ * # Safety
+ * `out_value` must be valid for one `bool` write.
+ */
+int32_t uno_get_bool(uint64_t handle, uint32_t prop_id, bool *out_value);
+
+/**
+ * Sets a string property value by stable property ID. `ptr`/`len` is UTF-8.
+ *
+ * # Safety
+ * `ptr` must be valid for reads of `len` bytes (null is allowed only when `len == 0`).
+ */
+int32_t uno_set_string(uint64_t handle, uint32_t prop_id, const uint8_t *ptr, size_t len);
+
+/**
+ * Copies a string property value into `buf` as a NUL-terminated UTF-8 string. Returns the
+ * length in bytes (without the NUL), or a negative status. A null string value copies the
+ * empty string. With a null `buf` and `len == 0` it returns the required length.
+ *
+ * # Safety
+ * `buf` must be null (with `len == 0`) or valid for writes of `len` bytes.
+ */
+int32_t uno_get_string(uint64_t handle, uint32_t prop_id, uint8_t *buf, size_t len);
+
+/**
+ * Sets an object-typed property value to the object named by `value_handle`; handle 0
+ * stores a null object reference.
+ */
+int32_t uno_set_object(uint64_t handle, uint32_t prop_id, uint64_t value_handle);
+
+/**
+ * Gets an object-typed property value and mints a new handle owning one strong reference
+ * to it (release it with `uno_release`). A null object reference writes 0.
+ *
+ * # Safety
+ * `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_get_object(uint64_t handle, uint32_t prop_id, uint64_t *out_handle);
+
+/**
+ * Sets a foreign (host-object) property value: an opaque user-data pointer and the release
+ * callback invoked once when the core drops the value on the UI thread.
+ */
+int32_t uno_set_foreign(uint64_t handle, uint32_t prop_id, void *ud, void (*release)(void*));
+
+/**
+ * Gets the user-data pointer of a foreign property value.
+ *
+ * # Safety
+ * `out_ud` must be valid for one pointer write.
+ */
+int32_t uno_get_foreign(uint64_t handle, uint32_t prop_id, void **out_ud);
+
+/**
+ * Sets a struct property value from components in the API model's field order.
+ *
+ * # Safety
+ * `comps` must be valid for reads of `n` `f64` values (null is allowed only when `n == 0`).
+ */
+int32_t uno_set_struct(uint64_t handle,
+                       uint32_t prop_id,
+                       uint32_t struct_type_id,
+                       const double *comps,
+                       size_t n);
+
+/**
+ * Writes a struct property value's components in the API model's field order.
+ *
+ * # Safety
+ * `comps` must be valid for writes of `n` `f64` values.
+ */
+int32_t uno_get_struct(uint64_t handle,
+                       uint32_t prop_id,
+                       uint32_t struct_type_id,
+                       double *comps,
+                       size_t n);
+
+/**
+ * Sets an enum property value by stable property ID.
+ */
+int32_t uno_set_enum(uint64_t handle, uint32_t prop_id, int64_t value);
+
+/**
+ * Gets an enum property value by stable property ID.
+ *
+ * # Safety
+ * `out_value` must be valid for one `i64` write.
+ */
+int32_t uno_get_enum(uint64_t handle, uint32_t prop_id, int64_t *out_value);
+
+/**
+ * Clears the local value of a property so it falls back to its style or default.
+ */
+int32_t uno_clear_value(uint64_t handle, uint32_t prop_id);
+
+/**
+ * Registers a host-defined dependency property on `owner_type_id` and returns its ID (at
+ * or above `UNO_DYNAMIC_BASE`).
+ *
+ * # Safety
+ * `name_ptr` must be valid for reads of `name_len` bytes (null is allowed only when
+ * `name_len == 0`), and `out_prop_id` must be valid for one `u32` write.
+ */
+int32_t uno_register_property(uint32_t owner_type_id,
+                              const uint8_t *name_ptr,
+                              size_t name_len,
+                              int32_t value_kind,
+                              uint32_t flags,
+                              uint32_t *out_prop_id);
+
+/**
+ * Subscribes a C callback to property changes on `handle` for `prop_id`. The callback
+ * receives the subscription's handle and property ID. `release`, when non-null, is called
+ * with `ctx` when the subscription is removed or the handle is released.
+ *
+ * # Safety
+ * `ctx` must stay valid until the subscription is unsubscribed or the handle is released;
+ * `out_token` must be valid for one `u64` write.
+ */
+int32_t uno_subscribe_property_changed(uint64_t handle,
+                                       uint32_t prop_id,
+                                       void (*cb)(void*, uint64_t, uint32_t),
+                                       void *ctx,
+                                       void (*release)(void*),
+                                       uint64_t *out_token);
+
+/**
+ * Removes a property-change subscription registered with `uno_subscribe_property_changed`.
+ */
+int32_t uno_unsubscribe(uint64_t handle, uint64_t token);
 
 #ifdef __cplusplus
 }  // extern "C"

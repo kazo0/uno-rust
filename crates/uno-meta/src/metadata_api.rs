@@ -59,10 +59,20 @@ impl TypeRef {
         }
     }
 
-    /// Properties declared on this type (not including inherited ones).
+    /// Properties declared on this type (not including inherited ones): the generated
+    /// static entries plus any runtime-registered properties owned by this type.
     pub fn properties(&self) -> Vec<PropRef> {
         match self {
-            TypeRef::Static(t) => t.properties.iter().map(PropRef::Static).collect(),
+            TypeRef::Static(t) => t
+                .properties
+                .iter()
+                .map(PropRef::Static)
+                .chain(
+                    dynamic_metadata::properties_of(TypeIndex(t.id))
+                        .into_iter()
+                        .map(PropRef::Dynamic),
+                )
+                .collect(),
             TypeRef::Dynamic(t) => dynamic_metadata::properties_of(t.index)
                 .into_iter()
                 .map(PropRef::Dynamic)
