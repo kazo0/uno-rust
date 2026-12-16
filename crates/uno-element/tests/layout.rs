@@ -434,7 +434,7 @@ fn max_clamps_explicit_width_matches_oracle() {
 }
 
 #[test]
-fn stretch_with_explicit_size_centers_like_winui() {
+fn stretch_explicit_size_centers_like_winui() {
     for scale in [1.00_f32, 1.25, 1.50, 1.75] {
         let oracle = support::oracle("fe-margin-alignment-minmax", scale);
         let (root, nodes) = build_constraint_scene(scale);

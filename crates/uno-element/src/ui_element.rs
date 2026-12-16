@@ -295,3 +295,81 @@ pub(crate) fn is_self_or_ancestor(
     }
     false
 }
+
+#[cfg(test)]
+mod layout_round_tests {
+    use super::*;
+
+    #[test]
+    fn layout_round_ties_round_toward_positive_infinity() {
+        // XcpRound(x) = floor(x + 0.5):
+        //   0.5  -> floor(1.0)  = 1
+        //  -0.5  -> floor(0.0)  = 0
+        //  -1.5  -> floor(-1.0) = -1   (f64::round would give -2)
+        //   2.5  -> floor(3.0)  = 3
+        assert_eq!(layout_round_value(0.5, 1.0), 1.0);
+        assert_eq!(layout_round_value(-0.5, 1.0), 0.0);
+        assert_eq!(layout_round_value(-1.5, 1.0), -1.0);
+        assert_eq!(layout_round_value(2.5, 1.0), 3.0);
+    }
+
+    #[test]
+    fn layout_round_scales_ties_in_device_pixels() {
+        // 28.5 / 1.5 = 19; scaled by 1.5 -> 28.5; floor(28.5 + 0.5) = 29;
+        // 29 / 1.5 = 19.333333... as f32.
+        let expected = (29.0_f64 / 1.5_f64) as f32;
+        assert_eq!(layout_round_value(28.5 / 1.5, 1.5), expected);
+    }
+
+    #[test]
+    fn layout_round_non_finite_values_pass_through() {
+        for value in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+            let rounded = layout_round_value(value, 1.5);
+            if value.is_nan() {
+                assert!(rounded.is_nan(), "NaN passes through unchanged");
+            } else {
+                assert_eq!(rounded, value, "{value} passes through unchanged");
+            }
+        }
+    }
+
+    #[test]
+    fn layout_round_disabled_arrange_keeps_unrounded_rect() {
+        let element = DependencyObject::with_type(TypeIndex(TYPE_UIELEMENT), &UI_ELEMENT_VTABLE);
+        let raw = RectF {
+            x: 0.3,
+            y: 0.6,
+            width: 10.7,
+            height: 20.4,
+        };
+        // With layout rounding on (the default) at scale 1: floor(x + 0.5) per component.
+        UIElement::arrange(&element, raw);
+        assert_eq!(
+            UIElement::layout_slot(&element),
+            Some(RectF {
+                x: 0.0,
+                y: 1.0,
+                width: 11.0,
+                height: 20.0,
+            })
+        );
+        element
+            .set_value(
+                PropertyIndex(PROP_UIELEMENT_USELAYOUTROUNDING),
+                Value::Bool(false),
+            )
+            .expect("UseLayoutRounding");
+        UIElement::invalidate_arrange(&element);
+        UIElement::arrange(&element, raw);
+        assert_eq!(UIElement::layout_slot(&element), Some(raw));
+        assert_eq!(
+            UIElement::render_size(&element),
+            SizeF {
+                width: 10.7,
+                height: 20.4,
+            }
+        );
+        let offset = UIElement::layout_offset(&element);
+        assert_eq!((offset.x, offset.y), (0.3, 0.6));
+    }
+}
