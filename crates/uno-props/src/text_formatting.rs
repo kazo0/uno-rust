@@ -104,11 +104,11 @@ pub fn corresponding_property(
     object: &DependencyObject,
 ) -> Option<PropertyIndex> {
     let ty = object.type_index();
-    let is_text_block = ty == TypeIndex(TYPE_TEXTBLOCK);
+    let is_text_block = is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), ty);
     let is_rich_text_block = is_assignable_from(TypeIndex(TYPE_RICHTEXTBLOCK), ty);
     let is_control = is_assignable_from(TypeIndex(TYPE_CONTROL), ty);
-    let is_content_presenter = ty == TypeIndex(TYPE_CONTENTPRESENTER);
-    let is_text_element = ty == TypeIndex(TYPE_TEXTELEMENT);
+    let is_content_presenter = is_assignable_from(TypeIndex(TYPE_CONTENTPRESENTER), ty);
+    let is_text_element = is_assignable_from(TypeIndex(TYPE_TEXTELEMENT), ty);
 
     let property = match family {
         TextFamily::CharacterSpacing => {
@@ -219,4 +219,82 @@ pub fn corresponding_property(
         }
     };
     Some(PropertyIndex(property))
+}
+
+#[cfg(test)]
+mod tests {
+    use uno_base::Strong;
+    use uno_meta::tables::*;
+
+    use super::*;
+    use crate::class_vtable::ClassVTable;
+
+    static TEST_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
+        base: None,
+        create: None,
+        validate_set: None,
+        on_property_changed: None,
+        default_value: None,
+        drain_class_data: None,
+        for_each_child: None,
+    };
+
+    fn object_of(ty: u32) -> Strong<DependencyObject> {
+        DependencyObject::with_type(TypeIndex(ty), &TEST_VTABLE)
+    }
+
+    #[test]
+    fn is_text_scale_factor_enabled_maps_every_owner() {
+        let owners = [
+            PROP_CONTROL_ISTEXTSCALEFACTORENABLED,
+            PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+            PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED,
+            PROP_CONTENTPRESENTER_ISTEXTSCALEFACTORENABLED,
+            PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+        ];
+        for property in owners {
+            assert_eq!(
+                family_of(PropertyIndex(property)),
+                Some(TextFamily::IsTextScaleFactorEnabled),
+                "property {property} is in the IsTextScaleFactorEnabled family"
+            );
+        }
+
+        let expected = [
+            (TYPE_TEXTBLOCK, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED),
+            (TYPE_USERCONTROL, PROP_CONTROL_ISTEXTSCALEFACTORENABLED),
+            (TYPE_CONTENTPRESENTER, PROP_CONTENTPRESENTER_ISTEXTSCALEFACTORENABLED),
+            (TYPE_RICHTEXTBLOCK, PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED),
+            (TYPE_RUN, PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED),
+        ];
+        for (ty, property) in expected {
+            let object = object_of(ty);
+            assert_eq!(
+                corresponding_property(TextFamily::IsTextScaleFactorEnabled, &object),
+                Some(PropertyIndex(property)),
+                "type {ty} maps to its own IsTextScaleFactorEnabled DP"
+            );
+        }
+
+        let canvas = object_of(TYPE_CANVAS);
+        assert_eq!(
+            corresponding_property(TextFamily::IsTextScaleFactorEnabled, &canvas),
+            None,
+            "Canvas carries no text formatting properties"
+        );
+    }
+
+    #[test]
+    fn text_element_subtypes_resolve_family_properties() {
+        let run = object_of(TYPE_RUN);
+        assert_eq!(
+            corresponding_property(TextFamily::FontSize, &run),
+            Some(PropertyIndex(PROP_TEXTELEMENT_FONTSIZE))
+        );
+        assert_eq!(
+            corresponding_property(TextFamily::Foreground, &run),
+            Some(PropertyIndex(PROP_TEXTELEMENT_FOREGROUND))
+        );
+    }
 }
