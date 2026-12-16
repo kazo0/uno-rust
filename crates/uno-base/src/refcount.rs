@@ -19,10 +19,13 @@
 //! 10,000-deep tree frees without overflowing a small thread stack (Pitfall 6).
 
 use std::cell::Cell;
+use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
 use std::ptr::{self, NonNull};
+
+use crate::foreign::{ForeignRef, ForeignSlot};
 
 bitflags::bitflags! {
     /// Root state bits carried on every object header (SPIKE-07 protocol).
@@ -38,8 +41,23 @@ bitflags::bitflags! {
     }
 }
 
+const ROOTED_MASK: ObjFlags = ObjFlags::EXTERNALLY_ROOTED
+    .union(ObjFlags::PEGGED)
+    .union(ObjFlags::IN_LIVE_TREE);
+
+/// Tracker hook called when an object with a foreign slot changes rooted state.
+/// `rooted = 1` while any root flag is set, `0` once the last one clears (SPIKE-07 protocol).
+pub type TrackerHookFn = extern "C" fn(ud: *mut c_void, rooted: i32);
+
 thread_local! {
     static LIVE_OBJECTS: Cell<usize> = const { Cell::new(0) };
+    static TRACKER_HOOK: Cell<Option<TrackerHookFn>> = const { Cell::new(None) };
+}
+
+/// Install (or clear) this thread's tracker hook. The core is single-threaded, so the hook is
+/// thread-local rather than a process-wide static.
+pub fn set_tracker_hook(hook: Option<TrackerHookFn>) {
+    TRACKER_HOOK.with(|cell| cell.set(hook));
 }
 
 /// Number of live objects on this thread (strong count > 0).
@@ -55,6 +73,7 @@ pub struct ObjHeader {
     strong: Cell<u32>,
     weak: Cell<u32>,
     flags: Cell<ObjFlags>,
+    foreign: ForeignSlot,
     /// Set once the value has been dropped in place; lets `Weak::drop` free the allocation
     /// without racing a value drop that is still unwinding its fields (a self-weak handler).
     value_dropped: Cell<bool>,
@@ -66,6 +85,7 @@ impl ObjHeader {
             strong: Cell::new(1),
             weak: Cell::new(0),
             flags: Cell::new(ObjFlags::empty()),
+            foreign: ForeignSlot::new(),
             value_dropped: Cell::new(false),
         }
     }
@@ -73,6 +93,52 @@ impl ObjHeader {
     /// Current root flags.
     pub fn flags(&self) -> ObjFlags {
         self.flags.get()
+    }
+
+    fn is_rooted(&self) -> bool {
+        !(self.flags.get() & ROOTED_MASK).is_empty()
+    }
+
+    /// Set a root flag. Calls the tracker hook after the mutation when the rooted state changes
+    /// and the object has a foreign slot.
+    pub fn set_flag(&self, flag: ObjFlags) {
+        let was_rooted = self.is_rooted();
+        self.flags.set(self.flags.get() | flag);
+        let is_rooted = self.is_rooted();
+        if was_rooted != is_rooted {
+            self.notify_tracker(is_rooted);
+        }
+    }
+
+    /// Clear a root flag. Calls the tracker hook after the mutation when the last root flag
+    /// clears and the object has a foreign slot.
+    pub fn clear_flag(&self, flag: ObjFlags) {
+        let was_rooted = self.is_rooted();
+        self.flags.set(self.flags.get() & !flag);
+        let is_rooted = self.is_rooted();
+        if was_rooted != is_rooted {
+            self.notify_tracker(is_rooted);
+        }
+    }
+
+    /// Put a foreign value in the header's foreign slot.
+    pub fn set_foreign_state(&self, foreign: ForeignRef) {
+        self.foreign.set(foreign);
+    }
+
+    /// Take the foreign value out of the header's foreign slot.
+    pub fn take_foreign_state(&self) -> Option<ForeignRef> {
+        self.foreign.take()
+    }
+
+    fn notify_tracker(&self, rooted: bool) {
+        let Some(ud) = self.foreign.ud() else {
+            return;
+        };
+        let hook = TRACKER_HOOK.with(Cell::get);
+        if let Some(hook) = hook {
+            hook(ud, i32::from(rooted));
+        }
     }
 }
 
@@ -269,9 +335,13 @@ fn release_box<T: Owner>(root: NonNull<RcBox<T>>) {
             (*rc).header.value_dropped.set(true);
             LIVE_OBJECTS.with(|c| c.set(c.get() - 1));
 
+            let foreign = (*rc).header.foreign.take();
             if (*rc).header.weak.get() == 0 {
                 drop(Box::from_raw(rc));
             }
+            // Release outside every borrow; the callback may re-enter and create or drop
+            // other objects. Nothing touches `rc` after this point.
+            drop(foreign);
         }
     }
 }
