@@ -71,6 +71,13 @@ struct SizeChangedQueueItem {
 /// Per-UI-thread layout manager state (the single-threaded core drives one tree per thread).
 #[derive(Default)]
 struct LayoutState {
+    /// `m_isInUpdateLayout`: an `UpdateLayout` pass is running on this thread.
+    in_update_layout: bool,
+    /// `m_cMeasuresOnStack`: measure callouts currently running (`CLayoutManager::EnterMeasure`,
+    /// LayoutManager.cpp:170-180).
+    measures_on_stack: u32,
+    /// `m_cArrangesOnStack`: arrange callouts currently running (`EnterArrange`).
+    arranges_on_stack: u32,
     /// `m_sizeChangedQueue`: elements whose render size changed during arrange.
     size_changed_queue: Vec<SizeChangedQueueItem>,
     /// Elements with at least one `LayoutUpdated` handler (Uno's
@@ -85,6 +92,42 @@ thread_local! {
 
 fn address(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
+}
+
+/// `CLayoutManager::EnterMeasure`: counts an active measure callout so a re-entrant
+/// `UpdateLayout` returns early (`m_cMeasuresOnStack`, LayoutManager.cpp:170-180).
+pub(crate) fn enter_measure() {
+    LAYOUT.with(|layout| layout.borrow_mut().measures_on_stack += 1);
+}
+
+/// `CLayoutManager::ExitMeasure` (LayoutManager.cpp:188-194).
+pub(crate) fn exit_measure() {
+    LAYOUT.with(|layout| {
+        let mut state = layout.borrow_mut();
+        state.measures_on_stack = state.measures_on_stack.saturating_sub(1);
+    });
+}
+
+/// `CLayoutManager::EnterArrange` (LayoutManager.cpp:196-206).
+pub(crate) fn enter_arrange() {
+    LAYOUT.with(|layout| layout.borrow_mut().arranges_on_stack += 1);
+}
+
+/// `CLayoutManager::ExitArrange` (LayoutManager.cpp:208-214).
+pub(crate) fn exit_arrange() {
+    LAYOUT.with(|layout| {
+        let mut state = layout.borrow_mut();
+        state.arranges_on_stack = state.arranges_on_stack.saturating_sub(1);
+    });
+}
+
+/// Clears `m_isInUpdateLayout` when the pass returns or unwinds.
+struct UpdateLayoutGuard;
+
+impl Drop for UpdateLayoutGuard {
+    fn drop(&mut self) {
+        LAYOUT.with(|layout| layout.borrow_mut().in_update_layout = false);
+    }
 }
 
 fn size_f64(size: SizeF) -> Size {
@@ -222,6 +265,18 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
     if !plugin_size_changed && !UIElement::requires_layout(&content) {
         return Ok(());
     }
+
+    // Prevent re-entrancy (LayoutManager.cpp:265-267): a pass already running on this thread,
+    // or any measure/arrange callout on the stack, makes this call a no-op.
+    let reentrant = LAYOUT.with(|layout| {
+        let state = layout.borrow();
+        state.in_update_layout || state.measures_on_stack != 0 || state.arranges_on_stack != 0
+    });
+    if reentrant {
+        return Ok(());
+    }
+    LAYOUT.with(|layout| layout.borrow_mut().in_update_layout = true);
+    let _guard = UpdateLayoutGuard;
 
     let mut remaining = MAX_LAYOUT_ITERATIONS;
     let mut completed = false;

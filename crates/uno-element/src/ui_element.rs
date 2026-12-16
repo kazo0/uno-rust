@@ -69,40 +69,99 @@ impl UIElement {
         remove_handler_record(element, token).is_some()
     }
 
-    /// `UIElement.Measure(availableSize)` (`CUIElement::Measure`, uielement.cpp:3909). Runs
-    /// `MeasureCore` when the element is measure-dirty or the constraint changed (WinUI's
-    /// early-out), in `f32` layout units (D-01). No borrow is held across the class override
-    /// callout (ADR 0003, T-03-07).
+    /// `UIElement.Measure(availableSize)` (`CUIElement::Measure`, uielement.cpp:3909-4045; Uno
+    /// `DoMeasure`, UIElement.Layout.crossruntime.cs:216-334). Runs `MeasureCore` when the
+    /// element is measure-dirty or the constraint changed (WinUI's early-out); when only a
+    /// descendant is dirty (the element is on the measure dirty path), bypasses this element's
+    /// `MeasureOverride` and measures the dirty children with their previous constraint instead.
+    /// The inner loop is bounded by [`MAX_LAYOUT_ITERATIONS`]. No borrow is held across the
+    /// class override callout (ADR 0003, T-03-07).
     pub fn measure(element: &Strong<DependencyObject>, available: SizeF) {
-        let (dirty, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
-            (state.measure_dirty, state.previous_available_size)
+        let (dirty, dirty_path, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            (
+                state.measure_dirty,
+                state.measure_dirty_path,
+                state.previous_available_size,
+            )
         });
-        if !dirty && previous == Some(available) {
+        let mut is_dirty = dirty || previous != Some(available);
+        if !is_dirty && !dirty_path {
             return;
         }
-        element.with_layout_storage::<LayoutStorage, _>(|state| {
-            state.measure_dirty = false;
-            state.measure_dirty_path = false;
-            state.on_measure_stack = true;
-            // MeasureInternal calls InvalidateArrange before MeasureCore (uielement.cpp:4082).
-            state.arrange_dirty = true;
-        });
-        let desired = if is_framework_element(element) {
-            crate::framework_element::measure_core(element, available)
-        } else {
-            SizeF::default()
-        };
-        element.with_layout_storage::<LayoutStorage, _>(|state| {
-            state.on_measure_stack = false;
-            state.previous_available_size = Some(available);
-            state.desired_size = desired;
-        });
+
+        let mut remaining = crate::layout_manager::MAX_LAYOUT_ITERATIONS;
+        while remaining > 0 {
+            remaining -= 1;
+            if is_dirty {
+                // Clear the flags before the override so the element can re-invalidate itself
+                // (Uno DoMeasure, UIElement.Layout.crossruntime.cs:247-249).
+                element.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.measure_dirty = false;
+                    state.measure_dirty_path = false;
+                    state.on_measure_stack = true;
+                });
+                let previous_desired = Self::desired_size(element);
+                crate::layout_manager::enter_measure();
+                let desired = if is_framework_element(element) {
+                    crate::framework_element::measure_core(element, available)
+                } else {
+                    SizeF::default()
+                };
+                crate::layout_manager::exit_measure();
+                element.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.on_measure_stack = false;
+                    state.previous_available_size = Some(available);
+                    state.desired_size = desired;
+                });
+                // MeasureInternal calls InvalidateArrange (uielement.cpp:4082).
+                Self::invalidate_arrange(element);
+                // `OnChildDesiredSizeChanged` (uielement.cpp:4184): a changed desired size
+                // invalidates the parent.
+                if desired != previous_desired
+                    && let Some(parent) = element.parent()
+                {
+                    Self::invalidate_measure(&parent);
+                }
+                break;
+            }
+
+            // `GetIsOnMeasureDirtyPath` (uielement.cpp:3978-4013): bypass this element's
+            // MeasureCore and measure the children on the dirty path with their previous
+            // constraint.
+            element.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.measure_dirty_path = false;
+            });
+            let mut child_changed = false;
+            for child in crate::live_tree::children_of(element) {
+                if !Self::requires_measure(&child) {
+                    continue;
+                }
+                let previous_desired = Self::desired_size(&child);
+                let child_available = child
+                    .layout_storage::<LayoutStorage, _>(|state| state.previous_available_size)
+                    .flatten()
+                    .unwrap_or(available);
+                Self::measure(&child, child_available);
+                if Self::desired_size(&child) != previous_desired {
+                    child_changed = true;
+                    break;
+                }
+            }
+            if child_changed {
+                // A child's desired size changed, which invalidated this element: re-measure it.
+                is_dirty = true;
+                continue;
+            }
+            break;
+        }
     }
 
-    /// `UIElement.Arrange(finalRect)` (`CUIElement::Arrange`, uielement.cpp:4221). Rounds the
-    /// slot through `LayoutRound` when `UseLayoutRounding` is set, measures first if the element
-    /// is still measure-dirty (`ArrangeInternal`, uielement.cpp:4385), then runs `ArrangeCore`.
-    /// A changed render size queues the element for `SizeChanged` (framework.cpp:1877).
+    /// `UIElement.Arrange(finalRect)` (`CUIElement::Arrange`, uielement.cpp:4221-4340; Uno
+    /// `DoArrange`, UIElement.Layout.crossruntime.cs:350-493). Rounds the slot through
+    /// `LayoutRound` when `UseLayoutRounding` is set, measures first if the element is still
+    /// measure-dirty (`ArrangeInternal`, uielement.cpp:4385), runs `ArrangeCore`, or walks the
+    /// children on the arrange dirty path when only a descendant is dirty. A changed render size
+    /// queues the element for `SizeChanged` (framework.cpp:1877).
     pub fn arrange(element: &Strong<DependencyObject>, final_rect: RectF) {
         let mut rect = final_rect;
         if use_layout_rounding(element) {
@@ -112,64 +171,125 @@ impl UIElement {
             rect.width = layout_round_value(rect.width, scale);
             rect.height = layout_round_value(rect.height, scale);
         }
-        let (dirty, stored) = element.with_layout_storage::<LayoutStorage, _>(|state| {
-            (state.arrange_dirty, state.final_rect)
+        let (dirty, dirty_path, stored) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            (state.arrange_dirty, state.arrange_dirty_path, state.final_rect)
         });
-        if !dirty && stored == Some(rect) {
+        if !dirty && !dirty_path && stored == Some(rect) {
             return;
         }
-        let (measure_dirty, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
-            (state.measure_dirty, state.previous_available_size)
-        });
-        if measure_dirty {
-            let available = previous.unwrap_or(SizeF {
-                width: rect.width,
-                height: rect.height,
+
+        let mut remaining = crate::layout_manager::MAX_LAYOUT_ITERATIONS;
+        while remaining > 0 {
+            remaining -= 1;
+            // ArrangeInternal measures first when the element is still measure-dirty
+            // (uielement.cpp:4385).
+            let measure_pending = element.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.measure_dirty || state.measure_dirty_path
             });
-            Self::measure(element, available);
-        }
-        element.with_layout_storage::<LayoutStorage, _>(|state| {
-            state.arrange_dirty = false;
-            state.arrange_dirty_path = false;
-            state.on_arrange_stack = true;
-            // The slot is stored before ArrangeCore so code invoked during arrange sees it
-            // (WinUI sets FinalRect after; Uno before, so an oracle scene reading the slot in
-            // ArrangeOverride agrees).
-            state.final_rect = Some(rect);
-        });
-        let old_render_size = Self::render_size(element);
-        if is_framework_element(element) {
-            crate::framework_element::arrange_core(element, rect);
-        } else {
+            if measure_pending {
+                let available = element
+                    .layout_storage::<LayoutStorage, _>(|state| state.previous_available_size)
+                    .flatten()
+                    .unwrap_or(SizeF {
+                        width: rect.width,
+                        height: rect.height,
+                    });
+                Self::measure(element, available);
+            }
+
+            let (dirty, dirty_path, stored) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+                (state.arrange_dirty, state.arrange_dirty_path, state.final_rect)
+            });
+            if dirty || stored != Some(rect) {
+                element.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.arrange_dirty = false;
+                    state.arrange_dirty_path = false;
+                    state.on_arrange_stack = true;
+                    // The slot is stored before ArrangeCore so code invoked during arrange sees it
+                    // (WinUI sets FinalRect after; Uno before, so an oracle scene reading the slot
+                    // in ArrangeOverride agrees).
+                    state.final_rect = Some(rect);
+                });
+                let old_render_size = Self::render_size(element);
+                crate::layout_manager::enter_arrange();
+                if is_framework_element(element) {
+                    crate::framework_element::arrange_core(element, rect);
+                } else {
+                    element.with_layout_storage::<LayoutStorage, _>(|state| {
+                        state.render_size = SizeF {
+                            width: rect.width,
+                            height: rect.height,
+                        };
+                        state.offset = PointF {
+                            x: rect.x,
+                            y: rect.y,
+                        };
+                    });
+                }
+                crate::layout_manager::exit_arrange();
+                element.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.on_arrange_stack = false;
+                });
+                // `CFrameworkElement::ArrangeCore` (framework.cpp:1872-1878): a changed render
+                // size queues the element for SizeChanged; the layout loop raises it after
+                // arrange.
+                let new_render_size = Self::render_size(element);
+                if old_render_size != new_render_size {
+                    crate::layout_manager::enqueue_for_size_changed(element, old_render_size);
+                }
+                break;
+            }
+            if !dirty_path {
+                break;
+            }
+            // `GetIsOnArrangeDirtyPath` (uielement.cpp:4299-4319): arrange the children on the
+            // dirty path in their stored slots.
             element.with_layout_storage::<LayoutStorage, _>(|state| {
-                state.render_size = SizeF {
-                    width: rect.width,
-                    height: rect.height,
-                };
-                state.offset = PointF {
-                    x: rect.x,
-                    y: rect.y,
-                };
+                state.arrange_dirty_path = false;
             });
-        }
-        element.with_layout_storage::<LayoutStorage, _>(|state| {
-            state.on_arrange_stack = false;
-        });
-        // `CFrameworkElement::ArrangeCore` (framework.cpp:1872-1878): a changed render size
-        // queues the element for SizeChanged; the layout loop raises it after arrange.
-        let new_render_size = Self::render_size(element);
-        if old_render_size != new_render_size {
-            crate::layout_manager::enqueue_for_size_changed(element, old_render_size);
+            for child in crate::live_tree::children_of(element) {
+                if !Self::requires_arrange(&child) {
+                    continue;
+                }
+                let child_slot = Self::layout_slot(&child).unwrap_or(rect);
+                Self::arrange(&child, child_slot);
+                if Self::requires_measure(element) {
+                    break;
+                }
+            }
+            if Self::requires_measure(element) {
+                // Keep the arrange dirty-path flag so the remaining children arrange next time
+                // (uielement.cpp:4328-4338).
+                element.with_layout_storage::<LayoutStorage, _>(|state| {
+                    state.arrange_dirty_path = true;
+                });
+            }
         }
     }
 
-    /// `UIElement.InvalidateMeasure`: marks the element and its ancestor path measure-dirty.
+    /// `UIElement.InvalidateMeasure` (`CUIElement::InvalidateMeasure`, uielement.cpp:3551-3600):
+    /// marks the element measure-dirty and its ancestor path on the measure dirty path. A
+    /// no-op when already dirty or while the element is measuring itself.
     pub fn invalidate_measure(element: &DependencyObject) {
+        let (dirty, on_stack) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            (state.measure_dirty, state.on_measure_stack)
+        });
+        if dirty || on_stack {
+            return;
+        }
         element.with_layout_storage::<LayoutStorage, _>(|state| {
             state.measure_dirty = true;
         });
+        // `PropagateOnMeasureDirtyPath` (UIElementLayout.cpp:271-307): walk the parents and
+        // stop at the first ancestor already on the path.
         let mut parent = element.parent();
         while let Some(current) = parent {
+            let already = current.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.measure_dirty || state.measure_dirty_path
+            });
+            if already {
+                break;
+            }
             current.with_layout_storage::<LayoutStorage, _>(|state| {
                 state.measure_dirty_path = true;
             });
@@ -177,13 +297,26 @@ impl UIElement {
         }
     }
 
-    /// `UIElement.InvalidateArrange`: marks the element and its ancestor path arrange-dirty.
+    /// `UIElement.InvalidateArrange` (`CUIElement::InvalidateArrange`, uielement.cpp:3611-3660):
+    /// marks the element arrange-dirty and its ancestor path on the arrange dirty path. A no-op
+    /// when already dirty.
     pub fn invalidate_arrange(element: &DependencyObject) {
+        let dirty =
+            element.with_layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty);
+        if dirty {
+            return;
+        }
         element.with_layout_storage::<LayoutStorage, _>(|state| {
             state.arrange_dirty = true;
         });
         let mut parent = element.parent();
         while let Some(current) = parent {
+            let already = current.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.arrange_dirty || state.arrange_dirty_path
+            });
+            if already {
+                break;
+            }
             current.with_layout_storage::<LayoutStorage, _>(|state| {
                 state.arrange_dirty_path = true;
             });

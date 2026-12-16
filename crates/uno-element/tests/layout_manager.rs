@@ -288,10 +288,24 @@ static PROBE_PANEL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_PANEL),
     base: Some(Panel::class_vtable()),
     create: Some(create_probe_panel),
+    for_each_child: Some(probe_panel_children),
     measure_override: Some(probe_panel_measure),
     arrange_override: Some(probe_panel_arrange),
     ..ClassVTable::EMPTY
 };
+
+/// `Panel::Children` enumeration for the layout walks (the vtable hook is not chained
+/// automatically, Panel.cs/Panel.cpp).
+fn probe_panel_children(object: &DependencyObject, f: &mut dyn FnMut(&Strong<DependencyObject>)) {
+    let Some(children) = Panel::children(object) else {
+        return;
+    };
+    for index in 0..UIElementCollection::size(&children) {
+        if let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) {
+            f(&child);
+        }
+    }
+}
 
 fn create_probe_panel(type_index: TypeIndex) -> Strong<DependencyObject> {
     Panel::create_with_vtable(type_index, &PROBE_PANEL_VTABLE)
