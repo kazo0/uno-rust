@@ -102,6 +102,91 @@ fn content_control_rejects_itself_as_content() {
 }
 
 #[test]
+fn content_control_rejects_an_ancestor_as_content() {
+    let a = ContentControl::create();
+    let b = ContentControl::create();
+    ContentControl::set_content(&a, Value::Object(b.clone())).unwrap();
+    assert_eq!(
+        ContentControl::set_content(&b, Value::Object(a.clone())),
+        Err(PropertyError::Cycle),
+        "a host cannot take one of its ancestors as Content"
+    );
+    assert_eq!(ContentControl::content(&b), Value::Null);
+    assert!(a.parent().is_none());
+    assert!(b.parent().expect("b parent").ptr_eq(&a));
+}
+
+#[test]
+fn user_control_rejects_itself_and_an_ancestor_as_content() {
+    let control = UserControl::create();
+    assert_eq!(
+        UserControl::set_content(&control, Value::Object(control.clone())),
+        Err(PropertyError::Cycle)
+    );
+    assert_eq!(UserControl::content(&control), Value::Null);
+    assert!(control.parent().is_none());
+
+    let a = UserControl::create();
+    let b = UserControl::create();
+    UserControl::set_content(&a, Value::Object(b.clone())).unwrap();
+    assert_eq!(
+        UserControl::set_content(&b, Value::Object(a.clone())),
+        Err(PropertyError::Cycle)
+    );
+    assert_eq!(UserControl::content(&b), Value::Null);
+    assert!(a.parent().is_none());
+    assert!(b.parent().expect("b parent").ptr_eq(&a));
+}
+
+#[test]
+fn content_rejects_an_element_already_in_a_panel() {
+    let canvas = Canvas::create();
+    let children = Panel::children(&canvas).unwrap();
+    let child = TextBlock::create();
+    UIElementCollection::append(&children, Value::Object(child.clone())).unwrap();
+    let control = ContentControl::create();
+    assert_eq!(
+        ContentControl::set_content(&control, Value::Object(child.clone())),
+        Err(PropertyError::AlreadyParented)
+    );
+    assert!(child.parent().expect("child parent").ptr_eq(&canvas));
+    assert_eq!(UIElementCollection::size(&children), 1);
+}
+
+#[test]
+fn content_set_again_to_the_same_element_succeeds() {
+    let control = ContentControl::create();
+    let x = TextBlock::create();
+    ContentControl::set_content(&control, Value::Object(x.clone())).unwrap();
+    assert_eq!(
+        ContentControl::set_content(&control, Value::Object(x.clone())),
+        Ok(())
+    );
+    assert!(x.parent().expect("x parent").ptr_eq(&control));
+    assert_eq!(
+        ContentControl::set_content(&control, Value::Str("text".into())),
+        Ok(())
+    );
+    assert!(x.parent().is_none());
+}
+
+#[test]
+fn content_cycle_through_panel_children_is_rejected() {
+    let sut = ContentControl::create();
+    let inner1 = Canvas::create();
+    let inner2 = Canvas::create();
+    ContentControl::set_content(&sut, Value::Object(inner1.clone())).unwrap();
+    let inner1_children = Panel::children(&inner1).unwrap();
+    UIElementCollection::append(&inner1_children, Value::Object(inner2.clone())).unwrap();
+    let inner2_children = Panel::children(&inner2).unwrap();
+    assert_eq!(
+        UIElementCollection::append(&inner2_children, Value::Object(sut.clone())),
+        Err(CollectionError::Cycle)
+    );
+    assert!(sut.parent().is_none());
+}
+
+#[test]
 fn content_control_accepts_string_content_without_parent() {
     let control = ContentControl::create();
     ContentControl::set_content(&control, Value::Str("Hello".into())).unwrap();
@@ -254,8 +339,34 @@ fn removing_and_replacing_children_clears_parent() {
 
     let e = TextBlock::create();
     UIElementCollection::append(&children, Value::Object(e.clone())).unwrap();
-    UIElementCollection::clear(&children);
+    UIElementCollection::clear(&children).unwrap();
     assert!(e.parent().is_none(), "cleared children lose their parent");
+    assert_eq!(UIElementCollection::size(&children), 0);
+}
+
+#[test]
+fn collection_removal_clears_parent_only_when_owner() {
+    let canvas = Canvas::create();
+    let other = Canvas::create();
+    let children = Panel::children(&canvas).unwrap();
+
+    let a = TextBlock::create();
+    UIElementCollection::append(&children, Value::Object(a.clone())).unwrap();
+    a.set_parent(Some(&other));
+    UIElementCollection::remove_at(&children, 0).unwrap();
+    assert!(a.parent().expect("a keeps other").ptr_eq(&other));
+
+    let b = TextBlock::create();
+    UIElementCollection::append(&children, Value::Object(b.clone())).unwrap();
+    b.set_parent(Some(&other));
+    UIElementCollection::remove_at_end(&children).unwrap();
+    assert!(b.parent().expect("b keeps other").ptr_eq(&other));
+
+    let c = TextBlock::create();
+    UIElementCollection::append(&children, Value::Object(c.clone())).unwrap();
+    c.set_parent(Some(&other));
+    UIElementCollection::clear(&children).unwrap();
+    assert!(c.parent().expect("c keeps other").ptr_eq(&other));
     assert_eq!(UIElementCollection::size(&children), 0);
 }
 
@@ -342,7 +453,7 @@ fn when_no_stubs() {
     assert!(UIElementCollection::remove(&children, &Value::Object(c.clone())));
     assert_walk(&panel, &[&a, &b]);
 
-    UIElementCollection::clear(&children);
+    UIElementCollection::clear(&children).unwrap();
     assert_walk(&panel, &[]);
 }
 

@@ -12,7 +12,8 @@
 //! anything: it must be a `UIElement`, must not already have a parent (WinUI
 //! `AG_E_MANAGED_ELEMENT_ASSOCIATED`), and must not be the owner or an ancestor of the owner
 //! (WinUI `CDOCollection::CycleCheck`). On success the child's weak parent link is set before
-//! the vector mutation raises `VectorChanged`, and removing a child clears its parent link.
+//! the vector mutation raises `VectorChanged`, and removing a child clears its parent link
+//! only when that link names the collection's owner.
 //!
 //! When the owner is live, an added child's subtree enters the live tree after the mutation
 //! and the Loaded raise is requested for the next tick (`CUIElementCollection::OnAddToCollection`,
@@ -54,6 +55,21 @@ fn child_added(owner: &Strong<DependencyObject>, child: &Strong<DependencyObject
 fn child_removing(child: &Strong<DependencyObject>) {
     if is_live(child) {
         live_tree::leave(child);
+    }
+}
+
+/// Detaches a removed child: leaves it when live and clears its parent link only when that
+/// link names `owner` (a stolen child keeps its other parent).
+fn detach_child(owner: Option<&Strong<DependencyObject>>, value: &Value) {
+    let Some(owner) = owner else {
+        return;
+    };
+    let Value::Object(child) = value else {
+        return;
+    };
+    if child.parent().is_some_and(|parent| parent.ptr_eq(owner)) {
+        child_removing(child);
+        child.set_parent(None);
     }
 }
 
@@ -202,19 +218,17 @@ impl UIElementCollection {
         Ok(())
     }
 
-    /// Removes the child at `index` and clears its parent link.
+    /// Removes the child at `index` and clears its parent link when the collection owns it.
     pub fn remove_at(collection: &DependencyObject, index: u32) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
         let value = vector.get_at(index)?;
-        check_live_owner(Self::owner(collection).as_ref())?;
-        if let Value::Object(child) = &value {
-            child_removing(child);
-            child.set_parent(None);
-        }
+        let owner = Self::owner(collection);
+        check_live_owner(owner.as_ref())?;
+        detach_child(owner.as_ref(), &value);
         vector.remove_at(index)
     }
 
-    /// Removes the last child and clears its parent link.
+    /// Removes the last child and clears its parent link when the collection owns it.
     pub fn remove_at_end(collection: &DependencyObject) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
         let size = vector.size();
@@ -222,11 +236,9 @@ impl UIElementCollection {
             return Err(CollectionError::OutOfRange);
         };
         let value = vector.get_at(index)?;
-        check_live_owner(Self::owner(collection).as_ref())?;
-        if let Value::Object(child) = &value {
-            child_removing(child);
-            child.set_parent(None);
-        }
+        let owner = Self::owner(collection);
+        check_live_owner(owner.as_ref())?;
+        detach_child(owner.as_ref(), &value);
         vector.remove_at_end()
     }
 
@@ -239,17 +251,19 @@ impl UIElementCollection {
         Self::remove_at(collection, index as u32).is_ok()
     }
 
-    /// Removes every child and clears their parent links, raising `Reset(0)`.
-    pub fn clear(collection: &DependencyObject) {
+    /// Removes every child and clears the parent links it owns, raising `Reset(0)`.
+    pub fn clear(collection: &DependencyObject) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
+        let owner = Self::owner(collection);
+        check_live_owner(owner.as_ref())?;
         let size = vector.size();
         for index in 0..size {
-            if let Ok(Value::Object(child)) = vector.get_at(index) {
-                child_removing(&child);
-                child.set_parent(None);
+            if let Ok(value) = vector.get_at(index) {
+                detach_child(owner.as_ref(), &value);
             }
         }
         vector.clear();
+        Ok(())
     }
 
     pub fn index_of(collection: &DependencyObject, value: &Value) -> i32 {
@@ -274,9 +288,8 @@ impl UIElementCollection {
         let vector = Self::vector(collection);
         let size = vector.size();
         for index in 0..size {
-            if let Ok(Value::Object(old)) = vector.get_at(index) {
-                child_removing(&old);
-                old.set_parent(None);
+            if let Ok(value) = vector.get_at(index) {
+                detach_child(Some(&owner), &value);
             }
         }
         for child in &checked {

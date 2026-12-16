@@ -284,6 +284,27 @@ fn live_child_change_without_a_dispatcher_queue_returns_an_error() {
 }
 
 #[test]
+fn live_clear_without_a_dispatcher_queue_returns_an_error() {
+    let root = Canvas::create();
+    let child = Canvas::create();
+    let content_root = ContentRoot::new();
+    {
+        let _queue = queue();
+        content_root.set_root_visual(Some(root.clone())).unwrap();
+        let children = Panel::children(&root).unwrap();
+        UIElementCollection::append(&children, Value::Object(child.clone())).unwrap();
+    }
+    // The queue is gone; the tree is still live.
+    let children = Panel::children(&root).unwrap();
+    assert_eq!(
+        UIElementCollection::clear(&children),
+        Err(uno_element::CollectionError::NoDispatcherQueue)
+    );
+    assert_eq!(UIElementCollection::size(&children), 1);
+    assert!(child.parent().expect("child keeps parent").ptr_eq(&root));
+}
+
+#[test]
 fn content_of_a_live_content_control_enters_and_leaves() {
     let queue = queue();
     let host = ContentControl::create();
