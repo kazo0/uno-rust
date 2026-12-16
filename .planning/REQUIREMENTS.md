@@ -27,7 +27,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **OBJM-05**: Inherited properties (DataContext, FlowDirection, font properties, Foreground, RequestedTheme, text scale) flowing along the tree.
 - [ ] **OBJM-06**: Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, collections, Uri).
 - [ ] **OBJM-07**: Collections with change notifications (DependencyObjectCollection, UIElementCollection, ItemCollection, observable vectors).
-- [ ] **OBJM-08**: Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, `RunAsync`).
+- [x] **OBJM-08**: Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, `RunAsync`).
 - [ ] **OBJM-09**: Lifetime and ownership model — parent links, weak refs, cycle-free event handler ownership.
 
 ### Trees, Events, Input, Focus (TREE)
@@ -215,7 +215,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | OBJM-05 | Phase 2 | Pending |
 | OBJM-06 | Phase 2 | Pending |
 | OBJM-07 | Phase 2 | Pending |
-| OBJM-08 | Phase 2 | Pending |
+| OBJM-08 | Phase 2 | Complete |
 | OBJM-09 | Phase 2 | Pending |
 | TREE-01 | Phase 2 | Pending |
 | TREE-02 | Phase 2 | Pending |

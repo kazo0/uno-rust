@@ -89,17 +89,17 @@ Plans:
   3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
   4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
   5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
-**Plans**: 1/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
+**Plans**: 5/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
 
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md — W1: Workspace fold with the core crates, `todo!`/`#[ignore]` stub gate, port tracker, deviations register, CI gates (TOOL-01, TOOL-02)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — W2: api-gen schema and generator (enums, structs, events, overloads, attached merge, defaults overlay) writing into uno-meta (ABI-01)
-- [ ] 02-03-PLAN.md — W2: Value types and string converters incl. geometry mini-language and Uri in uno-types (OBJM-06)
-- [ ] 02-04-PLAN.md — W2: Lifetime - object header with pin bit, Strong/Weak, iterative release, foreign refs, tracker hook, Miri CI (OBJM-09)
-- [ ] 02-05-PLAN.md — W2: DispatcherQueue, DispatcherTimer, RunAsync over the pump on a fake clock (OBJM-08)
+- [x] 02-02-PLAN.md — W2: api-gen schema and generator (enums, structs, events, overloads, attached merge, defaults overlay) writing into uno-meta (ABI-01)
+- [x] 02-03-PLAN.md — W2: Value types and string converters incl. geometry mini-language and Uri in uno-types (OBJM-06)
+- [x] 02-04-PLAN.md — W2: Lifetime - object header with pin bit, Strong/Weak, iterative release, foreign refs, tracker hook, Miri CI (OBJM-09)
+- [x] 02-05-PLAN.md — W2: DispatcherQueue, DispatcherTimer, RunAsync over the pump on a fake clock (OBJM-08)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 02-06-PLAN.md — W3: XamlOM extractor and full API model regenerated with IDs kept (ABI-01)
@@ -317,7 +317,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
-| 2. Object Model and API Model | 1/16 | In Progress | - |
+| 2. Object Model and API Model | 5/16 | In Progress | - |
 | 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
