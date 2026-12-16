@@ -955,16 +955,16 @@ fn items_presenter_header_footer_stacking() {
     support::append_child(&panel, &item1);
     support::append_child(&panel, &item2);
     ItemsPresenter::set_items_panel(&ip, Some(panel.clone()));
-    support::slot_panel::add(&slot_panel, ip.clone(), size(290.0, 290.0), rect(0.0, 0.0, 290.0, 290.0));
+    support::slot_panel::add(&slot_panel, ip.clone(), size(236.0, 288.0), rect(0.0, 0.0, 300.0, 400.0));
     root.set_content(&slot_panel);
     root.layout().expect("layout");
 
     let header_host = ItemsPresenter::header_host(&ip).expect("header host");
     let footer_host = ItemsPresenter::footer_host(&ip).expect("footer host");
     assert_eq!(UIElement::desired_size(&ip), size(236.0, 288.0), "ItemsPresenter desired size");
-    assert_eq!(UIElement::layout_slot(&header_host).expect("header arranged"), rect(100.0, 100.0, 90.0, 20.0), "header slot");
-    assert_eq!(UIElement::layout_slot(&panel).expect("panel arranged"), rect(100.0, 120.0, 90.0, 150.0), "panel slot");
-    assert_eq!(UIElement::layout_slot(&footer_host).expect("footer arranged"), rect(100.0, 270.0, 90.0, 20.0), "footer slot");
-    assert_eq!(UIElement::layout_slot(&item1).expect("item1 arranged"), rect(0.0, 0.0, 90.0, 42.0), "item1 slot");
-    assert_eq!(UIElement::layout_slot(&item2).expect("item2 arranged"), rect(0.0, 42.0, 90.0, 46.0), "item2 slot");
+    assert_eq!(UIElement::layout_slot(&header_host).expect("header arranged"), rect(100.0, 100.0, 100.0, 20.0), "header slot");
+    assert_eq!(UIElement::layout_slot(&panel).expect("panel arranged"), rect(100.0, 120.0, 100.0, 260.0), "panel slot");
+    assert_eq!(UIElement::layout_slot(&footer_host).expect("footer arranged"), rect(100.0, 380.0, 100.0, 20.0), "footer slot");
+    assert_eq!(UIElement::layout_slot(&item1).expect("item1 arranged"), rect(0.0, 0.0, 100.0, 42.0), "item1 slot");
+    assert_eq!(UIElement::layout_slot(&item2).expect("item2 arranged"), rect(0.0, 42.0, 100.0, 46.0), "item2 slot");
 }

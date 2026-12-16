@@ -36,10 +36,12 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BORDERBRUSH,
     PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD, PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING,
-    PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_RELATIVEPANEL_BORDERTHICKNESS,
-    PROP_RELATIVEPANEL_PADDING, PROP_STACKPANEL_BORDERTHICKNESS,
-    PROP_STACKPANEL_PADDING, PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_BORDER, TYPE_GRID,
-    TYPE_RELATIVEPANEL, TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
+    PROP_CONTENTPRESENTER_BORDERTHICKNESS, PROP_CONTENTPRESENTER_PADDING,
+    PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_ITEMSPRESENTER_PADDING,
+    PROP_RELATIVEPANEL_BORDERTHICKNESS, PROP_RELATIVEPANEL_PADDING,
+    PROP_STACKPANEL_BORDERTHICKNESS, PROP_STACKPANEL_PADDING,
+    PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_BORDER, TYPE_CONTENTPRESENTER, TYPE_GRID,
+    TYPE_ITEMSPRESENTER, TYPE_RELATIVEPANEL, TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
 };
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, SolidColorBrush, StructValue,
@@ -200,10 +202,12 @@ fn thickness(element: &DependencyObject, property: u32) -> (f32, f32, f32, f32) 
     }
 }
 
-/// `CFrameworkElement::GetBorderThickness`: `Border`, `Grid`, `RelativePanel` and `StackPanel`
-/// carry their own `BorderThickness` property (`CGrid::GetBorderThickness` overrides the
-/// virtual, and `CRelativePanel::GetBorderThickness` reads `RelativePanel.BorderThickness`,
-/// `RelativePanel.cpp:124-137`).
+/// `CFrameworkElement::GetBorderThickness`: `Border`, `Grid`, `RelativePanel`, `StackPanel`
+/// and `ContentPresenter` carry their own `BorderThickness` property
+/// (`CGrid::GetBorderThickness` overrides the virtual, `CRelativePanel::GetBorderThickness`
+/// reads `RelativePanel.BorderThickness`, `RelativePanel.cpp:124-137`, and
+/// `CContentPresenter::GetBorderThickness` reads `ContentPresenter.BorderThickness`,
+/// `ContentPresenter.cpp:1279-1284`). `ScrollContentPresenter` derives from ContentPresenter.
 pub(crate) fn element_border_thickness(element: &DependencyObject) -> (f32, f32, f32, f32) {
     let type_index = element.type_index();
     if is_assignable_from(TypeIndex(TYPE_BORDER), type_index) {
@@ -214,13 +218,16 @@ pub(crate) fn element_border_thickness(element: &DependencyObject) -> (f32, f32,
         thickness(element, PROP_RELATIVEPANEL_BORDERTHICKNESS)
     } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         thickness(element, PROP_STACKPANEL_BORDERTHICKNESS)
+    } else if is_assignable_from(TypeIndex(TYPE_CONTENTPRESENTER), type_index) {
+        thickness(element, PROP_CONTENTPRESENTER_BORDERTHICKNESS)
     } else {
         (0.0, 0.0, 0.0, 0.0)
     }
 }
 
-/// `CFrameworkElement::GetPadding`: `Border`, `Grid`, `RelativePanel` and `StackPanel` carry
-/// their own `Padding` (`CRelativePanel::GetPadding`, `RelativePanel.cpp:139-144`).
+/// `CFrameworkElement::GetPadding`: `Border`, `Grid`, `RelativePanel`, `StackPanel` and
+/// `ContentPresenter` carry their own `Padding` (`CRelativePanel::GetPadding`,
+/// `RelativePanel.cpp:139-144`; `CContentPresenter::GetPadding`, `ContentPresenter.cpp:1286-1291`).
 pub(crate) fn element_padding(element: &DependencyObject) -> (f32, f32, f32, f32) {
     let type_index = element.type_index();
     if is_assignable_from(TypeIndex(TYPE_BORDER), type_index) {
@@ -231,6 +238,10 @@ pub(crate) fn element_padding(element: &DependencyObject) -> (f32, f32, f32, f32
         thickness(element, PROP_RELATIVEPANEL_PADDING)
     } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         thickness(element, PROP_STACKPANEL_PADDING)
+    } else if is_assignable_from(TypeIndex(TYPE_CONTENTPRESENTER), type_index) {
+        thickness(element, PROP_CONTENTPRESENTER_PADDING)
+    } else if is_assignable_from(TypeIndex(TYPE_ITEMSPRESENTER), type_index) {
+        thickness(element, PROP_ITEMSPRESENTER_PADDING)
     } else {
         (0.0, 0.0, 0.0, 0.0)
     }

@@ -22,6 +22,7 @@ use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
 use crate::border::Border;
 use crate::canvas::Canvas;
 use crate::content_control::ContentControl;
+use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::font_family::FontFamily;
@@ -32,6 +33,7 @@ use crate::grid_definitions::{
 };
 use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
+use crate::items_presenter::ItemsPresenter;
 use crate::line_break::LineBreak;
 use crate::panel::Panel;
 use crate::relative_panel::RelativePanel;
@@ -81,7 +83,9 @@ pub static VTABLES: &[&ClassVTable] = &[
     Canvas::class_vtable(),                     // 227
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
+    ContentPresenter::class_vtable(),           // 259
     ItemCollection::class_vtable(),             // 319
+    ItemsPresenter::class_vtable(),             // 322
     RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
