@@ -8,8 +8,10 @@
 //! `TryGetClassInfoByFullName`, `IsAssignableFrom`, `TryGetDependencyPropertyByName` — is the
 //! shape followed here. Lookups read the generated const slices directly: binary search for
 //! names and IDs, base chaining through each type's `base` field. There is no initialisation
-//! call and no per-type registration at startup.
+//! call and no per-type registration at startup; IDs at or above [`DYNAMIC_BASE`] and names
+//! missing from the static tables fall back to the runtime registry.
 
+use crate::dynamic_metadata::{self, DYNAMIC_BASE, DynamicPropRef, DynamicTypeRef};
 use crate::tables::{PROPS_BY_ID, PropInfo, TYPES, TYPES_BY_NAME, TypeInfo, TypeKind};
 
 /// Index of a type in the API model (`KnownTypeIndex` in WinUI).
@@ -24,12 +26,14 @@ pub struct PropertyIndex(pub u32);
 #[derive(Debug)]
 pub enum TypeRef {
     Static(&'static TypeInfo),
+    Dynamic(DynamicTypeRef),
 }
 
 impl TypeRef {
     pub fn name(&self) -> &str {
         match self {
             TypeRef::Static(t) => t.name,
+            TypeRef::Dynamic(t) => &t.name,
         }
     }
 
@@ -37,18 +41,21 @@ impl TypeRef {
     pub fn base(&self) -> Option<TypeIndex> {
         match self {
             TypeRef::Static(t) => (t.base != 0).then_some(TypeIndex(t.base)),
+            TypeRef::Dynamic(t) => (t.base.0 != 0).then_some(t.base),
         }
     }
 
     pub fn kind(&self) -> TypeKind {
         match self {
             TypeRef::Static(t) => t.kind,
+            TypeRef::Dynamic(_) => TypeKind::Class,
         }
     }
 
     pub fn flags(&self) -> u32 {
         match self {
             TypeRef::Static(t) => t.flags,
+            TypeRef::Dynamic(t) => t.flags,
         }
     }
 
@@ -56,6 +63,10 @@ impl TypeRef {
     pub fn properties(&self) -> Vec<PropRef> {
         match self {
             TypeRef::Static(t) => t.properties.iter().map(PropRef::Static).collect(),
+            TypeRef::Dynamic(t) => dynamic_metadata::properties_of(t.index)
+                .into_iter()
+                .map(PropRef::Dynamic)
+                .collect(),
         }
     }
 }
@@ -65,36 +76,42 @@ impl TypeRef {
 #[derive(Debug)]
 pub enum PropRef {
     Static(&'static PropInfo),
+    Dynamic(DynamicPropRef),
 }
 
 impl PropRef {
     pub fn id(&self) -> PropertyIndex {
         match self {
             PropRef::Static(p) => PropertyIndex(p.id),
+            PropRef::Dynamic(p) => p.index,
         }
     }
 
     pub fn name(&self) -> &str {
         match self {
             PropRef::Static(p) => p.name,
+            PropRef::Dynamic(p) => &p.name,
         }
     }
 
     pub fn value_kind(&self) -> i32 {
         match self {
             PropRef::Static(p) => p.value_kind,
+            PropRef::Dynamic(p) => p.value_kind,
         }
     }
 
     pub fn value_type(&self) -> u32 {
         match self {
             PropRef::Static(p) => p.value_type,
+            PropRef::Dynamic(p) => p.value_type,
         }
     }
 
     pub fn flags(&self) -> u32 {
         match self {
             PropRef::Static(p) => p.flags,
+            PropRef::Dynamic(p) => p.flags,
         }
     }
 }
@@ -105,11 +122,15 @@ pub fn type_by_name(name: &str) -> Option<TypeIndex> {
         .binary_search_by(|&(candidate, _)| candidate.cmp(name))
         .ok()
         .map(|i| TypeIndex(TYPES_BY_NAME[i].1))
+        .or_else(|| dynamic_metadata::type_by_name(name))
 }
 
 /// Resolves a type by its index. `TYPES` is sorted by ID, so the static lookup is a binary
-/// search.
+/// search; IDs at or above [`DYNAMIC_BASE`] resolve through the dynamic registry.
 pub fn type_info(index: TypeIndex) -> Option<TypeRef> {
+    if index.0 >= DYNAMIC_BASE {
+        return dynamic_metadata::type_by_index(index).map(TypeRef::Dynamic);
+    }
     TYPES
         .binary_search_by(|t| t.id.cmp(&index.0))
         .ok()
@@ -151,6 +172,9 @@ pub fn property_by_name(ty: TypeIndex, name: &str) -> Option<PropertyIndex> {
 
 /// The type that declares a property (`PROPS_BY_ID` maps property ID to owner type ID).
 pub fn declaring_type(index: PropertyIndex) -> Option<TypeIndex> {
+    if index.0 >= DYNAMIC_BASE {
+        return dynamic_metadata::property_by_index(index).map(|p| p.owner);
+    }
     PROPS_BY_ID
         .binary_search_by(|&(id, _)| id.cmp(&index.0))
         .ok()
