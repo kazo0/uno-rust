@@ -13,7 +13,7 @@
       "name": "When_Grid_NonFE_Child_PreBound_Added_After_DataContext"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "awaiting:phase4:binding",
       "name": "When_IsAutoPropertyInheritance_Disabled"
     },
     {
@@ -25,7 +25,7 @@
       "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Top"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "n/a:uno-auto-parenting",
       "name": "When_PropertyReset_Then_Parent_removed"
     },
     {

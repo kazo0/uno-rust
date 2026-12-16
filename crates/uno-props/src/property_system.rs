@@ -36,14 +36,16 @@ use uno_meta::metadata_api::{
     type_info,
 };
 use uno_meta::tables::{
-    DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_READ_ONLY, PropInfo, VALUE_KIND_BOOL,
-    VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT,
-    VALUE_KIND_STRUCT,
+    DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PropInfo, VALUE_KIND_BOOL, VALUE_KIND_ENUM,
+    VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
 };
 
 use crate::dependency_object::{DependencyObject, LocalValue, Observer};
 use crate::dependency_property::{PropertyChange, PropertyError, with_metadata};
+use crate::inherited_properties;
 use crate::modified_value::{BaseSource, ModifiedValue};
+use crate::theming;
 use crate::value::{Value, zero_of_type};
 
 /// One sparse store entry: the settable base levels, the animation modifier and the
@@ -223,6 +225,14 @@ impl DependencyObject {
             if !is_assignable_from(owner, self.type_index) {
                 return Err(PropertyError::NotOnType);
             }
+        } else {
+            // Attached properties are valid on the model's `target_type` and its subclasses
+            // (`MetadataAPI::IsAssignableFrom(targetType, type)`, DependencyObject.cpp:1117);
+            // custom properties carry no target type and accept any object.
+            let target = inherited_properties::property_target_type(property);
+            if target != 0 && !is_assignable_from(TypeIndex(target), self.type_index) {
+                return Err(PropertyError::NotOnType);
+            }
         }
         Ok(Resolved {
             value_kind,
@@ -233,7 +243,11 @@ impl DependencyObject {
     }
 
     /// Runs `f` on the entry of `property` if the store has one.
-    fn with_existing<R>(&self, property: PropertyIndex, f: impl FnOnce(&Entry) -> R) -> Option<R> {
+    pub(crate) fn with_existing<R>(
+        &self,
+        property: PropertyIndex,
+        f: impl FnOnce(&Entry) -> R,
+    ) -> Option<R> {
         let store = self.store.borrow();
         store
             .iter()
@@ -264,14 +278,33 @@ impl DependencyObject {
     }
 
     /// The stored effective value, or `None` when the property resolves to its default.
-    fn stored_effective(&self, property: PropertyIndex) -> Option<Value> {
+    pub(crate) fn stored_effective(&self, property: PropertyIndex) -> Option<Value> {
         self.with_existing(property, Entry::effective).flatten()
     }
 
-    fn default_or_zero(&self, property: PropertyIndex, info: &Resolved) -> Value {
+    pub(crate) fn default_or_zero(&self, property: PropertyIndex, info: &Resolved) -> Value {
         match self.resolve_default(property, info) {
             Ok(value) => value,
             Err(_) => zero_of_type(info.value_kind, info.value_type),
+        }
+    }
+
+    /// The property's own default, with no inheritance walk. Used as the inherited fallback
+    /// and when a descendant reads its own value.
+    pub(crate) fn default_value_for(&self, property: PropertyIndex) -> Value {
+        match self.resolve(property) {
+            Ok(info) => self.default_or_zero(property, &info),
+            Err(_) => Value::Null,
+        }
+    }
+
+    /// The effective value of a property that has no own stored value: for an inherited
+    /// property the ancestor walk (with its default fallback), else the property's default.
+    fn inherited_or_default(&self, property: PropertyIndex, info: &Resolved) -> Value {
+        if info.flags & PROP_FLAG_INHERITS != 0 {
+            inherited_properties::get_value_inherited(self, property)
+        } else {
+            self.default_or_zero(property, info)
         }
     }
 
@@ -280,12 +313,24 @@ impl DependencyObject {
     /// ends (a `Foreign` release callback may re-enter the core), re-read the effective value
     /// and call out only when it changed.
     fn update<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
+        inherited_properties::note_mutation();
         let old_effective = self.get_value(property);
+        let inherited = inherited_properties::property_inherits(property);
+        // Record descendants' old effective values before the mutation so the propagation can
+        // compare against them after the node's own callouts (T-02-33/T-02-34).
+        let snapshot = if inherited {
+            inherited_properties::snapshot_descendants(self, property, &old_effective)
+        } else {
+            Vec::new()
+        };
         let displaced = self.with_entry(property, mutate);
         drop(displaced);
         let new_effective = self.get_value(property);
         if old_effective != new_effective {
-            self.dispatch_change(property, old_effective, new_effective);
+            self.dispatch_change(property, old_effective, new_effective.clone());
+            if inherited {
+                inherited_properties::propagate_change(snapshot, &new_effective);
+            }
         }
     }
 
@@ -365,12 +410,19 @@ impl DependencyObject {
         if let Some(value) = self.stored_effective(property) {
             return Ok(value);
         }
+        if info.flags & PROP_FLAG_INHERITS != 0 {
+            return Ok(
+                inherited_properties::inherited_walk(self, property)
+                    .unwrap_or_else(|| self.default_or_zero(property, &info)),
+            );
+        }
         self.resolve_default(property, &info)
     }
 
     /// The effective value: the animated value, else the local, style, built-in style value,
-    /// else the property's default. Never panics: an unknown or off-type property and a bad
-    /// create-default value both read as a zero value.
+    /// else for an inherited property the ancestor walk, else the property's default. Never
+    /// panics: an unknown or off-type property and a bad create-default value both read as a
+    /// zero value.
     pub fn get_value(&self, property: PropertyIndex) -> Value {
         let Ok(info) = self.resolve(property) else {
             return Value::Null;
@@ -378,7 +430,7 @@ impl DependencyObject {
         if let Some(value) = self.stored_effective(property) {
             return value;
         }
-        self.default_or_zero(property, &info)
+        self.inherited_or_default(property, &info)
     }
 
     /// Sets the local value of `property` (`SetValue`, :1635).
@@ -542,17 +594,27 @@ impl DependencyObject {
         });
         match animated_base.flatten() {
             Some(Some(value)) => value,
-            Some(None) => self.default_or_zero(property, &info),
+            Some(None) => self.inherited_or_default(property, &info),
             None => self.get_value(property),
         }
     }
 
     /// Where the base value of `property` comes from; an animation is reported separately by
-    /// [`DependencyObject::is_animated`].
+    /// [`DependencyObject::is_animated`]. A value inherited from an ancestor reports
+    /// [`BaseSource::Inherited`].
     pub fn base_value_source(&self, property: PropertyIndex) -> BaseSource {
-        self.with_existing(property, |entry| entry.base().map(|(_, source)| source))
+        if let Some(source) = self
+            .with_existing(property, |entry| entry.base().map(|(_, source)| source))
             .flatten()
-            .unwrap_or(BaseSource::Default)
+        {
+            return source;
+        }
+        if inherited_properties::property_inherits(property)
+            && inherited_properties::inherited_walk(self, property).is_some()
+        {
+            return BaseSource::Inherited;
+        }
+        BaseSource::Default
     }
 
     /// `ReadLocalValue` (:1455): [`LocalValue::TemplateBound`] for a template-bound property,
@@ -574,7 +636,12 @@ impl DependencyObject {
 
     /// Fires the property-changed callouts after the mutation is complete and no borrow is
     /// held: metadata callback, class vtable hook, then observers in registration order.
-    fn dispatch_change(&self, property: PropertyIndex, old_value: Value, new_value: Value) {
+    pub(crate) fn dispatch_change(
+        &self,
+        property: PropertyIndex,
+        old_value: Value,
+        new_value: Value,
+    ) {
         let change = PropertyChange {
             property,
             old_value,
@@ -585,6 +652,11 @@ impl DependencyObject {
         }
         if let Some(callback) = self.class.on_property_changed {
             callback(self, &change);
+        }
+        // `UpdateEffectiveValue` (PropertySystem.cpp:1897-1900) triggers the theme handling for
+        // the new value; a `RequestedTheme` change starts the theme walk here (Theming.cpp).
+        if property == PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME) {
+            theming::on_requested_theme_changed(self);
         }
         let snapshot: Vec<Observer> = self
             .observers

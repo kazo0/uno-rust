@@ -17,7 +17,7 @@
       "name": "When_Animating_And_Animation_Is_Done_Then_Returns_Local"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "ported",
       "name": "When_BuiltInStyle_Set_Then_Takes_Precedence_Over_Inherited_Value"
     },
     {
@@ -113,7 +113,7 @@
       "name": "When_GetDefaultValue_And_PropertyType_Is_ValueType_And_No_DefaultValue"
     },
     {
-      "disposition": "awaiting:02-15:inheritance-and-button-command",
+      "disposition": "awaiting:phase4:binding",
       "name": "When_Local_IsEnabled_Cleared_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {
@@ -125,11 +125,11 @@
       "name": "When_ManualRegister"
     },
     {
-      "disposition": "awaiting:02-15:inheritance-and-button-command",
+      "disposition": "awaiting:phase4:binding",
       "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "n/a:uno-is-enabled-propagation",
       "name": "When_Nested_Panels_Forwarding_Inherited_Value_Are_Moved_Then_Descendants_Follow_New_Host"
     },
     {
@@ -141,15 +141,15 @@
       "name": "When_NullableStructRecordPropertyBinding"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "ported",
       "name": "When_Panel_Forwarding_Foreground_Is_Moved_Then_Descendants_Follow_New_Host"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "n/a:uno-is-enabled-propagation",
       "name": "When_Panel_Forwarding_Inherited_Value_Is_Moved_Then_Descendants_Follow_New_Host"
     },
     {
-      "disposition": "awaiting:02-15:inheritance",
+      "disposition": "ported",
       "name": "When_Panel_With_Own_Inherited_Attached_Value_Is_Detached_Then_Descendants_Keep_It"
     },
     {

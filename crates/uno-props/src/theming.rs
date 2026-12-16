@@ -1,0 +1,223 @@
+//! The per-object effective theme and the theme walk (OBJM-05).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/Theming.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/theming/inc/Theme.h
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/depends.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Theming.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/FrameworkElement.Theming.cs
+//! Implements: Microsoft.UI.Xaml.FrameworkElement
+//!
+//! `FrameworkElement.RequestedTheme` is not an inherited dependency property (XamlOM
+//! `IsValueInherited` is false; RESEARCH Pitfall 3). Instead every object carries an effective
+//! theme (`CDependencyObject::m_theme`, Theme.h:10-19) and `NotifyThemeChanged`
+//! (Theming.cpp:110-157) walks the subtree: each element applies its own `RequestedTheme`
+//! override (`GetRequestedThemeOverride`, framework.cpp:3269) to the incoming theme, stores
+//! it when it changed, and notifies the subtree. Changing `RequestedTheme` starts the walk
+//! from the element (`OnRequestedThemeChanged`, framework.cpp:3485), and an element entering
+//! the live tree takes its parent's effective theme (`EnterImpl`, depends.cpp:1039-1048).
+//!
+//! The effective theme is per-object state, not a dependency property value. Theme resource
+//! re-resolution is Phase 4; this module provides the walk and the listeners it will hook.
+//! The walk is iterative (explicit stack) so a deep tree cannot overflow the stack (T-02-33).
+
+use std::cell::Cell;
+use std::ffi::c_void;
+
+use uno_base::Strong;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_REQUESTEDTHEME;
+
+use crate::dependency_object::DependencyObject;
+use crate::inherited_properties::children_of;
+use crate::value::Value;
+
+/// `Theming::Theme` (Theme.h:10-19): the effective theme of an object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    /// No theme has been established yet (`Theme::None`).
+    None = 0,
+    /// The light base theme.
+    Light = 1,
+    /// The dark base theme.
+    Dark = 2,
+}
+
+/// A per-object theme-change listener, called with the object's old and new effective theme
+/// during a theme walk. Like a property-changed observer it runs with no borrow held.
+pub type ThemeChangedFn =
+    fn(ctx: *mut c_void, sender: &DependencyObject, old_theme: Theme, new_theme: Theme);
+
+#[derive(Clone, Copy)]
+pub(crate) struct ThemeListener {
+    pub(crate) token: u64,
+    pub(crate) callback: ThemeChangedFn,
+    pub(crate) ctx: *mut c_void,
+}
+
+/// Per-object theme state (`CDependencyObject::m_theme` and the walk guard).
+pub(crate) struct ThemeState {
+    pub(crate) theme: Theme,
+    pub(crate) processing: bool,
+    pub(crate) listeners: Vec<ThemeListener>,
+}
+
+impl Default for ThemeState {
+    fn default() -> Self {
+        ThemeState {
+            theme: Theme::None,
+            processing: false,
+            listeners: Vec::new(),
+        }
+    }
+}
+
+thread_local! {
+    static NEXT_THEME_TOKEN: Cell<u64> = const { Cell::new(1) };
+}
+
+/// The object's current effective theme (`CDependencyObject::GetTheme`). `Theme::None` until a
+/// theme walk reaches it.
+pub fn effective_theme(object: &DependencyObject) -> Theme {
+    object.theme.borrow().theme
+}
+
+/// Registers a listener notified when `object`'s effective theme changes, returning its token.
+pub fn register_theme_changed_listener(
+    object: &DependencyObject,
+    callback: ThemeChangedFn,
+    ctx: *mut c_void,
+) -> u64 {
+    let token = NEXT_THEME_TOKEN.with(|counter| {
+        let token = counter.get();
+        counter.set(token.wrapping_add(1));
+        token
+    });
+    object.theme.borrow_mut().listeners.push(ThemeListener {
+        token,
+        callback,
+        ctx,
+    });
+    token
+}
+
+/// Removes the theme-change listener registered under `token`.
+pub fn unregister_theme_changed_listener(object: &DependencyObject, token: u64) {
+    object
+        .theme
+        .borrow_mut()
+        .listeners
+        .retain(|listener| listener.token != token);
+}
+
+/// `CFrameworkElement::GetRequestedThemeOverride` (framework.cpp:3269): an element's own
+/// `RequestedTheme` replaces the base theme; `Default` keeps the incoming theme.
+fn requested_theme_override(object: &DependencyObject, theme: Theme) -> Theme {
+    match object.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)) {
+        Value::Enum(1) => Theme::Light,
+        Value::Enum(2) => Theme::Dark,
+        _ => theme,
+    }
+}
+
+/// `CDependencyObject::NotifyThemeChanged` (Theming.cpp:110): walks `object`'s subtree with
+/// `theme`, applying each element's `RequestedTheme` override, and notifies listeners of every
+/// object whose effective theme changed, in pre-order, once each.
+pub fn notify_theme_changed(object: &DependencyObject, theme: Theme) {
+    notify_theme_changed_inner(object, theme, false);
+}
+
+fn notify_theme_changed_inner(object: &DependencyObject, theme: Theme, force_refresh: bool) {
+    // A node already inside a walk is skipped (WinUI's IsProcessingThemeWalk guard).
+    if object.theme.borrow().processing {
+        return;
+    }
+    let theme = requested_theme_override(object, theme);
+    if theme == object.theme.borrow().theme && !force_refresh {
+        return;
+    }
+
+    object.theme.borrow_mut().processing = true;
+    let mut visited: Vec<Strong<DependencyObject>> = Vec::new();
+    let mut stack: Vec<(Strong<DependencyObject>, Theme)> = Vec::new();
+
+    apply_theme_to_node(object, theme, force_refresh);
+    push_children(object, theme, &mut stack);
+    while let Some((node, incoming)) = stack.pop() {
+        let effective = requested_theme_override(&node, incoming);
+        node.theme.borrow_mut().processing = true;
+        visited.push(node.clone());
+        apply_theme_to_node(&node, effective, force_refresh);
+        push_children(&node, effective, &mut stack);
+    }
+
+    object.theme.borrow_mut().processing = false;
+    for node in visited {
+        node.theme.borrow_mut().processing = false;
+    }
+}
+
+fn push_children(
+    object: &DependencyObject,
+    theme: Theme,
+    stack: &mut Vec<(Strong<DependencyObject>, Theme)>,
+) {
+    for child in children_of(object).into_iter().rev() {
+        stack.push((child, theme));
+    }
+}
+
+fn apply_theme_to_node(object: &DependencyObject, theme: Theme, force_refresh: bool) {
+    let old_theme = object.theme.borrow().theme;
+    if old_theme == theme && !force_refresh {
+        return;
+    }
+    object.theme.borrow_mut().theme = theme;
+    let listeners: Vec<ThemeListener> = object.theme.borrow().listeners.clone();
+    for listener in listeners {
+        let still_registered = object
+            .theme
+            .borrow()
+            .listeners
+            .iter()
+            .any(|current| current.token == listener.token);
+        if still_registered {
+            (listener.callback)(listener.ctx, object, old_theme, theme);
+        }
+    }
+}
+
+/// `CFrameworkElement::OnRequestedThemeChanged` (framework.cpp:3485): a `RequestedTheme`
+/// change starts the theme walk at the element. `Dark`/`Light` apply directly; `Default`
+/// falls back to the parent's effective theme, or the base (Light) theme when there is none.
+pub fn on_requested_theme_changed(object: &DependencyObject) {
+    let theme = match object.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)) {
+        Value::Enum(1) => Theme::Light,
+        Value::Enum(2) => Theme::Dark,
+        _ => {
+            let parent_theme = object
+                .parent()
+                .map(|parent| effective_theme(&parent))
+                .unwrap_or(Theme::None);
+            if parent_theme == Theme::None {
+                Theme::Light
+            } else {
+                parent_theme
+            }
+        }
+    };
+    notify_theme_changed_inner(object, theme, false);
+}
+
+/// The `EnterImpl` theme block (depends.cpp:1039-1048): an element entering the live tree
+/// takes its parent's effective theme when the parent has one and it differs.
+pub fn apply_enter_theme(object: &DependencyObject) {
+    let Some(parent) = object.parent() else {
+        return;
+    };
+    let parent_theme = effective_theme(&parent);
+    if parent_theme != Theme::None && parent_theme != object.theme.borrow().theme {
+        notify_theme_changed_inner(object, parent_theme, false);
+    }
+}

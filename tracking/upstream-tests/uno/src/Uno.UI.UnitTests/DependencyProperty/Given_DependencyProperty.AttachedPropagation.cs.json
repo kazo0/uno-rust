@@ -1,0 +1,24 @@
+{
+  "blob": "feebe9225d34429b1922b9110af296bad147041e",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.AttachedPropagation.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_SimpleInheritance_Early"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SimpleInheritance_Early_Event"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SimpleInheritance_Late"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SimpleInheritance_Late_Event"
+    }
+  ]
+}

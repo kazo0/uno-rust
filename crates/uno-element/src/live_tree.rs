@@ -102,6 +102,9 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         }
         element.header().set_flag(ObjFlags::IN_LIVE_TREE);
         notify(&element, true);
+        // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
+        // with an established theme takes that theme synchronously.
+        uno_props::theming::apply_enter_theme(&element);
         let children = children_of(&element);
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));

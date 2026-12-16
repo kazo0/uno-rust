@@ -74,6 +74,9 @@ pub struct DependencyObject {
     /// class carries it whatever its own class data is. Dropped in `drain_owned`, after the
     /// store and class data, outside every borrow (handler `release` callbacks run there).
     event_list: RefCell<Option<Box<dyn Any>>>,
+    /// Per-object effective theme and theme-walk guard (`CDependencyObject::m_theme` and
+    /// `fIsProcessingThemeWalk`): not a dependency property value. See `crate::theming`.
+    pub(crate) theme: RefCell<crate::theming::ThemeState>,
     /// One parent pointer per object (ARCHITECTURE §2): weak so a parent owns its children
     /// without a cycle. Framework-internal, not part of the projected API.
     parent: RefCell<Option<Weak<DependencyObject>>>,
@@ -90,6 +93,7 @@ impl DependencyObject {
             observers: RefCell::new(Vec::new()),
             class_data: RefCell::new(None),
             event_list: RefCell::new(None),
+            theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
         })
     }
@@ -106,8 +110,36 @@ impl DependencyObject {
     ///
     /// Framework-internal, not part of the projected API: tree operations (`UIElementCollection`
     /// and `ContentControl`/`UserControl` content changes) call this; app code does not.
+    ///
+    /// A move that changes the parent re-evaluates the inherited properties the old or new
+    /// ancestor chain sets, and fires change callouts on the object and its descendants whose
+    /// effective inherited value changed (Uno's parent-change propagation; WinUI inherits
+    /// lazily on read, so the callouts are the observable difference).
     pub fn set_parent(&self, parent: Option<&Strong<DependencyObject>>) {
+        let old_parent = self.parent();
+        let unchanged = match (&old_parent, parent) {
+            (Some(old), Some(new)) => old.ptr_eq(new),
+            (None, None) => true,
+            _ => false,
+        };
+        if unchanged {
+            *self.parent.borrow_mut() = parent.map(Strong::downgrade);
+            return;
+        }
+        let mut candidates =
+            crate::inherited_properties::inherited_properties_set_on_chain(old_parent.as_ref());
+        candidates.extend(
+            crate::inherited_properties::inherited_properties_set_on_chain(parent),
+        );
+        candidates.sort_unstable();
+        candidates.dedup();
+        let snapshot = (!candidates.is_empty()).then(|| {
+            crate::inherited_properties::snapshot_parent_change(self, &candidates)
+        });
         *self.parent.borrow_mut() = parent.map(Strong::downgrade);
+        if let Some(snapshot) = snapshot {
+            crate::inherited_properties::apply_parent_change(self, snapshot);
+        }
     }
 
     /// Allocates an object of the vtable's own type index.
