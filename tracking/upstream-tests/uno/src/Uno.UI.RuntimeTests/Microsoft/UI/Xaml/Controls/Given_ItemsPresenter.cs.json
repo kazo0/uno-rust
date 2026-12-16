@@ -1,0 +1,72 @@
+{
+  "blob": "90dce82f6dda40cef59ee9eb58497e2547af32e6",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ItemsPresenter.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Big_Elements_Horizontal_Many_Margins"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Big_Elements_Vertical_Many_Margins"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Footer_Binding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Footer_Height_Changed"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Footer_Template"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Header_Binding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Header_Height_Changed"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Header_Template"
+    },
+    {
+      "disposition": "awaiting:phase7:ScrollViewer items host",
+      "name": "When_Inside_ScrollContentPresenter"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Small_Elements_Horizontal_Many_Margins"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Small_Elements_Horizontal_Many_Margins_No_Footer"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Small_Elements_Horizontal_Many_Margins_No_Header"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Small_Elements_Horizontal_Many_Margins_No_Items"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Small_Elements_Vertical_Many_Margins"
+    },
+    {
+      "disposition": "awaiting:phase7:ItemsControl template and snap points",
+      "name": "When_Vertical_With_Padding_Header_Footer"
+    },
+    {
+      "disposition": "awaiting:phase7:ItemsControl template and snap points",
+      "name": "When_Vertical_With_Padding_Only_Panel"
+    }
+  ]
+}

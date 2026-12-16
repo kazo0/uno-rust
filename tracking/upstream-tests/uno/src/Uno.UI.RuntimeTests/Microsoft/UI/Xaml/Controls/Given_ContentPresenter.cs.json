@@ -1,0 +1,96 @@
+{
+  "blob": "583ab50fa09d4411f95889289ca3ab57225c0912",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentPresenter.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Binding_And_DataContext_Same_As_Content"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Binding_DataContext_Set_After_First_Measure"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Content_Aligned_Position_And_Size"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Content_Alignment_Set_Default_Alignment_Not_Overriden"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Presenter_Empty"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Presenter_Inheritance"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Presenter_Null_Content_Changed"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Presenter_Priority"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Presenter_SameValue"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Presenter_SameValue_Changing"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Content_Unset_Release"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ContentPresenter_ContentBindingNonPath"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ContentPresenter_ContentBindingPath"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_CornerRadius_Changed_Hook_Fires"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Implicit_Content_Binding_Presented_On_First_Measure"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Implicit_Content_Then_First_Measure_Includes_It"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Inside_ContentControl_Template"
+    },
+    {
+      "disposition": "n/a:no native element host in this port",
+      "name": "When_Native_Host_Infinite_Measure_Bounds"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_OnApplyTemplate_Called_Once_Across_Measure_And_Load"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Padding_Set_In_SizeChanged"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Sentinel_Child_And_Content_Replaced"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Sentinel_Child_At_Index_0_Template_Root_Used_For_Layout"
+    }
+  ]
+}

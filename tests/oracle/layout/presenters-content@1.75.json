@@ -1,0 +1,252 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        420,
+        240
+      ],
+      "name": "root",
+      "render_size": [
+        420,
+        240
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        68,
+        28
+      ],
+      "layout_slot": [
+        0,
+        0,
+        120,
+        80
+      ],
+      "name": "cp_elem",
+      "render_size": [
+        120,
+        80
+      ]
+    },
+    {
+      "actual_offset": [
+        30.285715103149414,
+        54.28571319580078
+      ],
+      "desired": [
+        60,
+        24
+      ],
+      "layout_slot": [
+        30.285715103149414,
+        54.28571319580078,
+        60,
+        24
+      ],
+      "name": "cp_elem_child",
+      "render_size": [
+        60,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        140,
+        0
+      ],
+      "desired": [
+        26.285715103149414,
+        27.428571701049805
+      ],
+      "layout_slot": [
+        140,
+        0,
+        120,
+        60
+      ],
+      "name": "cp_string",
+      "render_size": [
+        120,
+        60
+      ]
+    },
+    {
+      "actual_offset": [
+        280,
+        0
+      ],
+      "desired": [
+        64,
+        50.85714340209961
+      ],
+      "layout_slot": [
+        280,
+        0,
+        100,
+        120
+      ],
+      "name": "ip",
+      "render_size": [
+        100,
+        120
+      ]
+    },
+    {
+      "actual_offset": [
+        12,
+        8
+      ],
+      "desired": [
+        40,
+        34.85714340209961
+      ],
+      "layout_slot": [
+        12,
+        8,
+        76,
+        112
+      ],
+      "name": "ip_panel",
+      "render_size": [
+        76,
+        112
+      ]
+    },
+    {
+      "actual_offset": [
+        18.285715103149414,
+        0
+      ],
+      "desired": [
+        40,
+        20
+      ],
+      "layout_slot": [
+        0,
+        0,
+        76,
+        20
+      ],
+      "name": "ip_i0",
+      "render_size": [
+        40,
+        20
+      ]
+    },
+    {
+      "actual_offset": [
+        22.85714340209961,
+        20
+      ],
+      "desired": [
+        30.285715103149414,
+        14.857142448425293
+      ],
+      "layout_slot": [
+        0,
+        20,
+        76,
+        14.857142448425293
+      ],
+      "name": "ip_i1",
+      "render_size": [
+        30.285715103149414,
+        14.857142448425293
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        140
+      ],
+      "desired": [
+        100,
+        80
+      ],
+      "layout_slot": [
+        0,
+        140,
+        100,
+        80
+      ],
+      "name": "scp",
+      "render_size": [
+        100,
+        80
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        300,
+        300
+      ],
+      "layout_slot": [
+        0,
+        0,
+        300,
+        300
+      ],
+      "name": "scp_child",
+      "render_size": [
+        300,
+        300
+      ]
+    }
+  ],
+  "scale": 1.75,
+  "scene": "presenters-content",
+  "source": "winui@14364e6c src/dxaml/xcp/core/core/elements/ContentPresenter.cpp:831-925, src/dxaml/xcp/core/core/elements/ItemsPresenter.cpp:216-290, src/dxaml/xcp/dxaml/lib/ScrollContentPresenter_Partial.cpp:1610-2530; uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ContentPresenter/ContentPresenter.cs:1105-1235, src/Uno.UI/UI/Xaml/Controls/ItemsControl/ItemsPresenter.cs:360-425, src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/ScrollContentPresenter.cs:107-205",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    420,
+    240
+  ]
+}
