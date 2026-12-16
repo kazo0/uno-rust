@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>XamlOM.Controls.Instant</AssemblyName>
+    <RootNamespace>XamlOM.Controls</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(XamlOMRoot)/Modules/Controls/XamlOM.Controls.Sources.targets" />
+  <ItemGroup>
+    <Compile Include="@(CompileFiles -> '$(XamlOMRoot)/Modules/Controls/%(Identity)')" />
+    <ProjectReference Include="../XamlOM/XamlOM.csproj" />
+    <ProjectReference Include="../OM/OM.csproj" />
+  </ItemGroup>
+</Project>

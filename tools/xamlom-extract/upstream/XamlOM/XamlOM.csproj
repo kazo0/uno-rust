@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>XamlOM.Instant</AssemblyName>
+    <RootNamespace>XamlOM</RootNamespace>
+  </PropertyGroup>
+  <!-- Compile items are WinUI's own list (XamlOM.Sources.targets), not a directory glob:
+       XamlOM/Builders/DXamlTypeTableBaseType.cs is dead and does not compile. -->
+  <Import Project="$(XamlOMRoot)/XamlOM/XamlOM.Sources.targets" />
+  <ItemGroup>
+    <Compile Include="@(CompileFiles -> '$(XamlOMRoot)/XamlOM/%(Identity)')" />
+    <ProjectReference Include="../OM/OM.csproj" />
+  </ItemGroup>
+</Project>

@@ -57,7 +57,7 @@ fn tracer_one_type() {
     assert!(build(&paths).is_ok());
 }
 
-const REAL: &str = include_str!("../../../api/sources/types.json");
+const REAL: &str = include_str!("../../../api/sources/xamlom.json");
 
 fn with_extra_type(src: &str, name: &str) -> String {
     let mut v: serde_json::Value = serde_json::from_str(src).unwrap();
@@ -78,9 +78,19 @@ fn assert_ids_kept(before: &IdLock, after: &IdLock) {
 }
 
 #[test]
-fn source_type_count_near_twenty() {
-    let n = serde_json::from_str::<api_gen::Sources>(REAL).unwrap().types.len();
-    assert!((18..=24).contains(&n), "{n} types");
+fn extracted_model_holds_the_xamlom_public_surface() {
+    let src = serde_json::from_str::<api_gen::Sources>(REAL).unwrap();
+    // The RESEARCH probe measured 843 public XamlOM class entries in Microsoft.UI.Xaml*
+    // before the IDL check (reported in api/sources/idl-check.md). The checked-in model is
+    // that surface after IDL filtering and generic-instantiation grouping: 634 classes,
+    // 79 interfaces, 17 structs and 186 enums.
+    let xaml = src.types.iter().filter(|t| t.name.starts_with("Microsoft.UI.Xaml"));
+    let total = xaml.clone().count();
+    let classes = xaml.filter(|t| matches!(t.kind, api_gen::Kind::Class)).count();
+    assert!(total >= 838, "{total} Microsoft.UI.Xaml types");
+    assert!(classes >= 630, "{classes} Microsoft.UI.Xaml classes");
+    let ui = src.types.iter().find(|t| t.name == "Microsoft.UI.Xaml.UIElement").unwrap();
+    assert!(ui.properties.iter().any(|p| p.name == "Opacity"));
 }
 
 #[test]
@@ -100,23 +110,27 @@ fn t2_add_type_keeps_ids_changes_fingerprint() {
     let (root, p) = temp_root(REAL);
     generate(&p).unwrap();
     let (l0, m0) = (lock(&p), model(&p));
-    fs::write(root.join("api/sources/types.json"), with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.Primitives.RangeBase")).unwrap();
+    fs::write(root.join("api/sources/types.json"), with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.Primitives.FakeRangeBase")).unwrap();
     generate(&p).unwrap();
     let (l1, m1) = (lock(&p), model(&p));
     assert_ids_kept(&l0, &l1);
     assert_eq!(l1.types.len(), l0.types.len() + 1);
-    assert_eq!(l1.types["Microsoft.UI.Xaml.Controls.Primitives.RangeBase"], l0.types.values().max().unwrap() + 1);
+    assert_eq!(l1.types["Microsoft.UI.Xaml.Controls.Primitives.FakeRangeBase"], l0.types.values().max().unwrap() + 1);
     assert_ne!(m0.fingerprint, m1.fingerprint);
 }
 
 #[test]
 fn t3_value_type_change_changes_fingerprint_only() {
-    let needle = r#""name": "Opacity", "value_type": "f64""#;
+    let needle = "\"name\": \"Opacity\",\n          \"value_type\": \"f64\"";
     assert!(REAL.contains(needle));
     let (root, p) = temp_root(REAL);
     generate(&p).unwrap();
     let (l0, m0) = (lock(&p), model(&p));
-    fs::write(root.join("api/sources/types.json"), REAL.replace(needle, r#""name": "Opacity", "value_type": "f32""#)).unwrap();
+    fs::write(
+        root.join("api/sources/types.json"),
+        REAL.replacen(needle, "\"name\": \"Opacity\",\n          \"value_type\": \"f32\"", 1),
+    )
+    .unwrap();
     generate(&p).unwrap();
     let (l1, m1) = (lock(&p), model(&p));
     assert_eq!(l0, l1);
@@ -158,14 +172,14 @@ fn t6_interrupted_write_leaves_previous_lock() {
     generate(&p).unwrap();
     let lock_path = p.out_model.join("ids.lock");
     let before = fs::read_to_string(&lock_path).unwrap();
-    fs::write(root.join("api/sources/types.json"), with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.Canvas")).unwrap();
+    fs::write(root.join("api/sources/types.json"), with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.FakeCanvas")).unwrap();
     let files = build(&p).unwrap();
     assert!(api_gen::write_all(&files, Some(&lock_path)).is_err());
     assert_eq!(before, fs::read_to_string(&lock_path).unwrap());
     assert!(!p.out_model.join("ids.lock.tmp").exists());
     // The next clean run still succeeds and appends.
     generate(&p).unwrap();
-    assert!(lock(&p).types.contains_key("Microsoft.UI.Xaml.Controls.Canvas"));
+    assert!(lock(&p).types.contains_key("Microsoft.UI.Xaml.Controls.FakeCanvas"));
 }
 
 fn write_source(root: &std::path::Path, name: &str, content: &str) {
@@ -535,19 +549,19 @@ fn unresolved_named_value_types_keep_named_kind_and_class_is_object() {
 #[test]
 fn removal_leaves_tombstone_and_id_is_not_reused() {
     let (root, p) = temp_root(REAL);
-    let extra = with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.Canvas");
+    let extra = with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.FakeCanvas");
     fs::write(root.join("api/sources/types.json"), &extra).unwrap();
     generate(&p).unwrap();
-    let canvas = lock(&p).types["Microsoft.UI.Xaml.Controls.Canvas"];
+    let canvas = lock(&p).types["Microsoft.UI.Xaml.Controls.FakeCanvas"];
     fs::write(root.join("api/sources/types.json"), REAL).unwrap();
     generate(&p).unwrap();
     let l = lock(&p);
-    assert_eq!(l.types["Microsoft.UI.Xaml.Controls.Canvas"], canvas);
-    assert!(l.tombstones.contains("Microsoft.UI.Xaml.Controls.Canvas"));
-    fs::write(root.join("api/sources/types.json"), with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.RelativePanel")).unwrap();
+    assert_eq!(l.types["Microsoft.UI.Xaml.Controls.FakeCanvas"], canvas);
+    assert!(l.tombstones.contains("Microsoft.UI.Xaml.Controls.FakeCanvas"));
+    fs::write(root.join("api/sources/types.json"), with_extra_type(REAL, "Microsoft.UI.Xaml.Controls.FakeRelativePanel")).unwrap();
     generate(&p).unwrap();
     // The tombstoned ID still counts toward max, so it is never handed out again.
     let l2 = lock(&p);
-    assert_eq!(l2.types["Microsoft.UI.Xaml.Controls.RelativePanel"], l.types.values().max().unwrap() + 1);
-    assert_eq!(l2.types["Microsoft.UI.Xaml.Controls.Canvas"], canvas);
+    assert_eq!(l2.types["Microsoft.UI.Xaml.Controls.FakeRelativePanel"], l.types.values().max().unwrap() + 1);
+    assert_eq!(l2.types["Microsoft.UI.Xaml.Controls.FakeCanvas"], canvas);
 }

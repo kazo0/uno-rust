@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>XamlOM.AutoSuggestBox.Instant</AssemblyName>
+    <RootNamespace>XamlOM.AutoSuggestBox</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(XamlOMRoot)/Modules/AutoSuggestBox/XamlOM.AutoSuggestBox.Sources.targets" />
+  <ItemGroup>
+    <Compile Include="@(CompileFiles -> '$(XamlOMRoot)/Modules/AutoSuggestBox/%(Identity)')" />
+    <ProjectReference Include="../XamlOM/XamlOM.csproj" />
+    <ProjectReference Include="../OM/OM.csproj" />
+  </ItemGroup>
+</Project>

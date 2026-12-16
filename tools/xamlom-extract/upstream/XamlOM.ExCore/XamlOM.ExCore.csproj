@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>XamlOM.ExCore.Instant</AssemblyName>
+    <RootNamespace>XamlOM.ExCore</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(XamlOMRoot)/Modules/ExtendedCore/XamlOM.ExCore.Sources.targets" />
+  <ItemGroup>
+    <Compile Include="@(CompileFiles -> '$(XamlOMRoot)/Modules/ExtendedCore/%(Identity)')" />
+    <ProjectReference Include="../XamlOM/XamlOM.csproj" />
+    <ProjectReference Include="../OM/OM.csproj" />
+  </ItemGroup>
+</Project>

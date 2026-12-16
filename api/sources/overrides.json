@@ -1,0 +1,51 @@
+{
+  "patches": [
+    {
+      "type": "Microsoft.UI.Dispatching.DispatcherQueueTimer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Dispatching.DispatcherQueueTimer",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c (the pin's Microsoft.UI.Dispatching.cs declares only DispatcherQueue). DispatcherQueueTimer is a public Microsoft.UI.Dispatching runtimeclass defined in an external IDL, and crates/uno-dispatch/src/dispatcher_timer.rs Implements it; added so the port tracker can resolve the header."
+    },
+    {
+      "type": "Microsoft.UI.Colors",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Colors",
+        "kind": "class",
+        "flags": [
+          "static"
+        ]
+      },
+      "reason": "XamlOM models Microsoft.UI.Colors at 14364e6c as an empty static class ([Imported(\"microsoft.ui.idl\")], members come from an external IDL) in the Microsoft.UI namespace, which is outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction scope. crates/uno-types/src/known_colors.rs Implements it; added so the port tracker can resolve the header."
+    },
+    {
+      "type": "Windows.Foundation.Uri",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Foundation.Uri",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "XamlOM has Windows.Foundation.Uri at 14364e6c, but the extraction includes only Microsoft.UI.Xaml*/Microsoft.UI.Dispatching types plus the referenced struct/enum closure, and Uri is a class. crates/uno-types/src/uri.rs Implements it; added so the port tracker can resolve the header."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Setter",
+      "op": "set_member",
+      "member": "Property",
+      "value": {
+        "name": "Property",
+        "value_type": "Microsoft.UI.Xaml.DependencyProperty",
+        "flags": []
+      },
+      "reason": "XamlOM types Setter.Property as the internal Microsoft.UI.Xaml.Internal.DependencyPropertyProxy, which the IDL check excludes. The public IDL at the pin (coretypes.idl:2632) declares Microsoft.UI.Xaml.DependencyProperty."
+    }
+  ]
+}
