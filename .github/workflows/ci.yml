@@ -24,6 +24,11 @@ jobs:
           lfs: true
           persist-credentials: false
 
+      # fetch-skia.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install && rustup show
 
@@ -33,6 +38,16 @@ jobs:
 
       - name: Stub gate (no todo/unimplemented/unwaived ignore)
         run: cargo xtask stub-gate
+
+      - name: Skia gate (one Skia, one shaper, uno-skia-sys behind uno-gfx-skia)
+        run: cargo xtask skia-gate
+
+      - name: Core purity gate (no thread/clock/sleep in core crates)
+        run: cargo xtask core-purity
+
+      - name: Fetch and verify libSkiaSharp
+        shell: pwsh
+        run: ./tools/fetch-skia.ps1
 
       # One test run feeds both this step's failure and the tracker below.
       - name: Tests

@@ -4,6 +4,8 @@
 //! 2 no budget entry for the target (never a silent pass), 3 usage or build error.
 //! `cargo xtask image-diff ...`: see `image_diff.rs`.
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
+//! `cargo xtask skia-gate`: see `skia_gate.rs`.
+//! `cargo xtask core-purity`: see `core_purity.rs`.
 
 mod capi;
 mod core_purity;
@@ -23,11 +25,13 @@ fn main() -> ExitCode {
         Some("size") => size(&args[1..]),
         Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
         Some("stub-gate") => stub_gate::run(&args[1..], &workspace_root()),
+        Some("skia-gate") => skia_gate::run(&args[1..], &workspace_root()),
+        Some("core-purity") => core_purity::run(&args[1..], &workspace_root()),
         Some("port-status") => port_status::run(&args[1..], &workspace_root()),
         Some("capi-header-check") => capi::header_check(&workspace_root()),
         Some("capi-harness") => capi::harness(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | port-status [--capture] [--check] | capi-header-check | capi-harness"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | capi-header-check | capi-harness"
                 .into(),
         ),
     };
