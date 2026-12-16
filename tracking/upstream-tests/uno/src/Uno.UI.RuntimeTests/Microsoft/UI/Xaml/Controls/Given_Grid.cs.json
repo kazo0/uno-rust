@@ -21,7 +21,7 @@
       "name": "Change_Grid_Row_After_Load"
     },
     {
-      "disposition": "awaiting:03-16:text-measure",
+      "disposition": "awaiting:phase7:grid-add-child-during-measure",
       "name": "When_Child_Added_Measure_And_Visible_Arrange"
     },
     {
@@ -29,7 +29,7 @@
       "name": "When_ColumnDefinition_Width_Changed"
     },
     {
-      "disposition": "awaiting:03-16:text-measure",
+      "disposition": "ported",
       "name": "When_Definitions_Cleared_And_Empty"
     },
     {
@@ -37,7 +37,7 @@
       "name": "When_Has_ColumnSpacing"
     },
     {
-      "disposition": "awaiting:03-19:render-clipping",
+      "disposition": "awaiting:03-21:shapes",
       "name": "When_Negative_Margin_Should_Not_Clip"
     },
     {
@@ -45,7 +45,7 @@
       "name": "When_Padding_Set_In_SizeChanged"
     },
     {
-      "disposition": "awaiting:03-19:render-transform",
+      "disposition": "awaiting:03-21:shapes",
       "name": "When_RenderTransform_Ensure_Correct_Clipping"
     }
   ]

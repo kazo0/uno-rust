@@ -1,0 +1,56 @@
+{
+  "blob": "6f762a2f46a912704188c4a93e22cc70b859b0ce",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.TransformToVisual.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_Basic_Triple_Nesting"
+    },
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_Double_Nesting_Scroll_Offsets"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Not_InLiveVisualTree"
+    },
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_PaddedElementInScrollViewer_Then_TransformToVisual"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PaddedElement_Then_TransformToVisual"
+    },
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_TransformToVisual_From_ScrollViewer"
+    },
+    {
+      "disposition": "awaiting:phase4:data-template",
+      "name": "When_TransformToVisual_ThroughListView"
+    },
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_TransformToVisual_Through_ListView_Scrolled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TransformToVisual_WithMargin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TransformToVisual_WithTransformOrigin"
+    },
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_Triple_Nesting_Margin_Item"
+    },
+    {
+      "disposition": "awaiting:phase7:scrollviewer",
+      "name": "When_Triple_Nesting_Scroll_Paddings"
+    }
+  ]
+}

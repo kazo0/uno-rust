@@ -458,6 +458,48 @@ pub(crate) fn brush_color(element: &DependencyObject, property: u32) -> Option<u
     (argb != 0).then_some(argb)
 }
 
+/// `BorderVisual._childClipCausedByCornerRadius` (`BorderVisual.skia.cs:344-354`): the inner
+/// rounded rect that clips the border's children when any corner radius is non-zero, even when
+/// the child draws outside the border bounds. The clip is in the border's local coordinates.
+pub(crate) struct CornerClipSpec {
+    pub(crate) left: f32,
+    pub(crate) top: f32,
+    pub(crate) right: f32,
+    pub(crate) bottom: f32,
+    pub(crate) top_left: [f32; 2],
+    pub(crate) top_right: [f32; 2],
+    pub(crate) bottom_right: [f32; 2],
+    pub(crate) bottom_left: [f32; 2],
+}
+
+/// Computes the border's child clip, or `None` when `FullCornerRadius.IsEmpty`
+/// (`FullCornerRadius.cs`: both outer and inner radii are zero).
+pub(crate) fn children_corner_clip(element: &DependencyObject) -> Option<CornerClipSpec> {
+    let size = UIElement::render_size(element);
+    let (left, top, right, bottom) = rendered_border_thickness(element);
+    let corner_radius = element_corner_radius(element);
+    let size_f64 = (f64::from(size.width), f64::from(size.height));
+    let outer = corner_radii(corner_radius, size_f64, (left, top, right, bottom), true);
+    let inner = corner_radii(corner_radius, size_f64, (left, top, right, bottom), false);
+    if radii_are_empty(outer) && radii_are_empty(inner) {
+        return None;
+    }
+    let inner_left = left as f32;
+    let inner_top = top as f32;
+    let inner_width = (f64::from(size.width) - (left + right)).max(0.0) as f32;
+    let inner_height = (f64::from(size.height) - (top + bottom)).max(0.0) as f32;
+    Some(CornerClipSpec {
+        left: inner_left,
+        top: inner_top,
+        right: inner_left + inner_width,
+        bottom: inner_top + inner_height,
+        top_left: [inner.top_left.x, inner.top_left.y],
+        top_right: [inner.top_right.x, inner.top_right.y],
+        bottom_right: [inner.bottom_right.x, inner.bottom_right.y],
+        bottom_left: [inner.bottom_left.x, inner.bottom_left.y],
+    })
+}
+
 /// `BorderVisual.RebuildPathsAndCornerClip`/`Paint`: paints the background rounded rect (inner
 /// area for `InnerBorderEdge`, the default) and the border ring between the outer and inner
 /// rounded rects.

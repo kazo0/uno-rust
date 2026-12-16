@@ -133,7 +133,7 @@
       "name": "When_Justify_Then_Last_Line_Follows_Text_Direction"
     },
     {
-      "disposition": "awaiting:03-19:flow-direction-transform",
+      "disposition": "awaiting:phase5:layered-flow-direction",
       "name": "When_Layered_FlowDirection"
     },
     {
@@ -177,7 +177,7 @@
       "name": "When_Pointer_Selection_Lines_Trimmed"
     },
     {
-      "disposition": "awaiting:03-19:transforms",
+      "disposition": "ported",
       "name": "When_RenderTransform_Rearrange"
     },
     {

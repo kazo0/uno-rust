@@ -1122,3 +1122,19 @@ fn scroll_content_presenter_clip() {
         "CanContentRenderOutsideBounds removes the clip"
     );
 }
+
+/// `Given_TextBlock_TextScaling.When_ContentPresenter_IsTextScaleFactorEnabled_Default_Is_True`:
+/// the generated `ContentPresenter.IsTextScaleFactorEnabled` default is true.
+#[test]
+fn when_content_presenter_is_text_scale_factor_enabled_default_is_true() {
+    let presenter = ContentPresenter::create();
+    assert!(
+        matches!(
+            presenter.get_value(PropertyIndex(
+                uno_meta::tables::PROP_CONTENTPRESENTER_ISTEXTSCALEFACTORENABLED
+            )),
+            Value::Bool(true)
+        ),
+        "ContentPresenter.IsTextScaleFactorEnabled defaults to true"
+    );
+}

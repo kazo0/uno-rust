@@ -1,0 +1,36 @@
+{
+  "blob": "cc4ad2f4cdf5ff1c1fbb24f8880c11389d247ca9",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_Transform.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:style",
+      "name": "When_Projection_Shared_By_Style_Then_Discarded_Elements_Collected"
+    },
+    {
+      "disposition": "awaiting:phase5:popup",
+      "name": "When_RenderTransform_Shared_By_Popup_Style_Then_Discarded_Popups_Collected"
+    },
+    {
+      "disposition": "awaiting:phase4:style",
+      "name": "When_RenderTransform_Shared_By_Style_Then_Discarded_Elements_Collected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TransformGroup_Children_Cleared_Then_Removed_Child_Collected"
+    },
+    {
+      "disposition": "awaiting:03-20:brush-relative-transform",
+      "name": "When_Transform_Shared_By_Brushes_Then_Discarded_Brushes_Collected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Transform_Shared_By_Geometries_Then_Discarded_Elements_Collected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Transform_Shared_By_TransformGroups_Then_Discarded_Groups_Collected"
+    }
+  ]
+}

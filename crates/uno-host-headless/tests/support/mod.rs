@@ -376,3 +376,160 @@ pub fn build_text_basic() -> Strong<DependencyObject> {
     let _ = PROP_TEXTELEMENT_FONTFAMILY;
     root
 }
+
+/// Builds the `transforms-clips` scene, the Rust counterpart of `TransformsClipsScene.cs`
+/// (LAYT-06, LAYT-10): rotated/scaled Borders with RenderTransformOrigin (0.5, 0.5), a
+/// CompositeTransform with skew, a RectangleGeometry clip, an Opacity 0.5 parent over
+/// overlapping children, a RightToLeft StackPanel, a CornerRadius 16 Border with an overflowing
+/// child, and a Border at fractional offsets (10.4, 7.6).
+pub fn build_transforms_clips() -> Strong<DependencyObject> {
+    use uno_element::{CompositeTransform, RectangleGeometry, RotateTransform, ScaleTransform};
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+        PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_STACKPANEL_ORIENTATION,
+        PROP_UIELEMENT_CLIP, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM,
+        PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
+    };
+    use uno_types::{Point, Rect};
+
+    fn card(left: f64, top: f64, width: f64, height: f64, argb: u32) -> Strong<DependencyObject> {
+        let border = solid_border(width, height, argb);
+        set_f64(&border, PROP_CANVAS_LEFT, left);
+        set_f64(&border, PROP_CANVAS_TOP, top);
+        border
+    }
+
+    fn set_origin(element: &DependencyObject, x: f64, y: f64) {
+        element
+            .set_value(
+                PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+                Value::Struct(StructValue::Point(Point { x, y })),
+            )
+            .expect("RenderTransformOrigin");
+    }
+
+    fn set_render_transform(element: &DependencyObject, transform: &Strong<DependencyObject>) {
+        element
+            .set_value(
+                PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM),
+                Value::Object(transform.clone()),
+            )
+            .expect("RenderTransform");
+    }
+
+    let canvas = Canvas::create();
+
+    append_child(&canvas, &card(10.4, 7.6, 26.0, 14.0, 0xFF00_897B));
+
+    let rotated = card(24.0, 34.0, 44.0, 28.0, 0xFF1E_88E5);
+    set_origin(&rotated, 0.5, 0.5);
+    let rotate = RotateTransform::create();
+    RotateTransform::set_angle(&rotate, 30.0).expect("Angle");
+    set_render_transform(&rotated, &rotate);
+    append_child(&canvas, &rotated);
+
+    let scaled = card(78.0, 14.0, 36.0, 28.0, 0xFF43_A047);
+    set_origin(&scaled, 0.5, 0.5);
+    let scale = ScaleTransform::create();
+    ScaleTransform::set_scale_x(&scale, 1.25).expect("ScaleX");
+    ScaleTransform::set_scale_y(&scale, 0.75).expect("ScaleY");
+    set_render_transform(&scaled, &scale);
+    append_child(&canvas, &scaled);
+
+    let composite = card(132.0, 14.0, 40.0, 30.0, 0xFFFB_8C00);
+    set_origin(&composite, 0.5, 0.5);
+    let transform = CompositeTransform::create();
+    CompositeTransform::set_skew_x(&transform, 20.0).expect("SkewX");
+    CompositeTransform::set_rotation(&transform, 15.0).expect("Rotation");
+    CompositeTransform::set_scale_x(&transform, 1.1).expect("ScaleX");
+    CompositeTransform::set_translate_x(&transform, 4.0).expect("TranslateX");
+    CompositeTransform::set_translate_y(&transform, -2.0).expect("TranslateY");
+    set_render_transform(&composite, &transform);
+    append_child(&canvas, &composite);
+
+    let clipped = card(200.0, 14.0, 48.0, 32.0, 0xFF8E_24AA);
+    let geometry = RectangleGeometry::create();
+    RectangleGeometry::set_rect(
+        &geometry,
+        Rect {
+            x: 4.0,
+            y: 4.0,
+            width: 30.0,
+            height: 20.0,
+        },
+    )
+    .expect("Rect");
+    clipped
+        .set_value(
+            PropertyIndex(PROP_UIELEMENT_CLIP),
+            Value::Object(geometry),
+        )
+        .expect("Clip");
+    append_child(&canvas, &clipped);
+
+    let opacity_parent = Canvas::create();
+    set_f64(&opacity_parent, PROP_FRAMEWORKELEMENT_WIDTH, 62.0);
+    set_f64(&opacity_parent, PROP_FRAMEWORKELEMENT_HEIGHT, 46.0);
+    set_f64(&opacity_parent, PROP_UIELEMENT_OPACITY, 0.5);
+    set_f64(&opacity_parent, PROP_CANVAS_LEFT, 14.0);
+    set_f64(&opacity_parent, PROP_CANVAS_TOP, 84.0);
+    append_child(&opacity_parent, &card(2.0, 2.0, 34.0, 30.0, 0xFFE5_3935));
+    append_child(&opacity_parent, &card(20.0, 10.0, 34.0, 30.0, 0xFF1E_88E5));
+    append_child(&canvas, &opacity_parent);
+
+    let rtl_stack = StackPanel::create();
+    set_enum(&rtl_stack, PROP_STACKPANEL_ORIENTATION, 1);
+    set_f64(&rtl_stack, PROP_STACKPANEL_SPACING, 4.0);
+    set_enum(&rtl_stack, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    set_f64(&rtl_stack, PROP_CANVAS_LEFT, 96.0);
+    set_f64(&rtl_stack, PROP_CANVAS_TOP, 88.0);
+    append_child(&rtl_stack, &solid_border(18.0, 16.0, 0xFFD3_2F2F));
+    append_child(&rtl_stack, &solid_border(18.0, 16.0, 0xFF38_8E3C));
+    append_child(&rtl_stack, &solid_border(18.0, 16.0, 0xFF19_76D2));
+    append_child(&canvas, &rtl_stack);
+
+    let rounded = Border::create();
+    set_f64(&rounded, PROP_FRAMEWORKELEMENT_WIDTH, 60.0);
+    set_f64(&rounded, PROP_FRAMEWORKELEMENT_HEIGHT, 48.0);
+    rounded
+        .set_value(
+            PropertyIndex(PROP_BORDER_CORNERRADIUS),
+            Value::Struct(StructValue::CornerRadius(CornerRadius {
+                top_left: 16.0,
+                top_right: 16.0,
+                bottom_right: 16.0,
+                bottom_left: 16.0,
+            })),
+        )
+        .expect("CornerRadius");
+    rounded
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(solid(0xFF37_474F)),
+        )
+        .expect("Background");
+    let child = Border::create();
+    set_f64(&child, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+    set_f64(&child, PROP_FRAMEWORKELEMENT_HEIGHT, 64.0);
+    set_enum(&child, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    set_enum(&child, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    child
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(solid(0xFFFF_C107)),
+        )
+        .expect("child Background");
+    Border::set_child(&rounded, Some(&child)).expect("Child");
+    set_f64(&rounded, PROP_CANVAS_LEFT, 176.0);
+    set_f64(&rounded, PROP_CANVAS_TOP, 80.0);
+    append_child(&canvas, &rounded);
+
+    let root = Border::create();
+    root.set_value(
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        Value::Object(solid(0xFFFF_FFFF)),
+    )
+    .expect("root Background");
+    Border::set_child(&root, Some(&canvas)).expect("root Child");
+    root
+}
