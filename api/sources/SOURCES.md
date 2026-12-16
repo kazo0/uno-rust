@@ -1,5 +1,18 @@
 # API model sources
 
+## Source files (Phase 2)
+
+| File | Owner | Notes |
+|------|-------|-------|
+| `xamlom.json` | `tools/xamlom-extract` (plan 02-06) | Generated from XamlOM; **never hand-edited** (D-02). Primary source once the extractor lands. |
+| `overrides.json` | hand-written | Patches (`add_type`, `remove_type`, `set_member`, `remove_member`) applied on top of the extractor output; every patch needs a non-empty `reason` (D-02). |
+| `defaults.json` | `tools/defaults-extract` (plan 02-08) | Generated from WinUI's `GetDefaultValue` switch and checked against Uno (D-04); each literal entry carries a `source`, each `computed` entry an `owner`. |
+| `types.json` | SPIKE-08 hand transcription | Legacy source, removed when `xamlom.json` lands (plan 02-06). |
+
+`api-gen` reads exactly one of `xamlom.json` or `types.json` (both present, or
+neither, is an error), then applies `overrides.json` and `defaults.json` when
+present, in that order, before validating and assigning IDs.
+
 `types.json` is hand-transcribed from WinUI 3 at `microsoft-ui-xaml`
 `winui3/release/1.6-stable` `14364e6c` (local clone `X:\src\microsoft-ui-xaml`).
 It is a representative subset of each type's members, not every member: enough

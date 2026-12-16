@@ -180,6 +180,9 @@ pub struct PropertyDef {
     /// Attached properties only: the type the property attaches to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_type: Option<String>,
+    /// True when defaults.json lists this property under `computed`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub default_computed: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -261,6 +264,60 @@ fn default_lock_format() -> String {
     "uno-api/1".to_string()
 }
 
+/// Hand-written patches applied on top of the extractor output (D-02).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Overrides {
+    pub patches: Vec<Patch>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Patch {
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub op: PatchOp,
+    #[serde(default)]
+    pub member: Option<String>,
+    #[serde(default)]
+    pub value: Option<serde_json::Value>,
+    pub reason: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PatchOp {
+    AddType,
+    RemoveType,
+    SetMember,
+    RemoveMember,
+}
+
+/// Property defaults extracted from WinUI's `GetDefaultValue` switch (D-04).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Defaults {
+    #[serde(default)]
+    pub defaults: BTreeMap<String, DefaultEntry>,
+    #[serde(default)]
+    pub computed: Vec<ComputedEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DefaultEntry {
+    pub value: String,
+    pub source: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ComputedEntry {
+    pub property: String,
+    pub source: String,
+    pub owner: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct IdLock {
@@ -334,6 +391,16 @@ fn check_ident(what: &str, s: &str, allow_dot: bool) -> Result<(), String> {
     if ok { Ok(()) } else { Err(format!("invalid {what} name: {s:?}")) }
 }
 
+/// The member key of a method: overloads with `default_overload: false` are keyed
+/// by `overload_name`; the default overload keeps the plain method name.
+fn method_key(m: &MethodDef) -> &str {
+    if !m.default_overload {
+        m.overload_name.as_deref().unwrap_or(&m.name)
+    } else {
+        &m.name
+    }
+}
+
 /// Every member of a type as (kind prefix, qualified name, &mut id).
 fn members_mut(t: &mut TypeDef) -> Vec<(&'static str, String, &mut u32)> {
     let tn = t.name.clone();
@@ -346,10 +413,12 @@ fn members_mut(t: &mut TypeDef) -> Vec<(&'static str, String, &mut u32)> {
         v.push(("EVENT", q(&e.name), &mut e.id));
     }
     for m in &mut t.methods {
-        v.push(("METHOD", q(&m.name), &mut m.id));
+        let key = method_key(m).to_string();
+        v.push(("METHOD", q(&key), &mut m.id));
     }
     for m in &mut t.overridables {
-        v.push(("OVERRIDE", q(&m.name), &mut m.id));
+        let key = method_key(m).to_string();
+        v.push(("OVERRIDE", q(&key), &mut m.id));
     }
     for ev in &mut t.enum_values {
         v.push(("ENUM", q(&ev.name), &mut ev.id));
@@ -357,7 +426,64 @@ fn members_mut(t: &mut TypeDef) -> Vec<(&'static str, String, &mut u32)> {
     v
 }
 
+/// A same-named instance DP and attached property on one type are one DP in WinUI
+/// (Pitfall 5): merge them into one member flagged `attached`, keeping the target
+/// type and the union of the flags. Any other duplicate name still fails.
+fn merge_attached_properties(t: &mut TypeDef) -> Result<(), String> {
+    let mut out: Vec<PropertyDef> = Vec::with_capacity(t.properties.len());
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
+    for p in t.properties.drain(..) {
+        if let Some(&i) = index.get(&p.name) {
+            let existing = &mut out[i];
+            let existing_attached = existing.flags.contains(&Flag::Attached);
+            let new_attached = p.flags.contains(&Flag::Attached);
+            if existing_attached == new_attached {
+                return Err(format!("duplicate member: {}.{}", t.name, p.name));
+            }
+            let (attached, instance) = if existing_attached {
+                (existing.clone(), p)
+            } else {
+                (p, existing.clone())
+            };
+            if attached.value_type != instance.value_type {
+                return Err(format!(
+                    "duplicate member: {}.{} (instance and attached value types differ)",
+                    t.name, attached.name
+                ));
+            }
+            let mut merged = instance;
+            for f in attached.flags {
+                if !merged.flags.contains(&f) {
+                    merged.flags.push(f);
+                }
+            }
+            if !merged.flags.contains(&Flag::Attached) {
+                merged.flags.push(Flag::Attached);
+            }
+            if merged.target_type.is_none() {
+                merged.target_type = attached.target_type;
+            }
+            if merged.default.is_none() {
+                merged.default = attached.default;
+            }
+            if attached.default_computed {
+                merged.default_computed = true;
+            }
+            merged.id = 0;
+            *existing = merged;
+        } else {
+            index.insert(p.name.clone(), out.len());
+            out.push(p);
+        }
+    }
+    t.properties = out;
+    Ok(())
+}
+
 fn validate(src: &mut Sources) -> Result<(), String> {
+    for t in &mut src.types {
+        merge_attached_properties(t)?;
+    }
     let mut type_names = BTreeSet::new();
     let mut member_names = BTreeSet::new();
     for t in &mut src.types {
@@ -375,6 +501,17 @@ fn validate(src: &mut Sources) -> Result<(), String> {
         for f in &t.template_parts {
             check_ident("template part", &f.name, false)?;
         }
+        for m in t.methods.iter().chain(t.overridables.iter()) {
+            if let Some(ov) = &m.overload_name {
+                check_ident("overload", ov, false)?;
+            }
+            if !m.default_overload && m.overload_name.is_none() {
+                return Err(format!(
+                    "{}.{}: default_overload is false but overload_name is missing",
+                    t.name, m.name
+                ));
+            }
+        }
         for (_, q, id) in members_mut(t) {
             check_ident("member", short(&q), false)?;
             if *id != 0 {
@@ -391,6 +528,188 @@ fn validate(src: &mut Sources) -> Result<(), String> {
         {
             return Err(format!("{}: base {b} is not in the model", t.name));
         }
+    }
+    Ok(())
+}
+
+/// Load the one source file in `dir` (`xamlom.json` or the legacy `types.json`,
+/// never both), then overlay `overrides.json` and `defaults.json` when present.
+pub fn load_sources(dir: &Path) -> Result<Sources, String> {
+    let xamlom = dir.join(XAMLOM_SOURCE_FILE);
+    let legacy = dir.join(LEGACY_SOURCE_FILE);
+    let mut src: Sources = match (xamlom.exists(), legacy.exists()) {
+        (true, true) => {
+            return Err(format!(
+                "{} and {} are both present; keep one source file",
+                xamlom.display(),
+                legacy.display()
+            ));
+        }
+        (true, false) => read_json(&xamlom)?.ok_or_else(|| format!("{}: not found", xamlom.display()))?,
+        (false, true) => read_json(&legacy)?.ok_or_else(|| format!("{}: not found", legacy.display()))?,
+        (false, false) => {
+            return Err(format!(
+                "{}: not found (expected {} or {})",
+                dir.display(),
+                XAMLOM_SOURCE_FILE,
+                LEGACY_SOURCE_FILE
+            ));
+        }
+    };
+    if let Some(ov) = read_json::<Overrides>(&dir.join(OVERRIDES_FILE))? {
+        apply_overrides(&mut src, ov)?;
+    }
+    if let Some(defs) = read_json::<Defaults>(&dir.join(DEFAULTS_FILE))? {
+        apply_defaults(&mut src, defs)?;
+    }
+    Ok(src)
+}
+
+fn apply_overrides(src: &mut Sources, ov: Overrides) -> Result<(), String> {
+    for (i, p) in ov.patches.iter().enumerate() {
+        if p.reason.trim().is_empty() {
+            return Err(format!(
+                "overrides.json: patch {i} on {} has an empty reason",
+                p.type_name
+            ));
+        }
+        match p.op {
+            PatchOp::AddType => {
+                let v = p
+                    .value
+                    .as_ref()
+                    .ok_or_else(|| format!("overrides.json: add_type {} needs a value", p.type_name))?;
+                let t: TypeDef = serde_json::from_value(v.clone())
+                    .map_err(|e| format!("overrides.json: add_type {}: {e}", p.type_name))?;
+                if t.name != p.type_name {
+                    return Err(format!(
+                        "overrides.json: add_type {}: value name {:?} differs",
+                        p.type_name, t.name
+                    ));
+                }
+                src.types.push(t);
+            }
+            PatchOp::RemoveType => {
+                let pos = src
+                    .types
+                    .iter()
+                    .position(|t| t.name == p.type_name)
+                    .ok_or_else(|| format!("overrides.json: remove_type: unknown type {}", p.type_name))?;
+                src.types.remove(pos);
+            }
+            PatchOp::SetMember => {
+                let member = p
+                    .member
+                    .as_deref()
+                    .ok_or_else(|| format!("overrides.json: set_member on {} needs a member", p.type_name))?;
+                let v = p.value.as_ref().ok_or_else(|| {
+                    format!("overrides.json: set_member {}.{member} needs a value", p.type_name)
+                })?;
+                let t = src
+                    .types
+                    .iter_mut()
+                    .find(|t| t.name == p.type_name)
+                    .ok_or_else(|| format!("overrides.json: set_member: unknown type {}", p.type_name))?;
+                if let Some(idx) = t.properties.iter().position(|m| m.name == member) {
+                    t.properties[idx] = serde_json::from_value(v.clone()).map_err(|e| {
+                        format!("overrides.json: set_member {}.{member}: {e}", p.type_name)
+                    })?;
+                } else if let Some(idx) = t.events.iter().position(|m| m.name == member) {
+                    t.events[idx] = serde_json::from_value(v.clone()).map_err(|e| {
+                        format!("overrides.json: set_member {}.{member}: {e}", p.type_name)
+                    })?;
+                } else if let Some(idx) = t
+                    .methods
+                    .iter()
+                    .position(|m| method_key(m) == member || m.name == member)
+                {
+                    t.methods[idx] = serde_json::from_value(v.clone()).map_err(|e| {
+                        format!("overrides.json: set_member {}.{member}: {e}", p.type_name)
+                    })?;
+                } else if let Some(idx) = t
+                    .overridables
+                    .iter()
+                    .position(|m| method_key(m) == member || m.name == member)
+                {
+                    t.overridables[idx] = serde_json::from_value(v.clone()).map_err(|e| {
+                        format!("overrides.json: set_member {}.{member}: {e}", p.type_name)
+                    })?;
+                } else if let Some(idx) = t.enum_values.iter().position(|m| m.name == member) {
+                    t.enum_values[idx] = serde_json::from_value(v.clone()).map_err(|e| {
+                        format!("overrides.json: set_member {}.{member}: {e}", p.type_name)
+                    })?;
+                } else {
+                    return Err(format!(
+                        "overrides.json: set_member: unknown member {}.{member}",
+                        p.type_name
+                    ));
+                }
+            }
+            PatchOp::RemoveMember => {
+                let member = p
+                    .member
+                    .as_deref()
+                    .ok_or_else(|| format!("overrides.json: remove_member on {} needs a member", p.type_name))?;
+                let t = src
+                    .types
+                    .iter_mut()
+                    .find(|t| t.name == p.type_name)
+                    .ok_or_else(|| format!("overrides.json: remove_member: unknown type {}", p.type_name))?;
+                if let Some(idx) = t.properties.iter().position(|m| m.name == member) {
+                    t.properties.remove(idx);
+                } else if let Some(idx) = t.events.iter().position(|m| m.name == member) {
+                    t.events.remove(idx);
+                } else if let Some(idx) = t
+                    .methods
+                    .iter()
+                    .position(|m| method_key(m) == member || m.name == member)
+                {
+                    t.methods.remove(idx);
+                } else if let Some(idx) = t
+                    .overridables
+                    .iter()
+                    .position(|m| method_key(m) == member || m.name == member)
+                {
+                    t.overridables.remove(idx);
+                } else if let Some(idx) = t.enum_values.iter().position(|m| m.name == member) {
+                    t.enum_values.remove(idx);
+                } else {
+                    return Err(format!(
+                        "overrides.json: remove_member: unknown member {}.{member}",
+                        p.type_name
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn find_property<'a>(src: &'a mut Sources, key: &str) -> Result<&'a mut PropertyDef, String> {
+    let (tname, pname) = key
+        .rsplit_once('.')
+        .ok_or_else(|| format!("defaults.json: {key:?} is not Type.Property"))?;
+    let t = src
+        .types
+        .iter_mut()
+        .find(|t| t.name == tname)
+        .ok_or_else(|| format!("defaults.json: unknown type in {key}"))?;
+    t.properties
+        .iter_mut()
+        .find(|p| p.name == pname)
+        .ok_or_else(|| format!("defaults.json: unknown property {key}"))
+}
+
+fn apply_defaults(src: &mut Sources, defs: Defaults) -> Result<(), String> {
+    for (key, entry) in &defs.defaults {
+        let p = find_property(src, key)?;
+        p.default = Some(entry.value.clone());
+        p.default_computed = false;
+    }
+    for entry in &defs.computed {
+        let p = find_property(src, &entry.property)?;
+        p.default = None;
+        p.default_computed = true;
     }
     Ok(())
 }
@@ -452,9 +771,7 @@ pub fn fingerprint(model: &Model) -> String {
 
 /// Build every output in memory. Reads sources, ids.lock and the previous model.
 pub fn build(paths: &Paths) -> Result<Vec<(PathBuf, String)>, String> {
-    let src_path = paths.sources.join(LEGACY_SOURCE_FILE);
-    let mut src: Sources =
-        read_json(&src_path)?.ok_or_else(|| format!("{}: not found", src_path.display()))?;
+    let mut src = load_sources(&paths.sources)?;
     validate(&mut src)?;
 
     let lock_path = paths.out_model.join(LOCK_FILE);
@@ -474,8 +791,8 @@ pub fn build(paths: &Paths) -> Result<Vec<(PathBuf, String)>, String> {
     for t in &mut src.types {
         t.properties.sort_by(|a, b| a.name.cmp(&b.name));
         t.events.sort_by(|a, b| a.name.cmp(&b.name));
-        t.methods.sort_by(|a, b| a.name.cmp(&b.name));
-        t.overridables.sort_by(|a, b| a.name.cmp(&b.name));
+        t.methods.sort_by(|a, b| method_key(a).cmp(method_key(b)));
+        t.overridables.sort_by(|a, b| method_key(a).cmp(method_key(b)));
         t.enum_values.sort_by(|a, b| a.name.cmp(&b.name));
         t.flags.sort();
         t.flags.dedup();
@@ -596,6 +913,7 @@ enum ResolvedDefault {
     Str(String),
     Enum(i64),
     Struct(Vec<f64>),
+    Computed,
 }
 
 fn parse_default(
@@ -603,6 +921,9 @@ fn parse_default(
     types: &BTreeMap<&str, &TypeDef>,
     owner: &str,
 ) -> Result<ResolvedDefault, String> {
+    if prop.default_computed {
+        return Ok(ResolvedDefault::Computed);
+    }
     let Some(raw) = prop.default.as_deref() else {
         return Ok(ResolvedDefault::Zero);
     };
@@ -671,6 +992,7 @@ fn default_expr(d: &ResolvedDefault) -> String {
             "DefaultValue::Struct(&[{}])",
             vs.iter().map(|v| fmt_f64(*v)).collect::<Vec<_>>().join(", ")
         ),
+        ResolvedDefault::Computed => "DefaultValue::Computed".to_string(),
     }
 }
 
@@ -756,7 +1078,7 @@ pub fn emit_rust(model: &Model) -> Result<String, String> {
         let list = |v: &mut String, field: &str, ms: &[MethodDef]| {
             let _ = write!(v, "        {field}: &[");
             for m in ms {
-                let _ = write!(v, "MemberInfo {{ id: {}, name: {:?} }}, ", m.id, m.name);
+                let _ = write!(v, "MemberInfo {{ id: {}, name: {:?} }}, ", m.id, method_key(m));
             }
             v.push_str("],\n");
         };

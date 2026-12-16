@@ -200,6 +200,8 @@ fn overrides_apply_add_set_remove_and_require_reason() {
       { "name": "Drop", "value_type": "f64", "default": "3.0" }
     ] } ] }"#;
     let (root, p) = temp_root(base);
+    generate(&p).unwrap();
+    let drop_id = lock(&p).members["A.C.Drop"];
     write_source(
         &root,
         "overrides.json",
@@ -218,7 +220,7 @@ fn overrides_apply_add_set_remove_and_require_reason() {
     let m = model(&p);
     assert!(l.types.contains_key("A.Added"));
     assert!(l.tombstones.contains("A.C.Drop"));
-    assert!(l.members.contains_key("A.C.Drop"));
+    assert_eq!(l.members["A.C.Drop"], drop_id);
     let c = m.types.iter().find(|t| t.name == "A.C").unwrap();
     assert_eq!(c.properties.len(), 2);
     let change = c.properties.iter().find(|p| p.name == "Change").unwrap();
@@ -232,9 +234,18 @@ fn overrides_apply_add_set_remove_and_require_reason() {
 #[test]
 fn overrides_reject_bad_patch() {
     let cases = [
-        (r#"{ "patches": [ { "type": "A.C", "op": "remove_member", "member": "Keep", "reason": "  " } ] }"#, "reason"),
-        (r#"{ "patches": [ { "type": "A.Nope", "op": "remove_member", "member": "Keep", "reason": "x" } ] }"#, "unknown type"),
-        (r#"{ "patches": [ { "type": "A.C", "op": "remove_member", "member": "Nope", "reason": "x" } ] }"#, "unknown member"),
+        (
+            r#"{ "patches": [ { "type": "Microsoft.UI.Xaml.UIElement", "op": "remove_member", "member": "Opacity", "reason": "  " } ] }"#,
+            "reason",
+        ),
+        (
+            r#"{ "patches": [ { "type": "A.Nope", "op": "remove_member", "member": "Keep", "reason": "x" } ] }"#,
+            "unknown type",
+        ),
+        (
+            r#"{ "patches": [ { "type": "Microsoft.UI.Xaml.UIElement", "op": "remove_member", "member": "Nope", "reason": "x" } ] }"#,
+            "unknown member",
+        ),
     ];
     for (ov, needle) in cases {
         let (root, p) = temp_root(ONE_TYPE);
