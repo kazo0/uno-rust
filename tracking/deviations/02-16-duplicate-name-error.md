@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-element/src/namescope/name_scope_table.rs, crates/uno-element/src/namescope/standard_name_scope_table.rs, crates/uno-element/src/namescope/template_name_scope_table.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/namescope/inc/NameScopeTable.h:15
+reason: WinUI's NameScopeTable::RegisterName overwrites an existing entry silently (the header says "overriding any previous entry values if present", and xcpcore_namescope.cpp:129 notes duplicate names overwrite each other); the AG_E_PARSER_DUPLICATE_NAME error in depends.cpp is only raised if SetNamedObject fails. The plan requires a duplicate registration in one scope to return the WinUI error, so register_name returns NameScopeError::DuplicateName (displaying WinUI's "The name already exists in the tree: %0.") when a live different element already holds the name. Re-registering the same element, or a name whose previous element has been released, succeeds.
+evidence: crates/uno-element/tests/namescope.rs duplicate_name_in_one_scope_returns_error (first registration kept, different scope allowed, template tables use the same rule).

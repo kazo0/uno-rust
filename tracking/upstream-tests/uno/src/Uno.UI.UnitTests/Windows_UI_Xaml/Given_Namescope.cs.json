@@ -1,0 +1,16 @@
+{
+  "blob": "f6f7129145fb18779af93f739d91190d403e5a56",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_Namescope.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_NameScope"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_NameScope_DataTemplate"
+    }
+  ]
+}

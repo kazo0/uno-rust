@@ -7,7 +7,8 @@
 //! FrameworkElement, Panel, Canvas, Control, ContentControl, UserControl, TextBlock), the
 //! `UIElementCollection` with parent management, `VisualTreeHelper` and activation by name.
 //! Plan 02-13 lands the event manager: routed events, the live tree (Enter/Leave), the
-//! deferred Loaded/Unloaded raised from the dispatcher, and `ContentRoot`.
+//! deferred Loaded/Unloaded raised from the dispatcher, and `ContentRoot`. Plan 02-16 lands
+//! the namescope module and `FrameworkElement::find_name`.
 
 #![forbid(unsafe_code)]
 
@@ -21,6 +22,7 @@ pub mod event_manager;
 pub mod framework_element;
 pub mod item_collection;
 pub mod live_tree;
+pub mod namescope;
 pub mod observable_vector;
 pub mod panel;
 pub mod routed_event;
@@ -41,6 +43,11 @@ pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use framework_element::FrameworkElement;
 pub use item_collection::ItemCollection;
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
+pub use namescope::{
+    NameScopeError, NameScopeRoot, NameScopeTable, NameScopeTableEntry, NameScopeType,
+    StandardNameScopeTable, TemplateNameScopeTable, TemplateNamescope, ensure_name_scope,
+    register_name, remove_name_scope, scope_count, unregister_name,
+};
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};

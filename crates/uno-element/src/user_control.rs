@@ -12,6 +12,10 @@
 //! property is typed `UIElement` in the API model, so a non-UIElement value is a
 //! `PropertyError::TypeMismatch` (WinUI's `UserControl.Content` is `Microsoft.UI.Xaml.UIElement`).
 //! Content is a logical child; before templates (Phase 4) it is not a visual child.
+//!
+//! A `UserControl` is a standard namescope owner (WinUI's parser marks the root it parses
+//! `IsStandardNameScopeOwner` and calls `EnsureNameScope`); here creating one ensures its
+//! standard namescope table so `find_name` stops at it as a scope boundary.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -20,6 +24,7 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Va
 
 use crate::content_control::{ContentHostData, content_for_each_child, sync_content_parent};
 use crate::control::CONTROL_VTABLE;
+use crate::namescope::ensure_name_scope;
 
 pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_USERCONTROL),
@@ -36,6 +41,7 @@ fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {
     object.set_class_data(ContentHostData {
         self_weak: object.downgrade(),
     });
+    ensure_name_scope(&object);
     object
 }
 
