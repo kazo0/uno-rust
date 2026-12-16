@@ -36,6 +36,7 @@ thread_local! {
     static REQUESTS: RefCell<Vec<(u64, String)>> = const { RefCell::new(Vec::new()) };
     static AUTO_SERVE: RefCell<bool> = const { RefCell::new(false) };
     static SERVED_FROM: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    static CUSTOM_BYTES: RefCell<Option<(String, Vec<u8>)>> = const { RefCell::new(None) };
     static OPENED: RefCell<u32> = const { RefCell::new(0) };
     static FAILED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -49,13 +50,24 @@ extern "C" fn test_loader(_ctx: *mut c_void, request_id: u64, path_ptr: *const u
     if !auto {
         return;
     }
-    let root = SERVED_FROM
-        .with(|root| root.borrow().clone())
-        .unwrap_or_else(package_root);
-    let result: Result<Arc<[u8]>, LoadError> = match std::fs::read(root.join(&path)) {
-        Ok(bytes) => Ok(Arc::from(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
-        Err(error) => Err(LoadError::Io(error.to_string())),
+    let custom = CUSTOM_BYTES.with(|custom| {
+        custom
+            .borrow()
+            .as_ref()
+            .filter(|(served_path, _)| *served_path == path)
+            .map(|(_, bytes)| bytes.clone())
+    });
+    let result: Result<Arc<[u8]>, LoadError> = if let Some(bytes) = custom {
+        Ok(Arc::from(bytes))
+    } else {
+        let root = SERVED_FROM
+            .with(|root| root.borrow().clone())
+            .unwrap_or_else(package_root);
+        match std::fs::read(root.join(&path)) {
+            Ok(bytes) => Ok(Arc::from(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
+            Err(error) => Err(LoadError::Io(error.to_string())),
+        }
     };
     complete_load(request_id, result);
 }
@@ -84,6 +96,7 @@ pub fn reset() {
     REQUESTS.with(|requests| requests.borrow_mut().clear());
     AUTO_SERVE.with(|auto| *auto.borrow_mut() = false);
     SERVED_FROM.with(|root| *root.borrow_mut() = None);
+    CUSTOM_BYTES.with(|custom| *custom.borrow_mut() = None);
     OPENED.with(|count| *count.borrow_mut() = 0);
     FAILED.with(|failed| failed.borrow_mut().clear());
     set_display_scale(1.0);
@@ -94,6 +107,31 @@ pub fn reset() {
 pub fn auto_serve(root: Option<PathBuf>) {
     AUTO_SERVE.with(|auto| *auto.borrow_mut() = true);
     SERVED_FROM.with(|slot| *slot.borrow_mut() = root);
+}
+
+/// Serves `bytes` for one exact package path (other paths miss with `NotFound`).
+pub fn serve_bytes(path: &str, bytes: Vec<u8>) {
+    CUSTOM_BYTES.with(|custom| *custom.borrow_mut() = Some((path.to_string(), bytes)));
+    auto_serve(None);
+}
+
+fn skia_decoder() -> Box<dyn uno_gfx::ImageEncoderDecoder> {
+    let path = uno_skia_sys::locate_library().expect("libSkiaSharp must be fetchable");
+    let factory = SkiaDrawingFactory::load(&path).expect("libSkiaSharp loads");
+    factory.create_image_decoder()
+}
+
+/// The `(width, height)` `sk_codec_get_info` reports for `bytes`.
+pub fn sk_codec_size(bytes: &[u8]) -> (u32, u32) {
+    let (width, height, _) = skia_decoder()
+        .decode_header(bytes)
+        .expect("fixture header decodes");
+    (width, height)
+}
+
+/// Decodes `bytes` with the Skia decoder (for comparing against `BitmapImage`).
+pub fn decoded_frames(bytes: &[u8]) -> uno_gfx::ImageFrames {
+    skia_decoder().decode(bytes).expect("fixture decodes")
 }
 
 /// Attaches the opened/failed counters to `image`.

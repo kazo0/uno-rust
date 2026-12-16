@@ -6,8 +6,25 @@
 
 mod support;
 
-use uno_imaging::BitmapImage;
+use uno_imaging::{AnimatedFrames, BitmapImage, ImageSource};
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::{
+    PROP_BITMAPIMAGE_DECODEPIXELTYPE, PROP_BITMAPIMAGE_DECODEPIXELWIDTH,
+};
+use uno_props::Value;
 use uno_types::Uri;
+
+const MS: u64 = 1_000_000;
+
+fn open_from_images_dir(uri: &str) -> (uno_base::Strong<uno_props::DependencyObject>, String) {
+    support::install_skia_decoder();
+    support::reset();
+    support::auto_serve(Some(support::images_root()));
+    let image = BitmapImage::create();
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(&image, Some(Uri::parse(uri).expect("valid uri")));
+    (image, uri.trim_start_matches("ms-appx:///").to_string())
+}
 
 #[test]
 fn ms_appx_png_opens() {
@@ -66,4 +83,247 @@ fn ms_appx_missing_file_raises_image_failed() {
     assert_eq!(failed.len(), 1, "ImageFailed fires once");
     assert!(failed[0].contains("not found"), "message names the failure: {failed:?}");
     assert_eq!(BitmapImage::pixel_width(&image), 0, "no pixel size on failure");
+}
+
+// ---- formats and failures (LAYT-09) ----
+
+fn assert_opens_with_sk_codec_size(uri: &str) {
+    let (image, relative) = open_from_images_dir(uri);
+    let bytes = std::fs::read(support::images_root().join(&relative)).expect("fixture exists");
+    let (width, height) = support::sk_codec_size(&bytes);
+    assert_eq!(support::opened(), 1, "{uri}: ImageOpened fires once");
+    assert!(support::failed().is_empty(), "{uri}: no ImageFailed");
+    assert_eq!(BitmapImage::pixel_width(&image), width as i32, "{uri}: width");
+    assert_eq!(BitmapImage::pixel_height(&image), height as i32, "{uri}: height");
+}
+
+#[test]
+fn jpeg_opens_with_sk_codec_size() {
+    assert_opens_with_sk_codec_size("ms-appx:///uno-overalls.jpg");
+}
+
+#[test]
+fn webp_opens_with_sk_codec_size() {
+    assert_opens_with_sk_codec_size("ms-appx:///uno-overalls.webp");
+}
+
+#[test]
+fn gif_opens_with_sk_codec_size() {
+    assert_opens_with_sk_codec_size("ms-appx:///uno-overalls.gif");
+}
+
+#[test]
+fn invalid_image_raises_image_failed() {
+    let (image, _) = open_from_images_dir("ms-appx:///InvalidImage.jpg");
+    assert_eq!(support::opened(), 0, "ImageOpened does not fire");
+    let failed = support::failed();
+    assert_eq!(failed.len(), 1, "ImageFailed fires once");
+    assert!(failed[0].contains("decod"), "decode error is reported: {failed:?}");
+    assert_eq!(BitmapImage::pixel_width(&image), 0);
+}
+
+/// A minimal GIF89a header claiming a 30000x30000 screen (900 Mpx, over MAX_IMAGE_PIXELS).
+fn synthetic_gif_header(width: u16, height: u16) -> Vec<u8> {
+    let mut gif = Vec::new();
+    gif.extend_from_slice(b"GIF89a");
+    gif.extend_from_slice(&width.to_le_bytes());
+    gif.extend_from_slice(&height.to_le_bytes());
+    gif.extend_from_slice(&[0x00, 0x00, 0x00]);
+    gif.push(0x2C);
+    gif.extend_from_slice(&[0, 0, 0, 0]);
+    gif.extend_from_slice(&1u16.to_le_bytes());
+    gif.extend_from_slice(&1u16.to_le_bytes());
+    gif.push(0x00);
+    gif.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00, 0x3B]);
+    gif
+}
+
+#[test]
+fn too_large_header_raises_image_failed_without_decoding() {
+    support::install_skia_decoder();
+    support::reset();
+    support::serve_bytes("Assets/huge.gif", synthetic_gif_header(30_000, 30_000));
+    let image = BitmapImage::create();
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(
+        &image,
+        Some(Uri::parse("ms-appx:///Assets/huge.gif").expect("valid uri")),
+    );
+    assert_eq!(support::opened(), 0, "ImageOpened does not fire");
+    let failed = support::failed();
+    assert_eq!(failed.len(), 1, "ImageFailed fires once");
+    assert!(failed[0].contains("caps"), "too-large header is reported: {failed:?}");
+    assert_eq!(BitmapImage::pixel_width(&image), 0);
+}
+
+// ---- DecodePixelWidth/Height/Type sizing (Uno rules) ----
+
+#[test]
+fn decode_pixel_width_scales_height_by_aspect_ratio() {
+    support::install_skia_decoder();
+    support::reset();
+    support::auto_serve(Some(support::images_root()));
+    let image = BitmapImage::create();
+    image
+        .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(100))
+        .expect("DecodePixelWidth is writable");
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(
+        &image,
+        Some(Uri::parse("ms-appx:///uno-overalls.jpg").expect("valid uri")),
+    );
+
+    let bytes = std::fs::read(support::images_root().join("uno-overalls.jpg")).expect("fixture");
+    let (native_w, native_h) = support::sk_codec_size(&bytes);
+    assert_eq!(support::opened(), 1, "ImageOpened fires once");
+    assert_eq!(BitmapImage::pixel_width(&image), 100, "DecodePixelWidth sets PixelWidth");
+    // Uno SkiaImageDecoder.ComputeTargetDimensions: integer truncation, minimum 1.
+    let expected_h = ((i64::from(native_h) * 100) / i64::from(native_w)).max(1) as i32;
+    assert_eq!(BitmapImage::pixel_height(&image), expected_h, "aspect-ratio height");
+    let frames = BitmapImage::image_frames(&image).expect("frames held");
+    assert_eq!(frames.frames()[0].width(), 100, "decoded frame is scaled");
+    assert_eq!(frames.frames()[0].height(), expected_h as u32);
+}
+
+#[test]
+fn decode_pixel_type_logical_scales_by_display_scale() {
+    support::install_skia_decoder();
+    support::reset();
+    support::auto_serve(Some(support::images_root()));
+    uno_imaging::set_display_scale(2.0);
+    let image = BitmapImage::create();
+    image
+        .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELTYPE), Value::Enum(1))
+        .expect("DecodePixelType is writable");
+    image
+        .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(100))
+        .expect("DecodePixelWidth is writable");
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(
+        &image,
+        Some(Uri::parse("ms-appx:///uno-overalls.jpg").expect("valid uri")),
+    );
+
+    let bytes = std::fs::read(support::images_root().join("uno-overalls.jpg")).expect("fixture");
+    let (native_w, native_h) = support::sk_codec_size(&bytes);
+    assert_eq!(support::opened(), 1, "ImageOpened fires once");
+    // Logical 100 at scale 2.0 is 200 physical pixels; height follows the aspect ratio.
+    assert_eq!(BitmapImage::pixel_width(&image), 200);
+    let expected_h = ((i64::from(native_h) * 200) / i64::from(native_w)).max(1) as i32;
+    assert_eq!(BitmapImage::pixel_height(&image), expected_h);
+}
+
+// ---- animated GIF frame stepping from host time (D-18) ----
+
+#[test]
+fn frame_at_steps_and_loops() {
+    let frames = AnimatedFrames::new(&[100, 200, 300], None);
+    assert_eq!(frames.frame_at(0), 0, "t=0 is frame 0");
+    assert_eq!(frames.frame_at(99 * MS), 0);
+    assert_eq!(frames.frame_at(100 * MS), 1);
+    assert_eq!(frames.frame_at(299 * MS), 1);
+    assert_eq!(frames.frame_at(300 * MS), 2, "sum of the first two durations is frame 2");
+    assert_eq!(frames.frame_at(599 * MS), 2);
+    assert_eq!(frames.frame_at(600 * MS), 0, "an infinite animation loops to frame 0");
+
+    // Some(1) repeats once: two plays, then the last frame stays.
+    let finite = AnimatedFrames::new(&[100, 100], Some(1));
+    assert_eq!(finite.frame_at(0), 0);
+    assert_eq!(finite.frame_at(100 * MS), 1);
+    assert_eq!(finite.frame_at(200 * MS), 0);
+    assert_eq!(finite.frame_at(300 * MS), 1);
+    assert_eq!(finite.frame_at(400 * MS), 1, "stays on the last frame after the loops");
+    assert_eq!(finite.frame_at(10_000 * MS), 1);
+
+    // Some(0) plays once.
+    let once = AnimatedFrames::new(&[100, 100], Some(0));
+    assert_eq!(once.frame_at(100 * MS), 1);
+    assert_eq!(once.frame_at(200 * MS), 1, "stays on the last frame after one play");
+}
+
+#[test]
+fn frame_at_zero_duration_uses_100ms_minimum() {
+    // Uno SkiaImageDecoder.cs:94 clamps zero-duration frames to 100 ms.
+    let frames = AnimatedFrames::new(&[0, 100], None);
+    assert_eq!(frames.durations_ns(), &[100 * MS, 100 * MS]);
+    assert_eq!(frames.frame_at(99 * MS), 0);
+    assert_eq!(frames.frame_at(100 * MS), 1);
+}
+
+#[test]
+fn frame_at_animated_gif_matches_decoded_durations() {
+    let bytes = std::fs::read(support::images_root().join("animated.gif")).expect("fixture");
+    let decoded = support::decoded_frames(&bytes);
+    let durations = decoded.durations_ms().to_vec();
+    assert!(durations.len() >= 3, "animated.gif has at least three frames");
+    let frames = AnimatedFrames::from_image_frames(&decoded);
+    assert_eq!(frames.frame_at(0), 0);
+    let first_two = (u64::from(durations[0]) + u64::from(durations[1])) * MS;
+    assert_eq!(frames.frame_at(first_two), 2);
+    let total: u64 = durations.iter().map(|&d| u64::from(d)).sum::<u64>() * MS;
+    match decoded.loop_count() {
+        None => assert_eq!(frames.frame_at(total), 0, "infinite loop wraps to frame 0"),
+        Some(0) => assert_eq!(
+            frames.frame_at(total),
+            durations.len() - 1,
+            "a single play holds the last frame"
+        ),
+        Some(repeats) => {
+            assert_eq!(frames.frame_at(total), 0, "loops back to frame 0");
+            let all_plays = total * (u64::from(repeats) + 1);
+            assert_eq!(
+                frames.frame_at(all_plays),
+                durations.len() - 1,
+                "holds the last frame once the loop count is exhausted"
+            );
+        }
+    }
+}
+
+// ---- ported Uno UnitTests Given_BitmapImage (2644c82a6f) ----
+
+const URI_ROWS: [(&str, &str); 9] = [
+    ("http://example.com/image.png", "http://example.com/image.png"),
+    ("ms-appx:///image.png", "ms-appx:///image.png"),
+    ("ms-appx:///image.png", "image.png"),
+    ("ms-appx:///folder/image.png", "folder/image.png"),
+    ("ms-appx:///folder/image.png", "folder\\image.png"),
+    ("ms-appx:///folder/folder2/image.png", "folder/folder2/image.png"),
+    ("ms-appx:///folder/folder2/image.png", "folder\\folder2\\image.png"),
+    ("ms-appx:///image.png", "/image.png"),
+    ("ms-appx:///folder/image.png", "/folder/image.png"),
+];
+
+/// `Given_BitmapImage.When_Uri`: `new BitmapImage(new Uri(uri, UriKind.RelativeOrAbsolute))`
+/// normalizes the source URI.
+#[test]
+fn when_uri() {
+    support::reset();
+    uno_imaging::uninstall_asset_loader();
+    for (expected, uri) in URI_ROWS {
+        let image = BitmapImage::create();
+        BitmapImage::set_uri_source_from_string(&image, Some(uri));
+        assert_eq!(
+            BitmapImage::absolute_uri(&image).as_deref(),
+            Some(expected),
+            "uri {uri:?}"
+        );
+    }
+}
+
+/// `Given_BitmapImage.When_UriString`: `new BitmapImage(ImageSource.TryCreateUriFromString(uri))`.
+#[test]
+fn when_uri_string() {
+    support::reset();
+    uno_imaging::uninstall_asset_loader();
+    for (expected, uri) in URI_ROWS {
+        let image = BitmapImage::create();
+        let parsed = ImageSource::try_create_uri_from_string(uri);
+        BitmapImage::set_uri_source(&image, parsed);
+        assert_eq!(
+            BitmapImage::absolute_uri(&image).as_deref(),
+            Some(expected),
+            "uri {uri:?}"
+        );
+    }
 }
