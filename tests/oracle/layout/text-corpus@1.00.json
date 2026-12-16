@@ -1,0 +1,903 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        684,
+        600
+      ],
+      "layout_slot": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "name": "root",
+      "render_size": [
+        800,
+        938
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        83,
+        22
+      ],
+      "layout_slot": [
+        0,
+        0,
+        800,
+        22
+      ],
+      "name": "latin-hello",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        22
+      ],
+      "desired": [
+        105,
+        22
+      ],
+      "layout_slot": [
+        0,
+        22,
+        800,
+        22
+      ],
+      "name": "latin-ligature",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        44
+      ],
+      "desired": [
+        100,
+        22
+      ],
+      "layout_slot": [
+        0,
+        44,
+        800,
+        22
+      ],
+      "name": "latin-kerning",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        66
+      ],
+      "desired": [
+        105,
+        22
+      ],
+      "layout_slot": [
+        0,
+        66,
+        800,
+        22
+      ],
+      "name": "latin-liga0",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        88
+      ],
+      "desired": [
+        100,
+        22
+      ],
+      "layout_slot": [
+        0,
+        88,
+        800,
+        22
+      ],
+      "name": "latin-kern0",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        110
+      ],
+      "desired": [
+        82,
+        22
+      ],
+      "layout_slot": [
+        0,
+        110,
+        800,
+        22
+      ],
+      "name": "latin-smcp",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        132
+      ],
+      "desired": [
+        684,
+        22
+      ],
+      "layout_slot": [
+        0,
+        132,
+        800,
+        22
+      ],
+      "name": "latin-uno-breakiterator-longtext",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        154
+      ],
+      "desired": [
+        486,
+        22
+      ],
+      "layout_slot": [
+        0,
+        154,
+        800,
+        22
+      ],
+      "name": "latin-uno-breakiterator-paragraph",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        176
+      ],
+      "desired": [
+        285,
+        22
+      ],
+      "layout_slot": [
+        0,
+        176,
+        800,
+        22
+      ],
+      "name": "latin-uno-breakiterator-czech",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        198
+      ],
+      "desired": [
+        40,
+        22
+      ],
+      "layout_slot": [
+        0,
+        198,
+        800,
+        22
+      ],
+      "name": "latin-uno-breakiterator-short",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        220
+      ],
+      "desired": [
+        151,
+        22
+      ],
+      "layout_slot": [
+        0,
+        220,
+        800,
+        22
+      ],
+      "name": "latin-uno-breakiterator-warmup",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        242
+      ],
+      "desired": [
+        65,
+        22
+      ],
+      "layout_slot": [
+        0,
+        242,
+        800,
+        22
+      ],
+      "name": "latin-uno-breakiterator-loadicu",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        264
+      ],
+      "desired": [
+        0,
+        22
+      ],
+      "layout_slot": [
+        0,
+        264,
+        800,
+        22
+      ],
+      "name": "latin-empty",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        286
+      ],
+      "desired": [
+        11,
+        22
+      ],
+      "layout_slot": [
+        0,
+        286,
+        800,
+        22
+      ],
+      "name": "latin-single",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        308
+      ],
+      "desired": [
+        34,
+        34
+      ],
+      "layout_slot": [
+        0,
+        308,
+        800,
+        34
+      ],
+      "name": "arabic-joining",
+      "render_size": [
+        800,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        342
+      ],
+      "desired": [
+        10,
+        34
+      ],
+      "layout_slot": [
+        0,
+        342,
+        800,
+        34
+      ],
+      "name": "arabic-lam-alef",
+      "render_size": [
+        800,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        376
+      ],
+      "desired": [
+        314,
+        34
+      ],
+      "layout_slot": [
+        0,
+        376,
+        800,
+        34
+      ],
+      "name": "arabic-uno-breakiterator-sentence",
+      "render_size": [
+        800,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        410
+      ],
+      "desired": [
+        0,
+        34
+      ],
+      "layout_slot": [
+        0,
+        410,
+        800,
+        34
+      ],
+      "name": "arabic-empty",
+      "render_size": [
+        800,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        444
+      ],
+      "desired": [
+        8,
+        34
+      ],
+      "layout_slot": [
+        0,
+        444,
+        800,
+        34
+      ],
+      "name": "arabic-single",
+      "render_size": [
+        800,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        478
+      ],
+      "desired": [
+        34,
+        21
+      ],
+      "layout_slot": [
+        0,
+        478,
+        800,
+        21
+      ],
+      "name": "devanagari-conjunct",
+      "render_size": [
+        800,
+        21
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        499
+      ],
+      "desired": [
+        31,
+        21
+      ],
+      "layout_slot": [
+        0,
+        499,
+        800,
+        21
+      ],
+      "name": "devanagari-matra",
+      "render_size": [
+        800,
+        21
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        520
+      ],
+      "desired": [
+        0,
+        21
+      ],
+      "layout_slot": [
+        0,
+        520,
+        800,
+        21
+      ],
+      "name": "devanagari-empty",
+      "render_size": [
+        800,
+        21
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        541
+      ],
+      "desired": [
+        13,
+        21
+      ],
+      "layout_slot": [
+        0,
+        541,
+        800,
+        21
+      ],
+      "name": "devanagari-single",
+      "render_size": [
+        800,
+        21
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        562
+      ],
+      "desired": [
+        58,
+        25
+      ],
+      "layout_slot": [
+        0,
+        562,
+        800,
+        25
+      ],
+      "name": "thai-words",
+      "render_size": [
+        800,
+        25
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        587
+      ],
+      "desired": [
+        26,
+        25
+      ],
+      "layout_slot": [
+        0,
+        587,
+        800,
+        25
+      ],
+      "name": "thai-marks",
+      "render_size": [
+        800,
+        25
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        612
+      ],
+      "desired": [
+        0,
+        25
+      ],
+      "layout_slot": [
+        0,
+        612,
+        800,
+        25
+      ],
+      "name": "thai-empty",
+      "render_size": [
+        800,
+        25
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        637
+      ],
+      "desired": [
+        10,
+        25
+      ],
+      "layout_slot": [
+        0,
+        637,
+        800,
+        25
+      ],
+      "name": "thai-single",
+      "render_size": [
+        800,
+        25
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        662
+      ],
+      "desired": [
+        75,
+        24
+      ],
+      "layout_slot": [
+        0,
+        662,
+        800,
+        24
+      ],
+      "name": "cjk-mixed",
+      "render_size": [
+        800,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        686
+      ],
+      "desired": [
+        80,
+        24
+      ],
+      "layout_slot": [
+        0,
+        686,
+        800,
+        24
+      ],
+      "name": "cjk-hanzi",
+      "render_size": [
+        800,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        710
+      ],
+      "desired": [
+        0,
+        24
+      ],
+      "layout_slot": [
+        0,
+        710,
+        800,
+        24
+      ],
+      "name": "cjk-empty",
+      "render_size": [
+        800,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        734
+      ],
+      "desired": [
+        16,
+        24
+      ],
+      "layout_slot": [
+        0,
+        734,
+        800,
+        24
+      ],
+      "name": "cjk-single",
+      "render_size": [
+        800,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        758
+      ],
+      "desired": [
+        80,
+        19
+      ],
+      "layout_slot": [
+        0,
+        758,
+        800,
+        19
+      ],
+      "name": "emoji-zwj",
+      "render_size": [
+        800,
+        19
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        777
+      ],
+      "desired": [
+        20,
+        19
+      ],
+      "layout_slot": [
+        0,
+        777,
+        800,
+        19
+      ],
+      "name": "emoji-skin",
+      "render_size": [
+        800,
+        19
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        796
+      ],
+      "desired": [
+        20,
+        19
+      ],
+      "layout_slot": [
+        0,
+        796,
+        800,
+        19
+      ],
+      "name": "emoji-flag",
+      "render_size": [
+        800,
+        19
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        815
+      ],
+      "desired": [
+        20,
+        19
+      ],
+      "layout_slot": [
+        0,
+        815,
+        800,
+        19
+      ],
+      "name": "emoji-uno-valid-pair",
+      "render_size": [
+        800,
+        19
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        834
+      ],
+      "desired": [
+        16,
+        22
+      ],
+      "layout_slot": [
+        0,
+        834,
+        800,
+        22
+      ],
+      "name": "emoji-uno-lone-high",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        856
+      ],
+      "desired": [
+        16,
+        22
+      ],
+      "layout_slot": [
+        0,
+        856,
+        800,
+        22
+      ],
+      "name": "emoji-uno-lone-low",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        878
+      ],
+      "desired": [
+        35,
+        22
+      ],
+      "layout_slot": [
+        0,
+        878,
+        800,
+        22
+      ],
+      "name": "emoji-uno-high-between",
+      "render_size": [
+        800,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        900
+      ],
+      "desired": [
+        0,
+        19
+      ],
+      "layout_slot": [
+        0,
+        900,
+        800,
+        19
+      ],
+      "name": "emoji-empty",
+      "render_size": [
+        800,
+        19
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        919
+      ],
+      "desired": [
+        20,
+        19
+      ],
+      "layout_slot": [
+        0,
+        919,
+        800,
+        19
+      ],
+      "name": "emoji-single",
+      "render_size": [
+        800,
+        19
+      ]
+    }
+  ],
+  "scale": 1,
+  "scene": "text-corpus",
+  "source": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBlock/TextBlock.cs:1680-1708,1728; Documents/UnicodeText.cs",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    800,
+    600
+  ]
+}

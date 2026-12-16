@@ -144,6 +144,11 @@ fn shaping_corpus_matches_harfbuzz_oracle() {
         .collect();
     let provider = provider();
     let mut faces: HashMap<String, Arc<dyn FontFace>> = HashMap::new();
+    // SPIKE-05 shaped every font at its fvar default instance (Noto Sans SC's default is wght=100).
+    // Uno's SkiaFontProvider applies the requested weight to variable fonts (wght=400 for Normal),
+    // which corpus_metrics.rs exercises against the Uno TextBlock oracle; weight 100 keeps the
+    // face at its default instance so this diff still compares harfrust against the spike oracle.
+    const SPIKE_ORACLE_WEIGHT: FontWeight = FontWeight(100);
 
     // The SPIKE-05 corpus is 40 cases across six scripts; assert the count so a shrunken
     // oracle can never pass vacuously.
@@ -161,7 +166,7 @@ fn shaping_corpus_matches_harfbuzz_oracle() {
                 .create_face(
                     Arc::from(bytes),
                     None,
-                    FontWeight::NORMAL,
+                    SPIKE_ORACLE_WEIGHT,
                     FontStretch::Normal,
                     FontStyle::Normal,
                 )

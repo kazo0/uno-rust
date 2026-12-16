@@ -66,6 +66,12 @@ pub trait FontFace: Any {
     fn stretch(&self) -> FontStretch;
     /// The raw sfnt bytes the face was created from, for the text shaper.
     fn bytes(&self) -> Arc<[u8]>;
+    /// Design-space variation coordinates of this face's variable-font instance, as
+    /// `(big-endian four-byte axis tag, value)`. Empty for static fonts and default instances.
+    /// Mirrors `SKTypeface.VariationDesignPosition`, which Uno hands to HarfBuzz (`SetVariations`).
+    fn variation_design_position(&self) -> Vec<(u32, f32)> {
+        Vec::new()
+    }
     /// Maps a Unicode codepoint to a glyph index (0 = `.notdef` / not covered).
     fn glyph_id(&self, codepoint: u32) -> u16;
     /// Whether the face covers `codepoint`.

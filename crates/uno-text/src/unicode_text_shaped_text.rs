@@ -172,8 +172,23 @@ pub fn shape(face: &dyn FontFace, text_utf16: &[u16], request: &ShapeRequest<'_>
     let blob: harfrust::font::Blob =
         (std::sync::Arc::new(SharedBytes(bytes)) as std::sync::Arc<dyn AsRef<[u8]> + Send + Sync>)
             .into();
-    let Some(font) = Font::new(blob, 0) else {
+    let Some(base_font) = Font::new(blob, 0) else {
         return ShapedRun::empty(font_size, direction, script);
+    };
+    // Uno's SkiaFontFace.SetVariations: a styled variable-font instance hands HarfBuzz the
+    // typeface's VariationDesignPosition coordinates, so shaping matches the outlines Skia draws.
+    let variations = face.variation_design_position();
+    let font = if variations.is_empty() {
+        base_font
+    } else {
+        base_font
+            .instance_builder()
+            .variations(
+                variations
+                    .iter()
+                    .map(|&(tag, value)| (Tag::new(&tag.to_be_bytes()), value)),
+            )
+            .build()
     };
 
     let mut buffer = Buffer::new();

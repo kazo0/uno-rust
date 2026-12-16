@@ -47,9 +47,7 @@ impl SkiaFontProvider {
         let sk_data = SkData::new_with_copy(&self.lib, &data).ok()?;
         let manager = SkFontMgr::default_manager(&self.lib).ok()?;
         let typeface = select_face(&self.lib, &manager, sk_data.raw(), family_name_hint)?;
-        // The face stores the requested style; a static font keeps its own values, which is what
-        // SkiaFontFace reports (variable-axis positioning arrives with family matching, 03-13).
-        let _ = (weight, stretch, style);
+        let typeface = apply_variable_axes(&self.lib, typeface, weight, stretch, style);
         Some(Arc::new(SkiaFontFace::new(
             Arc::clone(&self.lib),
             typeface,
@@ -110,6 +108,105 @@ fn select_face(
         }
     }
     Some(first) // The hint matched no face; use the default face.
+}
+
+/// Port of Uno's `SkiaFontProvider.ApplyVariableFontAxes`: positions a variable typeface on its
+/// weight/width/slant/italic axes to match the requested style, as the backend's `MatchFamily`
+/// and `CreateFace` do. Static fonts and already-default positions are returned unchanged.
+fn apply_variable_axes(
+    lib: &Arc<SkiaLibrary>,
+    typeface: SkTypeface,
+    weight: FontWeight,
+    stretch: FontStretch,
+    style: FontStyle,
+) -> SkTypeface {
+    // SAFETY: typeface is live; the C API queries then clones it with the given coordinates.
+    let (raw, parameters, coordinates) = unsafe {
+        let sk = &lib.sk;
+        let raw = typeface.raw();
+        let count = sk.sk_typeface_get_variation_design_parameters(raw, std::ptr::null_mut(), 0);
+        if count <= 0 {
+            return typeface;
+        }
+        let mut parameters: Vec<uno_skia_sys::sk_fontarguments_variation_axis_t> =
+            vec![std::mem::zeroed(); count as usize];
+        let read = sk.sk_typeface_get_variation_design_parameters(
+            raw,
+            parameters.as_mut_ptr(),
+            count,
+        );
+        if read <= 0 {
+            return typeface;
+        }
+        parameters.truncate(read as usize);
+
+        let mut coordinates: Vec<uno_skia_sys::sk_fontarguments_variation_position_coordinate_t> =
+            Vec::new();
+        for axis in &parameters {
+            let target = match &axis.tag.to_be_bytes() {
+                b"wght" => f32::from(weight.0),
+                b"wdth" => variable_font_width(stretch),
+                b"ital" => {
+                    if style == FontStyle::Italic {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                b"slnt" => {
+                    if matches!(style, FontStyle::Italic | FontStyle::Oblique) {
+                        -10.0
+                    } else {
+                        0.0
+                    }
+                }
+                _ => continue,
+            };
+            let target = target.clamp(axis.min.min(axis.max), axis.min.max(axis.max));
+            if (target - axis.def).abs() < 0.01 {
+                continue;
+            }
+            coordinates.push(
+                uno_skia_sys::sk_fontarguments_variation_position_coordinate_t {
+                    axis: axis.tag,
+                    value: target,
+                },
+            );
+        }
+        (raw, parameters, coordinates)
+    };
+    let _ = parameters;
+    if coordinates.is_empty() {
+        return typeface;
+    }
+    // SAFETY: raw is live; coordinates is a valid slice; single-face files use collection 0 and
+    // no palette override.
+    let cloned = unsafe {
+        lib.sk.sk_typeface_clone_with_arguments(
+            raw,
+            coordinates.as_ptr(),
+            coordinates.len() as i32,
+            0,
+            -1,
+            std::ptr::null(),
+            0,
+        )
+    };
+    SkTypeface::from_raw(lib, cloned).unwrap_or(typeface)
+}
+
+fn variable_font_width(stretch: FontStretch) -> f32 {
+    match stretch {
+        FontStretch::UltraCondensed => 50.0,
+        FontStretch::ExtraCondensed => 62.5,
+        FontStretch::Condensed => 75.0,
+        FontStretch::SemiCondensed => 87.5,
+        FontStretch::SemiExpanded => 112.5,
+        FontStretch::Expanded => 125.0,
+        FontStretch::ExtraExpanded => 150.0,
+        FontStretch::UltraExpanded => 200.0,
+        FontStretch::Normal => 100.0,
+    }
 }
 
 fn face_matches(lib: &Arc<SkiaLibrary>, typeface: &SkTypeface, hint: &str) -> bool {
