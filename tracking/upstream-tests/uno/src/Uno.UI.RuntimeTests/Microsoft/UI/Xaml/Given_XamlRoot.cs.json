@@ -1,0 +1,12 @@
+{
+  "blob": "473ca605874178fb15f094ff1e09b886f9717926",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_XamlRoot.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:ContentIslandEnvironment and AppWindow are host-window APIs not in this phase",
+      "name": "When_Loaded_ContentIslandEnvironment_Matches_AppWindow"
+    }
+  ]
+}

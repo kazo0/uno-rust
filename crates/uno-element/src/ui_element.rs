@@ -367,6 +367,16 @@ impl UIElement {
         layout_round_value(value, rasterization_scale_for(element))
     }
 
+    /// `UIElement.XamlRoot` (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64): the `XamlRoot` of
+    /// the content root whose live tree contains `element`, or `None` when the element is not
+    /// in a live tree.
+    pub fn xaml_root(element: &Strong<DependencyObject>) -> Option<crate::xaml_root::XamlRoot> {
+        if !crate::live_tree::is_live(element) {
+            return None;
+        }
+        crate::content_root::xaml_root_for(element)
+    }
+
     /// `CUIElement::GetRequiresMeasure` (UIElementLayout.cpp:244): this element or a descendant
     /// needs the measure pass.
     pub(crate) fn requires_measure(element: &DependencyObject) -> bool {

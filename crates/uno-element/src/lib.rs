@@ -34,6 +34,7 @@ pub mod ui_element;
 pub mod ui_element_collection;
 pub mod user_control;
 pub mod visual_tree_helper;
+pub mod xaml_root;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use canvas::Canvas;
@@ -64,3 +65,6 @@ pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;
 pub use visual_tree_helper::VisualTreeHelper;
+pub use xaml_root::{
+    XamlRoot, XamlRootChangedEventArgs, XamlRootChangedHandlerFn,
+};

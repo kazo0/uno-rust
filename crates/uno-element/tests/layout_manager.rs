@@ -91,7 +91,7 @@ fn cycle_measure(_element: &DependencyObject, _available: SizeF) -> SizeF {
     // Alternate the width so every measure pass changes the desired size, and with it the
     // arranged render size that SizeChanged keeps firing on.
     SizeF {
-        width: if n % 2 == 0 { 10.0 } else { 11.0 },
+        width: if n.is_multiple_of(2) { 10.0 } else { 11.0 },
         height: 10.0,
     }
 }
