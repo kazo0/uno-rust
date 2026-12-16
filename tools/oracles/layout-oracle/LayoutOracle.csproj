@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 3 Wave 0 layout oracle: Uno's headless host lays out a scene at a given rasterization
+       scale and dumps per-element layout numbers as committed JSON (D-02, D-03). Oracle only, never
+       shipped. Builds against the local Uno checkout at the pin (UnoSrc, default X:\src\uno at
+       2644c82a6f), not packages: the pinned commit has no published packages. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Uno.UI.Runtime.Headless targets $(NetSkiaPreviousAndCurrent); net10.0 is the current one at the pin. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>LayoutOracle</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UnoSrc Condition="'$(UnoSrc)' == ''">X:\src\uno\src</UnoSrc>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(UnoSrc)\Uno.UI.Runtime.Headless\Uno.UI.Runtime.Headless.csproj" />
+    <ProjectReference Include="$(UnoSrc)\Uno.UI.Composition.Skia\Uno.UI.Composition.Skia.csproj" />
+  </ItemGroup>
+
+  <!-- Uno compiles against the Reference variants of Uno.WinRT / Uno.Foundation / Uno.UI.Dispatching and swaps in the runtime (Generic)
+       variants at publish (UseCommonOverridePackage in Uno's packaging). Do the same here; the Headless project
+       reference has already built the Generic variants. -->
+  <Target Name="UseUnoGenericRuntime" AfterTargets="Build">
+    <ItemGroup>
+      <_UnoGeneric Include="$(UnoSrc)\Uno.WinRT\bin\Uno.WinRT.Generic\$(Configuration)\$(TargetFramework)\Uno.WinRT.*" />
+      <_UnoGeneric Include="$(UnoSrc)\Uno.Foundation\bin\Uno.Foundation.Generic\$(Configuration)\$(TargetFramework)\Uno.Foundation.*" />
+      <_UnoGeneric Include="$(UnoSrc)\Uno.UI.Dispatching\bin\Uno.UI.Dispatching.Generic\$(Configuration)\$(TargetFramework)\Uno.UI.Dispatching.*" />
+    </ItemGroup>
+    <Error Condition="'@(_UnoGeneric)' == ''" Text="Uno Generic runtime assemblies not found under $(UnoSrc)" />
+    <Copy SourceFiles="@(_UnoGeneric)" DestinationFolder="$(OutDir)" />
+  </Target>
+
+</Project>
