@@ -6,19 +6,35 @@ findings:
   - id: CR-01
     severity: critical
     disposition: open
-    title: "ContentControl/UserControl content takes any UIElement as a child with no parent or cycle check, so an element can become its own ancestor"
+    title: "Handle 0 aliases the first issued handle, so a null handle mutates or releases the first live object"
+  - id: WR-01
+    severity: warning
+    disposition: open
+    title: "Per-thread handle table is a `SecondaryMap` sized by the process-wide slot high-water mark"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "RichTextBlock is mapped for only one of the eight text-formatting family slots"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "The completed-plan awaiting gate never fires for phase-scoped awaiting tokens"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "`UIElementCollection::set_at` duplicates the new `detach_child` logic"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "Impossible-state guard — `Weak::upgrade` failure branch in `validate_content`"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "Impossible-state guard — `OWNERS.as_mut()` is always `Some` in `handles::remove`"
   - id: CR-02
     severity: critical
     disposition: open
     title: "Posted releases from one UI thread can be drained by another thread and release an unrelated object"
-  - id: WR-01
-    severity: warning
-    disposition: open
-    title: "`uno_set_foreign` calls the host's release callback when the set fails"
-  - id: WR-02
-    severity: warning
-    disposition: open
-    title: "Releasing a handle drops its subscriptions but leaves the observers registered on the object"
   - id: WR-03
     severity: warning
     disposition: open
@@ -71,22 +87,6 @@ findings:
     severity: warning
     disposition: open
     title: "`Duration::add` and `subtract` can overflow"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "`map_meta_error` is never called"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "Two separate `DependencyObject` vtables"
-  - id: IN-03
-    severity: info
-    disposition: open
-    title: "`port-status` keys test results by short name, so a same-named passing test can hide a failing one"
-  - id: IN-04
-    severity: info
-    disposition: open
-    title: "`struct_from_fields` has no GridLength or Duration arm"
   - id: IN-05
     severity: info
     disposition: open
@@ -97,7 +97,7 @@ findings:
     title: "The two namescope table types are identical"
 open: 23
 total: 23
-recorded: 2026-12-16T05:43:49.607Z
+recorded: 2026-12-16T15:48:53.764Z
 ---
 
 # Phase 02: Code Review Disposition
@@ -105,28 +105,28 @@ recorded: 2026-12-16T05:43:49.607Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-01 | critical | open | - |
-| CR-02 | critical | open | - |
 | WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
-| WR-07 | warning | open | - |
-| WR-08 | warning | open | - |
-| WR-09 | warning | open | - |
-| WR-10 | warning | open | - |
-| WR-11 | warning | open | - |
-| WR-12 | warning | open | - |
-| WR-13 | warning | open | - |
-| WR-14 | warning | open | - |
-| WR-15 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
 | IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
+| CR-02 | critical | open | - (not in the current review) |
+| WR-03 | warning | open | - (not in the current review) |
+| WR-04 | warning | open | - (not in the current review) |
+| WR-05 | warning | open | - (not in the current review) |
+| WR-06 | warning | open | - (not in the current review) |
+| WR-07 | warning | open | - (not in the current review) |
+| WR-08 | warning | open | - (not in the current review) |
+| WR-09 | warning | open | - (not in the current review) |
+| WR-10 | warning | open | - (not in the current review) |
+| WR-11 | warning | open | - (not in the current review) |
+| WR-12 | warning | open | - (not in the current review) |
+| WR-13 | warning | open | - (not in the current review) |
+| WR-14 | warning | open | - (not in the current review) |
+| WR-15 | warning | open | - (not in the current review) |
+| IN-05 | info | open | - (not in the current review) |
+| IN-06 | info | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
