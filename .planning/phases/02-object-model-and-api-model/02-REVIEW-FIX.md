@@ -3,51 +3,52 @@ phase: 02-object-model-and-api-model
 fixed_at: 2026-12-16T00:00:00Z
 review_path: .planning/phases/02-object-model-and-api-model/02-REVIEW.md
 iteration: 1
-findings_in_scope: 3
-fixed: 3
+findings_in_scope: 2
+fixed: 2
 skipped: 0
 status: all_fixed
 ---
 
-# Phase 02: Code Review Fix Report
+# Phase 02: Code Review Fix Report (incremental, plan 02-21)
 
 **Fixed at:** 2026-12-16
-**Source review:** `.planning/phases/02-object-model-and-api-model/02-REVIEW.md`
+**Source review:** .planning/phases/02-object-model-and-api-model/02-REVIEW.md
 **Iteration:** 1
 
 **Summary:**
-- Findings in scope: 3 (1 critical, 2 warnings)
-- Fixed: 3
+- Findings in scope: 2 (CR-01, WR-01; IN-01 is out of scope for `critical_warning`)
+- Fixed: 2
 - Skipped: 0
-
-Out-of-scope findings (IN-01..IN-04, including the two necessity findings) remain open in `02-REVIEW.md`.
 
 ## Fixed Issues
 
-### CR-01: Handle 0 aliases the first issued handle, so a null handle mutates or releases the first live object
+### CR-01: Re-entrant release delivers its VectorChanged before the outer mutation's event
 
-**Files modified:** `crates/uno-capi/src/handles.rs`, `crates/uno-capi/tests/capi.rs`
-**Commit:** 5cba5de
-**Applied fix:** `key_of` now returns `Result<DefaultKey, i32>` and rejects `handle == 0` and any handle that does not round-trip through `KeyData::as_ffi()` with `UNO_ERR_STALE_HANDLE`. `get`/`remove` propagate the error; `push_token`/`remove_token`/`post_release` treat it as a no-op. Added `null_handle_is_stale_and_leaves_first_object_alive` covering `uno_release(0)`, `uno_post_release(0)`, an even-version forged handle, and confirming the live object is unchanged.
+**Files modified:** `crates/uno-element/src/observable_vector.rs`
+**Commit:** 0b2ab13
+**Status:** fixed: requires human verification (ordering logic)
+**Applied fix:** Added `raise_after_drop(change, index, displaced)`. It pushes the outer notification onto `pending`, drops the displaced value with no `items` borrow held, then calls `drain_pending`. `set_at`, `remove_at`, `remove_at_end`, `clear` and `replace_all` now use it. A mutation made by the release callback queues behind the outer event, so observers receive events in mutation order. The WR-03 "already borrowed" fix still holds because the release runs after the borrow ends. The module doc now describes this ordering and no longer cites `property_system::update`. The existing `displaced_foreign_release_runs_before_vector_changed_dispatch` test (`["release", "observer"]`) passes unchanged, because the release still runs before the queue is drained.
 
-### WR-01: Per-thread handle table is a `SecondaryMap` sized by the process-wide slot high-water mark
+### WR-01: Tests pin the buggy ordering and never observe a re-entrant mutation
 
-**Files modified:** `crates/uno-capi/src/handles.rs`
-**Commit:** 588aca6
-**Applied fix:** Replaced `SecondaryMap<DefaultKey, HandleEntry>` with `SparseSecondaryMap<DefaultKey, HandleEntry>` so each thread's table is proportional to its own live handles.
+**Files modified:** `crates/uno-element/tests/collections.rs`
+**Commit:** 21985f8
+**Applied fix:** Added a `replay_len` mirror helper. It replays events against a mirror length and panics on an out-of-range index. Added four tests that attach `record_observer_order` and set `RELEASE_REMOVES_LAST`:
+- `set_at_reentrant_release_events_arrive_in_mutation_order`: `[a, foreign]`, `set_at(1)` gives `[(ItemChanged,1), (ItemRemoved,1)]`
+- `remove_at_reentrant_release_events_arrive_in_mutation_order`: `[foreign, a, sentinel]`, `remove_at(0)` gives `[(ItemRemoved,0), (ItemRemoved,1)]`
+- `remove_at_end_reentrant_release_events_arrive_in_mutation_order`: `[sentinel, foreign]` gives `[(ItemRemoved,1), (ItemRemoved,0)]`
+- `replace_all_reentrant_release_reset_arrives_first`: gives `[(Reset,0), (ItemRemoved,1)]`
 
-### WR-02: RichTextBlock is mapped for only one of the eight text-formatting family slots
-
-**Files modified:** `crates/uno-props/src/text_formatting.rs`
-**Commit:** f9c04ba
-**Applied fix:** Added `PROP_RICHTEXTBLOCK_{CHARACTERSPACING,FONTFAMILY,FONTSIZE,FONTSTRETCH,FONTSTYLE,FONTWEIGHT,FOREGROUND}` to `family_of` and an `is_rich_text_block` arm before `is_control` in each of the seven `corresponding_property` matches. Added `rich_text_block_resolves_all_family_properties` covering all eight families in both directions.
+TDD: the tests were written first, and all four failed against the pre-fix code with the inverted order (for example, `left: [(ItemRemoved, 1), (ItemChanged, 1)]`). After CR-01 they pass. They are committed after the fix so that no commit has red tests.
 
 ## Verification
 
-Tests ran in the isolated worktree (`X:/src/uno-rust/.claude/worktrees/rf-02-184-1797436157`, branch `gsd-reviewfix/02-184`), not the main checkout.
-- `cargo test -p uno-capi` — 13 + 4 tests passed (after CR-01 and again after WR-01).
-- `cargo test -p uno-props` — all tests passed, including the new `rich_text_block_resolves_all_family_properties`.
-- `cargo test --workspace` — all test binaries passed, 0 failed.
+The gates ran in the isolated worktree (`.claude/worktrees/rf-02-*`, on the shared `X:/src/uno-rust/target` dir) at commit 21985f8. `main` was then fast-forwarded to that commit, so the tree is identical and the results can be reproduced from the main checkout.
+
+- `cargo test --workspace`: 378 passed, 0 failed (`uno-element --test collections`: 39 passed, previously 35)
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean
+- `cargo xtask stub-gate`: exit 0
+- `cargo xtask port-status --check`: exit 0
 
 ---
 
