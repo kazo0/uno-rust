@@ -41,11 +41,32 @@ pwsh -File tools/xamlom-extract/run.ps1 -Out target/x.json    # alternate output
 Parameters: `-WinUI` (clone path), `-Commit` (default `14364e6c`), `-Out` (default
 `api/sources/xamlom.json`). Exit code is non-zero on any failure.
 
+It also writes `api/sources/idl-check.md` (same directory as the output): the counts
+and the list of XamlOM types excluded because they are absent from the pinned public
+IDL (D-03).
+
 Then regenerate the model: `cargo run -p api-gen -- generate`.
+
+## What is extracted
+
+- Public, non-private-projection classes, interfaces, structs and enums of the
+  `Microsoft.UI.Xaml*` namespaces, plus `Microsoft.UI.Dispatching` when present.
+- Properties whose own modifier is non-public are dropped; public properties with a
+  private DP handle (e.g. `FrameworkElement.Resources`) are kept without
+  `dp_handle_public` (D-03).
+- The transitive closure of structs and enums referenced by any included member.
+- Members copied onto a class from an implemented interface (`InterfaceMember != null`)
+  are skipped: the interface is its own model type (e.g. `Frame` keeps its own
+  `Navigate`, not `INavigate.Navigate`).
+- Overloads: XamlOM names each overload by its unique IDL method name (`DXamlName`) and
+  groups them with `OverloadName` (the projected name). The extractor emits the
+  projected name as `name` for the whole group and `overload_name = <IDL method name>`
+  on the non-default overloads, which is the keying `api-gen` expects.
 
 ## Output is generated — never edit it
 
-`api/sources/xamlom.json` is rewritten by every run; do not hand-edit it (D-02).
-Every correction goes into `api/sources/overrides.json` with a non-empty `reason`.
+`api/sources/xamlom.json` and `api/sources/idl-check.md` are rewritten by every run;
+do not hand-edit them (D-02). Every correction goes into `api/sources/overrides.json`
+with a non-empty `reason`.
 
 The tool never ships and adds no NuGet package: the projects reference only each other.

@@ -26,13 +26,14 @@ if (Test-Path $export) { Remove-Item $export -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $export | Out-Null
 $archive = Join-Path $root ".cache/xamlom-$Commit.zip"
 if (Test-Path $archive) { Remove-Item $archive -Force }
-& git -C $WinUI archive --format=zip "--output=$archive" $Commit src/dxaml/xcp/tools/XCPTypesAutoGen
+& git -C $WinUI archive --format=zip "--output=$archive" $Commit src/dxaml/xcp/tools/XCPTypesAutoGen src/dxaml/xcp/dxaml/idl/winrt
 if ($LASTEXITCODE -ne 0) { Fail "git archive $Commit failed" }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $export)
 Remove-Item $archive -Force
 
 $xamlomRoot = Join-Path $export 'src/dxaml/xcp/tools/XCPTypesAutoGen'
+$idlDir = Join-Path $export 'src/dxaml/xcp/dxaml/idl/winrt'
 
 # 3. Build the extractor against the exported sources.
 $csproj = Join-Path $PSScriptRoot 'XamlomExtract.csproj'
@@ -42,6 +43,6 @@ if ($LASTEXITCODE -ne 0) { Fail 'dotnet build of XamlomExtract failed' }
 # 4. Run it.
 $dll = Join-Path $PSScriptRoot 'bin/Debug/net11.0/XamlomExtract.dll'
 if (-not (Test-Path $dll)) { Fail "extractor assembly not found at $dll" }
-& dotnet $dll --winui-commit $Commit --out $Out
+& dotnet $dll --winui-commit $Commit --out $Out --idl-dir $idlDir
 if ($LASTEXITCODE -ne 0) { Fail 'xamlom-extract failed' }
 exit 0

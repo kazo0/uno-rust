@@ -1,0 +1,477 @@
+{
+  "defaults": {
+    "Microsoft.UI.Xaml.Controls.Border.Background": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Border.BackgroundSizing": {
+      "value": "InnerBorderEdge",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Border.BorderBrush": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Border.BorderThickness": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Border.Child": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Border.CornerRadius": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Border.Padding": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Button.Flyout": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentControl.Content": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentControl.ContentTemplate": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentControl.ContentTemplateRoot": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ContentControl.ContentTemplateSelector": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.Background": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.BorderBrush": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.BorderThickness": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.CornerRadius": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.FontFamily": {
+      "value": "XamlAutoFontFamily",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.FontSize": {
+      "value": "14.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.FontWeight": {
+      "value": "400",
+      "source": "spike-08 hand (unchecked); Normal weight = 400"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.Foreground": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.HorizontalContentAlignment": {
+      "value": "Center",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.IsEnabled": {
+      "value": "true",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.Padding": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.TabNavigation": {
+      "value": "Local",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.Template": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Control.VerticalContentAlignment": {
+      "value": "Center",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.Column": {
+      "value": "0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.ColumnDefinitions": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.ColumnSpacing": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.ColumnSpan": {
+      "value": "1",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.Padding": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.Row": {
+      "value": "0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.RowDefinitions": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.RowSpacing": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Grid.RowSpan": {
+      "value": "1",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Image.NineGrid": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Image.Source": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Image.Stretch": {
+      "value": "Uniform",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.DisplayMemberPath": {
+      "value": "",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.IsGrouping": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemContainerStyle": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemTemplate": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.Items": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemsPanel": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.ItemsControl.ItemsSource": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Page.Frame": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Page.NavigationCacheMode": {
+      "value": "Disabled",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Panel.Background": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Panel.Children": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Panel.ChildrenTransitions": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Panel.IsItemsHost": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.ClickMode": {
+      "value": "Release",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.Command": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.CommandParameter": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.IsPointerOver": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase.IsPressed": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.StackPanel.BorderBrush": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.StackPanel.BorderThickness": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.StackPanel.CornerRadius": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.StackPanel.Orientation": {
+      "value": "Vertical",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.StackPanel.Padding": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.StackPanel.Spacing": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.FontSize": {
+      "value": "14.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.Foreground": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.IsTextSelectionEnabled": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.IsTextTrimmed": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.LineHeight": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.MaxLines": {
+      "value": "0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.Padding": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.Text": {
+      "value": "",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.TextAlignment": {
+      "value": "Left",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.TextTrimming": {
+      "value": "None",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.TextBlock.TextWrapping": {
+      "value": "NoWrap",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Controls.UserControl.Content": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.DependencyObject.DispatcherQueue": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.ActualHeight": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.ActualWidth": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.DataContext": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.FlowDirection": {
+      "value": "LeftToRight",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.Height": {
+      "value": "NaN",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.HorizontalAlignment": {
+      "value": "Stretch",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.Margin": {
+      "value": "0,0,0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.MaxHeight": {
+      "value": "Infinity",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.MaxWidth": {
+      "value": "Infinity",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.MinHeight": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.MinWidth": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.Name": {
+      "value": "",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.RequestedTheme": {
+      "value": "Default",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.Style": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.Tag": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.VerticalAlignment": {
+      "value": "Stretch",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.FrameworkElement.Width": {
+      "value": "NaN",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Setter.Property": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Setter.Target": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Setter.Value": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.SetterBase.IsSealed": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Rectangle.RadiusX": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Rectangle.RadiusY": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Shape.Fill": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Shape.Stretch": {
+      "value": "None",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Shape.Stroke": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Shape.StrokeDashOffset": {
+      "value": "0.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Shape.StrokeMiterLimit": {
+      "value": "10.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Shapes.Shape.StrokeThickness": {
+      "value": "1.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Style.BasedOn": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Style.IsSealed": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Style.Setters": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.Style.TargetType": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.AllowDrop": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.DesiredSize": {
+      "value": "0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.IsHitTestVisible": {
+      "value": "true",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.IsTabStop": {
+      "value": "false",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.Opacity": {
+      "value": "1.0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.RenderSize": {
+      "value": "0,0",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.RenderTransform": {
+      "value": "null",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.TabIndex": {
+      "value": "2147483647",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.UseLayoutRounding": {
+      "value": "true",
+      "source": "spike-08 hand (unchecked)"
+    },
+    "Microsoft.UI.Xaml.UIElement.Visibility": {
+      "value": "Visible",
+      "source": "spike-08 hand (unchecked)"
+    }
+  },
+  "computed": []
+}
