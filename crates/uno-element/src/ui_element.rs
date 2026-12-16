@@ -59,17 +59,16 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
             UIElement::invalidate_arrange(object);
         }
     }
-    if change.property == PropertyIndex(PROP_CANVAS_LEFT)
-        || change.property == PropertyIndex(PROP_CANVAS_TOP)
+    if (change.property == PropertyIndex(PROP_CANVAS_LEFT)
+        || change.property == PropertyIndex(PROP_CANVAS_TOP))
+        && let Some(parent) = object.parent()
     {
-        if let Some(parent) = object.parent() {
-            UIElement::invalidate_arrange(&parent);
-        }
+        UIElement::invalidate_arrange(&parent);
     }
-    if change.property == PropertyIndex(PROP_UIELEMENT_VISIBILITY) {
-        if let Some(parent) = object.parent() {
-            UIElement::invalidate_measure(&parent);
-        }
+    if change.property == PropertyIndex(PROP_UIELEMENT_VISIBILITY)
+        && let Some(parent) = object.parent()
+    {
+        UIElement::invalidate_measure(&parent);
     }
 }
 
@@ -435,9 +434,11 @@ impl UIElement {
     /// `CUIElement::GetRequiresMeasure` (UIElementLayout.cpp:244): this element or a descendant
     /// needs the measure pass.
     pub(crate) fn requires_measure(element: &DependencyObject) -> bool {
+        // An element with no layout storage yet has never been measured: LayoutStorage's
+        // default flags are measure- and arrange-dirty.
         element
             .layout_storage::<LayoutStorage, _>(|state| state.measure_dirty || state.measure_dirty_path)
-            .unwrap_or(false)
+            .unwrap_or(true)
     }
 
     /// `CUIElement::GetRequiresArrange` (UIElementLayout.cpp:249): this element or a descendant
@@ -445,7 +446,7 @@ impl UIElement {
     pub(crate) fn requires_arrange(element: &DependencyObject) -> bool {
         element
             .layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty || state.arrange_dirty_path)
-            .unwrap_or(false)
+            .unwrap_or(true)
     }
 
     /// `CUIElement::GetRequiresLayout` (UIElementLayout.cpp:254): either layout pass is needed.

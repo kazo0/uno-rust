@@ -711,7 +711,7 @@ fn measure_reinvalidate_recovers_after_override_changes() {
 // --- Ported from Uno Given_FrameworkElement_Layouting.cs (03-09 sweep) -------------------
 
 thread_local! {
-    static LAYOUT_UPDATED_COUNTS: RefCell<(u32, u32)> = RefCell::new((0, 0));
+    static LAYOUT_UPDATED_COUNTS: RefCell<(u32, u32)> = const { RefCell::new((0, 0)) };
 }
 
 extern "C" fn on_sut_layout_updated(

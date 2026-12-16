@@ -244,13 +244,12 @@ static VIEW_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn view_measure(element: &DependencyObject, available: SizeF) -> SizeF {
-    let requested = VIEWS.with(|views| {
+    VIEWS.with(|views| {
         let mut views = views.borrow_mut();
         let state = views.entry(address(element)).or_default();
         state.available = Some(available);
         state.requested
-    });
-    requested
+    })
 }
 
 fn view_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {

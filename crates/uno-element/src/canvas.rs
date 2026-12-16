@@ -6,6 +6,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Canvas/Canvas.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Canvas/Canvas.Layout.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Canvas
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Canvas.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Canvas_Measurement.cs
 //!
 //! `MeasureOverride` (canvas.cpp:20-41) measures every measure-dirty child with infinite size
 //! and always returns 0x0. `ArrangeOverride` (canvas.cpp:43-78) arranges every arrange-dirty
@@ -60,13 +62,12 @@ fn canvas_measure(element: &DependencyObject, _available: SizeF) -> SizeF {
     SizeF::default()
 }
 
-/// `CCanvas::ArrangeOverride` (canvas.cpp:43-78): each arrange-dirty child is arranged at its
-/// attached offset with its desired size.
+/// `CCanvas::ArrangeOverride` (canvas.cpp:43-78): each child is arranged at its attached offset
+/// with its desired size. Unlike WinUI's `GetIsArrangeDirty` guard, every child is visited, as
+/// in Uno's `Canvas.Layout.cs`: a `Canvas.Left`/`Canvas.Top` change only dirties the canvas's
+/// arrange, and `UIElement::arrange` itself early-outs a clean child whose slot is unchanged.
 fn canvas_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
     for child in children_of(element) {
-        if !UIElement::requires_arrange(&child) {
-            continue;
-        }
         let desired = UIElement::desired_size(&child);
         let child_rect = RectF {
             x: attached_offset(&child, PROP_CANVAS_LEFT),
