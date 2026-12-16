@@ -8,6 +8,7 @@
 pub mod color_conversions;
 pub mod corner_radius;
 pub mod duration;
+pub mod float_types;
 pub mod geometry;
 pub mod grid_length;
 pub mod key_time;
@@ -20,6 +21,7 @@ pub mod uri;
 pub use color_conversions::color_from_string;
 pub use corner_radius::corner_radius_from_string;
 pub use duration::duration_from_string;
+pub use float_types::{PointF, RectF, SizeF};
 pub use geometry::{FillRule, PathData, PathFigure, PathSegment, parse_geometry};
 pub use grid_length::grid_length_from_string;
 pub use key_time::key_time_from_string;

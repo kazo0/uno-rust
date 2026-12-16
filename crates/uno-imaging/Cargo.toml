@@ -1,0 +1,18 @@
+[package]
+name = "uno-imaging"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+uno-types.workspace = true
+uno-gfx.workspace = true
+uno-base.workspace = true
+uno-meta.workspace = true
+uno-props.workspace = true
+
+[dev-dependencies]
+uno-gfx-skia.workspace = true

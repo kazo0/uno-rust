@@ -13,6 +13,13 @@ uno-types.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
 uno-dispatch.workspace = true
+uno-composition.workspace = true
+uno-gfx.workspace = true
+uno-text.workspace = true
+uno-imaging.workspace = true
 
 [dev-dependencies]
 uno-host.workspace = true
+uno-gfx-skia.workspace = true
+serde.workspace = true
+serde_json.workspace = true

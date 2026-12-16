@@ -1,0 +1,19 @@
+[package]
+name = "uno-host-headless"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+uno-host.workspace = true
+uno-element.workspace = true
+uno-composition.workspace = true
+uno-gfx.workspace = true
+uno-gfx-skia.workspace = true
+uno-text.workspace = true
+uno-imaging.workspace = true
+uno-props.workspace = true
+uno-types.workspace = true

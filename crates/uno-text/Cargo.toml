@@ -1,0 +1,28 @@
+[package]
+name = "uno-text"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# D-09/Pitfall 5: desktop hosts opt into system font enumeration; tests and WASM stay clean.
+system-fonts = ["fontique/system"]
+
+[dependencies]
+uno-types.workspace = true
+uno-gfx.workspace = true
+uno-imaging.workspace = true
+harfrust.workspace = true
+icu_segmenter.workspace = true
+icu_properties.workspace = true
+icu_locale.workspace = true
+unicode-bidi.workspace = true
+fontique.workspace = true
+
+[dev-dependencies]
+uno-gfx-skia.workspace = true
+serde.workspace = true
+serde_json.workspace = true

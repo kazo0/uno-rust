@@ -1,0 +1,35 @@
+[package]
+name = "uno-host-win32"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+uno-host.workspace = true
+uno-element.workspace = true
+uno-composition.workspace = true
+uno-gfx.workspace = true
+uno-gfx-skia.workspace = true
+uno-text = { workspace = true, features = ["system-fonts"] }
+uno-imaging.workspace = true
+uno-props.workspace = true
+uno-types.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winit.workspace = true
+softbuffer.workspace = true
+glutin.workspace = true
+glutin-winit.workspace = true
+raw-window-handle.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Dwm",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# RESEARCH Pitfall 5: fontique/system on Linux links fontconfig unless dlopen is enabled.
+fontique = { workspace = true, features = ["fontconfig-dlopen"] }

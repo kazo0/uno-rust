@@ -14,6 +14,22 @@ edition = "2024"
 slotmap = "=1.1.1"
 smallvec = "=1.16.6"
 bitflags = "=2.13.2"
+# Phase 3 pins (D-15 set; RESEARCH "Standard Stack", package-legitimacy audit all OK).
+harfrust = "=0.16.2"
+icu_segmenter = "=2.4.0"
+icu_properties = { version = "=2.4.0", features = ["unicode_bidi"] }
+icu_locale = "=2.4.0"
+unicode-bidi = "=0.3.18"
+fontique = { version = "=0.14.0", default-features = false, features = ["std"] }
+winit = "=0.30.13"
+softbuffer = "=0.4.8"
+glutin = "=0.32.3"
+glutin-winit = "=0.5.0"
+raw-window-handle = "=0.6.2"
+windows-sys = "=0.101.0"
+# Oracle JSON readers; exact versions already locked by tools/api-gen.
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
 # Phase 2 core crates (D-12 crate graph).
 uno-host = { path = "crates/uno-host" }
 uno-types = { path = "crates/uno-types" }
@@ -23,6 +39,14 @@ uno-props = { path = "crates/uno-props" }
 uno-dispatch = { path = "crates/uno-dispatch" }
 uno-element = { path = "crates/uno-element" }
 uno-skia-sys = { path = "crates/uno-skia-sys", default-features = false }
+# Phase 3 crates (crate graph settled in plan 03-01).
+uno-gfx = { path = "crates/uno-gfx" }
+uno-gfx-skia = { path = "crates/uno-gfx-skia" }
+uno-composition = { path = "crates/uno-composition" }
+uno-text = { path = "crates/uno-text" }
+uno-imaging = { path = "crates/uno-imaging" }
+uno-host-headless = { path = "crates/uno-host-headless" }
+uno-host-win32 = { path = "crates/uno-host-win32" }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check

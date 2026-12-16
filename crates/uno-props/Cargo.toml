@@ -11,5 +11,6 @@ workspace = true
 uno-base.workspace = true
 uno-types.workspace = true
 uno-meta.workspace = true
+uno-gfx.workspace = true
 smallvec.workspace = true
 bitflags.workspace = true
