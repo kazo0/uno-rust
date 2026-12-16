@@ -1,7 +1,7 @@
 ---
 phase: 01-spikes-baseline-and-tooling
-verified: 2026-12-16T01:30:00Z
-status: human_needed
+verified: 2026-12-16T02:00:00Z
+status: passed
 score: 16/16 must-haves verified
 covered_files:
   - ".github/workflows/ci.yml"
@@ -69,7 +69,7 @@ covered_files:
   - "tools/oracles/text-oracle/Program.cs"
   - "tools/xtask/src/image_diff.rs"
   - "tools/xtask/src/main.rs"
-covered_digest: "v4:sha256:e645a8e541eee8a91ca9d458c5e140aeba2f29b400167018095df098d3235c5b"
+covered_digest: "v4:sha256:95eef8fb269463a5dd4cebd04b14b49058d877b83c1ba02ba77d09880eca7c6e"
 behavior_unverified: 0
 overrides_applied: 2
 overrides:
@@ -82,52 +82,48 @@ overrides:
     accepted_by: "Steve Bilogan"
     accepted_at: "2026-12-16T00:38:37Z"
 re_verification:
-  previous_status: gaps_found
-  previous_score: 14/16
+  previous_status: human_needed
+  previous_score: 16/16
   gaps_closed:
-    - "01-12 truth 1 (WR-09) partial / review CR-01: closed by the owner's override (accepted 2026-12-16T00:38:37Z), deferred to the next baseline re-measure. run.ps1 is unchanged, so the defect itself remains"
-    - "SC3a behavior-unverified: answered by the owner's interactive s04 re-run (None FAIL, Paint PASS, SetTimer PASS, WINNER=settimer)"
+    - "D-09 human item: owner confirmed the two-machine provenance (01-UAT.md test 1, result pass); BASELINE.md line 435 retitled 'Owner sign-off (D-09, confirmed 2026-12-16)' in commit 1980415"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Confirm the D-09 sign-off covers the two-machine provenance (01-10 laptop vs AMD EPYC gap-closure machine), then retitle BASELINE.md 'Owner review needed (D-09)' (line 435)"
-    expected: "Owner confirms. The paragraph records the Uno split as accepted, but its heading still reads 'needed' and the machine split is stated, not explicitly signed off"
-    why_human: "Owner decision; the verifier cannot record it"
+human_verification: []
 ---
 
 # Phase 1: Spikes, Baseline and Tooling Verification Report
 
 **Phase Goal:** Every gating assumption is proven or refuted in writing, an Uno baseline is measured, and size and image-diff tooling are in CI before any porting starts.
-**Verified:** 2026-12-16T01:30:00Z
-**Status:** human_needed
-**Re-verification:** Yes. This is the second re-verification, after the owner's CR-01 override and s04 re-run.
+**Verified:** 2026-12-16T02:00:00Z
+**Status:** passed
+**Re-verification:** Yes. This is the third and final re-verification, after the owner's D-09 sign-off.
 
 ## Goal Achievement
 
-All 16 must-haves now hold: 14 are verified and 2 pass by owner override. Nothing in the covered inputs has changed since the previous report. HEAD is still 252420a, and the recomputed `covered_digest` matches the previous one byte for byte. Fast regressions are still green.
+All 16 must-haves hold: 14 are verified and 2 pass by owner override. No human items remain.
 
-One owner item remains open: the D-09 wording and sign-off. That keeps the status at `human_needed`.
+Since the previous report (efafe02), the only covered input that changed is `baseline/BASELINE.md`, in commit 1980415. That commit retitles the line-435 paragraph from "Owner review needed (D-09)" to "Owner sign-off (D-09, confirmed 2026-12-16)" and records that the owner confirmed the two-machine provenance (sizes compare across machines, timings do not). `git diff efafe02 HEAD` touches no other covered file; the other changes are planning docs (01-UAT.md, 01-REVIEW.md, 01-REVIEW-DISPOSITION.md, COVERAGE.md). The recomputed `covered_digest` changed from e645a8e5… to 95eef8fb… because of that single docs edit. No code, CI or evidence file changed, so the earlier behavioural checks still stand and were not re-run.
 
 ### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: Skia C API coverage table, raster scene, go/no-go | ✓ VERIFIED | Regression: `cargo xtask image-diff --all` gives 0/1,032,192 px, RESULT=PASS (re-run now) |
+| 1 | SC1: Skia C API coverage table, raster scene, go/no-go | ✓ VERIFIED | Inputs unchanged. Previous `cargo xtask image-diff --all`: 0/1,032,192 px, RESULT=PASS |
 | 2 | SC2a: Rust staticlib links into .NET 11 browser-wasm from a clean machine | ✓ VERIFIED | Inputs unchanged (CI run 49535141925) |
 | 3 | SC2b: Rust host on wasm32-unknown-emscripten draws Skia from rAF | ✓ VERIFIED | Inputs unchanged (committed run.log, 120 distinct frames) |
-| 4 | SC3a: winit host survives resize and the Windows modal loop | ✓ VERIFIED (owner re-run) | The owner re-ran `spikes/s04-winit-pump/run.ps1` interactively. Output: `PASSING=paint:89986pumps,settimer:1198pumps`, `WINNER=settimer`. I saw the overwritten pump.log in the working tree before it was restored to HEAD. Machine: Windows 11 Enterprise 26300, a different machine from the committed log (Pro). None: FAIL (modal min 0). SetTimer resize: min 4/100 ms, counter 180/188, posts 47/47, frames at new size 294. SetTimer caption hold: min 4, counter 180/188, posts 46/46, frames 180. Paint: PASS. **Correction:** the verdicts match the committed pump.log, but the numbers do not. The committed log reads `paint:33061, settimer:1088`. This was a fresh run that reproduced the result; it did not produce the same file |
-| 5 | SC3b: re-entrancy torture test, zero "already borrowed" | ✓ VERIFIED | Inputs unchanged; previous run (6 passed) stands |
+| 4 | SC3a: winit host survives resize and the Windows modal loop | ✓ VERIFIED (owner re-run) | Owner's interactive re-run: `PASSING=paint:89986pumps,settimer:1198pumps`, `WINNER=settimer`. The verdicts match the committed pump.log; the raw counts differ (committed: `paint:33061, settimer:1088`) |
+| 5 | SC3b: re-entrancy torture test, zero "already borrowed" | ✓ VERIFIED | Inputs unchanged (6 passed) |
 | 6 | SC3c: cross-language cycle freed via tracker hook | ✓ VERIFIED | Inputs unchanged |
-| 7 | SC4a: text shaping, breaks and bidi diffed vs HarfBuzz+ICU | ✓ VERIFIED | Inputs unchanged; previous ORACLE SAME re-run stands |
+| 7 | SC4a: text shaping, breaks and bidi diffed vs HarfBuzz+ICU | ✓ VERIFIED | Inputs unchanged (ORACLE SAME) |
 | 8 | SC4b: API model generates Rust tables, C header and stable IDs | ✓ VERIFIED | Inputs unchanged (9 tests, `check` exit 0) |
-| 9 | SC5a: trimmed published Uno app (Chefs **and** Gallery) with traces and sizes | ✓ PASSED (override) | Override: Uno 7 + ILLink trim does not complete (#136766). Chefs (Uno 6.6) is the trimmed baseline; Gallery is an untrimmed ceiling. Accepted by Steve Bilogan on 2026-12-16T00:15:00Z |
-| 10 | SC5b: size-budget CI fails a deliberately regressed build | ✓ VERIFIED | `cargo xtask size`: actual=108544 max=174080, exit 0 (re-run now). Canary exit 1 from the previous run; inputs unchanged |
-| 11 | SC5c: image-diff harness with provenance and a diff image | ✓ VERIFIED | Re-run PASS; diff.png written to `target/image-diff` |
-| 12 | 01-12 (WR-09): one build per cell; runs and traces discarded when the publish is redone | ✓ PASSED (override) | Override: the normal path is verified, and the CR-01 interrupted-run path is deferred to the next baseline re-measure. Accepted by Steve Bilogan on 2026-12-16T00:38:37Z. run.ps1 is unchanged, so the defect at lines 466-489/620 still exists in code |
-| 13 | 01-12: bounded, sampled publish; failures recorded as not_completed with previous_attempts | ✓ VERIFIED | Unchanged (real 01-15 records in results.json) |
+| 9 | SC5a: trimmed published Uno app (Chefs **and** Gallery) with traces and sizes | ✓ PASSED (override) | Uno 7 + ILLink trim does not complete (#136766). Chefs (Uno 6.6) is the trimmed baseline; Gallery is an untrimmed ceiling. Accepted by Steve Bilogan, 2026-12-16T00:15:00Z. The D-09 sign-off now explicitly covers the Uno-generation and two-machine splits behind this baseline |
+| 10 | SC5b: size-budget CI fails a deliberately regressed build | ✓ VERIFIED | Inputs unchanged (actual=108544 max=174080, exit 0; canary exit 1) |
+| 11 | SC5c: image-diff harness with provenance and a diff image | ✓ VERIFIED | Inputs unchanged |
+| 12 | 01-12 (WR-09): one build per cell; runs and traces discarded when the publish is redone | ✓ PASSED (override) | The normal path is verified; the CR-01 interrupted-run path is deferred to the next baseline re-measure. Accepted by Steve Bilogan, 2026-12-16T00:38:37Z. run.ps1 is unchanged, so the defect still exists in code |
+| 13 | 01-12: bounded, sampled publish; failures recorded as not_completed with previous_attempts | ✓ VERIFIED | Unchanged |
 | 14 | 01-13: SPIKE-REPORT Chefs provenance; ADR 0001 addendum | ✓ VERIFIED | Unchanged |
 | 15 | 01-14: ICU break iterator inside `fixed`; evidence unchanged | ✓ VERIFIED | Unchanged |
-| 16 | 01-15: Gallery default re-attempted, diagnosed, escalated, recorded | ✓ VERIFIED | Unchanged |
+| 16 | 01-15: Gallery default re-attempted, diagnosed, escalated, recorded | ✓ VERIFIED | Unchanged. BASELINE.md:435 now carries the owner's D-09 sign-off |
 
 **Score:** 16/16 verified (2 by override, 0 behavior-unverified).
 
@@ -136,9 +132,9 @@ One owner item remains open: the D-09 wording and sign-off. That keeps the statu
 | Artifact | Status | Details |
 |----------|--------|---------|
 | Spike READMEs, SPIKE-REPORT.md, ADR 0001-0004 | ✓ VERIFIED | Unchanged |
-| size-budget / image-diff tooling + ci.yml | ✓ VERIFIED | Regression re-run green |
-| `baseline/{run.ps1,smoke.ps1,BASELINE.md,results.json,traces/}` | ✓ VERIFIED (override on run.ps1 CR-01) | Data and docs are consistent. The CR-01 defect is deferred, not fixed |
-| `spikes/s04-winit-pump/evidence/pump.log` | ✓ VERIFIED | Committed log stands. The owner's re-run reproduced its verdicts on a second machine |
+| size-budget / image-diff tooling + ci.yml | ✓ VERIFIED | Unchanged |
+| `baseline/{run.ps1,smoke.ps1,BASELINE.md,results.json,traces/}` | ✓ VERIFIED (override on run.ps1 CR-01) | BASELINE.md D-09 paragraph now records the sign-off. The CR-01 defect is deferred, not fixed |
+| `spikes/s04-winit-pump/evidence/pump.log` | ✓ VERIFIED | Committed log stands; the owner's re-run reproduced its verdicts on a second machine |
 
 ### Key Link Verification
 
@@ -149,17 +145,17 @@ One owner item remains open: the D-09 wording and sign-off. That keeps the statu
 | SPIKE-REPORT.md | results.json Chefs cells | WIRED | Unchanged |
 | Program.cs | s05 oracle.json | WIRED | Unchanged |
 | ci.yml | xtask size / canary / image-diff | WIRED | Unchanged |
+| BASELINE.md D-09 paragraph | 01-UAT.md test 1 (pass) | WIRED (implicit) | Same decision, same date; BASELINE does not cite the UAT record (review IN-14) |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Size budget | `cargo xtask size` | actual=108544 max=174080 delta=-65536, exit 0 | ✓ PASS |
-| Image diff | `cargo xtask image-diff --all` | 0/1032192, RESULT=PASS, 0 failed | ✓ PASS |
-| Covered-input drift | `verification.fingerprint` | digest identical to previous report (e645a8e5…) | ✓ PASS |
-| s04 modal loop | owner interactive re-run | None FAIL / Paint PASS / SetTimer PASS, WINNER=settimer | ✓ PASS (owner) |
+| Covered-input drift | `git diff efafe02 HEAD` + `verification.fingerprint` | Only BASELINE.md changed (docs paragraph); new digest 95eef8fb… | ✓ PASS |
+| D-09 sign-off recorded | read BASELINE.md:435-443, 01-UAT.md | Heading "Owner sign-off (D-09, confirmed 2026-12-16)"; UAT status complete, test 1 pass ("confirmed d-09") | ✓ PASS |
+| s04 modal loop | owner interactive re-run (previous report) | None FAIL / Paint PASS / SetTimer PASS, WINNER=settimer | ✓ PASS (owner) |
 
-Other checks (xtask/api-gen/s05/s06 tests, oracle re-run) were not repeated, because their inputs are byte-identical to the previous verification.
+Build and test checks (size, image-diff, xtask/api-gen/s05/s06 tests, oracle) were not repeated. None of their inputs changed since they last passed.
 
 ### Requirements Coverage
 
@@ -173,15 +169,15 @@ Other checks (xtask/api-gen/s05/s06 tests, oracle re-run) were not repeated, bec
 | SPIKE-06 | 01-07 | ✓ SATISFIED | Truth 5 |
 | SPIKE-07 | 01-08 | ✓ SATISFIED | Truth 6 |
 | SPIKE-08 | 01-09 | ✓ SATISFIED | Truth 8 |
-| TOOL-04 | 01-10, 01-12, 01-13, 01-15 (01-16 superseded) | ✓ SATISFIED (override) | Chefs trimmed baseline. Gallery and CR-01 are covered by overrides |
+| TOOL-04 | 01-10, 01-12, 01-13, 01-15 (01-16 superseded) | ✓ SATISFIED (override) | Chefs trimmed baseline; Gallery and CR-01 covered by overrides; D-09 signed off |
 | TOOL-05 | 01-01 | ✓ SATISFIED | Truth 10 |
 | TOOL-06 | 01-11 | ✓ SATISFIED | Truth 11 |
 
-No requirements are orphaned. REQUIREMENTS.md still shows them as Pending; updating that belongs to the phase-complete step.
+All 11 phase requirement IDs are accounted for; none are orphaned. REQUIREMENTS.md still shows them as Pending; updating that belongs to the phase-complete step.
 
 ### Prohibitions (judgment-tier, non-authoritative)
 
-Unchanged from the previous report. Spot checks found no violations. **unverified-prohibition: human review recommended** (the 01-15 owner-directed Uno.Sdk 7.1-dev / NU1605 attempts fall outside the plan's mitigation class, and both were disclosed).
+Unchanged from the previous report. Spot checks found no violations. **unverified-prohibition: human review recommended** (the 01-15 owner-directed Uno.Sdk 7.1-dev / NU1605 attempts fall outside the plan's mitigation class; both were disclosed).
 
 ### Anti-Patterns Found
 
@@ -190,21 +186,22 @@ Unchanged from the previous report. Spot checks found no violations. **unverifie
 | `baseline/run.ps1` | 466-489, 620 | Review CR-01: reset not persisted | ⚠️ Warning (overridden) | Must be fixed before the next baseline re-measure |
 | `baseline/run.ps1` | 573-608 | Review WR-01: a cell rewrite drops `note` / `comparability_note` | ⚠️ Warning | Matters on any re-run of gallery-untrimmed |
 | `docs/adr/0001-skia-binding.md` | 38, 43, 61-64 | Review WR-06: wording inconsistent with the addendum | ⚠️ Warning | Wording only |
-| `baseline/BASELINE.md` | 435 | "Owner review needed (D-09)" after the decision | ℹ️ Info | Human item |
+| `baseline/BASELINE.md` | 439-440 | Review IN-13: sign-off puts all Gallery trimmed attempts on the EPYC machine; attempt 1 ran on the 01-10 laptop | ℹ️ Info | Wording looser than the provenance tables; does not change any measured cell |
+| `baseline/BASELINE.md` | 435-439 | Review IN-14: sign-off does not cite its record (01-UAT.md test 1) | ℹ️ Info | Traceability only |
 
-No TBD/FIXME/XXX markers.
+No TBD/FIXME/XXX markers. The previous Info row ("Owner review needed (D-09)" at line 435) is resolved.
 
-**Working-tree note:** the owner's s04 re-run overwrote `spikes/s04-winit-pump/evidence/pump.log`, and it was restored to HEAD while this verification ran. The re-run numbers exist now only in the owner's console output and in this report. Committing them as a second-machine log is optional. `TOOLCHAIN.md` has uncommitted machine-specific edits (LLVM path, MSVC 14.52) that are outside this verification's scope.
+**Working-tree note:** `TOOLCHAIN.md`, `.planning/state.json` and `.planning/milestone.lock` have uncommitted edits outside this verification's scope.
 
 ### Human Verification Required
 
-1. **D-09 provenance sign-off wording.** Test: confirm the two-machine split is accepted, then retitle the BASELINE.md "Owner review needed (D-09)" paragraph (line 435). Expected: an explicit sign-off. Why human: this is an owner decision.
+None. The D-09 item is answered (01-UAT.md test 1, pass; BASELINE.md retitled in 1980415).
 
 ### Gaps Summary
 
-There are no gaps. The CR-01 gap from the last report is closed by the owner's override. The defect is still in `baseline/run.ps1` and is due before the next baseline re-measure. The SC3a behavior item is closed by the owner's interactive re-run, which reproduced the committed verdicts (SetTimer PASS through the drag-resize and the caption hold) on a second machine, with different raw counts. The phase is held only by the D-09 wording sign-off.
+There are no gaps and no open human items. Two must-haves pass by owner override (SC5a Gallery trimmed; CR-01/WR-09 deferred to the next baseline re-measure). The CR-01 defect is still in `baseline/run.ps1` and must be fixed before the next baseline measurement. Review findings IN-13 and IN-14 are wording and traceability notes on the new sign-off paragraph and do not block the phase.
 
 ---
 
-_Verified: 2026-12-16T01:30:00Z_
+_Verified: 2026-12-16T02:00:00Z_
 _Verifier: Claude (gsd-verifier)_
