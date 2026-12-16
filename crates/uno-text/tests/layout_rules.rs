@@ -20,10 +20,10 @@ use uno_gfx::{
     RectF, RoundRect, Shader, StrokeJoin, SizeF,
 };
 use uno_text::{
-    FlowDirection, LineStackingStrategy, TextParagraphProperties, TextRunProperties,
-    TextTrimming, TextWrapping, UnicodeText, ShapeRequest, bidi_paragraph, get_font,
-    get_face, grapheme_breaks, install_font_provider, line_breaks, reset_font_cache, shape,
-    visual_order,
+    FlowDirection, LineStackingStrategy, SHAPING_CACHE_MAX_ENTRIES, SHAPING_CACHE_MAX_GLYPHS,
+    ShapeRequest, ShapingCache, TextParagraphProperties, TextRunProperties,
+    TextTrimming, TextWrapping, UnicodeText, bidi_paragraph, get_face, get_font, grapheme_breaks,
+    install_font_provider, line_breaks, reset_font_cache, scale_font_size, shape, visual_order,
 };
 
 const FONT_SIZE: f32 = 16.0;
@@ -748,4 +748,200 @@ fn draw_emits_glyph_runs_with_run_color() {
         &ShapeRequest::new(0..units.len(), FONT_SIZE),
     );
     assert_eq!(glyphs, expected.glyphs, "drawn glyphs match the shaped run");
+}
+
+#[test]
+fn cache_hit_on_remeasure_at_a_new_width() {
+    let mut source = setup();
+    let text = "The quick brown fox jumps over the lazy dog";
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let mut cache = ShapingCache::new();
+    let mut layout = UnicodeText::new(
+        &units,
+        run_properties("Noto Sans"),
+        paragraph(TextWrapping::Wrap),
+    );
+
+    layout.measure(
+        &mut source,
+        SizeF {
+            width: 240.0,
+            height: f32::INFINITY,
+        },
+        Some(&mut cache),
+    );
+    let shaped_after_first = cache.shape_operations();
+    let hits_after_first = cache.hits();
+    assert!(shaped_after_first > 0, "the first measure shapes runs");
+
+    layout.measure(
+        &mut source,
+        SizeF {
+            width: 100.0,
+            height: f32::INFINITY,
+        },
+        Some(&mut cache),
+    );
+    assert_eq!(
+        cache.shape_operations(),
+        shaped_after_first,
+        "re-measuring at a different width re-shapes zero runs"
+    );
+    assert!(
+        cache.hits() > hits_after_first,
+        "the second measure is served from the shaped-run cache"
+    );
+    assert!(layout.lines().len() >= 3, "the narrower width wraps more lines");
+}
+
+#[test]
+fn cache_bounded_and_font_size_change_reshapes() {
+    let mut source = setup();
+    let mut cache = ShapingCache::new();
+    assert_eq!(SHAPING_CACHE_MAX_ENTRIES, 512, "Uno ShapingCache.MaxEntries");
+    assert_eq!(
+        SHAPING_CACHE_MAX_GLYPHS,
+        64 * 1024,
+        "Uno ShapingCache.MaxGlyphs"
+    );
+
+    // Changing the font size changes the cache key, so the run is shaped again.
+    let units: Vec<u16> = "cache me".encode_utf16().collect();
+    let mut layout = UnicodeText::new(
+        &units,
+        run_properties("Noto Sans"),
+        paragraph(TextWrapping::NoWrap),
+    );
+    let available = SizeF {
+        width: 400.0,
+        height: f32::INFINITY,
+    };
+    layout.measure(&mut source, available, Some(&mut cache));
+    let shaped_at_16 = cache.shape_operations();
+    let larger = TextRunProperties {
+        font_size: 24.0,
+        ..run_properties("Noto Sans")
+    };
+    let mut resized = UnicodeText::new(&units, larger, paragraph(TextWrapping::NoWrap));
+    resized.measure(&mut source, available, Some(&mut cache));
+    assert!(
+        cache.shape_operations() > shaped_at_16,
+        "a new font size misses the cache and shapes again"
+    );
+    let shaped_at_24 = cache.shape_operations();
+    resized.measure(&mut source, available, Some(&mut cache));
+    assert_eq!(cache.shape_operations(), shaped_at_24);
+
+    // Filling the cache past its capacity refuses new entries rather than growing without bound
+    // (T-03-32).
+    for index in 0..(SHAPING_CACHE_MAX_ENTRIES + 64) {
+        let units: Vec<u16> = format!("w{index}").encode_utf16().collect();
+        let mut layout = UnicodeText::new(
+            &units,
+            run_properties("Noto Sans"),
+            paragraph(TextWrapping::NoWrap),
+        );
+        layout.measure(&mut source, available, Some(&mut cache));
+    }
+    assert!(
+        cache.len() <= SHAPING_CACHE_MAX_ENTRIES,
+        "cache entries {} stay within capacity {}",
+        cache.len(),
+        SHAPING_CACHE_MAX_ENTRIES
+    );
+    assert!(
+        cache.glyph_count() <= SHAPING_CACHE_MAX_GLYPHS,
+        "cached glyphs {} stay within capacity {}",
+        cache.glyph_count(),
+        SHAPING_CACHE_MAX_GLYPHS
+    );
+    assert!(
+        cache.rejected() > 0,
+        "entries past the capacity are rejected ({} rejected)",
+        cache.rejected()
+    );
+}
+
+#[test]
+fn text_scale_factor_scales_font_size_per_uno_formula() {
+    // TextScaleHelper.GetScaledFontSize: s_o = s_i + max(-e * ln(s_i) + 18, 0) * (f - 1),
+    // with the input capped at 1 and scale factors <= 1.0 leaving the size unchanged.
+    let expected = {
+        let input = 14.0f64;
+        (input + (-std::f64::consts::E * input.ln() + 18.0).max(0.0) * (1.5 - 1.0)) as f32
+    };
+    assert_eq!(scale_font_size(14.0, 1.5, true), expected);
+    assert_eq!(
+        scale_font_size(14.0, 1.5, false),
+        14.0,
+        "disabled leaves the font size unchanged"
+    );
+    assert_eq!(
+        scale_font_size(14.0, 1.0, true),
+        14.0,
+        "scale factor 1.0 leaves the size unchanged"
+    );
+    assert_eq!(
+        scale_font_size(14.0, 0.8, true),
+        14.0,
+        "scale factors below 1.0 do not shrink the size"
+    );
+    assert!(expected > 14.0);
+
+    // Layout: scaling up makes the block larger; disabling leaves it identical to no scaling.
+    let mut source = setup();
+    let units: Vec<u16> = "Test text".encode_utf16().collect();
+    let measure = |source: &mut uno_text::FontSource,
+                   factor: f32,
+                   enabled: bool,
+                   run_size: f32| {
+        let run = TextRunProperties {
+            font_size: run_size,
+            is_text_scale_factor_enabled: enabled,
+            ..run_properties("Noto Sans")
+        };
+        let properties = TextParagraphProperties {
+            text_scale_factor: factor,
+            ..paragraph(TextWrapping::NoWrap)
+        };
+        let mut layout = UnicodeText::new(&units, run, properties);
+        layout.measure(
+            source,
+            SizeF {
+                width: 400.0,
+                height: f32::INFINITY,
+            },
+            None,
+        )
+    };
+    let unscaled = measure(&mut source, 1.0, true, 14.0);
+    let scaled = measure(&mut source, 1.5, true, 14.0);
+    let disabled = measure(&mut source, 1.5, false, 14.0);
+    assert!(
+        scaled.width > unscaled.width && scaled.height > unscaled.height,
+        "scale factor 1.5 with IsTextScaleFactorEnabled grows the text: {scaled:?} vs {unscaled:?}"
+    );
+    assert_eq!(
+        disabled, unscaled,
+        "disabled text scaling leaves the measured size unchanged"
+    );
+    let scaled_line_height = line_height_of_scaled(&mut source, 14.0, 1.5);
+    assert_eq!(
+        scaled.height, scaled_line_height,
+        "the scaled block uses the font at the scaled size"
+    );
+}
+
+fn line_height_of_scaled(source: &mut uno_text::FontSource, font_size: f32, factor: f32) -> f32 {
+    let scaled = scale_font_size(font_size, factor, true);
+    get_font(
+        source,
+        Some("Noto Sans"),
+        scaled,
+        FontWeight::NORMAL,
+        FontStretch::Normal,
+        FontStyle::Normal,
+    )
+    .expect("committed font resolves at the scaled size")
+    .line_height()
 }

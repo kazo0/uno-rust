@@ -276,9 +276,9 @@ impl UnicodeText {
         &mut self,
         source: &mut FontSource,
         available: SizeF,
-        mut cache: Option<&mut ShapingCache>,
+        cache: Option<&mut ShapingCache>,
     ) -> SizeF {
-        let layout = self.build_layout(source, available, cache.as_deref_mut());
+        let layout = self.build_layout(source, available, cache);
         let size = layout.size;
         self.layout = Some(layout);
         size
@@ -520,7 +520,7 @@ impl UnicodeText {
                 if paragraph.text_wrapping == TextWrapping::Wrap
                     && (chunk_width - chunk_trailing_space_width) > effective_available_width
                 {
-                    if current_line_end.is_some() {
+                    if let Some(line_end) = current_line_end {
                         let (height, baseline) = line_height_and_baseline(
                             paragraph,
                             max_height_font_in_line.as_ref().expect("line has a font"),
@@ -529,7 +529,7 @@ impl UnicodeText {
                         );
                         let line = make_line(
                             &lines,
-                            current_line_end.expect("checked above"),
+                            line_end,
                             current_line_cluster_last.expect("line has a last cluster"),
                             line_width,
                             line_width_without_trailing,
@@ -600,7 +600,7 @@ impl UnicodeText {
 
                 if clusters[current].end == break_end || clusters[current].contains_tab {
                     if paragraph.text_wrapping != TextWrapping::NoWrap
-                        && current_line_end.is_some()
+                        && let Some(line_end) = current_line_end
                         && (line_width + chunk_width - chunk_trailing_space_width)
                             > effective_available_width
                     {
@@ -612,7 +612,7 @@ impl UnicodeText {
                         );
                         let line = make_line(
                             &lines,
-                            current_line_end.expect("checked above"),
+                            line_end,
                             current_line_cluster_last.expect("line has a last cluster"),
                             line_width,
                             line_width_without_trailing,
@@ -681,7 +681,9 @@ impl UnicodeText {
                         current_line_cluster_last = None;
                     }
 
-                    if clusters[current].end == text.len() && current_line_end.is_some() {
+                    if clusters[current].end == text.len()
+                        && let Some(line_end) = current_line_end
+                    {
                         let font = max_height_font_in_line
                             .clone()
                             .unwrap_or_else(|| default_font.clone());
@@ -689,7 +691,7 @@ impl UnicodeText {
                             line_height_and_baseline(paragraph, &font, lines.is_empty(), true);
                         let line = make_line(
                             &lines,
-                            current_line_end.expect("checked above"),
+                            line_end,
                             current_line_cluster_last.expect("line has a last cluster"),
                             line_width,
                             line_width_without_trailing,
@@ -790,17 +792,17 @@ impl UnicodeText {
                     }
 
                     let mut trim_font = clusters[trim_point].font.clone();
-                    if !trim_font.font().contains_glyph(HORIZONTAL_ELLIPSIS as u32) {
-                        if let Some(fallback) = fallback_font(
+                    if !trim_font.font().contains_glyph(HORIZONTAL_ELLIPSIS as u32)
+                        && let Some(fallback) = fallback_font(
                             source,
                             HORIZONTAL_ELLIPSIS as u32,
                             trim_font.font_size(),
                             FontWeight::NORMAL,
                             FontStretch::Normal,
                             FontStyle::Normal,
-                        ) {
-                            trim_font = fallback;
-                        }
+                        )
+                    {
+                        trim_font = fallback;
                     }
                     let ellipsis_run = shape(
                         trim_font.face(),
@@ -808,9 +810,8 @@ impl UnicodeText {
                         &ShapeRequest::new(0..1, trim_font.font_size()),
                     );
                     let ellipsis_width: f32 = ellipsis_run.advances.iter().sum();
-                    if !has_more
-                        || !(current_line_width + ellipsis_width > trim_available_width)
-                    {
+                    let fits = current_line_width + ellipsis_width <= trim_available_width;
+                    if !has_more || fits {
                         let ellipsis_glyphs: Vec<Glyph> = ellipsis_run
                             .glyphs
                             .iter()
@@ -1042,7 +1043,7 @@ fn line_opportunity_breaks(
 fn is_ascii_without_line_breaks(text: &[u16]) -> bool {
     text.iter().all(|&unit| {
         let c = unit as u32;
-        let printable = c < 0x7F && c >= 0x20;
+        let printable = (0x20..0x7F).contains(&c);
         printable || unit == b'\t' as u16
     })
 }
@@ -1098,13 +1099,12 @@ fn apply_justification(
         }
         let content_width = total_width.max(0.0);
         let extra_width = content_width - line.width_without_trailing_spaces;
-        if !(extra_width > 0.0) {
+        if extra_width <= 0.0 {
             continue;
         }
         let non_trailing_end = line.end - trailing_whitespace_length(text, line.start, line.end);
         let mut stretchable_characters = 0usize;
-        for index in line.cluster_first..=line.cluster_last {
-            let cluster = &clusters[index];
+        for cluster in &clusters[line.cluster_first..=line.cluster_last] {
             if cluster.end <= line.end
                 && cluster.contains_only_whitespace
                 && !cluster.contains_tab
@@ -1116,8 +1116,7 @@ fn apply_justification(
         if stretchable_characters == 0 {
             continue;
         }
-        for index in line.cluster_first..=line.cluster_last {
-            let cluster = &mut clusters[index];
+        for cluster in &mut clusters[line.cluster_first..=line.cluster_last] {
             if cluster.contains_only_whitespace
                 && !cluster.contains_tab
                 && cluster.end <= non_trailing_end
@@ -1194,8 +1193,7 @@ fn line_height_and_baseline(
     let font_descent = font_line_spacing - font_baseline;
     let line_height = paragraph.line_height;
 
-    if paragraph.line_stacking_strategy == LineStackingStrategy::MaxHeight || !(line_height > 0.0)
-    {
+    if paragraph.line_stacking_strategy == LineStackingStrategy::MaxHeight || line_height <= 0.0 {
         (line_height.max(font_line_spacing), font_baseline)
     } else if paragraph.line_stacking_strategy == LineStackingStrategy::BaselineToBaseline {
         if is_first_line {
@@ -1236,10 +1234,10 @@ fn fallback_font(
     stretch: FontStretch,
     style: FontStyle,
 ) -> Option<FontDetails> {
-    if let Some(symbols) = get_font(source, Some(SYMBOLS_FONT), font_size, weight, stretch, style) {
-        if symbols.font().contains_glyph(codepoint) {
-            return Some(symbols);
-        }
+    if let Some(symbols) = get_font(source, Some(SYMBOLS_FONT), font_size, weight, stretch, style)
+        && symbols.font().contains_glyph(codepoint)
+    {
+        return Some(symbols);
     }
     get_font_for_codepoint(source, codepoint, font_size, weight, stretch, style)
 }
