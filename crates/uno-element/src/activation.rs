@@ -30,8 +30,12 @@ use crate::grid::Grid;
 use crate::grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
+use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
+use crate::line_break::LineBreak;
 use crate::panel::Panel;
+use crate::run::Run;
+use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
 use crate::ui_element::UIElement;
@@ -78,6 +82,13 @@ pub static VTABLES: &[&ClassVTable] = &[
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
     DependencyObjectCollection::class_vtable(), // 509
+    Bold::class_vtable(),                       // 516
+    InlineCollection::class_vtable(),           // 521
+    Italic::class_vtable(),                     // 523
+    LineBreak::class_vtable(),                  // 524
+    Run::class_vtable(),                        // 527
+    Span::class_vtable(),                       // 528
+    Underline::class_vtable(),                  // 535
     FontFamily::class_vtable(),                 // 779
     SolidColorBrush::class_vtable(),            // 840
 ];

@@ -283,13 +283,12 @@ pub mod measure_panel {
     use super::*;
     use std::cell::RefCell;
     use std::collections::HashMap;
-    use uno_element::Panel;
+    use uno_element::{Panel, UIElementCollection};
     use uno_meta::tables::TYPE_PANEL;
     use uno_props::ClassVTable;
 
     thread_local! {
-        static PANELS: RefCell<HashMap<usize, (f32, Vec<Strong<DependencyObject>>)>> =
-            RefCell::new(HashMap::new());
+        static WIDTHS: RefCell<HashMap<usize, f32>> = RefCell::new(HashMap::new());
     }
 
     fn address(element: &DependencyObject) -> usize {
@@ -300,6 +299,7 @@ pub mod measure_panel {
         type_index: TypeIndex(TYPE_PANEL),
         base: Some(Panel::class_vtable()),
         create: Some(create_measure_panel),
+        for_each_child: Some(measure_panel_for_each_child),
         measure_override: Some(measure_panel_measure),
         arrange_override: Some(measure_panel_arrange),
         ..ClassVTable::EMPTY
@@ -309,59 +309,62 @@ pub mod measure_panel {
         Panel::create_with_vtable(type_index, &MEASURE_PANEL_VTABLE)
     }
 
-    /// Clears the per-address panel table (a test thread reuses element addresses across cases).
+    /// Clears the per-address width table (a test thread reuses element addresses across cases).
     pub fn clear() {
-        PANELS.with(|panels| panels.borrow_mut().clear());
+        WIDTHS.with(|widths| widths.borrow_mut().clear());
     }
 
     /// Creates a panel whose children are measured at `(measure_width, +inf)`.
     pub fn create(measure_width: f32) -> Strong<DependencyObject> {
         let panel = create_measure_panel(TypeIndex(TYPE_PANEL));
-        PANELS.with(|panels| {
-            panels.borrow_mut().insert(address(&panel), (measure_width, Vec::new()));
+        WIDTHS.with(|widths| {
+            widths.borrow_mut().insert(address(&panel), measure_width);
         });
         panel
     }
 
-    /// Appends `child` to the panel (also to its `Children` collection so the live tree sees it).
+    /// Appends `child` to the panel's `Children` collection.
     pub fn add(panel: &Strong<DependencyObject>, child: Strong<DependencyObject>) {
         append_child(panel, &child);
-        PANELS.with(|panels| {
-            if let Some((_, children)) = panels.borrow_mut().get_mut(&address(panel)) {
-                children.push(child);
-            }
-        });
     }
 
     fn width_of(element: &DependencyObject) -> f32 {
-        PANELS.with(|panels| {
-            panels
-                .borrow()
-                .get(&address(element))
-                .map_or(0.0, |(width, _)| *width)
-        })
+        WIDTHS.with(|widths| widths.borrow().get(&address(element)).copied().unwrap_or(0.0))
+    }
+
+    fn measure_panel_for_each_child(
+        element: &DependencyObject,
+        f: &mut dyn FnMut(&Strong<DependencyObject>),
+    ) {
+        let Some(children) = Panel::children(element) else {
+            return;
+        };
+        for index in 0..UIElementCollection::size(&children) {
+            if let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) {
+                f(&child);
+            }
+        }
     }
 
     fn measure_panel_measure(element: &DependencyObject, _available: SizeF) -> SizeF {
         let width = width_of(element);
         let mut height = 0.0f32;
         let mut max_width = 0.0f32;
-        let children = PANELS.with(|panels| {
-            panels
-                .borrow()
-                .get(&address(element))
-                .map(|(_, children)| children.clone())
-                .unwrap_or_default()
-        });
-        for child in &children {
+        let Some(children) = Panel::children(element) else {
+            return SizeF::default();
+        };
+        for index in 0..UIElementCollection::size(&children) {
+            let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) else {
+                continue;
+            };
             UIElement::measure(
-                child,
+                &child,
                 SizeF {
                     width,
                     height: f32::INFINITY,
                 },
             );
-            let desired = UIElement::desired_size(child);
+            let desired = UIElement::desired_size(&child);
             height += desired.height;
             max_width = max_width.max(desired.width);
         }
@@ -373,18 +376,20 @@ pub mod measure_panel {
 
     fn measure_panel_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
         let width = width_of(element);
-        let children = PANELS.with(|panels| {
-            panels
-                .borrow()
-                .get(&address(element))
-                .map(|(_, children)| children.clone())
-                .unwrap_or_default()
-        });
+        let Some(children) = Panel::children(element) else {
+            return SizeF {
+                width: final_size.width,
+                height: final_size.height,
+            };
+        };
         let mut y = 0.0f32;
-        for child in &children {
-            let desired = UIElement::desired_size(child);
+        for index in 0..UIElementCollection::size(&children) {
+            let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) else {
+                continue;
+            };
+            let desired = UIElement::desired_size(&child);
             UIElement::arrange(
-                child,
+                &child,
                 RectF {
                     x: 0.0,
                     y,
@@ -399,21 +404,7 @@ pub mod measure_panel {
             height: final_size.height,
         }
     }
-
-    #[allow(dead_code)]
-    fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
-        PANELS.with(|panels| {
-            panels
-                .borrow()
-                .get(&address(element))
-                .map(|(_, children)| children.clone())
-                .unwrap_or_default()
-        })
-    }
 }
-
-/// A minimal custom Panel that measures each child with a configured available size and
-/// arranges it in a configured slot: the Rust counterpart of the oracle scenes' `SlotPanel`.
 pub mod slot_panel {
     use super::*;
     use std::cell::RefCell;

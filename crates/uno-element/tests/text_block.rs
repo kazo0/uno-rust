@@ -196,7 +196,6 @@ fn block_with_text(text: &str) -> Strong<DependencyObject> {
 
 /// Lays `blocks` out in a `measure_panel` of `width` at `scale` and returns the test root.
 fn layout_blocks(blocks: &[Strong<DependencyObject>], width: f32, scale: f32) -> support::TestRoot {
-    support::measure_panel::clear();
     let root = support::TestRoot::new(size(width.max(1.0), 600.0), scale);
     let panel = support::measure_panel::create(width);
     for block in blocks {
@@ -667,7 +666,7 @@ fn when_latin_text_is_measured() {
 }
 
 #[test]
-fn when_arabic_bidi_text_is_measured() {
+fn when_arabic_bi_di_text_is_measured() {
     support::install_committed_fonts();
     let block = block_with_text("اللغة العربية");
     layout_one(&block, 300.0, 1.0);
@@ -677,7 +676,7 @@ fn when_arabic_bidi_text_is_measured() {
 }
 
 #[test]
-fn when_hebrew_bidi_text_is_measured() {
+fn when_hebrew_bi_di_text_is_measured() {
     support::install_committed_fonts();
     let block = block_with_text("שלום עולם");
     layout_one(&block, 300.0, 1.0);
@@ -687,7 +686,7 @@ fn when_hebrew_bidi_text_is_measured() {
 }
 
 #[test]
-fn when_mixed_bidi_text_is_measured() {
+fn when_mixed_bi_di_text_is_measured() {
     support::install_committed_fonts();
     let block = block_with_text("Hello مرحبا World");
     layout_one(&block, 300.0, 1.0);
@@ -715,20 +714,20 @@ fn when_thai_text_wraps_using_icu_dictionary_breaker() {
     set_wrapping(&wrapped, 2);
     set_f64(&wrapped, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
     layout_blocks(&[single.clone(), wrapped.clone()], 300.0, 1.0);
-    let single_height = UIElement_height(&single);
-    let wrapped_height = UIElement_height(&wrapped);
+    let single_height = uielement_height(&single);
+    let wrapped_height = uielement_height(&wrapped);
     assert!(
         wrapped_height > single_height,
         "Thai text wraps with ICU line breaking: wrapped={wrapped_height}, single={single_height}"
     );
 }
 
-fn UIElement_height(block: &DependencyObject) -> f32 {
+fn uielement_height(block: &DependencyObject) -> f32 {
     UIElement::render_size(block).height
 }
 
 #[test]
-fn when_nonbreaking_space_is_not_a_wrap_opportunity() {
+fn when_non_breaking_space_is_not_a_wrap_opportunity() {
     support::install_committed_fonts();
     let with_space = block_with_text("Hello World");
     set_wrapping(&with_space, 3);
@@ -1314,7 +1313,7 @@ fn when_text_wrapped_at_line_break() {
 }
 
 #[test]
-fn when_empty_textblock_measure() {
+fn when_empty_text_block_measure() {
     support::install_committed_fonts();
     let block = block_with_text("");
     layout_one(&block, 200.0, 1.0);
@@ -1324,7 +1323,7 @@ fn when_empty_textblock_measure() {
 }
 
 #[test]
-fn when_empty_textblock_line_height_override() {
+fn when_empty_text_block_line_height_override() {
     support::install_committed_fonts();
     let block = block_with_text("");
     set_f64(&block, PROP_TEXTBLOCK_LINEHEIGHT, 100.0);
@@ -1335,7 +1334,7 @@ fn when_empty_textblock_line_height_override() {
 }
 
 #[test]
-fn when_empty_textblocks_stacked() {
+fn when_empty_text_blocks_stacked() {
     support::install_committed_fonts();
     let stack = uno_element::StackPanel::create();
     let mut children = Vec::new();

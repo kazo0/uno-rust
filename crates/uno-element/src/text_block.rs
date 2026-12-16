@@ -25,13 +25,18 @@ use uno_base::Strong;
 use uno_gfx::{Color, DrawingSession, FontStretch, FontStyle, FontWeight, PointF};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_FONTFAMILY_SOURCE, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_TEXTBLOCK_CHARACTERSPACING,
-    PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FONTSTRETCH,
-    PROP_TEXTBLOCK_FONTSTYLE, PROP_TEXTBLOCK_FONTWEIGHT, PROP_TEXTBLOCK_FOREGROUND,
-    PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, PROP_TEXTBLOCK_LINEHEIGHT,
-    PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES, PROP_TEXTBLOCK_PADDING,
-    PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
-    PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, TYPE_FONTFAMILY, TYPE_TEXTBLOCK,
+    PROP_FONTFAMILY_SOURCE, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_TEXTBLOCK_CHARACTERSPACING, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
+    PROP_TEXTBLOCK_FONTSTRETCH, PROP_TEXTBLOCK_FONTSTYLE, PROP_TEXTBLOCK_FONTWEIGHT,
+    PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_INLINES, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+    PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
+    PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
+    PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTLINEBOUNDS, PROP_TEXTBLOCK_TEXTTRIMMING,
+    PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTELEMENT_CHARACTERSPACING, PROP_TEXTELEMENT_FONTFAMILY,
+    PROP_TEXTELEMENT_FONTSIZE, PROP_TEXTELEMENT_FONTSTRETCH, PROP_TEXTELEMENT_FONTSTYLE,
+    PROP_TEXTELEMENT_FONTWEIGHT, PROP_TEXTELEMENT_FOREGROUND,
+    PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED, PROP_TEXTELEMENT_TEXTDECORATIONS, TYPE_FONTFAMILY,
+    TYPE_INLINECOLLECTION, TYPE_TEXTBLOCK,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
 use uno_text::{
@@ -43,6 +48,10 @@ use uno_types::{RectF, SizeF};
 use crate::border::brush_color;
 use crate::content_root::rasterization_scale_for;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
+use crate::inline_collection::{InlineCollection, create_inline_collection_with_owner};
+use crate::line_break::LineBreak;
+use crate::run::Run;
+use crate::span::Span;
 use crate::ui_element::{UIElement, use_layout_rounding};
 
 pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
@@ -50,7 +59,6 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
     create: Some(create_text_block),
     on_property_changed: Some(text_block_property_changed),
-    default_value: Some(text_block_default_value),
     measure_override: Some(text_block_measure),
     arrange_override: Some(text_block_arrange),
     record: Some(text_block_record),
@@ -65,20 +73,20 @@ struct TextBlockData {
     layout: Option<UnicodeText>,
     measured_available: Option<SizeF>,
     calculated: SizeF,
+    /// Set while `Text` is being synchronized from the inline tree, so the `Text` property hook
+    /// does not replace the inlines it was just derived from.
+    syncing_text: bool,
 }
 
 fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, &TEXT_BLOCK_VTABLE);
     object.set_class_data(TextBlockData::default());
+    let inlines =
+        create_inline_collection_with_owner(TypeIndex(TYPE_INLINECOLLECTION), Some(&object));
     object
-}
-
-/// `TextBlock.CoerceText` / `TextProperty` default: `Text` is the empty string when unset.
-fn text_block_default_value(_object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
-    if property == PropertyIndex(PROP_TEXTBLOCK_TEXT) {
-        return Some(Value::Str(Rc::from("")));
-    }
-    None
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_INLINES), Value::Object(inlines))
+        .expect("TextBlock.Inlines");
+    object
 }
 
 /// `TextBlock` property hooks (`TextBlock.cs` `On*Changed`): text and formatting changes
@@ -91,9 +99,22 @@ fn text_block_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         base(object, change);
     }
+    if change.property == PropertyIndex(PROP_TEXTBLOCK_TEXT) {
+        let syncing = object
+            .class_data::<TextBlockData, _>(|data| data.syncing_text)
+            .unwrap_or(false);
+        if !syncing {
+            let text = match &change.new_value {
+                Value::Str(text) => text.to_string(),
+                _ => String::new(),
+            };
+            replace_inlines_with_run(object, &text);
+        }
+    }
     match change.property.0 {
         PROP_TEXTBLOCK_FOREGROUND => UIElement::invalidate_render(object),
         PROP_TEXTBLOCK_TEXT
+        | PROP_TEXTBLOCK_INLINES
         | PROP_TEXTBLOCK_FONTFAMILY
         | PROP_TEXTBLOCK_FONTSIZE
         | PROP_TEXTBLOCK_FONTWEIGHT
@@ -258,14 +279,18 @@ fn flow_direction(element: &DependencyObject) -> FlowDirection {
     }
 }
 
-/// Builds the `UnicodeText` for the TextBlock's current `Text` and inherited formatting
-/// (`TextBlock.GetDefaultFontDetails` + `UnicodeText` constructor inputs).
-fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
-    let units: Vec<u16> = match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
-        Value::Str(text) => text.encode_utf16().collect(),
-        _ => Vec::new(),
-    };
-    let run = TextRunProperties {
+/// The TextBlock's `InlineCollection`.
+pub(crate) fn inlines_collection(block: &DependencyObject) -> Strong<DependencyObject> {
+    match block.get_value(PropertyIndex(PROP_TEXTBLOCK_INLINES)) {
+        Value::Object(collection) => collection,
+        _ => panic!("a TextBlock always carries its InlineCollection"),
+    }
+}
+
+/// The text formatting of the TextBlock itself (the synthetic run for an empty inline tree, and
+/// the fallback foreground of its runs).
+fn block_run_properties(element: &DependencyObject) -> TextRunProperties {
+    TextRunProperties {
         font_family: font_family(element, PROP_TEXTBLOCK_FONTFAMILY),
         font_size: f64_value(element, PROP_TEXTBLOCK_FONTSIZE),
         font_weight: font_weight(element, PROP_TEXTBLOCK_FONTWEIGHT),
@@ -280,7 +305,128 @@ fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
             PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
             true,
         ),
-    };
+        text_decorations: enum_value(element, PROP_TEXTBLOCK_TEXTDECORATIONS) as u32,
+    }
+}
+
+/// The text formatting of one leaf inline, resolved through the inherited text-formatting family
+/// (`InlineState.Read` in `UnicodeText.ShapedText.cs`).
+fn inline_run_properties(element: &DependencyObject) -> TextRunProperties {
+    let family = font_family(element, PROP_TEXTELEMENT_FONTFAMILY);
+    TextRunProperties {
+        font_family: family,
+        font_size: f64_value(element, PROP_TEXTELEMENT_FONTSIZE),
+        font_weight: font_weight(element, PROP_TEXTELEMENT_FONTWEIGHT),
+        font_stretch: font_stretch(element, PROP_TEXTELEMENT_FONTSTRETCH),
+        font_style: font_style(element, PROP_TEXTELEMENT_FONTSTYLE),
+        foreground: foreground_color(element, PROP_TEXTELEMENT_FOREGROUND),
+        character_spacing: i32_value(element, PROP_TEXTELEMENT_CHARACTERSPACING) as f32,
+        features: Vec::new(),
+        language: None,
+        is_text_scale_factor_enabled: bool_value(
+            element,
+            PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED,
+            true,
+        ),
+        text_decorations: enum_value(element, PROP_TEXTELEMENT_TEXTDECORATIONS) as u32,
+    }
+}
+
+/// Replaces the TextBlock's inlines with one `Run` holding `text` (`TextBlock.UpdateInlines`).
+fn replace_inlines_with_run(block: &DependencyObject, text: &str) {
+    let collection = inlines_collection(block);
+    block.class_data_mut::<TextBlockData, _>(|data| data.syncing_text = true);
+    InlineCollection::clear(&collection);
+    let new_run = Run::create();
+    let _ = Run::set_text(&new_run, text);
+    let _ = InlineCollection::append(&collection, Value::Object(new_run));
+    block.class_data_mut::<TextBlockData, _>(|data| data.syncing_text = false);
+}
+
+/// Synchronizes `Text` with the flattened inline tree (`TextBlock.InvalidateInlines`): Run text
+/// concatenated with `\n` for each `LineBreak`. Skipped while the TextBlock is replacing its
+/// inlines from `Text`.
+pub(crate) fn sync_text_from_inlines(block: &DependencyObject) {
+    let syncing = block
+        .class_data::<TextBlockData, _>(|data| data.syncing_text)
+        .unwrap_or(false);
+    if syncing {
+        return;
+    }
+    let text = inlines_text(block);
+    let unchanged = matches!(
+        block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)),
+        Value::Str(current) if current.as_ref() == text
+    );
+    if unchanged {
+        return;
+    }
+    block.class_data_mut::<TextBlockData, _>(|data| data.syncing_text = true);
+    let _ = block.set_value(
+        PropertyIndex(PROP_TEXTBLOCK_TEXT),
+        Value::Str(Rc::from(text)),
+    );
+    block.class_data_mut::<TextBlockData, _>(|data| data.syncing_text = false);
+}
+
+/// The concatenated leaf text of the inline tree (`InlineExtensions.GetText`), iterative so a
+/// 10,000-deep `Span` nesting cannot overflow the stack (T-03-36).
+fn inlines_text(block: &DependencyObject) -> String {
+    let collection = inlines_collection(block);
+    let mut text = String::new();
+    let mut stack: Vec<Strong<DependencyObject>> = Vec::new();
+    push_inlines_reversed(&collection, &mut stack);
+    while let Some(inline) = stack.pop() {
+        if Run::is_run(&inline) {
+            text.push_str(&Run::text(&inline));
+        } else if LineBreak::is_line_break(&inline) {
+            text.push('\n');
+        } else if Span::is_span(&inline) {
+            let span_inlines = Span::inlines(&inline);
+            push_inlines_reversed(&span_inlines, &mut stack);
+        }
+    }
+    text
+}
+
+fn push_inlines_reversed(collection: &DependencyObject, stack: &mut Vec<Strong<DependencyObject>>) {
+    for index in (0..InlineCollection::size(collection)).rev() {
+        if let Ok(Value::Object(inline)) = InlineCollection::get_at(collection, index) {
+            stack.push(inline);
+        }
+    }
+}
+
+/// Flattens the inline tree into `UnicodeText` runs (leaf `Run`s and `LineBreak`s with their
+/// inherited formatting), iterative with an explicit stack (T-03-36).
+fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties)> {
+    let collection = inlines_collection(block);
+    let mut runs = Vec::new();
+    let mut stack: Vec<Strong<DependencyObject>> = Vec::new();
+    push_inlines_reversed(&collection, &mut stack);
+    while let Some(inline) = stack.pop() {
+        if Run::is_run(&inline) {
+            let units: Vec<u16> = Run::text(&inline).encode_utf16().collect();
+            runs.push((units, inline_run_properties(&inline)));
+        } else if LineBreak::is_line_break(&inline) {
+            runs.push((vec![0x000A], inline_run_properties(&inline)));
+        } else if Span::is_span(&inline) {
+            let span_inlines = Span::inlines(&inline);
+            push_inlines_reversed(&span_inlines, &mut stack);
+        }
+    }
+    if runs.is_empty() {
+        // `UnicodeText` derives the empty block's line height from the default font; give it
+        // the TextBlock's own formatting when there are no leaf inlines.
+        runs.push((Vec::new(), block_run_properties(block)));
+    }
+    runs
+}
+
+/// Builds the `UnicodeText` for the TextBlock's current inlines and formatting
+/// (`TextBlock.GetDefaultFontDetails` + `UnicodeText` constructor inputs).
+fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
+    let runs = collect_runs(element);
     let paragraph = TextParagraphProperties {
         max_lines: i32_value(element, PROP_TEXTBLOCK_MAXLINES),
         line_height: f64_value(element, PROP_TEXTBLOCK_LINEHEIGHT),
@@ -295,7 +441,7 @@ fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
         default_tab_stop: 0.0,
         alignment_includes_trailing_whitespace: false,
     };
-    UnicodeText::new(&units, run, paragraph)
+    UnicodeText::with_runs(runs, paragraph)
 }
 
 /// Parses the text at `inner_available` (the available size without padding), stores the
@@ -399,6 +545,11 @@ impl TextBlock {
     /// Creates an empty TextBlock.
     pub fn create() -> Strong<DependencyObject> {
         create_text_block(TypeIndex(TYPE_TEXTBLOCK))
+    }
+
+    /// The TextBlock's `InlineCollection`.
+    pub fn inlines(block: &DependencyObject) -> Strong<DependencyObject> {
+        inlines_collection(block)
     }
 
     /// The `Text` property (default empty string).

@@ -1,0 +1,40 @@
+{
+  "blob": "87306aa95d94a36fdcd4027d24be4c5ee002ce15",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock_ICU.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Arabic_BiDi_Text_Is_Measured"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CJK_Text_Is_Measured"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Hebrew_BiDi_Text_Is_Measured"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Latin_Text_Is_Measured"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Mixed_BiDi_Text_Is_Measured"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NonBreakingSpace_Is_Not_A_Wrap_Opportunity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RTL_FlowDirection_Text_Is_Measured"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Thai_Text_Wraps_Using_ICU_Dictionary_Breaker"
+    }
+  ]
+}

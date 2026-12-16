@@ -120,6 +120,9 @@ pub struct TextRunProperties {
     pub language: Option<String>,
     /// Whether the text scale factor applies to this run (`IsTextScaleFactorEnabled`).
     pub is_text_scale_factor_enabled: bool,
+    /// `TextElement.TextDecorations` flags (`Windows.UI.Text.TextDecorations`): `1` underline,
+    /// `2` strikethrough.
+    pub text_decorations: u32,
 }
 
 impl Default for TextRunProperties {
@@ -135,6 +138,7 @@ impl Default for TextRunProperties {
             features: Vec::new(),
             language: None,
             is_text_scale_factor_enabled: true,
+            text_decorations: 0,
         }
     }
 }

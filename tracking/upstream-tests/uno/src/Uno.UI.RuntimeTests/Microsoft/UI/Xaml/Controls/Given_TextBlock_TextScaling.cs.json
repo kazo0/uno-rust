@@ -1,0 +1,56 @@
+{
+  "blob": "129e3452fc4a250123cc2bb018b1d0dcd48dd2ac",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock_TextScaling.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:android-platform",
+      "name": "When_ConfigurationRefresh_Reevaluates_TextScale"
+    },
+    {
+      "disposition": "awaiting:03-18:content-presenter",
+      "name": "When_ContentPresenter_IsTextScaleFactorEnabled_Default_Is_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Control_IsTextScaleFactorEnabled_Default_Is_True"
+    },
+    {
+      "disposition": "n/a:skia-uikit-platform",
+      "name": "When_Default_Content_Size_TextScaleFactor_Is_One"
+    },
+    {
+      "disposition": "n/a:android-platform",
+      "name": "When_FontScaleRefresh_Has_No_DecorView"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextScaleFactorEnabled_Can_Be_Set_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextScaleFactorEnabled_Default_Is_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextScaleFactorEnabled_Propagates_To_Inlines"
+    },
+    {
+      "disposition": "awaiting:phase4:font-scale-service",
+      "name": "When_TextScaleFactorChanges_Nested_Inlines_Are_Invalidated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TextScaleFactorDisabled_No_Scaling"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TextScaleFactorEnabled_Size_Is_Larger"
+    },
+    {
+      "disposition": "n/a:uisettings-not-ported",
+      "name": "When_TextScaleFactor_Returns_Valid_Value"
+    }
+  ]
+}

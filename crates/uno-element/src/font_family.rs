@@ -1,8 +1,8 @@
 //! `Microsoft.UI.Xaml.Media.FontFamily`: a font family name (TREE-01 object model; REND-03).
 //!
 //! Port of:
-//!   winui@14364e6c src/dxaml/xcp/core/text/common/FontFamily.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/FontFamily.cs
+//!   winui@14364e6c src/dxaml/xcp/core/text/Fonts/FontFamily.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/FontFamily.cs
 //! Implements: Microsoft.UI.Xaml.Media.FontFamily
 //!
 //! `Source` is the family name (or an `ms-appx:///` font URI) the text engine resolves through
