@@ -7,11 +7,16 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ContentControl/ContentControl.cs
 //! Implements: Microsoft.UI.Xaml.Controls.ContentControl
 //!
-//! `CContentControl::Content` (:224-310) removes the old logical child and adds the new one
-//! when it is a `DependencyObject`; here the change is handled in the vtable's
-//! `on_property_changed` hook (after the 02-09 store mutation): a UIElement content gets its
-//! weak parent set to the ContentControl, and replacing it clears the old child's parent.
-//! Non-UIElement content (a string) is stored in the property store with no parent link.
+//! `CContentControl::Content` (:224-310) calls `AddLogicalChild` before committing `m_content`,
+//! so an already-parented or cyclic content is refused before the store changes. Here the
+//! refusal runs in the vtable's `validate_set` hook (before the 02-09 store mutation): a
+//! UIElement content that already has a different parent fails with
+//! `PropertyError::AlreadyParented` (WinUI `CFrameworkElement::AddLogicalChild`, framework.cpp
+//! :3140, `AG_E_MANAGED_ELEMENT_ASSOCIATED`), and content that is the host or one of its
+//! ancestors fails with `PropertyError::Cycle`. The after-mutation `on_property_changed` hook
+//! keeps maintaining the parent links: a UIElement content gets its weak parent set to the
+//! ContentControl, and replacing it clears the old child's parent. Non-UIElement content (a
+//! string) is stored in the property store with no parent link.
 //!
 //! Content is a logical child, not a visual child: before templates (Phase 4) the
 //! ContentControl has no visual children (`VisualTreeHelper::get_children_count` is 0), as
@@ -29,7 +34,7 @@ use uno_props::{
 use crate::control::CONTROL_VTABLE;
 use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::live_tree::{self, is_live};
-use crate::ui_element::is_ui_element;
+use crate::ui_element::{is_self_or_ancestor, is_ui_element};
 
 /// Class-specific state shared by ContentControl and UserControl: a weak self-reference so the
 /// after-mutation property hook can set a child's parent without owning itself.
@@ -41,6 +46,7 @@ pub(crate) static CONTENT_CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_CONTENTCONTROL),
     base: Some(&CONTROL_VTABLE),
     create: Some(create_content_control),
+    validate_set: Some(content_control_validate_set),
     on_property_changed: Some(content_control_property_changed),
     default_value: None,
     drain_class_data: None,
@@ -53,6 +59,52 @@ fn create_content_control(type_index: TypeIndex) -> Strong<DependencyObject> {
         self_weak: object.downgrade(),
     });
     object
+}
+
+/// Shared Content/UserControl validation, called before any store mutation: refuses a UIElement
+/// content that already has a different parent (`CFrameworkElement::AddLogicalChild`) or that is
+/// the host itself or one of its ancestors. Non-UIElement values and other properties pass.
+pub(crate) fn validate_content(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    content_property: PropertyIndex,
+    value: &Value,
+) -> Result<(), PropertyError> {
+    if property != content_property {
+        return Ok(());
+    }
+    let Value::Object(child) = value else {
+        return Ok(());
+    };
+    if !is_ui_element(child) {
+        return Ok(());
+    }
+    let Some(host) = object
+        .class_data::<ContentHostData, _>(|data| data.self_weak.upgrade())
+        .flatten()
+    else {
+        return Ok(());
+    };
+    if child.parent().is_some_and(|parent| !parent.ptr_eq(&host)) {
+        return Err(PropertyError::AlreadyParented);
+    }
+    if is_self_or_ancestor(&host, child) {
+        return Err(PropertyError::Cycle);
+    }
+    Ok(())
+}
+
+fn content_control_validate_set(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    value: &Value,
+) -> Result<(), PropertyError> {
+    validate_content(
+        object,
+        property,
+        PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+        value,
+    )
 }
 
 /// Shared Content/UserControl parent maintenance: clears the old UIElement child's parent

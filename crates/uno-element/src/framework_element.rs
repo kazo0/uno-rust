@@ -32,6 +32,7 @@ pub(crate) static FRAMEWORK_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_FRAMEWORKELEMENT),
     base: Some(&UI_ELEMENT_VTABLE),
     create: None,
+    validate_set: None,
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,

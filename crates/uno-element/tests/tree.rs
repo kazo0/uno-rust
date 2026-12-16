@@ -90,6 +90,18 @@ fn content_control_content_sets_and_clears_parent() {
 }
 
 #[test]
+fn content_control_rejects_itself_as_content() {
+    let control = ContentControl::create();
+    assert_eq!(
+        ContentControl::set_content(&control, Value::Object(control.clone())),
+        Err(PropertyError::Cycle),
+        "a ContentControl cannot hold itself as Content"
+    );
+    assert_eq!(ContentControl::content(&control), Value::Null);
+    assert!(control.parent().is_none());
+}
+
+#[test]
 fn content_control_accepts_string_content_without_parent() {
     let control = ContentControl::create();
     ContentControl::set_content(&control, Value::Str("Hello".into())).unwrap();

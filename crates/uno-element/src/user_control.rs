@@ -22,7 +22,9 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_USERCONTROL_CONTENT, TYPE_USERCONTROL};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
-use crate::content_control::{ContentHostData, content_for_each_child, sync_content_parent};
+use crate::content_control::{
+    ContentHostData, content_for_each_child, sync_content_parent, validate_content,
+};
 use crate::control::CONTROL_VTABLE;
 use crate::namescope::ensure_name_scope;
 
@@ -30,6 +32,7 @@ pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_USERCONTROL),
     base: Some(&CONTROL_VTABLE),
     create: Some(create_user_control),
+    validate_set: Some(user_control_validate_set),
     on_property_changed: Some(user_control_property_changed),
     default_value: None,
     drain_class_data: None,
@@ -50,6 +53,19 @@ fn user_control_for_each_child(
     f: &mut dyn FnMut(&Strong<DependencyObject>),
 ) {
     content_for_each_child(object, PropertyIndex(PROP_USERCONTROL_CONTENT), f);
+}
+
+fn user_control_validate_set(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    value: &Value,
+) -> Result<(), PropertyError> {
+    validate_content(
+        object,
+        property,
+        PropertyIndex(PROP_USERCONTROL_CONTENT),
+        value,
+    )
 }
 
 fn user_control_property_changed(object: &DependencyObject, change: &PropertyChange) {

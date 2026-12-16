@@ -85,6 +85,11 @@ pub enum PropertyError {
     Exhausted,
     /// The base-value source cannot be set or cleared directly (`Default`, `Inherited`).
     InvalidSource,
+    /// The element is already the child of another element (WinUI
+    /// `AG_E_MANAGED_ELEMENT_ASSOCIATED`).
+    AlreadyParented,
+    /// The element is the host itself or one of its ancestors.
+    Cycle,
 }
 
 impl fmt::Display for PropertyError {
@@ -97,6 +102,8 @@ impl fmt::Display for PropertyError {
             PropertyError::Duplicate => "a property with this name already exists",
             PropertyError::Exhausted => "dynamic property ID range exhausted",
             PropertyError::InvalidSource => "base value source cannot be set directly",
+            PropertyError::AlreadyParented => "element is already the child of another element",
+            PropertyError::Cycle => "element is the host or one of its ancestors",
         };
         f.write_str(text)
     }

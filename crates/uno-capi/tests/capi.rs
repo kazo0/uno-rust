@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use uno_base::live_objects;
 use uno_capi::*;
 use uno_meta::metadata_api::{TypeIndex, property_by_name};
-use uno_meta::tables::{TYPE_CANVAS, TYPE_THICKNESS, VALUE_KIND_F64, VALUE_KIND_FOREIGN};
+use uno_meta::tables::{
+    TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_THICKNESS, VALUE_KIND_F64, VALUE_KIND_FOREIGN,
+};
 use uno_props::{
     DependencyObject, DependencyProperty, PropertyChange, PropertyMetadata, Value,
 };
@@ -29,6 +31,14 @@ fn create_canvas() -> u64 {
     assert_eq!(status, UNO_OK);
     assert_ne!(handle, 0);
     handle
+}
+
+fn last_error() -> String {
+    let mut buf = [0u8; 128];
+    // SAFETY: `buf` is valid for writes of its length.
+    let len = unsafe { uno_last_error(buf.as_mut_ptr(), buf.len()) };
+    assert!(len >= 0, "uno_last_error returned {len}");
+    String::from_utf8(buf[..len as usize].to_vec()).unwrap()
 }
 
 fn get_string(handle: u64, property: u32) -> String {
@@ -243,6 +253,28 @@ fn read_only_property_returns_read_only() {
 
     assert_eq!(uno_set_f64(canvas, actual_width, 5.0), UNO_ERR_READ_ONLY);
     assert_eq!(uno_release(canvas), UNO_OK);
+}
+
+#[test]
+fn set_object_content_to_itself_returns_invalid_argument() {
+    init();
+    let mut content_control = 0u64;
+    // SAFETY: `content_control` is a valid out pointer.
+    assert_eq!(
+        unsafe { uno_create(TYPE_CONTENTCONTROL, &mut content_control) },
+        UNO_OK
+    );
+    let content = prop(TYPE_CONTENTCONTROL, "Content");
+    assert_eq!(
+        uno_set_object(content_control, content, content_control),
+        UNO_ERR_INVALID_ARGUMENT
+    );
+    assert!(
+        last_error().contains("ancestor"),
+        "last error names the cycle: {}",
+        last_error()
+    );
+    assert_eq!(uno_release(content_control), UNO_OK);
 }
 
 #[test]

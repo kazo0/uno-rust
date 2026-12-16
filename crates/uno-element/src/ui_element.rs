@@ -30,6 +30,7 @@ pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENT),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: None,
+    validate_set: None,
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
@@ -72,4 +73,20 @@ impl UIElement {
 /// Whether `object` is a `UIElement` or a subclass (WinUI `OfTypeByIndex<KnownTypeIndex::UIElement>`).
 pub(crate) fn is_ui_element(object: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_UIELEMENT), object.type_index())
+}
+
+/// Whether `candidate` is `node` itself or one of `node`'s ancestors: adding it as a child
+/// would make a cycle (`CDOCollection::CycleCheck`).
+pub(crate) fn is_self_or_ancestor(
+    node: &Strong<DependencyObject>,
+    candidate: &Strong<DependencyObject>,
+) -> bool {
+    let mut ancestor = Some(node.clone());
+    while let Some(current) = ancestor {
+        if current.ptr_eq(candidate) {
+            return true;
+        }
+        ancestor = current.parent();
+    }
+    false
 }

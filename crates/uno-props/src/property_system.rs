@@ -334,13 +334,22 @@ impl DependencyObject {
         }
     }
 
+    /// Runs the class's pre-mutation validation hook, when it has one.
+    fn validate_class(&self, property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
+        match self.class.validate_set {
+            Some(validate) => validate(self, property, value),
+            None => Ok(()),
+        }
+    }
+
     /// Validation shared by every base-level write (T-02-22).
     fn check_writable(&self, property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
         if info.flags & PROP_FLAG_READ_ONLY != 0 {
             return Err(PropertyError::ReadOnly);
         }
-        validate_for_set(value, &info)
+        validate_for_set(value, &info)?;
+        self.validate_class(property, value)
     }
 
     fn set_local(
@@ -540,6 +549,7 @@ impl DependencyObject {
     ) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
         validate_for_set(&value, &info)?;
+        self.validate_class(property, &value)?;
         self.update(property, |entry| match &mut entry.modifier {
             Some(modifier) => {
                 modifier.local_newer = false;

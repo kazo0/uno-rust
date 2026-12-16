@@ -16,13 +16,15 @@ use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 
 use crate::dependency_object::DependencyObject;
-use crate::dependency_property::PropertyChange;
+use crate::dependency_property::{PropertyChange, PropertyError};
 use crate::value::Value;
 
 /// Allocates an instance of a class for a given object type index.
 pub type CreateFn = fn(TypeIndex) -> Strong<DependencyObject>;
 /// Class override invoked when a property's effective value changes.
 pub type PropertyChangedHookFn = fn(&DependencyObject, &PropertyChange);
+/// Class override that validates a property write before any store mutation.
+pub type ValidateSetFn = fn(&DependencyObject, PropertyIndex, &Value) -> Result<(), PropertyError>;
 /// Class override that supplies a default value for a property.
 pub type DefaultValueHookFn = fn(&DependencyObject, PropertyIndex) -> Option<Value>;
 /// Class override that moves class-specific owned references into the release worklist.
@@ -42,6 +44,10 @@ pub struct ClassVTable {
     /// Allocates an instance of the class (`type_index` is the object's type, which may be a
     /// derived dynamic type when a host subclass supplies this vtable).
     pub create: Option<CreateFn>,
+    /// Called before any store mutation for every base-level and animated write. Returning
+    /// `Err` refuses the write: nothing changes and nothing fires. A derived hook chains to
+    /// `base` explicitly, like `on_property_changed`.
+    pub validate_set: Option<ValidateSetFn>,
     /// Called after a property's effective value changes, after the property's metadata
     /// callback and before `RegisterPropertyChangedCallback` observers. A derived hook chains
     /// to `base` explicitly.

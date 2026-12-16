@@ -31,7 +31,7 @@ use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
 use crate::live_tree::{self, is_live};
 use crate::observable_vector::{CollectionError, ObservableVector, VectorChangedFn};
-use crate::ui_element::is_ui_element;
+use crate::ui_element::{is_self_or_ancestor, is_ui_element};
 
 /// A live owner's children can change only when Loaded/Unloaded can be raised.
 fn check_live_owner(owner: Option<&Strong<DependencyObject>>) -> Result<(), CollectionError> {
@@ -66,6 +66,7 @@ static UI_ELEMENT_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENTCOLLECTION),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: None,
+    validate_set: None,
     on_property_changed: None,
     default_value: None,
     drain_class_data: Some(drain_collection_class_data),
@@ -129,14 +130,10 @@ impl UIElementCollection {
         if child.parent().is_some() {
             return Err(CollectionError::AlreadyParented);
         }
-        // CDOCollection::CycleCheck: walk the owner and its ancestors; the new child must not
-        // appear among them.
-        let mut ancestor = Some(owner.clone());
-        while let Some(node) = ancestor {
-            if node.ptr_eq(child) {
-                return Err(CollectionError::Cycle);
-            }
-            ancestor = node.parent();
+        // CDOCollection::CycleCheck: the new child must not be the owner or one of its
+        // ancestors.
+        if is_self_or_ancestor(&owner, child) {
+            return Err(CollectionError::Cycle);
         }
         Ok((owner, child.clone()))
     }

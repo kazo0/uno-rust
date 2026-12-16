@@ -73,7 +73,9 @@ pub fn map_property_error(error: PropertyError) -> i32 {
         PropertyError::NotOnType | PropertyError::UnknownProperty => UNO_ERR_UNKNOWN_PROPERTY,
         PropertyError::Duplicate
         | PropertyError::Exhausted
-        | PropertyError::InvalidSource => UNO_ERR_INVALID_ARGUMENT,
+        | PropertyError::InvalidSource
+        | PropertyError::AlreadyParented
+        | PropertyError::Cycle => UNO_ERR_INVALID_ARGUMENT,
     };
     fail(code, error.to_string())
 }

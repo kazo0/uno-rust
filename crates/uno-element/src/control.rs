@@ -23,6 +23,7 @@ pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_CONTROL),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
     create: Some(create_control),
+    validate_set: None,
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
