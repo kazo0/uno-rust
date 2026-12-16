@@ -28,6 +28,10 @@ struct ContentRootState {
     root_visual: RefCell<Option<Strong<DependencyObject>>>,
     rasterization_scale: Cell<f32>,
     size: Cell<SizeF>,
+    /// The window size the last `update_layout` pass ran with (`m_previousPluginWidth`/
+    /// `m_previousPluginHeight` in `CLayoutManager`); a change forces a measure pass
+    /// (LayoutManager.cpp:254-262).
+    previous_layout_size: Cell<Option<SizeF>>,
 }
 
 thread_local! {
@@ -77,6 +81,7 @@ impl ContentRoot {
                 root_visual: RefCell::new(None),
                 rasterization_scale: Cell::new(1.0),
                 size: Cell::new(SizeF::default()),
+                previous_layout_size: Cell::new(None),
             }),
         }
     }
@@ -104,6 +109,16 @@ impl ContentRoot {
     /// Sets the logical window size used by `update_layout`.
     pub fn set_size(&self, size: SizeF) {
         self.state.size.set(size);
+    }
+
+    /// The window size the last `update_layout` pass ran with, or `None` before the first pass.
+    pub(crate) fn previous_layout_size(&self) -> Option<SizeF> {
+        self.state.previous_layout_size.get()
+    }
+
+    /// Records the window size of the layout pass that just ran.
+    pub(crate) fn set_previous_layout_size(&self, size: SizeF) {
+        self.state.previous_layout_size.set(Some(size));
     }
 
     /// Replaces the root visual. The old tree leaves (Unloaded queued parent first), the new

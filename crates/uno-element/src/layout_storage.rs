@@ -39,6 +39,9 @@ pub struct LayoutStorage {
     /// `CFrameworkElement::SetRequiresClip(needsClipBounds)`: the layout pass found the element
     /// larger than the space it was given.
     pub needs_clip: bool,
+    /// `LF_SIZE_CHANGED`: the element's render size changed and it is queued for the
+    /// `SizeChanged` event (`uielement.h:1353`).
+    pub size_changed: bool,
 }
 
 impl Default for LayoutStorage {
@@ -59,6 +62,7 @@ impl Default for LayoutStorage {
             on_measure_stack: false,
             on_arrange_stack: false,
             needs_clip: false,
+            size_changed: false,
         }
     }
 }

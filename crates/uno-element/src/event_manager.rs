@@ -120,6 +120,11 @@ pub(crate) fn add_handler_record(
     if event == LOADED && is_live(element) {
         PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
     }
+    if event == FrameworkElement::LAYOUT_UPDATED {
+        // Uno tracks LayoutUpdated subscribers so the layout loop only raises when someone
+        // listens (`EventManager.AddLayoutUpdatedEventHandler`, EventManager.uno.cs:56).
+        crate::layout_manager::add_layout_updated_subscriber(element);
+    }
     token
 }
 
@@ -140,10 +145,16 @@ pub(crate) fn remove_handler_record(
     if event == LOADED && !has_handler(element, LOADED) {
         remove_from_loaded_list(element);
     }
+    if event == FrameworkElement::LAYOUT_UPDATED
+        && !has_handler(element, FrameworkElement::LAYOUT_UPDATED)
+    {
+        crate::layout_manager::remove_layout_updated_subscriber(element);
+    }
     Some(event)
 }
 
-fn has_handler(element: &DependencyObject, event: EventIndex) -> bool {
+/// Whether `element` has at least one handler registered for `event`.
+pub(crate) fn has_handler(element: &DependencyObject, event: EventIndex) -> bool {
     element
         .event_list::<EventList, _>(|list| list.has(event))
         .unwrap_or(false)

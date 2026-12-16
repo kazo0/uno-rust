@@ -73,7 +73,7 @@ impl UIElement {
     /// `MeasureCore` when the element is measure-dirty or the constraint changed (WinUI's
     /// early-out), in `f32` layout units (D-01). No borrow is held across the class override
     /// callout (ADR 0003, T-03-07).
-    pub fn measure(element: &DependencyObject, available: SizeF) {
+    pub fn measure(element: &Strong<DependencyObject>, available: SizeF) {
         let (dirty, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
             (state.measure_dirty, state.previous_available_size)
         });
@@ -102,7 +102,8 @@ impl UIElement {
     /// `UIElement.Arrange(finalRect)` (`CUIElement::Arrange`, uielement.cpp:4221). Rounds the
     /// slot through `LayoutRound` when `UseLayoutRounding` is set, measures first if the element
     /// is still measure-dirty (`ArrangeInternal`, uielement.cpp:4385), then runs `ArrangeCore`.
-    pub fn arrange(element: &DependencyObject, final_rect: RectF) {
+    /// A changed render size queues the element for `SizeChanged` (framework.cpp:1877).
+    pub fn arrange(element: &Strong<DependencyObject>, final_rect: RectF) {
         let mut rect = final_rect;
         if use_layout_rounding(element) {
             let scale = rasterization_scale_for(element);
@@ -136,6 +137,7 @@ impl UIElement {
             // ArrangeOverride agrees).
             state.final_rect = Some(rect);
         });
+        let old_render_size = Self::render_size(element);
         if is_framework_element(element) {
             crate::framework_element::arrange_core(element, rect);
         } else {
@@ -153,6 +155,12 @@ impl UIElement {
         element.with_layout_storage::<LayoutStorage, _>(|state| {
             state.on_arrange_stack = false;
         });
+        // `CFrameworkElement::ArrangeCore` (framework.cpp:1872-1878): a changed render size
+        // queues the element for SizeChanged; the layout loop raises it after arrange.
+        let new_render_size = Self::render_size(element);
+        if old_render_size != new_render_size {
+            crate::layout_manager::enqueue_for_size_changed(element, old_render_size);
+        }
     }
 
     /// `UIElement.InvalidateMeasure`: marks the element and its ancestor path measure-dirty.
@@ -224,6 +232,27 @@ impl UIElement {
     /// element's rasterization scale (`uielement.cpp:4759-4794`).
     pub fn layout_round(element: &DependencyObject, value: f32) -> f32 {
         layout_round_value(value, rasterization_scale_for(element))
+    }
+
+    /// `CUIElement::GetRequiresMeasure` (UIElementLayout.cpp:244): this element or a descendant
+    /// needs the measure pass.
+    pub(crate) fn requires_measure(element: &DependencyObject) -> bool {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.measure_dirty || state.measure_dirty_path)
+            .unwrap_or(false)
+    }
+
+    /// `CUIElement::GetRequiresArrange` (UIElementLayout.cpp:249): this element or a descendant
+    /// needs the arrange pass.
+    pub(crate) fn requires_arrange(element: &DependencyObject) -> bool {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty || state.arrange_dirty_path)
+            .unwrap_or(false)
+    }
+
+    /// `CUIElement::GetRequiresLayout` (UIElementLayout.cpp:254): either layout pass is needed.
+    pub(crate) fn requires_layout(element: &DependencyObject) -> bool {
+        Self::requires_measure(element) || Self::requires_arrange(element)
     }
 }
 

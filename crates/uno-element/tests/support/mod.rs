@@ -1,6 +1,9 @@
 //! Shared test support for the layout tests: the committed Uno oracle JSON reader (D-02, D-03)
 //! and a headless `ContentRoot` helper (the Rust counterpart of Uno's `UITestHelper.Load`).
 
+// Each integration test binary includes this module but uses only the helpers it needs.
+#![allow(dead_code)]
+
 use std::ffi::c_void;
 use std::path::PathBuf;
 
