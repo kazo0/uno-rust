@@ -37,8 +37,11 @@ use uno_meta::metadata_api::{
 };
 use uno_meta::tables::{
     DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY,
-    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PropInfo, VALUE_KIND_BOOL, VALUE_KIND_ENUM,
-    VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
+    PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
+    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
+    PROP_FRAMEWORKELEMENT_WIDTH, PropInfo, VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F64,
+    VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
 };
 
 use crate::dependency_object::{DependencyObject, LocalValue, Observer};
@@ -197,6 +200,30 @@ fn validate_for_set(value: &Value, info: &Resolved) -> Result<(), PropertyError>
     }
 }
 
+/// `CDependencyObject::ValidateFloatValue` (`PropertySystem.cpp:3222-3255`): `Width`/`Height`
+/// reject infinite and negative values (NaN means auto); `Min*`/`Max*` width/height reject NaN
+/// and negative values. Other properties pass.
+fn validate_float_value(property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
+    let Value::F64(value) = value else {
+        return Ok(());
+    };
+    let invalid = match property.0 {
+        PROP_FRAMEWORKELEMENT_WIDTH | PROP_FRAMEWORKELEMENT_HEIGHT => {
+            value.is_infinite() || (!value.is_nan() && *value < 0.0)
+        }
+        PROP_FRAMEWORKELEMENT_MINWIDTH
+        | PROP_FRAMEWORKELEMENT_MAXWIDTH
+        | PROP_FRAMEWORKELEMENT_MINHEIGHT
+        | PROP_FRAMEWORKELEMENT_MAXHEIGHT => value.is_nan() || *value < 0.0,
+        _ => false,
+    };
+    if invalid {
+        Err(PropertyError::InvalidValue)
+    } else {
+        Ok(())
+    }
+}
+
 /// A custom DP's static default of null falls through to the zero-of-type default
 /// (`DependencyObject::GetDefaultValueBase`).
 fn normalize_default(default: Value, info: &Resolved) -> Value {
@@ -349,6 +376,7 @@ impl DependencyObject {
             return Err(PropertyError::ReadOnly);
         }
         validate_for_set(value, &info)?;
+        validate_float_value(property, value)?;
         self.validate_class(property, value)
     }
 

@@ -3,8 +3,8 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/inc/LayoutStorage.h
-//!   winui@14364e6c src/dxaml/xcp/core/inc/uielement.h (LayoutFlags, :1337-1434)
-//!   winui@14364e6c src/dxaml/xcp/core/core/elements/uielement.cpp (Measure/Arrange)
+//!   winui@14364e6c src/dxaml/xcp/core/inc/uielement.h
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/uielement.cpp
 
 use uno_types::{PointF, RectF, SizeF};
 

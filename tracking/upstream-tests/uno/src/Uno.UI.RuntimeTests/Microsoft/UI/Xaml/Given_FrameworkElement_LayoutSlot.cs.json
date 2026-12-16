@@ -1,0 +1,20 @@
+{
+  "blob": "39d1fdb2e15fd0e5bfb12bb8b9479de6cb6d5c34",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_LayoutSlot.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Border_Applied_In_Templated_Control"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_Border_Applied_In_Templated_Control_And_Page"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Centered_At_Half_Pixel_Then_Rounds_Half_Up"
+    }
+  ]
+}

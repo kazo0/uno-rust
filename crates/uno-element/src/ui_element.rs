@@ -248,7 +248,6 @@ pub(crate) fn xcp_round(x: f64) -> f64 {
 }
 
 /// `XcpFloor` (`inlined.cpp:15`): floor toward -infinity.
-#[allow(dead_code)] // used by FrameworkElement::measure_core (Task 2)
 pub(crate) fn xcp_floor(x: f64) -> f64 {
     x.floor()
 }
@@ -272,7 +271,6 @@ pub(crate) fn layout_round_value(value: f32, scale: f32) -> f32 {
 
 /// `CUIElement::LayoutRoundFloor(value)` at an explicit scale: `MeasureCore` floors the
 /// framework available size so it never rounds up past the parent's constraint.
-#[allow(dead_code)] // used by FrameworkElement::measure_core (Task 2)
 pub(crate) fn layout_round_floor(value: f32, scale: f32) -> f32 {
     layout_round_helper(value, scale, xcp_floor)
 }

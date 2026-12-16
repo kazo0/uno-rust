@@ -208,6 +208,10 @@ fn build_constraint_scene(
     support::TestRoot,
     HashMap<&'static str, Strong<DependencyObject>>,
 ) {
+    // Each scale rebuilds the tree on the same test thread; clear per-address state so an
+    // element address reused from the previous scale starts fresh.
+    MEASURED.with(|sizes| sizes.borrow_mut().clear());
+    SLOTS.with(|slots| slots.borrow_mut().clear());
     let root = support::TestRoot::new(AVAILABLE_FULL, scale);
     let panel = Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &SLOT_PANEL_VTABLE);
     let children = Panel::children(&panel).expect("panel children");
@@ -317,6 +321,18 @@ fn assert_node(
     name: &str,
     scale: f32,
 ) {
+    assert_node_with_offset(element, oracle, name, scale, None);
+}
+
+/// `assert_node`, with `offset_override` supplying the WinUI C++ value where Uno's f64 layout
+/// disagrees by a sub-pixel amount (D-02; see `tracking/deviations/03-04-layout-rounding.md`).
+fn assert_node_with_offset(
+    element: &DependencyObject,
+    oracle: &support::OracleScene,
+    name: &str,
+    scale: f32,
+    offset_override: Option<(f32, f32)>,
+) {
     let expected = oracle.node(name);
     assert_eq!(
         UIElement::desired_size(element),
@@ -345,12 +361,13 @@ fn assert_node(
         "{name} render size at scale {scale}"
     );
     let offset = UIElement::layout_offset(element);
+    let expected_offset = offset_override.unwrap_or((
+        expected.actual_offset[0] as f32,
+        expected.actual_offset[1] as f32,
+    ));
     assert_eq!(
         (offset.x, offset.y),
-        (
-            expected.actual_offset[0] as f32,
-            expected.actual_offset[1] as f32,
-        ),
+        expected_offset,
         "{name} actual offset at scale {scale}"
     );
 }
@@ -361,7 +378,27 @@ fn margin_alignment_offsets_match_oracle_at_four_scales() {
         let oracle = support::oracle("fe-margin-alignment-minmax", scale);
         let (root, nodes) = build_constraint_scene(scale);
         root.layout().expect("layout pass");
-        assert_node(&nodes["margin"], &oracle, "margin", scale);
+        // D-02: WinUI's f32 chain disagrees with Uno's f64 arithmetic on margin's ActualOffset
+        // at two scales (see tracking/deviations/03-04-layout-rounding.md):
+        //   1.5, Y: rounded margin top = LayoutRound(5, 1.5) = 8 / 1.5 = 5.3333335f;
+        //     client height 100 - 5.3333335f = 94.666664f;
+        //     offset (94.666664f - 20f) / 2 + 5f = 42.333332f;
+        //     42.33333206176758 * 1.5 = 63.4999981 -> floor(63.9999981) = 63 -> 63 / 1.5 = 42.0.
+        //     Uno (f64) gets 63.5 -> 64 / 1.5 = 42.666668.
+        //   1.75, X: rounded margin left = LayoutRound(10, 1.75) = 18 / 1.75 = 10.285715f;
+        //     client width 200 - 10.285715f = 189.71428f;
+        //     offset (189.71428f - 40f) / 2 + 10f = 84.85714f;
+        //     84.85713958740234 * 1.75 = 148.499994 -> floor(148.999994) = 148
+        //     -> 148 / 1.75 = 84.57143.
+        //     Uno (f64) gets 148.5 -> 149 / 1.75 = 85.14286.
+        let expected = oracle.node("margin");
+        let oracle_offset = (expected.actual_offset[0] as f32, expected.actual_offset[1] as f32);
+        let winui_offset = match scale {
+            1.5 => Some((oracle_offset.0, (63.0_f64 / 1.5) as f32)),
+            1.75 => Some(((148.0_f64 / 1.75) as f32, oracle_offset.1)),
+            _ => None,
+        };
+        assert_node_with_offset(&nodes["margin"], &oracle, "margin", scale, winui_offset);
     }
 }
 
@@ -428,6 +465,7 @@ fn unclipped_desired_size_kept_and_clip_flag_set() {
 #[test]
 fn when_centered_at_half_pixel_then_rounds_half_up() {
     for (container_size, expected_offset) in [(67.0_f32, 29.0_f32), (71.0, 31.0)] {
+        SLOTS.with(|slots| slots.borrow_mut().clear());
         let root = support::TestRoot::new(
             SizeF {
                 width: container_size,

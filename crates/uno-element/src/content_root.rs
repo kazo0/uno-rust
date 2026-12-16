@@ -3,7 +3,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/ContentRoot/ContentRoot.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/dll/VisualTree.cpp
-//!   winui@14364e6c src/dxaml/xcp/core/core/elements/RootScale.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/scaling/RootScale.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/ContentRoot.cs
 //!
 //! Only the root-visual ownership slice of WinUI's `CContentRoot`/`VisualTree` is ported:
