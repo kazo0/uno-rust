@@ -65,13 +65,7 @@ fn new_test_type(prefix: &str) -> TypeIndex {
 
 static EMPTY_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 fn new_object(ty: TypeIndex) -> Strong<DependencyObject> {
@@ -261,35 +255,21 @@ extern "C" fn log_observer(
 
 static ORDER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
     on_property_changed: Some(log_vtable),
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static BASE_CHAIN_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
     on_property_changed: Some(log_base_vtable),
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static DERIVED_CHAIN_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
     base: Some(&BASE_CHAIN_VTABLE),
-    create: None,
-    validate_set: None,
     on_property_changed: Some(log_derived_vtable),
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 fn override_default_hook(_obj: &DependencyObject, prop: PropertyIndex) -> Option<Value> {
@@ -302,13 +282,8 @@ fn override_default_hook(_obj: &DependencyObject, prop: PropertyIndex) -> Option
 
 static OVERRIDE_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
     default_value: Some(override_default_hook),
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 fn provider_base_hook(_obj: &DependencyObject, prop: PropertyIndex) -> Option<Value> {
@@ -337,35 +312,22 @@ fn provider_overwrite_other_hook(obj: &DependencyObject, prop: PropertyIndex) ->
 
 static PROVIDER_BASE_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
     default_value: Some(provider_base_hook),
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static PROVIDER_OVERWRITE_TEST_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
     base: Some(&PROVIDER_BASE_VTABLE),
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
     default_value: Some(provider_overwrite_test_hook),
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static PROVIDER_OVERWRITE_OTHER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
     base: Some(&PROVIDER_BASE_VTABLE),
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
     default_value: Some(provider_overwrite_other_hook),
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 // --- Task 1 tracer ------------------------------------------------------

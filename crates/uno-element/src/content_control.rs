@@ -48,9 +48,8 @@ pub(crate) static CONTENT_CONTROL_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_content_control),
     validate_set: Some(content_control_validate_set),
     on_property_changed: Some(content_control_property_changed),
-    default_value: None,
-    drain_class_data: None,
     for_each_child: Some(content_control_for_each_child),
+    ..ClassVTable::EMPTY
 };
 
 fn create_content_control(type_index: TypeIndex) -> Strong<DependencyObject> {

@@ -28,11 +28,10 @@ pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_PANEL),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
     create: Some(create_panel),
-    validate_set: None,
-    on_property_changed: None,
     default_value: Some(panel_default_value),
     drain_class_data: Some(drain_panel_class_data),
     for_each_child: Some(panel_for_each_child),
+    ..ClassVTable::EMPTY
 };
 
 fn create_panel(type_index: TypeIndex) -> Strong<DependencyObject> {

@@ -256,13 +256,7 @@ mod tests {
 
     static TEST_VTABLE: ClassVTable = ClassVTable {
         type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-        base: None,
-        create: None,
-        validate_set: None,
-        on_property_changed: None,
-        default_value: None,
-        drain_class_data: None,
-        for_each_child: None,
+        ..ClassVTable::EMPTY
     };
 
     fn object_of(ty: u32) -> Strong<DependencyObject> {

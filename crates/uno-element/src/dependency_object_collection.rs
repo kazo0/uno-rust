@@ -29,24 +29,15 @@ use crate::observable_vector::{
 
 pub(crate) static DEPENDENCY_OBJECT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static DEPENDENCY_OBJECT_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECTCOLLECTION),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_dependency_object_collection),
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
     drain_class_data: Some(drain_vector_class_data),
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 fn create_dependency_object_collection(type_index: TypeIndex) -> Strong<DependencyObject> {

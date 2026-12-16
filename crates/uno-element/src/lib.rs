@@ -21,6 +21,8 @@ pub mod dependency_object_collection;
 pub mod event_manager;
 pub mod framework_element;
 pub mod item_collection;
+pub mod layout_manager;
+pub mod layout_storage;
 pub mod live_tree;
 pub mod namescope;
 pub mod observable_vector;
@@ -42,6 +44,8 @@ pub use dependency_object_collection::DependencyObjectCollection;
 pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use framework_element::FrameworkElement;
 pub use item_collection::ItemCollection;
+pub use layout_manager::{LayoutError, update_layout};
+pub use layout_storage::LayoutStorage;
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
 pub use namescope::{
     NameScopeError, NameScopeRoot, NameScopeTable, NameScopeTableEntry, NameScopeType,
