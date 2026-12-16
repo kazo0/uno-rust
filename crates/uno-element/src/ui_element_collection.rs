@@ -81,12 +81,8 @@ struct UIElementCollectionData {
 static UI_ELEMENT_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENTCOLLECTION),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
     drain_class_data: Some(drain_collection_class_data),
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 fn drain_collection_class_data(

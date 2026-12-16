@@ -21,13 +21,7 @@ thread_local! {
 
 static EMPTY_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 extern "C" fn record_observer(

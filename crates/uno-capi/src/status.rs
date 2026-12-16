@@ -75,7 +75,8 @@ pub fn map_property_error(error: PropertyError) -> i32 {
         | PropertyError::Exhausted
         | PropertyError::InvalidSource
         | PropertyError::AlreadyParented
-        | PropertyError::Cycle => UNO_ERR_INVALID_ARGUMENT,
+        | PropertyError::Cycle
+        | PropertyError::InvalidValue => UNO_ERR_INVALID_ARGUMENT,
     };
     fail(code, error.to_string())
 }

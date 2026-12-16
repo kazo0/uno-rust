@@ -25,35 +25,20 @@ use crate::value::{StructValue, Value};
 
 static DEPENDENCY_OBJECT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
-    base: None,
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static BRUSH_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_BRUSH),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 static SOLID_COLOR_BRUSH_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_SOLIDCOLORBRUSH),
     base: Some(&BRUSH_VTABLE),
     create: Some(create_solid_color_brush),
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 fn create_solid_color_brush(type_index: TypeIndex) -> Strong<DependencyObject> {

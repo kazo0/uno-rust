@@ -34,9 +34,8 @@ pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_user_control),
     validate_set: Some(user_control_validate_set),
     on_property_changed: Some(user_control_property_changed),
-    default_value: None,
-    drain_class_data: None,
     for_each_child: Some(user_control_for_each_child),
+    ..ClassVTable::EMPTY
 };
 
 fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {

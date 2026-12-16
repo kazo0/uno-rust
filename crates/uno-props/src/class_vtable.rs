@@ -14,6 +14,7 @@
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_types::{RectF, SizeF};
 
 use crate::dependency_object::DependencyObject;
 use crate::dependency_property::{PropertyChange, PropertyError};
@@ -21,6 +22,12 @@ use crate::value::Value;
 
 /// Allocates an instance of a class for a given object type index.
 pub type CreateFn = fn(TypeIndex) -> Strong<DependencyObject>;
+/// Layout measure override (`CFrameworkElement::MeasureOverride`): returns the desired size for
+/// the framework-constrained `available` size, in `f32` layout units (D-01).
+pub type MeasureOverrideFn = fn(&DependencyObject, SizeF) -> SizeF;
+/// Layout arrange override (`CFrameworkElement::ArrangeOverride`): positions children within
+/// `final_size` and returns the final size, in `f32` layout units (D-01).
+pub type ArrangeOverrideFn = fn(&DependencyObject, RectF) -> SizeF;
 /// Class override invoked when a property's effective value changes.
 pub type PropertyChangedHookFn = fn(&DependencyObject, &PropertyChange);
 /// Class override that validates a property write before any store mutation.
@@ -65,9 +72,53 @@ pub struct ClassVTable {
     /// callback must not mutate the tree; callers collect the children first. Not chained
     /// automatically: a derived vtable names the hook it inherits.
     pub for_each_child: Option<ForEachChildFn>,
+    /// `FrameworkElement.MeasureOverride`: returns the desired size for the constrained
+    /// available size. A derived hook chains to `base` explicitly.
+    pub measure_override: Option<MeasureOverrideFn>,
+    /// `FrameworkElement.ArrangeOverride`: positions children within the final size and returns
+    /// the final size. A derived hook chains to `base` explicitly.
+    pub arrange_override: Option<ArrangeOverrideFn>,
 }
 
 impl ClassVTable {
+    /// An empty table: type index 0, no base and every slot `None`. Static literals name only
+    /// their non-`None` slots and finish with `..ClassVTable::EMPTY`, so a new slot is added in
+    /// this one file.
+    pub const EMPTY: ClassVTable = ClassVTable {
+        type_index: TypeIndex(0),
+        base: None,
+        create: None,
+        validate_set: None,
+        on_property_changed: None,
+        default_value: None,
+        drain_class_data: None,
+        for_each_child: None,
+        measure_override: None,
+        arrange_override: None,
+    };
+
+    /// The first non-`None` measure override on this class or its base chain.
+    pub fn find_measure_override(&self) -> Option<MeasureOverrideFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.measure_override {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` arrange override on this class or its base chain.
+    pub fn find_arrange_override(&self) -> Option<ArrangeOverrideFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.arrange_override {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
     /// Instantiates this class through its `create` hook, or with a plain `DependencyObject`
     /// when no hook is present.
     pub fn create_object(&'static self) -> Strong<DependencyObject> {

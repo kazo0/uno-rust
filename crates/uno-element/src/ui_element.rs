@@ -18,23 +18,23 @@
 use std::ffi::c_void;
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
-use uno_meta::tables::TYPE_UIELEMENT;
-use uno_props::{ClassVTable, DependencyObject};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
+};
+use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_types::{PointF, RectF, SizeF};
 
+use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_handler_record, remove_handler_record};
+use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 
 pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENT),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
-    create: None,
-    validate_set: None,
-    on_property_changed: None,
-    default_value: None,
-    drain_class_data: None,
-    for_each_child: None,
+    ..ClassVTable::EMPTY
 };
 
 /// Entry points for `Microsoft.UI.Xaml.UIElement`; instances are `Strong<DependencyObject>`
@@ -68,6 +68,211 @@ impl UIElement {
     pub fn remove_handler(element: &DependencyObject, token: HandlerToken) -> bool {
         remove_handler_record(element, token).is_some()
     }
+
+    /// `UIElement.Measure(availableSize)` (`CUIElement::Measure`, uielement.cpp:3909). Runs
+    /// `MeasureCore` when the element is measure-dirty or the constraint changed (WinUI's
+    /// early-out), in `f32` layout units (D-01). No borrow is held across the class override
+    /// callout (ADR 0003, T-03-07).
+    pub fn measure(element: &DependencyObject, available: SizeF) {
+        let (dirty, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            (state.measure_dirty, state.previous_available_size)
+        });
+        if !dirty && previous == Some(available) {
+            return;
+        }
+        element.with_layout_storage::<LayoutStorage, _>(|state| {
+            state.measure_dirty = false;
+            state.measure_dirty_path = false;
+            state.on_measure_stack = true;
+            // MeasureInternal calls InvalidateArrange before MeasureCore (uielement.cpp:4082).
+            state.arrange_dirty = true;
+        });
+        let desired = if is_framework_element(element) {
+            crate::framework_element::measure_core(element, available)
+        } else {
+            SizeF::default()
+        };
+        element.with_layout_storage::<LayoutStorage, _>(|state| {
+            state.on_measure_stack = false;
+            state.previous_available_size = Some(available);
+            state.desired_size = desired;
+        });
+    }
+
+    /// `UIElement.Arrange(finalRect)` (`CUIElement::Arrange`, uielement.cpp:4221). Rounds the
+    /// slot through `LayoutRound` when `UseLayoutRounding` is set, measures first if the element
+    /// is still measure-dirty (`ArrangeInternal`, uielement.cpp:4385), then runs `ArrangeCore`.
+    pub fn arrange(element: &DependencyObject, final_rect: RectF) {
+        let mut rect = final_rect;
+        if use_layout_rounding(element) {
+            let scale = rasterization_scale_for(element);
+            rect.x = layout_round_value(rect.x, scale);
+            rect.y = layout_round_value(rect.y, scale);
+            rect.width = layout_round_value(rect.width, scale);
+            rect.height = layout_round_value(rect.height, scale);
+        }
+        let (dirty, stored) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            (state.arrange_dirty, state.final_rect)
+        });
+        if !dirty && stored == Some(rect) {
+            return;
+        }
+        let (measure_dirty, previous) = element.with_layout_storage::<LayoutStorage, _>(|state| {
+            (state.measure_dirty, state.previous_available_size)
+        });
+        if measure_dirty {
+            let available = previous.unwrap_or(SizeF {
+                width: rect.width,
+                height: rect.height,
+            });
+            Self::measure(element, available);
+        }
+        element.with_layout_storage::<LayoutStorage, _>(|state| {
+            state.arrange_dirty = false;
+            state.arrange_dirty_path = false;
+            state.on_arrange_stack = true;
+            // The slot is stored before ArrangeCore so code invoked during arrange sees it
+            // (WinUI sets FinalRect after; Uno before, so an oracle scene reading the slot in
+            // ArrangeOverride agrees).
+            state.final_rect = Some(rect);
+        });
+        if is_framework_element(element) {
+            crate::framework_element::arrange_core(element, rect);
+        } else {
+            element.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.render_size = SizeF {
+                    width: rect.width,
+                    height: rect.height,
+                };
+                state.offset = PointF {
+                    x: rect.x,
+                    y: rect.y,
+                };
+            });
+        }
+        element.with_layout_storage::<LayoutStorage, _>(|state| {
+            state.on_arrange_stack = false;
+        });
+    }
+
+    /// `UIElement.InvalidateMeasure`: marks the element and its ancestor path measure-dirty.
+    pub fn invalidate_measure(element: &DependencyObject) {
+        element.with_layout_storage::<LayoutStorage, _>(|state| {
+            state.measure_dirty = true;
+        });
+        let mut parent = element.parent();
+        while let Some(current) = parent {
+            current.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.measure_dirty_path = true;
+            });
+            parent = current.parent();
+        }
+    }
+
+    /// `UIElement.InvalidateArrange`: marks the element and its ancestor path arrange-dirty.
+    pub fn invalidate_arrange(element: &DependencyObject) {
+        element.with_layout_storage::<LayoutStorage, _>(|state| {
+            state.arrange_dirty = true;
+        });
+        let mut parent = element.parent();
+        while let Some(current) = parent {
+            current.with_layout_storage::<LayoutStorage, _>(|state| {
+                state.arrange_dirty_path = true;
+            });
+            parent = current.parent();
+        }
+    }
+
+    /// The element's `DesiredSize` from the last measure pass.
+    pub fn desired_size(element: &DependencyObject) -> SizeF {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.desired_size)
+            .unwrap_or_default()
+    }
+
+    /// The element's `RenderSize` from the last arrange pass.
+    pub fn render_size(element: &DependencyObject) -> SizeF {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.render_size)
+            .unwrap_or_default()
+    }
+
+    /// The element's visual offset (`VisualOffset`, exposed as `ActualOffset`).
+    pub fn layout_offset(element: &DependencyObject) -> PointF {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.offset)
+            .unwrap_or_default()
+    }
+
+    /// The layout slot the parent gave the element (`LayoutInformation.GetLayoutSlot`,
+    /// WinUI's `FinalRect`), or `None` before the element has been arranged.
+    pub fn layout_slot(element: &DependencyObject) -> Option<RectF> {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.final_rect)
+            .flatten()
+    }
+
+    /// Whether the last arrange pass found the element larger than the space it was given
+    /// (`CFrameworkElement::SetRequiresClip(needsClipBounds)`).
+    pub fn needs_clip(element: &DependencyObject) -> bool {
+        element
+            .layout_storage::<LayoutStorage, _>(|state| state.needs_clip)
+            .unwrap_or(false)
+    }
+
+    /// `CUIElement::LayoutRound(value)`: rounds `value` to a device-pixel boundary at the
+    /// element's rasterization scale (`uielement.cpp:4759-4794`).
+    pub fn layout_round(element: &DependencyObject, value: f32) -> f32 {
+        layout_round_value(value, rasterization_scale_for(element))
+    }
+}
+
+/// Whether `element` is a `FrameworkElement` or a subclass.
+pub(crate) fn is_framework_element(element: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index())
+}
+
+/// `UIElement.UseLayoutRounding` (default true).
+pub(crate) fn use_layout_rounding(element: &DependencyObject) -> bool {
+    matches!(
+        element.get_value(PropertyIndex(PROP_UIELEMENT_USELAYOUTROUNDING)),
+        Value::Bool(true)
+    )
+}
+
+/// `XcpRound` (`winui@14364e6c src/dxaml/xcp/components/math/inlined.cpp:127-130`):
+/// `XcpFloor(x + 0.5)`. Ties round up toward +infinity; `f64::round` rounds ties away from
+/// zero and differs at `-n.5` (RESEARCH Pattern 2).
+pub(crate) fn xcp_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// `XcpFloor` (`inlined.cpp:15`): floor toward -infinity.
+pub(crate) fn xcp_floor(x: f64) -> f64 {
+    x.floor()
+}
+
+/// Port of `CUIElement::LayoutRoundHelper` (`uielement.cpp:4759-4788`): non-finite values pass
+/// through unchanged; the computation is in `f64` and the result is cast to `f32`.
+pub(crate) fn layout_round_helper(value: f32, scale: f32, op: fn(f64) -> f64) -> f32 {
+    if !value.is_finite() {
+        return value;
+    }
+    let v = value as f64;
+    let s = scale as f64;
+    let rounded = if s != 1.0 { op(v * s) / s } else { op(v) };
+    rounded as f32
+}
+
+/// `CUIElement::LayoutRound(value)` at an explicit scale.
+pub(crate) fn layout_round_value(value: f32, scale: f32) -> f32 {
+    layout_round_helper(value, scale, xcp_round)
+}
+
+/// `CUIElement::LayoutRoundFloor(value)` at an explicit scale: `MeasureCore` floors the
+/// framework available size so it never rounds up past the parent's constraint.
+pub(crate) fn layout_round_floor(value: f32, scale: f32) -> f32 {
+    layout_round_helper(value, scale, xcp_floor)
 }
 
 /// Whether `object` is a `UIElement` or a subclass (WinUI `OfTypeByIndex<KnownTypeIndex::UIElement>`).
@@ -89,4 +294,82 @@ pub(crate) fn is_self_or_ancestor(
         ancestor = current.parent();
     }
     false
+}
+
+#[cfg(test)]
+mod layout_round_tests {
+    use super::*;
+
+    #[test]
+    fn layout_round_ties_round_toward_positive_infinity() {
+        // XcpRound(x) = floor(x + 0.5):
+        //   0.5  -> floor(1.0)  = 1
+        //  -0.5  -> floor(0.0)  = 0
+        //  -1.5  -> floor(-1.0) = -1   (f64::round would give -2)
+        //   2.5  -> floor(3.0)  = 3
+        assert_eq!(layout_round_value(0.5, 1.0), 1.0);
+        assert_eq!(layout_round_value(-0.5, 1.0), 0.0);
+        assert_eq!(layout_round_value(-1.5, 1.0), -1.0);
+        assert_eq!(layout_round_value(2.5, 1.0), 3.0);
+    }
+
+    #[test]
+    fn layout_round_scales_ties_in_device_pixels() {
+        // 28.5 / 1.5 = 19; scaled by 1.5 -> 28.5; floor(28.5 + 0.5) = 29;
+        // 29 / 1.5 = 19.333333... as f32.
+        let expected = (29.0_f64 / 1.5_f64) as f32;
+        assert_eq!(layout_round_value(28.5 / 1.5, 1.5), expected);
+    }
+
+    #[test]
+    fn layout_round_non_finite_values_pass_through() {
+        for value in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+            let rounded = layout_round_value(value, 1.5);
+            if value.is_nan() {
+                assert!(rounded.is_nan(), "NaN passes through unchanged");
+            } else {
+                assert_eq!(rounded, value, "{value} passes through unchanged");
+            }
+        }
+    }
+
+    #[test]
+    fn layout_round_disabled_arrange_keeps_unrounded_rect() {
+        let element = DependencyObject::with_type(TypeIndex(TYPE_UIELEMENT), &UI_ELEMENT_VTABLE);
+        let raw = RectF {
+            x: 0.3,
+            y: 0.6,
+            width: 10.7,
+            height: 20.4,
+        };
+        // With layout rounding on (the default) at scale 1: floor(x + 0.5) per component.
+        UIElement::arrange(&element, raw);
+        assert_eq!(
+            UIElement::layout_slot(&element),
+            Some(RectF {
+                x: 0.0,
+                y: 1.0,
+                width: 11.0,
+                height: 20.0,
+            })
+        );
+        element
+            .set_value(
+                PropertyIndex(PROP_UIELEMENT_USELAYOUTROUNDING),
+                Value::Bool(false),
+            )
+            .expect("UseLayoutRounding");
+        UIElement::invalidate_arrange(&element);
+        UIElement::arrange(&element, raw);
+        assert_eq!(UIElement::layout_slot(&element), Some(raw));
+        assert_eq!(
+            UIElement::render_size(&element),
+            SizeF {
+                width: 10.7,
+                height: 20.4,
+            }
+        );
+        let offset = UIElement::layout_offset(&element);
+        assert_eq!((offset.x, offset.y), (0.3, 0.6));
+    }
 }

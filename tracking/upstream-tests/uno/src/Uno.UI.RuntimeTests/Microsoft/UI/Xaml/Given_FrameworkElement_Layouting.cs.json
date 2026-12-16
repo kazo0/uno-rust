@@ -1,0 +1,28 @@
+{
+  "blob": "85351516739dadeb2f5c331117a960a6fe518d58",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_Layouting.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-only",
+      "name": "When_DP_IsEnabled_Null"
+    },
+    {
+      "disposition": "awaiting:03-06:layout-updated",
+      "name": "When_LayoutUpdated"
+    },
+    {
+      "disposition": "awaiting:03-06:layout-updated",
+      "name": "When_LayoutUpdated_Should_Not_Keep_Elements_Alive"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MaxWidth_NaN"
+    },
+    {
+      "disposition": "n/a:uno-only",
+      "name": "When_SuppressIsEnabled"
+    }
+  ]
+}
