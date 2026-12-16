@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use uno_types::{PointF, RectF};
 
+use crate::color_filter::ColorFilter;
 use crate::drawing_enums::{ClipOp, StrokeJoin};
+use crate::effect_filter::EffectFilter;
 use crate::font::Font;
 use crate::geometry::Geometry;
 use crate::image::{EdgeExtend, Image, ImageSampling};
@@ -60,6 +62,12 @@ pub trait DrawingSession: Any {
     fn save_layer(&mut self);
     /// Begins an offscreen layer whose content is modulated by `alpha` on restore.
     fn save_layer_alpha(&mut self, alpha: f32);
+    /// Begins an offscreen layer composited through `filter` (Uno `SaveLayer(IColorFilter)`).
+    fn save_layer_color_filter(&mut self, filter: &dyn ColorFilter);
+    /// Begins an offscreen layer whose content is filtered by `effect` (Uno `SaveLayer(IEffectFilter)`).
+    fn save_layer_effect(&mut self, filter: &dyn EffectFilter);
+    /// Begins an offscreen layer composited with `DstIn` (Uno `SaveLayerMask`).
+    fn save_layer_mask(&mut self);
 
     fn clip_rect(&mut self, rect: &RectF, operation: ClipOp);
     fn clip_round_rect(&mut self, round_rect: &RoundRect, operation: ClipOp);
@@ -84,6 +92,17 @@ pub trait DrawingSession: Any {
         join: StrokeJoin,
     );
     fn draw_line(&mut self, p0: PointF, p1: PointF, color: Color, stroke_width: f32);
+
+    /// Draws `silhouette` filled with `color` and blurred by the per-axis sigmas; `additive`
+    /// selects `Plus` over `SrcOver` blending (Uno `DrawShadow`).
+    fn draw_shadow(
+        &mut self,
+        silhouette: &dyn Geometry,
+        color: Color,
+        sigma_x: f32,
+        sigma_y: f32,
+        additive: bool,
+    );
 
     /// Fills a positioned glyph run with `color`; `baseline_y` is the run's baseline.
     fn draw_glyph_run(

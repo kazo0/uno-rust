@@ -4,22 +4,25 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaDrawingSession.cs
 
 use std::any::Any;
-use std::ptr::null;
+use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
 use uno_gfx::{
-    ClipOp, Color, DrawingSession, EdgeExtend, Font, Geometry, Image, ImageSampling, Matrix4x4,
-    PathInstance, PointF, RectF, RoundRect, Shader, StrokeJoin,
+    ClipOp, Color, ColorFilter, DrawingSession, EdgeExtend, EffectFilter, Font, Geometry, Image,
+    ImageSampling, Matrix4x4, PathInstance, PointF, RectF, RoundRect, Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_skia_sys::SkiaSharp;
 
+use crate::skia_color_filter::SkiaColorFilter;
+use crate::skia_effect_filter::SkiaEffectFilter;
 use crate::skia_font::SkiaFont;
 use crate::skia_geometry_factory::skia_geometry;
 use crate::skia_handles::{
-    fill_paint, image_paint, layer_alpha_paint, shader_paint, sk_clip_op, sk_edge_extend,
-    sk_fill_rule, sk_rect, sk_rect_ltrb, sk_sampling, sk_stroke_join, stroke_paint,
-    translate_matrix, SkPath, SkPathBuilder, SkRRect, SkTextBlobBuilder, SkiaLibrary,
+    fill_paint, image_paint, layer_alpha_paint, layer_color_filter_paint, layer_effect_paint,
+    mask_layer_paint, shader_paint, sk_clip_op, sk_edge_extend, sk_fill_rule, sk_matrix, sk_rect,
+    sk_rect_ltrb, sk_sampling, sk_stroke_join, stroke_paint, translate_matrix, SkPath,
+    SkPathBuilder, SkPaint, SkRRect, SkTextBlobBuilder, SkiaLibrary,
 };
 use crate::skia_image::SkiaImage;
 use crate::skia_shader::skia_shader;
@@ -122,6 +125,45 @@ impl DrawingSession for SkiaDrawingSession {
             return;
         };
         // SAFETY: canvas and paint are live; paint carries the layer opacity.
+        unsafe {
+            self.sk()
+                .sk_canvas_save_layer(self.canvas, null(), paint.raw())
+        };
+    }
+
+    fn save_layer_color_filter(&mut self, filter: &dyn ColorFilter) {
+        let Some(filter) = filter.as_any().downcast_ref::<SkiaColorFilter>() else {
+            return;
+        };
+        let Ok(paint) = layer_color_filter_paint(&self.lib, filter.raw()) else {
+            return;
+        };
+        // SAFETY: canvas and paint are live; the paint refs the color filter.
+        unsafe {
+            self.sk()
+                .sk_canvas_save_layer(self.canvas, null(), paint.raw())
+        };
+    }
+
+    fn save_layer_effect(&mut self, filter: &dyn EffectFilter) {
+        let Some(filter) = filter.as_any().downcast_ref::<SkiaEffectFilter>() else {
+            return;
+        };
+        let Ok(paint) = layer_effect_paint(&self.lib, filter.raw()) else {
+            return;
+        };
+        // SAFETY: canvas and paint are live; the paint refs the image filter.
+        unsafe {
+            self.sk()
+                .sk_canvas_save_layer(self.canvas, null(), paint.raw())
+        };
+    }
+
+    fn save_layer_mask(&mut self) {
+        let Ok(paint) = mask_layer_paint(&self.lib) else {
+            return;
+        };
+        // SAFETY: canvas and paint are live; paint carries the DstIn blend mode.
         unsafe {
             self.sk()
                 .sk_canvas_save_layer(self.canvas, null(), paint.raw())
@@ -360,6 +402,93 @@ impl DrawingSession for SkiaDrawingSession {
         unsafe {
             self.sk()
                 .sk_canvas_draw_line(self.canvas, p0.x, p0.y, p1.x, p1.y, paint.raw());
+        }
+    }
+
+    fn draw_shadow(
+        &mut self,
+        silhouette: &dyn Geometry,
+        color: Color,
+        sigma_x: f32,
+        sigma_y: f32,
+        additive: bool,
+    ) {
+        let Some(g) = skia_geometry(silhouette) else {
+            return;
+        };
+        let path = g.path().raw();
+        if path.is_null() {
+            return;
+        }
+        let Ok(paint) = SkPaint::new(&self.lib) else {
+            return;
+        };
+        // SAFETY: canvas, paint and path are live for the call; every mask/image filter created
+        // here is unref'd after the draw that used it.
+        unsafe {
+            let sk = self.sk();
+            sk.sk_paint_reset(paint.raw());
+            sk.sk_paint_set_style(paint.raw(), sys::sk_paint_style_t_FILL_SK_PAINT_STYLE);
+            sk.sk_paint_set_color(paint.raw(), color);
+            sk.sk_paint_set_antialias(paint.raw(), true);
+            sk.sk_paint_set_blendmode(
+                paint.raw(),
+                if additive {
+                    sys::sk_blendmode_t_PLUS_SK_BLENDMODE
+                } else {
+                    sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE
+                },
+            );
+
+            let blur = |sigma: f32| {
+                sk.sk_maskfilter_new_blur(sys::sk_blurstyle_t_NORMAL_SK_BLUR_STYLE, sigma)
+            };
+            if sigma_x == sigma_y || (sigma_x <= 0.0 && sigma_y <= 0.0) {
+                let mask = if sigma_x > 0.0 {
+                    blur(sigma_x)
+                } else {
+                    null_mut()
+                };
+                sk.sk_paint_set_maskfilter(paint.raw(), mask);
+                sk.sk_canvas_draw_path(self.canvas, path, paint.raw());
+                if !mask.is_null() {
+                    sk.sk_maskfilter_unref(mask);
+                }
+            } else if sigma_x <= 0.0 || sigma_y <= 0.0 {
+                // The CTM trick below cannot express a zero sigma on one axis, so use an image
+                // filter, whose sigmas are independent.
+                let filter = sk.sk_imagefilter_new_blur(
+                    sigma_x.max(0.0),
+                    sigma_y.max(0.0),
+                    sys::sk_shader_tilemode_t_DECAL_SK_SHADER_TILEMODE,
+                    null(),
+                    null(),
+                );
+                sk.sk_paint_set_imagefilter(paint.raw(), filter);
+                sk.sk_canvas_draw_path(self.canvas, path, paint.raw());
+                sk.sk_paint_set_imagefilter(paint.raw(), null_mut());
+                if !filter.is_null() {
+                    sk.sk_imagefilter_unref(filter);
+                }
+            } else {
+                // Anisotropic blur via respectCTM: the mask blur (isotropic, sigma = sigmaX) is
+                // scaled by the CTM per axis; pre-scaling the path Y by the inverse cancels the
+                // visual stretch.
+                let mask = blur(sigma_x);
+                sk.sk_paint_set_maskfilter(paint.raw(), mask);
+                let ratio = sigma_y / sigma_x;
+                sk.sk_canvas_save(self.canvas);
+                sk.sk_canvas_scale(self.canvas, 1.0, ratio);
+                let scaled = sk.sk_path_new();
+                let matrix = sk_matrix(&[1.0, 0.0, 0.0, 1.0 / ratio, 0.0, 0.0]);
+                sk.sk_path_transform_to_dest(path, &matrix, scaled);
+                sk.sk_canvas_draw_path(self.canvas, scaled, paint.raw());
+                sk.sk_path_delete(scaled);
+                sk.sk_canvas_restore(self.canvas);
+                if !mask.is_null() {
+                    sk.sk_maskfilter_unref(mask);
+                }
+            }
         }
     }
 

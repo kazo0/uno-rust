@@ -7,8 +7,9 @@ use std::any::Any;
 use std::sync::Arc;
 
 use uno_gfx::{
-    ClipOp, Color, CommandRecorder, DrawingSession, EdgeExtend, Font, Geometry, Image,
-    ImageSampling, Matrix4x4, PathInstance, RenderRecord, RoundRect, Shader, StrokeJoin,
+    ClipOp, Color, ColorFilter, CommandRecorder, DrawingSession, EdgeExtend, EffectFilter, Font,
+    Geometry, Image, ImageSampling, Matrix4x4, PathInstance, RenderRecord, RoundRect, Shader,
+    StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_gfx::{PointF, RectF};
@@ -91,6 +92,18 @@ impl DrawingSession for SkiaCommandRecorder {
         self.session.save_layer_alpha(alpha);
     }
 
+    fn save_layer_color_filter(&mut self, filter: &dyn ColorFilter) {
+        self.session.save_layer_color_filter(filter);
+    }
+
+    fn save_layer_effect(&mut self, filter: &dyn EffectFilter) {
+        self.session.save_layer_effect(filter);
+    }
+
+    fn save_layer_mask(&mut self) {
+        self.session.save_layer_mask();
+    }
+
     fn clip_rect(&mut self, rect: &RectF, operation: ClipOp) {
         self.session.clip_rect(rect, operation);
     }
@@ -143,6 +156,18 @@ impl DrawingSession for SkiaCommandRecorder {
 
     fn draw_line(&mut self, p0: PointF, p1: PointF, color: Color, stroke_width: f32) {
         self.session.draw_line(p0, p1, color, stroke_width);
+    }
+
+    fn draw_shadow(
+        &mut self,
+        silhouette: &dyn Geometry,
+        color: Color,
+        sigma_x: f32,
+        sigma_y: f32,
+        additive: bool,
+    ) {
+        self.session
+            .draw_shadow(silhouette, color, sigma_x, sigma_y, additive);
     }
 
     fn draw_glyph_run(

@@ -6,7 +6,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/EffectNode.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaEffectFuser.cs
 
-use uno_gfx::{DrawingFactory, EffectNode, Geometry, GeometryFactory, RectF, IDENTITY_3X2};
+use uno_gfx::{DrawingFactory, EffectNode, Geometry, RectF, IDENTITY_3X2};
 use uno_gfx_skia::SkiaDrawingFactory;
 
 fn factory() -> SkiaDrawingFactory {
@@ -160,7 +160,7 @@ fn null_effect_pre_m88_sksl_effects_return_none() {
     for node in &nodes {
         assert!(
             factory.create_effect_filter(node, &bounds).is_none(),
-            "{} must return None on m159 like Uno",
+            "{:?} must return None on m159 like Uno",
             std::mem::discriminant(node)
         );
     }
@@ -211,19 +211,21 @@ fn save_layer_effect_applies_a_color_matrix_effect() {
 }
 
 #[test]
-fn save_layer_mask_keeps_layer_where_backdrop_is_opaque() {
+fn save_layer_mask_composites_destination_in() {
     let factory = factory();
     let mut target = factory.create_software_target(16, 16).expect("target");
     {
         let session = target.session();
         session.draw_rect_color(&rect(0.0, 0.0, 16.0, 16.0), 0xFFFF_FFFF);
+        // SaveLayerMask uses DstIn: the destination (white backdrop) survives only where the
+        // layer's alpha is present, and keeps the destination's colour.
         session.save_layer_mask();
         session.draw_rect_color(&rect(0.0, 0.0, 8.0, 16.0), 0xFFFF_0000);
         session.restore();
     }
     let pixels = target.read_pixels();
-    assert_eq!(pixel(&pixels, 16, 4, 8), [255, 0, 0, 255], "layer content over opaque backdrop");
-    assert_eq!(pixel(&pixels, 16, 12, 8), [255, 255, 255, 255], "backdrop outside the layer content");
+    assert_eq!(pixel(&pixels, 16, 4, 8), [255, 255, 255, 255], "destination kept where the layer is opaque");
+    assert_eq!(pixel(&pixels, 16, 12, 8), [0, 0, 0, 0], "destination dropped where the layer is transparent");
 }
 
 #[test]
@@ -241,9 +243,11 @@ fn drop_shadow_filter_offsets_the_layer_content() {
     }
     let pixels = target.read_pixels();
     let shadow = pixel(&pixels, 32, 8, 8);
-    assert!(shadow[3] > 0, "shadow lands offset from the source rect: {shadow:?}");
+    assert!(shadow[3] > 200, "shadow lands offset from the source rect: {shadow:?}");
     assert!(shadow[0] < 32 && shadow[1] < 32 && shadow[2] < 32, "shadow is tinted dark: {shadow:?}");
-    assert_eq!(pixel(&pixels, 32, 4, 4), [0, 0, 0, 0], "no source content at the original corner");
+    assert_eq!(pixel(&pixels, 32, 2, 2), [0, 0, 0, 0], "no shadow reaches the original corner");
+    assert!(pixel(&pixels, 32, 4, 4)[3] < 16, "no opaque source content at the original corner");
+    assert!(pixel(&pixels, 32, 6, 6)[3] > 100, "shadow starts at the offset corner");
 }
 
 #[test]

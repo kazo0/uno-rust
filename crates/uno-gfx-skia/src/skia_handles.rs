@@ -962,6 +962,55 @@ pub(crate) fn sk_edge_extend(extend: uno_gfx::EdgeExtend) -> sys::sk_shader_tile
     }
 }
 
+/// Uno's `LayerPaint(colorFilter, SrcOver)` for `SaveLayer(IColorFilter)`.
+pub(crate) fn layer_color_filter_paint(
+    lib: &Arc<SkiaLibrary>,
+    color_filter: *mut sys::sk_colorfilter_t,
+) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    // SAFETY: paint is a fresh live paint; setters configure it.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        sk.sk_paint_set_antialias(paint.raw(), true);
+        sk.sk_paint_set_blendmode(paint.raw(), sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE);
+        if !color_filter.is_null() {
+            sk.sk_paint_set_colorfilter(paint.raw(), color_filter);
+        }
+    }
+    Ok(paint)
+}
+
+/// Uno's `LayerPaint(null, DstIn)` for `SaveLayerMask`.
+pub(crate) fn mask_layer_paint(lib: &Arc<SkiaLibrary>) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    // SAFETY: paint is a fresh live paint; setters configure it.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        sk.sk_paint_set_antialias(paint.raw(), true);
+        sk.sk_paint_set_blendmode(paint.raw(), sys::sk_blendmode_t_DSTIN_SK_BLENDMODE);
+    }
+    Ok(paint)
+}
+
+/// Uno's `SaveLayer(IEffectFilter)`: a default paint carrying the image filter.
+pub(crate) fn layer_effect_paint(
+    lib: &Arc<SkiaLibrary>,
+    image_filter: *mut sys::sk_imagefilter_t,
+) -> Result<SkPaint, GfxError> {
+    let paint = SkPaint::new(lib)?;
+    // SAFETY: paint is a fresh live paint; the paint refs the image filter.
+    unsafe {
+        let sk = &lib.sk;
+        sk.sk_paint_reset(paint.raw());
+        if !image_filter.is_null() {
+            sk.sk_paint_set_imagefilter(paint.raw(), image_filter);
+        }
+    }
+    Ok(paint)
+}
+
 pub(crate) fn layer_alpha_paint(lib: &Arc<SkiaLibrary>, alpha: f32) -> Result<SkPaint, GfxError> {
     let paint = SkPaint::new(lib)?;
     let a = (255.0 * alpha.clamp(0.0, 1.0)) as u8 as u32;

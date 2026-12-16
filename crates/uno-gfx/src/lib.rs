@@ -10,8 +10,10 @@
 
 use std::fmt;
 
+pub mod color_filter;
 pub mod command_recorder;
 pub mod drawing_enums;
+pub mod effect_filter;
 pub mod drawing_factory;
 pub mod drawing_session;
 pub mod font;
@@ -28,7 +30,9 @@ pub mod shader;
 pub mod software_render_target;
 pub mod stroke_style;
 
+pub use color_filter::ColorFilter;
 pub use command_recorder::CommandRecorder;
+pub use effect_filter::{EffectFilter, EffectNode};
 pub use drawing_enums::{
     ClipOp, GeometryCombineMode, GeometryFillRule, GradientTileMode, StrokeCap, StrokeJoin,
 };

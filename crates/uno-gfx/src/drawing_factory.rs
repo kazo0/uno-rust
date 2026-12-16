@@ -7,9 +7,11 @@ use std::sync::Arc;
 
 use uno_types::{PointF, RectF};
 
+use crate::color_filter::ColorFilter;
 use crate::command_recorder::CommandRecorder;
 use crate::drawing_enums::GradientTileMode;
 use crate::drawing_session::{Color, Matrix3x2};
+use crate::effect_filter::{EffectFilter, EffectNode};
 use crate::geometry::GeometryFactory;
 use crate::image_encoder_decoder::ImageEncoderDecoder;
 use crate::shader::Shader;
@@ -57,4 +59,31 @@ pub trait DrawingFactory {
 
     /// Creates the backend's image codec (`IImageEncoderDecoder`), bound to the same native library.
     fn create_image_decoder(&self) -> Box<dyn ImageEncoderDecoder>;
+
+    /// Creates a color filter that recolors the source to `color` keeping its coverage (`SrcIn`).
+    fn create_tint_color_filter(&self, color: Color) -> Result<Arc<dyn ColorFilter>, GfxError>;
+
+    /// Creates a color filter from a 4x5 row-major color matrix.
+    fn create_color_matrix_color_filter(
+        &self,
+        matrix: &[f32; 20],
+    ) -> Result<Arc<dyn ColorFilter>, GfxError>;
+
+    /// Fuses a neutral `EffectNode` tree into one backend effect filter. `None` when the backend
+    /// cannot realize the tree (Uno's `CreateEffectFilter` returns null for the same graphs).
+    fn create_effect_filter(
+        &self,
+        tree: &EffectNode,
+        bounds: &RectF,
+    ) -> Option<Arc<dyn EffectFilter>>;
+
+    /// Creates a drop-shadow filter (offset + blur + colour) used via `save_layer_effect`.
+    fn create_drop_shadow_filter(
+        &self,
+        dx: f32,
+        dy: f32,
+        sigma_x: f32,
+        sigma_y: f32,
+        color: Color,
+    ) -> Result<Arc<dyn EffectFilter>, GfxError>;
 }
