@@ -14,6 +14,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <UnoSrc Condition="'$(UnoSrc)' == ''">X:\src\uno\src</UnoSrc>
+    <!-- Text scenes lay out through Uno's UnicodeText, which needs ICU's icudt.dat embedded in the
+         entry assembly (the Uno.icu-win buildTransitive target adds it when IsUnoHead is true). -->
+    <IsUnoHead>true</IsUnoHead>
   </PropertyGroup>
 
   <ItemGroup>

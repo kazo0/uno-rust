@@ -350,6 +350,12 @@ public sealed class CommittedFontProvider : IFontProvider
 	public IFont? CreateFont(byte[] data, string? familyNameHint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 		=> _inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
 
+	// SkiaFontProvider caches a fallback family's font per (family, style, size)
+	// (_matchedFamilyCache) so a codepoint fallback keeps one IFont instance across a run and
+	// shaping does not split at every glyph (which would break Arabic joining). Cache the same
+	// way here so the committed-font oracle matches Uno's real provider.
+	private readonly Dictionary<(CommittedFont Font, FontWeight Weight, FontStretch Stretch, FontStyle Style, float Size), IFont?> _matched = new();
+
 	public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 		=> Find(familyName)?.Create(_inner, weight, stretch, style, fontSize);
 
@@ -360,7 +366,13 @@ public sealed class CommittedFontProvider : IFontProvider
 	{
 		foreach (var font in Fonts)
 		{
-			var created = font.Create(_inner, weight, stretch, style, fontSize);
+			var key = (font, weight, stretch, style, fontSize);
+			if (!_matched.TryGetValue(key, out var created))
+			{
+				created = font.Create(_inner, weight, stretch, style, fontSize);
+				_matched[key] = created;
+			}
+
 			if (created is not null && created.ContainsGlyph(codepoint))
 			{
 				return new(created);

@@ -1,0 +1,1260 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        120,
+        400
+      ],
+      "layout_slot": [
+        0,
+        0,
+        400,
+        400
+      ],
+      "name": "root",
+      "render_size": [
+        400,
+        4110
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        120,
+        22
+      ],
+      "layout_slot": [
+        0,
+        0,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-None-latin",
+      "render_size": [
+        335.3333435058594,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        22
+      ],
+      "desired": [
+        114.66666412353516,
+        22
+      ],
+      "layout_slot": [
+        0,
+        22,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-CharacterEllipsis-latin",
+      "render_size": [
+        120,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        44
+      ],
+      "desired": [
+        85.33333587646484,
+        22
+      ],
+      "layout_slot": [
+        0,
+        44,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-WordEllipsis-latin",
+      "render_size": [
+        120,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        66
+      ],
+      "desired": [
+        120,
+        22
+      ],
+      "layout_slot": [
+        0,
+        66,
+        120,
+        22
+      ],
+      "name": "wrap-NoWrap-Clip-latin",
+      "render_size": [
+        335.3333435058594,
+        22
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        88
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        88,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-Wrap-None-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        175.3333282470703
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        175.3333282470703,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-Wrap-CharacterEllipsis-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        262.6666564941406
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        262.6666564941406,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-Wrap-WordEllipsis-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        350
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        350,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-Wrap-Clip-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        437.3333435058594
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        437.3333435058594,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-WrapWholeWords-None-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        524.6666870117188
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        524.6666870117188,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-WrapWholeWords-CharacterEllipsis-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        612
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        612,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-WrapWholeWords-WordEllipsis-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        699.3333129882812
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        699.3333129882812,
+        120,
+        87.33333587646484
+      ],
+      "name": "wrap-WrapWholeWords-Clip-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        786.6666870117188
+      ],
+      "desired": [
+        88.66666412353516,
+        44
+      ],
+      "layout_slot": [
+        0,
+        786.6666870117188,
+        120,
+        44
+      ],
+      "name": "maxlines2-latin",
+      "render_size": [
+        120,
+        44
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        830.6666870117188
+      ],
+      "desired": [
+        112.66666412353516,
+        96
+      ],
+      "layout_slot": [
+        0,
+        830.6666870117188,
+        120,
+        96
+      ],
+      "name": "lineheight24-MaxHeight-latin",
+      "render_size": [
+        120,
+        96
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        926.6666870117188
+      ],
+      "desired": [
+        112.66666412353516,
+        96
+      ],
+      "layout_slot": [
+        0,
+        926.6666870117188,
+        120,
+        96
+      ],
+      "name": "lineheight24-BlockLineHeight-latin",
+      "render_size": [
+        120,
+        96
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1022.6666870117188
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        1022.6666870117188,
+        120,
+        87.33333587646484
+      ],
+      "name": "align-Center-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1110
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        1110,
+        120,
+        87.33333587646484
+      ],
+      "name": "align-Right-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1197.3333740234375
+      ],
+      "desired": [
+        120,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        1197.3333740234375,
+        120,
+        87.33333587646484
+      ],
+      "name": "align-Justify-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1284.6666259765625
+      ],
+      "desired": [
+        112.66666412353516,
+        87.33333587646484
+      ],
+      "layout_slot": [
+        0,
+        1284.6666259765625,
+        120,
+        87.33333587646484
+      ],
+      "name": "flow-rtl-latin",
+      "render_size": [
+        120,
+        87.33333587646484
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1372
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1372,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-None-arabic",
+      "render_size": [
+        313.3333435058594,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1406
+      ],
+      "desired": [
+        117.33333587646484,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1406,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-CharacterEllipsis-arabic",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1440
+      ],
+      "desired": [
+        95.33333587646484,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1440,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-WordEllipsis-arabic",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1474
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        1474,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-Clip-arabic",
+      "render_size": [
+        313.3333435058594,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1508
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1508,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-None-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1610
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1610,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-CharacterEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1712
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1712,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-WordEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1814
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1814,
+        120,
+        102
+      ],
+      "name": "wrap-Wrap-Clip-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        1916
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        1916,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-None-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2018
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2018,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-CharacterEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2120
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2120,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-WordEllipsis-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2222
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2222,
+        120,
+        102
+      ],
+      "name": "wrap-WrapWholeWords-Clip-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2324
+      ],
+      "desired": [
+        112,
+        68
+      ],
+      "layout_slot": [
+        0,
+        2324,
+        120,
+        68
+      ],
+      "name": "maxlines2-arabic",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2392
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2392,
+        120,
+        102
+      ],
+      "name": "lineheight24-MaxHeight-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2494
+      ],
+      "desired": [
+        108.66666412353516,
+        72
+      ],
+      "layout_slot": [
+        0,
+        2494,
+        120,
+        72
+      ],
+      "name": "lineheight24-BlockLineHeight-arabic",
+      "render_size": [
+        120,
+        72
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2566
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2566,
+        120,
+        102
+      ],
+      "name": "align-Center-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2668
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2668,
+        120,
+        102
+      ],
+      "name": "align-Right-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2770
+      ],
+      "desired": [
+        120,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2770,
+        120,
+        102
+      ],
+      "name": "align-Justify-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2872
+      ],
+      "desired": [
+        108.66666412353516,
+        102
+      ],
+      "layout_slot": [
+        0,
+        2872,
+        120,
+        102
+      ],
+      "name": "flow-rtl-arabic",
+      "render_size": [
+        120,
+        102
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        2974
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        2974,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-None-mixed",
+      "render_size": [
+        191.3333282470703,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3008
+      ],
+      "desired": [
+        116,
+        34
+      ],
+      "layout_slot": [
+        0,
+        3008,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-CharacterEllipsis-mixed",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3042
+      ],
+      "desired": [
+        89.33333587646484,
+        34
+      ],
+      "layout_slot": [
+        0,
+        3042,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-WordEllipsis-mixed",
+      "render_size": [
+        120,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3076
+      ],
+      "desired": [
+        120,
+        34
+      ],
+      "layout_slot": [
+        0,
+        3076,
+        120,
+        34
+      ],
+      "name": "wrap-NoWrap-Clip-mixed",
+      "render_size": [
+        191.3333282470703,
+        34
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3110
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3110,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-None-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3178
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3178,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-CharacterEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3246
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3246,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-WordEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3314
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3314,
+        120,
+        68
+      ],
+      "name": "wrap-Wrap-Clip-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3382
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3382,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-None-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3450
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3450,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-CharacterEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3518
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3518,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-WordEllipsis-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3586
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3586,
+        120,
+        68
+      ],
+      "name": "wrap-WrapWholeWords-Clip-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3654
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3654,
+        120,
+        68
+      ],
+      "name": "maxlines2-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3722
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3722,
+        120,
+        68
+      ],
+      "name": "lineheight24-MaxHeight-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3790
+      ],
+      "desired": [
+        110.66666412353516,
+        48
+      ],
+      "layout_slot": [
+        0,
+        3790,
+        120,
+        48
+      ],
+      "name": "lineheight24-BlockLineHeight-mixed",
+      "render_size": [
+        120,
+        48
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3838
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3838,
+        120,
+        68
+      ],
+      "name": "align-Center-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3906
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3906,
+        120,
+        68
+      ],
+      "name": "align-Right-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        3974
+      ],
+      "desired": [
+        120,
+        68
+      ],
+      "layout_slot": [
+        0,
+        3974,
+        120,
+        68
+      ],
+      "name": "align-Justify-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        4042
+      ],
+      "desired": [
+        110.66666412353516,
+        68
+      ],
+      "layout_slot": [
+        0,
+        4042,
+        120,
+        68
+      ],
+      "name": "flow-rtl-mixed",
+      "render_size": [
+        120,
+        68
+      ]
+    }
+  ],
+  "scale": 1.5,
+  "scene": "text-wrap-trim",
+  "source": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs:376-1011",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    400,
+    400
+  ]
+}

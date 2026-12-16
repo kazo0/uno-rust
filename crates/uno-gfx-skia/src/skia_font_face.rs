@@ -20,6 +20,7 @@ pub(crate) struct SkiaFontFace {
     weight: FontWeight,
     style: FontStyle,
     stretch: FontStretch,
+    variations: Vec<(u32, f32)>,
 }
 
 impl SkiaFontFace {
@@ -27,7 +28,7 @@ impl SkiaFontFace {
         let raw = typeface.raw();
         // SAFETY: typeface is live for every query; the returned family-name string is owned and
         // destroyed by take_sk_string.
-        let (units_per_em, family_name, weight, style, stretch) = unsafe {
+        let (units_per_em, family_name, weight, style, stretch, variations) = unsafe {
             let sk = &lib.sk;
             let upem = sk
                 .sk_typeface_get_units_per_em(raw)
@@ -51,7 +52,26 @@ impl SkiaFontFace {
                 9 => FontStretch::UltraExpanded,
                 _ => FontStretch::Normal,
             };
-            (upem, family, weight, style, stretch)
+            // SKTypeface.VariationDesignPosition: the design-space coordinates of this instance.
+            let count = sk.sk_typeface_get_variation_design_position(raw, std::ptr::null_mut(), 0);
+            let mut variations = Vec::new();
+            if count > 0 {
+                let mut coordinates: Vec<sys::sk_fontarguments_variation_position_coordinate_t> =
+                    vec![std::mem::zeroed(); count as usize];
+                let read = sk.sk_typeface_get_variation_design_position(
+                    raw,
+                    coordinates.as_mut_ptr(),
+                    count,
+                );
+                if read > 0 {
+                    coordinates.truncate(read as usize);
+                    variations = coordinates
+                        .into_iter()
+                        .map(|coordinate| (coordinate.axis, coordinate.value))
+                        .collect();
+                }
+            }
+            (upem, family, weight, style, stretch, variations)
         };
         Self {
             lib,
@@ -62,6 +82,7 @@ impl SkiaFontFace {
             weight,
             style,
             stretch,
+            variations,
         }
     }
 
@@ -97,6 +118,10 @@ impl FontFace for SkiaFontFace {
 
     fn bytes(&self) -> Arc<[u8]> {
         Arc::clone(&self.bytes)
+    }
+
+    fn variation_design_position(&self) -> Vec<(u32, f32)> {
+        self.variations.clone()
     }
 
     fn glyph_id(&self, codepoint: u32) -> u16 {
