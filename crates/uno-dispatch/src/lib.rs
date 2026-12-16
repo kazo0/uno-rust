@@ -11,4 +11,4 @@ pub use dispatcher_queue::{
     DispatcherQueuePriority, run_async,
 };
 pub use dispatcher_timer::{DispatcherQueueTimer, DispatcherTimer, EventToken, TickFn};
-pub use uno_host::WorkFn;
+pub use uno_host::{HostCallbacks, WorkFn};

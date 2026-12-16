@@ -1,5 +1,12 @@
 # SPIKE-06: re-entrant property and layout callbacks
 
+## Graduated
+
+The torture script graduated into `crates/uno-props/tests/reentrancy.rs` and the chosen
+refcount storage into `crates/uno-base/src/refcount.rs`. Plan 02-14 pruned the spike crate
+(`Cargo.toml`, `Cargo.lock`, `src/`, `tests/`); this README and `evidence/` remain as the
+record ADR 0003 links to.
+
 ## Question
 
 Which object-storage design survives WinUI's re-entrancy — a property-changed
