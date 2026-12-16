@@ -3,6 +3,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ShapeVisual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ShapeVisual.skia.cs
+//! Implements: Microsoft.UI.Composition.ShapeVisual
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ShapeVisual.cs
 
 use std::ops::Deref;

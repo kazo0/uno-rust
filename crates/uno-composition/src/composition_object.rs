@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionObject.cs
 //!   winui@14364e6c src/dxaml/xcp/core/compositor/
+//! Implements: Microsoft.UI.Composition.CompositionObject
 
 use std::cell::RefCell;
 use std::fmt;

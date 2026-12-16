@@ -9,6 +9,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionLinearGradientBrush.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRadialGradientBrush.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRadialGradientBrush.skia.cs
+//! Implements: Microsoft.UI.Composition.CompositionGradientBrush, Microsoft.UI.Composition.CompositionLinearGradientBrush, Microsoft.UI.Composition.CompositionRadialGradientBrush, Microsoft.UI.Composition.CompositionColorGradientStop
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/CompositionTests/Given_CompositionGradientBrush.cs
 
 use std::ops::Deref;

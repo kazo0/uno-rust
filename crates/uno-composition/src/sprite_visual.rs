@@ -3,6 +3,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/SpriteVisual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/SpriteVisual.skia.cs
+//! Implements: Microsoft.UI.Composition.SpriteVisual
 
 use std::ops::Deref;
 

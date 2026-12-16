@@ -3,6 +3,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ContainerVisual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/ContainerVisual.skia.cs
+//! Implements: Microsoft.UI.Composition.ContainerVisual
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ContainerVisual.cs
 
 use std::ops::Deref;

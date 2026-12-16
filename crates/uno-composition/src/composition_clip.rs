@@ -10,6 +10,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/RectangleClip.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionGeometricClip.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionGeometricClip.skia.cs
+//! Implements: Microsoft.UI.Composition.CompositionClip, Microsoft.UI.Composition.InsetClip, Microsoft.UI.Composition.RectangleClip, Microsoft.UI.Composition.CompositionGeometricClip
 
 use std::ops::Deref;
 

@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionBrush.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionBrush.skia.cs
+//! Implements: Microsoft.UI.Composition.CompositionBrush
 
 use std::ops::Deref;
 

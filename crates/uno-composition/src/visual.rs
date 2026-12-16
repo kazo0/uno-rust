@@ -4,6 +4,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.Damage.skia.cs
+//! Implements: Microsoft.UI.Composition.Visual
 
 use std::ops::Deref;
 use std::sync::Arc;

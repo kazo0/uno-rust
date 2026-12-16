@@ -4,6 +4,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Compositor.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Compositor.skia.cs
 //!   winui@14364e6c src/dxaml/xcp/core/compositor/
+//! Implements: Microsoft.UI.Composition.Compositor
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_Compositor.cs
 
 use std::cell::Cell;

@@ -14,6 +14,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRectangleGeometry.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionEllipseGeometry.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionRoundedRectangleGeometry.cs
+//! Implements: Microsoft.UI.Composition.CompositionShape, Microsoft.UI.Composition.CompositionSpriteShape, Microsoft.UI.Composition.CompositionGeometry, Microsoft.UI.Composition.CompositionPathGeometry, Microsoft.UI.Composition.CompositionRectangleGeometry, Microsoft.UI.Composition.CompositionEllipseGeometry, Microsoft.UI.Composition.CompositionRoundedRectangleGeometry
 
 use std::ops::Deref;
 use std::sync::Arc;
