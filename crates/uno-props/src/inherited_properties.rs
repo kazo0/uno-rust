@@ -27,6 +27,8 @@
 //! parent-link change runs the same comparison for the inherited properties any ancestor sets,
 //! so attaching a child to a tree notifies it of the values it now inherits.
 
+use std::cell::Cell;
+
 use uno_base::Strong;
 use uno_meta::metadata_api::{
     PropRef, PropertyIndex, TypeIndex, declaring_type, is_assignable_from, property_info,
@@ -36,6 +38,21 @@ use uno_meta::tables::{PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS};
 use crate::dependency_object::DependencyObject;
 use crate::text_formatting;
 use crate::value::Value;
+
+thread_local! {
+    /// Counts property mutations; a propagation that sees it change knows a callback mutated
+    /// the tree and falls back to re-reading each descendant's effective value (T-02-34).
+    static MUTATION_EPOCH: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Records that a property store mutation is about to happen.
+pub(crate) fn note_mutation() {
+    MUTATION_EPOCH.with(|epoch| epoch.set(epoch.get().wrapping_add(1)));
+}
+
+fn mutation_epoch() -> u64 {
+    MUTATION_EPOCH.with(Cell::get)
+}
 
 /// Whether `property` is value-inherited (`PROP_FLAG_INHERITS`, XamlOM `IsValueInherited`).
 pub fn property_inherits(property: PropertyIndex) -> bool {
@@ -146,56 +163,86 @@ pub(crate) struct DescendantChange {
 /// Records the effective value of `property` (or the descendant's corresponding family
 /// property) on every descendant of `root` that is not shadowed by a local value, in pre-order.
 /// Called before the mutation at `root` so the old values are available for the callouts.
+/// `root_value` is `root`'s effective value before the mutation: every recorded descendant
+/// inherits it because no ancestor between `root` and it sets the property itself. Carrying
+/// the value down makes the walk O(n) even on a 10,000-deep chain (T-02-33).
 pub(crate) fn snapshot_descendants(
     root: &DependencyObject,
     property: PropertyIndex,
+    root_value: &Value,
 ) -> Vec<DescendantChange> {
     let mut out = Vec::new();
-    let mut stack: Vec<(Strong<DependencyObject>, bool)> = children_of(root)
+    // (node, inherited value from the nearest ancestor that sets the property, shadowed)
+    let mut stack: Vec<(Strong<DependencyObject>, Value, bool)> = children_of(root)
         .into_iter()
         .rev()
-        .map(|child| (child, false))
+        .map(|child| (child, root_value.clone(), false))
         .collect();
-    while let Some((node, shadowed)) = stack.pop() {
+    while let Some((node, inherited, shadowed)) = stack.pop() {
         let children = children_of(&node);
         if shadowed {
-            stack.extend(children.into_iter().rev().map(|child| (child, true)));
+            stack.extend(
+                children
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, inherited.clone(), true)),
+            );
             continue;
         }
         let Some(target) = corresponding_property_for(property, &node) else {
-            stack.extend(children.into_iter().rev().map(|child| (child, false)));
+            stack.extend(
+                children
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, inherited.clone(), false)),
+            );
             continue;
         };
         if has_own_value(&node, target) {
             // A locally-set child blocks inheritance of this property for its whole subtree.
-            stack.extend(children.into_iter().rev().map(|child| (child, true)));
+            stack.extend(
+                children
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, inherited.clone(), true)),
+            );
             continue;
         }
-        let old_value = node.get_value(target);
         out.push(DescendantChange {
             node: node.clone(),
             property: target,
-            old_value,
+            old_value: inherited.clone(),
         });
-        stack.extend(children.into_iter().rev().map(|child| (child, false)));
+        stack.extend(
+            children
+                .into_iter()
+                .rev()
+                .map(|child| (child, inherited.clone(), false)),
+        );
     }
     out
 }
 
 /// Fires the change callouts of every recorded descendant whose effective value changed, in
 /// pre-order, after the ancestor's own callouts have run. No borrow is held across a callback,
-/// so a callback may change an ancestor or a descendant (T-02-34).
-pub(crate) fn propagate_change(snapshot: Vec<DescendantChange>) {
+/// so a callback may change an ancestor or a descendant (T-02-34); when that happens the
+/// remaining descendants re-read their effective value instead of using `new_value`.
+pub(crate) fn propagate_change(snapshot: Vec<DescendantChange>, new_value: &Value) {
+    let epoch = mutation_epoch();
     for change in snapshot {
         // A callback earlier in the walk may have set a local value on this node.
         if has_own_value(&change.node, change.property) {
             continue;
         }
-        let new_value = change.node.get_value(change.property);
-        if new_value != change.old_value {
+        let current = if mutation_epoch() == epoch {
+            new_value.clone()
+        } else {
+            change.node.get_value(change.property)
+        };
+        if current != change.old_value {
             change
                 .node
-                .dispatch_change(change.property, change.old_value, new_value);
+                .dispatch_change(change.property, change.old_value, current);
         }
     }
 }

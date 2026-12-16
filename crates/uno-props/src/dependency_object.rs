@@ -74,6 +74,9 @@ pub struct DependencyObject {
     /// class carries it whatever its own class data is. Dropped in `drain_owned`, after the
     /// store and class data, outside every borrow (handler `release` callbacks run there).
     event_list: RefCell<Option<Box<dyn Any>>>,
+    /// Per-object effective theme and theme-walk guard (`CDependencyObject::m_theme` and
+    /// `fIsProcessingThemeWalk`): not a dependency property value. See `crate::theming`.
+    pub(crate) theme: RefCell<crate::theming::ThemeState>,
     /// One parent pointer per object (ARCHITECTURE §2): weak so a parent owns its children
     /// without a cycle. Framework-internal, not part of the projected API.
     parent: RefCell<Option<Weak<DependencyObject>>>,
@@ -90,6 +93,7 @@ impl DependencyObject {
             observers: RefCell::new(Vec::new()),
             class_data: RefCell::new(None),
             event_list: RefCell::new(None),
+            theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
         })
     }

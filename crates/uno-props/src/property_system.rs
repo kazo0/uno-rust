@@ -36,15 +36,16 @@ use uno_meta::metadata_api::{
     type_info,
 };
 use uno_meta::tables::{
-    DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY, PropInfo,
-    VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64,
-    VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
+    DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PropInfo, VALUE_KIND_BOOL, VALUE_KIND_ENUM,
+    VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
 };
 
 use crate::dependency_object::{DependencyObject, LocalValue, Observer};
 use crate::dependency_property::{PropertyChange, PropertyError, with_metadata};
 use crate::inherited_properties;
 use crate::modified_value::{BaseSource, ModifiedValue};
+use crate::theming;
 use crate::value::{Value, zero_of_type};
 
 /// One sparse store entry: the settable base levels, the animation modifier and the
@@ -312,12 +313,13 @@ impl DependencyObject {
     /// ends (a `Foreign` release callback may re-enter the core), re-read the effective value
     /// and call out only when it changed.
     fn update<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
+        inherited_properties::note_mutation();
         let old_effective = self.get_value(property);
         let inherited = inherited_properties::property_inherits(property);
         // Record descendants' old effective values before the mutation so the propagation can
         // compare against them after the node's own callouts (T-02-33/T-02-34).
         let snapshot = if inherited {
-            inherited_properties::snapshot_descendants(self, property)
+            inherited_properties::snapshot_descendants(self, property, &old_effective)
         } else {
             Vec::new()
         };
@@ -325,9 +327,9 @@ impl DependencyObject {
         drop(displaced);
         let new_effective = self.get_value(property);
         if old_effective != new_effective {
-            self.dispatch_change(property, old_effective, new_effective);
+            self.dispatch_change(property, old_effective, new_effective.clone());
             if inherited {
-                inherited_properties::propagate_change(snapshot);
+                inherited_properties::propagate_change(snapshot, &new_effective);
             }
         }
     }
@@ -650,6 +652,11 @@ impl DependencyObject {
         }
         if let Some(callback) = self.class.on_property_changed {
             callback(self, &change);
+        }
+        // `UpdateEffectiveValue` (PropertySystem.cpp:1897-1900) triggers the theme handling for
+        // the new value; a `RequestedTheme` change starts the theme walk here (Theming.cpp).
+        if property == PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME) {
+            theming::on_requested_theme_changed(self);
         }
         let snapshot: Vec<Observer> = self
             .observers

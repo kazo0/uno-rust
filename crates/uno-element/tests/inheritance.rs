@@ -19,18 +19,47 @@ use std::ffi::c_void;
 use std::ptr;
 
 use uno_base::Strong;
+use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Canvas, Panel, TextBlock, UIElementCollection, UserControl,
+    Canvas, ContentRoot, Panel, TextBlock, UIElementCollection, UserControl,
 };
+use uno_host::HostCallbacks;
 use uno_meta::dynamic_metadata::{register_property, register_type};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::*;
 use uno_props::{
-    BaseSource, DependencyObject, PropertyChange, SolidColorBrush, Value,
+    BaseSource, DependencyObject, PropertyChange, SolidColorBrush, Theme, Value,
+    effective_theme, register_theme_changed_listener, unregister_theme_changed_listener,
 };
 
 thread_local! {
     static LEAF_CHANGES: RefCell<Vec<(Value, Value)>> = const { RefCell::new(Vec::new()) };
+    static THEME_LOG: RefCell<Vec<(usize, Theme, Theme)>> = const { RefCell::new(Vec::new()) };
+    static REENTER_ROOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+extern "C" fn noop(_: *mut c_void) {}
+
+fn queue() -> DispatcherQueue {
+    DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    })
+}
+
+fn take_theme_log() -> Vec<(usize, Theme, Theme)> {
+    THEME_LOG.with(|log| log.borrow_mut().drain(..).collect())
+}
+
+fn record_theme_change(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    old_theme: Theme,
+    new_theme: Theme,
+) {
+    let address = sender as *const DependencyObject as usize;
+    THEME_LOG.with(|log| log.borrow_mut().push((address, old_theme, new_theme)));
 }
 
 extern "C" fn record_leaf_change(
@@ -407,4 +436,177 @@ fn when_data_context_not_inherited_and_child_removed() {
         vec![(Value::I32(42), Value::Null)]
     );
     assert_eq!(independent_child.get_value(data_context), Value::I32(42));
+}
+
+// --- Task 3: RequestedTheme theme walk and theme on Enter -------------------------------
+
+#[test]
+fn theme_requested_theme_is_not_inherited_but_walks_the_subtree() {
+    let root = Canvas::create();
+    let middle = Canvas::create();
+    let leaf = Canvas::create();
+    append(&root, middle.clone());
+    append(&middle, leaf.clone());
+    let requested = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+    assert_eq!(effective_theme(&root), Theme::None);
+
+    root.set_value(requested, Value::Enum(2)).unwrap(); // Dark
+    assert_eq!(effective_theme(&root), Theme::Dark);
+    assert_eq!(effective_theme(&middle), Theme::Dark);
+    assert_eq!(effective_theme(&leaf), Theme::Dark);
+    assert_eq!(
+        leaf.get_value(requested),
+        Value::Enum(0),
+        "RequestedTheme is not an inherited DP"
+    );
+
+    // A descendant with its own RequestedTheme keeps it for its subtree.
+    middle.set_value(requested, Value::Enum(1)).unwrap(); // Light
+    assert_eq!(effective_theme(&middle), Theme::Light);
+    assert_eq!(effective_theme(&leaf), Theme::Light);
+    assert_eq!(effective_theme(&root), Theme::Dark);
+
+    // Clearing falls back to the parent's effective theme.
+    middle.clear_value(requested).unwrap();
+    assert_eq!(middle.get_value(requested), Value::Enum(0));
+    assert_eq!(effective_theme(&middle), Theme::Dark);
+    assert_eq!(effective_theme(&leaf), Theme::Dark);
+}
+
+#[test]
+fn theme_enter_applies_parent_theme_synchronously() {
+    let _queue = queue();
+    let content_root = ContentRoot::new();
+    let root = Canvas::create();
+    let requested = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+    root.set_value(requested, Value::Enum(2)).unwrap(); // Dark
+    content_root.set_root_visual(Some(root.clone())).unwrap();
+
+    let child = Canvas::create();
+    append(&root, child.clone());
+    assert_eq!(
+        effective_theme(&child),
+        Theme::Dark,
+        "an element entering a Dark subtree takes the theme during Enter"
+    );
+}
+
+#[test]
+fn theme_change_notifies_listeners_pre_order_once() {
+    let _ = take_theme_log();
+    let root = Canvas::create();
+    let middle = Canvas::create();
+    let leaf = Canvas::create();
+    append(&root, middle.clone());
+    append(&middle, leaf.clone());
+    let requested = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+
+    let tokens: Vec<u64> = [&root, &middle, &leaf]
+        .iter()
+        .map(|node| {
+            register_theme_changed_listener(node, record_theme_change, ptr::null_mut())
+        })
+        .collect();
+    let address = |node: &Strong<DependencyObject>| {
+        &**node as *const DependencyObject as usize
+    };
+
+    root.set_value(requested, Value::Enum(2)).unwrap(); // Dark
+    assert_eq!(
+        take_theme_log(),
+        vec![
+            (address(&root), Theme::None, Theme::Dark),
+            (address(&middle), Theme::None, Theme::Dark),
+            (address(&leaf), Theme::None, Theme::Dark),
+        ]
+    );
+
+    // Setting the same value fires nothing.
+    root.set_value(requested, Value::Enum(2)).unwrap();
+    assert!(take_theme_log().is_empty());
+
+    root.set_value(requested, Value::Enum(1)).unwrap(); // Light
+    assert_eq!(
+        take_theme_log(),
+        vec![
+            (address(&root), Theme::Dark, Theme::Light),
+            (address(&middle), Theme::Dark, Theme::Light),
+            (address(&leaf), Theme::Dark, Theme::Light),
+        ]
+    );
+
+    // A removed listener stops firing.
+    unregister_theme_changed_listener(&leaf, tokens[2]);
+    root.set_value(requested, Value::Enum(2)).unwrap();
+    assert_eq!(take_theme_log().len(), 2);
+}
+
+// --- Threat-model tests: deep propagation and re-entrant propagation --------------------
+
+#[test]
+fn propagation_on_10k_deep_chain_runs_on_a_256_kib_stack() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let mut top = Canvas::create();
+            let leaf = top.clone();
+            for _ in 1..10_000 {
+                let parent = Canvas::create();
+                append(&parent, top);
+                top = parent;
+            }
+            let data_context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+            top.set_value(data_context, text("deep")).unwrap();
+            assert_eq!(leaf.get_value(data_context), text("deep"));
+            top.clear_value(data_context).unwrap();
+            assert_eq!(leaf.get_value(data_context), Value::Null);
+        })
+        .expect("spawn")
+        .join()
+        .expect("no stack overflow");
+}
+
+extern "C" fn reenter_on_first_change(
+    _ctx: *mut c_void,
+    _sender: *const DependencyObject,
+    change: *const PropertyChange,
+) {
+    let change = unsafe { &*change };
+    LEAF_CHANGES.with(|log| {
+        log.borrow_mut()
+            .push((change.old_value.clone(), change.new_value.clone()))
+    });
+    if change.new_value == text("a") {
+        let root = REENTER_ROOT.with(|cell| cell.borrow().clone());
+        if let Some(root) = root {
+            root.set_value(
+                PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+                text("b"),
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn propagation_callback_may_change_an_ancestor_without_a_borrow_panic() {
+    let _ = take_leaf_changes();
+    let root = Canvas::create();
+    let middle = Canvas::create();
+    let leaf = Canvas::create();
+    append(&root, middle.clone());
+    append(&middle, leaf.clone());
+    let data_context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    REENTER_ROOT.with(|cell| *cell.borrow_mut() = Some(root.clone()));
+    leaf.register_property_changed_callback(data_context, reenter_on_first_change, ptr::null_mut());
+
+    root.set_value(data_context, text("a")).unwrap();
+
+    assert_eq!(leaf.get_value(data_context), text("b"));
+    assert_eq!(root.get_value(data_context), text("b"));
+    assert_eq!(
+        take_leaf_changes(),
+        vec![(Value::Null, text("a")), (text("a"), text("b"))]
+    );
+    REENTER_ROOT.with(|cell| *cell.borrow_mut() = None);
 }
