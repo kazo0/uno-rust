@@ -10,6 +10,7 @@ use uno_types::{PointF, RectF};
 
 use crate::drawing_enums::{ClipOp, StrokeJoin};
 use crate::geometry::Geometry;
+use crate::path_data::PathData;
 use crate::round_rectangle::RoundRect;
 use crate::shader::Shader;
 
@@ -62,6 +63,13 @@ pub trait DrawingSession: Any {
     fn clip_rect(&mut self, rect: &RectF, operation: ClipOp);
     fn clip_round_rect(&mut self, round_rect: &RoundRect, operation: ClipOp);
     fn clip_path(&mut self, geometry: &dyn Geometry, operation: ClipOp);
+    /// Applies a clip from backend-neutral plain path data (a frame snapshot's clip path).
+    /// Returns true when the session applied the clip; backends that cannot rebuild paths from
+    /// data return false.
+    fn clip_path_data(&mut self, path: &PathData, operation: ClipOp) -> bool {
+        let _ = (path, operation);
+        false
+    }
 
     fn clear(&mut self, color: Color);
 

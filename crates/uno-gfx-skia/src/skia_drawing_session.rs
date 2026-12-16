@@ -8,8 +8,8 @@ use std::ptr::null;
 use std::sync::Arc;
 
 use uno_gfx::{
-    ClipOp, Color, DrawingSession, Geometry, Matrix4x4, PathInstance, PointF, RectF, RoundRect,
-    Shader, StrokeJoin,
+    ClipOp, Color, DrawingSession, Geometry, Matrix4x4, PathCommand, PathData, PathInstance,
+    PointF, RectF, RoundRect, Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_skia_sys::SkiaSharp;
@@ -170,6 +170,85 @@ impl DrawingSession for SkiaDrawingSession {
                 true,
             )
         };
+    }
+
+    fn clip_path_data(&mut self, path: &PathData, operation: ClipOp) -> bool {
+        let Ok(builder) = SkPathBuilder::new(&self.lib) else {
+            return false;
+        };
+        // SAFETY: builder is live; the fill type and every verb call are valid on it.
+        unsafe {
+            let sk = self.sk();
+            sk.sk_pathbuilder_set_filltype(builder.raw(), sk_fill_rule(path.fill_rule));
+            for command in &path.commands {
+                match *command {
+                    PathCommand::MoveTo(p) => sk.sk_pathbuilder_move_to(builder.raw(), p.x, p.y),
+                    PathCommand::LineTo(p) => sk.sk_pathbuilder_line_to(builder.raw(), p.x, p.y),
+                    PathCommand::CubicTo {
+                        control1,
+                        control2,
+                        end,
+                    } => sk.sk_pathbuilder_cubic_to(
+                        builder.raw(),
+                        control1.x,
+                        control1.y,
+                        control2.x,
+                        control2.y,
+                        end.x,
+                        end.y,
+                    ),
+                    PathCommand::QuadraticTo { control, end } => sk.sk_pathbuilder_quad_to(
+                        builder.raw(),
+                        control.x,
+                        control.y,
+                        end.x,
+                        end.y,
+                    ),
+                    PathCommand::ArcTo {
+                        radius,
+                        rotation_angle,
+                        is_large_arc,
+                        clockwise,
+                        end,
+                    } => {
+                        let large_arc = if is_large_arc {
+                            sys::sk_path_arc_size_t_LARGE_SK_PATH_ARC_SIZE
+                        } else {
+                            sys::sk_path_arc_size_t_SMALL_SK_PATH_ARC_SIZE
+                        };
+                        let sweep = if clockwise {
+                            sys::sk_path_direction_t_CW_SK_PATH_DIRECTION
+                        } else {
+                            sys::sk_path_direction_t_CCW_SK_PATH_DIRECTION
+                        };
+                        sk.sk_pathbuilder_arc_to(
+                            builder.raw(),
+                            radius.x,
+                            radius.y,
+                            rotation_angle,
+                            large_arc,
+                            sweep,
+                            end.x,
+                            end.y,
+                        )
+                    }
+                    PathCommand::Close => sk.sk_pathbuilder_close(builder.raw()),
+                }
+            }
+        }
+        let Some(path) = SkPath::from_raw(&self.lib, builder.detach()) else {
+            return false;
+        };
+        // SAFETY: canvas and path are live.
+        unsafe {
+            self.sk().sk_canvas_clip_path_with_operation(
+                self.canvas,
+                path.raw(),
+                sk_clip_op(operation),
+                true,
+            )
+        };
+        true
     }
 
     fn clear(&mut self, color: Color) {

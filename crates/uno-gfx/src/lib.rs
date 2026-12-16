@@ -16,6 +16,7 @@ pub mod drawing_factory;
 pub mod drawing_session;
 pub mod geometry;
 pub mod path_builder;
+pub mod path_data;
 pub mod render_record;
 pub mod round_rectangle;
 pub mod shader;
@@ -32,6 +33,7 @@ pub use drawing_session::{
 };
 pub use geometry::{Geometry, GeometryFactory};
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
+pub use path_data::{PathCommand, PathData};
 pub use render_record::RenderRecord;
 pub use round_rectangle::RoundRect;
 pub use shader::Shader;
