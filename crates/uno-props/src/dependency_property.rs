@@ -8,6 +8,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyProperty.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/PropertyMetadata.cs
 //! Implements: Microsoft.UI.Xaml.DependencyProperty
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.TypeDefaultValue.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.DefaultValueProvider.cs
 //!
 //! Generated properties are addressed by their `PropertyIndex` straight from the const tables
 //! (`uno_meta`). Host-defined ("custom") dependency properties register through

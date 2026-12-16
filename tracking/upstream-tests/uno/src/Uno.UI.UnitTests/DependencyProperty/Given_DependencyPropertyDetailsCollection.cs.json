@@ -1,0 +1,56 @@
+{
+  "blob": "d7f59892f1315f3a00fd8c319e63f7fa28ef75aa",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyPropertyDetailsCollection.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Border_Is_Created_Then_Storage_Fits_Its_Properties"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Borders_Are_Created_Then_Allocation_Stays_Bounded"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Cloned_For_Hot_Reload_Then_Every_Local_Value_Is_Carried_Over"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_DataContext_Shares_Storage_With_Many_Properties_Then_It_Stays_Cached"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Every_Property_Is_Set_Then_All_Stay_Addressable"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Properties_Are_Set_Then_GetAllDetails_Lists_Each_Once"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Property_Has_High_UniqueId_Then_Storage_Stays_Small"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Property_Is_Registered_Far_From_The_Others_Then_Storage_Costs_The_Same"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Storage_Grows_Downwards_Then_Every_Property_Stays_Addressable"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Storage_Grows_Upwards_Then_Earlier_Properties_Survive"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Unset_Property_Shares_A_Slot_Then_Default_Is_Returned"
+    },
+    {
+      "disposition": "n/a:uno-only-storage-class",
+      "name": "When_Values_Are_Cleared_Then_The_Others_Stay_Addressable"
+    }
+  ]
+}

@@ -7,6 +7,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Store.cs
 //! Implements: Microsoft.UI.Xaml.DependencyObject
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyObject.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.Weak.cs
 //!
 //! One non-generic struct holds the object's type index, its class vtable, the sparse
 //! property store, the `RegisterPropertyChangedCallback` observer list and an optional

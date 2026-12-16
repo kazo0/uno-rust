@@ -1,0 +1,32 @@
+{
+  "blob": "04848515f874f5b87083e095b106fb0a2329803d",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.TypeDefaultValue.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:02-15:attached-properties",
+      "name": "When_RegisterAttached_Without_Metadata_Then_ValueType_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Register_Without_DefaultValue_Then_Known_ValueType_Has_WinUI_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Register_Without_DefaultValue_Then_Other_ValueType_Is_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Null_And_ValueType_Has_No_Default_Then_GetValue_Null"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_TwoWay_Binding_Writes_Into_Struct_Default_Then_Other_Properties_Keep_Theirs"
+    },
+    {
+      "disposition": "n/a:uno-only-enum-table",
+      "name": "When_WinUI_Enum_Table_Then_Every_Name_Resolves_To_An_Uno_Enum"
+    }
+  ]
+}

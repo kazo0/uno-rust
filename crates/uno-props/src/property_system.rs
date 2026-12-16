@@ -4,6 +4,10 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Store.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.PropertySystem.mux.cs
 //! Implements: Microsoft.UI.Xaml.DependencyObject
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.Propagation.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.ManualPropagation.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyPropertyDetailsCollection.cs
 //!
 //! The sparse property store and the change-callout pipeline (OBJM-03). This plan implements
 //! the Local and Default levels; the full precedence stack with style, inheritance and the
