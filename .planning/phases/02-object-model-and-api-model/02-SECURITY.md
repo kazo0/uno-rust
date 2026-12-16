@@ -82,7 +82,9 @@ created: "2026-12-16"
 | T-02-43 | Denial of service | inherited walk over a parent cycle (02-19) | low | transfer | cycles are made impossible by 02-17 (T-02-37); the walk itself is unchanged | closed |
 | T-02-44 | Repudiation | stale `awaiting:` dispositions hide untracked work and the gate passes (02-20) | medium | mitigate | `--check` rejects awaiting tokens naming a plan with a SUMMARY; unit test `awaiting_a_completed_plan_is_a_violation` | closed |
 | T-02-45 | Tampering | extractor silently dropping tests with long attribute runs (02-20) | low | mitigate | unbounded attribute-skipping scan; unit test with seven attribute/comment lines; re-capture is idempotent | closed |
-| T-02-SC (02-17..02-20) | Tampering | npm/pip/cargo installs | high | accept | no package added by any gap-closure plan (Cargo.lock unchanged since 81c84e5) | closed — accepted risk |
+| T-02-SC (02-17..02-21) | Tampering | npm/pip/cargo installs | high | accept | no package added by any gap-closure plan (Cargo.lock unchanged since 81c84e5) | closed — accepted risk |
+| T-02-46 | Denial of service | ObservableVector mutators panic "already borrowed" when a Foreign release re-enters the vector (02-21) | high | mitigate | `observable_vector.rs` set_at/remove_at/remove_at_end/clear/replace_all move the displaced value out of the `items` borrow (`mem::replace`/`mem::take`/block return) and `drop(displaced)` before `raise`; seven `*_drops_displaced_foreign_after_borrow_release` / ordering tests in `tests/collections.rs` | closed |
+| T-02-47 | Denial of service | last `Strong<DependencyObject>` whose ForeignSlot release re-enters the collection (02-21) | medium | mitigate | same deferred drop covers `release_box`; `removing_last_object_with_foreign_release_reenters_vector`, `clear_last_objects_…`, DOC and ItemCollection tests | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -107,6 +109,7 @@ created: "2026-12-16"
 |------------|---------------|--------|------|--------|
 | 2026-12-16 | 41 | 41 | 0 | claude-code (execute-phase verify:post, ASVS L1) |
 | 2026-12-16 | 51 | 51 | 0 | claude-code (gap-closure verify:post, ASVS L1) |
+| 2026-12-16 | 53 | 53 | 0 | claude-code (02-21 gap-closure verify:post, ASVS L1) |
 
 ---
 
@@ -125,4 +128,12 @@ created: "2026-12-16"
 |---|---|
 | Threats found | 10 |
 | Closed | 10 |
+| Open | 0 |
+
+## Security Audit 2026-12-16
+
+| Metric | Count |
+|---|---|
+| Threats found | 3 |
+| Closed | 3 |
 | Open | 0 |
