@@ -184,6 +184,49 @@ fn font_size_cross_dp_inherits_from_control_to_textblock() {
 }
 
 #[test]
+fn is_text_scale_factor_enabled_cross_dp_inherits_from_control_to_textblock() {
+    let host = UserControl::create();
+    let text_block = TextBlock::create();
+    let control_scale = PropertyIndex(PROP_CONTROL_ISTEXTSCALEFACTORENABLED);
+    let block_scale = PropertyIndex(PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED);
+
+    assert_eq!(
+        text_block.get_value(block_scale),
+        Value::Bool(true),
+        "an unparented TextBlock reads the default true"
+    );
+
+    UserControl::set_content(&host, Value::Object(text_block.clone())).unwrap();
+    host.set_value(control_scale, Value::Bool(false)).unwrap();
+    assert_eq!(
+        text_block.get_value(block_scale),
+        Value::Bool(false),
+        "Control.IsTextScaleFactorEnabled false reaches the TextBlock"
+    );
+
+    // A local TextBlock value shadows the Control's family value.
+    text_block.set_value(block_scale, Value::Bool(true)).unwrap();
+    assert_eq!(text_block.get_value(block_scale), Value::Bool(true));
+
+    let _ = take_leaf_changes();
+    text_block.register_property_changed_callback(block_scale, record_leaf_change, ptr::null_mut());
+    text_block.clear_value(block_scale).unwrap();
+    assert_eq!(text_block.get_value(block_scale), Value::Bool(false));
+    assert_eq!(
+        take_leaf_changes(),
+        vec![(Value::Bool(true), Value::Bool(false))]
+    );
+
+    // Changing the ancestor notifies the descendant on its own IsTextScaleFactorEnabled DP.
+    host.set_value(control_scale, Value::Bool(true)).unwrap();
+    assert_eq!(text_block.get_value(block_scale), Value::Bool(true));
+    assert_eq!(
+        take_leaf_changes(),
+        vec![(Value::Bool(false), Value::Bool(true))]
+    );
+}
+
+#[test]
 fn foreground_inherits_across_control_and_textblock() {
     let host = UserControl::create();
     let panel = Canvas::create();
