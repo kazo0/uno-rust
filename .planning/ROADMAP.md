@@ -144,19 +144,32 @@ Plans:
   3. One scene with shapes, solid, gradient and image brushes, PNG, JPEG, WebP and GIF images, clips, transforms, CornerRadius clipping and opacity renders within the diff tolerance identically in the headless host and in a live Win32 window, and changing a brush color repaints its owners without a tree rebuild.
   4. The headless host, driven by a fake clock, produces deterministic frames for golden-image tests through the Phase 1 harness, and the Win32 host paces frames from the display. In both, the core creates no thread, never blocks and never reads the clock directly.
   5. The build links one Skia and one shaper, and no Skia type appears above the `uno-skia` trait.
-**Plans**: 10 plans
+**Plans**: 23 plans
 
 Plans:
-- [ ] 03-01: Layout manager and FrameworkElement Measure/Arrange wrappers - dirty tracking, layout queue, cycle guard, SizeChanged and LayoutUpdated, UseLayoutRounding, margin, alignment, min/max, numeric-type decision (LAYT-01)
-- [ ] 03-02: Core panels - Grid, StackPanel, Canvas, Border, RelativePanel, WrapGrid and VariableSizedWrapGrid, Viewbox, ContentPresenter, ItemsPresenter, ScrollContentPresenter (LAYT-02)
-- [ ] 03-03: Transforms and clipping - RenderTransform, CompositeTransform, Clip, Opacity, FlowDirection mirroring, CornerRadius clipping, RasterizationScale, XamlRoot and DPI snapping (LAYT-06, LAYT-10)
-- [ ] 03-04: Composition layer - Visual, ContainerVisual, SpriteVisual, ShapeVisual, record-then-replay draw lists, visual sync, damage tracking (REND-01)
-- [ ] 03-05: `uno-gfx` trait and the Skia backend per the SPIKE-01 decision (REND-02)
-- [ ] 03-06: Brushes and shapes - Solid, LinearGradient, RadialGradient, Image brushes, XamlCompositionBrushBase, live brush invalidation; Rectangle, Ellipse, Line, Polyline, Polygon, Path, stroke styles (LAYT-07, LAYT-08)
-- [ ] 03-07: Images - Image, BitmapImage, Stretch, PNG/JPEG/WebP/GIF decoding, `ms-appx:///` and DPI qualifiers (LAYT-09)
-- [ ] 03-08: Text engine - font manager and fallback, shaping, bidi, line breaking per the SPIKE-05 decision (REND-03)
-- [ ] 03-09: TextBlock - inlines, trimming, wrapping, MaxLines, line height, text scaling, shaped-run cache (REND-03)
-- [ ] 03-10: Hosts - `uno-host` contract crate, headless host with fake clock and raster target, Win32 host with GL, Vulkan and software contexts, frame pacing and render thread (APP-03, APP-04)
+- [ ] 03-01-PLAN.md — uno-skia-sys joins the workspace, verified Skia fetch, Phase 3 crate graph, `skia-gate` and `core-purity` gates (REND-02)
+- [ ] 03-02-PLAN.md — Uno layout oracle at four scales and uno-capture scene registry (LAYT-01, REND-03)
+- [ ] 03-03-PLAN.md — `uno-gfx` drawing seam and Skia backend core: record/replay, clips, paths, shaders (REND-02)
+- [ ] 03-04-PLAN.md — Measure/Arrange slots and wrappers in f32, margin/alignment/min/max, WinUI layout rounding (LAYT-01, LAYT-10)
+- [ ] 03-05-PLAN.md — Skia fonts and glyph runs, sk_codec image decoding with caps, filters (REND-02, LAYT-09)
+- [ ] 03-06-PLAN.md — Layout manager loop, 250-iteration cycle guard, SizeChanged/LayoutUpdated, XamlRoot scale (LAYT-01, LAYT-10)
+- [ ] 03-07-PLAN.md — Composition layer: lean objects, visuals, brushes, damage, Send frame snapshot (REND-01)
+- [ ] 03-08-PLAN.md — Composition types in the API model and two-variant C ABI handles (REND-01)
+- [ ] 03-09-PLAN.md — Border, StackPanel and Canvas layout (LAYT-02)
+- [ ] 03-10-PLAN.md — `ms-appx:///` resolver, host asset loader, BitmapImage, DPI qualifiers (LAYT-09)
+- [ ] 03-11-PLAN.md — Win32 winit host: render thread, software and GL contexts, DwmFlush pacing (APP-03)
+- [ ] 03-12-PLAN.md — Element visuals, frame pipeline, Border painting, headless host and first goldens (APP-04, REND-01, LAYT-02)
+- [ ] 03-13-PLAN.md — Text foundations: harfrust shaping, ICU4X segmentation/bidi, fontique fonts and fallback (REND-03)
+- [ ] 03-14-PLAN.md — UnicodeText layout: wrapping, trimming, MaxLines, line height, shaped-run cache (REND-03)
+- [ ] 03-15-PLAN.md — Grid and definitions, Uno Grid suites, panels golden (LAYT-02)
+- [ ] 03-16-PLAN.md — TextBlock with inlines, corpus metrics through the element, text golden (REND-03)
+- [ ] 03-17-PLAN.md — RelativePanel and VariableSizedWrapGrid (WrapGrid per D-21) (LAYT-02)
+- [ ] 03-18-PLAN.md — Viewbox, ContentPresenter, ItemsPresenter, ScrollContentPresenter (LAYT-02)
+- [ ] 03-19-PLAN.md — Transforms, clips, opacity, FlowDirection, CornerRadius clipping, TransformToVisual (LAYT-06, LAYT-10)
+- [ ] 03-20-PLAN.md — Brushes with live invalidation, gradients, XamlCompositionBrushBase (LAYT-08)
+- [ ] 03-21-PLAN.md — Shapes and geometry with stroke styles (LAYT-07)
+- [ ] 03-22-PLAN.md — Image element and ImageBrush, GIF animation from host time (LAYT-09, LAYT-08)
+- [ ] 03-23-PLAN.md — Combined criterion-3 scene in headless and Win32, Win32 element hosting, hello draws, size re-measure (APP-03, APP-04)
 
 ### Phase 4: Styling, Templating, Animation and Binding
 **Goal**: Controls can be styled, themed, templated, animated and bound the WinUI way: a ControlTemplate built from code changes visual state through the VisualStateManager, and a theme flip re-resolves every live `ThemeResource`.
@@ -326,7 +339,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
-| 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
+| 3. Layout, Composition, Text and First Pixels | 0/23 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
