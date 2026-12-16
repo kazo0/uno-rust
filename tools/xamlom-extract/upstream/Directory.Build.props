@@ -1,0 +1,17 @@
+<Project>
+  <!-- Shared settings for the pinned WinUI XamlOM projects (RESEARCH Pattern 1).
+       The upstream projects are .NET Framework 4.8 legacy csprojs that do not build
+       outside Microsoft; these SDK-style wrappers compile the same file lists
+       (each project's *.Sources.targets) against the pinned export. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS0067;CS0628;CS0618;CS0108;CS0114</NoWarn>
+    <!-- run.ps1 passes -p:XamlOMRoot=<export>/src/dxaml/xcp/tools/XCPTypesAutoGen -->
+    <XamlOMRoot Condition="'$(XamlOMRoot)' == ''">$(MSBuildThisFileDirectory)../../../.cache/xamlom-14364e6c/src/dxaml/xcp/tools/XCPTypesAutoGen</XamlOMRoot>
+  </PropertyGroup>
+</Project>

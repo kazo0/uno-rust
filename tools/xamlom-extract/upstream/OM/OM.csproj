@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>XamlGen.OM</AssemblyName>
+    <RootNamespace>OM</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(XamlOMRoot)/OM/**/*.cs" />
+  </ItemGroup>
+</Project>
