@@ -70,6 +70,20 @@ created: "2026-12-15"
 | T-01-26 | Denial of Service | PNG decode of huge images | low | mitigate | Reject images larger than 8192x8192 before allocating | closed |
 | T-01-27 | Tampering | ci.yml image-diff job | high | mitigate | Same SHA-pinned actions and `contents: read` as 01-01 | closed |
 | T-01-SC (01-11) | Tampering | png crate, Uno packages | low | mitigate | `png` exact pin, in the RESEARCH audit (discretionary, recorded); Uno built from the pinned local source or first-party packages | closed |
+| T-01-28 | Tampering | baseline/results.json cell integrity | medium | mitigate | Publish stamps keyed on app SHA, SDK and argument list; runs and trace files discarded whenever a publish is redone or the cell's SHA/SDK differ; per-run app_sha/dotnet_sdk/traced_publish_utc (WR-09) | closed |
+| T-01-29 | Denial of Service | dotnet publish / ILLink child process | medium | mitigate | `-PublishTimeoutMinutes` and `-PublishMaxWorkingSetGB` caps, `--disable-build-servers`, `taskkill /T /F` of the tree plus any matching ILLink; smoke case A asserts no survivor | closed |
+| T-01-30 | Tampering | smoke.ps1 against committed baseline data | low | mitigate | Refuses to start on a dirty results.json/traces; backs up and restores results.json in `finally`; deletes only chefs-untrimmed traces; asserts a clean `git status` at the end | closed |
+| T-01-31 | Information Disclosure | failure records written to results.json | low | mitigate | `$env:USERPROFILE` replaced by `%USERPROFILE%` in the ILLink command line, stage and samples before writing | closed |
+| T-01-SC (01-12) | Tampering | NuGet / dotnet tools | low | mitigate | No package or tool added; dotnet-trace 10.0.750501 and TraceEvent 4.0.2 pins unchanged | closed |
+| T-01-32 | Repudiation | SPIKE-REPORT.md / ADR 0001 provenance claims | medium | mitigate | Every SHA, SDK version and stall figure is copied from results.json, BASELINE.md or HANDOFF-MACHINE-MOVE.md; grep gates check the corrected values; the false sentence is gated to absent | closed |
+| T-01-SC (01-13) | Tampering | packages and tools | low | accept | Documentation only; nothing is installed or downloaded | closed — accepted risk |
+| T-01-33 | Tampering | `Icu.Breaks` reading unpinned, GC-relocatable memory (corrupted SPIKE-05 evidence or an access violation) | medium | mitigate | Iterator lifetime moved inside `fixed`; evidence regenerated and diffed against the committed files; structural grep gates on the pinned block | closed |
+| T-01-SC (01-14) | Tampering | NuGet HarfBuzzSharp 15.0.0.1, Uno.icu-win 77.4.1 | low | mitigate | No package added or bumped; existing pins unchanged | closed |
+| T-01-34 | Denial of Service | Gallery ILLink pass (hours of CPU, tens of GB) | medium | mitigate | run.ps1 caps: 90 min unmitigated, 60 min per rung, 32 GB working set; one publish at a time; no rung re-run after its cap; escalation instead of retry | closed |
+| T-01-35 | Information Disclosure | committed traces and failure records | low | mitigate | Scan speedscope JSON and results.json for `C:\Users\` before commit; run.ps1 redacts USERPROFILE in ILLink command lines and samples (01-12); diagnostic `.nettrace` files stay in gitignored baseline/.work | closed |
+| T-01-36 | Repudiation | adopted mitigation or machine change hidden behind the numbers | medium | mitigate | extra_publish_args, publish_command, illink_version, cpu, os, ram_gb recorded per cell; BASELINE.md attempts table, deviation paragraph and per-machine provenance; D-09 owner sign-off item names both | closed |
+| T-01-37 | Tampering | cloned Gallery sources at e724bfda | low | accept | First-party unoplatform repo pinned by SHA, cloned into gitignored baseline/.work; same exposure as the 01-10 measurement | closed — accepted risk |
+| T-01-SC (01-15) | Tampering | NuGet Microsoft.NET.ILLink.Tasks 11.0.1 / 10.0.11 | low | mitigate | First-party Microsoft packages, exact versions, already present in the local NuGet cache; version confirmed from the running ILLink path | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -84,6 +98,8 @@ created: "2026-12-15"
 | AR-01 | T-01-12 | SendInput automation is a local interactive spike only, bounded to the spike window rect and fixed duration; never run in CI | plan 01-05 disposition: accept | 2026-12-14 |
 | AR-02 | T-01-23 | First-party unoplatform Chefs/Gallery repos pinned by SHA and cloned into gitignored `baseline/.work/` | plan 01-10 disposition: accept | 2026-12-14 |
 | AR-03 | T-01-SC (01-03) | No new registry crates beyond those already audited in prior plans; path dependency only | plan 01-03 disposition: accept | 2026-12-14 |
+| AR-04 | T-01-SC (01-13) | Documentation only; nothing is installed or downloaded | plan 01-13 disposition: accept | 2026-12-15 |
+| AR-05 | T-01-37 | First-party unoplatform repo pinned by SHA, cloned into gitignored baseline/.work; same exposure as the 01-10 measurement | plan 01-15 disposition: accept | 2026-12-15 |
 
 *Accepted risks do not resurface in future audit runs.*
 
@@ -105,3 +121,11 @@ created: "2026-12-15"
 - [x] `status: verified` set in frontmatter
 
 **Approval:** verified 2026-12-15
+
+## Security Audit 2026-12-16
+
+| Metric | Count |
+|---|---|
+| Threats found | 52 |
+| Closed | 52 |
+| Open | 0 |
