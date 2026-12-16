@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 02-object-model-and-api-model
 source: [02-VERIFICATION.md]
 started: 2026-12-16T16:05:00Z
@@ -35,5 +35,11 @@ blocked: 0
   reason: "User reported: fix it"
   severity: major
   test: 1
-  artifacts: []
-  missing: []
+  root_cause: "ObservableVector mutators (set_at, remove_at, remove_at_end, clear, replace_all in crates/uno-element/src/observable_vector.rs:137-235) drop displaced Values while the items RefCell borrow is held; dropping a Value::Foreign runs the host release callback synchronously (ForeignRef::drop), and dropping a last Value::Object runs release_box, which can drop a ForeignSlot callback — a callback that re-enters the collection panics with already borrowed"
+  artifacts:
+    - path: "crates/uno-element/src/observable_vector.rs"
+      issue: "all five mutators drop displaced Values inside the items borrow scope"
+  missing:
+    - "Move displaced Values out of the borrow scope and drop them after the RefCell guard is released, matching property_system.rs::update (std::mem::replace/take for set_at/clear/replace_all; return removed item from remove_at/remove_at_end)"
+    - "Regression tests with a Value::Foreign whose release callback re-enters the vector (size()/remove_at) for each mutator"
+  debug_session: .planning/debug/observable-vector-borrow-across-drop.md
