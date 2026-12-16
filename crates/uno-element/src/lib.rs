@@ -36,8 +36,11 @@ pub mod live_tree;
 pub mod namescope;
 pub mod observable_vector;
 pub mod panel;
+pub mod relative_panel;
 pub mod routed_event;
 pub mod routed_event_args;
+pub mod rp_graph;
+pub mod rp_node;
 pub mod run;
 pub mod span;
 pub mod stack_panel;
@@ -45,7 +48,10 @@ pub mod text_block;
 pub mod ui_element;
 pub mod ui_element_collection;
 pub mod user_control;
+pub mod variable_sized_wrap_grid;
+pub mod variable_sized_wrap_grid_occupancy_map;
 pub mod visual_tree_helper;
+pub mod wrap_grid;
 pub mod xaml_root;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
@@ -72,7 +78,7 @@ pub use run::Run;
 pub use span::{Bold, Italic, Span, Underline};
 pub use layout_manager::{
     LayoutError, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
-    update_layout,
+    take_layout_error, update_layout,
 };
 pub use layout_storage::LayoutStorage;
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
@@ -83,14 +89,20 @@ pub use namescope::{
 };
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
+pub use relative_panel::RelativePanel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
+pub use rp_graph::{RPGraph, RelativePanelError};
+pub use rp_node::RPNode;
 pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use stack_panel::StackPanel;
 pub use text_block::TextBlock;
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;
+pub use variable_sized_wrap_grid::VariableSizedWrapGrid;
+pub use variable_sized_wrap_grid_occupancy_map::{OccupancyBlock, OccupancyMap};
 pub use visual_tree_helper::VisualTreeHelper;
+pub use wrap_grid::compute_alignment_offsets;
 pub use xaml_root::{
     XamlRoot, XamlRootChangedEventArgs, XamlRootChangedHandlerFn,
 };

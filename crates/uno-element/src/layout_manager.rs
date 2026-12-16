@@ -22,7 +22,7 @@
 //! may enqueue more requests while they run, so the queue is moved out first and no borrow is
 //! held across a handler call (ADR 0003). WinUI raises the batch in reverse queue order.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 
 use uno_base::{Strong, Weak};
@@ -50,14 +50,54 @@ pub const WARNING_LAYOUT_ITERATIONS: u32 = 8;
 pub enum LayoutError {
     /// Layout re-dirtied itself past [`MAX_LAYOUT_ITERATIONS`] (`AG_E_LAYOUT_CYCLE`).
     Cycle,
+    /// RelativePanel `AG_E_RELATIVEPANEL_CIRCULAR_DEP` (`RPGraph.cpp:1107-1117`): a child's
+    /// constraints form a cycle.
+    RelativePanelCircularDependency,
+    /// RelativePanel `AG_E_RELATIVEPANEL_NAME_NOT_FOUND` (`RPGraph.cpp:291-297`): a constraint
+    /// names no child of the panel.
+    RelativePanelNameNotFound,
+    /// RelativePanel `AG_E_RELATIVEPANEL_REF_NOT_FOUND` (`RPGraph.cpp:315-319`): a constraint
+    /// references an element that is not a child of the panel.
+    RelativePanelReferenceNotFound,
 }
 
 impl fmt::Display for LayoutError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LayoutError::Cycle => f.write_str("layout cycle exceeded the iteration budget"),
+            LayoutError::RelativePanelCircularDependency => {
+                f.write_str("RelativePanel constraint graph has a circular dependency")
+            }
+            LayoutError::RelativePanelNameNotFound => {
+                f.write_str("RelativePanel constraint names no child")
+            }
+            LayoutError::RelativePanelReferenceNotFound => {
+                f.write_str("RelativePanel constraint references an element outside the panel")
+            }
         }
     }
+}
+
+// A layout error raised during a measure/arrange callout (`MeasureOverride` in WinUI returns
+// `E_FAIL` with an `AG_E_*` code; Rust overrides have no `Result` return, so the error is
+// parked here and reported by `update_layout`).
+thread_local! {
+    static PENDING_LAYOUT_ERROR: Cell<Option<LayoutError>> = const { Cell::new(None) };
+}
+
+/// Records a layout error raised during a measure or arrange callout. The first error of the
+/// pass wins, matching WinUI's fail-fast `IFC` propagation.
+pub(crate) fn record_layout_error(error: LayoutError) {
+    PENDING_LAYOUT_ERROR.with(|slot| {
+        if slot.get().is_none() {
+            slot.set(Some(error));
+        }
+    });
+}
+
+/// Takes and clears the layout error recorded during the last measure/arrange callout.
+pub fn take_layout_error() -> Option<LayoutError> {
+    PENDING_LAYOUT_ERROR.with(Cell::take)
 }
 
 impl std::error::Error for LayoutError {}
@@ -277,6 +317,8 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
     }
     LAYOUT.with(|layout| layout.borrow_mut().in_update_layout = true);
     let _guard = UpdateLayoutGuard;
+    // Discard any error left over from a detached measure/arrange call before this pass.
+    let _ = take_layout_error();
 
     let mut remaining = MAX_LAYOUT_ITERATIONS;
     let mut completed = false;
@@ -300,6 +342,12 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
                 completed = true;
                 break;
             }
+        }
+        // A measure/arrange override recorded a layout error (RelativePanel's AG_E_* codes):
+        // stop the pass and report it instead of looping on a failed graph.
+        if let Some(error) = take_layout_error() {
+            clear_size_changed_queue();
+            return Err(error);
         }
     }
 

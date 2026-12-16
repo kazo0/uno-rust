@@ -1,0 +1,20 @@
+{
+  "blob": "eb3a76ab563c0ace8f393d6e79560ef2ff705846",
+  "path": "src/Uno.UI.RuntimeTests/IntegrationTests/dxaml/controls/variablesizedwrapgrid/VariableSizedWrapGridIntegrationTests.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "CanChangeRowAndColumnSpans"
+    },
+    {
+      "disposition": "ported",
+      "name": "CanWrapItemsHorizontally"
+    },
+    {
+      "disposition": "ported",
+      "name": "CanWrapItemsVertically"
+    }
+  ]
+}

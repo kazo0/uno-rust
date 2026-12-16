@@ -34,12 +34,14 @@ use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
 use crate::line_break::LineBreak;
 use crate::panel::Panel;
+use crate::relative_panel::RelativePanel;
 use crate::run::Run;
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
 use crate::ui_element::UIElement;
 use crate::user_control::UserControl;
+use crate::variable_sized_wrap_grid::VariableSizedWrapGrid;
 
 /// Why activation by name did not produce an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,8 +81,10 @@ pub static VTABLES: &[&ClassVTable] = &[
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
     ItemCollection::class_vtable(),             // 319
+    RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
+    VariableSizedWrapGrid::class_vtable(),      // 470
     DependencyObjectCollection::class_vtable(), // 509
     Bold::class_vtable(),                       // 516
     InlineCollection::class_vtable(),           // 521

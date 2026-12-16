@@ -1,0 +1,399 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        320,
+        180
+      ],
+      "name": "root",
+      "render_size": [
+        320,
+        180
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        160,
+        180
+      ],
+      "layout_slot": [
+        0,
+        0,
+        160,
+        180
+      ],
+      "name": "vswg_v",
+      "render_size": [
+        160,
+        180
+      ]
+    },
+    {
+      "actual_offset": [
+        33.599998474121094,
+        48
+      ],
+      "desired": [
+        12,
+        9.600000381469727
+      ],
+      "layout_slot": [
+        19.200000762939453,
+        22.399999618530273,
+        40.79999923706055,
+        60
+      ],
+      "name": "v_i0",
+      "render_size": [
+        12,
+        9.600000381469727
+      ]
+    },
+    {
+      "actual_offset": [
+        52,
+        116
+      ],
+      "desired": [
+        16,
+        8
+      ],
+      "layout_slot": [
+        19.200000762939453,
+        104.80000305175781,
+        80.80000305175781,
+        30.399999618530273
+      ],
+      "name": "v_i1",
+      "render_size": [
+        16,
+        8
+      ]
+    },
+    {
+      "actual_offset": [
+        60,
+        67.19999694824219
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        60,
+        67.19999694824219,
+        80.80000305175781,
+        60
+      ],
+      "name": "v_i2",
+      "render_size": [
+        80.80000305175781,
+        60
+      ]
+    },
+    {
+      "actual_offset": [
+        115.19999694824219,
+        94.4000015258789
+      ],
+      "desired": [
+        10.399999618530273,
+        7.199999809265137
+      ],
+      "layout_slot": [
+        100,
+        82.4000015258789,
+        40.79999923706055,
+        30.399999618530273
+      ],
+      "name": "v_i3",
+      "render_size": [
+        10.399999618530273,
+        7.199999809265137
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "v_i4",
+      "render_size": [
+        0,
+        0
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        14.399999618530273,
+        6.400000095367432
+      ],
+      "layout_slot": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "v_i5",
+      "render_size": [
+        0,
+        0
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "v_i6",
+      "render_size": [
+        0,
+        0
+      ]
+    },
+    {
+      "actual_offset": [
+        160,
+        0
+      ],
+      "desired": [
+        160,
+        180
+      ],
+      "layout_slot": [
+        160,
+        0,
+        160,
+        180
+      ],
+      "name": "vswg_h",
+      "render_size": [
+        198.39999389648438,
+        240
+      ]
+    },
+    {
+      "actual_offset": [
+        91.19999694824219,
+        145.60000610351562
+      ],
+      "desired": [
+        12,
+        9.600000381469727
+      ],
+      "layout_slot": [
+        76.80000305175781,
+        120,
+        40.79999923706055,
+        60
+      ],
+      "name": "h_i0",
+      "render_size": [
+        12,
+        9.600000381469727
+      ]
+    },
+    {
+      "actual_offset": [
+        150.39999389648438,
+        131.1999969482422
+      ],
+      "desired": [
+        16,
+        8
+      ],
+      "layout_slot": [
+        117.5999984741211,
+        120,
+        80.80000305175781,
+        30.399999618530273
+      ],
+      "name": "h_i1",
+      "render_size": [
+        16,
+        8
+      ]
+    },
+    {
+      "actual_offset": [
+        117.5999984741211,
+        150.39999389648438
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        117.5999984741211,
+        150.39999389648438,
+        80.80000305175781,
+        60
+      ],
+      "name": "h_i2",
+      "render_size": [
+        80.80000305175781,
+        60
+      ]
+    },
+    {
+      "actual_offset": [
+        92,
+        192
+      ],
+      "desired": [
+        10.399999618530273,
+        7.199999809265137
+      ],
+      "layout_slot": [
+        76.80000305175781,
+        180,
+        40.79999923706055,
+        30.399999618530273
+      ],
+      "name": "h_i3",
+      "render_size": [
+        10.399999618530273,
+        7.199999809265137
+      ]
+    },
+    {
+      "actual_offset": [
+        76.80000305175781,
+        210.39999389648438
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        76.80000305175781,
+        210.39999389648438,
+        40.79999923706055,
+        30.399999618530273
+      ],
+      "name": "h_i4",
+      "render_size": [
+        40.79999923706055,
+        30.399999618530273
+      ]
+    },
+    {
+      "actual_offset": [
+        130.39999389648438,
+        222.39999389648438
+      ],
+      "desired": [
+        14.399999618530273,
+        6.400000095367432
+      ],
+      "layout_slot": [
+        117.5999984741211,
+        210.39999389648438,
+        40.79999923706055,
+        30.399999618530273
+      ],
+      "name": "h_i5",
+      "render_size": [
+        14.399999618530273,
+        6.400000095367432
+      ]
+    },
+    {
+      "actual_offset": [
+        157.60000610351562,
+        210.39999389648438
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        157.60000610351562,
+        210.39999389648438,
+        40.79999923706055,
+        30.399999618530273
+      ],
+      "name": "h_i6",
+      "render_size": [
+        40.79999923706055,
+        30.399999618530273
+      ]
+    }
+  ],
+  "scale": 1.25,
+  "scene": "vswg-spans",
+  "source": "winui@14364e6c src/dxaml/xcp/dxaml/lib/VariableSizedWrapGrid_Partial.cpp:77-584, src/dxaml/xcp/dxaml/lib/VariableSizedWrapGrid_OccupancyMap.cpp:182-573",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    320,
+    180
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "blob": "fef70c1b327d386dcb060566f41b201192adb3a0",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RelativePanel.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Child_Aligns_Horizontal_Center_With_Panel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Aligns_Two_Directions_Center_With_Panel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Aligns_Vertical_Center_With_Panel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Padding_Set_In_SizeChanged"
+    }
+  ]
+}
