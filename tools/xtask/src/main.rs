@@ -6,8 +6,10 @@
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
 
 mod capi;
+mod core_purity;
 mod image_diff;
 mod port_status;
+mod skia_gate;
 mod stub_gate;
 
 use std::path::{Path, PathBuf};
