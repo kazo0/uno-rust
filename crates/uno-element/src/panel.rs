@@ -1,0 +1,99 @@
+//! `Microsoft.UI.Xaml.Controls.Panel`: the base of containers with a `Children` collection
+//! (TREE-01).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/panel.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Panel_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Panel/Panel.cs
+//! Implements: Microsoft.UI.Xaml.Controls.Panel
+//!
+//! `Panel` is abstract in the API model (`TYPE_FLAG_ABSTRACT`), so `activate` refuses it; its
+//! class data carries the `Children` collection object (`UIElementCollection`) that subclasses
+//! such as `Canvas` inherit. Measure/arrange are Phase 3.
+
+use uno_base::Strong;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_PANEL_CHILDREN, TYPE_PANEL};
+use uno_props::{ClassVTable, DependencyObject, Value};
+
+use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
+use crate::ui_element_collection::UIElementCollection;
+
+/// Class-specific state of a Panel: its `Children` collection object.
+pub(crate) struct PanelData {
+    pub(crate) children: Option<Strong<DependencyObject>>,
+}
+
+pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_PANEL),
+    base: Some(&FRAMEWORK_ELEMENT_VTABLE),
+    create: Some(create_panel),
+    on_property_changed: None,
+    default_value: Some(panel_default_value),
+    drain_class_data: Some(drain_panel_class_data),
+};
+
+fn create_panel(type_index: TypeIndex) -> Strong<DependencyObject> {
+    create_panel_object(type_index, &PANEL_VTABLE)
+}
+
+/// Allocates a Panel-shaped object (Panel or a subclass such as Canvas) with its `Children`
+/// collection. The vtable's `create` hook passes the object's own (possibly dynamic) type
+/// index.
+pub(crate) fn create_panel_object(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let object = DependencyObject::with_type(type_index, vtable);
+    let children = UIElementCollection::create_with_owner(&object);
+    object.set_class_data(PanelData {
+        children: Some(children),
+    });
+    object
+}
+
+/// `Panel.Children` default: the panel's child collection (WinUI creates the collection with
+/// the panel as owner).
+pub(crate) fn panel_default_value(
+    object: &DependencyObject,
+    property: PropertyIndex,
+) -> Option<Value> {
+    if property == PropertyIndex(PROP_PANEL_CHILDREN) {
+        return Panel::children(object).map(Value::Object);
+    }
+    PANEL_VTABLE
+        .base
+        .and_then(|base| base.default_value)
+        .and_then(|hook| hook(object, property))
+}
+
+/// Moves the `Children` collection into the release worklist; its own `drain_class_data` hook
+/// then releases the child elements iteratively.
+pub(crate) fn drain_panel_class_data(
+    object: &DependencyObject,
+    out: &mut Vec<Strong<DependencyObject>>,
+) {
+    if let Some(Some(children)) =
+        object.class_data_mut::<PanelData, _>(|data| data.children.take())
+    {
+        out.push(children);
+    }
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.Panel`; instances are
+/// `Strong<DependencyObject>` like every other object.
+pub struct Panel;
+
+impl Panel {
+    /// The class vtable, for base chaining and activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &PANEL_VTABLE
+    }
+
+    /// The panel's `Children` collection object.
+    pub fn children(panel: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        panel
+            .class_data::<PanelData, _>(|data| data.children.clone())
+            .flatten()
+    }
+}

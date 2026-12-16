@@ -60,7 +60,7 @@ pub struct SolidColorBrush;
 
 impl SolidColorBrush {
     /// The class vtable, for activation by name (plan 02-12).
-    pub fn class_vtable() -> &'static ClassVTable {
+    pub const fn class_vtable() -> &'static ClassVTable {
         &SOLID_COLOR_BRUSH_VTABLE
     }
 

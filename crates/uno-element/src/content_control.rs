@@ -1,0 +1,120 @@
+//! `Microsoft.UI.Xaml.Controls.ContentControl`: a Control with a logical `Content` child
+//! (TREE-01).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/ContentControl.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentControl_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ContentControl/ContentControl.cs
+//! Implements: Microsoft.UI.Xaml.Controls.ContentControl
+//!
+//! `CContentControl::Content` (:224-310) removes the old logical child and adds the new one
+//! when it is a `DependencyObject`; here the change is handled in the vtable's
+//! `on_property_changed` hook (after the 02-09 store mutation): a UIElement content gets its
+//! weak parent set to the ContentControl, and replacing it clears the old child's parent.
+//! Non-UIElement content (a string) is stored in the property store with no parent link.
+//!
+//! Content is a logical child, not a visual child: before templates (Phase 4) the
+//! ContentControl has no visual children (`VisualTreeHelper::get_children_count` is 0), as
+//! in WinUI.
+
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, TYPE_CONTENTCONTROL};
+use uno_props::{
+    ClassVTable, DependencyObject, PropertyChange, PropertyError, Value,
+};
+
+use crate::control::CONTROL_VTABLE;
+use crate::ui_element::is_ui_element;
+
+/// Class-specific state shared by ContentControl and UserControl: a weak self-reference so the
+/// after-mutation property hook can set a child's parent without owning itself.
+pub(crate) struct ContentHostData {
+    pub(crate) self_weak: Weak<DependencyObject>,
+}
+
+pub(crate) static CONTENT_CONTROL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_CONTENTCONTROL),
+    base: Some(&CONTROL_VTABLE),
+    create: Some(create_content_control),
+    on_property_changed: Some(content_control_property_changed),
+    default_value: None,
+    drain_class_data: None,
+};
+
+fn create_content_control(type_index: TypeIndex) -> Strong<DependencyObject> {
+    let object = DependencyObject::with_type(type_index, &CONTENT_CONTROL_VTABLE);
+    object.set_class_data(ContentHostData {
+        self_weak: object.downgrade(),
+    });
+    object
+}
+
+/// Shared Content/UserControl parent maintenance: clears the old UIElement child's parent
+/// when it was this host, and sets the new UIElement child's parent to this host.
+pub(crate) fn sync_content_parent(
+    object: &DependencyObject,
+    change: &PropertyChange,
+    content_property: PropertyIndex,
+) {
+    if change.property != content_property {
+        return;
+    }
+    let Some(host) = object
+        .class_data::<ContentHostData, _>(|data| data.self_weak.upgrade())
+        .flatten()
+    else {
+        return;
+    };
+    if let Value::Object(old) = &change.old_value
+        && is_ui_element(old)
+        && old.parent().is_some_and(|parent| parent.ptr_eq(&host))
+    {
+        old.set_parent(None);
+    }
+    if let Value::Object(new) = &change.new_value
+        && is_ui_element(new)
+    {
+        new.set_parent(Some(&host));
+    }
+}
+
+fn content_control_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = CONTENT_CONTROL_VTABLE
+        .base
+        .and_then(|base| base.on_property_changed)
+    {
+        base(object, change);
+    }
+    sync_content_parent(
+        object,
+        change,
+        PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+    );
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.ContentControl`; instances are
+/// `Strong<DependencyObject>` like every other object.
+pub struct ContentControl;
+
+impl ContentControl {
+    /// The class vtable, for base chaining and activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &CONTENT_CONTROL_VTABLE
+    }
+
+    /// Creates an empty ContentControl.
+    pub fn create() -> Strong<DependencyObject> {
+        create_content_control(TypeIndex(TYPE_CONTENTCONTROL))
+    }
+
+    /// The current `Content` value (default null).
+    pub fn content(control: &DependencyObject) -> Value {
+        control.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT))
+    }
+
+    /// Sets `Content` (`SetValue(ContentProperty, value)`).
+    pub fn set_content(control: &DependencyObject, content: Value) -> Result<(), PropertyError> {
+        control.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), content)
+    }
+}

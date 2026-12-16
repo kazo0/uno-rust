@@ -47,7 +47,7 @@ pub struct ItemCollection;
 
 impl ItemCollection {
     /// The class vtable, for activation by name.
-    pub fn class_vtable() -> &'static ClassVTable {
+    pub const fn class_vtable() -> &'static ClassVTable {
         &ITEM_COLLECTION_VTABLE
     }
 
