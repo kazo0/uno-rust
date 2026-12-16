@@ -48,3 +48,14 @@ files: crates/uno-element/src/items_presenter.rs
 upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ItemsControl/ItemsPresenter.cs:190-256
 reason: Uno's ItemsPresenter wraps Header/Footer in ContentControls; until Phase 4 templates exist the port hosts them in ContentPresenter children (same single-child layout path). ItemsControl coupling, HeaderTemplate/FooterTemplate and snap points stay Phase 4/Phase 7.
 evidence: `items_presenter_header_footer_stacking`, `when_header_height_changed`, `when_footer_height_changed` assert the header/footer hosts, panel stretch and slot positions; `items_presenter_padding_matches_oracle` matches the standalone no-header oracle.
+
+## ScrollContentPresenter
+
+The `scp` and `scp_child` nodes of `presenters-content` match the Uno oracle exactly at all four
+scales (desired 100x80, child 300x300 at (0,0,300,300), no overrides).
+
+kind: behaviour
+files: crates/uno-element/src/scroll_content_presenter.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollContentPresenter_Partial.cpp:2258-2316; uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/ScrollContentPresenter.Managed.cs:495-507
+reason: WinUI computes a negated offset for direct manipulation and Uno applies it to the content visual's AnchorPoint; the port applies the negated offset to the child's arrange rect as the plan's behavior requires. Zoom is fixed at 1.0, there is no ScrollViewer/IScrollInfo owner, and snap points/BringIntoView/scroll input are Phase 7 (LAYT-05).
+evidence: `scroll_content_presenter_offset_clamp` asserts the child slot and offset are the negated clamped offsets and that NaN offsets become 0; `scroll_content_presenter_clip` asserts the bounds clip follows CanContentRenderOutsideBounds.

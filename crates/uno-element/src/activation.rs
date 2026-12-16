@@ -38,6 +38,7 @@ use crate::line_break::LineBreak;
 use crate::panel::Panel;
 use crate::relative_panel::RelativePanel;
 use crate::run::Run;
+use crate::scroll_content_presenter::ScrollContentPresenter;
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
@@ -89,6 +90,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
+    ScrollContentPresenter::class_vtable(),     // 425
     VariableSizedWrapGrid::class_vtable(),      // 470
     Viewbox::class_vtable(),                    // 471
     DependencyObjectCollection::class_vtable(), // 509
