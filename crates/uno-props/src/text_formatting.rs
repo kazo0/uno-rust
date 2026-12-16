@@ -28,7 +28,11 @@ use uno_meta::tables::{
     PROP_CONTROL_CHARACTERSPACING, PROP_CONTROL_FONTFAMILY, PROP_CONTROL_FONTSIZE,
     PROP_CONTROL_FONTSTRETCH, PROP_CONTROL_FONTSTYLE, PROP_CONTROL_FONTWEIGHT,
     PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISTEXTSCALEFACTORENABLED,
-    PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED, PROP_TEXTBLOCK_CHARACTERSPACING,
+    PROP_RICHTEXTBLOCK_CHARACTERSPACING, PROP_RICHTEXTBLOCK_FONTFAMILY,
+    PROP_RICHTEXTBLOCK_FONTSIZE, PROP_RICHTEXTBLOCK_FONTSTRETCH,
+    PROP_RICHTEXTBLOCK_FONTSTYLE, PROP_RICHTEXTBLOCK_FONTWEIGHT,
+    PROP_RICHTEXTBLOCK_FOREGROUND, PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+    PROP_TEXTBLOCK_CHARACTERSPACING,
     PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FONTSTRETCH,
     PROP_TEXTBLOCK_FONTSTYLE, PROP_TEXTBLOCK_FONTWEIGHT, PROP_TEXTBLOCK_FOREGROUND,
     PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, PROP_TEXTELEMENT_CHARACTERSPACING,
@@ -60,30 +64,37 @@ pub fn family_of(property: PropertyIndex) -> Option<TextFamily> {
     let family = match property.0 {
         PROP_CONTROL_CHARACTERSPACING
         | PROP_TEXTBLOCK_CHARACTERSPACING
+        | PROP_RICHTEXTBLOCK_CHARACTERSPACING
         | PROP_TEXTELEMENT_CHARACTERSPACING
         | PROP_CONTENTPRESENTER_CHARACTERSPACING => TextFamily::CharacterSpacing,
         PROP_CONTROL_FONTFAMILY
         | PROP_TEXTBLOCK_FONTFAMILY
+        | PROP_RICHTEXTBLOCK_FONTFAMILY
         | PROP_TEXTELEMENT_FONTFAMILY
         | PROP_CONTENTPRESENTER_FONTFAMILY => TextFamily::FontFamily,
         PROP_CONTROL_FONTSIZE
         | PROP_TEXTBLOCK_FONTSIZE
+        | PROP_RICHTEXTBLOCK_FONTSIZE
         | PROP_TEXTELEMENT_FONTSIZE
         | PROP_CONTENTPRESENTER_FONTSIZE => TextFamily::FontSize,
         PROP_CONTROL_FONTSTRETCH
         | PROP_TEXTBLOCK_FONTSTRETCH
+        | PROP_RICHTEXTBLOCK_FONTSTRETCH
         | PROP_TEXTELEMENT_FONTSTRETCH
         | PROP_CONTENTPRESENTER_FONTSTRETCH => TextFamily::FontStretch,
         PROP_CONTROL_FONTSTYLE
         | PROP_TEXTBLOCK_FONTSTYLE
+        | PROP_RICHTEXTBLOCK_FONTSTYLE
         | PROP_TEXTELEMENT_FONTSTYLE
         | PROP_CONTENTPRESENTER_FONTSTYLE => TextFamily::FontStyle,
         PROP_CONTROL_FONTWEIGHT
         | PROP_TEXTBLOCK_FONTWEIGHT
+        | PROP_RICHTEXTBLOCK_FONTWEIGHT
         | PROP_TEXTELEMENT_FONTWEIGHT
         | PROP_CONTENTPRESENTER_FONTWEIGHT => TextFamily::FontWeight,
         PROP_CONTROL_FOREGROUND
         | PROP_TEXTBLOCK_FOREGROUND
+        | PROP_RICHTEXTBLOCK_FOREGROUND
         | PROP_TEXTELEMENT_FOREGROUND
         | PROP_CONTENTPRESENTER_FOREGROUND => TextFamily::Foreground,
         PROP_CONTROL_ISTEXTSCALEFACTORENABLED
@@ -114,6 +125,8 @@ pub fn corresponding_property(
         TextFamily::CharacterSpacing => {
             if is_text_block {
                 PROP_TEXTBLOCK_CHARACTERSPACING
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_CHARACTERSPACING
             } else if is_control {
                 PROP_CONTROL_CHARACTERSPACING
             } else if is_content_presenter {
@@ -127,6 +140,8 @@ pub fn corresponding_property(
         TextFamily::FontFamily => {
             if is_text_block {
                 PROP_TEXTBLOCK_FONTFAMILY
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_FONTFAMILY
             } else if is_control {
                 PROP_CONTROL_FONTFAMILY
             } else if is_content_presenter {
@@ -140,6 +155,8 @@ pub fn corresponding_property(
         TextFamily::FontSize => {
             if is_text_block {
                 PROP_TEXTBLOCK_FONTSIZE
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_FONTSIZE
             } else if is_control {
                 PROP_CONTROL_FONTSIZE
             } else if is_content_presenter {
@@ -153,6 +170,8 @@ pub fn corresponding_property(
         TextFamily::FontStretch => {
             if is_text_block {
                 PROP_TEXTBLOCK_FONTSTRETCH
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_FONTSTRETCH
             } else if is_control {
                 PROP_CONTROL_FONTSTRETCH
             } else if is_content_presenter {
@@ -166,6 +185,8 @@ pub fn corresponding_property(
         TextFamily::FontStyle => {
             if is_text_block {
                 PROP_TEXTBLOCK_FONTSTYLE
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_FONTSTYLE
             } else if is_control {
                 PROP_CONTROL_FONTSTYLE
             } else if is_content_presenter {
@@ -179,6 +200,8 @@ pub fn corresponding_property(
         TextFamily::FontWeight => {
             if is_text_block {
                 PROP_TEXTBLOCK_FONTWEIGHT
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_FONTWEIGHT
             } else if is_control {
                 PROP_CONTROL_FONTWEIGHT
             } else if is_content_presenter {
@@ -192,6 +215,8 @@ pub fn corresponding_property(
         TextFamily::Foreground => {
             if is_text_block {
                 PROP_TEXTBLOCK_FOREGROUND
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_FOREGROUND
             } else if is_control {
                 PROP_CONTROL_FOREGROUND
             } else if is_content_presenter {
@@ -296,5 +321,35 @@ mod tests {
             corresponding_property(TextFamily::Foreground, &run),
             Some(PropertyIndex(PROP_TEXTELEMENT_FOREGROUND))
         );
+    }
+
+    #[test]
+    fn rich_text_block_resolves_all_family_properties() {
+        let rich_text_block = object_of(TYPE_RICHTEXTBLOCK);
+        let expected = [
+            (TextFamily::CharacterSpacing, PROP_RICHTEXTBLOCK_CHARACTERSPACING),
+            (TextFamily::FontFamily, PROP_RICHTEXTBLOCK_FONTFAMILY),
+            (TextFamily::FontSize, PROP_RICHTEXTBLOCK_FONTSIZE),
+            (TextFamily::FontStretch, PROP_RICHTEXTBLOCK_FONTSTRETCH),
+            (TextFamily::FontStyle, PROP_RICHTEXTBLOCK_FONTSTYLE),
+            (TextFamily::FontWeight, PROP_RICHTEXTBLOCK_FONTWEIGHT),
+            (TextFamily::Foreground, PROP_RICHTEXTBLOCK_FOREGROUND),
+            (
+                TextFamily::IsTextScaleFactorEnabled,
+                PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+            ),
+        ];
+        for (family, property) in expected {
+            assert_eq!(
+                corresponding_property(family, &rich_text_block),
+                Some(PropertyIndex(property)),
+                "RichTextBlock maps {family:?} to its own DP"
+            );
+            assert_eq!(
+                family_of(PropertyIndex(property)),
+                Some(family),
+                "RichTextBlock DP {property} maps back to {family:?}"
+            );
+        }
     }
 }
