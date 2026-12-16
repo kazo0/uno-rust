@@ -90,6 +90,9 @@ pub enum PropertyError {
     AlreadyParented,
     /// The element is the host itself or one of its ancestors.
     Cycle,
+    /// The value's range is invalid for this property (WinUI `ValidateFloatValue`,
+    /// `E_INVALIDARG`): e.g. NaN or a negative Min/Max width/height.
+    InvalidValue,
 }
 
 impl fmt::Display for PropertyError {
@@ -104,6 +107,7 @@ impl fmt::Display for PropertyError {
             PropertyError::InvalidSource => "base value source cannot be set directly",
             PropertyError::AlreadyParented => "element is already the child of another element",
             PropertyError::Cycle => "element is the host or one of its ancestors",
+            PropertyError::InvalidValue => "value is not valid for this property",
         };
         f.write_str(text)
     }

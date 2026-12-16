@@ -113,4 +113,13 @@ impl Panel {
             .class_data::<PanelData, _>(|data| data.children.clone())
             .flatten()
     }
+
+    /// Allocates a Panel-shaped object (with its `Children` collection) whose class vtable is
+    /// `vtable`: the Rust counterpart of a custom `Panel` subclass in app code.
+    pub fn create_with_vtable(
+        type_index: TypeIndex,
+        vtable: &'static ClassVTable,
+    ) -> Strong<DependencyObject> {
+        create_panel_object(type_index, vtable)
+    }
 }
