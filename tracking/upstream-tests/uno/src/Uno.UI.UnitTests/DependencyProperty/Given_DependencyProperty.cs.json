@@ -13,11 +13,11 @@
       "name": "When_AddParentChanged_OnParentChanged"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "ported",
       "name": "When_Animating_And_Animation_Is_Done_Then_Returns_Local"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:02-15:inheritance",
       "name": "When_BuiltInStyle_Set_Then_Takes_Precedence_Over_Inherited_Value"
     },
     {
@@ -89,11 +89,11 @@
       "name": "When_DefaultValueOverride"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "ported",
       "name": "When_Each_Precedence_Set_Then_Highest_Wins"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "ported",
       "name": "When_FastLocal_Promoted"
     },
     {
@@ -261,43 +261,43 @@
       "name": "When_SetValue_and_NoMetadata"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_Style_MultipleProperty"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_Style_Property"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_Style_Property_FromCallback_PrecedenceInContext_No_Local"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_Style_Property_PrecedenceInContext"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_Style_Property_PrecedenceInContext_No_Local"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_With_Both_Style_And_LocalValue"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:style",
       "name": "When_Set_Within_Style_Application"
     },
     {
-      "disposition": "awaiting:02-10:unset-value-sentinel",
+      "disposition": "n/a:uno-only-precedence-api",
       "name": "When_Setting_UnsetValue_On_DefaultValue_Then_Fails"
     },
     {
-      "disposition": "awaiting:02-10:unset-value-sentinel",
+      "disposition": "awaiting:02-14:unset-value-sentinel",
       "name": "When_Setting_UnsetValue_Then_Property_Reverts_To_Default"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "ported",
       "name": "When_Setting_Value_Then_Current_Highest_Is_Local"
     },
     {
@@ -305,7 +305,7 @@
       "name": "When_StructRecordWithValuePropertyBinding"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "ported",
       "name": "When_Two_Precedences_Set_Then_Only_Highest_Returned"
     }
   ]

@@ -37,11 +37,14 @@ use crate::value::Value;
 pub type PropertyChangedCallbackFn =
     extern "C" fn(ctx: *mut c_void, sender: *const DependencyObject, change: *const PropertyChange);
 
-/// Result of `ReadLocalValue` at the local level (the full precedence stack lands in 02-10).
+/// Result of `ReadLocalValue` (PropertySystem.cpp:1455).
 #[derive(Clone, Debug, PartialEq)]
 pub enum LocalValue {
-    /// No local value is set.
+    /// No local value is set (the value comes from a style, the default, or an animation over
+    /// one of those).
     Unset,
+    /// The property is template-bound (WinUI's `isTemplateBound` out parameter).
+    TemplateBound,
     /// The local value.
     Value(Value),
 }
@@ -153,8 +156,10 @@ impl Owner for DependencyObject {
     fn drain_owned(&self, out: &mut Vec<Strong<DependencyObject>>) {
         let entries: Vec<(PropertyIndex, Entry)> = self.store.borrow_mut().drain(..).collect();
         for (_, entry) in entries {
-            if let Some(Value::Object(object)) = entry.local {
-                out.push(object);
+            for value in entry.into_values() {
+                if let Value::Object(object) = value {
+                    out.push(object);
+                }
             }
             // Other values drop here, outside the store borrow; a Foreign release callback may
             // re-enter the core.

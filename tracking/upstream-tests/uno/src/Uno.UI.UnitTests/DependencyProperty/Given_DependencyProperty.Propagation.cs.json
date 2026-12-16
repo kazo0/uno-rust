@@ -45,15 +45,15 @@
       "name": "When_Path_Invalid_And_NotifyPropertyChanged_With_FallbackValue"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:binding",
       "name": "When_PrecedenceChanged_And_Back_Then_Restored"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:binding",
       "name": "When_PrecedenceChanged_Then_Released"
     },
     {
-      "disposition": "awaiting:02-10:precedence",
+      "disposition": "awaiting:phase4:binding",
       "name": "When_PrecedenceChanged_To_Null_And_Back_Then_Restored"
     },
     {
