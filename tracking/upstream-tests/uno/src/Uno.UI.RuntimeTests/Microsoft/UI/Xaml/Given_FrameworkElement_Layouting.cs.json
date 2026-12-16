@@ -9,11 +9,11 @@
       "name": "When_DP_IsEnabled_Null"
     },
     {
-      "disposition": "awaiting:03-06:layout-updated",
+      "disposition": "n/a:uno-only",
       "name": "When_LayoutUpdated"
     },
     {
-      "disposition": "awaiting:03-06:layout-updated",
+      "disposition": "n/a:uno-only",
       "name": "When_LayoutUpdated_Should_Not_Keep_Elements_Alive"
     },
     {

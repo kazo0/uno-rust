@@ -1,0 +1,16 @@
+{
+  "blob": "a2d6dabc272b39d15f31b5c08443d836ecb8dcf8",
+  "path": "src/Uno.UI.UnitTests/BitmapImageTests/Given_BitmapImage.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Uri"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UriString"
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+//! Host asset loader contract (D-18, T-03-23): `ms-appx:///` paths reach the core as bytes
+//! through a host-installed callback; the core never reads files, opens sockets or blocks.
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Imaging/ImageSourceHelpers.cs
+//!
+//! The host installs one [`AssetLoader`] per UI thread. When the core needs an asset it calls
+//! the loader's `load` with a fresh request id and the normalized package-relative path; the
+//! host later calls [`complete_load`] on the UI thread with the bytes or a [`LoadError`]. A
+//! synchronous host (the headless host and tests) may call [`complete_load`] from inside `load`.
+//!
+//! `AssetLoader` holds an opaque `ctx` pointer that is only stored and passed back to the host
+//! callback, never dereferenced here (`uno-imaging` is `forbid(unsafe_code)`).
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::fmt;
+use std::sync::Arc;
+
+use uno_base::Strong;
+use uno_gfx::ImageEncoderDecoder;
+use uno_props::DependencyObject;
+
+use crate::ms_appx::PackagePath;
+
+/// Host callback invoked for each asset request: `(ctx, request_id, path_ptr, path_len)`.
+///
+/// `path_ptr`/`path_len` describe a UTF-8 package-relative path valid for the duration of the
+/// call only. The host answers with [`complete_load`].
+pub type AssetLoadFn =
+    extern "C" fn(ctx: *mut c_void, request_id: u64, path_ptr: *const u8, path_len: usize);
+
+/// A host-installed asset loader: an opaque context pointer and the load callback.
+#[derive(Clone, Copy)]
+pub struct AssetLoader {
+    ctx: *mut c_void,
+    load: AssetLoadFn,
+}
+
+impl AssetLoader {
+    /// Builds a loader from a host context pointer and its callback.
+    pub fn new(ctx: *mut c_void, load: AssetLoadFn) -> Self {
+        Self { ctx, load }
+    }
+}
+
+/// Why the host could not supply an asset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// No file exists at the requested package path; the scale-candidate walk advances to the
+    /// next candidate (or the image fails when none remains).
+    NotFound,
+    /// The host failed to read the asset (message for diagnostics).
+    Io(String),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LoadError::NotFound => f.write_str("asset not found"),
+            LoadError::Io(message) => write!(f, "asset load failed: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+/// An in-flight asset request: the image waiting for it, the source generation it belongs to
+/// and the ordered candidate paths still to try.
+pub(crate) struct PendingRequest {
+    pub(crate) image: Strong<DependencyObject>,
+    pub(crate) generation: u64,
+    pub(crate) candidates: Vec<PackagePath>,
+    /// Index into `candidates` of the path currently requested.
+    pub(crate) current: usize,
+}
+
+thread_local! {
+    static LOADER: RefCell<Option<AssetLoader>> = const { RefCell::new(None) };
+    static DECODER: RefCell<Option<Box<dyn ImageEncoderDecoder>>> = const { RefCell::new(None) };
+    static DISPLAY_SCALE: Cell<f64> = const { Cell::new(1.0) };
+    static NEXT_REQUEST_ID: Cell<u64> = const { Cell::new(1) };
+    static PENDING: RefCell<HashMap<u64, PendingRequest>> = RefCell::new(HashMap::new());
+}
+
+/// Installs the UI thread's asset loader, replacing any previous one.
+pub fn install_asset_loader(loader: AssetLoader) {
+    LOADER.with(|slot| *slot.borrow_mut() = Some(loader));
+}
+
+/// Removes the UI thread's asset loader; in-flight requests fail on their next completion.
+pub fn uninstall_asset_loader() {
+    LOADER.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// Installs the image decoder used for every `BitmapImage` load on this thread.
+pub fn install_image_decoder(decoder: Box<dyn ImageEncoderDecoder>) {
+    DECODER.with(|slot| *slot.borrow_mut() = Some(decoder));
+}
+
+/// Removes the installed image decoder.
+pub fn uninstall_image_decoder() {
+    DECODER.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// The display scale factor the DPI qualifier walk resolves against (`ResolutionScale` /
+/// `RawPixelsPerViewPixel`, e.g. `1.5` for 150%). Hosts set it from the window; default `1.0`.
+pub fn set_display_scale(scale: f64) {
+    DISPLAY_SCALE.with(|value| value.set(scale));
+}
+
+/// The current display scale factor (see [`set_display_scale`]).
+pub fn display_scale() -> f64 {
+    DISPLAY_SCALE.with(|value| value.get())
+}
+
+pub(crate) fn next_request_id() -> u64 {
+    NEXT_REQUEST_ID.with(|next| {
+        let id = next.get();
+        next.set(id.wrapping_add(1));
+        id
+    })
+}
+
+pub(crate) fn request_loader() -> Option<AssetLoader> {
+    LOADER.with(|slot| *slot.borrow())
+}
+
+pub(crate) fn insert_pending(request_id: u64, request: PendingRequest) {
+    PENDING.with(|pending| pending.borrow_mut().insert(request_id, request));
+}
+
+/// Calls the host loader for `path` with no borrow held, so a synchronous host may re-enter
+/// [`complete_load`] from inside the callback.
+pub(crate) fn issue_load(loader: AssetLoader, request_id: u64, path: &PackagePath) {
+    let bytes = path.as_str().as_bytes();
+    (loader.load)(loader.ctx, request_id, bytes.as_ptr(), bytes.len());
+}
+
+pub(crate) fn with_decoder<R>(f: impl FnOnce(&dyn ImageEncoderDecoder) -> R) -> Option<R> {
+    DECODER.with(|slot| slot.borrow().as_deref().map(f))
+}
+
+/// Completes an in-flight asset request on the UI thread with the asset bytes or an error.
+///
+/// Returns `false` when `request_id` is not pending (already completed, or the image's
+/// `UriSource` changed and the request was superseded).
+pub fn complete_load(request_id: u64, result: Result<Arc<[u8]>, LoadError>) -> bool {
+    let pending = PENDING.with(|pending| pending.borrow_mut().remove(&request_id));
+    let Some(pending) = pending else {
+        return false;
+    };
+    crate::bitmap_image::handle_load_result(pending, result);
+    true
+}

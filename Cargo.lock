@@ -2121,6 +2121,7 @@ dependencies = [
  "uno-gfx-skia",
  "uno-meta",
  "uno-props",
+ "uno-skia-sys",
  "uno-types",
 ]
 

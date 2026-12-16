@@ -1,0 +1,24 @@
+{
+  "blob": "bfd922888bde3c0beb52c8dc2aef1cd35d7f942e",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Imaging/Given_BitmapImage.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:03-22:image-element",
+      "name": "When_IgnoreImageCache_Then_Not_Added_To_Cache"
+    },
+    {
+      "disposition": "n/a:http UriSource out of Phase 3 scope (RESEARCH V4)",
+      "name": "When_Only_Requester_Cancelled_Then_Same_Uri_Reopened"
+    },
+    {
+      "disposition": "n/a:http UriSource out of Phase 3 scope (RESEARCH V4)",
+      "name": "When_Shared_Download_And_First_Requester_Cancelled"
+    },
+    {
+      "disposition": "n/a:http UriSource out of Phase 3 scope (RESEARCH V4)",
+      "name": "When_Shared_Download_Failed_Then_Same_Uri_Reopened"
+    }
+  ]
+}

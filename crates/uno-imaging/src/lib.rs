@@ -1,9 +1,37 @@
 //! Image sources, `ms-appx:///` asset resolution and image decoding through the `uno-gfx`
-//! seam (LAYT-09).
+//! seam (LAYT-09, D-10).
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/ImageSource.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/ImageSource.crossruntime.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Imaging/BitmapImage.cs
-//!   winui@14364e6c src/dxaml/xcp/core/core/elements/Image*.cpp
+//!   uno@2644c82a6f src/Uno.WinRT/Helpers/PlatformImageHelpers.skia.cs
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/imagesource.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/imagebase.cpp
+//! Implements: Microsoft.UI.Xaml.Media.ImageSource, Microsoft.UI.Xaml.Media.Imaging.BitmapSource,
+//! Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+//!
+//! The core never reads files, opens sockets or blocks to load an image or a font (D-18,
+//! T-03-23): a host-installed [`AssetLoader`] receives the normalized package-relative path and
+//! completes the request on the UI thread through [`complete_load`]. Decoding goes through the
+//! `uno-gfx` [`ImageEncoderDecoder`] seam.
 
 #![forbid(unsafe_code)]
+
+pub mod animated_frames;
+pub mod asset_loader;
+pub mod bitmap_image;
+pub mod image_source;
+pub mod ms_appx;
+
+pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
+pub use asset_loader::{
+    AssetLoadFn, AssetLoader, LoadError, complete_load, display_scale, install_asset_loader,
+    install_image_decoder, set_display_scale, uninstall_asset_loader, uninstall_image_decoder,
+};
+pub use bitmap_image::{
+    BitmapImage, ImageFailedEventArgs, ImageFailedHandlerFn, ImageHandlerReleaseFn,
+    ImageHandlerToken, ImageOpenedHandlerFn,
+};
+pub use image_source::{BitmapSource, ImageSource};
+pub use ms_appx::{KNOWN_SCALES, PackagePath, ResolveError, resolve, scale_candidates};
