@@ -1,0 +1,12 @@
+kind: behaviour
+files: crates/uno-props/src/property_system.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/DependencyObject/ValueBuffer.cpp:97, src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp:1567; uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs:1208
+reason: Uno accepts a value whose type differs from the property's declared type and GetValue returns it (When_SetValue_TypeA_On_PropertyType_Of_TypeB_Then_GetValue_Of_TypeA). WinUI repackages and validates the incoming value (RepackageValueAndSetPtr -> RepackageValue, E_INVALIDARG for an unhandled value type; ValidateCValue) and rejects a mismatch. WinUI wins: set_value checks the value kind, struct type id and object assignability against PropInfo and returns PropertyError::TypeMismatch, leaving the store unchanged and firing nothing.
+evidence: crates/uno-props/tests/store.rs#type_mismatch_changes_nothing_and_fires_nothing (passes); upstream test disposition n/a:winui-rejects-type-mismatch
+
+---
+kind: behaviour
+files: crates/uno-props/src/property_system.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp:773, src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp:1557; uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs:702, :720, :1259
+reason: Uno converts SetValue(null) on a value-type custom dependency property to the metadata default (When_SetValue_Null_And_PropertyType_Is_ValueType_Then_GetValue_Explicit_DefaultValue / _Implicit_DefaultValue / _DefaultValue). WinUI stores null for a custom DP (SetEffectiveValue skips repackaging and validation for CCustomDependencyProperty) and GetEffectiveValueInSparseStorage returns the stored null. WinUI wins: set_value stores Value::Null on a custom DP and get_value returns Null. The three ported tests keep their upstream names but assert the WinUI outcome; for a generated non-nullable value-type property WinUI rejects null (ValueBuffer::RepackageValue_Null) and the port returns PropertyError::TypeMismatch.
+evidence: crates/uno-props/tests/store.rs#when_set_value_null_and_property_type_is_value_type_then_get_value_explicit_default_value, #when_set_value_null_and_property_type_is_value_type_then_get_value_implicit_default_value, #when_set_value_null_and_property_type_is_value_type_then_get_value_default_value, #type_mismatch_changes_nothing_and_fires_nothing (all pass)

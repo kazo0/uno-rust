@@ -1,0 +1,20 @@
+{
+  "blob": "404775e48c7588fc3acee6ef2b05d47403028735",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.Weak.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Native"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Native_And_Collected"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_SimpleInheritance"
+    }
+  ]
+}

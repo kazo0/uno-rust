@@ -1,0 +1,32 @@
+{
+  "blob": "7fa051b5045007cdb7ac1d5e15fa7e83abb7b9fe",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyObject.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-only-bindable-attribute",
+      "name": "Should_Have_Bindable_Attribute"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AreDifferent"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_Control_Loaded_Then_HardReferences"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_LayoutLoop"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_Set_Parent"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_Set_Parent_As_WeakReferenceProvider"
+    }
+  ]
+}

@@ -1,0 +1,312 @@
+{
+  "blob": "f5fee2bcb43bd680fbf58aa7e62b17eed114a5d4",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_AddCallback_OnPropertyChanged"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_AddParentChanged_OnParentChanged"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Animating_And_Animation_Is_Done_Then_Returns_Local"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_BuiltInStyle_Set_Then_Takes_Precedence_Over_Inherited_Value"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Callback_And_Changed_With_Binding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ClearValue_and_Value_Was_Set_Then_Callback_Raised"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_AbsoluteInteger"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_Custom_And_CoerceValue"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_DoNothing"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_IgnoreNegative"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_Now_And_CoerceValue"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_PreventSet"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_ReadLocalValue"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_ReturnNull"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_ReturnNull_DefaultValue_Not_Coerced"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_ReturnNull_Integer"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValueCallback_StringTake10"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CoerceValue_Reads_Property_Value"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_CorceValueCallback_Now"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_DataContext_Changing"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DefaultValueOverride"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Each_Precedence_Set_Then_Highest_Wins"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_FastLocal_Promoted"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetDefaultValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetDefaultValue_And_PropertyType_Is_ValueType_And_DefaultValue_Is_Different_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetDefaultValue_And_PropertyType_Is_ValueType_And_DefaultValue_Is_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetDefaultValue_And_PropertyType_Is_ValueType_And_No_DefaultValue"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance-and-button-command",
+      "name": "When_Local_IsEnabled_Cleared_Then_CanExecute_False_Button_Stays_Disabled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Local_Value_Cleared_Then_Default_Returned"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ManualRegister"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance-and-button-command",
+      "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance",
+      "name": "When_Nested_Panels_Forwarding_Inherited_Value_Are_Moved_Then_Descendants_Follow_New_Host"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_NullablePropertyBinding"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_NullableStructRecordPropertyBinding"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance",
+      "name": "When_Panel_Forwarding_Foreground_Is_Moved_Then_Descendants_Follow_New_Host"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance",
+      "name": "When_Panel_Forwarding_Inherited_Value_Is_Moved_Then_Descendants_Follow_New_Host"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance",
+      "name": "When_Panel_With_Own_Inherited_Attached_Value_Is_Detached_Then_Descendants_Keep_It"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PropertyMetadata_Is_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Property_RegisterTwice_then_Fail"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RemoveCallback_OnPropertyChanged"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_RemoveParentChanged_OnParentChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_And_DefaultValue_Then_StaticRegistration_NotRaised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_And_DefaultValue_Then_StaticRegistration_Raised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_And_DefaultValue_Then_StaticRegistration_RaisedMultiple"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_And_NoDefaultValue_Then_StaticRegistration_NotRaised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_And_RegisterPropertyChangedCallback"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_And_RegisterPropertyChangedCallback_Recurse"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_SetValue_Inheritance_And_CoerceValue_Then_GetValue_Local_Is_UnsetValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Integer_And_SameValue_Then_RaisedOnce"
+    },
+    {
+      "disposition": "awaiting:phase4:nullable-binding",
+      "name": "When_SetValue_Null_And_PropertyType_Is_Nullable_ValueType_Then_GetValue_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Null_And_PropertyType_Is_ReferenceType_Then_GetValue_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Null_And_PropertyType_Is_ValueType_Then_GetValue_DefaultValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Null_And_PropertyType_Is_ValueType_Then_GetValue_Explicit_DefaultValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Null_And_PropertyType_Is_ValueType_Then_GetValue_Implicit_DefaultValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Reference_And_SameValue_Then_RaisedOnce"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Registration_NotRaised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_Thickness_And_SameValue_Then_RaisedOnce"
+    },
+    {
+      "disposition": "n/a:winui-rejects-type-mismatch",
+      "name": "When_SetValue_TypeA_On_PropertyType_Of_TypeB_Then_GetValue_Of_TypeA"
+    },
+    {
+      "disposition": "n/a:uno-only-coercion",
+      "name": "When_SetValue_With_Coercion_Precedence_Then_Fail"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_With_Nested_Callbacks"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_and_DefaultValue_Registration_Raised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_and_DefaultValue_Registration_RaisedTwice"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_and_NoDefaultValue_Registration_Raised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetValue_and_NoMetadata"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_Style_MultipleProperty"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_Style_Property"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_Style_Property_FromCallback_PrecedenceInContext_No_Local"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_Style_Property_PrecedenceInContext"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_Style_Property_PrecedenceInContext_No_Local"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_With_Both_Style_And_LocalValue"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Set_Within_Style_Application"
+    },
+    {
+      "disposition": "awaiting:02-10:unset-value-sentinel",
+      "name": "When_Setting_UnsetValue_On_DefaultValue_Then_Fails"
+    },
+    {
+      "disposition": "awaiting:02-10:unset-value-sentinel",
+      "name": "When_Setting_UnsetValue_Then_Property_Reverts_To_Default"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Setting_Value_Then_Current_Highest_Is_Local"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_StructRecordWithValuePropertyBinding"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_Two_Precedences_Set_Then_Only_Highest_Returned"
+    }
+  ]
+}

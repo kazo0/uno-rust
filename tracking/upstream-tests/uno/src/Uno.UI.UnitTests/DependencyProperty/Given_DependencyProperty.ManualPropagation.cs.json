@@ -1,0 +1,44 @@
+{
+  "blob": "bd0fcd091372cb5620e995b0a4978e9e3883bed7",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.ManualPropagation.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Grid_DataBound_Setters"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Grid_NonFE_Child_PreBound_Added_After_DataContext"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance",
+      "name": "When_IsAutoPropertyInheritance_Disabled"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Bottom"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Top"
+    },
+    {
+      "disposition": "awaiting:02-15:inheritance",
+      "name": "When_PropertyReset_Then_Parent_removed"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_SolidColorBrush_DataBound_Setters"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_StateTrigger_DataBound"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_StateTrigger_DataBound_Late"
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "blob": "3b8bc655b89ff22708a9233b3a1d3e3bbcf03cbe",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.Propagation.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_ControlTemplate_And_Animation"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_DataContext_And_SelfReference"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_DataContext_Set_After"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_DataContext_Set_Before"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_DependencyObject_Bindable_Removed"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Path_Invalid"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Path_Invalid_And_Fallback_Value"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Path_Invalid_And_Fallback_Value_And_Converter"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Path_Invalid_And_NotifyPropertyChanged"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Path_Invalid_And_NotifyPropertyChanged_With_FallbackValue"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_PrecedenceChanged_And_Back_Then_Restored"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_PrecedenceChanged_Then_Released"
+    },
+    {
+      "disposition": "awaiting:02-10:precedence",
+      "name": "When_PrecedenceChanged_To_Null_And_Back_Then_Restored"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Store_Populated_Then_Owner_Collected"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_Updating_Collected"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited_Different_Binding"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited_Partial_Different_Binding"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited_Partial_Different_Binding_And_Fallback"
+    }
+  ]
+}

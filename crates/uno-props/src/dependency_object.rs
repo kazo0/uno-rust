@@ -1,0 +1,168 @@
+//! `DependencyObject`: the object every XAML type derives from (OBJM-03, OBJM-09).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/DependencyObject.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/depends.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Store.cs
+//! Implements: Microsoft.UI.Xaml.DependencyObject
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyObject.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.Weak.cs
+//!
+//! One non-generic struct holds the object's type index, its class vtable, the sparse
+//! property store, the `RegisterPropertyChangedCallback` observer list and an optional
+//! type-erased `class_data` slot for derived-class state (D-08 collapses WinUI's core
+//! `CDependencyObject` and DXaml `DependencyObject` into this one type). Every interior cell is
+//! borrowed for a single statement or helper that returns before any callout; no borrow is
+//! held across a callback (ADR 0003, ARCHITECTURE §7.7 rule 5).
+
+use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+
+use smallvec::SmallVec;
+use uno_base::{Owner, Strong};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+
+use crate::class_vtable::ClassVTable;
+use crate::dependency_property::PropertyChange;
+use crate::property_system::Entry;
+use crate::value::Value;
+
+/// `RegisterPropertyChangedCallback` observer: a C-ABI callback plus its context pointer.
+///
+/// The callback runs after the store mutation and every metadata/vtable callback, with no
+/// borrow held. `sender` and `change` stay valid only for the duration of the call.
+pub type PropertyChangedCallbackFn =
+    extern "C" fn(ctx: *mut c_void, sender: *const DependencyObject, change: *const PropertyChange);
+
+/// Result of `ReadLocalValue` at the local level (the full precedence stack lands in 02-10).
+#[derive(Clone, Debug, PartialEq)]
+pub enum LocalValue {
+    /// No local value is set.
+    Unset,
+    /// The local value.
+    Value(Value),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Observer {
+    pub(crate) token: u64,
+    pub(crate) property: PropertyIndex,
+    pub(crate) callback: PropertyChangedCallbackFn,
+    pub(crate) ctx: *mut c_void,
+}
+
+thread_local! {
+    static NEXT_TOKEN: Cell<u64> = const { Cell::new(1) };
+}
+
+/// A dependency object: a type index, a class vtable, a sparse property store, observers and
+/// class-specific state. Referenced everywhere through `Strong<DependencyObject>`.
+pub struct DependencyObject {
+    pub(crate) type_index: TypeIndex,
+    pub(crate) class: &'static ClassVTable,
+    pub(crate) store: RefCell<SmallVec<[(PropertyIndex, Entry); 4]>>,
+    pub(crate) observers: RefCell<Vec<Observer>>,
+    pub(crate) class_data: RefCell<Option<Box<dyn Any>>>,
+}
+
+impl DependencyObject {
+    /// Allocates an object of `type_index` using `class` for its overrides. `type_index` may
+    /// be a runtime-registered dynamic type whose base chain ends in the class `class` models.
+    pub fn with_type(type_index: TypeIndex, class: &'static ClassVTable) -> Strong<DependencyObject> {
+        Strong::new(DependencyObject {
+            type_index,
+            class,
+            store: RefCell::new(SmallVec::new()),
+            observers: RefCell::new(Vec::new()),
+            class_data: RefCell::new(None),
+        })
+    }
+
+    /// Allocates an object of the vtable's own type index.
+    pub fn new(class: &'static ClassVTable) -> Strong<DependencyObject> {
+        Self::with_type(class.type_index, class)
+    }
+
+    /// The object's API-model type index.
+    pub fn type_index(&self) -> TypeIndex {
+        self.type_index
+    }
+
+    /// The object's class vtable.
+    pub fn class(&self) -> &'static ClassVTable {
+        self.class
+    }
+
+    /// Replaces the class-specific state slot.
+    pub fn set_class_data<T: Any>(&self, data: T) {
+        *self.class_data.borrow_mut() = Some(Box::new(data));
+    }
+
+    /// Runs `f` with the class-specific state if it is present and of type `T`.
+    pub fn class_data<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let data = self.class_data.borrow();
+        data.as_ref()?.downcast_ref::<T>().map(f)
+    }
+
+    /// Runs `f` with a mutable reference to the class-specific state if present.
+    pub fn class_data_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let mut data = self.class_data.borrow_mut();
+        data.as_mut()?.downcast_mut::<T>().map(f)
+    }
+
+    /// Registers a property-changed observer on `property` and returns its token.
+    ///
+    /// Observers fire in registration order for their property, after the property's metadata
+    /// callback and the class vtable's `on_property_changed`. The dispatch iterates a snapshot
+    /// of the list, so registering or unregistering during a callback is safe: a new observer
+    /// starts firing from the next change, and a removed one stops.
+    pub fn register_property_changed_callback(
+        &self,
+        property: PropertyIndex,
+        callback: PropertyChangedCallbackFn,
+        ctx: *mut c_void,
+    ) -> u64 {
+        let token = NEXT_TOKEN.with(|c| {
+            let token = c.get();
+            c.set(token.wrapping_add(1));
+            token
+        });
+        self.observers.borrow_mut().push(Observer {
+            token,
+            property,
+            callback,
+            ctx,
+        });
+        token
+    }
+
+    /// Removes the observer registered for `property` under `token`.
+    pub fn unregister_property_changed_callback(&self, property: PropertyIndex, token: u64) {
+        self.observers
+            .borrow_mut()
+            .retain(|o| !(o.token == token && o.property == property));
+    }
+}
+
+impl Owner for DependencyObject {
+    /// Moves every owned strong reference out for the iterative release loop. Runs only when
+    /// the last strong reference has gone, so the store and class data may be taken.
+    fn drain_owned(&self, out: &mut Vec<Strong<DependencyObject>>) {
+        let entries: Vec<(PropertyIndex, Entry)> = self.store.borrow_mut().drain(..).collect();
+        for (_, entry) in entries {
+            if let Some(Value::Object(object)) = entry.local {
+                out.push(object);
+            }
+            // Other values drop here, outside the store borrow; a Foreign release callback may
+            // re-enter the core.
+        }
+        if let Some(drain) = self.class.drain_class_data {
+            drain(self, out);
+        }
+        let data = self.class_data.borrow_mut().take();
+        drop(data);
+    }
+}

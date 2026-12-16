@@ -1,0 +1,20 @@
+{
+  "blob": "880fa53e2594a265af944502972c71e938d49782",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_DependencyProperty.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_CreateDefaultValueCallback"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_IsTabStop"
+    },
+    {
+      "disposition": "awaiting:phase7:controls",
+      "name": "When_Unsubscribe_From_PropertyChanges"
+    }
+  ]
+}

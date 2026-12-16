@@ -1,0 +1,32 @@
+{
+  "blob": "0923c6e18074bbbbaaba73be8b5286b7e841e853",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.DefaultValueProvider.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_DefaultValueProvider_Multiple_Registered_Overwrite"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DefaultValueProvider_Multiple_Registered_Unaffected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DefaultValueProvider_Registered_Other_Property_Not_Affected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DefaultValueProvider_Registered_Provides_Value"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetDefaultValue"
+    },
+    {
+      "disposition": "awaiting:02-13:tree",
+      "name": "When_SetParentInGetDefaultValue"
+    }
+  ]
+}
