@@ -293,3 +293,91 @@ fn text_block_stores_text_property() {
     TextBlock::set_text(&block, Value::Str("hello".into())).unwrap();
     assert_eq!(TextBlock::text(&block), Value::Str("hello".into()));
 }
+
+// --- Task 3: VisualTreeHelper edge cases and ported Uno test -----------------------------
+
+fn assert_walk(panel: &DependencyObject, expected: &[&Strong<DependencyObject>]) {
+    assert_eq!(
+        VisualTreeHelper::get_children_count(panel),
+        expected.len() as u32
+    );
+    for (index, child) in expected.iter().enumerate() {
+        let got = VisualTreeHelper::get_child(panel, index as i32)
+            .unwrap_or_else(|| panic!("child {index} present"));
+        assert!(got.ptr_eq(child), "child {index} is the expected element");
+    }
+    assert!(VisualTreeHelper::get_child(panel, expected.len() as i32).is_none());
+    assert!(VisualTreeHelper::get_child(panel, -1).is_none());
+}
+
+/// Ported from Uno `Given_VisualTreeHelper_GetChild.When_NoStubs`. Uno uses a `StackPanel`
+/// and `Border` children; the Phase 2 element set has `Canvas` (a `Panel`) and `TextBlock`
+/// children, which exercise the same walk. ElementStub cases are `awaiting:phase4:templates`.
+#[test]
+fn when_no_stubs() {
+    let panel = Canvas::create();
+    let a = TextBlock::create();
+    let b = TextBlock::create();
+    let children = Panel::children(&panel).unwrap();
+    UIElementCollection::append(&children, Value::Object(a.clone())).unwrap();
+    UIElementCollection::append(&children, Value::Object(b.clone())).unwrap();
+    assert_walk(&panel, &[&a, &b]);
+
+    let c = TextBlock::create();
+    UIElementCollection::insert_at(&children, 1, Value::Object(c.clone())).unwrap();
+    assert_walk(&panel, &[&a, &c, &b]);
+
+    assert!(UIElementCollection::remove(&children, &Value::Object(c.clone())));
+    assert_walk(&panel, &[&a, &b]);
+
+    UIElementCollection::clear(&children);
+    assert_walk(&panel, &[]);
+}
+
+/// WinUI `GetChildStatic` calls `IVector::GetAt`, which errors (`E_BOUNDS`) for an index
+/// outside the vector; Uno returns null (`ElementAtOrDefault`). The Rust API returns `None`
+/// for out-of-range and negative indices, and 0 children / `None` for a non-Panel reference.
+#[test]
+fn visual_tree_helper_out_of_range_get_child_returns_none() {
+    let panel = Canvas::create();
+    let children = Panel::children(&panel).unwrap();
+    let child = TextBlock::create();
+    UIElementCollection::append(&children, Value::Object(child.clone())).unwrap();
+
+    assert_eq!(VisualTreeHelper::get_children_count(&panel), 1);
+    assert!(VisualTreeHelper::get_child(&panel, 1).is_none());
+    assert!(VisualTreeHelper::get_child(&panel, 99).is_none());
+    assert!(VisualTreeHelper::get_child(&panel, -1).is_none());
+
+    let block = TextBlock::create();
+    assert_eq!(VisualTreeHelper::get_children_count(&block), 0);
+    assert!(VisualTreeHelper::get_child(&block, 0).is_none());
+    assert!(VisualTreeHelper::get_parent(&panel).is_none());
+}
+
+/// WinUI: ContentControl/UserControl content is a logical child until a template (Phase 4)
+/// hosts it in a ContentPresenter; before templates there are no visual children.
+#[test]
+fn content_control_content_is_logical_child_not_visual_child_before_templates() {
+    let control = ContentControl::create();
+    let content = Canvas::create();
+    ContentControl::set_content(&control, Value::Object(content.clone())).unwrap();
+    assert!(VisualTreeHelper::get_parent(&content).expect("logical parent").ptr_eq(&control));
+    assert_eq!(
+        VisualTreeHelper::get_children_count(&control),
+        0,
+        "no template => content is not a visual child"
+    );
+    assert!(VisualTreeHelper::get_child(&control, 0).is_none());
+
+    let user_control = UserControl::create();
+    let content2 = TextBlock::create();
+    UserControl::set_content(&user_control, Value::Object(content2.clone())).unwrap();
+    assert!(
+        VisualTreeHelper::get_parent(&content2)
+            .expect("logical parent")
+            .ptr_eq(&user_control)
+    );
+    assert_eq!(VisualTreeHelper::get_children_count(&user_control), 0);
+    assert!(VisualTreeHelper::get_child(&user_control, 0).is_none());
+}

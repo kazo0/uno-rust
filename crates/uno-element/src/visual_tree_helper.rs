@@ -5,6 +5,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/VisualTreeHelper.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/VisualTreeHelper.cs
 //! Implements: Microsoft.UI.Xaml.Media.VisualTreeHelper
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_VisualTreeHelper_GetChild.cs
 //!
 //! `GetChildrenCount`/`GetChild` walk a Panel's `Children` collection (WinUI
 //! `GetRelative(reference, RelativeKindChild)` returns the element's visual child vector). A

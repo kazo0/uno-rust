@@ -1,0 +1,28 @@
+{
+  "blob": "d0c4bc322d3bd1c525eb42607c645bf48587d4e2",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_VisualTreeHelper_GetChild.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_NoStubs"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_StubMaterialized"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_StubsCleared_ThenFastPath"
+    },
+    {
+      "disposition": "awaiting:phase4:templates",
+      "name": "When_StubsSkipped"
+    },
+    {
+      "disposition": "n/a:uno-elementstub-fast-path-perf",
+      "name": "When_WidePanel_WalkIsNotQuadratic"
+    }
+  ]
+}
