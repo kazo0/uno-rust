@@ -29,7 +29,7 @@ impl SkiaSoftwareTarget {
             colorspace: null_mut(),
             width: width as i32,
             height: height as i32,
-            colorType: sys::sk_colortype_t_RGBA_8888_SK_COLORTYPE,
+            colorType: sys::sk_colortype_t_BGRA_8888_SK_COLORTYPE,
             alphaType: sys::sk_alphatype_t_PREMUL_SK_ALPHATYPE,
         };
         let surface = SkSurface::new(&lib, &info)?;

@@ -15,6 +15,7 @@
 pub mod activation;
 pub mod border;
 pub mod canvas;
+pub mod composition_target;
 pub mod content_root;
 pub mod content_control;
 pub mod control;
@@ -41,6 +42,7 @@ pub mod xaml_root;
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use border::Border;
 pub use canvas::Canvas;
+pub use composition_target::{frame, layout_is_clean};
 pub use content_root::ContentRoot;
 pub use content_control::ContentControl;
 pub use control::Control;

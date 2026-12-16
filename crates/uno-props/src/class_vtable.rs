@@ -13,6 +13,7 @@
 //! parent class's vtable, and a hook that wants the base behaviour calls it explicitly.
 
 use uno_base::Strong;
+use uno_gfx::DrawingSession;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_types::{RectF, SizeF};
 
@@ -38,6 +39,9 @@ pub type DefaultValueHookFn = fn(&DependencyObject, PropertyIndex) -> Option<Val
 pub type DrainClassDataFn = fn(&DependencyObject, &mut Vec<Strong<DependencyObject>>);
 /// Class override that enumerates the object's tree children, in order.
 pub type ForEachChildFn = fn(&DependencyObject, &mut dyn FnMut(&Strong<DependencyObject>));
+/// Paint-record override (plan 03-12): draws the element's own content into `session` in
+/// visual-local coordinates (`BorderVisual.Paint` / Uno's element visual recording).
+pub type RecordFn = fn(&DependencyObject, &mut dyn DrawingSession);
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -78,6 +82,10 @@ pub struct ClassVTable {
     /// `FrameworkElement.ArrangeOverride`: positions children within the final size and returns
     /// the final size. A derived hook chains to `base` explicitly.
     pub arrange_override: Option<ArrangeOverrideFn>,
+    /// Paint-record hook: draws the element's own content into a drawing session in
+    /// visual-local coordinates. The frame pipeline calls it only for render-dirty elements
+    /// (plan 03-12); a derived hook chains to `base` explicitly.
+    pub record: Option<RecordFn>,
 }
 
 impl ClassVTable {
@@ -95,6 +103,7 @@ impl ClassVTable {
         for_each_child: None,
         measure_override: None,
         arrange_override: None,
+        record: None,
     };
 
     /// The first non-`None` measure override on this class or its base chain.
@@ -113,6 +122,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.arrange_override {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` paint-record hook on this class or its base chain.
+    pub fn find_record(&self) -> Option<RecordFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.record {
                 return Some(hook);
             }
             class = class.base?;

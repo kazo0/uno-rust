@@ -2079,12 +2079,15 @@ version = "0.0.0"
 name = "uno-host-headless"
 version = "0.0.0"
 dependencies = [
+ "uno-base",
  "uno-composition",
+ "uno-dispatch",
  "uno-element",
  "uno-gfx",
  "uno-gfx-skia",
  "uno-host",
  "uno-imaging",
+ "uno-meta",
  "uno-props",
  "uno-text",
  "uno-types",

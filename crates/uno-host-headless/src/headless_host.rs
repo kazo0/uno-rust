@@ -1,0 +1,201 @@
+//! `HeadlessHost`: the deterministic single-threaded headless host (APP-04, D-07).
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Headless
+
+use std::cell::Cell;
+use std::fmt;
+use std::path::Path;
+
+use uno_base::Strong;
+use uno_composition::frame_snapshot::replay;
+use uno_dispatch::{DispatchError, DispatcherQueue};
+use uno_element::{ContentRoot, composition_target};
+use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
+use uno_gfx_skia::SkiaDrawingFactory;
+use uno_host::HostCallbacks;
+use uno_props::DependencyObject;
+use uno_types::SizeF;
+
+/// Fake-clock step per frame: 60 Hz, in nanoseconds. The host supplies time; the core never
+/// reads a clock (D-18).
+const FRAME_STEP_NS: u64 = 16_666_667;
+
+/// Frame budget for [`HeadlessHost::run_until_idle`] (T-03-28): a scene that never settles
+/// (a perpetual timer or invalidation loop) returns [`HostError::NotIdle`] instead of hanging.
+const MAX_FRAMES: u32 = 600;
+
+thread_local! {
+    /// Set by the dispatcher's `request_frame` callback (the host records frame requests).
+    static FRAME_REQUESTED: Cell<bool> = const { Cell::new(false) };
+}
+
+extern "C" fn noop_wake(_: *mut std::ffi::c_void) {}
+
+extern "C" fn record_frame_request(_: *mut std::ffi::c_void) {
+    FRAME_REQUESTED.with(|requested| requested.set(true));
+}
+
+/// Failure of a headless host operation.
+#[derive(Debug)]
+pub enum HostError {
+    /// The Skia backend failed to load or draw.
+    Skia(GfxError),
+    /// The content could not be attached to the content root.
+    LiveTree(uno_element::LiveTreeError),
+    /// The dispatcher failed to pump.
+    Dispatch(DispatchError),
+    /// Layout did not settle within the iteration budget.
+    Layout(uno_element::LayoutError),
+    /// The scene did not become idle within the frame budget (T-03-28).
+    NotIdle,
+    /// No frame has been rendered yet, so there are no pixels to read or write.
+    NoFrame,
+    /// Writing the PNG failed.
+    Io(std::io::Error),
+}
+
+impl fmt::Display for HostError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            HostError::Skia(error) => write!(f, "skia: {error}"),
+            HostError::LiveTree(error) => write!(f, "live tree: {error}"),
+            HostError::Dispatch(error) => write!(f, "dispatch: {error:?}"),
+            HostError::Layout(error) => write!(f, "layout: {error}"),
+            HostError::NotIdle => f.write_str("the scene did not become idle within the frame budget"),
+            HostError::NoFrame => f.write_str("no frame has been rendered yet"),
+            HostError::Io(error) => write!(f, "i/o: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for HostError {}
+
+impl From<GfxError> for HostError {
+    fn from(error: GfxError) -> Self {
+        HostError::Skia(error)
+    }
+}
+
+impl From<uno_element::LiveTreeError> for HostError {
+    fn from(error: uno_element::LiveTreeError) -> Self {
+        HostError::LiveTree(error)
+    }
+}
+
+impl From<DispatchError> for HostError {
+    fn from(error: DispatchError) -> Self {
+        HostError::Dispatch(error)
+    }
+}
+
+impl From<uno_element::LayoutError> for HostError {
+    fn from(error: uno_element::LayoutError) -> Self {
+        HostError::Layout(error)
+    }
+}
+
+impl From<std::io::Error> for HostError {
+    fn from(error: std::io::Error) -> Self {
+        HostError::Io(error)
+    }
+}
+
+/// A deterministic headless host: fake clock, single-threaded pump, raster replay and PNG
+/// output (APP-04, D-07).
+pub struct HeadlessHost {
+    dispatcher: DispatcherQueue,
+    root: ContentRoot,
+    factory: SkiaDrawingFactory,
+    target: Option<Box<dyn SoftwareRenderTarget>>,
+    size_px: (u32, u32),
+    clock_ns: u64,
+}
+
+impl HeadlessHost {
+    /// Creates a headless host for a `width_dip` x `height_dip` logical window at `scale`.
+    /// Loads libSkiaSharp (`locate_library`), creates the dispatcher with no-op wake and a
+    /// frame-request-recording callback, and a content root with that size and scale.
+    pub fn new(width_dip: f32, height_dip: f32, scale: f32) -> Result<HeadlessHost, HostError> {
+        let factory = SkiaDrawingFactory::load_default()?;
+        let dispatcher = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop_wake,
+            request_frame: record_frame_request,
+        });
+        let root = ContentRoot::new();
+        root.set_size(SizeF {
+            width: width_dip,
+            height: height_dip,
+        });
+        root.set_rasterization_scale(scale);
+        let size_px = (
+            (f64::from(width_dip) * f64::from(scale)).round().max(1.0) as u32,
+            (f64::from(height_dip) * f64::from(scale)).round().max(1.0) as u32,
+        );
+        Ok(HeadlessHost {
+            dispatcher,
+            root,
+            factory,
+            target: None,
+            size_px,
+            clock_ns: 0,
+        })
+    }
+
+    /// Sets the window content (the content root's root visual).
+    pub fn set_content(&mut self, content: Strong<DependencyObject>) -> Result<(), HostError> {
+        self.root.set_root_visual(Some(content))?;
+        Ok(())
+    }
+
+    /// Pumps and renders frames until the scene is idle: no posted work, no pending timers and
+    /// clean layout. Each iteration advances the fake clock by 16_666_667 ns. Returns
+    /// [`HostError::NotIdle`] after [`MAX_FRAMES`] frames (T-03-28).
+    pub fn run_until_idle(&mut self) -> Result<(), HostError> {
+        for _ in 0..MAX_FRAMES {
+            self.dispatcher.pump(self.clock_ns)?;
+            let snapshot = composition_target::frame(&self.root, &self.factory, self.clock_ns)?;
+            self.replay(&snapshot)?;
+            let pending_work = self.dispatcher.next_wake().is_some();
+            if !pending_work && composition_target::layout_is_clean(&self.root) {
+                return Ok(());
+            }
+            self.clock_ns += FRAME_STEP_NS;
+        }
+        Err(HostError::NotIdle)
+    }
+
+    /// Replays `snapshot` into the raster target on the pumping thread (D-07). The target is
+    /// cleared to transparent first so every frame is a complete, deterministic image.
+    fn replay(&mut self, snapshot: &uno_composition::FrameSnapshot) -> Result<(), HostError> {
+        if self.target.is_none() {
+            self.target = Some(self.factory.create_software_target(self.size_px.0, self.size_px.1)?);
+        }
+        let target = self.target.as_mut().expect("target created above");
+        let session = target.session();
+        session.clear(0);
+        replay(snapshot, session);
+        Ok(())
+    }
+
+    /// The last rendered frame as RGBA8, unpremultiplied, tightly packed.
+    pub fn pixels(&self) -> Vec<u8> {
+        self.target
+            .as_ref()
+            .map_or_else(Vec::new, |target| target.read_pixels())
+    }
+
+    /// Encodes the last rendered frame as PNG and writes it to `path`, creating parent
+    /// directories.
+    pub fn write_png(&self, path: impl AsRef<Path>) -> Result<(), HostError> {
+        let target = self.target.as_ref().ok_or(HostError::NoFrame)?;
+        let bytes = target.encode_png()?;
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, bytes)?;
+        Ok(())
+    }
+}

@@ -3,5 +3,16 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Headless
+//!
+//! The host drives the core through `uno-host`'s pump contract: `DispatcherQueue::pump(now_ns)`
+//! with a fake clock in 16_666_667 ns steps, then `composition_target::frame` and a replay of
+//! the frozen snapshot into a Skia raster target on the pumping thread (D-07). It never reads a
+//! clock, so rendering the same scene twice yields byte-identical pixels.
 
 #![forbid(unsafe_code)]
+
+pub mod golden;
+pub mod headless_host;
+
+pub use golden::render_scene;
+pub use headless_host::{HeadlessHost, HostError};

@@ -8,6 +8,8 @@ publish = false
 workspace = true
 
 [dependencies]
+uno-base.workspace = true
+uno-dispatch.workspace = true
 uno-host.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
@@ -17,3 +19,6 @@ uno-text.workspace = true
 uno-imaging.workspace = true
 uno-props.workspace = true
 uno-types.workspace = true
+
+[dev-dependencies]
+uno-meta.workspace = true
