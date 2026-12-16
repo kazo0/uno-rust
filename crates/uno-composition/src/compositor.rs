@@ -4,20 +4,34 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Compositor.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Compositor.skia.cs
 //!   winui@14364e6c src/dxaml/xcp/core/compositor/
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_Compositor.cs
 
 use std::cell::Cell;
 use std::sync::Arc;
 
 use uno_base::Strong;
-use uno_gfx::{DrawingFactory, DrawingSession, RectF, RenderRecord};
+use uno_gfx::{DrawingFactory, RectF, RenderRecord};
 
-use crate::composition_brush::{BrushData, CompositionBrush};
+use crate::composition_brush::{
+    brush_can_paint, paint_brush_over_rect, BrushData, CompositionBrush,
+};
+use crate::composition_clip::{
+    snapshot_clip, CompositionClip, CompositionGeometricClip, InsetClip, RectangleClip,
+};
 use crate::composition_color_brush::CompositionColorBrush;
+use crate::composition_gradient_brush::{
+    CompositionGradientBrush, CompositionLinearGradientBrush, CompositionRadialGradientBrush,
+};
 use crate::composition_object::{CompositionKind, CompositionObject, KindData};
+use crate::composition_shape::{
+    paint_shape, shape_bounds, CompositionEllipseGeometry, CompositionPathGeometry,
+    CompositionRectangleGeometry, CompositionRoundedRectangleGeometry, CompositionSpriteShape,
+};
 use crate::container_visual::ContainerVisual;
 use crate::frame_snapshot::{FrameSnapshot, SnapshotItem};
+use crate::shape_visual::ShapeVisual;
 use crate::sprite_visual::SpriteVisual;
-use crate::visual::{local_matrix, Visual};
+use crate::visual::{local_matrix, rect_union, Visual};
 
 /// Creates composition objects and commits a visual tree.
 ///
@@ -49,6 +63,10 @@ impl Compositor {
         SpriteVisual::new()
     }
 
+    pub fn create_shape_visual(&self) -> ShapeVisual {
+        ShapeVisual::new()
+    }
+
     pub fn create_color_brush(&self) -> CompositionColorBrush {
         CompositionColorBrush::new()
     }
@@ -57,6 +75,46 @@ impl Compositor {
         let brush = CompositionColorBrush::new();
         brush.set_color(color);
         brush
+    }
+
+    pub fn create_linear_gradient_brush(&self) -> CompositionLinearGradientBrush {
+        CompositionLinearGradientBrush::new()
+    }
+
+    pub fn create_radial_gradient_brush(&self) -> CompositionRadialGradientBrush {
+        CompositionRadialGradientBrush::new()
+    }
+
+    pub fn create_sprite_shape(&self) -> CompositionSpriteShape {
+        CompositionSpriteShape::new()
+    }
+
+    pub fn create_path_geometry(&self) -> CompositionPathGeometry {
+        CompositionPathGeometry::new()
+    }
+
+    pub fn create_rectangle_geometry(&self) -> CompositionRectangleGeometry {
+        CompositionRectangleGeometry::new()
+    }
+
+    pub fn create_ellipse_geometry(&self) -> CompositionEllipseGeometry {
+        CompositionEllipseGeometry::new()
+    }
+
+    pub fn create_rounded_rectangle_geometry(&self) -> CompositionRoundedRectangleGeometry {
+        CompositionRoundedRectangleGeometry::new()
+    }
+
+    pub fn create_inset_clip(&self) -> InsetClip {
+        InsetClip::new()
+    }
+
+    pub fn create_rectangle_clip(&self) -> RectangleClip {
+        RectangleClip::new()
+    }
+
+    pub fn create_geometric_clip(&self) -> CompositionGeometricClip {
+        CompositionGeometricClip::new()
     }
 
     /// How many visuals `commit` has recorded (created a recording for) so far.
@@ -112,9 +170,13 @@ impl Compositor {
                         state.cached_record
                     };
 
+                    let clip = state
+                        .clip
+                        .as_ref()
+                        .and_then(|clip| snapshot_clip(clip, state.size));
                     items.push(SnapshotItem::Push {
                         matrix: state.local,
-                        clip: None,
+                        clip,
                         opacity: state.opacity,
                     });
                     if let Some(record) = record {
@@ -149,6 +211,7 @@ impl Compositor {
                 let brush = state.brush.as_ref()?;
                 self.record_sprite(brush, state.size, factory)
             }
+            CompositionKind::ShapeVisual => self.record_shape_visual(state, factory),
             _ => None,
         }
     }
@@ -168,22 +231,49 @@ impl Compositor {
         if bounds.width <= 0.0 || bounds.height <= 0.0 {
             return None;
         }
-        if brush_object.kind != CompositionKind::CompositionColorBrush {
-            return None;
-        }
-        let color = {
-            let data = brush_object.data.borrow();
-            match &*data {
-                KindData::Brush(BrushData::Color(color)) => color.color,
-                _ => return None,
-            }
-        };
-        // Uno's CompositionColorBrush.CanPaint is `Color != Colors.Transparent`.
-        if (color >> 24) == 0 {
+        if !brush_can_paint(brush_object) {
             return None;
         }
         let mut recorder = factory.create_recording(&bounds).ok()?;
-        recorder.draw_rect_color(&bounds, color);
+        if !paint_brush_over_rect(brush_object, factory, recorder.as_mut(), bounds, 1.0) {
+            return None;
+        }
+        self.recorded_visual_count
+            .set(self.recorded_visual_count.get() + 1);
+        Some(recorder.finish())
+    }
+
+    fn record_shape_visual(
+        &self,
+        state: &VisualState,
+        factory: &dyn DrawingFactory,
+    ) -> Option<Arc<dyn RenderRecord>> {
+        // Uno ShapeVisual.Paint returns early when the visual has no area.
+        if state.size[0] <= 0.0 || state.size[1] <= 0.0 || state.shapes.is_empty() {
+            return None;
+        }
+        let mut bounds: Option<RectF> = None;
+        for shape in &state.shapes {
+            if let Some(shape_bounds) = shape_bounds(shape, factory) {
+                bounds = Some(match bounds {
+                    Some(acc) => rect_union(acc, shape_bounds),
+                    None => shape_bounds,
+                });
+            }
+        }
+        let bounds = bounds.unwrap_or(RectF {
+            x: 0.0,
+            y: 0.0,
+            width: state.size[0],
+            height: state.size[1],
+        });
+        if bounds.width <= 0.0 || bounds.height <= 0.0 {
+            return None;
+        }
+        let mut recorder = factory.create_recording(&bounds).ok()?;
+        for shape in &state.shapes {
+            paint_shape(shape, factory, recorder.as_mut());
+        }
         self.recorded_visual_count
             .set(self.recorded_visual_count.get() + 1);
         Some(recorder.finish())
@@ -205,6 +295,8 @@ struct VisualState {
     content: Option<Arc<dyn RenderRecord>>,
     cached_record: Option<Arc<dyn RenderRecord>>,
     brush: Option<Strong<CompositionObject>>,
+    shapes: Vec<Strong<CompositionObject>>,
+    clip: Option<Strong<CompositionObject>>,
 }
 
 fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
@@ -222,6 +314,8 @@ fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
         content: visual.content.clone(),
         cached_record: visual.record.clone(),
         brush: visual.brush.clone(),
+        shapes: visual.shapes.clone(),
+        clip: visual.clip.clone(),
     }
 }
 
@@ -232,3 +326,9 @@ pub fn create_base_brush() -> CompositionBrush {
         KindData::Brush(BrushData::Base),
     ))
 }
+
+/// Exposed so callers can name the gradient base type without going through a submodule path.
+pub type GradientBrush = CompositionGradientBrush;
+
+/// Exposed so callers can name the clip base type without going through a submodule path.
+pub type Clip = CompositionClip;

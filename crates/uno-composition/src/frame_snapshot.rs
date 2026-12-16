@@ -2,7 +2,7 @@
 //! into a drawing session (D-07).
 //!
 //! Port of:
-//!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.skia.cs (render walk)
+//!   uno@2644c82a6f src/Uno.UI.Composition/Composition/Visual.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/IRenderRecord.cs
 //!
 //! Plain data only: matrices, clips, opacities, damage rects and immutable render records. No

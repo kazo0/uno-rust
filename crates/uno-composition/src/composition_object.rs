@@ -6,8 +6,32 @@
 //!   winui@14364e6c src/dxaml/xcp/core/compositor/
 
 use std::cell::RefCell;
+use std::fmt;
 
 use uno_base::{Owner, Strong, Weak};
+
+/// Errors raised by composition property validation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CompositionError {
+    /// `CompositionGeometry.TrimStart`/`TrimEnd` outside `0.0..=1.0` (Uno throws
+    /// `ArgumentException`).
+    InvalidTrimValue(&'static str),
+}
+
+impl fmt::Display for CompositionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CompositionError::InvalidTrimValue(name) => {
+                write!(
+                    f,
+                    "Invalid argument to parameter {name}. Value must be in the range of 0.0f to 1.0f."
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for CompositionError {}
 
 /// Which WinUI composition type an object is. The Rust wrappers (`Visual`, `CompositionBrush`,
 /// ...) hold a `Strong<CompositionObject>`; this tag is what tells them apart.
@@ -59,6 +83,9 @@ impl CompositionKind {
 pub(crate) enum KindData {
     Visual(crate::visual::VisualData),
     Brush(crate::composition_brush::BrushData),
+    SpriteShape(crate::composition_shape::SpriteShapeData),
+    Geometry(crate::composition_shape::GeometryData),
+    Clip(crate::composition_clip::ClipData),
 }
 
 /// The one lean composition object allocation shared by every composition type (D-22).
@@ -119,6 +146,32 @@ impl CompositionObject {
         }
         if self.kind == CompositionKind::CompositionSpriteShape {
             self.notify_dependents();
+            return;
+        }
+        if matches!(
+            self.kind,
+            CompositionKind::InsetClip
+                | CompositionKind::RectangleClip
+                | CompositionKind::CompositionGeometricClip
+        ) {
+            self.notify_transform_dependents();
+        }
+    }
+
+    /// Marks visual dependents transform-dirty only (no content re-record): used when a clip
+    /// changes, which alters what is visible without changing any recorded content.
+    pub(crate) fn notify_transform_dependents(&self) {
+        let deps: Vec<Strong<CompositionObject>> = {
+            let list = self.dependents.borrow();
+            list.iter().filter_map(|weak| weak.upgrade()).collect()
+        };
+        for dep in deps {
+            if dep.kind.is_visual() {
+                let mut data = dep.data.borrow_mut();
+                if let KindData::Visual(visual) = &mut *data {
+                    visual.dirty_transform = true;
+                }
+            }
         }
     }
 }
@@ -129,6 +182,9 @@ impl Owner for CompositionObject {
         match &mut *data {
             KindData::Visual(visual) => visual.drain_owned(out),
             KindData::Brush(brush) => brush.drain_owned(out),
+            KindData::SpriteShape(shape) => shape.drain_owned(out),
+            KindData::Geometry(_) => {}
+            KindData::Clip(clip) => clip.drain_owned(out),
         }
         drop(data);
         // Weak drops cannot free a value whose strong count is already zero (the value was dropped

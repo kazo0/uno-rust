@@ -11,6 +11,7 @@ use std::sync::Arc;
 use uno_base::{Strong, Weak};
 use uno_gfx::{Matrix4x4, RectF, RenderRecord, IDENTITY_4X4};
 
+use crate::composition_clip::CompositionClip;
 use crate::composition_object::{CompositionKind, CompositionObject, KindData};
 
 /// `Visual` and its subclasses share this one data struct; `CompositionKind` distinguishes them.
@@ -269,6 +270,39 @@ impl Visual {
         });
     }
 
+    pub fn clip(&self) -> Option<CompositionClip> {
+        self.with_data(|v| {
+            v.clip
+                .as_ref()
+                .map(|clip| CompositionClip::from_object(clip.clone()))
+        })
+    }
+
+    /// Sets (or clears) the visual's clip. A clip change alters what is visible without changing
+    /// any recorded content, so it marks the visual transform-dirty only.
+    pub fn set_clip(&self, clip: Option<&CompositionClip>) {
+        let new_object = clip.map(|c| c.object.clone());
+        let (changed, old) = self.with_data_mut(|v| {
+            let same = match (&v.clip, &new_object) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.ptr_eq(b),
+                _ => false,
+            };
+            if same {
+                return (false, None);
+            }
+            v.dirty_transform = true;
+            let old = std::mem::replace(&mut v.clip, new_object.clone());
+            (true, Some(old))
+        });
+        drop(old);
+        if changed {
+            if let Some(clip) = clip {
+                self.object.add_dependent(&clip.object);
+            }
+        }
+    }
+
     /// This visual's world matrix: `local * parent_total` (Uno `Visual.TotalMatrix`).
     pub fn total_matrix(&self) -> Matrix4x4 {
         let mut chain = Vec::new();
@@ -419,6 +453,61 @@ pub(crate) fn transform_rect(matrix: &Matrix4x4, rect: RectF) -> Option<RectF> {
         width: max_x - min_x,
         height: max_y - min_y,
     })
+}
+
+/// Row-vector `Matrix3x2` product `a * b` (`System.Numerics.Matrix3x2` order).
+pub(crate) fn mat3x2_mul(a: &[f32; 6], b: &[f32; 6]) -> [f32; 6] {
+    [
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+        a[4] * b[0] + a[5] * b[2] + b[4],
+        a[4] * b[1] + a[5] * b[3] + b[5],
+    ]
+}
+
+pub(crate) fn mat3x2_translation(x: f32, y: f32) -> [f32; 6] {
+    [1.0, 0.0, 0.0, 1.0, x, y]
+}
+
+pub(crate) fn mat3x2_scale(sx: f32, sy: f32) -> [f32; 6] {
+    [sx, 0.0, 0.0, sy, 0.0, 0.0]
+}
+
+pub(crate) fn mat3x2_rotation(angle: f32) -> [f32; 6] {
+    let (sin, cos) = angle.sin_cos();
+    [cos, sin, -sin, cos, 0.0, 0.0]
+}
+
+pub(crate) fn mat3x2_scale_about(scale: [f32; 2], center: [f32; 2]) -> [f32; 6] {
+    if center == [0.0, 0.0] {
+        return mat3x2_scale(scale[0], scale[1]);
+    }
+    mat3x2_mul(
+        &mat3x2_mul(&mat3x2_translation(-center[0], -center[1]), &mat3x2_scale(scale[0], scale[1])),
+        &mat3x2_translation(center[0], center[1]),
+    )
+}
+
+pub(crate) fn mat3x2_rotation_about(angle: f32, center: [f32; 2]) -> [f32; 6] {
+    if center == [0.0, 0.0] {
+        return mat3x2_rotation(angle);
+    }
+    mat3x2_mul(
+        &mat3x2_mul(&mat3x2_translation(-center[0], -center[1]), &mat3x2_rotation(angle)),
+        &mat3x2_translation(center[0], center[1]),
+    )
+}
+
+/// Widens a row-vector `Matrix3x2` into a `Matrix4x4`.
+pub(crate) fn mat4x4_from_3x2(m: &[f32; 6]) -> Matrix4x4 {
+    [
+        m[0], m[1], 0.0, 0.0, //
+        m[2], m[3], 0.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, //
+        m[4], m[5], 0.0, 1.0,
+    ]
 }
 
 pub(crate) fn rect_union(a: RectF, b: RectF) -> RectF {
