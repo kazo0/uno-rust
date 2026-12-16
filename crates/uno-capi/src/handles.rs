@@ -15,7 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
 use std::thread::ThreadId;
 
-use slotmap::{DefaultKey, Key, KeyData, SecondaryMap, SlotMap};
+use slotmap::{DefaultKey, Key, KeyData, SlotMap, SparseSecondaryMap};
 use uno_base::Strong;
 use uno_props::DependencyObject;
 
@@ -40,8 +40,8 @@ pub enum ThreadState {
 }
 
 thread_local! {
-    static HANDLES: RefCell<SecondaryMap<DefaultKey, HandleEntry>> =
-        RefCell::new(SecondaryMap::new());
+    static HANDLES: RefCell<SparseSecondaryMap<DefaultKey, HandleEntry>> =
+        RefCell::new(SparseSecondaryMap::new());
     static UI_THREAD: Cell<Option<ThreadId>> = const { Cell::new(None) };
 }
 
