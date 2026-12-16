@@ -113,6 +113,12 @@ fn set_i32(element: &DependencyObject, property: u32, value: i32) {
         .expect("i32 property");
 }
 
+fn set_enum(element: &DependencyObject, property: u32, value: i64) {
+    element
+        .set_value(PropertyIndex(property), Value::Enum(value))
+        .expect("enum property");
+}
+
 fn append_child(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
     let children = Panel::children(parent).expect("panel children");
     UIElementCollection::append(&children, Value::Object(child.clone())).expect("append child");
@@ -225,5 +231,148 @@ pub fn build_panels_basic() -> Strong<DependencyObject> {
     set_i32(&card, PROP_GRID_COLUMNSPAN, 2);
     append_child(&root, &card);
 
+    root
+}
+
+/// Builds the `text-basic` scene, the Rust counterpart of `TextScene.cs`: the textblock-inlines
+/// content plus wrapping, CharacterEllipsis, MaxLines 2, LineHeight 28 and an underlined run.
+pub fn build_text_basic() -> Strong<DependencyObject> {
+    use uno_element::{
+        Bold, FontFamily, InlineCollection, Italic, LineBreak, Run, Span, TextBlock, Underline,
+    };
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_TEXTBLOCK_CHARACTERSPACING,
+        PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND,
+        PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_MAXLINES,
+        PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTELEMENT_FONTFAMILY,
+        PROP_TEXTELEMENT_FONTSIZE, PROP_TEXTELEMENT_FOREGROUND,
+    };
+    use std::rc::Rc;
+
+    let ink = 0xFF1A_1A1A;
+    let red = 0xFFD3_2F2F;
+
+    fn block(name: &str, x: f64, y: f64, argb: u32) -> Strong<DependencyObject> {
+        let block = TextBlock::create();
+        block
+            .set_value(
+                PropertyIndex(PROP_TEXTBLOCK_FONTFAMILY),
+                Value::Object(FontFamily::create("Noto Sans")),
+            )
+            .expect("FontFamily");
+        set_f64(&block, PROP_TEXTBLOCK_FONTSIZE, 16.0);
+        block
+            .set_value(
+                PropertyIndex(PROP_TEXTBLOCK_FOREGROUND),
+                Value::Object(solid(argb)),
+            )
+            .expect("Foreground");
+        set_f64(&block, PROP_CANVAS_LEFT, x);
+        set_f64(&block, PROP_CANVAS_TOP, y);
+        let _ = name;
+        block
+    }
+
+    fn run(text: &str) -> Strong<DependencyObject> {
+        let run = Run::create();
+        Run::set_text(&run, text).expect("Run.Text");
+        run
+    }
+
+    fn append(collection: &Strong<DependencyObject>, inline: &Strong<DependencyObject>) {
+        InlineCollection::append(collection, Value::Object(inline.clone())).expect("append inline");
+    }
+
+    fn set_text(block: &DependencyObject, text: &str) {
+        TextBlock::set_text(block, Value::Str(Rc::from(text))).expect("TextBlock.Text");
+    }
+
+    let root = Canvas::create();
+
+    let runs = block("runs", 8.0, 6.0, ink);
+    let runs_inlines = TextBlock::inlines(&runs);
+    append(&runs_inlines, &run("Plain "));
+    let bold = Bold::create();
+    append(&Bold::inlines(&bold), &run("bold"));
+    append(&runs_inlines, &bold);
+    append(&runs_inlines, &run(" "));
+    let italic = Italic::create();
+    append(&Italic::inlines(&italic), &run("italic"));
+    append(&runs_inlines, &italic);
+    append(&runs_inlines, &LineBreak::create());
+    append(&runs_inlines, &run("second line"));
+    append_child(&root, &runs);
+
+    let span = block("span", 8.0, 52.0, ink);
+    let span_inlines = TextBlock::inlines(&span);
+    let big = Span::create();
+    set_f64(&big, PROP_TEXTELEMENT_FONTSIZE, 20.0);
+    big.set_value(
+        PropertyIndex(PROP_TEXTELEMENT_FOREGROUND),
+        Value::Object(solid(red)),
+    )
+    .expect("Span.Foreground");
+    append(&Span::inlines(&big), &run("Big red "));
+    append(&span_inlines, &big);
+    let small = Span::create();
+    set_f64(&small, PROP_TEXTELEMENT_FONTSIZE, 12.0);
+    append(&Span::inlines(&small), &run("small"));
+    append(&span_inlines, &small);
+    append_child(&root, &span);
+
+    let rtl = block("rtl", 8.0, 84.0, ink);
+    set_f64(&rtl, PROP_FRAMEWORKELEMENT_WIDTH, 144.0);
+    set_text(&rtl, "Hello مرحبا world مرحبا 123");
+    set_enum(&rtl, PROP_TEXTBLOCK_TEXTWRAPPING, 2);
+    set_enum(&rtl, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    append_child(&root, &rtl);
+
+    let fallback = block("fallback", 8.0, 146.0, ink);
+    set_text(&fallback, "नमस्ते 😀 ok");
+    append_child(&root, &fallback);
+
+    let spacing = block("spacing", 8.0, 174.0, ink);
+    set_text(&spacing, "Spaced out");
+    set_i32(&spacing, PROP_TEXTBLOCK_CHARACTERSPACING, 50);
+    append_child(&root, &spacing);
+
+    let underline = block("underline", 8.0, 202.0, ink);
+    let underline_inlines = TextBlock::inlines(&underline);
+    let underlined = Underline::create();
+    append(&Underline::inlines(&underlined), &run("Underlined"));
+    append(&underline_inlines, &underlined);
+    append(&underline_inlines, &run(" text"));
+    append_child(&root, &underline);
+
+    let wrap = block("wrap", 164.0, 6.0, ink);
+    set_f64(&wrap, PROP_FRAMEWORKELEMENT_WIDTH, 144.0);
+    set_text(&wrap, "The quick brown fox jumps over the lazy dog");
+    set_enum(&wrap, PROP_TEXTBLOCK_TEXTWRAPPING, 2);
+    append_child(&root, &wrap);
+
+    let max_lines = block("maxlines", 164.0, 78.0, ink);
+    set_f64(&max_lines, PROP_FRAMEWORKELEMENT_WIDTH, 144.0);
+    set_text(
+        &max_lines,
+        "Wrapping, trimming and MaxLines keep the first two lines and trim the rest with an ellipsis",
+    );
+    set_enum(&max_lines, PROP_TEXTBLOCK_TEXTWRAPPING, 2);
+    set_enum(&max_lines, PROP_TEXTBLOCK_TEXTTRIMMING, 1);
+    set_i32(&max_lines, PROP_TEXTBLOCK_MAXLINES, 2);
+    set_f64(&max_lines, PROP_TEXTBLOCK_LINEHEIGHT, 28.0);
+    append_child(&root, &max_lines);
+
+    let line_height = block("lineheight", 164.0, 140.0, ink);
+    set_text(&line_height, "First line\nSecond line");
+    set_f64(&line_height, PROP_TEXTBLOCK_LINEHEIGHT, 28.0);
+    append_child(&root, &line_height);
+
+    let trim = block("trim", 164.0, 200.0, ink);
+    set_f64(&trim, PROP_FRAMEWORKELEMENT_WIDTH, 144.0);
+    set_text(&trim, "Character ellipsis on a long single line");
+    set_enum(&trim, PROP_TEXTBLOCK_TEXTTRIMMING, 1);
+    append_child(&root, &trim);
+
+    let _ = PROP_TEXTELEMENT_FONTFAMILY;
     root
 }

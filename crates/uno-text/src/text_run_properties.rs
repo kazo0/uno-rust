@@ -185,6 +185,9 @@ pub struct TextParagraphProperties {
     pub default_tab_stop: f32,
     /// `TextBlock.AlignmentIncludesTrailingWhitespace`.
     pub alignment_includes_trailing_whitespace: bool,
+    /// `UnicodeText`'s `defaultForeground`: the element's Foreground brush, used for glyphs
+    /// that belong to no run (the trimming ellipsis).
+    pub default_foreground: Color,
 }
 
 impl Default for TextParagraphProperties {
@@ -202,6 +205,7 @@ impl Default for TextParagraphProperties {
             include_trailing_whitespace_in_measurement: false,
             default_tab_stop: 0.0,
             alignment_includes_trailing_whitespace: false,
+            default_foreground: 0xFF00_0000,
         }
     }
 }

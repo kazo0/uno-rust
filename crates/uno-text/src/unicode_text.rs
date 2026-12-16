@@ -144,6 +144,7 @@ struct Layout {
     flow_right_to_left: bool,
     alignment_includes_trailing_whitespace: bool,
     text_trimming: TextTrimming,
+    default_foreground: Color,
 }
 
 /// Key of the shaped-run cache: `(text, font face, size, direction, script, features, language)`.
@@ -431,7 +432,7 @@ impl UnicodeText {
                 let color = cluster
                     .run_index
                     .and_then(|index| layout.run_breaks.get(index))
-                    .map_or(0xFF00_0000, |run| run.foreground);
+                    .map_or(layout.default_foreground, |run| run.foreground);
                 let baseline_y = origin.y + line_top + line.baseline_offset;
                 let mut glyphs = Vec::with_capacity(cluster.glyphs.len());
                 let mut positions = Vec::with_capacity(cluster.glyphs.len());
@@ -551,6 +552,7 @@ impl UnicodeText {
                 alignment_includes_trailing_whitespace: paragraph
                     .alignment_includes_trailing_whitespace,
                 text_trimming: paragraph.text_trimming,
+                default_foreground: paragraph.default_foreground,
             };
         }
 
@@ -1081,6 +1083,7 @@ impl UnicodeText {
             flow_right_to_left,
             alignment_includes_trailing_whitespace: paragraph.alignment_includes_trailing_whitespace,
             text_trimming: paragraph.text_trimming,
+            default_foreground: paragraph.default_foreground,
         }
     }
 }

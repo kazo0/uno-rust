@@ -440,6 +440,7 @@ fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
         include_trailing_whitespace_in_measurement: false,
         default_tab_stop: 0.0,
         alignment_includes_trailing_whitespace: false,
+        default_foreground: foreground_color(element, PROP_TEXTBLOCK_FOREGROUND),
     };
     UnicodeText::with_runs(runs, paragraph)
 }
