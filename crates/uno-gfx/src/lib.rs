@@ -20,6 +20,7 @@ pub mod font;
 pub mod font_file;
 pub mod font_provider;
 pub mod geometry;
+pub mod graphics_context;
 pub mod image;
 pub mod image_encoder_decoder;
 pub mod image_frames;
@@ -45,6 +46,9 @@ pub use font::{Font, FontFace, FontStretch, FontStyle, FontWeight};
 pub use font_file::{ByteArrayFontFile, FontFile};
 pub use font_provider::FontProvider;
 pub use geometry::{Geometry, GeometryFactory};
+pub use graphics_context::{
+    GetProcAddressFn, GlDeviceContext, GlRenderTarget, GraphicsContext, GraphicsContextKind,
+};
 pub use image::{EdgeExtend, Image, ImageSampling};
 pub use image_encoder_decoder::{
     ImageEncoderDecoder, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,

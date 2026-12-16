@@ -8,11 +8,13 @@
 #![cfg(windows)]
 
 mod host;
+mod render_pacer;
 mod render_thread;
 mod surfaces;
 
 pub use host::{FrameCallback, FrameInfo, HostConfig, run};
+pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use render_thread::{
     FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread, SubmitOutcome,
 };
-pub use surfaces::{RasterTarget, SoftwareSurface};
+pub use surfaces::{GlSurface, RasterTarget, SoftwareSurface};

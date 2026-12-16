@@ -4,15 +4,29 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32GraphicsContext.cs
 
+use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
+use glutin::config::{ConfigTemplateBuilder, GlConfig as _};
+use glutin::context::{
+    ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext as _,
+    PossiblyCurrentContext, PossiblyCurrentGlContext as _,
+};
+use glutin::display::{Display, GetGlDisplay as _, GlDisplay as _};
+use glutin::surface::{
+    GlSurface as _, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface,
+};
+use glutin_winit::DisplayBuilder;
+use raw_window_handle::HasWindowHandle;
 use uno_composition::FrameSnapshot;
 use uno_composition::frame_snapshot::replay as replay_snapshot;
-use uno_gfx::{DrawingFactory, SoftwareRenderTarget};
-use uno_gfx_skia::SkiaDrawingFactory;
-use winit::window::Window;
+use uno_gfx::{DrawingFactory, GlRenderTarget, SoftwareRenderTarget};
+use uno_gfx_skia::{SkiaDrawingFactory, SkiaGlTarget};
+use winit::event_loop::ActiveEventLoop;
+use winit::window::{Window, WindowAttributes};
 
+use crate::render_pacer::RenderPacer;
 use crate::render_thread::{FramePixels, RenderTarget};
 
 /// softbuffer surface used on the UI thread. softbuffer's `Surface` and `Buffer` are `!Send`,
@@ -78,10 +92,12 @@ impl SoftwareSurface {
     }
 }
 
-/// Skia raster target owned by the render thread for the software context.
+/// Skia raster target owned by the render thread for the software context. Paced by `DwmFlush`
+/// after each presented frame, degrading to a timer on failure (`Win32RenderPacer`).
 pub struct RasterTarget {
     factory: SkiaDrawingFactory,
     target: Option<Box<dyn SoftwareRenderTarget>>,
+    pacer: RenderPacer,
     width: u32,
     height: u32,
 }
@@ -92,6 +108,7 @@ impl RasterTarget {
         Ok(Self {
             factory,
             target: None,
+            pacer: RenderPacer::new(true),
             width: 0,
             height: 0,
         })
@@ -124,6 +141,10 @@ impl RenderTarget for RasterTarget {
         Ok(())
     }
 
+    fn after_present(&mut self) {
+        self.pacer.wait_for_next_frame();
+    }
+
     fn encode_png(&self) -> Result<Vec<u8>, String> {
         let target = self.target.as_ref().ok_or("raster target not resized")?;
         target.encode_png().map_err(|e| e.to_string())
@@ -137,4 +158,244 @@ impl RenderTarget for RasterTarget {
             rgba: target.read_pixels(),
         })
     }
+}
+
+/// The glutin pieces created on the UI thread and moved to the render thread. RESEARCH A4: the
+/// WGL context is created on the UI thread (where the window lives) and made current on the
+/// render thread; glutin's WGL context and window surface are `Send`, so only they move.
+pub struct GlWindowParts {
+    display: Display,
+    context: NotCurrentContext,
+    surface: Surface<WindowSurface>,
+}
+
+/// Creates the window and the glutin config/context/window surface on the UI thread. On WGL
+/// `DisplayBuilder` creates the window itself so it can pick a pixel format compatible with it.
+pub fn create_gl_window(
+    el: &ActiveEventLoop,
+    attrs: WindowAttributes,
+    width: u32,
+    height: u32,
+) -> Result<(Window, GlWindowParts), String> {
+    let template = ConfigTemplateBuilder::new().with_alpha_size(8);
+    let (window, config) = DisplayBuilder::new()
+        .with_window_attributes(Some(attrs))
+        .build(el, template, |configs| {
+            configs
+                .reduce(|best, candidate| {
+                    if candidate.num_samples() > best.num_samples() {
+                        candidate
+                    } else {
+                        best
+                    }
+                })
+                .expect("a GL config exists")
+        })
+        .map_err(|e| format!("GL display: {e}"))?;
+    let window = window.ok_or("GL display did not create a window")?;
+    let display = config.display();
+    let raw_window_handle = window
+        .window_handle()
+        .map_err(|e| format!("window handle: {e}"))?
+        .as_raw();
+    let context_attrs = ContextAttributesBuilder::new().build(Some(raw_window_handle));
+    // SAFETY: the raw handle is the live window the display was created for.
+    let context = unsafe { display.create_context(&config, &context_attrs) }
+        .map_err(|e| format!("GL context: {e}"))?;
+    let surface_attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(
+        raw_window_handle,
+        NonZeroU32::new(width.max(1)).expect("non-zero width"),
+        NonZeroU32::new(height.max(1)).expect("non-zero height"),
+    );
+    // SAFETY: same live window handle; the surface stays tied to the window's lifetime.
+    let surface = unsafe { display.create_window_surface(&config, &surface_attrs) }
+        .map_err(|e| format!("GL window surface: {e}"))?;
+    // Briefly make the context current to check the GL version, then detach it so the render
+    // thread can make it current (Uno declines OpenGL < 2.0, e.g. the Microsoft GDI Generic
+    // 1.1 software fallback, and lets negotiation fall through to the software context).
+    let current = context
+        .make_current(&surface)
+        .map_err(|e| format!("make GL context current: {e}"))?;
+    let version = gl_version_string(&display);
+    let major = version.as_deref().and_then(parse_major).unwrap_or(0);
+    if major < 2 {
+        let _ = current.make_not_current();
+        return Err(format!(
+            "OpenGL version '{}' is below the 2.0 the renderer requires",
+            version.as_deref().unwrap_or("(unknown)")
+        ));
+    }
+    let context = current
+        .make_not_current()
+        .map_err(|e| format!("detach GL context: {e}"))?;
+    Ok((
+        window,
+        GlWindowParts {
+            display,
+            context,
+            surface,
+        },
+    ))
+}
+
+/// Reads `GL_VERSION` from the current GL context.
+fn gl_version_string(display: &Display) -> Option<String> {
+    let pointer = display.get_proc_address(c"glGetString");
+    if pointer.is_null() {
+        return None;
+    }
+    // SAFETY: glGetString has the GL signature (GLenum) -> const GLubyte*; the pointer comes
+    // from the current GL context's proc loader.
+    let get_string: unsafe extern "system" fn(u32) -> *const c_char =
+        unsafe { std::mem::transmute(pointer) };
+    // SAFETY: GL_VERSION is 0x1F02; the returned string is owned by GL and NUL-terminated.
+    let value = unsafe { get_string(0x1F02) };
+    if value.is_null() {
+        return None;
+    }
+    // SAFETY: value is a NUL-terminated string valid while the context is current.
+    Some(unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned())
+}
+
+/// Parses the major version from a GL_VERSION string like `"4.6.0 NVIDIA ..."`.
+fn parse_major(version: &str) -> Option<i32> {
+    version.split('.').next()?.trim().parse().ok()
+}
+
+extern "C" fn gl_proc(name: *const c_char, ctx: *mut c_void) -> *const c_void {
+    if name.is_null() || ctx.is_null() {
+        return std::ptr::null();
+    }
+    // SAFETY: ctx is the Display pointer kept alive by `GlSurface::_display`.
+    let display = unsafe { &*(ctx as *const Display) };
+    // SAFETY: name is a NUL-terminated C string supplied by Skia.
+    let name = unsafe { CStr::from_ptr(name) };
+    display.get_proc_address(name)
+}
+
+/// GL target owned by the render thread for the lifetime of the window: the current WGL
+/// context, the window surface and the Ganesh direct context (PITFALLS 11: all GPU state lives
+/// on the render thread). Swap interval 1 paces present at the display refresh.
+pub struct GlSurface {
+    // Field order matters for drop: the Ganesh context is released while the GL context is
+    // still current, before the display, surface and context drop.
+    gl: SkiaGlTarget,
+    _display: Box<Display>,
+    surface: Surface<WindowSurface>,
+    context: PossiblyCurrentContext,
+    width: u32,
+    height: u32,
+    framebuffer: u32,
+    samples: i32,
+    stencil_bits: i32,
+    pacer: Option<RenderPacer>,
+}
+
+impl GlSurface {
+    pub fn new(parts: GlWindowParts) -> Result<Self, String> {
+        let GlWindowParts {
+            display,
+            context,
+            surface,
+        } = parts;
+        let context = context
+            .make_current(&surface)
+            .map_err(|e| format!("make GL context current: {e}"))?;
+        // Swap interval 1 blocks SwapBuffers at the display refresh. Drivers without
+        // WGL_EXT_swap_control (e.g. the Microsoft software rasterizer) cannot set it; fall back
+        // to DwmFlush pacing instead of failing the context (Uno logs a warning and continues).
+        let pacer = match surface.set_swap_interval(
+            &context,
+            SwapInterval::Wait(NonZeroU32::new(1).expect("non-zero interval")),
+        ) {
+            Ok(()) => None,
+            Err(error) => {
+                eprintln!("set swap interval failed ({error}); pacing with DwmFlush");
+                Some(RenderPacer::new(true))
+            }
+        };
+        let display = Box::new(display);
+        let (framebuffer, samples, stencil_bits) = query_gl_state(&display);
+        let factory = SkiaDrawingFactory::load_default().map_err(|e| e.to_string())?;
+        let gl = factory
+            .create_gl_target(gl_proc, display.as_ref() as *const Display as *mut c_void)
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            gl,
+            _display: display,
+            surface,
+            context,
+            width: 0,
+            height: 0,
+            framebuffer,
+            samples,
+            stencil_bits,
+            pacer,
+        })
+    }
+}
+
+impl RenderTarget for GlSurface {
+    fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
+        self.width = width;
+        self.height = height;
+        Ok(())
+    }
+
+    fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String> {
+        let session = self
+            .gl
+            .begin(
+                self.width,
+                self.height,
+                self.framebuffer,
+                self.samples,
+                self.stencil_bits,
+            )
+            .map_err(|e| e.to_string())?;
+        session.clear(0);
+        replay_snapshot(snapshot, session);
+        self.gl.flush();
+        Ok(())
+    }
+
+    fn present(&mut self) -> Result<(), String> {
+        self.surface
+            .swap_buffers(&self.context)
+            .map_err(|e| format!("swap buffers: {e}"))
+    }
+
+    fn after_present(&mut self) {
+        if let Some(pacer) = &mut self.pacer {
+            pacer.wait_for_next_frame();
+        }
+    }
+
+    fn encode_png(&self) -> Result<Vec<u8>, String> {
+        self.gl.encode_png().map_err(|e| e.to_string())
+    }
+}
+
+/// Queries the bound framebuffer, sample and stencil counts of the current GL context.
+fn query_gl_state(display: &Display) -> (u32, i32, i32) {
+    let pointer = display.get_proc_address(c"glGetIntegerv");
+    if pointer.is_null() {
+        return (0, 0, 0);
+    }
+    // SAFETY: glGetIntegerv has the GL signature (GLenum, GLint*); the pointer comes from the
+    // current GL context's proc loader.
+    let get_integerv: unsafe extern "system" fn(u32, *mut i32) =
+        unsafe { std::mem::transmute(pointer) };
+    let (mut framebuffer, mut stencil_bits, mut samples) = (0i32, 0i32, 0i32);
+    // SAFETY: the pointers are valid for the call and the current GL context is live.
+    unsafe {
+        get_integerv(0x8CA6, &mut framebuffer); // GL_FRAMEBUFFER_BINDING
+        get_integerv(0x0D57, &mut stencil_bits); // GL_STENCIL_BITS
+        get_integerv(0x80A9, &mut samples); // GL_SAMPLES
+    }
+    (
+        framebuffer.max(0) as u32,
+        samples.max(0),
+        stencil_bits.max(0),
+    )
 }

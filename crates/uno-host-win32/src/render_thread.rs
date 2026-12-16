@@ -51,6 +51,8 @@ pub trait RenderTarget {
     fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String>;
     /// Presents the replayed frame.
     fn present(&mut self) -> Result<(), String>;
+    /// Runs after the frame's pixels are handed off, before the next job is taken (pacing).
+    fn after_present(&mut self) {}
     /// Encodes the last replayed frame as PNG (used by `--capture`).
     fn encode_png(&self) -> Result<Vec<u8>, String>;
     /// Pixels for a host that presents on the UI thread; `None` when the target presents itself.
@@ -219,6 +221,7 @@ fn run_job(
     if let Some(frame) = target.take_pixels() {
         *pixels.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame);
     }
+    target.after_present();
     Ok(())
 }
 

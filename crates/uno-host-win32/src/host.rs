@@ -21,7 +21,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::window::{Window, WindowId};
 
 use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
-use crate::surfaces::{RasterTarget, SoftwareSurface};
+use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
 
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
@@ -141,6 +141,7 @@ struct Core {
     surface: Option<SurfaceState>,
     render: Option<RenderThread>,
     in_flight: bool,
+    redraw_pending: bool,
     next_frame_id: u64,
     presented: u64,
     last_present_ns: Option<u64>,
@@ -149,6 +150,7 @@ struct Core {
 
 enum SurfaceState {
     Software(SoftwareSurface),
+    Gl,
 }
 
 impl Core {
@@ -176,19 +178,53 @@ impl Core {
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
             .with_position(PhysicalPosition::new(120, 120));
-        let window = el
-            .create_window(attrs)
-            .map_err(|e| format!("create window: {e}"))?;
+        let mut gl_parts = None;
+        let window = if self.config.gl {
+            match create_gl_window(el, attrs.clone(), self.config.width, self.config.height) {
+                Ok((window, parts)) => {
+                    gl_parts = Some(parts);
+                    window
+                }
+                Err(error) => {
+                    eprintln!(
+                        "GL context unavailable ({error}); falling back to the software context"
+                    );
+                    el.create_window(attrs)
+                        .map_err(|e| format!("create window: {e}"))?
+                }
+            }
+        } else {
+            el.create_window(attrs)
+                .map_err(|e| format!("create window: {e}"))?
+        };
         let window = Rc::new(window);
-        let surface = SoftwareSurface::new(window.clone())?;
-        let render = RenderThread::spawn(
-            Box::new(|| RasterTarget::new().map(|target| Box::new(target) as Box<dyn RenderTarget>)),
-            notify_render,
-            self.proxy_ctx,
-            self.config.capture_path.clone(),
-        );
+        let surface = if gl_parts.is_some() {
+            SurfaceState::Gl
+        } else {
+            SurfaceState::Software(SoftwareSurface::new(window.clone())?)
+        };
+        let capture = self.config.capture_path.clone();
+        let render = if let Some(parts) = gl_parts {
+            RenderThread::spawn(
+                Box::new(move || {
+                    GlSurface::new(parts).map(|target| Box::new(target) as Box<dyn RenderTarget>)
+                }),
+                notify_render,
+                self.proxy_ctx,
+                capture,
+            )
+        } else {
+            RenderThread::spawn(
+                Box::new(|| {
+                    RasterTarget::new().map(|target| Box::new(target) as Box<dyn RenderTarget>)
+                }),
+                notify_render,
+                self.proxy_ctx,
+                capture,
+            )
+        };
         self.window = Some(window);
-        self.surface = Some(SurfaceState::Software(surface));
+        self.surface = Some(surface);
         self.render = Some(render);
         if let Some(setup) = self.config.setup {
             setup(&mut self.disp);
@@ -199,7 +235,9 @@ impl Core {
 
     fn redraw(&mut self) {
         // One frame in flight: the UI thread does not commit the next snapshot before Presented.
+        // A redraw request that arrives meanwhile is remembered and re-requested on Presented.
         if self.in_flight {
+            self.redraw_pending = true;
             return;
         }
         let Some(window) = &self.window else {
@@ -235,6 +273,11 @@ impl Core {
 
     fn on_presented(&mut self, frame_id: u64, el: &ActiveEventLoop) {
         self.in_flight = false;
+        if std::mem::take(&mut self.redraw_pending)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
         if let (Some(SurfaceState::Software(soft)), Some(render)) =
             (&mut self.surface, &self.render)
             && let Some(pixels) = render.take_pixels()
@@ -393,6 +436,7 @@ pub fn run<A: 'static>(
         surface: None,
         render: None,
         in_flight: false,
+        redraw_pending: false,
         next_frame_id: 0,
         presented: 0,
         last_present_ns: None,

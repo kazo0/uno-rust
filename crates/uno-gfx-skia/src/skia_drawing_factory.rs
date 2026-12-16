@@ -41,6 +41,16 @@ impl SkiaDrawingFactory {
             lib: SkiaLibrary::load(path)?,
         })
     }
+
+    /// Creates a Ganesh GL target over the current GL context. Call from the thread that owns
+    /// the GL context: the returned target is `!Send` and must stay there (PITFALLS 11).
+    pub fn create_gl_target(
+        &self,
+        get_proc: uno_gfx::GetProcAddressFn,
+        ctx: *mut std::ffi::c_void,
+    ) -> Result<crate::SkiaGlTarget, GfxError> {
+        crate::SkiaGlTarget::new(Arc::clone(&self.lib), get_proc, ctx)
+    }
 }
 
 impl DrawingFactory for SkiaDrawingFactory {
