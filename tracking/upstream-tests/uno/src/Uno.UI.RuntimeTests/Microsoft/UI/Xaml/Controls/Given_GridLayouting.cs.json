@@ -1,0 +1,284 @@
+{
+  "blob": "c55722c5a5a4511834682276ed5121de814f03a4",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_GridLayouting.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Clear_ColumnDefinitions"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Clear_RowDefinitions"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ColumnSpan_Out_Of_Range"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Column_Out_Of_Range"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_And_MeasuredEmpty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_And_Measured_Non_Empty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Child_Has_Large_Bottom_Margin_Grid_ActualSize_Constrained"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_ColumnCollection_Changes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Column_Min_MaxWidth_Changes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Absolute_Column_And_One_Star_Column_And_One_Row"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Colums_And_One_Row_And_No_Size_Spec"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Element"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Element_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Element_With_ColSpan_Overflow_and_Three_Columns"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Element_With_ColSpan_and_RowSpan_and_Three_Columns"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Element_With_ColSpan_and_RowSpan_and_Three_Columns_And_Middle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Element_With_ColSpan_and_Three_Columns"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_One_Variable_Sized_Element_With_ColSpan_and_Three_Columns"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Three_Element_With_ColSpan_and_Four_Progressing_Columns"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Columns_And_VerticalAlignment_Top"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Colums_And_One_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Colums_And_One_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_With_ColumnSpan_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Colums_And_One_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Stretch_And_Padding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Colums_And_One_Row_And_No_Size_Spec"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Colums_And_Two_Rows_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Colums_And_Two_Rows_And_No_Size_Spec"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Elements_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Rows_And_One_Column_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Rows_And_One_Column_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_With_RowSpan_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Rows_And_One_Column_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Stretch_And_Padding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_StarColums_One_Variable_Column_And_Two_StarRows_One_Variable_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_StarColums_One_Variable_Column_And_Two_StarRows_One_Variable_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered_With_RowSpan_And_ColumnSpan"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Star_Uneven_Colums_And_One_Row"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Has_Two_Variable_Sized_Element_With_ColSpan_and_One_Auto_Columns"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_RowCollection_Changes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Nine_grid_and_one_auto_cell_and_four_children"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Nine_grid_and_one_auto_cell_and_three_children"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Auto_Columns_and_one_star_and_two_children"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Auto_and_one_abs_and_one_star_and_three_children"
+    },
+    {
+      "disposition": "n/a:upstream-ignored-issue-2733",
+      "name": "When_One_Child_Alignment"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_Centered_And_Auto_row_And_Fixed_Column"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_Centered_And_Auto_row_And_Star_Column"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_HorizontalCenterAlignment_and_Fixed_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_HorizontalLeftAlignment_and_Fixed_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_HorizontalRightAlignment_and_Fixed_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_HorizontalStretchAlignment_and_MaxWidth"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_Margin_1234"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_Margin_1234_Size8"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_Margin_5"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_Margin_Center_And_Bottom"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_Margin_Center_And_Center"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_Margin_Center_And_Top"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalBottomAlignment_and_Fixed_Height"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalCenterAlignment_HorizontalCenterAlignment_and_Variable_Height_and_Variable_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalCenterAlignment_and_Fixed_Height"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalCenterAlignment_and_Variable_Height"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalStretchAlignment_and_MaxHeight"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalTopAlignment_and_Fixed_Height"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_With_VerticalTopAlignment_and_Variable_Height"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Child_and_Measure_Bigger_than_arrange"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Fixed_Size_Child_With_Margin_Right_And_Stretch"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Quad_two_auto_and_four_children"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RowSpan_Out_Of_Range"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RowSpan_Reuse"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Row_Out_Of_Range"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Three_Colums_One_Auto_Two_Fixed_And_Column_Span_Full"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Three_Rows_One_Auto_Two_Fixed_And_Row_Span_Full"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Two_Auto_Columns_two_children"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Zero_Star_Size"
+    }
+  ]
+}

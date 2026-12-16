@@ -1,0 +1,20 @@
+{
+  "blob": "61ddc23140ecadad307e76b59ab3beb31a3fd3ab",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/GridTests/Given_Grid.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Uses_Common_Syntax"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Uses_New_Succinct_Syntax"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grid_Uses_New_Assigned_ContentProperty_Syntax"
+    }
+  ]
+}

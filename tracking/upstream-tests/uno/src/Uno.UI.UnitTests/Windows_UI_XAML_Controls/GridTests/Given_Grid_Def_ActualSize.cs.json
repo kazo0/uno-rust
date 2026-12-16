@@ -1,0 +1,24 @@
+{
+  "blob": "e66dbabf3c1400084789c8c912094957e90df20e",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/GridTests/Given_Grid_Def_ActualSize.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Single_Column_All_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Single_Row_All_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Single_Row_Multiple_Star_And_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Single_Row_Star_And_Auto"
+    }
+  ]
+}

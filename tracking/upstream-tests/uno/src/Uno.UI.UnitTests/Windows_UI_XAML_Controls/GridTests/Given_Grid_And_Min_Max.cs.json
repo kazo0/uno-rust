@@ -1,0 +1,88 @@
+{
+  "blob": "cb5aec4c248acf78a9b40c9bdf7050b0d5c1d986",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/GridTests/Given_Grid_And_Min_Max.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_All_Max_Height_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_All_Max_Width_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Height_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Height_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Height_Star_2"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Height_Star_3"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Width_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Width_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Width_Star_2"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Max_Width_Star_3"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_And_Max_Height_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_And_Max_Height_Star_2"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_And_Max_Width_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_And_Max_Width_Star_2"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_Height_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_Height_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_Width_Auto"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Min_Width_Star"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleColumn_And_MinHeight_And_Same_Height"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleRow_And_MinWidth_And_Same_Width"
+    }
+  ]
+}
