@@ -57,10 +57,10 @@ impl SpriteVisual {
         });
         // Drop the replaced brush outside the visual borrow.
         drop(old_brush);
-        if changed {
-            if let Some(new) = brush {
-                self.container.visual.object.add_dependent(&new.object);
-            }
+        if changed
+            && let Some(new) = brush
+        {
+            new.object.add_dependent(&self.container.visual.object);
         }
     }
 }

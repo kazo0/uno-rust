@@ -343,8 +343,8 @@ fn visual_collection_keeps_uno_order_semantics() {
         "insert_below inserts right before the sibling"
     );
 
-    assert!(container.children().remove(&above.as_visual()));
-    assert!(!container.children().remove(&above.as_visual()));
+    assert!(container.children().remove(above.as_visual()));
+    assert!(!container.children().remove(above.as_visual()));
     container.children().remove_all();
     assert_eq!(container.children().count(), 0);
 }
@@ -519,7 +519,7 @@ fn when_children_change() {
     assert!(!container.is_children_render_order_dirty());
     assert_eq!(children.len(), 2);
 
-    container.children().remove(&shape.as_visual());
+    container.children().remove(shape.as_visual());
     assert!(container.is_children_render_order_dirty());
     let children = container.children_in_render_order();
     assert!(!container.is_children_render_order_dirty());

@@ -78,8 +78,8 @@ impl VisualData {
     }
 
     pub(crate) fn drain_owned(&mut self, out: &mut Vec<Strong<CompositionObject>>) {
-        out.extend(self.children.drain(..));
-        out.extend(self.shapes.drain(..));
+        out.append(&mut self.children);
+        out.append(&mut self.shapes);
         if let Some(brush) = self.brush.take() {
             out.push(brush);
         }
@@ -296,10 +296,10 @@ impl Visual {
             (true, Some(old))
         });
         drop(old);
-        if changed {
-            if let Some(clip) = clip {
-                self.object.add_dependent(&clip.object);
-            }
+        if changed
+            && let Some(clip) = clip
+        {
+            clip.object.add_dependent(&self.object);
         }
     }
 

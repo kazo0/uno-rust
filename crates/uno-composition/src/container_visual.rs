@@ -75,8 +75,3 @@ impl Deref for ContainerVisual {
         &self.visual
     }
 }
-
-/// `ContainerVisual.GetChildrenInRenderOrder` used by commit; reads without clearing the flag.
-pub(crate) fn children_for_render(container: &Visual) -> Vec<Strong<CompositionObject>> {
-    container.with_data(|v| v.children.clone())
-}

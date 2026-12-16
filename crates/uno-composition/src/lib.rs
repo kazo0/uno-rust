@@ -19,6 +19,7 @@ pub mod composition_object;
 pub mod composition_shape;
 pub mod compositor;
 pub mod container_visual;
+pub mod damage_region;
 pub mod frame_snapshot;
 pub mod shape_visual;
 pub mod sprite_visual;
@@ -42,6 +43,7 @@ pub use composition_shape::{
 };
 pub use compositor::Compositor;
 pub use container_visual::ContainerVisual;
+pub use damage_region::DamageRegion;
 pub use frame_snapshot::{FrameSnapshot, SnapshotClip, SnapshotItem};
 pub use shape_visual::{ShapeCollection, ShapeVisual};
 pub use sprite_visual::SpriteVisual;

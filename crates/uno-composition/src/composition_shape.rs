@@ -126,7 +126,7 @@ impl GeometryData {
     }
 }
 
-const CIRCLE_BEZIER_KAPPA: f32 = 0.552_284_75;
+const CIRCLE_BEZIER_KAPPA: f32 = 0.552_284_8;
 
 fn rectangle_path(offset: [f32; 2], size: [f32; 2]) -> PathData {
     PathData {
@@ -1356,7 +1356,7 @@ fn resolve_trim(data: &GeometryData) -> Option<(f32, f32, Option<f32>)> {
     if data.trim_end - data.trim_start >= 1.0 {
         return None;
     }
-    let mut start = wrap01(data.trim_start + data.trim_offset);
+    let start = wrap01(data.trim_start + data.trim_offset);
     let mut end = wrap01(data.trim_end + data.trim_offset);
     let mut wrap_end = None;
     if start > end {
@@ -1525,22 +1525,20 @@ pub(crate) fn paint_shape(
         }
     }
 
-    if let Some(fill_brush) = &state.fill_brush {
-        if brush_can_paint(fill_brush) {
-            if let Some(fill_geometry) = trimmed_filled(&geometry, &geometry_data) {
-                paint_brush_on_geometry(fill_brush, factory, session, &fill_geometry);
-            }
-        }
+    if let Some(fill_brush) = &state.fill_brush
+        && brush_can_paint(fill_brush)
+        && let Some(fill_geometry) = trimmed_filled(&geometry, &geometry_data)
+    {
+        paint_brush_on_geometry(fill_brush, factory, session, &fill_geometry);
     }
 
-    if let Some(stroke_brush) = &state.stroke_brush {
-        if state.stroke_style.thickness > 0.0 && brush_can_paint(stroke_brush) {
-            if let Some(stroke_geometry) =
-                trimmed_stroke(&geometry, &geometry_data, &state.stroke_style)
-            {
-                paint_brush_on_geometry(stroke_brush, factory, session, &stroke_geometry);
-            }
-        }
+    if let Some(stroke_brush) = &state.stroke_brush
+        && state.stroke_style.thickness > 0.0
+        && brush_can_paint(stroke_brush)
+        && let Some(stroke_geometry) =
+            trimmed_stroke(&geometry, &geometry_data, &state.stroke_style)
+    {
+        paint_brush_on_geometry(stroke_brush, factory, session, &stroke_geometry);
     }
 
     if has_offset || has_transform {

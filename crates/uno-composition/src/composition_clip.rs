@@ -69,10 +69,10 @@ impl ClipData {
     }
 
     pub(crate) fn drain_owned(&mut self, out: &mut Vec<Strong<CompositionObject>>) {
-        if let ClipKindData::Geometric { geometry } = &mut self.kind {
-            if let Some(geometry) = geometry.take() {
-                out.push(geometry);
-            }
+        if let ClipKindData::Geometric { geometry } = &mut self.kind
+            && let Some(geometry) = geometry.take()
+        {
+            out.push(geometry);
         }
     }
 }

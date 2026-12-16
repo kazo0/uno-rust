@@ -80,6 +80,7 @@ impl CompositionKind {
 
 /// The per-kind state of one composition object. Kept in a single enum so no downcasting or
 /// property store is needed (D-22).
+#[allow(clippy::large_enum_variant)] // One lean allocation per composition object (D-22).
 pub(crate) enum KindData {
     Visual(crate::visual::VisualData),
     Brush(crate::composition_brush::BrushData),

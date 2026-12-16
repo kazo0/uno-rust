@@ -10,13 +10,14 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use uno_base::Strong;
-use uno_gfx::{DrawingFactory, RectF, RenderRecord};
+use uno_gfx::{DrawingFactory, Matrix4x4, RectF, RenderRecord, IDENTITY_4X4};
 
 use crate::composition_brush::{
     brush_can_paint, paint_brush_over_rect, BrushData, CompositionBrush,
 };
 use crate::composition_clip::{
-    snapshot_clip, CompositionClip, CompositionGeometricClip, InsetClip, RectangleClip,
+    clip_local_bounds, snapshot_clip, CompositionClip, CompositionGeometricClip, InsetClip,
+    RectangleClip,
 };
 use crate::composition_color_brush::CompositionColorBrush;
 use crate::composition_gradient_brush::{
@@ -28,10 +29,13 @@ use crate::composition_shape::{
     CompositionRectangleGeometry, CompositionRoundedRectangleGeometry, CompositionSpriteShape,
 };
 use crate::container_visual::ContainerVisual;
+use crate::damage_region::DamageRegion;
 use crate::frame_snapshot::{FrameSnapshot, SnapshotItem};
 use crate::shape_visual::ShapeVisual;
 use crate::sprite_visual::SpriteVisual;
-use crate::visual::{local_matrix, rect_union, Visual};
+use crate::visual::{
+    local_matrix, mat_mul, rect_intersect, rect_union, transform_rect, Visual,
+};
 
 /// Creates composition objects and commits a visual tree.
 ///
@@ -127,9 +131,9 @@ impl Compositor {
         self.recorded_visual_count.set(0);
     }
 
-    /// Records every visual that is dirty (or never recorded) and flattens the tree into a
-    /// `Send` snapshot. Traversal is iterative so a 10,000-deep tree cannot overflow the stack
-    /// (T-03-16).
+    /// Records every visual that is dirty (or never recorded), flattens the tree into a `Send`
+    /// snapshot and reports the device-pixel damage. Both traversals are iterative so a
+    /// 10,000-deep tree cannot overflow the stack (T-03-16).
     pub fn commit(
         &self,
         root: &Visual,
@@ -138,60 +142,210 @@ impl Compositor {
         scale: f32,
     ) -> FrameSnapshot {
         let mut items = Vec::new();
-        let mut stack = vec![FrameAction::Enter(root.object.clone())];
+        let mut nodes: Vec<NodeInfo> = Vec::new();
+        let mut stack = vec![FrameAction::Enter {
+            object: root.object.clone(),
+            parent: None,
+            parent_world: IDENTITY_4X4,
+            parent_clip: None,
+            parent_suppressed: false,
+        }];
+
+        // Pass A: top-down. Compute world matrices and clips, record dirty visuals, emit items
+        // and collect per-node damage bookkeeping.
         while let Some(action) = stack.pop() {
             match action {
                 FrameAction::Pop => items.push(SnapshotItem::Pop),
-                FrameAction::Enter(object) => {
+                FrameAction::Enter {
+                    object,
+                    parent,
+                    parent_world,
+                    parent_clip,
+                    parent_suppressed,
+                } => {
                     if !object.kind.is_visual() {
                         continue;
                     }
                     let state = read_visual_state(&object);
-                    if state.suppressed {
-                        continue;
-                    }
-                    let record = if state.needs_record {
-                        let own = self.record_own_content(&object, &state, factory);
-                        let stored = own.clone();
-                        let old = {
-                            let mut data = object.data.borrow_mut();
-                            match &mut *data {
-                                KindData::Visual(visual) => {
-                                    visual.recorded = true;
-                                    visual.dirty_content = false;
-                                    std::mem::replace(&mut visual.record, stored)
-                                }
-                                _ => None,
-                            }
+                    let node_index = nodes.len();
+                    let world = mat_mul(&state.local, &parent_world);
+                    let suppressed = parent_suppressed || state.suppressed;
+
+                    let clip_world = state.clip.as_ref().and_then(|clip_object| {
+                        let local = clip_local_bounds(clip_object, state.size, factory)?;
+                        Some(transform_rect(&world, local).unwrap_or_default())
+                    });
+                    let effective_clip = match (parent_clip, clip_world) {
+                        (Some(a), Some(b)) => Some(rect_intersect(a, b).unwrap_or_default()),
+                        (Some(a), None) => Some(a),
+                        (None, Some(b)) => Some(b),
+                        (None, None) => None,
+                    };
+                    let clip_is_empty =
+                        effective_clip.is_some_and(|rect| rect.width <= 0.0 || rect.height <= 0.0);
+
+                    let (old_bounds, old_matrix, dirty_content, dirty_transform, first_commit) = {
+                        let data = object.data.borrow();
+                        let KindData::Visual(visual) = &*data else {
+                            unreachable!("a visual object always carries visual data");
                         };
-                        drop(old);
-                        own
-                    } else {
-                        state.cached_record
+                        (
+                            visual.last_bounds,
+                            visual.last_matrix,
+                            visual.dirty_content,
+                            visual.dirty_transform,
+                            !visual.has_committed,
+                        )
                     };
 
-                    let clip = state
-                        .clip
-                        .as_ref()
-                        .and_then(|clip| snapshot_clip(clip, state.size));
-                    items.push(SnapshotItem::Push {
-                        matrix: state.local,
-                        clip,
-                        opacity: state.opacity,
-                    });
-                    if let Some(record) = record {
-                        items.push(SnapshotItem::Record(record));
+                    let mut record_for_snapshot: Option<Arc<dyn RenderRecord>> = None;
+                    if !suppressed {
+                        let needs_record = !state.recorded || state.dirty_content;
+                        if needs_record {
+                            let own = self.record_own_content(&object, &state, factory);
+                            let stored = own.clone();
+                            let old = {
+                                let mut data = object.data.borrow_mut();
+                                match &mut *data {
+                                    KindData::Visual(visual) => {
+                                        visual.recorded = true;
+                                        visual.dirty_content = false;
+                                        std::mem::replace(&mut visual.record, stored)
+                                    }
+                                    _ => None,
+                                }
+                            };
+                            drop(old);
+                            record_for_snapshot = own;
+                        } else {
+                            record_for_snapshot = state.cached_record;
+                        }
+                        let mut data = object.data.borrow_mut();
+                        if let KindData::Visual(visual) = &mut *data {
+                            visual.dirty_content = false;
+                            visual.dirty_transform = false;
+                            visual.has_committed = true;
+                        }
                     }
-                    stack.push(FrameAction::Pop);
+
+                    let own_bounds = if suppressed || clip_is_empty {
+                        None
+                    } else {
+                        record_for_snapshot.as_ref().and_then(|record| {
+                            let world_bounds = transform_rect(&world, record.bounds())?;
+                            match effective_clip {
+                                Some(clip) => rect_intersect(world_bounds, clip),
+                                None => Some(world_bounds),
+                            }
+                        })
+                    };
+
+                    if !suppressed {
+                        let snapshot_clip = state
+                            .clip
+                            .as_ref()
+                            .and_then(|clip| snapshot_clip(clip, state.size));
+                        items.push(SnapshotItem::Push {
+                            matrix: state.local,
+                            clip: snapshot_clip,
+                            opacity: state.opacity,
+                        });
+                        if let Some(record) = record_for_snapshot.clone() {
+                            items.push(SnapshotItem::Record(record));
+                        }
+                        stack.push(FrameAction::Pop);
+                    }
                     for child in state.children.iter().rev() {
-                        stack.push(FrameAction::Enter(child.clone()));
+                        stack.push(FrameAction::Enter {
+                            object: child.clone(),
+                            parent: Some(node_index),
+                            parent_world: world,
+                            parent_clip: effective_clip,
+                            parent_suppressed: suppressed,
+                        });
                     }
+                    nodes.push(NodeInfo {
+                        object,
+                        parent,
+                        suppressed,
+                        world_matrix: world,
+                        subtree_bounds: own_bounds,
+                        dirty_content,
+                        dirty_transform,
+                        first_commit,
+                        old_bounds,
+                        old_matrix,
+                    });
                 }
             }
         }
+
+        // Pass B: bottom-up. Union subtree bounds into parents and accumulate damage from the
+        // old and new bounds of every changed (or newly visible) visual.
+        let mut damage = DamageRegion::new();
+        for i in (0..nodes.len()).rev() {
+            let (
+                parent,
+                subtree_bounds,
+                suppressed,
+                old_bounds,
+                changed,
+                world_matrix,
+                object,
+            ) = {
+                let node = &nodes[i];
+                (
+                    node.parent,
+                    node.subtree_bounds,
+                    node.suppressed,
+                    node.old_bounds,
+                    node.dirty_content
+                        || node.dirty_transform
+                        || node.first_commit
+                        || node.old_matrix != Some(node.world_matrix),
+                    node.world_matrix,
+                    node.object.clone(),
+                )
+            };
+            if suppressed {
+                if let Some(old) = old_bounds {
+                    damage.union_rect(old);
+                }
+                let mut data = object.data.borrow_mut();
+                if let KindData::Visual(visual) = &mut *data {
+                    visual.last_bounds = None;
+                    visual.last_matrix = None;
+                }
+            } else {
+                if changed {
+                    if let Some(old) = old_bounds {
+                        damage.union_rect(old);
+                    }
+                    if let Some(new) = subtree_bounds {
+                        damage.union_rect(new);
+                    }
+                }
+                let mut data = object.data.borrow_mut();
+                if let KindData::Visual(visual) = &mut *data {
+                    visual.last_bounds = subtree_bounds;
+                    visual.last_matrix = Some(world_matrix);
+                }
+            }
+            if let Some(parent_index) = parent
+                && let Some(bounds) = subtree_bounds
+            {
+                let parent_node = &mut nodes[parent_index];
+                parent_node.subtree_bounds = Some(match parent_node.subtree_bounds {
+                    Some(acc) => rect_union(acc, bounds),
+                    None => bounds,
+                });
+            }
+        }
+
+        let damage = finalize_damage(&mut damage, size_px, scale);
         FrameSnapshot {
             items,
-            damage: Vec::new(),
+            damage,
             size_px,
             scale,
         }
@@ -281,22 +435,42 @@ impl Compositor {
 }
 
 enum FrameAction {
-    Enter(Strong<CompositionObject>),
+    Enter {
+        object: Strong<CompositionObject>,
+        parent: Option<usize>,
+        parent_world: Matrix4x4,
+        parent_clip: Option<RectF>,
+        parent_suppressed: bool,
+    },
     Pop,
+}
+
+struct NodeInfo {
+    object: Strong<CompositionObject>,
+    parent: Option<usize>,
+    suppressed: bool,
+    world_matrix: Matrix4x4,
+    subtree_bounds: Option<RectF>,
+    dirty_content: bool,
+    dirty_transform: bool,
+    first_commit: bool,
+    old_bounds: Option<RectF>,
+    old_matrix: Option<Matrix4x4>,
 }
 
 struct VisualState {
     suppressed: bool,
-    local: uno_gfx::Matrix4x4,
+    local: Matrix4x4,
     opacity: f32,
     size: [f32; 2],
     children: Vec<Strong<CompositionObject>>,
-    needs_record: bool,
     content: Option<Arc<dyn RenderRecord>>,
     cached_record: Option<Arc<dyn RenderRecord>>,
     brush: Option<Strong<CompositionObject>>,
     shapes: Vec<Strong<CompositionObject>>,
     clip: Option<Strong<CompositionObject>>,
+    recorded: bool,
+    dirty_content: bool,
 }
 
 fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
@@ -310,13 +484,49 @@ fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
         opacity: visual.opacity,
         size: visual.size,
         children: visual.children.clone(),
-        needs_record: !visual.recorded || visual.dirty_content,
         content: visual.content.clone(),
         cached_record: visual.record.clone(),
         brush: visual.brush.clone(),
         shapes: visual.shapes.clone(),
         clip: visual.clip.clone(),
+        recorded: visual.recorded,
+        dirty_content: visual.dirty_content,
     }
+}
+
+/// Converts the DIP damage region into clamped device-pixel rects.
+fn finalize_damage(region: &mut DamageRegion, size_px: (u32, u32), scale: f32) -> Vec<RectF> {
+    let scale = if scale > 0.0 && scale.is_finite() {
+        scale
+    } else {
+        1.0
+    };
+    let Some(rects) = region.detach(scale) else {
+        return Vec::new();
+    };
+    let frame = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: size_px.0 as f32,
+        height: size_px.1 as f32,
+    };
+    let mut out = Vec::new();
+    for rect in rects {
+        let left = (rect.x * scale).round();
+        let top = (rect.y * scale).round();
+        let right = ((rect.x + rect.width) * scale).round();
+        let bottom = ((rect.y + rect.height) * scale).round();
+        let device = RectF {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        };
+        if let Some(clamped) = rect_intersect(device, frame) {
+            out.push(clamped);
+        }
+    }
+    out
 }
 
 /// Public helper for plan 03-08/03-12 callers: an empty brush that paints nothing.
