@@ -274,6 +274,18 @@ impl SkSurface {
         nn(canvas, "sk_surface_get_canvas")
     }
 
+    /// Takes ownership of a surface reference returned by a Skia constructor.
+    pub(crate) fn from_raw(
+        lib: &Arc<SkiaLibrary>,
+        raw: *mut sys::sk_surface_t,
+    ) -> Result<Self, GfxError> {
+        let raw = nn(raw, "sk_surface_new_backend_render_target")?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
     pub(crate) fn raw(&self) -> *mut sys::sk_surface_t {
         self.raw
     }
@@ -490,9 +502,67 @@ impl SkPixmap {
         })
     }
 
+    /// Creates a pixmap that borrows `pixels` with the given image info (caller keeps the
+    /// buffer alive for the pixmap's lifetime).
+    pub(crate) fn from_pixels(
+        lib: &Arc<SkiaLibrary>,
+        info: &sys::sk_imageinfo_t,
+        pixels: &[u8],
+        row_bytes: usize,
+    ) -> Result<Self, GfxError> {
+        // SAFETY: info describes pixels; Skia borrows the buffer without taking ownership.
+        let raw = nn(
+            unsafe { lib.sk.sk_pixmap_new_with_params(info, pixels.as_ptr().cast(), row_bytes) },
+            "sk_pixmap_new_with_params",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
     pub(crate) fn raw(&self) -> *mut sys::sk_pixmap_t {
         self.raw
     }
+}
+
+/// Encodes an unpremultiplied RGBA8 buffer as PNG.
+pub(crate) fn encode_png_rgba(
+    lib: &Arc<SkiaLibrary>,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+) -> Result<Vec<u8>, GfxError> {
+    let info = sys::sk_imageinfo_t {
+        colorspace: std::ptr::null_mut(),
+        width: width as i32,
+        height: height as i32,
+        colorType: sys::sk_colortype_t_RGBA_8888_SK_COLORTYPE,
+        alphaType: sys::sk_alphatype_t_UNPREMUL_SK_ALPHATYPE,
+    };
+    let pixmap = SkPixmap::from_pixels(lib, &info, pixels, width as usize * 4)?;
+    let stream = SkDynamicMemoryWStream::new(lib)?;
+    let options = sys::sk_pngencoder_options_t {
+        fFilterFlags: sys::sk_pngencoder_filterflags_t_ALL_SK_PNGENCODER_FILTER_FLAGS,
+        fZLibLevel: 6,
+        fComments: std::ptr::null_mut(),
+        fGainmap: std::ptr::null(),
+        fGainmapInfo: std::ptr::null(),
+    };
+    // SAFETY: stream and pixmap are live; options is a valid options struct.
+    let ok = unsafe {
+        lib.sk.sk_pngencoder_encode(stream.raw().cast(), pixmap.raw(), &options)
+    };
+    if !ok {
+        return Err(GfxError::PngEncode);
+    }
+    // SAFETY: detach_as_data transfers ownership of the encoded bytes to the returned data.
+    let data_raw = unsafe {
+        lib.sk.sk_dynamicmemorywstream_detach_as_data(stream.raw())
+    };
+    let data = nn(data_raw, "sk_dynamicmemorywstream_detach_as_data")?;
+    let data = SkData::from_raw(lib, data).ok_or(GfxError::PngEncode)?;
+    Ok(data.bytes().to_vec())
 }
 
 impl Drop for SkPixmap {

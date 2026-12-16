@@ -1,0 +1,458 @@
+//! Reusable winit 0.30 Win32 host: pump integration, the SPIKE-04 `SetTimer` modal-loop
+//! workaround and the UI-thread commit -> render-thread replay hand-off (D-04, D-06, APP-03).
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
+
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use uno_composition::FrameSnapshot;
+use uno_host::{Dispatcher, HostCallbacks, PumpResult};
+use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::window::{Window, WindowId};
+
+use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
+use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
+
+/// Per-frame information the host passes to the embedder's frame callback.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameInfo {
+    /// Host clock in nanoseconds, relative to host start.
+    pub now_ns: u64,
+    /// Window client size in physical pixels.
+    pub size_px: (u32, u32),
+    /// Window DPI scale.
+    pub scale: f32,
+}
+
+/// Embedder frame callback: build and commit a snapshot, or return `None` when nothing changed.
+pub type FrameCallback<A> = fn(&mut A, FrameInfo) -> Option<FrameSnapshot>;
+
+trait FrameApp {
+    fn frame(&mut self, info: FrameInfo) -> Option<FrameSnapshot>;
+}
+
+struct AppAdapter<A> {
+    state: A,
+    frame: FrameCallback<A>,
+}
+
+impl<A> FrameApp for AppAdapter<A> {
+    fn frame(&mut self, info: FrameInfo) -> Option<FrameSnapshot> {
+        (self.frame)(&mut self.state, info)
+    }
+}
+
+/// Host configuration for [`run`].
+#[derive(Clone, Debug)]
+pub struct HostConfig {
+    pub title: String,
+    pub width: u32,
+    pub height: u32,
+    /// Exit after this many presented frames.
+    pub max_frames: Option<u64>,
+    /// Write the last replayed frame as PNG from the render thread.
+    pub capture_path: Option<PathBuf>,
+    /// Use the GL context instead of the software softbuffer context.
+    pub gl: bool,
+    /// Print per-frame present timestamps (host clock) like SPIKE-04's pump log.
+    pub log_presents: bool,
+    /// Called once after the dispatcher is created (e.g. to add a frame timer).
+    pub setup: Option<fn(&mut Dispatcher)>,
+}
+
+impl Default for HostConfig {
+    fn default() -> Self {
+        Self {
+            title: "uno-host-win32".to_string(),
+            width: 640,
+            height: 400,
+            max_frames: None,
+            capture_path: None,
+            gl: false,
+            log_presents: false,
+            setup: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum HostEvent {
+    Wake,
+    Presented { frame_id: u64 },
+    Failed { message: String },
+}
+
+extern "C" fn on_wake(ctx: *mut c_void) {
+    // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
+    let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
+    let _ = proxy.send_event(HostEvent::Wake);
+}
+
+extern "C" fn on_request_frame(_: *mut c_void) {
+    with_core(|core| {
+        if let Some(window) = &core.window {
+            window.request_redraw();
+        }
+    });
+}
+
+fn notify_render(ctx: usize, event: RenderEvent) {
+    // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
+    let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
+    let event = match event {
+        RenderEvent::Presented { frame_id } => HostEvent::Presented { frame_id },
+        RenderEvent::Failed { message } => HostEvent::Failed { message },
+    };
+    let _ = proxy.send_event(event);
+}
+
+thread_local! {
+    static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
+    static TIMER_ID: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Borrow the host core unless something up the stack already has it (re-entrancy from a
+/// nested message loop): then skip, never panic.
+fn with_core<R>(f: impl FnOnce(&mut Core) -> R) -> Option<R> {
+    CORE.with(|cell| {
+        cell.try_borrow_mut()
+            .ok()
+            .and_then(|mut guard| guard.as_mut().map(f))
+    })
+}
+
+struct Core {
+    disp: Dispatcher,
+    app: Box<dyn FrameApp>,
+    config: HostConfig,
+    proxy_ctx: usize,
+    start: Instant,
+    window: Option<Rc<Window>>,
+    surface: Option<SurfaceState>,
+    render: Option<RenderThread>,
+    in_flight: bool,
+    redraw_pending: bool,
+    next_frame_id: u64,
+    presented: u64,
+    last_present_ns: Option<u64>,
+    failed: Option<String>,
+}
+
+enum SurfaceState {
+    Software(SoftwareSurface),
+    Gl,
+}
+
+impl Core {
+    fn now_ns(&self) -> u64 {
+        self.start.elapsed().as_nanos() as u64
+    }
+
+    fn pump(&mut self) -> (u64, PumpResult) {
+        let now = self.now_ns();
+        let result = self.disp.pump(now);
+        if result.needs_frame
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+        arm_timer(now, result.next_wake_ns);
+        (now, result)
+    }
+
+    fn start(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
+        if self.window.is_some() {
+            return Ok(());
+        }
+        let attrs = Window::default_attributes()
+            .with_title(self.config.title.clone())
+            .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
+            .with_position(PhysicalPosition::new(120, 120));
+        let mut gl_parts = None;
+        let window = if self.config.gl {
+            match create_gl_window(el, attrs.clone(), self.config.width, self.config.height) {
+                Ok((window, parts)) => {
+                    gl_parts = Some(parts);
+                    window
+                }
+                Err(error) => {
+                    eprintln!(
+                        "GL context unavailable ({error}); falling back to the software context"
+                    );
+                    el.create_window(attrs)
+                        .map_err(|e| format!("create window: {e}"))?
+                }
+            }
+        } else {
+            el.create_window(attrs)
+                .map_err(|e| format!("create window: {e}"))?
+        };
+        let window = Rc::new(window);
+        let surface = if gl_parts.is_some() {
+            SurfaceState::Gl
+        } else {
+            SurfaceState::Software(SoftwareSurface::new(window.clone())?)
+        };
+        let capture = self.config.capture_path.clone();
+        let render = if let Some(parts) = gl_parts {
+            RenderThread::spawn(
+                Box::new(move || {
+                    GlSurface::new(parts).map(|target| Box::new(target) as Box<dyn RenderTarget>)
+                }),
+                notify_render,
+                self.proxy_ctx,
+                capture,
+            )
+        } else {
+            RenderThread::spawn(
+                Box::new(|| {
+                    RasterTarget::new().map(|target| Box::new(target) as Box<dyn RenderTarget>)
+                }),
+                notify_render,
+                self.proxy_ctx,
+                capture,
+            )
+        };
+        self.window = Some(window);
+        self.surface = Some(surface);
+        self.render = Some(render);
+        if let Some(setup) = self.config.setup {
+            setup(&mut self.disp);
+        }
+        arm_timer(0, self.disp.next_wake());
+        Ok(())
+    }
+
+    fn redraw(&mut self) {
+        // One frame in flight: the UI thread does not commit the next snapshot before Presented.
+        // A redraw request that arrives meanwhile is remembered and re-requested on Presented.
+        if self.in_flight {
+            self.redraw_pending = true;
+            return;
+        }
+        let Some(window) = &self.window else {
+            return;
+        };
+        let size = window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            // Minimized (zero size): skip commits and resume when a non-zero size returns.
+            return;
+        }
+        let info = FrameInfo {
+            now_ns: self.now_ns(),
+            size_px: (size.width, size.height),
+            scale: window.scale_factor() as f32,
+        };
+        let Some(snapshot) = self.app.frame(info) else {
+            return;
+        };
+        if snapshot.size_px.0 == 0 || snapshot.size_px.1 == 0 {
+            return;
+        }
+        self.next_frame_id += 1;
+        let job = RenderJob {
+            frame_id: self.next_frame_id,
+            snapshot,
+        };
+        let Some(render) = &self.render else {
+            return;
+        };
+        let _ = render.submit(job);
+        self.in_flight = true;
+    }
+
+    fn on_presented(&mut self, frame_id: u64, el: &ActiveEventLoop) {
+        self.in_flight = false;
+        if std::mem::take(&mut self.redraw_pending)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+        if let (Some(SurfaceState::Software(soft)), Some(render)) =
+            (&mut self.surface, &self.render)
+            && let Some(pixels) = render.take_pixels()
+            && let Err(error) = soft.present_rgba(&pixels)
+        {
+            eprintln!("present failed: {error}");
+        }
+        self.presented += 1;
+        let now = self.now_ns();
+        if self.config.log_presents {
+            match self.last_present_ns {
+                Some(last) => println!(
+                    "present frame={frame_id} t_ms={:.2} interval_ms={:.2}",
+                    now as f64 / 1e6,
+                    (now - last) as f64 / 1e6
+                ),
+                None => println!("present frame={frame_id} t_ms={:.2}", now as f64 / 1e6),
+            }
+        }
+        self.last_present_ns = Some(now);
+        if let Some(max) = self.config.max_frames
+            && self.presented >= max
+        {
+            el.exit();
+        }
+    }
+
+    fn on_failed(&mut self, message: String, el: &ActiveEventLoop) {
+        self.in_flight = false;
+        eprintln!("render failed: {message}");
+        // A bounded example run must not hang on a render failure; normal apps keep running.
+        if self.config.max_frames.is_some() {
+            self.failed = Some(message);
+            el.exit();
+        }
+    }
+}
+
+/// SPIKE-04 deviation (D-04): a Win32 thread timer (`hwnd = NULL`) is dispatched by the
+/// system modal loops too, so the core keeps pumping during a window drag/resize (winit #3272).
+fn arm_timer(now: u64, next_wake: Option<u64>) {
+    let ms = match next_wake {
+        Some(due) => (due.saturating_sub(now) / 1_000_000).clamp(1, 1000) as u32,
+        None => 1000,
+    };
+    TIMER_ID.with(|id| {
+        // SAFETY: null hwnd is a thread timer; the proc is a valid extern "system" fn.
+        let new = unsafe { SetTimer(std::ptr::null_mut(), id.get(), ms, Some(timer_proc)) };
+        id.set(new);
+    });
+}
+
+unsafe extern "system" fn timer_proc(_: HWND, _: u32, _: usize, _: u32) {
+    with_core(|core| {
+        core.pump();
+    });
+}
+
+fn control_flow(start: Instant, now: u64, next_wake_ns: Option<u64>) -> ControlFlow {
+    match next_wake_ns {
+        Some(due) if due <= now => ControlFlow::Poll,
+        Some(due) => ControlFlow::WaitUntil(start + Duration::from_nanos(due)),
+        None => ControlFlow::Wait,
+    }
+}
+
+struct Handler;
+
+impl Handler {
+    fn pump(&mut self, el: &ActiveEventLoop) {
+        let outcome = with_core(|core| {
+            let (now, result) = core.pump();
+            (core.start, now, result)
+        });
+        if let Some((start, now, result)) = outcome {
+            el.set_control_flow(control_flow(start, now, result.next_wake_ns));
+        }
+    }
+}
+
+impl ApplicationHandler<HostEvent> for Handler {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if let Some(Err(error)) = with_core(|core| core.start(el)) {
+            with_core(|core| core.failed = Some(error));
+            el.exit();
+        }
+    }
+
+    fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
+        if matches!(cause, StartCause::ResumeTimeReached { .. } | StartCause::Poll) {
+            self.pump(el);
+        }
+    }
+
+    fn user_event(&mut self, el: &ActiveEventLoop, event: HostEvent) {
+        match event {
+            HostEvent::Wake => self.pump(el),
+            HostEvent::Presented { frame_id } => {
+                with_core(|core| core.on_presented(frame_id, el));
+            }
+            HostEvent::Failed { message } => {
+                with_core(|core| core.on_failed(message, el));
+            }
+        }
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::Resized(size) => {
+                with_core(|core| {
+                    if let Some(SurfaceState::Software(soft)) = &mut core.surface {
+                        let _ = soft.resize(size.width, size.height);
+                    }
+                    if let Some(window) = &core.window {
+                        window.request_redraw();
+                    }
+                });
+            }
+            WindowEvent::RedrawRequested => {
+                with_core(|core| core.redraw());
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        self.pump(el);
+    }
+}
+
+/// Runs the Win32 host until the window closes or `config.max_frames` presented frames arrive.
+pub fn run<A: 'static>(
+    app: A,
+    frame: FrameCallback<A>,
+    config: HostConfig,
+) -> Result<(), String> {
+    let event_loop = EventLoop::<HostEvent>::with_user_event()
+        .build()
+        .map_err(|e| format!("event loop: {e}"))?;
+    // Leaked: lives as long as the process, which is the dispatcher's and render thread's lifetime.
+    let proxy: &'static EventLoopProxy<HostEvent> = Box::leak(Box::new(event_loop.create_proxy()));
+    let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
+    let disp = Dispatcher::init(HostCallbacks {
+        ctx: proxy_ctx as *mut c_void,
+        wake: on_wake,
+        request_frame: on_request_frame,
+    });
+    let core = Core {
+        disp,
+        app: Box::new(AppAdapter { state: app, frame }),
+        config,
+        proxy_ctx,
+        start: Instant::now(),
+        window: None,
+        surface: None,
+        render: None,
+        in_flight: false,
+        redraw_pending: false,
+        next_frame_id: 0,
+        presented: 0,
+        last_present_ns: None,
+        failed: None,
+    };
+    CORE.with(|cell| *cell.borrow_mut() = Some(core));
+    let mut handler = Handler;
+    let run_result = event_loop
+        .run_app(&mut handler)
+        .map_err(|e| format!("run app: {e}"));
+    let core = CORE
+        .with(|cell| cell.borrow_mut().take())
+        .expect("host core");
+    run_result?;
+    match core.failed {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
