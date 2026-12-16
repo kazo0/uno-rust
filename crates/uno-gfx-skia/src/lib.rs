@@ -1,8 +1,21 @@
 //! Skia implementation of the `uno-gfx` drawing seam through libSkiaSharp's C API (REND-02).
 //!
 //! Port of:
-//!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing
+//!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/
 //!
 //! The only non-host crate allowed to depend on `uno-skia-sys`.
 
 #![deny(unsafe_op_in_unsafe_fn)]
+
+mod skia_command_recorder;
+mod skia_drawing_factory;
+mod skia_drawing_session;
+mod skia_geometry_factory;
+mod skia_handles;
+mod skia_path_builder;
+mod skia_render_record;
+mod skia_shader;
+mod skia_software_target;
+
+pub use skia_drawing_factory::SkiaDrawingFactory;
+pub use uno_gfx::GfxError;

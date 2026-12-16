@@ -1,9 +1,68 @@
-//! Backend-neutral drawing seam: drawing session, command recorder, render record, font and
-//! image contracts every renderer implements (REND-02).
+//! Backend-neutral drawing seam: drawing session, command recorder, render record, shaders,
+//! geometry and software render targets every renderer implements (REND-02).
 //!
 //! Port of:
-//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing
+//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/
 //!
 //! No Skia type appears above this crate.
 
 #![forbid(unsafe_code)]
+
+use std::fmt;
+
+pub mod command_recorder;
+pub mod drawing_enums;
+pub mod drawing_factory;
+pub mod drawing_session;
+pub mod geometry;
+pub mod path_builder;
+pub mod render_record;
+pub mod round_rectangle;
+pub mod shader;
+pub mod software_render_target;
+pub mod stroke_style;
+
+pub use command_recorder::CommandRecorder;
+pub use drawing_enums::{
+    ClipOp, GeometryCombineMode, GeometryFillRule, GradientTileMode, StrokeCap, StrokeJoin,
+};
+pub use drawing_factory::DrawingFactory;
+pub use drawing_session::{
+    Color, DrawingSession, IDENTITY_3X2, IDENTITY_4X4, Matrix3x2, Matrix4x4, PathInstance,
+};
+pub use geometry::{Geometry, GeometryFactory};
+pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
+pub use render_record::RenderRecord;
+pub use round_rectangle::RoundRect;
+pub use shader::Shader;
+pub use software_render_target::SoftwareRenderTarget;
+pub use stroke_style::StrokeStyle;
+pub use uno_types::{PointF, RectF, SizeF};
+
+/// Errors produced at the drawing seam.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GfxError {
+    /// A required native handle came back null.
+    NullHandle(&'static str),
+    /// A software render target size was zero or above the maximum.
+    InvalidTargetSize { width: u32, height: u32 },
+    /// The native library could not be loaded.
+    LibraryLoad(String),
+    /// PNG encoding failed.
+    PngEncode,
+}
+
+impl fmt::Display for GfxError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GfxError::NullHandle(what) => write!(f, "{what} returned null"),
+            GfxError::InvalidTargetSize { width, height } => {
+                write!(f, "invalid software render target size {width}x{height}")
+            }
+            GfxError::LibraryLoad(message) => write!(f, "cannot load libSkiaSharp: {message}"),
+            GfxError::PngEncode => write!(f, "sk_pngencoder_encode failed"),
+        }
+    }
+}
+
+impl std::error::Error for GfxError {}
