@@ -83,6 +83,8 @@ pub enum PropertyError {
     Duplicate,
     /// The dynamic ID range above `DYNAMIC_BASE` is exhausted.
     Exhausted,
+    /// The base-value source cannot be set or cleared directly (`Default`, `Inherited`).
+    InvalidSource,
 }
 
 impl fmt::Display for PropertyError {
@@ -94,6 +96,7 @@ impl fmt::Display for PropertyError {
             PropertyError::UnknownProperty => "unknown property",
             PropertyError::Duplicate => "a property with this name already exists",
             PropertyError::Exhausted => "dynamic property ID range exhausted",
+            PropertyError::InvalidSource => "base value source cannot be set directly",
         };
         f.write_str(text)
     }

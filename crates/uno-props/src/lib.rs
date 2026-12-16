@@ -5,12 +5,15 @@
 //! `ClassVTable`, `DependencyObject`, the sparse store with Local and Default resolution, the
 //! change-callout pipeline with observers, host-defined custom DPs with `PropertyMetadata`
 //! (default, `CreateDefaultValueCallback`, changed), `Foreign` values and `SolidColorBrush`.
+//! Plan 02-10 adds the precedence stack: style and built-in style levels, the animation
+//! modifier, the template-bound bit and `GetAnimationBaseValue`.
 
 #![forbid(unsafe_code)]
 
 pub mod class_vtable;
 pub mod dependency_object;
 pub mod dependency_property;
+pub mod modified_value;
 pub mod property_system;
 pub mod solid_color_brush;
 pub mod value;
@@ -20,5 +23,6 @@ pub use dependency_object::{DependencyObject, LocalValue, PropertyChangedCallbac
 pub use dependency_property::{
     ChangedFn, CreateDefaultFn, DependencyProperty, PropertyChange, PropertyError, PropertyMetadata,
 };
+pub use modified_value::BaseSource;
 pub use solid_color_brush::SolidColorBrush;
 pub use value::{StructValue, Value};

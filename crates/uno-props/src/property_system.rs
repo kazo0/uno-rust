@@ -9,14 +9,17 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.ManualPropagation.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyPropertyDetailsCollection.cs
 //!
-//! The sparse property store and the change-callout pipeline (OBJM-03). This plan implements
-//! the Local and Default levels; the full precedence stack with style, inheritance and the
-//! animation modifier is plan 02-10.
+//! The sparse property store, the value-precedence stack (OBJM-02) and the change-callout
+//! pipeline (OBJM-03). Inheritance lands in plan 02-15.
 //!
 //! Ported mechanics (`PropertySystem.cpp`):
-//! - `GetValue` (:810) resolves the local value when set, else the property's default.
-//! - `ReadLocalValue` (:1455) reports the local value or "unset".
-//! - `ClearValue` (:298) drops the local value and re-resolves the default.
+//! - `EvaluateBaseValue` (:1230) resolves Local > Style > BuiltInStyle > Default, and
+//!   `EvaluateEffectiveValue` (:1313) applies the animation modifier on top.
+//! - `GetValue` (:810) returns the effective value.
+//! - `ReadLocalValue` (:1455) reports the local value, template-bound, or "unset".
+//! - `ClearValue` (:298) drops the local value and re-evaluates the base.
+//! - `SetAnimatedValue` (:1504), `ClearAnimatedValue` (:255) and `GetAnimationBaseValue`
+//!   (:562) drive the animation modifier.
 //! - `SetEffectiveValue` (:1536) / `UpdateEffectiveValue` (:1831) mutate first, capture the old
 //!   effective value, and only then call out. Callout order follows `SetEffectiveValue` then
 //!   `NotifyPropertyChanged` (DXaml `DependencyObject.cpp:2236`): the property's metadata
@@ -39,12 +42,92 @@ use uno_meta::tables::{
 
 use crate::dependency_object::{DependencyObject, LocalValue, Observer};
 use crate::dependency_property::{PropertyChange, PropertyError, with_metadata};
+use crate::modified_value::{BaseSource, ModifiedValue};
 use crate::value::{Value, zero_of_type};
 
-/// One sparse store entry. Plan 02-10 extends this with the style/inheritance/animation
-/// levels; this plan stores the Local level.
+/// One sparse store entry: the settable base levels, the animation modifier and the
+/// template-bound bit. An entry holding none of them is removed.
+#[derive(Default)]
 pub(crate) struct Entry {
     pub(crate) local: Option<Value>,
+    pub(crate) style: Option<Value>,
+    pub(crate) built_in_style: Option<Value>,
+    pub(crate) modifier: Option<Box<ModifiedValue>>,
+    /// `IsPropertyTemplateBound` (framework.cpp:2286).
+    pub(crate) template_bound: bool,
+}
+
+impl Entry {
+    fn is_empty(&self) -> bool {
+        self.local.is_none()
+            && self.style.is_none()
+            && self.built_in_style.is_none()
+            && self.modifier.is_none()
+            && !self.template_bound
+    }
+
+    /// `EvaluateBaseValue` (PropertySystem.cpp:1230-1307): local, style, built-in style;
+    /// `None` means the default.
+    pub(crate) fn base(&self) -> Option<(&Value, BaseSource)> {
+        if let Some(value) = &self.local {
+            Some((value, BaseSource::Local))
+        } else if let Some(value) = &self.style {
+            Some((value, BaseSource::Style))
+        } else {
+            self.built_in_style
+                .as_ref()
+                .map(|value| (value, BaseSource::BuiltInStyle))
+        }
+    }
+
+    /// `EvaluateEffectiveValue` (:1313-1353) with `CModifiedValue::GetEffectiveValue`: the
+    /// animated value unless a local value is newer, else the base. `None` means the default.
+    fn effective(&self) -> Option<Value> {
+        match &self.modifier {
+            Some(modifier) if !(modifier.local_newer && self.local.is_some()) => {
+                Some(modifier.animated.clone())
+            }
+            _ => self.base().map(|(value, _)| value.clone()),
+        }
+    }
+
+    /// `CModifiedValue::SetBaseValue` after the base was re-evaluated: a local base is newer
+    /// than the animated value, any other base is not (ModifiedValue.cpp:204-213).
+    fn rebase(&mut self) {
+        let local = self.local.is_some();
+        if let Some(modifier) = &mut self.modifier {
+            modifier.local_newer = local;
+        }
+    }
+
+    /// An explicit local write or clear stops a template binding; during an animation the
+    /// stop is deferred to the animation's end (framework.cpp:430-460).
+    fn stop_template_binding(&mut self) {
+        if self.template_bound {
+            match &mut self.modifier {
+                Some(modifier) => modifier.stop_template_binding = true,
+                None => self.template_bound = false,
+            }
+        }
+    }
+
+    /// The slot of a style level (`Style` or `BuiltInStyle`).
+    fn style_level(&mut self, source: BaseSource) -> &mut Option<Value> {
+        if source == BaseSource::Style {
+            &mut self.style
+        } else {
+            &mut self.built_in_style
+        }
+    }
+
+    /// Every value the entry holds, for the iterative release loop.
+    pub(crate) fn into_values(self) -> impl Iterator<Item = Value> {
+        self.local
+            .into_iter()
+            .chain(self.style)
+            .chain(self.built_in_style)
+            .chain(self.modifier.map(|modifier| modifier.animated))
+    }
 }
 
 /// A resolved property: its declared kind, type, flags and (for generated properties) its
@@ -142,36 +225,90 @@ impl DependencyObject {
         })
     }
 
-    fn local_value(&self, property: PropertyIndex) -> Option<Value> {
+    /// Runs `f` on the entry of `property` if the store has one.
+    fn with_existing<R>(&self, property: PropertyIndex, f: impl FnOnce(&Entry) -> R) -> Option<R> {
         let store = self.store.borrow();
         store
             .iter()
             .find(|(candidate, _)| *candidate == property)
-            .and_then(|(_, entry)| entry.local.clone())
+            .map(|(_, entry)| f(entry))
     }
 
-    /// Replaces the local value and returns the previous one (to be dropped after the borrow).
-    fn store_local(&self, property: PropertyIndex, value: Value) -> Option<Value> {
+    /// Mutates the entry of `property`, creating it on demand and removing it again when it
+    /// holds nothing, so the store stays sparse. Whatever `f` returns (displaced values) is
+    /// dropped by the caller after the borrow has ended.
+    fn with_entry<R>(&self, property: PropertyIndex, f: impl FnOnce(&mut Entry) -> R) -> R {
         let mut store = self.store.borrow_mut();
-        if let Some((_, entry)) = store.iter_mut().find(|(candidate, _)| *candidate == property) {
-            entry.local.replace(value)
-        } else {
-            store.push((property, Entry { local: Some(value) }));
-            None
-        }
-    }
-
-    /// Removes and returns the local value, keeping the sparse store sparse.
-    fn take_local(&self, property: PropertyIndex) -> Option<Value> {
-        let mut store = self.store.borrow_mut();
-        let index = store
+        let index = match store
             .iter()
-            .position(|(candidate, _)| *candidate == property)?;
-        let value = store[index].1.local.take();
-        if store[index].1.local.is_none() {
+            .position(|(candidate, _)| *candidate == property)
+        {
+            Some(index) => index,
+            None => {
+                store.push((property, Entry::default()));
+                store.len() - 1
+            }
+        };
+        let result = f(&mut store[index].1);
+        if store[index].1.is_empty() {
             store.swap_remove(index);
         }
-        value
+        result
+    }
+
+    /// The stored effective value, or `None` when the property resolves to its default.
+    fn stored_effective(&self, property: PropertyIndex) -> Option<Value> {
+        self.with_existing(property, Entry::effective).flatten()
+    }
+
+    fn default_or_zero(&self, property: PropertyIndex, info: &Resolved) -> Value {
+        match self.resolve_default(property, info) {
+            Ok(value) => value,
+            Err(_) => zero_of_type(info.value_kind, info.value_type),
+        }
+    }
+
+    /// The single change path (`UpdateEffectiveValue`, PropertySystem.cpp:1831): capture the
+    /// old effective value, mutate the entry, drop displaced values after the store borrow
+    /// ends (a `Foreign` release callback may re-enter the core), re-read the effective value
+    /// and call out only when it changed.
+    fn update<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
+        let old_effective = self.get_value(property);
+        let displaced = self.with_entry(property, mutate);
+        drop(displaced);
+        let new_effective = self.get_value(property);
+        if old_effective != new_effective {
+            self.dispatch_change(property, old_effective, new_effective);
+        }
+    }
+
+    /// Validation shared by every base-level write (T-02-22).
+    fn check_writable(&self, property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
+        let info = self.resolve(property)?;
+        if info.flags & PROP_FLAG_READ_ONLY != 0 {
+            return Err(PropertyError::ReadOnly);
+        }
+        validate_for_set(value, &info)
+    }
+
+    fn set_local(
+        &self,
+        property: PropertyIndex,
+        value: Value,
+        template_bound: bool,
+    ) -> Result<(), PropertyError> {
+        self.check_writable(property, &value)?;
+        self.update(property, |entry| {
+            let old = entry.local.replace(value);
+            if template_bound {
+                entry.template_bound = true;
+            } else {
+                entry.stop_template_binding();
+            }
+            entry.rebase();
+            old
+        });
+        Ok(())
     }
 
     /// Resolves the property's default with no store borrow held.
@@ -212,81 +349,220 @@ impl DependencyObject {
         Ok(zero_of_type(info.value_kind, info.value_type))
     }
 
-    /// Checked read: the local value when set, else the resolved default.
+    /// Checked read of the effective value (`GetValue`, :810).
     ///
     /// Returns `PropertyError::TypeMismatch` when a `CreateDefaultValueCallback` produced a
     /// value of the wrong kind; [`DependencyObject::get_value`] returns zero-of-type instead.
     pub fn try_get_value(&self, property: PropertyIndex) -> Result<Value, PropertyError> {
         let info = self.resolve(property)?;
-        if let Some(value) = self.local_value(property) {
+        if let Some(value) = self.stored_effective(property) {
             return Ok(value);
         }
         self.resolve_default(property, &info)
     }
 
-    /// The local value when set, else the property's default. Never panics: an unknown or
-    /// off-type property and a bad create-default value both read as a zero value.
+    /// The effective value: the animated value, else the local, style, built-in style value,
+    /// else the property's default. Never panics: an unknown or off-type property and a bad
+    /// create-default value both read as a zero value.
     pub fn get_value(&self, property: PropertyIndex) -> Value {
         let Ok(info) = self.resolve(property) else {
             return Value::Null;
         };
-        if let Some(value) = self.local_value(property) {
+        if let Some(value) = self.stored_effective(property) {
             return value;
         }
-        match self.resolve_default(property, &info) {
-            Ok(value) => value,
-            Err(_) => zero_of_type(info.value_kind, info.value_type),
-        }
+        self.default_or_zero(property, &info)
     }
 
-    /// Sets the local value of `property`.
+    /// Sets the local value of `property` (`SetValue`, :1635).
     ///
-    /// Validation failures return an error and leave the store unchanged. On a change the
-    /// mutation completes and every borrow is released before any callback runs.
+    /// An explicit local value stops a template binding on the property; during an animation
+    /// the binding stops once the animation ends. A local value set under an active animation
+    /// becomes the effective value until the animation writes again (WinUI's
+    /// `fvsLocalValueNewerThanAnimatedValue`). Validation failures return an error and leave
+    /// the store unchanged. On a change the mutation completes and every borrow is released
+    /// before any callback runs.
     pub fn set_value(&self, property: PropertyIndex, value: Value) -> Result<(), PropertyError> {
-        let info = self.resolve(property)?;
-        if info.flags & PROP_FLAG_READ_ONLY != 0 {
-            return Err(PropertyError::ReadOnly);
-        }
-        validate_for_set(&value, &info)?;
-
-        let old_effective = self.get_value(property);
-        let equal = old_effective == value;
-        let old_local = self.store_local(property, value.clone());
-        // Release the overwritten value outside the store borrow (a Foreign release callback
-        // may re-enter the core). `old_effective` still holds a clone for the callout.
-        drop(old_local);
-        if !equal {
-            self.dispatch_change(property, old_effective, value);
-        }
-        Ok(())
+        self.set_local(property, value, false)
     }
 
-    /// Clears the local value of `property`, reverting to the default. Fires one change
-    /// notification when the effective value changes.
+    /// Sets a template-bound local value: what a templated parent's `TemplateBinding` pushes
+    /// (TemplateBinding itself is Phase 4). `read_local_value` then reports
+    /// [`LocalValue::TemplateBound`] until an explicit local set or clear stops the binding.
+    pub fn set_template_bound(
+        &self,
+        property: PropertyIndex,
+        value: Value,
+    ) -> Result<(), PropertyError> {
+        self.set_local(property, value, true)
+    }
+
+    /// Sets the value of `property` at a base level. `Local` is [`DependencyObject::set_value`];
+    /// `Style` and `BuiltInStyle` are the internal entry points the Phase 4 `Style` setters
+    /// call. `Default` and `Inherited` are not settable (`PropertyError::InvalidSource`).
+    pub fn set_value_with_source(
+        &self,
+        property: PropertyIndex,
+        value: Value,
+        source: BaseSource,
+    ) -> Result<(), PropertyError> {
+        match source {
+            BaseSource::Local => self.set_value(property, value),
+            BaseSource::Style | BaseSource::BuiltInStyle => {
+                self.check_writable(property, &value)?;
+                self.update(property, |entry| {
+                    let old = entry.style_level(source).replace(value);
+                    entry.rebase();
+                    old
+                });
+                Ok(())
+            }
+            BaseSource::Default | BaseSource::Inherited => Err(PropertyError::InvalidSource),
+        }
+    }
+
+    /// Clears the local value of `property` (`ClearValue`, :298), re-evaluating the base from
+    /// the style levels or the default. Stops a template binding. Fires one change
+    /// notification when the effective value changes; under an active animation it does not.
     pub fn clear_value(&self, property: PropertyIndex) -> Result<(), PropertyError> {
-        let info = self.resolve(property)?;
-        let Some(old_value) = self.take_local(property) else {
-            return Ok(());
-        };
-        let new_effective = match self.resolve_default(property, &info) {
-            Ok(value) => value,
-            Err(_) => zero_of_type(info.value_kind, info.value_type),
-        };
-        if old_value == new_effective {
-            drop(old_value);
+        self.resolve(property)?;
+        let has_local = self
+            .with_existing(property, |entry| {
+                entry.local.is_some() || entry.template_bound
+            })
+            .unwrap_or(false);
+        if !has_local {
             return Ok(());
         }
-        self.dispatch_change(property, old_value, new_effective);
+        self.update(property, |entry| {
+            let old = entry.local.take();
+            entry.stop_template_binding();
+            entry.rebase();
+            old
+        });
         Ok(())
     }
 
-    /// The local value of `property`, or [`LocalValue::Unset`].
-    pub fn read_local_value(&self, property: PropertyIndex) -> LocalValue {
-        match self.local_value(property) {
-            Some(value) => LocalValue::Value(value),
-            None => LocalValue::Unset,
+    /// Clears one base level of `property`. `Local` is [`DependencyObject::clear_value`].
+    pub fn clear_value_with_source(
+        &self,
+        property: PropertyIndex,
+        source: BaseSource,
+    ) -> Result<(), PropertyError> {
+        match source {
+            BaseSource::Local => self.clear_value(property),
+            BaseSource::Style | BaseSource::BuiltInStyle => {
+                self.resolve(property)?;
+                let has_level = self
+                    .with_existing(property, |entry| match source {
+                        BaseSource::Style => entry.style.is_some(),
+                        _ => entry.built_in_style.is_some(),
+                    })
+                    .unwrap_or(false);
+                if has_level {
+                    self.update(property, |entry| {
+                        let old = entry.style_level(source).take();
+                        entry.rebase();
+                        old
+                    });
+                }
+                Ok(())
+            }
+            BaseSource::Default | BaseSource::Inherited => Err(PropertyError::InvalidSource),
         }
+    }
+
+    /// Sets the animated value of `property` (`SetAnimatedValue`, :1504). The animated value
+    /// is effective over every base level, including a local value set earlier.
+    pub fn set_animated_value(
+        &self,
+        property: PropertyIndex,
+        value: Value,
+    ) -> Result<(), PropertyError> {
+        let info = self.resolve(property)?;
+        validate_for_set(&value, &info)?;
+        self.update(property, |entry| match &mut entry.modifier {
+            Some(modifier) => {
+                modifier.local_newer = false;
+                Some(std::mem::replace(&mut modifier.animated, value))
+            }
+            None => {
+                entry.modifier = Some(Box::new(ModifiedValue {
+                    animated: value,
+                    local_newer: false,
+                    stop_template_binding: false,
+                }));
+                None
+            }
+        });
+        Ok(())
+    }
+
+    /// Ends the animation of `property` (`ClearAnimatedValue`, :255): the base value becomes
+    /// effective again, and a template binding stopped during the animation is removed.
+    pub fn clear_animated_value(&self, property: PropertyIndex) -> Result<(), PropertyError> {
+        self.resolve(property)?;
+        if !self.is_animated(property) {
+            return Ok(());
+        }
+        self.update(property, |entry| {
+            let modifier = entry.modifier.take();
+            if modifier.as_ref().is_some_and(|m| m.stop_template_binding) {
+                entry.template_bound = false;
+            }
+            modifier
+        });
+        Ok(())
+    }
+
+    /// Whether an animation modifier is active on `property`.
+    pub fn is_animated(&self, property: PropertyIndex) -> bool {
+        self.with_existing(property, |entry| entry.modifier.is_some())
+            .unwrap_or(false)
+    }
+
+    /// The base value under an active animation, else the effective value
+    /// (`GetAnimationBaseValue`, :562).
+    pub fn get_animation_base_value(&self, property: PropertyIndex) -> Value {
+        let Ok(info) = self.resolve(property) else {
+            return Value::Null;
+        };
+        let animated_base = self.with_existing(property, |entry| {
+            entry
+                .modifier
+                .is_some()
+                .then(|| entry.base().map(|(value, _)| value.clone()))
+        });
+        match animated_base.flatten() {
+            Some(Some(value)) => value,
+            Some(None) => self.default_or_zero(property, &info),
+            None => self.get_value(property),
+        }
+    }
+
+    /// Where the base value of `property` comes from; an animation is reported separately by
+    /// [`DependencyObject::is_animated`].
+    pub fn base_value_source(&self, property: PropertyIndex) -> BaseSource {
+        self.with_existing(property, |entry| entry.base().map(|(_, source)| source))
+            .flatten()
+            .unwrap_or(BaseSource::Default)
+    }
+
+    /// `ReadLocalValue` (:1455): [`LocalValue::TemplateBound`] for a template-bound property,
+    /// the local value when set, else [`LocalValue::Unset`] (including when an animation sits
+    /// over a style or default base).
+    pub fn read_local_value(&self, property: PropertyIndex) -> LocalValue {
+        self.with_existing(property, |entry| {
+            if entry.template_bound {
+                LocalValue::TemplateBound
+            } else {
+                entry
+                    .local
+                    .clone()
+                    .map_or(LocalValue::Unset, LocalValue::Value)
+            }
+        })
+        .unwrap_or(LocalValue::Unset)
     }
 
     /// Fires the property-changed callouts after the mutation is complete and no borrow is
