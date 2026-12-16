@@ -83,6 +83,28 @@ jobs:
           name: bloat
           path: bloat.txt
 
+  # OBJM-09/ADR 0003: the only module with raw-pointer code (uno-base refcount) is checked
+  # under Miri on every push, using the STATE.md nightly pin.
+  miri:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Install pinned nightly with Miri
+        run: rustup toolchain install nightly-2026-11-07 --component miri,rust-src --profile minimal
+
+      - name: Miri setup
+        run: cargo +nightly-2026-11-07 miri setup
+
+      - name: Miri test uno-base
+        run: cargo +nightly-2026-11-07 miri test -p uno-base
+
   # TOOL-06: regenerate the Rust SPIKE-01 scene and diff it against the Uno-made goldens in tests/golden
   # (tolerance frozen in image-diff-policy.toml). windows-latest is the gate; ubuntu-latest is informational
   # until cross-OS raster differences are measured (the policy was measured on Windows only).
