@@ -5,15 +5,15 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Handle 0 aliases the first issued handle, so a null handle mutates or releases the first live object"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Per-thread handle table is a `SecondaryMap` sized by the process-wide slot high-water mark"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "RichTextBlock is mapped for only one of the eight text-formatting family slots"
   - id: IN-01
     severity: info
@@ -95,18 +95,18 @@ findings:
     severity: info
     disposition: open
     title: "The two namescope table types are identical"
-open: 23
+open: 20
 total: 23
-recorded: 2026-12-16T15:48:53.764Z
+recorded: 2026-12-16T15:50:39.667Z
 ---
 
 # Phase 02: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
+| CR-01 | critical | fixed | 02-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 02-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 02-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
