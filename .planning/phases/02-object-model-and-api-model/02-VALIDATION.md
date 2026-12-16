@@ -92,6 +92,8 @@ created: "2026-12-15"
 | 02-19-02 | 19 | 2 | OBJM-05 | T-02-SC | Family owner matching by assignability | unit | `cargo test -p uno-props -p uno-element && cargo xtask stub-gate` | ✅ | ✅ green |
 | 02-20-01 | 20 | 1 | TOOL-01, TOOL-02 | T-02-SC | Extractor scans past all attributes; awaiting on completed plans rejected | tracer | `cargo test -p xtask port_status && cargo xtask port-status --check` | ✅ | ✅ green |
 | 02-20-02 | 20 | 1 | TOOL-01 | T-02-SC | when_set_parent ported; stale dispositions re-grounded | unit | `cargo test -p uno-props && cargo xtask port-status --check && cargo xtask stub-gate` | ✅ | ✅ green |
+| 02-21-01 | 21 | 1 | OBJM-07 | T-02-46 | Displaced Foreign dropped after items borrow ends, before VectorChanged (all five mutators) | tracer | `cargo test -p uno-element --test collections && cargo clippy -p uno-element --all-targets -- -D warnings && cargo xtask stub-gate` | ✅ | ✅ green |
+| 02-21-02 | 21 | 1 | OBJM-07 | T-02-47 | Last-object Foreign release re-enters vector/DOC/ItemCollection without panic | unit | `cargo test --workspace && cargo xtask port-status --check && cargo xtask capi-harness` | ✅ | ✅ green |
 
 Generated from the 16 plans / 9 waves (waves: 1 = 02-01; 2 = 02-02..02-05; 3 = 02-06; 4 = 02-07, 02-08; 5 = 02-09; 6 = 02-10, 02-11; 7 = 02-12; 8 = 02-13, 02-14; 9 = 02-15, 02-16). Every task has an `<automated>` verify; the slow gates (Miri, `pwsh` XamlOM build, C harness, `cargo test --workspace`) sit at the end of their plan or in the wave gate, not in the per-task loop.
 
@@ -118,14 +120,14 @@ Generated from the 16 plans / 9 waves (waves: 1 = 02-01; 2 = 02-02..02-05; 3 = 0
 
 ## Validation Sign-Off
 
-- [x] All tasks have `<automated>` verify or Wave 0 dependencies (37 automated COVERED)
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (39 automated COVERED)
 - [x] Sampling continuity: no 3 consecutive tasks without automated verify
 - [x] Wave 0 covers all MISSING references
 - [x] No watch-mode flags
 - [x] Feedback latency < 180s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-16 — 37 automated COVERED, 0 manual-only
+**Approval:** validated 2026-12-16 — 39 automated COVERED, 0 manual-only
 
 ## Validation Audit 2026-12-16
 
