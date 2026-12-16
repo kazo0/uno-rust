@@ -480,18 +480,24 @@ Phase 2 has a migration aspect (spike crates graduate, generator output paths mo
 | A4 | A sorted const slice is fast enough for name-to-type lookup at Phase 2 scale (≈1,000 names) | Standard Stack | Low |
 | A5 | Uno's Loaded/Unloaded ordering differs from WinUI's on some paths | Pattern 5 | Low; any disagreement surfaces as a deviation entry when tests are ported |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All four were resolved during planning (2026-12-15). Each item keeps the original analysis and records the resolution and the plan that carries it.
 
 1. **Which types get Rust implementations in Phase 2 (vtables) versus table-only?**
    - Known: SC needs DependencyObject, UIElement, FrameworkElement, Control/ContentControl/UserControl (name scopes), Panel-ish containers (trees), collections, DispatcherTimer.
    - Recommendation: the tracker's `Implements:` list defines it; everything else is table-only and returns a status error on activation.
+   - **RESOLVED:** Phase 2 implements UIElement, FrameworkElement, Panel, Canvas, Control, ContentControl, UserControl, TextBlock (object model only), SolidColorBrush and the collections; every other type is table-only and `activate` returns `ActivationError::NotActivatable` (unknown names `UnknownType`), never a panic. Landed in 02-12 (`crates/uno-element/src/activation.rs`, truths), with 02-09 (SolidColorBrush) and 02-11 (collections); members present per `Implements:` type are reported by the 02-01 port tracker.
 2. **How to read Uno defaults (D-04 check)?**
    - Known: Uno uses `DependencyProperty.Register(..., new FrameworkPropertyMetadata(DoubleBoxes.One))` (1,884 `Register` calls) plus 203 `[GeneratedDependencyProperty]` attributes, with constants and default-value methods.
-   - Recommendation: a 30-minute spike in 02-02. Try reflection over the cached `Uno.WinUI` package (versions 7.1/7.2-dev are in `~/.nuget/packages`; record the version mismatch to `2644c82a6f` as a deviation). If static constructors need a platform, fall back to a Roslyn syntax scan (`Microsoft.CodeAnalysis.CSharp` is in the local NuGet cache; a tool-only dependency under D-15).
+   - Original recommendation: a 30-minute spike in 02-02. Try reflection over the cached `Uno.WinUI` package (versions 7.1/7.2-dev are in `~/.nuget/packages`; record the version mismatch to `2644c82a6f` as a deviation). If static constructors need a platform, fall back to a Roslyn syntax scan (`Microsoft.CodeAnalysis.CSharp` is in the local NuGet cache; a tool-only dependency under D-15).
+   - **RESOLVED:** neither reflection nor Roslyn. 02-08 checks Uno by a text scan of Uno's sources at the pinned `2644c82a6f` (`git archive` into `.cache/uno-2644c82a6f/`), because the cached `Uno.WinUI` packages (7.1/7.2-dev) do not match the pin and reflection needs platform init; no package is added. Expressions the scan cannot evaluate are reported `unchecked` with the reason. The check is a report (`api/sources/defaults-check.md`) with disagreements logged in `tracking/deviations/02-08-default-values.md`, not a gate (Pitfall 4).
 3. **Where does "TemplatedParent" precedence live (D-07)?**
    - Known: WinUI stores template bindings as local-level with a template-bound bit (`IsPropertyTemplateBound`, `ShouldTemplateBindingBeStopped` in ModifiedValue.h).
    - Recommendation: add the bit and the `ReadLocalValue` behaviour now; actual TemplateBinding arrives in Phase 4.
+   - **RESOLVED:** as recommended. 02-10 stores the template-bound flag on the property entry (`crates/uno-props/src/modified_value.rs`, `property_system.rs`), treats template-bound values at the Local level of `EvaluateBaseValue`, and `read_local_value` returns `LocalValue::TemplateBound`; TemplateBinding itself is Phase 4.
 4. **Does `apps/hello` link the object model in Phase 2?** See Pitfall 10. The owner should confirm if the budget must move.
+   - **RESOLVED:** no (Pitfall 10, option a). `apps/hello` does not depend on the object-model crates in Phase 2, so `cargo xtask size` stays unchanged and no budget moves. Recorded as a truth in 02-01 and checked again in 02-06 (`cargo xtask size` equals the 02-01 value); revisit in Phase 3 when hello draws, under size-budget.toml's rule.
 
 ## Environment Availability
 

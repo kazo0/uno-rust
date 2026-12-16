@@ -89,7 +89,7 @@ Plans:
   3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
   4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
   5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
-**Plans**: 16 plans (8 waves; the 10 topics above, split to 2-3 tasks per plan)
+**Plans**: 16 plans (9 waves; the 10 topics above, split to 2-3 tasks per plan)
 
 Plans:
 - [ ] 02-01-PLAN.md — W1: Workspace fold with the core crates, `todo!`/`#[ignore]` stub gate, port tracker, deviations register, CI gates (TOOL-01, TOOL-02)
@@ -98,16 +98,16 @@ Plans:
 - [ ] 02-04-PLAN.md — W2: Lifetime - object header with pin bit, Strong/Weak, iterative release, foreign refs, tracker hook, Miri CI (OBJM-09)
 - [ ] 02-05-PLAN.md — W2: DispatcherQueue, DispatcherTimer, RunAsync over the pump on a fake clock (OBJM-08)
 - [ ] 02-06-PLAN.md — W3: XamlOM extractor and full API model regenerated with IDs kept (ABI-01)
-- [ ] 02-07-PLAN.md — W3: Metadata lookup, base chaining, dynamic type/property range (OBJM-01)
+- [ ] 02-07-PLAN.md — W4: Metadata lookup, base chaining, dynamic type/property range (OBJM-01)
 - [ ] 02-08-PLAN.md — W4: WinUI default values extracted and checked against Uno (OBJM-03, ABI-01)
-- [ ] 02-09-PLAN.md — W4: Property store core - Value, DependencyObject/Property, ClassVTable, callbacks, custom DPs with Foreign values, SolidColorBrush (OBJM-03, ABI-03, OBJM-06)
-- [ ] 02-10-PLAN.md — W5: Full precedence stack with animation level, ReadLocalValue, GetAnimationBaseValue (OBJM-02, OBJM-03)
-- [ ] 02-11-PLAN.md — W5: Observable collections, DependencyObjectCollection, ItemCollection (OBJM-07)
-- [ ] 02-12-PLAN.md — W6: Element types, Parent, VisualTreeHelper, activation by name (TREE-01, OBJM-01)
-- [ ] 02-13-PLAN.md — W7: Routed events, enter/leave, Loaded/Unloaded ordering, 10k live-tree teardown (TREE-03, TREE-01, OBJM-09)
-- [ ] 02-14-PLAN.md — W7: uno-capi slice with handle table and a C harness in CI (ABI-01, ABI-03)
-- [ ] 02-15-PLAN.md — W8: Attached and inherited properties, text formatting family, theme walk (OBJM-04, OBJM-05)
-- [ ] 02-16-PLAN.md — W8: Name scopes and FindName (TREE-02)
+- [ ] 02-09-PLAN.md — W5: Property store core - Value, DependencyObject/Property, ClassVTable, callbacks, custom DPs with Foreign values, SolidColorBrush (OBJM-03, ABI-03, OBJM-06)
+- [ ] 02-10-PLAN.md — W6: Full precedence stack with animation level, ReadLocalValue, GetAnimationBaseValue (OBJM-02, OBJM-03)
+- [ ] 02-11-PLAN.md — W6: Observable collections, DependencyObjectCollection, ItemCollection (OBJM-07)
+- [ ] 02-12-PLAN.md — W7: Element types, Parent, VisualTreeHelper, activation by name (TREE-01, OBJM-01)
+- [ ] 02-13-PLAN.md — W8: Routed events, enter/leave, Loaded/Unloaded ordering, 10k live-tree teardown (TREE-03, TREE-01, OBJM-09)
+- [ ] 02-14-PLAN.md — W8: uno-capi slice with handle table and a C harness in CI (ABI-01, ABI-03)
+- [ ] 02-15-PLAN.md — W9: Attached and inherited properties, text formatting family, theme walk (OBJM-04, OBJM-05)
+- [ ] 02-16-PLAN.md — W9: Name scopes and FindName (TREE-02)
 
 ### Phase 3: Layout, Composition, Text and First Pixels
 **Goal**: A tree of elements measures, arranges, records and paints real text and graphics through Skia into a headless raster target and a live Win32 window, driven only by the pump.
