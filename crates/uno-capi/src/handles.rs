@@ -1,20 +1,21 @@
 //! Generational handle table for the C ABI (ABI-01, SPIKE-07 protocol).
 //!
 //! Handles are `u64` values from `slotmap`'s `KeyData::as_ffi()` (generation in the upper
-//! bits, slot in the lower). Each live handle owns one strong reference to a
-//! [`DependencyObject`]; releasing the handle drops that reference. A handle that was never
-//! issued or whose entry has been removed resolves to `UNO_ERR_STALE_HANDLE`, never a
-//! dangling pointer.
+//! bits, slot in the lower). Every handle comes from one process-wide slotmap that records
+//! the owning UI thread, so no two live handles share a value and a removed key never
+//! validates again. Each live handle owns one strong reference to a [`DependencyObject`];
+//! releasing the handle drops that reference.
 //!
-//! The table, the UI-thread id and the subscription tokens are thread-local: the core is
-//! single-threaded (ADR 0003). `uno_post_release` is the one cross-thread entry and only
-//! pushes into a process-wide `Mutex` queue drained by `uno_pump` on the UI thread.
+//! The strong references live in that thread's table: the core is single-threaded per UI
+//! thread (ADR 0003), so a handle used on any other thread resolves to
+//! `UNO_ERR_STALE_HANDLE`, never another thread's object. `uno_post_release` is the one
+//! cross-thread entry; it routes the handle to the owning UI thread's `uno_pump`.
 
 use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
 use std::thread::ThreadId;
 
-use slotmap::{DefaultKey, Key, KeyData, SlotMap};
+use slotmap::{DefaultKey, Key, KeyData, SecondaryMap, SlotMap};
 use uno_base::Strong;
 use uno_props::DependencyObject;
 
@@ -39,10 +40,19 @@ pub enum ThreadState {
 }
 
 thread_local! {
-    static HANDLES: RefCell<SlotMap<DefaultKey, HandleEntry>> = RefCell::new(SlotMap::new());
+    static HANDLES: RefCell<SecondaryMap<DefaultKey, HandleEntry>> =
+        RefCell::new(SecondaryMap::new());
     static UI_THREAD: Cell<Option<ThreadId>> = const { Cell::new(None) };
 }
 
+/// Process-wide handle issuer: every key comes from this slotmap, which records the UI thread
+/// that owns it. Filled on first insert; `None` means no handle has been issued.
+///
+/// `Mutex::new(None)` because slotmap 1.1.1 has no `const fn` `SlotMap` constructor.
+///
+/// ponytail: keys of objects still held when their thread exits stay in OWNERS (one ThreadId
+/// each) for the process lifetime; reclaim them in a thread-exit hook if hosts churn UI threads.
+static OWNERS: Mutex<Option<SlotMap<DefaultKey, ThreadId>>> = Mutex::new(None);
 static POST_RELEASE: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 /// Threads that have called `uno_init`, process-wide, so a thread that never did can tell
 /// "not initialized" from "wrong thread" (its own thread-local id is empty in both cases).
@@ -83,14 +93,25 @@ fn key_of(handle: u64) -> DefaultKey {
 
 /// Inserts a strong reference and returns its `u64` generational handle.
 pub fn insert(object: Strong<DependencyObject>) -> u64 {
+    let current = std::thread::current().id();
+    let key = {
+        let mut owners = OWNERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        owners
+            .get_or_insert_with(SlotMap::new)
+            .insert(current)
+    };
     HANDLES.with(|table| {
-        let mut table = table.borrow_mut();
-        let key = table.insert(HandleEntry {
-            object,
-            tokens: Vec::new(),
-        });
-        key.data().as_ffi()
-    })
+        table.borrow_mut().insert(
+            key,
+            HandleEntry {
+                object,
+                tokens: Vec::new(),
+            },
+        );
+    });
+    key.data().as_ffi()
 }
 
 /// Looks up a live handle, cloning its strong reference, or returns `UNO_ERR_STALE_HANDLE`.
@@ -108,9 +129,16 @@ pub fn get(handle: u64) -> Result<Strong<DependencyObject>, i32> {
 /// Removes a live handle, returning its entry so the caller can clean up outside the borrow.
 pub fn remove(handle: u64) -> Result<HandleEntry, i32> {
     let key = key_of(handle);
-    HANDLES
+    let entry = HANDLES
         .with(|table| table.borrow_mut().remove(key))
-        .ok_or_else(|| fail(UNO_ERR_STALE_HANDLE, "stale or unknown handle"))
+        .ok_or_else(|| fail(UNO_ERR_STALE_HANDLE, "stale or unknown handle"))?;
+    let mut owners = OWNERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(owners) = owners.as_mut() {
+        owners.remove(key);
+    }
+    Ok(entry)
 }
 
 /// Records `token` as a subscription on `handle`.
