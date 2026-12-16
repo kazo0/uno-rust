@@ -19,9 +19,12 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::ui_element_collection::UIElementCollection;
 
-/// Class-specific state of a Panel: its `Children` collection object.
+/// Class-specific state of a Panel: its `Children` collection object and an optional
+/// subclass-specific slot (Grid's definitions and flags), so a Panel subclass keeps Panel's
+/// `Children` plumbing without a second class-data slot.
 pub(crate) struct PanelData {
     pub(crate) children: Option<Strong<DependencyObject>>,
+    pub(crate) extra: Option<Box<dyn std::any::Any>>,
 }
 
 pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
@@ -49,8 +52,39 @@ pub(crate) fn create_panel_object(
     let children = UIElementCollection::create_with_owner(&object);
     object.set_class_data(PanelData {
         children: Some(children),
+        extra: None,
     });
     object
+}
+
+/// Reads the Panel subclass's type-erased `extra` state.
+pub(crate) fn panel_extra<T: std::any::Any, R>(
+    object: &DependencyObject,
+    f: impl FnOnce(&T) -> R,
+) -> Option<R> {
+    object.class_data::<PanelData, _>(|data| data.extra.as_ref().and_then(|e| e.downcast_ref::<T>()).map(f))
+        .flatten()
+}
+
+/// Mutates the Panel subclass's type-erased `extra` state.
+pub(crate) fn panel_extra_mut<T: std::any::Any, R>(
+    object: &DependencyObject,
+    f: impl FnOnce(&mut T) -> R,
+) -> Option<R> {
+    object.class_data_mut::<PanelData, _>(|data| {
+        data.extra
+            .as_mut()
+            .and_then(|e| e.downcast_mut::<T>())
+            .map(f)
+    })
+    .flatten()
+}
+
+/// Installs the Panel subclass's type-erased `extra` state.
+pub(crate) fn set_panel_extra<T: std::any::Any>(object: &DependencyObject, extra: T) {
+    object.class_data_mut::<PanelData, _>(|data| {
+        data.extra = Some(Box::new(extra));
+    });
 }
 
 /// `Panel.Children` default: the panel's child collection (WinUI creates the collection with

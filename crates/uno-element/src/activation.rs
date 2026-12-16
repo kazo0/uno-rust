@@ -25,6 +25,10 @@ use crate::content_control::ContentControl;
 use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::framework_element::FrameworkElement;
+use crate::grid::Grid;
+use crate::grid_definitions::{
+    ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
+};
 use crate::item_collection::ItemCollection;
 use crate::panel::Panel;
 use crate::stack_panel::StackPanel;
@@ -59,6 +63,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Border::class_vtable(),                     // 2
     ContentControl::class_vtable(),             // 4
     Control::class_vtable(),                    // 5
+    Grid::class_vtable(),                       // 6
     Panel::class_vtable(),                      // 10
     StackPanel::class_vtable(),                 // 12
     TextBlock::class_vtable(),                  // 13
@@ -66,7 +71,11 @@ pub static VTABLES: &[&ClassVTable] = &[
     &DEPENDENCY_OBJECT_VTABLE,                  // 15
     FrameworkElement::class_vtable(),           // 16
     Canvas::class_vtable(),                     // 227
+    ColumnDefinition::class_vtable(),           // 234
+    ColumnDefinitionCollection::class_vtable(), // 235
     ItemCollection::class_vtable(),             // 319
+    RowDefinition::class_vtable(),              // 422
+    RowDefinitionCollection::class_vtable(),    // 423
     DependencyObjectCollection::class_vtable(), // 509
     SolidColorBrush::class_vtable(),            // 840
 ];

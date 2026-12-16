@@ -1,0 +1,52 @@
+{
+  "blob": "2e06e578c9c04d5762c2496d83e5c82989036b0a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Grid.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Change_Grid_ColumnSpan_After_Load"
+    },
+    {
+      "disposition": "ported",
+      "name": "Change_Grid_Column_After_Load"
+    },
+    {
+      "disposition": "ported",
+      "name": "Change_Grid_RowSpan_After_Load"
+    },
+    {
+      "disposition": "ported",
+      "name": "Change_Grid_Row_After_Load"
+    },
+    {
+      "disposition": "awaiting:03-16:text-measure",
+      "name": "When_Child_Added_Measure_And_Visible_Arrange"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ColumnDefinition_Width_Changed"
+    },
+    {
+      "disposition": "awaiting:03-16:text-measure",
+      "name": "When_Definitions_Cleared_And_Empty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_ColumnSpacing"
+    },
+    {
+      "disposition": "awaiting:03-19:render-clipping",
+      "name": "When_Negative_Margin_Should_Not_Clip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Padding_Set_In_SizeChanged"
+    },
+    {
+      "disposition": "awaiting:03-19:render-transform",
+      "name": "When_RenderTransform_Ensure_Correct_Clipping"
+    }
+  ]
+}
