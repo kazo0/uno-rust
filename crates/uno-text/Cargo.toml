@@ -26,5 +26,7 @@ fontique.workspace = true
 uno-gfx-skia.workspace = true
 # Test-only: locate libSkiaSharp for the Skia-backed font provider, as uno-imaging does (03-10).
 uno-skia-sys.workspace = true
+# Test-only: UCD 16.0 filtering reads the assigned GeneralCategory, as SPIKE-05's diff does.
+icu_properties.workspace = true
 serde.workspace = true
 serde_json.workspace = true
