@@ -9,6 +9,7 @@ use std::sync::Arc;
 use uno_types::{PointF, RectF};
 
 use crate::drawing_enums::{ClipOp, StrokeJoin};
+use crate::font::Font;
 use crate::geometry::Geometry;
 use crate::round_rectangle::RoundRect;
 use crate::shader::Shader;
@@ -82,4 +83,24 @@ pub trait DrawingSession: Any {
         join: StrokeJoin,
     );
     fn draw_line(&mut self, p0: PointF, p1: PointF, color: Color, stroke_width: f32);
+
+    /// Fills a positioned glyph run with `color`; `baseline_y` is the run's baseline.
+    fn draw_glyph_run(
+        &mut self,
+        font: &dyn Font,
+        glyphs: &[u16],
+        positions: &[PointF],
+        baseline_y: f32,
+        color: Color,
+    );
+    /// Strokes a positioned glyph run with `stroke_width` and `color`.
+    fn stroke_glyph_run(
+        &mut self,
+        font: &dyn Font,
+        glyphs: &[u16],
+        positions: &[PointF],
+        baseline_y: f32,
+        color: Color,
+        stroke_width: f32,
+    );
 }

@@ -8,16 +8,18 @@ use std::ptr::null;
 use std::sync::Arc;
 
 use uno_gfx::{
-    ClipOp, Color, DrawingSession, Geometry, Matrix4x4, PathInstance, PointF, RectF, RoundRect,
-    Shader, StrokeJoin,
+    ClipOp, Color, DrawingSession, Font, Geometry, Matrix4x4, PathInstance, PointF, RectF,
+    RoundRect, Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
 use uno_skia_sys::SkiaSharp;
 
+use crate::skia_font::SkiaFont;
 use crate::skia_geometry_factory::skia_geometry;
 use crate::skia_handles::{
     fill_paint, layer_alpha_paint, shader_paint, sk_clip_op, sk_fill_rule, sk_rect,
-    sk_stroke_join, stroke_paint, translate_matrix, SkPath, SkPathBuilder, SkRRect, SkiaLibrary,
+    sk_stroke_join, stroke_paint, translate_matrix, SkPath, SkPathBuilder, SkRRect, SkTextBlobBuilder,
+    SkiaLibrary,
 };
 use crate::skia_shader::skia_shader;
 
@@ -357,6 +359,71 @@ impl DrawingSession for SkiaDrawingSession {
         unsafe {
             self.sk()
                 .sk_canvas_draw_line(self.canvas, p0.x, p0.y, p1.x, p1.y, paint.raw());
+        }
+    }
+
+    fn draw_glyph_run(
+        &mut self,
+        font: &dyn Font,
+        glyphs: &[u16],
+        positions: &[PointF],
+        baseline_y: f32,
+        color: Color,
+    ) {
+        // Uno falls back to GlyphRunRenderer (outlines) for non-Skia fonts; this seam only carries
+        // Skia fonts, so a foreign backend's font draws nothing here.
+        let Some(skia_font) = font.as_any().downcast_ref::<SkiaFont>() else {
+            return;
+        };
+        let Ok(paint) = fill_paint(&self.lib, color) else {
+            return;
+        };
+        self.draw_text_blob(skia_font, glyphs, positions, baseline_y, paint.raw());
+    }
+
+    fn stroke_glyph_run(
+        &mut self,
+        font: &dyn Font,
+        glyphs: &[u16],
+        positions: &[PointF],
+        baseline_y: f32,
+        color: Color,
+        stroke_width: f32,
+    ) {
+        let Some(skia_font) = font.as_any().downcast_ref::<SkiaFont>() else {
+            return;
+        };
+        let Ok(paint) = stroke_paint(&self.lib, color, stroke_width) else {
+            return;
+        };
+        self.draw_text_blob(skia_font, glyphs, positions, baseline_y, paint.raw());
+    }
+}
+
+impl SkiaDrawingSession {
+    /// Uno's `DrawTextBlob`: one positioned text-blob run drawn at `(0, baseline_y)`.
+    fn draw_text_blob(
+        &self,
+        font: &SkiaFont,
+        glyphs: &[u16],
+        positions: &[PointF],
+        baseline_y: f32,
+        paint: *const sys::sk_paint_t,
+    ) {
+        if glyphs.is_empty() || glyphs.len() != positions.len() {
+            return;
+        }
+        let Ok(builder) = SkTextBlobBuilder::new(&self.lib) else {
+            return;
+        };
+        let blob = builder.build_positioned_run(font.raw_font(), glyphs, positions);
+        if !blob.is_null() {
+            // SAFETY: canvas, blob and paint are live for the call; the blob is unref'd once.
+            unsafe {
+                let sk = self.sk();
+                sk.sk_canvas_draw_text_blob(self.canvas, blob, 0.0, baseline_y, paint);
+                sk.sk_textblob_unref(blob);
+            }
         }
     }
 }

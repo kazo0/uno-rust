@@ -538,6 +538,22 @@ pub(crate) struct SkData {
 }
 
 impl SkData {
+    /// Copies `bytes` into a fresh `sk_data_t` (SkiaSharp's `SKData.CreateCopy`).
+    pub(crate) fn new_with_copy(lib: &Arc<SkiaLibrary>, bytes: &[u8]) -> Result<Self, GfxError> {
+        // SAFETY: bytes is a valid slice for the duration of the call; Skia copies it.
+        let raw = nn(
+            unsafe {
+                lib.sk
+                    .sk_data_new_with_copy(bytes.as_ptr().cast(), bytes.len())
+            },
+            "sk_data_new_with_copy",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
     pub(crate) fn from_raw(lib: &Arc<SkiaLibrary>, raw: *mut sys::sk_data_t) -> Option<Self> {
         if raw.is_null() {
             None
@@ -547,6 +563,10 @@ impl SkData {
                 raw,
             })
         }
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_data_t {
+        self.raw
     }
 
     pub(crate) fn bytes(&self) -> &[u8] {
@@ -563,6 +583,195 @@ impl Drop for SkData {
     fn drop(&mut self) {
         // SAFETY: raw is an owned data reference; unref once on drop.
         unsafe { self.lib.sk.sk_data_unref(self.raw) };
+    }
+}
+
+/// Copies an `sk_string_t` into a Rust `String` and destroys the native string (SkiaSharp's
+/// `SKString` wrapper disposes the native string it was handed).
+pub(crate) fn take_sk_string(lib: &Arc<SkiaLibrary>, raw: *mut sys::sk_string_t) -> String {
+    if raw.is_null() {
+        return String::new();
+    }
+    // SAFETY: raw is a live owned sk_string_t; c_str/size are valid until destructor.
+    unsafe {
+        let sk = &lib.sk;
+        let ptr = sk.sk_string_get_c_str(raw);
+        let len = sk.sk_string_get_size(raw);
+        let bytes = if ptr.is_null() {
+            &[][..]
+        } else {
+            std::slice::from_raw_parts(ptr.cast::<u8>(), len)
+        };
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        sk.sk_string_destructor(raw);
+        text
+    }
+}
+
+pub(crate) struct SkTypeface {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_typeface_t,
+}
+
+impl SkTypeface {
+    pub(crate) fn from_raw(lib: &Arc<SkiaLibrary>, raw: *mut sys::sk_typeface_t) -> Option<Self> {
+        if raw.is_null() {
+            None
+        } else {
+            Some(Self {
+                lib: Arc::clone(lib),
+                raw,
+            })
+        }
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_typeface_t {
+        self.raw
+    }
+}
+
+impl Drop for SkTypeface {
+    fn drop(&mut self) {
+        // SAFETY: raw is an owned typeface reference; unref once on drop.
+        unsafe { self.lib.sk.sk_typeface_unref(self.raw) };
+    }
+}
+
+pub(crate) struct SkFontMgr {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_fontmgr_t,
+}
+
+impl SkFontMgr {
+    /// The platform's default font manager (`SKFontManager.Default`).
+    pub(crate) fn default_manager(lib: &Arc<SkiaLibrary>) -> Result<Self, GfxError> {
+        // SAFETY: allocates the platform default font manager.
+        let raw = nn(
+            unsafe { lib.sk.sk_fontmgr_create_default() },
+            "sk_fontmgr_create_default",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
+    /// Creates the typeface at `index` of the font `data` (`SKTypeface.FromData`).
+    pub(crate) fn create_from_data(
+        &self,
+        data: *mut sys::sk_data_t,
+        index: i32,
+    ) -> Option<SkTypeface> {
+        // SAFETY: manager and data are live; Skia takes its own reference to the data.
+        let raw = unsafe {
+            self.lib
+                .sk
+                .sk_fontmgr_create_from_data(self.raw, data, index)
+        };
+        SkTypeface::from_raw(&self.lib, raw)
+    }
+}
+
+impl Drop for SkFontMgr {
+    fn drop(&mut self) {
+        // SAFETY: raw is an owned font manager reference; unref once on drop.
+        unsafe { self.lib.sk.sk_fontmgr_unref(self.raw) };
+    }
+}
+
+pub(crate) struct SkFont {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_font_t,
+}
+
+impl SkFont {
+    pub(crate) fn new(
+        lib: &Arc<SkiaLibrary>,
+        typeface: *mut sys::sk_typeface_t,
+        size: f32,
+    ) -> Result<Self, GfxError> {
+        // SAFETY: typeface is live; sk_font_new_with_values takes its own reference to it.
+        let raw = nn(
+            unsafe { lib.sk.sk_font_new_with_values(typeface, size, 1.0, 0.0) },
+            "sk_font_new_with_values",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
+    pub(crate) fn raw(&self) -> *mut sys::sk_font_t {
+        self.raw
+    }
+}
+
+impl Drop for SkFont {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_font_new_with_values and is not used after this drop.
+        unsafe { self.lib.sk.sk_font_delete(self.raw) };
+    }
+}
+
+pub(crate) struct SkTextBlobBuilder {
+    lib: Arc<SkiaLibrary>,
+    raw: *mut sys::sk_textblob_builder_t,
+}
+
+impl SkTextBlobBuilder {
+    pub(crate) fn new(lib: &Arc<SkiaLibrary>) -> Result<Self, GfxError> {
+        // SAFETY: allocates a fresh text blob builder.
+        let raw = nn(
+            unsafe { lib.sk.sk_textblob_builder_new() },
+            "sk_textblob_builder_new",
+        )?;
+        Ok(Self {
+            lib: Arc::clone(lib),
+            raw,
+        })
+    }
+
+    /// Allocates a positioned run, copies `glyphs`/`positions` in, and returns the built blob
+    /// (ownership of the blob passes to the caller, who must unref it).
+    pub(crate) fn build_positioned_run(
+        &self,
+        font: *const sys::sk_font_t,
+        glyphs: &[u16],
+        positions: &[uno_gfx::PointF],
+    ) -> *mut sys::sk_textblob_t {
+        // SAFETY: builder, font and buffers are live for the call; the run buffers are owned by the
+        // builder and valid until make()/delete.
+        unsafe {
+            let sk = &self.lib.sk;
+            let mut run: sys::sk_textblob_builder_runbuffer_t = std::mem::zeroed();
+            sk.sk_textblob_builder_alloc_run_pos(
+                self.raw,
+                font,
+                glyphs.len() as i32,
+                std::ptr::null(),
+                &mut run,
+            );
+            if !run.glyphs.is_null() && !run.pos.is_null() {
+                std::ptr::copy_nonoverlapping(
+                    glyphs.as_ptr(),
+                    run.glyphs.cast::<u16>(),
+                    glyphs.len(),
+                );
+                for (i, p) in positions.iter().enumerate() {
+                    let dst = run.pos.cast::<f32>().add(i * 2);
+                    *dst = p.x;
+                    *dst.add(1) = p.y;
+                }
+            }
+            sk.sk_textblob_builder_make(self.raw)
+        }
+    }
+}
+
+impl Drop for SkTextBlobBuilder {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_textblob_builder_new and is not used after this drop.
+        unsafe { self.lib.sk.sk_textblob_builder_delete(self.raw) };
     }
 }
 

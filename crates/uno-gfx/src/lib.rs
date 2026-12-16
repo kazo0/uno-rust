@@ -14,6 +14,9 @@ pub mod command_recorder;
 pub mod drawing_enums;
 pub mod drawing_factory;
 pub mod drawing_session;
+pub mod font;
+pub mod font_file;
+pub mod font_provider;
 pub mod geometry;
 pub mod path_builder;
 pub mod render_record;
@@ -30,6 +33,9 @@ pub use drawing_factory::DrawingFactory;
 pub use drawing_session::{
     Color, DrawingSession, IDENTITY_3X2, IDENTITY_4X4, Matrix3x2, Matrix4x4, PathInstance,
 };
+pub use font::{Font, FontFace, FontStretch, FontStyle, FontWeight};
+pub use font_file::{ByteArrayFontFile, FontFile};
+pub use font_provider::FontProvider;
 pub use geometry::{Geometry, GeometryFactory};
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
 pub use render_record::RenderRecord;
