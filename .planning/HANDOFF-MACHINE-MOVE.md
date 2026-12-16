@@ -113,9 +113,7 @@ hours per config (or investigate the ILLink cause first).
 - [x] CI run 49619220544 for `c222773`: **success** (`size` windows/ubuntu success, `image-diff`
       windows success, `image-diff` ubuntu failure — informational, `continue-on-error: true`,
       expected until cross-OS raster noise is measured). 01-11 SUMMARY + ROADMAP committed (`064ae2c`).
-- [x] Re-measure: **stopped, not completed** (default: stalled in ILLink 10.0.16 after about 1 h /
-      about 8 GB; aggressive: not attempted). Chefs baseline stays at `d3591606`; recorded in
-      SPIKE-REPORT.md and ADR 0001.
-- [ ] Old machine processes stopped (ILLink / `run.ps1` / dotnet) if unfinished
-- [ ] Code repo `main` clean (`git status`), pushed
+- [x] Re-measure: **not completed, stopped on the old machine.** Chefs `default` at `ff4a2a0f` (Uno.Sdk 7.0.22) was killed in ILLink after ~1 h 25 min (started 12:52, stopped ~14:20 EST), working set ~9.5 GB and still growing; `aggressive` not attempted. `baseline/results.json` and the 20 `baseline/traces/chefs-*` files were restored to the committed `d3591606` (Uno.Sdk 6.6.42) baseline, so `main` still holds the old Chefs rows. Redo per the "Re-measure" section above. Also recorded in SPIKE-REPORT.md and ADR 0001.
+- [x] Old machine processes stopped (ILLink, `run.ps1`, dotnet publish, MSBuild nodes)
+- [x] Code repo `main` clean (`git status`), pushed
 - [x] Planning artifacts merged into `X:\src\uno-rust` and pushed (no separate folder to copy)
