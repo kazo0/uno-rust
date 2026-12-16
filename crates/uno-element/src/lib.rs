@@ -8,7 +8,9 @@
 #![forbid(unsafe_code)]
 
 pub mod dependency_object_collection;
+pub mod item_collection;
 pub mod observable_vector;
 
 pub use dependency_object_collection::DependencyObjectCollection;
+pub use item_collection::ItemCollection;
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};

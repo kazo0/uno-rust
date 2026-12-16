@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/components/Collection/DOCollection.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObjectCollection.cs
 //! Implements: Microsoft.UI.Xaml.DependencyObjectCollection
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyObjectCollection.cs
 //!
 //! WinUI's `CDOCollection` derives from `CDependencyObject` and holds `CDependencyObject*`
 //! items, raising `DependencyObject_OnCollectionChanged` on every mutation. Uno's

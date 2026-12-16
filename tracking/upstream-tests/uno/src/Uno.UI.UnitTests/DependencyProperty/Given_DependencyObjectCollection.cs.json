@@ -1,0 +1,16 @@
+{
+  "blob": "227d0964405ebbc2b02f102628920bcecd80c9e9",
+  "path": "src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyObjectCollection.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Add_CollectionChanged"
+    },
+    {
+      "disposition": "n/a:uno-only-replace-range-indexed-walk",
+      "name": "When_ReplaceRange_Does_Not_Mutate_Then_Indexed_Walk_Remains_Valid"
+    }
+  ]
+}

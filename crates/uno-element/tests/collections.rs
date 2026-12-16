@@ -10,25 +10,31 @@ use std::ptr;
 use std::rc::Rc;
 
 use uno_base::{Strong, live_objects};
-use uno_element::{CollectionChange, CollectionError, DependencyObjectCollection, ObservableVector};
+use uno_element::{
+    CollectionChange, CollectionError, DependencyObjectCollection, ItemCollection, ObservableVector,
+};
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 
 thread_local! {
     static EVENTS: RefCell<Vec<(CollectionChange, u32)>> = const { RefCell::new(Vec::new()) };
     static CALLS: Cell<u32> = const { Cell::new(0) };
     static ORDER: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    static SIZE_SEEN: Cell<u32> = const { Cell::new(0) };
     static CURRENT_COLLECTION: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     static CURRENT_VECTOR: RefCell<Option<Rc<ObservableVector>>> = const { RefCell::new(None) };
     static SAVED_TOKEN: Cell<u64> = const { Cell::new(0) };
+    static NESTED_DONE: Cell<bool> = const { Cell::new(false) };
 }
 
 fn reset() {
     EVENTS.with(|e| e.borrow_mut().clear());
     CALLS.with(|c| c.set(0));
     ORDER.with(|o| o.borrow_mut().clear());
+    SIZE_SEEN.with(|s| s.set(0));
     CURRENT_COLLECTION.with(|c| *c.borrow_mut() = None);
     CURRENT_VECTOR.with(|c| *c.borrow_mut() = None);
     SAVED_TOKEN.with(|t| t.set(0));
+    NESTED_DONE.with(|d| d.set(false));
 }
 
 fn take_events() -> Vec<(CollectionChange, u32)> {
@@ -48,6 +54,14 @@ extern "C" fn record(_ctx: *mut c_void, change: CollectionChange, index: u32) {
     CALLS.with(|c| c.set(c.get() + 1));
 }
 
+extern "C" fn record_and_read_size(_ctx: *mut c_void, change: CollectionChange, index: u32) {
+    let size = CURRENT_VECTOR
+        .with(|v| v.borrow().as_ref().map(|v| v.size()))
+        .unwrap_or(u32::MAX);
+    SIZE_SEEN.with(|s| s.set(size));
+    EVENTS.with(|e| e.borrow_mut().push((change, index)));
+}
+
 extern "C" fn record_first(_ctx: *mut c_void, change: CollectionChange, index: u32) {
     ORDER.with(|o| o.borrow_mut().push("first"));
     EVENTS.with(|e| e.borrow_mut().push((change, index)));
@@ -56,6 +70,53 @@ extern "C" fn record_first(_ctx: *mut c_void, change: CollectionChange, index: u
 extern "C" fn record_second(_ctx: *mut c_void, change: CollectionChange, index: u32) {
     ORDER.with(|o| o.borrow_mut().push("second"));
     EVENTS.with(|e| e.borrow_mut().push((change, index)));
+}
+
+extern "C" fn remove_self_and_append(_ctx: *mut c_void, change: CollectionChange, index: u32) {
+    ORDER.with(|o| o.borrow_mut().push("observer"));
+    EVENTS.with(|e| e.borrow_mut().push((change, index)));
+    let vector = CURRENT_VECTOR.with(|v| v.borrow().clone()).expect("current vector");
+    let token = SAVED_TOKEN.with(|t| t.get());
+    vector.remove_vector_changed(token);
+    vector.append(text("added"));
+}
+
+extern "C" fn mutating_observer(_ctx: *mut c_void, _change: CollectionChange, index: u32) {
+    ORDER.with(|o| {
+        o.borrow_mut()
+            .push(if index == 0 { "a:0" } else { "a:1" })
+    });
+    if !NESTED_DONE.with(|d| d.get()) {
+        NESTED_DONE.with(|d| d.set(true));
+        let vector = CURRENT_VECTOR.with(|v| v.borrow().clone()).expect("current vector");
+        vector.append(text("nested"));
+    }
+}
+
+extern "C" fn logging_observer(_ctx: *mut c_void, _change: CollectionChange, index: u32) {
+    ORDER.with(|o| {
+        o.borrow_mut()
+            .push(if index == 0 { "b:0" } else { "b:1" })
+    });
+}
+
+extern "C" fn collection_mutating_observer(
+    _ctx: *mut c_void,
+    _change: CollectionChange,
+    index: u32,
+) {
+    ORDER.with(|o| {
+        o.borrow_mut()
+            .push(if index == 0 { "a:0" } else { "a:1" })
+    });
+    if !NESTED_DONE.with(|d| d.get()) {
+        NESTED_DONE.with(|d| d.set(true));
+        let collection = CURRENT_COLLECTION
+            .with(|c| c.borrow().clone())
+            .expect("current collection");
+        let brush = SolidColorBrush::create();
+        DependencyObjectCollection::append(&collection, Value::Object(brush)).unwrap();
+    }
 }
 
 #[test]
@@ -80,7 +141,8 @@ fn tracer_dependency_object_collection_insert_raises_vector_changed() {
 #[test]
 fn observers_fire_in_registration_order_with_mutation_already_applied() {
     reset();
-    let vector = ObservableVector::new();
+    let vector = Rc::new(ObservableVector::new());
+    CURRENT_VECTOR.with(|v| *v.borrow_mut() = Some(Rc::clone(&vector)));
     let first = vector.add_vector_changed(record_first, ptr::null_mut());
     let second = vector.add_vector_changed(record_second, ptr::null_mut());
     assert!(first != second);
@@ -95,7 +157,447 @@ fn observers_fire_in_registration_order_with_mutation_already_applied() {
             (CollectionChange::ItemInserted, 0)
         ]
     );
-    // Mutation happens before any observer runs.
     assert_eq!(vector.size(), 1);
     assert_eq!(vector.get_at(0).unwrap(), text("one"));
+}
+
+#[test]
+fn observer_sees_mutated_state() {
+    reset();
+    let vector = Rc::new(ObservableVector::new());
+    CURRENT_VECTOR.with(|v| *v.borrow_mut() = Some(Rc::clone(&vector)));
+    vector.add_vector_changed(record_and_read_size, ptr::null_mut());
+
+    vector.append(text("one"));
+    assert_eq!(SIZE_SEEN.with(|s| s.get()), 1);
+
+    vector.append(text("two"));
+    assert_eq!(SIZE_SEEN.with(|s| s.get()), 2);
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.UnitTests/Windows_Foundation_Collections/Given_ObservableVector.cs
+// `When_Item_Added_VectorChanged`.
+#[test]
+fn when_item_added_vector_changed() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.append(text("two"));
+    vector.append(text("three"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.append(text("four"));
+    vector.insert_at(0, text("zero")).unwrap();
+
+    assert_eq!(
+        take_events(),
+        vec![
+            (CollectionChange::ItemInserted, 3),
+            (CollectionChange::ItemInserted, 0)
+        ]
+    );
+    assert_eq_values(&vector);
+}
+
+fn assert_eq_values(vector: &ObservableVector) {
+    assert_eq!(vector.size(), 5);
+    assert_eq!(vector.get_at(0).unwrap(), text("zero"));
+    assert_eq!(vector.get_at(1).unwrap(), text("one"));
+    assert_eq!(vector.get_at(4).unwrap(), text("four"));
+}
+
+// Ported from `Given_ObservableVector.cs` `When_Item_Added_Through_IList` (the untyped add path
+// is the primary path of this non-generic vector).
+#[test]
+fn when_item_added_through_ilist() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    let index = vector.append(Value::I32(42));
+
+    assert_eq!(index, 0);
+    assert_eq!(vector.size(), 1);
+    assert_eq!(vector.get_at(0).unwrap(), Value::I32(42));
+    assert_eq!(CALLS.with(|c| c.get()), 1);
+    assert_eq!(take_events(), vec![(CollectionChange::ItemInserted, 0)]);
+}
+
+// Ported from `Given_ObservableVector.cs` `When_Item_Removed_VectorChanged`.
+#[test]
+fn when_item_removed_vector_changed() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.append(text("two"));
+    vector.append(text("three"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.remove_at(2).unwrap();
+    assert!(vector.remove(&text("one")));
+
+    assert_eq!(
+        take_events(),
+        vec![
+            (CollectionChange::ItemRemoved, 2),
+            (CollectionChange::ItemRemoved, 0)
+        ]
+    );
+    assert_eq!(vector.size(), 1);
+    assert_eq!(vector.get_at(0).unwrap(), text("two"));
+}
+
+// Ported from `Given_ObservableVector.cs` `When_Item_Set_VectorChanged`.
+#[test]
+fn when_item_set_vector_changed() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.append(text("two"));
+    vector.append(text("three"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.set_at(1, text("TWO")).unwrap();
+
+    assert_eq!(CALLS.with(|c| c.get()), 1);
+    assert_eq!(
+        take_events(),
+        vec![(CollectionChange::ItemChanged, 1)]
+    );
+    assert_eq!(vector.get_at(1).unwrap(), text("TWO"));
+}
+
+// Ported from `Given_ObservableVector.cs` `When_Same_Item_Set_VectorChanged` (typed and untyped
+// handlers are one observer list here, so both sets are seen by the same observer).
+#[test]
+fn when_same_item_set_vector_changed() {
+    reset();
+    let two = text("two");
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.append(two.clone());
+    vector.append(text("three"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.set_at(1, two.clone()).unwrap();
+    vector.set_at(1, two).unwrap();
+
+    assert_eq!(CALLS.with(|c| c.get()), 2);
+    assert_eq!(
+        take_events(),
+        vec![
+            (CollectionChange::ItemChanged, 1),
+            (CollectionChange::ItemChanged, 1)
+        ]
+    );
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyObjectCollection.cs
+// `When_Add_CollectionChanged` (Uno's OnCollectionChanged override is the observer here).
+#[test]
+fn when_add_collection_changed() {
+    reset();
+    let collection = DependencyObjectCollection::create();
+    DependencyObjectCollection::add_vector_changed(&collection, record, ptr::null_mut());
+
+    for _ in 0..3 {
+        let brush = SolidColorBrush::create();
+        DependencyObjectCollection::append(&collection, Value::Object(brush)).unwrap();
+    }
+
+    assert_eq!(CALLS.with(|c| c.get()), 3);
+    assert_eq!(
+        take_events(),
+        vec![
+            (CollectionChange::ItemInserted, 0),
+            (CollectionChange::ItemInserted, 1),
+            (CollectionChange::ItemInserted, 2)
+        ]
+    );
+}
+
+#[test]
+fn insert_at_size_appends() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.insert_at(vector.size(), text("two")).unwrap();
+
+    assert_eq!(vector.size(), 2);
+    assert_eq!(vector.get_at(1).unwrap(), text("two"));
+    assert_eq!(
+        take_events(),
+        vec![(CollectionChange::ItemInserted, 1)]
+    );
+}
+
+#[test]
+fn insert_at_out_of_range_raises_nothing() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    assert_eq!(
+        vector.insert_at(2, text("two")),
+        Err(CollectionError::OutOfRange)
+    );
+    assert_eq!(vector.insert_at(99, text("two")), Err(CollectionError::OutOfRange));
+    assert_eq!(vector.size(), 1);
+    assert!(take_events().is_empty());
+    assert_eq!(CALLS.with(|c| c.get()), 0);
+}
+
+#[test]
+fn set_at_and_remove_at_out_of_range_raise_nothing() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    assert_eq!(vector.get_at(0), Err(CollectionError::OutOfRange));
+    assert_eq!(
+        vector.set_at(0, text("one")),
+        Err(CollectionError::OutOfRange)
+    );
+    assert_eq!(vector.remove_at(0), Err(CollectionError::OutOfRange));
+    assert_eq!(vector.remove_at_end(), Err(CollectionError::OutOfRange));
+    assert!(take_events().is_empty());
+}
+
+#[test]
+fn clear_raises_reset_including_on_empty() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.clear();
+    assert!(take_events() == vec![(CollectionChange::Reset, 0)]);
+
+    vector.append(text("one"));
+    vector.append(text("two"));
+    let _ = take_events();
+    vector.clear();
+    assert_eq!(vector.size(), 0);
+    assert_eq!(take_events(), vec![(CollectionChange::Reset, 0)]);
+}
+
+#[test]
+fn replace_all_raises_reset() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.replace_all(vec![text("a"), text("b"), text("c")]);
+
+    assert_eq!(
+        take_events(),
+        vec![(CollectionChange::Reset, 0)]
+    );
+    assert_eq!(vector.size(), 3);
+    assert_eq!(vector.get_at(2).unwrap(), text("c"));
+}
+
+#[test]
+fn index_of_returns_first_match_and_keeps_equal_entries() {
+    let vector = ObservableVector::new();
+    vector.append(Value::I32(1));
+    vector.append(Value::I32(2));
+    vector.append(Value::I32(1));
+
+    assert_eq!(vector.size(), 3);
+    assert_eq!(vector.index_of(&Value::I32(1)), 0);
+    assert_eq!(vector.index_of(&Value::I32(2)), 1);
+    assert_eq!(vector.index_of(&Value::I32(9)), -1);
+    assert!(vector.remove(&Value::I32(1)));
+    assert_eq!(vector.size(), 2);
+    assert_eq!(vector.index_of(&Value::I32(1)), 1);
+}
+
+#[test]
+fn remove_at_end_raises_item_removed() {
+    reset();
+    let vector = ObservableVector::new();
+    vector.append(text("one"));
+    vector.append(text("two"));
+    vector.add_vector_changed(record, ptr::null_mut());
+
+    vector.remove_at_end().unwrap();
+
+    assert_eq!(
+        take_events(),
+        vec![(CollectionChange::ItemRemoved, 1)]
+    );
+    assert_eq!(vector.size(), 1);
+}
+
+#[test]
+fn unregister_stops_notifications() {
+    reset();
+    let vector = ObservableVector::new();
+    let token = vector.add_vector_changed(record, ptr::null_mut());
+    vector.remove_vector_changed(token);
+
+    vector.append(text("one"));
+
+    assert!(take_events().is_empty());
+    assert_eq!(CALLS.with(|c| c.get()), 0);
+}
+
+#[test]
+fn reentrant_observer_removes_self_and_appends() {
+    reset();
+    let vector = Rc::new(ObservableVector::new());
+    CURRENT_VECTOR.with(|v| *v.borrow_mut() = Some(Rc::clone(&vector)));
+    let token = vector.add_vector_changed(remove_self_and_append, ptr::null_mut());
+    SAVED_TOKEN.with(|t| t.set(token));
+
+    vector.append(text("first"));
+
+    // The outer notification was delivered once; the nested append's notification was queued
+    // and drained after the outer dispatch, with the removed observer gone.
+    assert_eq!(take_order(), vec!["observer"]);
+    assert_eq!(
+        take_events(),
+        vec![(CollectionChange::ItemInserted, 0)]
+    );
+    assert_eq!(vector.size(), 2);
+    assert_eq!(vector.get_at(0).unwrap(), text("first"));
+    assert_eq!(vector.get_at(1).unwrap(), text("added"));
+}
+
+#[test]
+fn reentrant_mutation_notification_waits_for_outer_dispatch() {
+    reset();
+    let vector = Rc::new(ObservableVector::new());
+    CURRENT_VECTOR.with(|v| *v.borrow_mut() = Some(Rc::clone(&vector)));
+    vector.add_vector_changed(mutating_observer, ptr::null_mut());
+    vector.add_vector_changed(logging_observer, ptr::null_mut());
+
+    vector.append(text("first"));
+
+    // Both observers finish the outer notification before the nested one starts.
+    assert_eq!(take_order(), vec!["a:0", "b:0", "a:1", "b:1"]);
+    assert_eq!(vector.size(), 2);
+}
+
+#[test]
+fn reentrant_observer_on_dependency_object_collection_does_not_borrow_panic() {
+    reset();
+    let collection = DependencyObjectCollection::create();
+    CURRENT_COLLECTION.with(|c| *c.borrow_mut() = Some(collection.clone()));
+    DependencyObjectCollection::add_vector_changed(
+        &collection,
+        collection_mutating_observer,
+        ptr::null_mut(),
+    );
+
+    let brush = SolidColorBrush::create();
+    DependencyObjectCollection::append(&collection, Value::Object(brush)).unwrap();
+
+    assert_eq!(take_order(), vec!["a:0", "a:1"]);
+    assert_eq!(DependencyObjectCollection::size(&collection), 2);
+}
+
+#[test]
+fn dependency_object_collection_rejects_non_do() {
+    reset();
+    let collection = DependencyObjectCollection::create();
+    DependencyObjectCollection::add_vector_changed(&collection, record, ptr::null_mut());
+
+    assert_eq!(
+        DependencyObjectCollection::append(&collection, Value::I32(1)),
+        Err(CollectionError::TypeMismatch)
+    );
+    assert_eq!(
+        DependencyObjectCollection::insert_at(&collection, 0, text("x")),
+        Err(CollectionError::TypeMismatch)
+    );
+    let brush = SolidColorBrush::create();
+    DependencyObjectCollection::append(&collection, Value::Object(brush)).unwrap();
+    let _ = take_events();
+
+    assert_eq!(
+        DependencyObjectCollection::set_at(&collection, 0, Value::Bool(true)),
+        Err(CollectionError::TypeMismatch)
+    );
+    assert_eq!(
+        DependencyObjectCollection::replace_all(&collection, vec![Value::I32(2)]),
+        Err(CollectionError::TypeMismatch)
+    );
+
+    assert_eq!(DependencyObjectCollection::size(&collection), 1);
+    assert!(take_events().is_empty());
+}
+
+#[test]
+fn dependency_object_collection_drain_releases_all_items() {
+    let baseline = live_objects();
+    let collection = DependencyObjectCollection::create();
+    for _ in 0..3 {
+        let brush = SolidColorBrush::create();
+        DependencyObjectCollection::append(&collection, Value::Object(brush)).unwrap();
+    }
+    assert_eq!(live_objects(), baseline + 4);
+
+    drop(collection);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn item_collection_holds_any_value_and_notifies() {
+    reset();
+    let baseline = live_objects();
+    let collection = ItemCollection::create();
+    ItemCollection::add_vector_changed(&collection, record, ptr::null_mut());
+
+    ItemCollection::append(&collection, text("one"));
+    ItemCollection::append(&collection, Value::I32(2));
+    let brush = SolidColorBrush::create();
+    ItemCollection::append(&collection, Value::Object(brush));
+
+    assert_eq!(ItemCollection::size(&collection), 3);
+    assert_eq!(ItemCollection::get_at(&collection, 0).unwrap(), text("one"));
+    assert_eq!(ItemCollection::get_at(&collection, 1).unwrap(), Value::I32(2));
+    assert!(matches!(
+        ItemCollection::get_at(&collection, 2).unwrap(),
+        Value::Object(_)
+    ));
+    assert_eq!(
+        take_events(),
+        vec![
+            (CollectionChange::ItemInserted, 0),
+            (CollectionChange::ItemInserted, 1),
+            (CollectionChange::ItemInserted, 2)
+        ]
+    );
+
+    ItemCollection::set_at(&collection, 1, text("two")).unwrap();
+    ItemCollection::remove_at(&collection, 0).unwrap();
+    ItemCollection::clear(&collection);
+    assert_eq!(
+        take_events(),
+        vec![
+            (CollectionChange::ItemChanged, 1),
+            (CollectionChange::ItemRemoved, 0),
+            (CollectionChange::Reset, 0)
+        ]
+    );
+
+    drop(collection);
+    assert_eq!(live_objects(), baseline);
+}
+
+#[test]
+fn item_collection_drain_releases_items() {
+    let baseline = live_objects();
+    let collection = ItemCollection::create();
+    let brush = SolidColorBrush::create();
+    ItemCollection::append(&collection, Value::Object(brush));
+    assert_eq!(live_objects(), baseline + 2);
+
+    drop(collection);
+    assert_eq!(live_objects(), baseline);
 }

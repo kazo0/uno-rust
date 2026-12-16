@@ -4,6 +4,7 @@
 //!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/Collection.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/Collection/DOCollection.cpp
 //!   uno@2644c82a6f src/Uno.Foundation/Collections/Internal/ObservableVector.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_Foundation_Collections/Given_ObservableVector.cs
 //!
 //! WinUI's `CDOCollection`/`CCollection` keep a list of `CDependencyObject*` and raise
 //! `DependencyObject_OnCollectionChanged` after each mutation; Uno's `ObservableVector<T>` is
