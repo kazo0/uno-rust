@@ -42,6 +42,7 @@ use crate::text_block::TextBlock;
 use crate::ui_element::UIElement;
 use crate::user_control::UserControl;
 use crate::variable_sized_wrap_grid::VariableSizedWrapGrid;
+use crate::viewbox::Viewbox;
 
 /// Why activation by name did not produce an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +86,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
     VariableSizedWrapGrid::class_vtable(),      // 470
+    Viewbox::class_vtable(),                    // 471
     DependencyObjectCollection::class_vtable(), // 509
     Bold::class_vtable(),                       // 516
     InlineCollection::class_vtable(),           // 521

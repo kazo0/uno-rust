@@ -1,0 +1,32 @@
+# Plan 03-18 Viewbox and presenter deviations (D-02)
+
+## Viewbox
+
+`viewbox-stretch` matches the Uno oracle at 1.00/1.25/1.50/1.75 except nine `actual_offset`
+x-values at 1.25 where WinUI's f32 arithmetic lands just above a half-device-pixel tie and
+Uno's f64 arithmetic lands just below it. The Rust test asserts the WinUI value through
+`assert_node_with_offset` (D-02).
+
+The scene's slots are 120x88 and 24x8 at positions that are multiples of 8 so every scale lands
+on whole device pixels: `CFrameworkElement::MeasureCore` floors the available size
+(`framework.cpp:1544-1567`) while Uno's managed `MeasureOverride` path does not, and a fractional
+slot would measure the framework's available-size rounding rather than Viewbox's scaling. The
+child remains the plan's fixed 50x20 border.
+
+kind: behaviour
+files: crates/uno-element/src/viewbox.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/Viewbox.cpp:76-315
+reason: The child visual's scale is stored as a layout transform on the element's visual (a row-vector 3x2 matrix applied by UIElement::sync_visual) instead of WinUI's internal Border + ScaleTransform, so the port has no hidden container element and the layout oracle's child numbers stay identical.
+evidence: `viewbox_stretch_matches_oracle` asserts every Viewbox and child node against the oracle and the child's visual transform matrix against ComputeScaleFactor.
+
+kind: behaviour
+files: crates/uno-element/src/viewbox.rs
+upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Viewbox/Viewbox.cs:152-155
+reason: Uno sets Viewbox's default HorizontalAlignment/VerticalAlignment to Center under HAS_UNO; the default-value hook reproduces it so the oracle's offsets match.
+evidence: `viewbox_stretch_matches_oracle` (offsets of centered Viewboxes at all four scales).
+
+kind: behaviour
+files: crates/uno-element/src/viewbox.rs, crates/uno-element/tests/panels_presenters.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/Viewbox.cpp:106-112
+reason: At scale 1.25 the centered offset 176 + (120 - 50.4000015f32) / 2 = 210.800003f32 multiplies to 263.500004 device pixels; WinUI's XcpRound (floor(x + 0.5)) rounds to 264 while Uno's f64 path stays at 263.49999 and rounds to 263.
+evidence: `viewbox_offset_override` overrides nine 1.25 offsets to the WinUI values: vb_0_1_a (211.2, 34.4), vb_1_1_a (211.2, 146.4), vb_2_1_a (211.2, 258.4), vb_3_1_a (211.2, 370.4), vb_0_0_b (115.2, 18.4), vb_1_0_b (115.2, 130.4), vb_2_0_b (115.2, 242.4), vb_3_0_b (115.2, 354.4), vb_3_2_a (301.6, 336.0) (352 + (120 - 221.600006f32) / 2 = 301.200012f32 -> *1.25 = 376.500015 -> 377 -> 301.6).

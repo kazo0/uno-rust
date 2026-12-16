@@ -20,6 +20,7 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_composition::{Compositor, ContainerVisual, Visual};
+use uno_gfx::IDENTITY_4X4;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
 use uno_meta::tables::{
     PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
@@ -146,6 +147,10 @@ pub(crate) struct ElementRenderState {
     /// `BorderVisual.BorderThickness` (Uno `BorderHelper.UpdateBorderThickness`): the layout-rounded
     /// border thickness captured when `BorderThickness`/`UseLayoutRounding` changed.
     pub(crate) rendered_border_thickness: Option<(f64, f64, f64, f64)>,
+    /// Layout transform (row-vector 3x2 matrix `[m11, m12, m21, m22, m31, m32]`) pushed onto
+    /// the element's visual by the layout pass. Viewbox sets its child's scale here
+    /// (`CViewbox`'s `ScaleTransform` on its container, Viewbox.cpp:20-21); `None` is identity.
+    pub(crate) layout_transform: Option<[f32; 6]>,
 }
 
 /// `CUIElement::IsCollapsed` (components/elements/UIElement.cpp:1662): `Visibility` is
@@ -534,8 +539,23 @@ impl UIElement {
     /// `ElementCompositionPreview.GetElementVisual`). Created lazily as a `ContainerVisual` and
     /// owned by the element; its offset, size, opacity and visibility reflect the element's
     /// current layout state.
-    pub fn visual(element: &Strong<DependencyObject>) -> Visual {
+    pub fn visual(element: &DependencyObject) -> Visual {
         visual_for(element)
+    }
+
+    /// Stores the layout transform applied to the element's visual on the next sync (Viewbox
+    /// scales its child here). `None` clears it to identity.
+    pub fn set_layout_transform(element: &DependencyObject, transform: Option<[f32; 6]>) {
+        element.with_render_state::<ElementRenderState, _>(|state| {
+            state.layout_transform = transform;
+        });
+    }
+
+    /// The layout transform the layout pass stored on `element`, if any.
+    pub fn layout_transform(element: &DependencyObject) -> Option<[f32; 6]> {
+        element
+            .render_state::<ElementRenderState, _>(|state| state.layout_transform)
+            .flatten()
     }
 
     /// Marks `element` render-dirty so the next frame re-records its content (Uno's
@@ -632,7 +652,24 @@ fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> bool 
     visual.set_is_visible(visible);
     // Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
     visual.set_opacity(if visible { opacity } else { 0.0 });
+    // A layout transform (Viewbox's child scale) becomes the visual's transform matrix.
+    let matrix = match UIElement::layout_transform(element) {
+        Some(transform) => mat4x4_from_3x2(&transform),
+        None => IDENTITY_4X4,
+    };
+    visual.set_transform_matrix(&matrix);
     size_changed
+}
+
+/// Widens a row-vector `Matrix3x2` (`[m11, m12, m21, m22, m31, m32]`) into a `Matrix4x4`
+/// (`uno-composition`'s `mat4x4_from_3x2` layout; same row-vector convention).
+fn mat4x4_from_3x2(m: &[f32; 6]) -> [f32; 16] {
+    [
+        m[0], m[1], 0.0, 0.0, //
+        m[2], m[3], 0.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, //
+        m[4], m[5], 0.0, 1.0,
+    ]
 }
 
 /// The children collection of a visual, when it is a `ContainerVisual` (every element visual is).

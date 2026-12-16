@@ -50,6 +50,7 @@ pub mod ui_element_collection;
 pub mod user_control;
 pub mod variable_sized_wrap_grid;
 pub mod variable_sized_wrap_grid_occupancy_map;
+pub mod viewbox;
 pub mod visual_tree_helper;
 pub mod wrap_grid;
 pub mod xaml_root;
@@ -101,6 +102,7 @@ pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;
 pub use variable_sized_wrap_grid::VariableSizedWrapGrid;
 pub use variable_sized_wrap_grid_occupancy_map::{OccupancyBlock, OccupancyMap};
+pub use viewbox::Viewbox;
 pub use visual_tree_helper::VisualTreeHelper;
 pub use wrap_grid::compute_alignment_offsets;
 pub use xaml_root::{
