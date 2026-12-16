@@ -6,47 +6,95 @@ findings:
   - id: CR-01
     severity: critical
     disposition: open
-    title: "ICU break iterator keeps a pointer to an unpinned managed string"
+    title: "A failed trace run after a redone publish leaves stale runs that are later mixed with the new build"
   - id: WR-01
     severity: warning
     disposition: open
-    title: "CI never runs the tests or drift check of the permanent tooling outside the root workspace"
+    title: "Rewriting a cell drops the hand-written caveats in results.json"
   - id: WR-02
     severity: warning
     disposition: open
-    title: "wasm-dotnet path filter misses the crate and SDK pin the spike depends on"
+    title: "Read-Results parses timestamps, so a rewrite changes hand-written evidence"
   - id: WR-03
     severity: warning
     disposition: open
-    title: "No job timeouts, and the CDP driver can hang forever"
+    title: "The publish stamp leaves out inputs that change the build, including a dirty clone"
   - id: WR-04
     severity: warning
     disposition: open
-    title: "`xtask size` measures `<root>/target` even when Cargo builds somewhere else"
+    title: "Frame-interval aggregates include the CPU-sampling run 1, which first-frame excludes"
   - id: WR-05
     severity: warning
     disposition: open
-    title: "image-diff accepts sidecar exclusions that hide the whole image"
+    title: "The `*_runs_2_to_n` fields are filled from run 1 when only one run exists"
   - id: WR-06
     severity: warning
     disposition: open
-    title: "`uno_skia_sys::load` is a safe function that runs arbitrary library initialisers"
+    title: "ADR 0001's addendum contradicts its own gap-closure paragraph and the BASELINE"
   - id: WR-07
     severity: warning
     disposition: open
-    title: "skia-bindgen stamps a hard-coded commit regardless of the headers it was given"
+    title: "The text oracle writes the Unicode version into `icu_version`"
   - id: WR-08
     severity: warning
     disposition: open
-    title: "ID permanence relies on hand-edits never deleting a tombstoned lock entry"
+    title: "Bidi `visual` reverses surrogate pairs inside RTL runs"
   - id: WR-09
     severity: warning
     disposition: open
-    title: "baseline/run.ps1 aggregates runs from different SHAs or publishes into one result"
+    title: "The SPIKE-05 evidence predates the CR-01 oracle fix and was never regenerated"
   - id: WR-10
     severity: warning
     disposition: open
-    title: "`run.ps1 -Backend skia-safe` cannot work"
+    title: "The profile-path scrub is case-sensitive and covers only backslash JSON paths"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "`UbidiDefaultRtl` has the wrong value and is unused"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "SkiaSharp, HarfBuzzSharp and Uno.WinUI versions are null for single-file publishes"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "The owner decision is dated after the commit that records it"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "BASELINE attempt counts and the escalation wording are loose"
+  - id: IN-05
+    severity: info
+    disposition: open
+    title: "`publish_command` duplicates `Get-PublishArgs` and misstates the untrimmed environment"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "A stale `analysis-part.json` can be reused, and the speedscope path is recorded even when conversion failed"
+  - id: IN-07
+    severity: info
+    disposition: open
+    title: "The CPU name is not trimmed"
+  - id: IN-08
+    severity: info
+    disposition: open
+    title: "Phantom requirement: the `ICU_PROBE` mode has no caller"
+  - id: IN-09
+    severity: info
+    disposition: open
+    title: "Already defended elsewhere: matching ILLink by command line"
+  - id: IN-10
+    severity: info
+    disposition: open
+    title: "smoke.ps1 skips two documented guarantees, and Case A depends on timing"
+  - id: IN-11
+    severity: info
+    disposition: open
+    title: "Concurrent runs for the same app share the clone and the `bin`/`obj` directories without a lock"
+  - id: IN-12
+    severity: info
+    disposition: open
+    title: "`GraphemeAvailable` treats any ICU error as \"data missing\""
   - id: WR-11
     severity: warning
     disposition: open
@@ -67,53 +115,9 @@ findings:
     severity: warning
     disposition: open
     title: "The NuGet signature check pins no signer, and cached extracted binaries are never re-verified"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "The `max_bytes` doc overstates validation, and `allow_growth_bytes` is never read"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "Negative status macros in `uno_generic.h` are not parenthesised"
-  - id: IN-03
-    severity: info
-    disposition: open
-    title: "api-gen does not detect collisions in generated constant names"
-  - id: IN-04
-    severity: info
-    disposition: open
-    title: "`add_timer` and the reschedule overflow on huge intervals"
-  - id: IN-05
-    severity: info
-    disposition: open
-    title: "The frame hook assumes `NativeDispatcherPriority.High == 0` and spams failures"
-  - id: IN-06
-    severity: info
-    disposition: open
-    title: "The s06 rc design allows UB through its safe trait methods"
-  - id: IN-07
-    severity: info
-    disposition: open
-    title: "Tests write evidence into the source tree"
-  - id: IN-08
-    severity: info
-    disposition: open
-    title: "CI runs only after code reaches `main`"
-  - id: IN-09
-    severity: info
-    disposition: open
-    title: "`git ls-remote` failure is not checked"
-  - id: IN-10
-    severity: info
-    disposition: open
-    title: "Dead return value, and hard-coded residual class in s05"
-  - id: IN-11
-    severity: info
-    disposition: open
-    title: "The golden provenance records the Uno SHA but not whether the working tree was dirty"
-open: 27
-total: 27
-recorded: 2026-12-15T19:35:12.721Z
+open: 28
+total: 28
+recorded: 2026-12-16T00:21:19.298Z
 ---
 
 # Phase 01: Code Review Disposition
@@ -131,11 +135,6 @@ recorded: 2026-12-15T19:35:12.721Z
 | WR-08 | warning | open | - |
 | WR-09 | warning | open | - |
 | WR-10 | warning | open | - |
-| WR-11 | warning | open | - |
-| WR-12 | warning | open | - |
-| WR-13 | warning | open | - |
-| WR-14 | warning | open | - |
-| WR-15 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
@@ -147,6 +146,12 @@ recorded: 2026-12-15T19:35:12.721Z
 | IN-09 | info | open | - |
 | IN-10 | info | open | - |
 | IN-11 | info | open | - |
+| IN-12 | info | open | - |
+| WR-11 | warning | open | - (not in the current review) |
+| WR-12 | warning | open | - (not in the current review) |
+| WR-13 | warning | open | - (not in the current review) |
+| WR-14 | warning | open | - (not in the current review) |
+| WR-15 | warning | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
