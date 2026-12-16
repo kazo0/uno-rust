@@ -3,6 +3,14 @@ phase: 01
 review: 01-REVIEW.md
 titles: json
 findings:
+  - id: IN-13
+    severity: info
+    disposition: open
+    title: "The sign-off places all Gallery trimmed attempts on the EPYC machine"
+  - id: IN-14
+    severity: info
+    disposition: open
+    title: "The sign-off does not say where it is recorded"
   - id: CR-01
     severity: critical
     disposition: open
@@ -115,15 +123,17 @@ findings:
     severity: warning
     disposition: open
     title: "The NuGet signature check pins no signer, and cached extracted binaries are never re-verified"
-open: 28
-total: 28
-recorded: 2026-12-16T00:21:19.298Z
+open: 30
+total: 30
+recorded: 2026-12-16T00:51:33.171Z
 ---
 
 # Phase 01: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
+| IN-13 | info | open | - |
+| IN-14 | info | open | - |
 | CR-01 | critical | open | - |
 | WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
