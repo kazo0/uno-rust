@@ -27,6 +27,8 @@ pub type PropertyChangedHookFn = fn(&DependencyObject, &PropertyChange);
 pub type DefaultValueHookFn = fn(&DependencyObject, PropertyIndex) -> Option<Value>;
 /// Class override that moves class-specific owned references into the release worklist.
 pub type DrainClassDataFn = fn(&DependencyObject, &mut Vec<Strong<DependencyObject>>);
+/// Class override that enumerates the object's tree children, in order.
+pub type ForEachChildFn = fn(&DependencyObject, &mut dyn FnMut(&Strong<DependencyObject>));
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -52,6 +54,11 @@ pub struct ClassVTable {
     /// Moves class-specific owned references (stored in `class_data`) into the release
     /// worklist when the object is freed.
     pub drain_class_data: Option<DrainClassDataFn>,
+    /// Enumerates the children the live-tree walks visit (WinUI's `EnterImpl`/`LeaveImpl`
+    /// "work on the children" step): a Panel's `Children`, a content host's `Content`. The
+    /// callback must not mutate the tree; callers collect the children first. Not chained
+    /// automatically: a derived vtable names the hook it inherits.
+    pub for_each_child: Option<ForEachChildFn>,
 }
 
 impl ClassVTable {

@@ -15,7 +15,9 @@
 //!
 //! Content is a logical child, not a visual child: before templates (Phase 4) the
 //! ContentControl has no visual children (`VisualTreeHelper::get_children_count` is 0), as
-//! in WinUI.
+//! in WinUI. It is still walked by Enter/Leave (`for_each_child`): a live host's UIElement
+//! content enters the live tree when set and leaves when replaced (WinUI gets the same through
+//! the template's ContentPresenter, which Phase 4 brings).
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -25,6 +27,8 @@ use uno_props::{
 };
 
 use crate::control::CONTROL_VTABLE;
+use crate::event_manager::request_raise_loaded_on_next_tick;
+use crate::live_tree::{self, is_live};
 use crate::ui_element::is_ui_element;
 
 /// Class-specific state shared by ContentControl and UserControl: a weak self-reference so the
@@ -40,6 +44,7 @@ pub(crate) static CONTENT_CONTROL_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(content_control_property_changed),
     default_value: None,
     drain_class_data: None,
+    for_each_child: Some(content_control_for_each_child),
 };
 
 fn create_content_control(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -70,13 +75,42 @@ pub(crate) fn sync_content_parent(
         && is_ui_element(old)
         && old.parent().is_some_and(|parent| parent.ptr_eq(&host))
     {
+        if is_live(old) {
+            live_tree::leave(old);
+        }
         old.set_parent(None);
     }
     if let Value::Object(new) = &change.new_value
         && is_ui_element(new)
     {
         new.set_parent(Some(&host));
+        if is_live(&host) {
+            live_tree::enter(new);
+            // A property hook cannot fail the set; without a queue the raise waits for the
+            // next successful request.
+            let _ = request_raise_loaded_on_next_tick();
+        }
     }
+}
+
+/// Enumerates a content host's UIElement `content_property` value.
+pub(crate) fn content_for_each_child(
+    object: &DependencyObject,
+    content_property: PropertyIndex,
+    f: &mut dyn FnMut(&Strong<DependencyObject>),
+) {
+    if let Value::Object(content) = object.get_value(content_property)
+        && is_ui_element(&content)
+    {
+        f(&content);
+    }
+}
+
+fn content_control_for_each_child(
+    object: &DependencyObject,
+    f: &mut dyn FnMut(&Strong<DependencyObject>),
+) {
+    content_for_each_child(object, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), f);
 }
 
 fn content_control_property_changed(object: &DependencyObject, change: &PropertyChange) {

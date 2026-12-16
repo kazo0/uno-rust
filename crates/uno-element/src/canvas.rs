@@ -16,7 +16,10 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_CANVAS;
 use uno_props::{ClassVTable, DependencyObject};
 
-use crate::panel::{PANEL_VTABLE, create_panel_object, drain_panel_class_data, panel_default_value};
+use crate::panel::{
+    PANEL_VTABLE, create_panel_object, drain_panel_class_data, panel_default_value,
+    panel_for_each_child,
+};
 
 pub(crate) static CANVAS_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_CANVAS),
@@ -26,6 +29,7 @@ pub(crate) static CANVAS_VTABLE: ClassVTable = ClassVTable {
     // Canvas inherits Panel's `Children` default and class-data release explicitly.
     default_value: Some(panel_default_value),
     drain_class_data: Some(drain_panel_class_data),
+    for_each_child: Some(panel_for_each_child),
 };
 
 fn create_canvas(type_index: TypeIndex) -> Strong<DependencyObject> {

@@ -69,6 +69,11 @@ pub struct DependencyObject {
     pub(crate) store: RefCell<SmallVec<[(PropertyIndex, Entry); 4]>>,
     pub(crate) observers: RefCell<Vec<Observer>>,
     pub(crate) class_data: RefCell<Option<Box<dyn Any>>>,
+    /// Per-object event handler list (WinUI `CUIElement::m_pEventList`), type-erased so the
+    /// element crate owns the record type. Kept apart from `class_data` because every element
+    /// class carries it whatever its own class data is. Dropped in `drain_owned`, after the
+    /// store and class data, outside every borrow (handler `release` callbacks run there).
+    event_list: RefCell<Option<Box<dyn Any>>>,
     /// One parent pointer per object (ARCHITECTURE §2): weak so a parent owns its children
     /// without a cycle. Framework-internal, not part of the projected API.
     parent: RefCell<Option<Weak<DependencyObject>>>,
@@ -84,6 +89,7 @@ impl DependencyObject {
             store: RefCell::new(SmallVec::new()),
             observers: RefCell::new(Vec::new()),
             class_data: RefCell::new(None),
+            event_list: RefCell::new(None),
             parent: RefCell::new(None),
         })
     }
@@ -134,6 +140,22 @@ impl DependencyObject {
     pub fn class_data_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
         let mut data = self.class_data.borrow_mut();
         data.as_mut()?.downcast_mut::<T>().map(f)
+    }
+
+    /// Runs `f` with the object's event list, creating a default one when absent.
+    ///
+    /// Framework-internal (`CUIElement::m_pEventList`). `f` must not call back into app code:
+    /// the list is borrowed for the duration of the call.
+    pub fn with_event_list<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let mut slot = self.event_list.borrow_mut();
+        let list = slot.get_or_insert_with(|| Box::new(T::default()));
+        list.downcast_mut::<T>().map(f)
+    }
+
+    /// Runs `f` with the object's event list if one exists and is of type `T`.
+    pub fn event_list<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let mut slot = self.event_list.borrow_mut();
+        slot.as_mut()?.downcast_mut::<T>().map(f)
     }
 
     /// Registers a property-changed observer on `property` and returns its token.
@@ -189,5 +211,8 @@ impl Owner for DependencyObject {
         }
         let data = self.class_data.borrow_mut().take();
         drop(data);
+        // Handler records drop last, outside the borrow: their `release` callbacks may re-enter.
+        let events = self.event_list.borrow_mut().take();
+        drop(events);
     }
 }

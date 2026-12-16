@@ -13,6 +13,12 @@
 //! `AG_E_MANAGED_ELEMENT_ASSOCIATED`), and must not be the owner or an ancestor of the owner
 //! (WinUI `CDOCollection::CycleCheck`). On success the child's weak parent link is set before
 //! the vector mutation raises `VectorChanged`, and removing a child clears its parent link.
+//!
+//! When the owner is live, an added child's subtree enters the live tree after the mutation
+//! and the Loaded raise is requested for the next tick (`CUIElementCollection::OnAddToCollection`,
+//! UIElementCollection.cpp:80-95); a removed child's subtree leaves before its parent link is
+//! cleared. A change to a live owner fails with `NoDispatcherQueue`, before any mutation, when
+//! the thread has no queue to raise Loaded/Unloaded from.
 
 use std::rc::Rc;
 
@@ -22,8 +28,34 @@ use uno_meta::tables::TYPE_UIELEMENTCOLLECTION;
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
+use crate::live_tree::{self, is_live};
 use crate::observable_vector::{CollectionError, ObservableVector, VectorChangedFn};
 use crate::ui_element::is_ui_element;
+
+/// A live owner's children can change only when Loaded/Unloaded can be raised.
+fn check_live_owner(owner: Option<&Strong<DependencyObject>>) -> Result<(), CollectionError> {
+    if owner.is_some_and(is_live) && !has_dispatcher() {
+        return Err(CollectionError::NoDispatcherQueue);
+    }
+    Ok(())
+}
+
+/// A child was added under `owner`: enter it when the owner is live.
+fn child_added(owner: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+    if is_live(owner) {
+        live_tree::enter(child);
+        // `check_live_owner` ran before the mutation, so a queue exists.
+        let _ = request_raise_loaded_on_next_tick();
+    }
+}
+
+/// A child is being removed: leave it when it is live.
+fn child_removing(child: &Strong<DependencyObject>) {
+    if is_live(child) {
+        live_tree::leave(child);
+    }
+}
 
 struct UIElementCollectionData {
     owner: Weak<DependencyObject>,
@@ -37,6 +69,7 @@ static UI_ELEMENT_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: Some(drain_collection_class_data),
+    for_each_child: None,
 };
 
 fn drain_collection_class_data(
@@ -122,8 +155,11 @@ impl UIElementCollection {
         value: Value,
     ) -> Result<u32, CollectionError> {
         let (owner, child) = Self::check_child(collection, &value)?;
+        check_live_owner(Some(&owner))?;
         child.set_parent(Some(&owner));
-        Ok(Self::vector(collection).append(value))
+        let index = Self::vector(collection).append(value);
+        child_added(&owner, &child);
+        Ok(index)
     }
 
     /// Inserts `value` at `index`; `index == size()` appends.
@@ -137,11 +173,13 @@ impl UIElementCollection {
             return Err(CollectionError::OutOfRange);
         }
         let (owner, child) = Self::check_child(collection, &value)?;
+        check_live_owner(Some(&owner))?;
         child.set_parent(Some(&owner));
         if let Err(error) = vector.insert_at(index, value) {
             child.set_parent(None);
             return Err(error);
         }
+        child_added(&owner, &child);
         Ok(())
     }
 
@@ -154,13 +192,16 @@ impl UIElementCollection {
         let vector = Self::vector(collection);
         let old = vector.get_at(index)?;
         let (owner, child) = Self::check_child(collection, &value)?;
+        check_live_owner(Some(&owner))?;
         child.set_parent(Some(&owner));
         vector.set_at(index, value)?;
         if let Value::Object(old_child) = old
             && old_child.parent().is_some_and(|parent| parent.ptr_eq(&owner))
         {
+            child_removing(&old_child);
             old_child.set_parent(None);
         }
+        child_added(&owner, &child);
         Ok(())
     }
 
@@ -168,7 +209,9 @@ impl UIElementCollection {
     pub fn remove_at(collection: &DependencyObject, index: u32) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
         let value = vector.get_at(index)?;
+        check_live_owner(Self::owner(collection).as_ref())?;
         if let Value::Object(child) = &value {
+            child_removing(child);
             child.set_parent(None);
         }
         vector.remove_at(index)
@@ -182,7 +225,9 @@ impl UIElementCollection {
             return Err(CollectionError::OutOfRange);
         };
         let value = vector.get_at(index)?;
+        check_live_owner(Self::owner(collection).as_ref())?;
         if let Value::Object(child) = &value {
+            child_removing(child);
             child.set_parent(None);
         }
         vector.remove_at_end()
@@ -203,6 +248,7 @@ impl UIElementCollection {
         let size = vector.size();
         for index in 0..size {
             if let Ok(Value::Object(child)) = vector.get_at(index) {
+                child_removing(&child);
                 child.set_parent(None);
             }
         }
@@ -219,6 +265,7 @@ impl UIElementCollection {
         items: Vec<Value>,
     ) -> Result<(), CollectionError> {
         let owner = Self::owner(collection).ok_or(CollectionError::Detached)?;
+        check_live_owner(Some(&owner))?;
         let mut checked: Vec<Strong<DependencyObject>> = Vec::with_capacity(items.len());
         for value in &items {
             let (_, child) = Self::check_child(collection, value)?;
@@ -231,6 +278,7 @@ impl UIElementCollection {
         let size = vector.size();
         for index in 0..size {
             if let Ok(Value::Object(old)) = vector.get_at(index) {
+                child_removing(&old);
                 old.set_parent(None);
             }
         }
@@ -238,6 +286,9 @@ impl UIElementCollection {
             child.set_parent(Some(&owner));
         }
         vector.replace_all(items);
+        for child in &checked {
+            child_added(&owner, child);
+        }
         Ok(())
     }
 

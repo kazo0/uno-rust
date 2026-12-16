@@ -70,6 +70,7 @@ static EMPTY_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 fn new_object(ty: TypeIndex) -> Strong<DependencyObject> {
@@ -264,6 +265,7 @@ static ORDER_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(log_vtable),
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 static BASE_CHAIN_VTABLE: ClassVTable = ClassVTable {
@@ -273,6 +275,7 @@ static BASE_CHAIN_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(log_base_vtable),
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 static DERIVED_CHAIN_VTABLE: ClassVTable = ClassVTable {
@@ -282,6 +285,7 @@ static DERIVED_CHAIN_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(log_derived_vtable),
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 fn override_default_hook(_obj: &DependencyObject, prop: PropertyIndex) -> Option<Value> {
@@ -299,6 +303,7 @@ static OVERRIDE_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: Some(override_default_hook),
     drain_class_data: None,
+    for_each_child: None,
 };
 
 fn provider_base_hook(_obj: &DependencyObject, prop: PropertyIndex) -> Option<Value> {
@@ -332,6 +337,7 @@ static PROVIDER_BASE_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: Some(provider_base_hook),
     drain_class_data: None,
+    for_each_child: None,
 };
 
 static PROVIDER_OVERWRITE_TEST_VTABLE: ClassVTable = ClassVTable {
@@ -341,6 +347,7 @@ static PROVIDER_OVERWRITE_TEST_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: Some(provider_overwrite_test_hook),
     drain_class_data: None,
+    for_each_child: None,
 };
 
 static PROVIDER_OVERWRITE_OTHER_VTABLE: ClassVTable = ClassVTable {
@@ -350,6 +357,7 @@ static PROVIDER_OVERWRITE_OTHER_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: Some(provider_overwrite_other_hook),
     drain_class_data: None,
+    for_each_child: None,
 };
 
 // --- Task 1 tracer ------------------------------------------------------

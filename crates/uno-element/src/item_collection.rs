@@ -33,6 +33,7 @@ static ITEM_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: Some(drain_vector_class_data),
+    for_each_child: None,
 };
 
 fn create_item_collection(type_index: TypeIndex) -> Strong<DependencyObject> {

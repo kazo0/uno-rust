@@ -31,6 +31,7 @@ pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: Some(panel_default_value),
     drain_class_data: Some(drain_panel_class_data),
+    for_each_child: Some(panel_for_each_child),
 };
 
 fn create_panel(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -77,6 +78,22 @@ pub(crate) fn drain_panel_class_data(
         object.class_data_mut::<PanelData, _>(|data| data.children.take())
     {
         out.push(children);
+    }
+}
+
+/// Enumerates the panel's `Children` in order (`CUIElement::EnterImpl` "work on the
+/// children" over `m_pChildren`).
+pub(crate) fn panel_for_each_child(
+    object: &DependencyObject,
+    f: &mut dyn FnMut(&Strong<DependencyObject>),
+) {
+    let Some(children) = Panel::children(object) else {
+        return;
+    };
+    for index in 0..UIElementCollection::size(&children) {
+        if let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) {
+            f(&child);
+        }
     }
 }
 

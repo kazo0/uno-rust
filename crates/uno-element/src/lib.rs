@@ -6,18 +6,25 @@
 //! and `ItemCollection`. Plan 02-12 lands the Phase 2 element object model (UIElement,
 //! FrameworkElement, Panel, Canvas, Control, ContentControl, UserControl, TextBlock), the
 //! `UIElementCollection` with parent management, `VisualTreeHelper` and activation by name.
+//! Plan 02-13 lands the event manager: routed events, the live tree (Enter/Leave), the
+//! deferred Loaded/Unloaded raised from the dispatcher, and `ContentRoot`.
 
 #![forbid(unsafe_code)]
 
 pub mod activation;
 pub mod canvas;
+pub mod content_root;
 pub mod content_control;
 pub mod control;
 pub mod dependency_object_collection;
+pub mod event_manager;
 pub mod framework_element;
 pub mod item_collection;
+pub mod live_tree;
 pub mod observable_vector;
 pub mod panel;
+pub mod routed_event;
+pub mod routed_event_args;
 pub mod text_block;
 pub mod ui_element;
 pub mod ui_element_collection;
@@ -26,13 +33,18 @@ pub mod visual_tree_helper;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use canvas::Canvas;
+pub use content_root::ContentRoot;
 pub use content_control::ContentControl;
 pub use control::Control;
 pub use dependency_object_collection::DependencyObjectCollection;
+pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use framework_element::FrameworkElement;
 pub use item_collection::ItemCollection;
+pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
+pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
+pub use routed_event_args::RoutedEventArgs;
 pub use text_block::TextBlock;
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;

@@ -30,6 +30,7 @@ static DEPENDENCY_OBJECT_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 static BRUSH_VTABLE: ClassVTable = ClassVTable {
@@ -39,6 +40,7 @@ static BRUSH_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 static SOLID_COLOR_BRUSH_VTABLE: ClassVTable = ClassVTable {
@@ -48,6 +50,7 @@ static SOLID_COLOR_BRUSH_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: None,
     default_value: None,
     drain_class_data: None,
+    for_each_child: None,
 };
 
 fn create_solid_color_brush(type_index: TypeIndex) -> Strong<DependencyObject> {
