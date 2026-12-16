@@ -53,7 +53,11 @@ thread_local! {
 /// ponytail: keys of objects still held when their thread exits stay in OWNERS (one ThreadId
 /// each) for the process lifetime; reclaim them in a thread-exit hook if hosts churn UI threads.
 static OWNERS: Mutex<Option<SlotMap<DefaultKey, ThreadId>>> = Mutex::new(None);
-static POST_RELEASE: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+/// Posted releases tagged with the UI thread that owns the handle.
+///
+/// ponytail: entries for a thread that exits without pumping stay queued, bounded by what was
+/// posted to it; drop them in a thread-exit hook if hosts churn UI threads.
+static POST_RELEASE: Mutex<Vec<(ThreadId, u64)>> = Mutex::new(Vec::new());
 /// Threads that have called `uno_init`, process-wide, so a thread that never did can tell
 /// "not initialized" from "wrong thread" (its own thread-local id is empty in both cases).
 static UI_THREADS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
@@ -161,19 +165,44 @@ pub fn remove_token(handle: u64, token: u64) {
     });
 }
 
-/// Queues a handle for release on the UI thread. May be called from any thread.
+/// Queues a handle for release on the UI thread that owns it. May be called from any thread.
+///
+/// An unknown or already-released handle is dropped: there is no owner to route it to.
 pub fn post_release(handle: u64) {
-    POST_RELEASE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .push(handle);
+    let key = key_of(handle);
+    let owner = {
+        let owners = OWNERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        owners
+            .as_ref()
+            .and_then(|owners| owners.get(key))
+            .copied()
+    };
+    if let Some(owner) = owner {
+        POST_RELEASE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push((owner, handle));
+    }
 }
 
-/// Takes every queued post-release handle, in posting order.
+/// Takes every queued post-release handle owned by the calling thread, in posting order.
+///
+/// Entries owned by other UI threads stay queued for their own `uno_pump`.
 pub fn drain_post_release() -> Vec<u64> {
-    POST_RELEASE
+    let current = std::thread::current().id();
+    let mut queue = POST_RELEASE
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .drain(..)
-        .collect()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut mine = Vec::new();
+    queue.retain(|(owner, handle)| {
+        if *owner == current {
+            mine.push(*handle);
+            false
+        } else {
+            true
+        }
+    });
+    mine
 }
