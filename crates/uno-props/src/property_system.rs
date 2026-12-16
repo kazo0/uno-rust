@@ -44,7 +44,7 @@ use uno_meta::tables::{
     VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
 };
 
-use crate::dependency_object::{DependencyObject, LocalValue, Observer};
+use crate::dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, Observer};
 use crate::dependency_property::{PropertyChange, PropertyError, with_metadata};
 use crate::inherited_properties;
 use crate::modified_value::{BaseSource, ModifiedValue};
@@ -700,7 +700,7 @@ impl DependencyObject {
             .observers
             .borrow()
             .iter()
-            .filter(|observer| observer.property == property)
+            .filter(|observer| observer.property == property || observer.property == ANY_PROPERTY)
             .copied()
             .collect();
         let sender: *const DependencyObject = self;
@@ -711,7 +711,7 @@ impl DependencyObject {
                 .observers
                 .borrow()
                 .iter()
-                .any(|current| current.token == observer.token && current.property == property);
+                .any(|current| current.token == observer.token && current.property == observer.property);
             if still_registered {
                 (observer.callback)(observer.ctx, sender, &change);
             }

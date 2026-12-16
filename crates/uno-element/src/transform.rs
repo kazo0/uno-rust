@@ -153,6 +153,10 @@ pub(crate) fn notify_transform_changed(transform: &DependencyObject) {
         visited.push(ptr);
         if Transform::is_transform(&current) {
             stack.extend(live_owners(&current));
+        } else if uno_props::Brush::is_brush(&current) {
+            // A brush's Transform/RelativeTransform changed: repaint the brush's owners (Uno
+            // `Brush.OnTransformChange` -> `OnInvalidateRender`).
+            crate::brush_paint::notify_brush_changed(&current);
         } else if crate::ui_element::is_ui_element(&current) {
             crate::ui_element::UIElement::on_render_transform_changed(&current);
         }

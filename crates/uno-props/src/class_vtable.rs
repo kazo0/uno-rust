@@ -13,7 +13,7 @@
 //! parent class's vtable, and a hook that wants the base behaviour calls it explicitly.
 
 use uno_base::Strong;
-use uno_gfx::DrawingSession;
+use uno_gfx::{DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_types::{RectF, SizeF};
 
@@ -40,8 +40,12 @@ pub type DrainClassDataFn = fn(&DependencyObject, &mut Vec<Strong<DependencyObje
 /// Class override that enumerates the object's tree children, in order.
 pub type ForEachChildFn = fn(&DependencyObject, &mut dyn FnMut(&Strong<DependencyObject>));
 /// Paint-record override (plan 03-12): draws the element's own content into `session` in
-/// visual-local coordinates (`BorderVisual.Paint` / Uno's element visual recording).
-pub type RecordFn = fn(&DependencyObject, &mut dyn DrawingSession);
+/// visual-local coordinates (`BorderVisual.Paint` / Uno's element visual recording). `factory`
+/// builds brush shaders for the recorded bounds (Uno `IDrawingSession.Factory`, plan 03-20).
+pub type RecordFn = fn(&DependencyObject, &mut dyn DrawingSession, &dyn DrawingFactory);
+/// `XamlCompositionBrushBase.OnConnected`/`OnDisconnected` (plan 03-20): the brush gained its
+/// first on-screen owner or lost its last one.
+pub type ConnectionFn = fn(&DependencyObject);
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -86,6 +90,11 @@ pub struct ClassVTable {
     /// visual-local coordinates. The frame pipeline calls it only for render-dirty elements
     /// (plan 03-12); a derived hook chains to `base` explicitly.
     pub record: Option<RecordFn>,
+    /// `XamlCompositionBrushBase.OnConnected`: the brush is first used by a live element. Not
+    /// chained automatically; [`ClassVTable::find_on_connected`] finds the nearest override.
+    pub on_connected: Option<ConnectionFn>,
+    /// `XamlCompositionBrushBase.OnDisconnected`: the last live element using the brush left.
+    pub on_disconnected: Option<ConnectionFn>,
 }
 
 impl ClassVTable {
@@ -104,6 +113,8 @@ impl ClassVTable {
         measure_override: None,
         arrange_override: None,
         record: None,
+        on_connected: None,
+        on_disconnected: None,
     };
 
     /// The first non-`None` measure override on this class or its base chain.
@@ -133,6 +144,28 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.record {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_connected` hook on this class or its base chain.
+    pub fn find_on_connected(&self) -> Option<ConnectionFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_connected {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_disconnected` hook on this class or its base chain.
+    pub fn find_on_disconnected(&self) -> Option<ConnectionFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_disconnected {
                 return Some(hook);
             }
             class = class.base?;

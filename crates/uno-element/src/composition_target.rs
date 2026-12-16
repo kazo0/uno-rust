@@ -157,7 +157,7 @@ fn record_dirty_elements(
         let Ok(mut recorder) = factory.create_recording(&bounds) else {
             continue;
         };
-        record(element, recorder.as_mut());
+        record(element, recorder.as_mut(), factory);
         visual.set_content(Some(recorder.finish()));
         recorded += 1;
     }

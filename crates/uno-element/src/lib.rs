@@ -14,6 +14,7 @@
 
 pub mod activation;
 pub mod border;
+pub mod brush_paint;
 pub mod canvas;
 pub mod composite_transform;
 pub mod composition_target;
@@ -66,6 +67,9 @@ pub mod xaml_root;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use border::Border;
+pub use brush_paint::{
+    Paint, owner_link_count, paint_for, register_brush_owner, unregister_brush_owner,
+};
 pub use canvas::Canvas;
 pub use composite_transform::CompositeTransform;
 pub use composition_target::{frame, layout_is_clean};

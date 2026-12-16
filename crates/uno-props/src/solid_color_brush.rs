@@ -45,6 +45,31 @@ fn create_solid_color_brush(type_index: TypeIndex) -> Strong<DependencyObject> {
     DependencyObject::with_type(type_index, &SOLID_COLOR_BRUSH_VTABLE)
 }
 
+/// Entry points for the abstract `Microsoft.UI.Xaml.Media.Brush` base: the vtable every brush
+/// class chains to and the shared `Opacity` read (`Brush.cpp`, Uno `Brush.cs`).
+pub struct Brush;
+
+impl Brush {
+    /// The `Brush` class vtable, the base of every brush class (gradient and composition brushes
+    /// chain to it from `uno-element`, plan 03-20).
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &BRUSH_VTABLE
+    }
+
+    /// Whether `object` is a `Brush` or a subclass.
+    pub fn is_brush(object: &DependencyObject) -> bool {
+        uno_meta::metadata_api::is_assignable_from(TypeIndex(TYPE_BRUSH), object.type_index())
+    }
+
+    /// `Brush.Opacity` (default 1.0).
+    pub fn opacity(brush: &DependencyObject) -> f64 {
+        match brush.get_value(PropertyIndex(PROP_BRUSH_OPACITY)) {
+            Value::F64(value) => value,
+            _ => 1.0,
+        }
+    }
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Media.SolidColorBrush`; instances are
 /// `Strong<DependencyObject>` like every other object.
 pub struct SolidColorBrush;

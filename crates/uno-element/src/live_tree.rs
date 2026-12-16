@@ -124,6 +124,8 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         }
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
         event_manager::remove_requests(&element);
+        // A leaving element stops owning its brushes (T-03-44).
+        crate::brush_paint::release_owner(&element);
         notify(&element, false);
         let children = children_of(&element);
         stack.extend(children.into_iter().rev());

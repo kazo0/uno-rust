@@ -37,6 +37,10 @@ use crate::value::Value;
 pub type PropertyChangedCallbackFn =
     extern "C" fn(ctx: *mut c_void, sender: *const DependencyObject, change: *const PropertyChange);
 
+/// Observer property that matches every property of the object (`Brush.RegisterInvalidateRender`
+/// in Uno: one observer for any change of a shared brush). Never a real property index.
+pub const ANY_PROPERTY: PropertyIndex = PropertyIndex(u32::MAX);
+
 /// Result of `ReadLocalValue` (PropertySystem.cpp:1455).
 #[derive(Clone, Debug, PartialEq)]
 pub enum LocalValue {
@@ -246,7 +250,8 @@ impl DependencyObject {
         slot.as_mut()?.downcast_mut::<T>().map(f)
     }
 
-    /// Registers a property-changed observer on `property` and returns its token.
+    /// Registers a property-changed observer on `property` (or on every property with
+    /// [`ANY_PROPERTY`]) and returns its token.
     ///
     /// Observers fire in registration order for their property, after the property's metadata
     /// callback and the class vtable's `on_property_changed`. The dispatch iterates a snapshot

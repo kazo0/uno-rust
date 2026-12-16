@@ -22,7 +22,7 @@
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_gfx::{Color, DrawingSession, FontStretch, FontStyle, FontWeight, PointF};
+use uno_gfx::{Color, DrawingFactory, DrawingSession, FontStretch, FontStyle, FontWeight, PointF};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_FONTFAMILY_SOURCE, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
@@ -45,7 +45,6 @@ use uno_text::{
 };
 use uno_types::{RectF, SizeF};
 
-use crate::border::brush_color;
 use crate::content_root::rasterization_scale_for;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::inline_collection::{InlineCollection, create_inline_collection_with_owner};
@@ -76,6 +75,15 @@ struct TextBlockData {
     /// Set while `Text` is being synchronized from the inline tree, so the `Text` property hook
     /// does not replace the inlines it was just derived from.
     syncing_text: bool,
+    /// The foreground brush (or its colour) changed since the layout baked its run colours: the
+    /// next record re-parses at the last available size so glyphs pick up the new colour (Uno's
+    /// `UnicodeText.Draw` resolves the run brushes at draw time).
+    foreground_stale: bool,
+}
+
+/// A foreground brush of `block` changed (`brush_paint` live invalidation).
+pub(crate) fn mark_foreground_stale(block: &DependencyObject) {
+    block.class_data_mut::<TextBlockData, _>(|data| data.foreground_stale = true);
 }
 
 fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -112,7 +120,10 @@ fn text_block_property_changed(object: &DependencyObject, change: &PropertyChang
         }
     }
     match change.property.0 {
-        PROP_TEXTBLOCK_FOREGROUND => UIElement::invalidate_render(object),
+        PROP_TEXTBLOCK_FOREGROUND => {
+            mark_foreground_stale(object);
+            UIElement::invalidate_render(object);
+        }
         PROP_TEXTBLOCK_TEXT
         | PROP_TEXTBLOCK_INLINES
         | PROP_TEXTBLOCK_FONTFAMILY
@@ -221,10 +232,14 @@ fn font_style(element: &DependencyObject, property: u32) -> FontStyle {
     }
 }
 
-/// The run's foreground color: the `SolidColorBrush` color with its opacity applied, or black
-/// when unset (`TextBlock`'s default theme foreground).
+/// The run's foreground color (`UnicodeText.BrushToColor`, UnicodeText.cs:2175-2206): a
+/// `SolidColorBrush` color with its opacity, a gradient or composition brush's
+/// `FallbackColorWithOpacity`, or black when unset.
 fn foreground_color(element: &DependencyObject, property: u32) -> Color {
-    brush_color(element, property).unwrap_or(0xFF00_0000)
+    match element.get_value(PropertyIndex(property)) {
+        Value::Object(brush) => crate::brush_paint::text_color(&brush),
+        _ => 0xFF00_0000,
+    }
 }
 
 fn text_alignment(element: &DependencyObject) -> TextAlignment {
@@ -518,7 +533,22 @@ fn text_block_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
 
 /// `TextBlock.Draw` (`TextBlock.cs:1966-2000`): translates by the padding and draws the
 /// parsed text's glyph runs.
-fn text_block_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
+fn text_block_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    _factory: &dyn DrawingFactory,
+) {
+    let stale = element
+        .class_data_mut::<TextBlockData, _>(|data| {
+            let stale = data.foreground_stale;
+            data.foreground_stale = false;
+            stale.then_some(data.measured_available).flatten()
+        })
+        .flatten();
+    if let Some(available) = stale {
+        // Same inputs, same layout: only the baked run colours change.
+        layout_text_block(element, available);
+    }
     let (left, top, _, _) = padding(element);
     element.class_data::<TextBlockData, _>(|data| {
         if let Some(layout) = &data.layout {
