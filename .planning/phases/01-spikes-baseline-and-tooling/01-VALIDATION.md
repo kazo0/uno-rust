@@ -11,7 +11,7 @@ created: "2026-12-14"
 # Phase 01 — Validation Strategy
 
 > Per-phase validation contract for feedback sampling during execution.
-> Regenerated against the 11-plan layout (01-01 .. 01-11). Every command runs with cwd = `X:\src\uno-rust` in Git Bash unless it starts with `pwsh`.
+> Regenerated against the 15-plan layout (01-01 .. 01-15; 01-16 superseded by the owner's TOOL-04 option-1 decision, 2026-12-16). Every command runs with cwd = `X:\src\uno-rust` in Git Bash unless it starts with `pwsh`.
 
 ---
 
@@ -69,6 +69,15 @@ created: "2026-12-14"
 | 01-11-T1 | 01-11 | 5 | TOOL-06 | T-01-25 | unit + integration | `cargo test -p xtask image_diff`; `cargo xtask image-diff spikes/s01-skia-capi/evidence/scene.png tests/golden/s01-scene.png --out target/image-diff/s01-scene.diff.png` | ✅ | ✅ green |
 | 01-11-T2 | 01-11 | 5 | TOOL-06 | T-01-26 | integration + CI | `cargo xtask image-diff --all`; `gh run list --workflow ci.yml --branch main --limit 1 --json conclusion --jq '.[0].conclusion'` | ✅ | ✅ green |
 | 01-11-T3 | 01-11 | 5 | all (gate report) | T-01-27 | artefact check | loop asserting every SPIKE-01..08, TOOL-04..06 ID in `SPIKE-REPORT.md` and ADRs 0001–0004 non-empty | ✅ | ✅ green |
+| 01-12-T1 | 01-12 | 1 | TOOL-04 | T-01-28, T-01-30 | integration | `pwsh -NoProfile -File baseline/smoke.ps1` | ✅ | ✅ green |
+| 01-12-T2 | 01-12 | 1 | TOOL-04 | T-01-29, T-01-31 | integration + artefact | `pwsh -NoProfile -File baseline/smoke.ps1`; `grep -c "PublishTimeoutMinutes" baseline/BASELINE.md` | ✅ | ✅ green |
+| 01-13-T1 | 01-13 | 1 | TOOL-04 | T-01-32 | artefact check | `test "$(grep -v '^#' SPIKE-REPORT.md \| grep -c 're-measured at the head of uno.chefs PR')" -eq 0 && grep -q 'd3591606' SPIKE-REPORT.md && grep -q 'ff4a2a0f' SPIKE-REPORT.md && grep -q '7.0.22' SPIKE-REPORT.md && grep -q '6.6.42' SPIKE-REPORT.md` | ✅ | ✅ green |
+| 01-13-T2 | 01-13 | 1 | TOOL-04 | T-01-32 | artefact check | `grep -q 'ILLink 10.0.16' docs/adr/0001-skia-binding.md && grep -q '7.0.22' docs/adr/0001-skia-binding.md && grep -q '7.0.0-dev.87' docs/adr/0001-skia-binding.md && grep -q '6.6.42' docs/adr/0001-skia-binding.md && test "$(grep -c '^- \[ \] Re-measure' .planning/HANDOFF-MACHINE-MOVE.md)" -eq 0` | ✅ | ✅ green |
+| 01-14-T1 | 01-14 | 1 | SPIKE-05 | T-01-33 | integration | `dotnet run --project tools/oracles/text-oracle -- spikes/s05-text/corpus target/cr01/oracle.json` compared to `spikes/s05-text/evidence/oracle.json` ("ORACLE SAME") | ✅ | ✅ green |
+| 01-14-T2 | 01-14 | 1 | SPIKE-05 | T-01-33 | integration + artefact | `pwsh -NoProfile -File spikes/s05-text/run.ps1`; `git diff --exit-code -- spikes/s05-text/evidence/` | ✅ | ✅ green |
+| 01-15-T1 | 01-15 | 2 | TOOL-04 | T-01-34, T-01-35 | manual-run, checked artefacts | `pwsh -NoProfile -c '...["gallery-default"]... "OUTCOME RECORDED"'` | ✅ | ⚠️ manual-only |
+| 01-15-T2 | 01-15 | 2 | TOOL-04 | T-01-34, T-01-36 | manual-run, checked artefacts | `pwsh -NoProfile -c '...["gallery-default"]... "LADDER EXHAUSTED"'` | ✅ | ⚠️ manual-only |
+| 01-15-T3 | 01-15 | 2 | TOOL-04 | T-01-36 | manual-run, checked artefacts | `pwsh -NoProfile -c '...["gallery-default"]... "MEASURED"/"ESCALATED"'` | ✅ | ⚠️ manual-only |
 
 Exact command text, `<fails_when>` and the validation notation for each command live in the plan's `<verify>` block; this table summarises them.
 
@@ -94,21 +103,22 @@ Exact command text, `<fails_when>` and the validation notation for each command 
 | Toolchain install approval (decision checkpoint) | TOOL-05 | 01-01 Task 1 | Human decision checkpoint by design | Approval recorded under "Approvals" in `TOOLCHAIN.md` |
 | SPIKE-03 Rust-WASM headless Chrome run | SPIKE-03 | 01-03 Task 1 | Local-only headless Chrome run; no CI job covers it | `pwsh -File spikes/s03-rust-wasm/run.ps1` → `RESULT=PASS` in `spikes/s03-rust-wasm/evidence/run.log` |
 | SPIKE-03 Rust-WASM verdict | SPIKE-03 | 01-03 Task 2 | Local-only headless Chrome run; no CI job covers it | Same run; `spikes/s03-rust-wasm/README.md` carries `Verdict: PROVEN` |
-| Baseline Chefs run and re-measure | TOOL-04 | 01-10 Task 1 | Manual run on this machine; re-measure at `ff4a2a0f` (Uno.Sdk 7.0.22) still pending | `pwsh -File baseline/run.ps1 -App chefs -Config default -Runs 5` → `baseline/results.json` |
-| Baseline Gallery trimmed run (D2) | TOOL-04 | 01-10 Task 2 | Verify not run — trimmed publish hit stuck ILLink on Uno 7; only untrimmed fallback measured | Owner accepts untrimmed ceiling or re-runs `pwsh -File baseline/run.ps1 -App gallery -Config aggressive -Runs 5` |
+| Baseline Chefs run and re-measure | TOOL-04 | 01-10 Task 1 | Manual run on this machine; the `ff4a2a0f` (Uno.Sdk 7.0.22) re-measure was stopped on the ILLink 10.0.16 stall (01-13) — Chefs stays at `d3591606` (Uno.Sdk 6.6.42) | `pwsh -File baseline/run.ps1 -App chefs -Config default -Runs 5` → `baseline/results.json` |
+| Baseline Gallery trimmed run (D2) | TOOL-04 | 01-10 Task 2 | Owner accepted the TOOL-04 override (option 1, 2026-12-16): Chefs on Uno 6.6 is the trimmed baseline; Gallery stays an untrimmed size ceiling only (01-15 re-attempt stalled in ILLink; 01-16 superseded) | Owner override recorded in `01-VERIFICATION.md` |
+| Gallery default trimmed re-attempt (01-15) | TOOL-04 | 01-15 Tasks 1-3 | Manual-run publishes on this machine (interactive desktop); the ILLink stall was diagnosed and escalated to the owner | `pwsh -NoProfile -File baseline/run.ps1 -App gallery -Config default -Runs 5 -PublishTimeoutMinutes 90 -SampleSeconds 60` |
 
 ---
 
 ## Validation Sign-Off
 
-- [x] All tasks have `<automated>` verify or Wave 0 dependencies (5 manual-only tasks accepted)
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (8 manual-only tasks accepted)
 - [x] Sampling continuity: no 3 consecutive tasks without automated verify
 - [x] Wave 0 covers all MISSING references
 - [x] No watch-mode flags
 - [x] Feedback latency < 180s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-15 — 23 automated COVERED, 5 accepted manual-only
+**Approval:** validated 2026-12-15 — 23 automated COVERED, 5 accepted manual-only; re-audited 2026-12-16 for gap-closure plans 01-12..01-15 — 6 automated COVERED, 3 accepted manual-only
 
 ## Validation Audit 2026-12-15
 
@@ -117,3 +127,11 @@ Exact command text, `<fails_when>` and the validation notation for each command 
 | Gaps found | 5 |
 | Resolved | 0 |
 | Escalated | 5 |
+
+## Validation Audit 2026-12-16
+
+| Metric | Count |
+|---|---|
+| Gaps found | 3 |
+| Resolved | 0 |
+| Escalated | 3 |
