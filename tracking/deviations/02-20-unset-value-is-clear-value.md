@@ -1,0 +1,5 @@
+kind: test
+files: crates/uno-props/src/property_system.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/DependencyObject.cpp:1543
+reason: WinUI's DependencyObject::SetValueInternal turns SetValue(UnsetValue) into ClearValue in the DXaml layer (DependencyObject.cpp:1543-1546). The Rust core collapses WinUI's core and DXaml layers (D-08), so the property store and the C ABI expose that operation only as clear_value / uno_clear_value; there is no UnsetValue sentinel. The C# projection in milestone two maps DependencyProperty.UnsetValue to uno_clear_value. The upstream test When_Setting_UnsetValue_Then_Property_Reverts_To_Default is therefore deferred to milestone two (awaiting:milestone2:csharp-projection-maps-unsetvalue-to-uno_clear_value).
+evidence: crates/uno-props/tests/store.rs read_local_value_unset_and_value_after_clear (SetValue("Not42"), clear_value, GetValue returns the default "42"); the awaiting disposition in tracking/upstream-tests/uno/src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs.json.

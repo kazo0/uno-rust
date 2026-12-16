@@ -25,7 +25,7 @@
       "name": "When_GetDefaultValue"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "n/a:uno-only-details-collection-resize-during-default",
       "name": "When_SetParentInGetDefaultValue"
     }
   ]

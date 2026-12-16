@@ -13,19 +13,19 @@
       "name": "When_AreDifferent"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "n/a:uno-only-hard-references-toggle",
       "name": "When_Control_Loaded_Then_HardReferences"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "n/a:upstream-ignored-expects-no-cycle-check;winui-cycle-check-rejects;see-uno-element-tests-tree.rs-content_cycle_through_panel_children_is_rejected",
       "name": "When_LayoutLoop"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "ported",
       "name": "When_Set_Parent"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "n/a:uno-only-iweakreferenceprovider-parent",
       "name": "When_Set_Parent_As_WeakReferenceProvider"
     }
   ]

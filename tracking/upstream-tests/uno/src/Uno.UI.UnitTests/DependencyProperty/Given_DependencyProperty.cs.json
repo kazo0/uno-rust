@@ -9,7 +9,7 @@
       "name": "When_AddCallback_OnPropertyChanged"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "n/a:uno-only-registerparentchangedcallback",
       "name": "When_AddParentChanged_OnParentChanged"
     },
     {
@@ -165,7 +165,7 @@
       "name": "When_RemoveCallback_OnPropertyChanged"
     },
     {
-      "disposition": "awaiting:02-13:tree",
+      "disposition": "n/a:uno-only-registerparentchangedcallback",
       "name": "When_RemoveParentChanged_OnParentChanged"
     },
     {
@@ -293,7 +293,7 @@
       "name": "When_Setting_UnsetValue_On_DefaultValue_Then_Fails"
     },
     {
-      "disposition": "awaiting:02-14:unset-value-sentinel",
+      "disposition": "awaiting:milestone2:csharp-projection-maps-unsetvalue-to-uno_clear_value",
       "name": "When_Setting_UnsetValue_Then_Property_Reverts_To_Default"
     },
     {
