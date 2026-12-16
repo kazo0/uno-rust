@@ -1,0 +1,238 @@
+//! `SkiaDrawingFactory`: the libSkiaSharp-backed `DrawingFactory`.
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaDrawingFactory.cs
+
+use std::ffi::OsStr;
+use std::ptr::null;
+use std::sync::Arc;
+
+use uno_gfx::{
+    Color, CommandRecorder, DrawingFactory, GeometryFactory, GfxError, GradientTileMode, Matrix3x2,
+    Shader, SoftwareRenderTarget,
+};
+use uno_skia_sys as sys;
+use uno_gfx::{PointF, RectF};
+
+use crate::skia_command_recorder::SkiaCommandRecorder;
+use crate::skia_geometry_factory::SkiaGeometryFactory;
+use crate::skia_handles::{
+    invert_matrix3x2, mul_matrix3x2, sk_matrix, sk_point, sk_rect, sk_tile_mode,
+    SkPictureRecorder, SkShader, SkiaLibrary,
+};
+use crate::skia_shader::SkiaShader;
+use crate::skia_software_target::SkiaSoftwareTarget;
+
+/// Largest software target dimension accepted before touching Skia (T-03-06).
+const MAX_TARGET_DIMENSION: u32 = 16384;
+
+/// The default `DrawingFactory`, backed by libSkiaSharp's C API.
+pub struct SkiaDrawingFactory {
+    lib: Arc<SkiaLibrary>,
+}
+
+impl SkiaDrawingFactory {
+    /// Loads libSkiaSharp from `path` and builds a factory over it.
+    pub fn load(path: impl AsRef<OsStr>) -> Result<Self, GfxError> {
+        Ok(Self {
+            lib: SkiaLibrary::load(path)?,
+        })
+    }
+}
+
+impl DrawingFactory for SkiaDrawingFactory {
+    fn create_recording(&self, bounds: &RectF) -> Result<Box<dyn CommandRecorder>, GfxError> {
+        let recorder = SkPictureRecorder::new(&self.lib)?;
+        let rect = sk_rect(bounds);
+        let canvas = recorder.begin(&rect)?;
+        Ok(Box::new(SkiaCommandRecorder::new(
+            Arc::clone(&self.lib),
+            recorder,
+            canvas,
+            *bounds,
+        )))
+    }
+
+    fn create_software_target(
+        &self,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn SoftwareRenderTarget>, GfxError> {
+        if width == 0 || height == 0 || width > MAX_TARGET_DIMENSION || height > MAX_TARGET_DIMENSION
+        {
+            return Err(GfxError::InvalidTargetSize { width, height });
+        }
+        Ok(Box::new(SkiaSoftwareTarget::new(
+            Arc::clone(&self.lib),
+            width,
+            height,
+        )?))
+    }
+
+    fn create_linear_gradient_shader(
+        &self,
+        start: PointF,
+        end: PointF,
+        colors: &[Color],
+        color_positions: &[f32],
+        tile_mode: GradientTileMode,
+        local_matrix: &Matrix3x2,
+    ) -> Result<Arc<dyn Shader>, GfxError> {
+        let points = [sk_point(start.x, start.y), sk_point(end.x, end.y)];
+        let positions = if color_positions.is_empty() {
+            null()
+        } else {
+            color_positions.as_ptr()
+        };
+        let matrix = sk_matrix(local_matrix);
+        // SAFETY: points, colors, positions and matrix are live for the call; Skia copies the stops.
+        let raw = unsafe {
+            self.lib.sk.sk_shader_new_linear_gradient(
+                points.as_ptr(),
+                colors.as_ptr(),
+                positions,
+                colors.len() as i32,
+                sk_tile_mode(tile_mode),
+                &matrix,
+            )
+        };
+        Ok(Arc::new(SkiaShader::new(&self.lib, raw)?))
+    }
+
+    fn create_radial_gradient_shader(
+        &self,
+        center: PointF,
+        gradient_origin: PointF,
+        radius_x: f32,
+        radius_y: f32,
+        colors: &[Color],
+        color_positions: &[f32],
+        tile_mode: GradientTileMode,
+        local_matrix: &Matrix3x2,
+    ) -> Result<Arc<dyn Shader>, GfxError> {
+        let raw = radial_gradient(
+            &self.lib,
+            center,
+            gradient_origin,
+            radius_x,
+            radius_y,
+            colors,
+            color_positions,
+            tile_mode,
+            local_matrix,
+        );
+        Ok(Arc::new(SkiaShader::new(&self.lib, raw)?))
+    }
+
+    fn geometry_factory(&self) -> Box<dyn GeometryFactory> {
+        Box::new(SkiaGeometryFactory {
+            lib: Arc::clone(&self.lib),
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn radial_gradient(
+    lib: &Arc<SkiaLibrary>,
+    center: PointF,
+    origin: PointF,
+    radius_x: f32,
+    radius_y: f32,
+    colors: &[Color],
+    color_positions: &[f32],
+    tile_mode: GradientTileMode,
+    local_matrix: &Matrix3x2,
+) -> *mut sys::sk_shader_t {
+    let last = colors.last().copied().unwrap_or(0);
+    // ComputeRadiusAndScale (Uno's SkiaDrawingFactory).
+    let (radius, squash): (f32, Matrix3x2) = if radius_x == 0.0 || radius_y == 0.0 {
+        (0.0, uno_gfx::IDENTITY_3X2)
+    } else if radius_x >= radius_y {
+        let k = radius_y / radius_x;
+        (radius_x, [1.0, 0.0, 0.0, k, 0.0, center.y - k * center.y])
+    } else {
+        let k = radius_x / radius_y;
+        (radius_y, [k, 0.0, 0.0, 1.0, center.x - k * center.x, 0.0])
+    };
+    if radius <= 0.0 {
+        // SAFETY: creates a solid-colour shader.
+        return unsafe { lib.sk.sk_shader_new_color(last) };
+    }
+
+    let total = mul_matrix3x2(&squash, local_matrix);
+    let sk_total = sk_matrix(&total);
+    let positions = if color_positions.is_empty() {
+        null()
+    } else {
+        color_positions.as_ptr()
+    };
+    let count = colors.len() as i32;
+    let tile = sk_tile_mode(tile_mode);
+
+    if center.x == origin.x && center.y == origin.y {
+        let c = sk_point(center.x, center.y);
+        // SAFETY: c, colors, positions and sk_total are live for the call.
+        return unsafe {
+            lib.sk.sk_shader_new_radial_gradient(
+                &c,
+                radius,
+                colors.as_ptr(),
+                positions,
+                count,
+                tile,
+                &sk_total,
+            )
+        };
+    }
+
+    // Offset origin: approximate with a two-point conical gradient (reversed stops) composed over
+    // the last colour, which fills the region the conical leaves uncovered.
+    let reversed_colors: Vec<Color> = colors.iter().rev().copied().collect();
+    let reversed_positions: Vec<f32> = color_positions
+        .iter()
+        .map(|&p| if p > 0.0 && p < 1.0 { (1.0 - p).abs() } else { p })
+        .collect();
+    let inverse = invert_matrix3x2(&total);
+    let o = PointF {
+        x: origin.x * inverse[0] + origin.y * inverse[2] + inverse[4],
+        y: origin.x * inverse[1] + origin.y * inverse[3] + inverse[5],
+    };
+    let start = sk_point(center.x, center.y);
+    let end = sk_point(o.x, o.y);
+    let rev_positions = if reversed_positions.is_empty() {
+        null()
+    } else {
+        reversed_positions.as_ptr()
+    };
+    // SAFETY: all pointers reference live local buffers for the duration of the call.
+    let conical_raw = unsafe {
+        lib.sk.sk_shader_new_two_point_conical_gradient(
+            &start,
+            radius,
+            &end,
+            0.0,
+            reversed_colors.as_ptr(),
+            rev_positions,
+            count,
+            tile,
+            &sk_total,
+        )
+    };
+    let conical = SkShader::from_raw(lib, conical_raw);
+    // SAFETY: creates the fallback solid-colour shader.
+    let fallback_raw = unsafe { lib.sk.sk_shader_new_color(last) };
+    let fallback = SkShader::from_raw(lib, fallback_raw);
+    let (Some(conical), Some(fallback)) = (conical, fallback) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: both shaders are live; CreateCompose == blend SrcOver(fallback, conical).
+    let composed = unsafe {
+        lib.sk.sk_shader_new_blend(
+            sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE,
+            fallback.raw(),
+            conical.raw(),
+        )
+    };
+    // `fallback` and `conical` drop here, releasing our references; the blend keeps its own.
+    composed
+}
