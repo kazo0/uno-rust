@@ -29,6 +29,26 @@ pub type WorkFn = extern "C" fn(*mut c_void);
 /// Timer callback. `TimerCtx` exposes the pump time and a frame request.
 pub type TimerFn = extern "C" fn(*mut c_void, &mut TimerCtx);
 
+/// Ordering for posted work. Within one pump the lanes drain High, Normal,
+/// Low, then Idle; work within a lane runs FIFO.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum Priority {
+    Idle = 0,
+    Low = 1,
+    Normal = 2,
+    High = 3,
+}
+
+impl Priority {
+    const DRAIN_ORDER: [Priority; 4] =
+        [Priority::High, Priority::Normal, Priority::Low, Priority::Idle];
+
+    fn lane(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PumpResult {
     /// A timer or posted item asked for a frame during this pump.
@@ -36,6 +56,10 @@ pub struct PumpResult {
     /// Same as [`Dispatcher::next_wake`] after the pump.
     pub next_wake_ns: Option<u64>,
 }
+
+/// Identifies a timer added with [`Dispatcher::add_timer`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TimerId(u64);
 
 /// Passed to timer callbacks.
 pub struct TimerCtx {
@@ -54,8 +78,36 @@ struct Work {
     ctx: usize, // *mut c_void stored as usize so the queue is Send
 }
 
+struct Lanes {
+    lanes: [VecDeque<Work>; 4],
+}
+
+impl Default for Lanes {
+    fn default() -> Lanes {
+        Lanes { lanes: std::array::from_fn(|_| VecDeque::new()) }
+    }
+}
+
+impl Lanes {
+    fn is_empty(&self) -> bool {
+        self.lanes.iter().all(VecDeque::is_empty)
+    }
+
+    fn drain_into(&mut self, out: &mut Vec<Work>) {
+        for p in Priority::DRAIN_ORDER {
+            out.extend(self.lanes[p.lane()].drain(..));
+        }
+    }
+
+    fn clear(&mut self) {
+        for lane in &mut self.lanes {
+            lane.clear();
+        }
+    }
+}
+
 struct Shared {
-    queue: Mutex<VecDeque<Work>>,
+    queue: Mutex<Lanes>,
     cb: HostCallbacks,
 }
 
@@ -69,13 +121,19 @@ unsafe impl Sync for Shared {}
 pub struct Poster(Arc<Shared>);
 
 impl Poster {
-    /// Enqueue `f(ctx)` to run on the next pump. Calls the host `wake`
-    /// callback once per empty-to-non-empty transition.
+    /// Enqueue `f(ctx)` at [`Priority::Normal`] to run on the next pump. Calls
+    /// the host `wake` callback once per empty-to-non-empty transition.
     pub fn post(&self, f: WorkFn, ctx: *mut c_void) {
+        self.post_with(Priority::Normal, f, ctx);
+    }
+
+    /// Enqueue `f(ctx)` in the lane for `priority` to run on the next pump.
+    /// Calls the host `wake` callback once per empty-to-non-empty transition.
+    pub fn post_with(&self, priority: Priority, f: WorkFn, ctx: *mut c_void) {
         let was_empty = {
             let mut q = self.0.queue.lock().unwrap_or_else(|e| e.into_inner());
             let was_empty = q.is_empty();
-            q.push_back(Work { f, ctx: ctx as usize });
+            q.lanes[priority.lane()].push_back(Work { f, ctx: ctx as usize });
             was_empty
         };
         if was_empty {
@@ -85,10 +143,45 @@ impl Poster {
 }
 
 struct Timer {
+    id: TimerId,
     interval_ns: u64,
     due_ns: u64,
     f: TimerFn,
     ctx: *mut c_void,
+}
+
+struct DueTimer {
+    f: TimerFn,
+    ctx: *mut c_void,
+}
+
+/// Work and due timers collected by [`Dispatcher::take_due`].
+///
+/// [`Due::run`] takes no borrow of the [`Dispatcher`], so callbacks may post
+/// work, add or remove timers re-entrantly through a shared handle.
+#[derive(Default)]
+pub struct Due {
+    work: Vec<Work>,
+    timers: Vec<DueTimer>,
+    now_ns: u64,
+}
+
+impl Due {
+    pub fn is_empty(&self) -> bool {
+        self.work.is_empty() && self.timers.is_empty()
+    }
+
+    /// Run collected work, then due timers. Returns true if a timer asked for a frame.
+    pub fn run(self) -> bool {
+        for w in self.work {
+            (w.f)(w.ctx as *mut c_void);
+        }
+        let mut tctx = TimerCtx { now_ns: self.now_ns, needs_frame: false };
+        for t in self.timers {
+            (t.f)(t.ctx, &mut tctx);
+        }
+        tctx.needs_frame
+    }
 }
 
 /// Single-threaded core dispatcher. Lives on the thread that calls `pump`.
@@ -96,15 +189,17 @@ pub struct Dispatcher {
     shared: Arc<Shared>,
     timers: Vec<Timer>,
     now_ns: u64,
+    next_timer_id: u64,
 }
 
 impl Dispatcher {
     /// Time starts at 0; the host's clock origin is its own business.
     pub fn init(cb: HostCallbacks) -> Dispatcher {
         Dispatcher {
-            shared: Arc::new(Shared { queue: Mutex::new(VecDeque::new()), cb }),
+            shared: Arc::new(Shared { queue: Mutex::new(Lanes::default()), cb }),
             timers: Vec::new(),
             now_ns: 0,
+            next_timer_id: 0,
         }
     }
 
@@ -113,9 +208,21 @@ impl Dispatcher {
     }
 
     /// Repeating timer, first due `interval_ns` after the last pump time.
-    pub fn add_timer(&mut self, interval_ns: u64, f: TimerFn, ctx: *mut c_void) {
+    pub fn add_timer(&mut self, interval_ns: u64, f: TimerFn, ctx: *mut c_void) -> TimerId {
         let interval_ns = interval_ns.max(1);
-        self.timers.push(Timer { interval_ns, due_ns: self.now_ns + interval_ns, f, ctx });
+        let id = TimerId(self.next_timer_id);
+        self.next_timer_id += 1;
+        self.timers.push(Timer { id, interval_ns, due_ns: self.now_ns + interval_ns, f, ctx });
+        id
+    }
+
+    /// Remove a timer. Returns true when the id was found.
+    pub fn remove_timer(&mut self, id: TimerId) -> bool {
+        let Some(pos) = self.timers.iter().position(|t| t.id == id) else {
+            return false;
+        };
+        self.timers.remove(pos);
+        true
     }
 
     /// Ask the host for a frame outside a pump.
@@ -123,21 +230,19 @@ impl Dispatcher {
         (self.shared.cb.request_frame)(self.shared.cb.ctx);
     }
 
-    /// Run posted work, then due timers. Never blocks.
-    pub fn pump(&mut self, now_ns: u64) -> PumpResult {
+    /// Collect posted work (High, Normal, Low, Idle) and timers due at `now_ns`
+    /// into an owned [`Due`] without running anything.
+    pub fn take_due(&mut self, now_ns: u64) -> Due {
         self.now_ns = self.now_ns.max(now_ns);
         let now = self.now_ns;
-
-        let work: VecDeque<Work> =
-            std::mem::take(&mut *self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()));
-        for w in work {
-            (w.f)(w.ctx as *mut c_void);
+        let mut due = Due { now_ns: now, ..Due::default() };
+        {
+            let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
+            q.drain_into(&mut due.work);
         }
-
-        let mut tctx = TimerCtx { now_ns: now, needs_frame: false };
         for t in &mut self.timers {
             if t.due_ns <= now {
-                (t.f)(t.ctx, &mut tctx);
+                due.timers.push(DueTimer { f: t.f, ctx: t.ctx });
                 // One fire per pump; a late pump skips missed ticks rather than bursting.
                 t.due_ns += t.interval_ns;
                 if t.due_ns <= now {
@@ -145,8 +250,13 @@ impl Dispatcher {
                 }
             }
         }
+        due
+    }
 
-        PumpResult { needs_frame: tctx.needs_frame, next_wake_ns: self.next_wake() }
+    /// Run posted work, then due timers. Never blocks.
+    pub fn pump(&mut self, now_ns: u64) -> PumpResult {
+        let needs_frame = self.take_due(now_ns).run();
+        PumpResult { needs_frame, next_wake_ns: self.next_wake() }
     }
 
     /// Absolute time of the next required pump: `Some(0)` when posted work is
@@ -156,6 +266,13 @@ impl Dispatcher {
             return Some(0);
         }
         self.timers.iter().map(|t| t.due_ns).min()
+    }
+}
+
+impl Drop for Dispatcher {
+    /// Dropping the dispatcher discards pending posted work without running it.
+    fn drop(&mut self) {
+        self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 }
 
