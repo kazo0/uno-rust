@@ -89,7 +89,7 @@ Plans:
   3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
   4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
   5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
-**Plans**: 12/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
+**Plans**: 14/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
 
 Plans:
 **Wave 1**
@@ -119,8 +119,8 @@ Plans:
 - [x] 02-12-PLAN.md — W7: Element types, Parent, VisualTreeHelper, activation by name (TREE-01, OBJM-01)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 02-13-PLAN.md — W8: Routed events, enter/leave, Loaded/Unloaded ordering, 10k live-tree teardown (TREE-03, TREE-01, OBJM-09)
-- [ ] 02-14-PLAN.md — W8: uno-capi slice with handle table and a C harness in CI (ABI-01, ABI-03)
+- [x] 02-13-PLAN.md — W8: Routed events, enter/leave, Loaded/Unloaded ordering, 10k live-tree teardown (TREE-03, TREE-01, OBJM-09)
+- [x] 02-14-PLAN.md — W8: uno-capi slice with handle table and a C harness in CI (ABI-01, ABI-03)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 02-15-PLAN.md — W9: Attached and inherited properties, text formatting family, theme walk (OBJM-04, OBJM-05)
@@ -317,7 +317,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
-| 2. Object Model and API Model | 12/16 | In Progress | - |
+| 2. Object Model and API Model | 14/16 | In Progress | - |
 | 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |

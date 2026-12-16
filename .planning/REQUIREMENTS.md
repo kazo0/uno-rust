@@ -28,13 +28,13 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **OBJM-06**: Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, collections, Uri).
 - [x] **OBJM-07**: Collections with change notifications (DependencyObjectCollection, UIElementCollection, ItemCollection, observable vectors).
 - [x] **OBJM-08**: Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, `RunAsync`).
-- [ ] **OBJM-09**: Lifetime and ownership model — parent links, weak refs, cycle-free event handler ownership.
+- [x] **OBJM-09**: Lifetime and ownership model — parent links, weak refs, cycle-free event handler ownership.
 
 ### Trees, Events, Input, Focus (TREE)
 
-- [ ] **TREE-01**: Logical and visual trees with `VisualTreeHelper`, `Parent`, and WinUI's Loaded/Unloaded/enter/leave ordering.
+- [x] **TREE-01**: Logical and visual trees with `VisualTreeHelper`, `Parent`, and WinUI's Loaded/Unloaded/enter/leave ordering.
 - [ ] **TREE-02**: Name scopes (`x:Name`, `FindName`, per-template and per-UserControl scopes).
-- [ ] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
+- [x] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
 - [ ] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
 - [ ] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
 - [ ] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
@@ -127,9 +127,9 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Projection Readiness (ABI)
 
-- [ ] **ABI-01**: Stable language-neutral C ABI — opaque handles, stable IDs, API model JSON with fingerprint, generated bindings.
+- [x] **ABI-01**: Stable language-neutral C ABI — opaque handles, stable IDs, API model JSON with fingerprint, generated bindings.
 - [ ] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
-- [ ] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
+- [x] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
 - [ ] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
 - [ ] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
 
@@ -216,10 +216,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | OBJM-06 | Phase 2 | Complete |
 | OBJM-07 | Phase 2 | Complete |
 | OBJM-08 | Phase 2 | Complete |
-| OBJM-09 | Phase 2 | Pending |
-| TREE-01 | Phase 2 | Pending |
+| OBJM-09 | Phase 2 | Complete |
+| TREE-01 | Phase 2 | Complete |
 | TREE-02 | Phase 2 | Pending |
-| TREE-03 | Phase 2 | Pending |
+| TREE-03 | Phase 2 | Complete |
 | TREE-04 | Phase 5 | Pending |
 | TREE-05 | Phase 5 | Pending |
 | TREE-06 | Phase 5 | Pending |
@@ -279,9 +279,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | APP-04 | Phase 3 | Pending |
 | APP-05 | Phase 6 | Pending |
 | APP-06 | Phase 10 | Pending |
-| ABI-01 | Phase 2 | Pending |
+| ABI-01 | Phase 2 | Complete |
 | ABI-02 | Phase 6 | Pending |
-| ABI-03 | Phase 2 | Pending |
+| ABI-03 | Phase 2 | Complete |
 | ABI-04 | Phase 6 | Pending |
 | ABI-05 | Phase 5 | Pending |
 | TOOL-01 | Phase 2 | Complete |
