@@ -6,6 +6,9 @@
 //! The only non-host crate allowed to depend on `uno-skia-sys`.
 
 #![deny(unsafe_op_in_unsafe_fn)]
+// Shared resource handles use `Arc` even though the trait objects are `!Send` in this
+// single-threaded core (D-18); `Arc` is the published handle shape and backends may be `Send`.
+#![allow(clippy::arc_with_non_send_sync)]
 
 mod skia_command_recorder;
 mod skia_drawing_factory;
