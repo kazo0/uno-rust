@@ -1,10 +1,19 @@
-//! `cargo xtask port-status` (TOOL-02): per-file port tracking against the API model.
+//! `cargo xtask port-status` (TOOL-02): per-file port tracking against the API model (D-10).
+//!
+//! `--capture` (local only) reads the pinned WinUI/Uno blobs via git and writes
+//! `tracking/upstream-tests/<repo>/<path>.json` inventories. `--check` (CI) reads only
+//! checked-in files (Pitfall 8), enforces the pins (D-13) and the disposition grammar,
+//! and requires every `ported` upstream test to have a passing, asserting Rust test.
+//! No flags: report only. Writes `target/port-status/PORTING.json` in check mode.
 //!
 //! Exit codes: 0 pass, 1 fail (violations), 3 usage or I/O error.
 
-use std::collections::BTreeMap;
+use serde_json::{Value, json};
+use crate::stub_gate;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 /// Pins (D-13). Any other cited SHA needs a `tracking/deviations/*.md` file listing the
 /// Rust file on a `files:` line.
@@ -52,28 +61,780 @@ struct CheckReport {
     warnings: Vec<String>,
 }
 
-pub fn run(_args: &[String], _root: &Path) -> Result<ExitCode, String> {
-    Err("not implemented".into())
+struct ModelType {
+    properties: Vec<String>,
+    events: Vec<String>,
+    methods: Vec<String>,
+    overridables: Vec<String>,
 }
 
-fn parse_header(_text: &str) -> Option<Header> {
+struct PortedFile {
+    rel: String,
+    path: PathBuf,
+    text: String,
+    header: Header,
+}
+
+pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
+    let mut capture = false;
+    let mut check = false;
+    let mut winui: Option<PathBuf> = std::env::var("WINUI_REPO").ok().filter(|s| !s.is_empty()).map(PathBuf::from);
+    let mut uno: Option<PathBuf> = std::env::var("UNO_REPO").ok().filter(|s| !s.is_empty()).map(PathBuf::from);
+    let mut test_log: Option<PathBuf> = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = || it.next().ok_or_else(|| format!("`{a}` needs a value"));
+        match a.as_str() {
+            "--capture" => capture = true,
+            "--check" => check = true,
+            "--winui" => winui = Some(PathBuf::from(value()?)),
+            "--uno" => uno = Some(PathBuf::from(value()?)),
+            "--test-log" => test_log = Some(PathBuf::from(value()?)),
+            _ => return Err(format!("unknown argument `{a}`; usage: cargo xtask port-status [--capture [--winui DIR] [--uno DIR]] [--check [--test-log FILE]]")),
+        }
+    }
+    if capture && check {
+        return Err("--capture and --check are mutually exclusive".into());
+    }
+    if capture {
+        run_capture(root, winui, uno)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let log = match &test_log {
+        Some(p) => {
+            let p = if p.is_absolute() { p.clone() } else { root.join(p) };
+            Some(fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?)
+        }
+        None => Some(run_cargo_tests(root)?),
+    };
+    let report = run_check(root, log.as_deref())?;
+    println!("file | members present/total | tests ported/total | ported passing/ported");
+    for row in &report.rows {
+        println!(
+            "{} | {} | {} | {}",
+            row.path,
+            fmt_pair(row.members),
+            fmt_pair(row.tests),
+            fmt_pair(row.passing)
+        );
+    }
+    for w in &report.warnings {
+        eprintln!("warning: {w}");
+    }
+    for v in &report.violations {
+        eprintln!("violation: {v}");
+    }
+    if check {
+        write_porting_json(root, &report)?;
+        if !report.violations.is_empty() {
+            eprintln!("port-status: {} violation(s)", report.violations.len());
+            return Ok(ExitCode::from(1));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn fmt_pair(p: Option<(usize, usize)>) -> String {
+    p.map_or_else(|| "-".to_string(), |(a, b)| format!("{a}/{b}"))
+}
+
+fn run_cargo_tests(root: &Path) -> Result<String, String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let out = Command::new(cargo)
+        .current_dir(root)
+        .args(["test", "--workspace", "--no-fail-fast"])
+        .output()
+        .map_err(|e| format!("cannot run cargo test: {e}"))?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    Ok(text)
+}
+
+fn write_porting_json(root: &Path, report: &CheckReport) -> Result<(), String> {
+    let files: Vec<Value> = report
+        .rows
+        .iter()
+        .map(|r| {
+            json!({
+                "file": r.path,
+                "members_present": r.members.map(|m| m.0),
+                "members_total": r.members.map(|m| m.1),
+                "tests_ported": r.tests.map(|t| t.0),
+                "tests_total": r.tests.map(|t| t.1),
+                "ported_passing": r.passing.map(|p| p.0),
+                "ported_total": r.passing.map(|p| p.1),
+            })
+        })
+        .collect();
+    let v = json!({"files": files, "violations": report.violations});
+    let path = root.join("target/port-status/PORTING.json");
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    fs::write(&path, serde_json::to_string_pretty(&v).expect("serialises") + "\n")
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn parse_header(text: &str) -> Option<Header> {
+    let mut h = Header::default();
+    let mut seen = false;
+    for line in text.lines() {
+        let Some(rest) = line.trim_start().strip_prefix("//!") else {
+            continue;
+        };
+        let t = rest.trim();
+        if t == "Port of:" {
+            seen = true;
+        } else if seen
+            && rest.starts_with("  ")
+            && let Some(r) = parse_source_ref(t)
+        {
+            h.port_of.push(r);
+        } else if let Some(list) = t.strip_prefix("Implements:") {
+            h.implements = list
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+        } else if let Some(r) = t.strip_prefix("Tests:")
+            && let Some(sr) = parse_source_ref(r.trim())
+        {
+            h.tests.push(sr);
+        }
+    }
+    seen.then_some(h)
+}
+
+fn parse_source_ref(t: &str) -> Option<SourceRef> {
+    let (repo_sha, path) = t.split_once(' ')?;
+    let path = path.trim();
+    if path.is_empty() {
+        return None;
+    }
+    let (repo, sha) = repo_sha.split_once('@')?;
+    if repo.is_empty() || sha.is_empty() {
+        return None;
+    }
+    Some(SourceRef {
+        repo: repo.to_string(),
+        sha: sha.to_string(),
+        path: path.to_string(),
+    })
+}
+
+/// `When_Each_Precedence_Set_Then_Highest_Wins` -> `when_each_precedence_set_then_highest_wins`.
+/// Lowercase; CamelCase boundaries become `_`; existing `_` kept single.
+fn snake_case(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c == '_' {
+            if !out.is_empty() && !out.ends_with('_') {
+                out.push('_');
+            }
+        } else if c.is_ascii_uppercase() {
+            let boundary =
+                i > 0 && (chars[i - 1].is_ascii_lowercase() || chars[i - 1].is_ascii_digit());
+            if boundary && !out.is_empty() && !out.ends_with('_') {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else if c.is_ascii_alphanumeric() {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn parse_disposition(d: &str) -> Result<Disposition, String> {
+    if d == "ported" {
+        return Ok(Disposition::Ported);
+    }
+    if d == "undecided" {
+        return Ok(Disposition::Undecided);
+    }
+    if let Some(rest) = d.strip_prefix("awaiting:") {
+        let mut parts = rest.splitn(2, ':');
+        let phase = parts.next().unwrap_or("");
+        let reason = parts.next().unwrap_or("").trim();
+        if phase.is_empty() || reason.is_empty() {
+            return Err(format!("awaiting needs <phase-or-plan>:<reason>, got `{d}`"));
+        }
+        return Ok(Disposition::Awaiting);
+    }
+    if let Some(reason) = d.strip_prefix("n/a:") {
+        if reason.trim().is_empty() {
+            return Err(format!("n/a needs a reason, got `{d}`"));
+        }
+        return Ok(Disposition::NotApplicable);
+    }
+    Err(format!("unknown disposition `{d}`"))
+}
+
+fn extract_csharp_tests(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t == "[TestMethod]" || t == "[DataTestMethod]" {
+            for l in lines.iter().skip(i + 1).take(6) {
+                let lt = l.trim();
+                if lt.is_empty() || lt.starts_with('[') {
+                    continue;
+                }
+                if let Some(n) = parse_method_name(lt) {
+                    out.push(n);
+                }
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// `public [static] [async] (void|Task) Name(` -> `Name`.
+fn parse_method_name(t: &str) -> Option<String> {
+    let mut t = t.strip_prefix("public ")?;
+    loop {
+        if let Some(r) = t.strip_prefix("static ") {
+            t = r;
+        } else if let Some(r) = t.strip_prefix("async ") {
+            t = r;
+        } else {
+            break;
+        }
+    }
+    let t = t.strip_prefix("void ").or_else(|| t.strip_prefix("Task "))?;
+    let name: String = t
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    if name.is_empty() {
+        return None;
+    }
+    t[name.len()..].trim_start().starts_with('(').then_some(name)
+}
+
+fn ported_files(root: &Path) -> Result<Vec<PortedFile>, String> {
+    let mut out = Vec::new();
+    for path in stub_gate::scan_files(root)? {
+        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(header) = parse_header(&text) {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(PortedFile {
+                rel,
+                path,
+                text,
+                header,
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn load_model(root: &Path) -> Result<BTreeMap<String, ModelType>, String> {
+    let path = root.join("api/model/uno-api.json");
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let types = v["types"]
+        .as_array()
+        .ok_or_else(|| format!("{}: `types` is not an array", path.display()))?;
+    let mut m = BTreeMap::new();
+    for t in types {
+        let Some(name) = t["name"].as_str() else {
+            return Err(format!("{}: type without a name", path.display()));
+        };
+        let names = |k: &str| -> Vec<String> {
+            t[k].as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x["name"].as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        m.insert(
+            name.to_string(),
+            ModelType {
+                properties: names("properties"),
+                events: names("events"),
+                methods: names("methods"),
+                overridables: names("overridables"),
+            },
+        );
+    }
+    Ok(m)
+}
+
+/// Rust paths listed on `files:` lines in `tracking/deviations/*.md` (the README's
+/// format example is not a deviation entry).
+fn deviation_files(root: &Path) -> Result<BTreeSet<String>, String> {
+    let dir = root.join("tracking/deviations");
+    let mut set = BTreeSet::new();
+    if !dir.is_dir() {
+        return Ok(set);
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.extension().is_some_and(|e| e == "md")
+                && p.file_name().is_some_and(|n| n != "README.md")
+        })
+        .collect();
+    entries.sort();
+    for path in entries {
+        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        for line in text.lines() {
+            if let Some(rest) = line.trim().strip_prefix("files:") {
+                for f in rest.split(',') {
+                    let f = f.trim().replace('\\', "/");
+                    if !f.is_empty() {
+                        set.insert(f);
+                    }
+                }
+            }
+        }
+    }
+    Ok(set)
+}
+
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+fn contains_ident(text: &str, ident: &str) -> bool {
+    let mut from = 0;
+    while let Some(pos) = text[from..].find(ident) {
+        let start = from + pos;
+        let end = start + ident.len();
+        let before_ok = text[..start].chars().last().is_none_or(|c| !is_ident_char(c));
+        let after_ok = text[end..].chars().next().is_none_or(|c| !is_ident_char(c));
+        if before_ok && after_ok {
+            return true;
+        }
+        from = end;
+    }
+    false
+}
+
+fn defines_fn(text: &str, name: &str) -> bool {
+    let needle = format!("fn {name}");
+    let mut from = 0;
+    while let Some(pos) = text[from..].find(&needle) {
+        let start = from + pos;
+        let end = start + needle.len();
+        let before_ok = text[..start].chars().last().is_none_or(|c| !is_ident_char(c));
+        if before_ok {
+            let rest = text[end..].trim_start();
+            if rest.starts_with('(') || rest.starts_with('<') {
+                return true;
+            }
+        }
+        from = end;
+    }
+    false
+}
+
+/// The body of `fn <name>` (brace-counted; good enough for a text scan).
+fn fn_body(text: &str, name: &str) -> Option<String> {
+    let needle = format!("fn {name}");
+    let mut from = 0;
+    while let Some(pos) = text[from..].find(&needle) {
+        let start = from + pos;
+        let end = start + needle.len();
+        let before_ok = text[..start].chars().last().is_none_or(|c| !is_ident_char(c));
+        if before_ok {
+            let rest = &text[end..];
+            if let Some(open) = rest.find('{') {
+                let mut depth = 0usize;
+                for (i, c) in rest[open..].char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                return Some(rest[open + 1..open + i].to_string());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                return None;
+            }
+        }
+        from = end;
+    }
     None
 }
 
-fn snake_case(name: &str) -> String {
-    name.to_string()
+/// Nearest ancestor of `file` whose `Cargo.toml` declares a `[package]`, bounded by `root`.
+fn crate_of(root: &Path, file: &Path) -> Option<PathBuf> {
+    let mut dir = file.parent();
+    while let Some(d) = dir {
+        let manifest = d.join("Cargo.toml");
+        if let Ok(text) = fs::read_to_string(&manifest)
+            && text.contains("[package]")
+        {
+            return Some(d.to_path_buf());
+        }
+        if d == root {
+            break;
+        }
+        dir = d.parent();
+    }
+    None
 }
 
-fn parse_disposition(_d: &str) -> Result<Disposition, String> {
-    Err("not implemented".into())
+fn crate_test_status(crate_dir: &Path, test_fn: &str) -> Result<(bool, bool), String> {
+    let mut files = Vec::new();
+    stub_gate::collect_rs(crate_dir, crate_dir, &mut files)?;
+    files.sort();
+    for f in files {
+        let Ok(text) = fs::read_to_string(&f) else {
+            continue;
+        };
+        if defines_fn(&text, test_fn) {
+            let asserts = fn_body(&text, test_fn).is_some_and(|b| b.contains("assert"));
+            return Ok((true, asserts));
+        }
+    }
+    Ok((false, false))
 }
 
-fn extract_csharp_tests(_text: &str) -> Vec<String> {
-    Vec::new()
+fn parse_test_log(log: &str) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for line in log.lines() {
+        let t = line.trim();
+        let Some(rest) = t.strip_prefix("test ") else {
+            continue;
+        };
+        let Some((name, status)) = rest.split_once(" ... ") else {
+            continue;
+        };
+        let status = status.split_whitespace().next().unwrap_or("").to_string();
+        let short = name.rsplit("::").next().unwrap_or(name).to_string();
+        m.insert(short, status);
+    }
+    m
 }
 
-fn run_check(_root: &Path, _test_log: Option<&str>) -> Result<CheckReport, String> {
-    Err("not implemented".into())
+fn is_ok(log: &BTreeMap<String, String>, name: &str) -> bool {
+    log.get(name).is_some_and(|s| s == "ok")
+}
+
+fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String> {
+    let model = load_model(root)?;
+    let deviations = deviation_files(root)?;
+    let log = test_log.map(parse_test_log);
+    let ported = ported_files(root)?;
+    let mut report = CheckReport::default();
+
+    let mut citing: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, f) in ported.iter().enumerate() {
+        for t in &f.header.implements {
+            citing.entry(t.clone()).or_default().push(i);
+        }
+    }
+
+    let mut presence: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for (t, idxs) in &citing {
+        match model.get(t.as_str()) {
+            None => {
+                for &i in idxs {
+                    report
+                        .warnings
+                        .push(format!("not in model: {t} ({})", ported[i].rel));
+                }
+                if UNKNOWN_TYPE_IS_ERROR {
+                    report.violations.push(format!("{t}: not in the API model"));
+                }
+                presence.insert(t.clone(), (0, 0));
+            }
+            Some(mt) => {
+                let texts: Vec<&str> = idxs.iter().map(|&i| ported[i].text.as_str()).collect();
+                let short_upper = t.rsplit('.').next().unwrap_or(t).to_ascii_uppercase();
+                let mut present = 0;
+                let mut total = 0;
+                for p in &mt.properties {
+                    total += 1;
+                    let c = format!("PROP_{short_upper}_{}", p.to_ascii_uppercase());
+                    if texts.iter().any(|x| contains_ident(x, &c))
+                        || texts.iter().any(|x| defines_fn(x, &snake_case(p)))
+                    {
+                        present += 1;
+                    }
+                }
+                for e in &mt.events {
+                    total += 1;
+                    let c = format!("EVENT_{short_upper}_{}", e.to_ascii_uppercase());
+                    if texts.iter().any(|x| contains_ident(x, &c)) {
+                        present += 1;
+                    }
+                }
+                for m in mt.methods.iter().chain(&mt.overridables) {
+                    total += 1;
+                    if texts.iter().any(|x| defines_fn(x, &snake_case(m))) {
+                        present += 1;
+                    }
+                }
+                presence.insert(t.clone(), (present, total));
+            }
+        }
+    }
+
+    for f in &ported {
+        for r in f.header.port_of.iter().chain(&f.header.tests) {
+            let pin = match r.repo.as_str() {
+                "winui" => WINUI_PIN,
+                "uno" => UNO_PIN,
+                other => {
+                    report
+                        .violations
+                        .push(format!("{}: unknown repo `{other}`", f.rel));
+                    continue;
+                }
+            };
+            if r.sha != pin && !deviations.contains(&f.rel) {
+                report.violations.push(format!(
+                    "{}: {}@{} is not the pin {}@{}; record it in tracking/deviations/ (D-13)",
+                    f.rel, r.repo, r.sha, r.repo, pin
+                ));
+            }
+        }
+
+        let members = if f.header.implements.is_empty() {
+            None
+        } else {
+            Some(
+                f.header
+                    .implements
+                    .iter()
+                    .map(|ty| presence.get(ty).copied().unwrap_or((0, 0)))
+                    .fold((0, 0), |(a, b), (c, d)| (a + c, b + d)),
+            )
+        };
+
+        let mut ported_count = 0usize;
+        let mut total_tests = 0usize;
+        let mut passing = 0usize;
+        for r in &f.header.tests {
+            let inv_path = root
+                .join("tracking/upstream-tests")
+                .join(&r.repo)
+                .join(format!("{}.json", r.path));
+            let text = match fs::read_to_string(&inv_path) {
+                Ok(t) => t,
+                Err(_) => {
+                    report.violations.push(format!(
+                        "{}: missing inventory {} (run --capture)",
+                        f.rel,
+                        inv_path
+                            .strip_prefix(root)
+                            .unwrap_or(&inv_path)
+                            .to_string_lossy()
+                            .replace('\\', "/")
+                    ));
+                    continue;
+                }
+            };
+            let v: Value = serde_json::from_str(&text)
+                .map_err(|e| format!("{}: {e}", inv_path.display()))?;
+            let Some(tests) = v["tests"].as_array() else {
+                return Err(format!("{}: `tests` is not an array", inv_path.display()));
+            };
+            for t in tests {
+                let Some(name) = t["name"].as_str() else {
+                    continue;
+                };
+                total_tests += 1;
+                let Some(d) = t["disposition"].as_str() else {
+                    report
+                        .violations
+                        .push(format!("{}: {name}: missing disposition", f.rel));
+                    continue;
+                };
+                match parse_disposition(d) {
+                    Err(e) => report
+                        .violations
+                        .push(format!("{}: {name}: {e}", f.rel)),
+                    Ok(Disposition::Undecided) => report
+                        .violations
+                        .push(format!("{}: {name} is undecided", f.rel)),
+                    Ok(Disposition::Ported) => {
+                        ported_count += 1;
+                        let mapped = snake_case(name);
+                        let Some(crate_dir) = crate_of(root, &f.path) else {
+                            report.violations.push(format!(
+                                "{}: no crate manifest found for ported test {name}",
+                                f.rel
+                            ));
+                            continue;
+                        };
+                        let (exists, asserts) = crate_test_status(&crate_dir, &mapped)?;
+                        if !exists {
+                            report.violations.push(format!(
+                                "{}: ported {name} has no Rust test `{mapped}` in crate {}",
+                                f.rel,
+                                crate_dir
+                                    .strip_prefix(root)
+                                    .unwrap_or(&crate_dir)
+                                    .to_string_lossy()
+                                    .replace('\\', "/")
+                            ));
+                        } else if !asserts {
+                            report.violations.push(format!(
+                                "{}: ported {name} (`{mapped}`) asserts nothing",
+                                f.rel
+                            ));
+                        } else if let Some(l) = &log {
+                            if is_ok(l, &mapped) {
+                                passing += 1;
+                            } else {
+                                report.violations.push(format!(
+                                    "{}: ported {name} (`{mapped}`) is not passing",
+                                    f.rel
+                                ));
+                            }
+                        }
+                    }
+                    Ok(Disposition::Awaiting) | Ok(Disposition::NotApplicable) => {}
+                }
+            }
+        }
+
+        let tests = if f.header.tests.is_empty() {
+            None
+        } else {
+            Some((ported_count, total_tests))
+        };
+        let passing_cell = if f.header.tests.is_empty() {
+            None
+        } else {
+            Some((passing, ported_count))
+        };
+        report.rows.push(Row {
+            path: f.rel.clone(),
+            members,
+            tests,
+            passing: passing_cell,
+        });
+    }
+
+    report.violations.sort();
+    report.violations.dedup();
+    report.warnings.sort();
+    report.warnings.dedup();
+    report.rows.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(report)
+}
+
+fn run_capture(root: &Path, winui: Option<PathBuf>, uno: Option<PathBuf>) -> Result<(), String> {
+    let files = ported_files(root)?;
+    let winui_dir = winui.unwrap_or_else(|| PathBuf::from(DEFAULT_WINUI_REPO));
+    let uno_dir = uno.unwrap_or_else(|| PathBuf::from(DEFAULT_UNO_REPO));
+    let dir_for = |repo: &str| -> Result<&Path, String> {
+        match repo {
+            "winui" => Ok(winui_dir.as_path()),
+            "uno" => Ok(uno_dir.as_path()),
+            other => Err(format!("unknown repo `{other}`")),
+        }
+    };
+
+    // Pitfall 1: every cited path must exist at the cited commit, never the working tree.
+    for f in &files {
+        for r in f.header.port_of.iter().chain(&f.header.tests) {
+            let dir = dir_for(&r.repo)?;
+            let spec = format!("{}:{}", r.sha, r.path);
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["cat-file", "-e", &spec])
+                .output()
+                .map_err(|e| format!("cannot run git: {e}"))?;
+            if !ok.status.success() {
+                return Err(format!(
+                    "{}: {}@{} {} does not exist at that commit in {}",
+                    f.rel,
+                    r.repo,
+                    r.sha,
+                    r.path,
+                    dir.display()
+                ));
+            }
+        }
+    }
+
+    for f in &files {
+        for r in &f.header.tests {
+            let dir = dir_for(&r.repo)?;
+            let spec = format!("{}:{}", r.sha, r.path);
+            let text = git_output(dir, &["show", &spec])?;
+            let blob = git_output(dir, &["rev-parse", &spec])?;
+            let names = extract_csharp_tests(&text);
+            let inv_path = root
+                .join("tracking/upstream-tests")
+                .join(&r.repo)
+                .join(format!("{}.json", r.path));
+            let mut dispositions: BTreeMap<String, String> = names
+                .iter()
+                .map(|n| (n.clone(), "undecided".to_string()))
+                .collect();
+            if let Ok(existing) = fs::read_to_string(&inv_path)
+                && let Ok(v) = serde_json::from_str::<Value>(&existing)
+                && let Some(arr) = v["tests"].as_array()
+            {
+                for t in arr {
+                    if let (Some(n), Some(d)) = (t["name"].as_str(), t["disposition"].as_str())
+                        && let Some(slot) = dispositions.get_mut(n)
+                    {
+                        *slot = d.to_string();
+                    }
+                }
+            }
+            let tests: Vec<Value> = dispositions
+                .into_iter()
+                .map(|(name, disposition)| json!({"name": name, "disposition": disposition}))
+                .collect();
+            let inv = json!({
+                "repo": r.repo,
+                "sha": r.sha,
+                "path": r.path,
+                "blob": blob.trim(),
+                "tests": tests,
+            });
+            let out = serde_json::to_string_pretty(&inv).expect("serialises") + "\n";
+            if let Some(parent) = inv_path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            fs::write(&inv_path, out).map_err(|e| format!("{}: {e}", inv_path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn git_output(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git -C {} {:?} failed: {}",
+            dir.display(),
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -172,15 +933,16 @@ mod tests {
 
     #[test]
     fn header_parses_port_of_implements_and_tests() {
-        let text = "\
-//! Port of:
-//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Store.cs
-//! Implements: Microsoft.UI.Xaml.DependencyObject, Microsoft.UI.Xaml.UIElement
-//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs
-
-pub fn f() {}
-";
+        // Built with `concat!` lines so this file's own source has no `//!` header lines
+        // the scanner would mistake for a port header.
+        let text = concat!(
+            "//! Port of:\n",
+            "//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp\n",
+            "//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Store.cs\n",
+            "//! Implements: Microsoft.UI.Xaml.DependencyObject, Microsoft.UI.Xaml.UIElement\n",
+            "//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs\n",
+            "\npub fn f() {}\n",
+        );
         let h = parse_header(text).unwrap();
         assert_eq!(h.port_of.len(), 2);
         assert_eq!(

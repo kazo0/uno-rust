@@ -45,14 +45,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
 }
 
 fn scan_root(root: &Path) -> Result<Vec<Finding>, String> {
-    let mut files = Vec::new();
-    for dir in SCAN_DIRS {
-        let path = root.join(dir);
-        if path.is_dir() {
-            collect_rs(&path, root, &mut files)?;
-        }
-    }
-    files.sort();
+    let files = scan_files(root)?;
     let mut findings = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file)
@@ -68,7 +61,20 @@ fn scan_root(root: &Path) -> Result<Vec<Finding>, String> {
     Ok(findings)
 }
 
-fn collect_rs(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+/// Every `*.rs` under the scan roots, sorted by path (shared with `port_status`).
+pub(crate) fn scan_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    for dir in SCAN_DIRS {
+        let path = root.join(dir);
+        if path.is_dir() {
+            collect_rs(&path, root, &mut files)?;
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+pub(crate) fn collect_rs(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .map(|e| e.map(|e| e.path()).map_err(|e| format!("{}: {e}", dir.display())))
