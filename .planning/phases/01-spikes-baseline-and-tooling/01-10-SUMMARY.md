@@ -178,6 +178,7 @@ Commit `98d1f21`.
 ## Open Questions (for 01-11 / ADR 0001 / size budget)
 
 1. **Why does the Gallery trim not finish?** ILLink 10.0.16 on Gallery `e724bfda` (Uno.Sdk 7.0.0-dev.87) ran for more than 3 h and over 24 GB. Is it the 7.0 prerelease Uno, a specific dependency (Lottie, Svg, WebView, DirectN, Cupertino), or an ILLink bug? Until this is answered, Gallery has no D-10 trimmed size. Budgets should derive from Chefs, or from the Gallery untrimmed ceiling clearly marked as an upper bound.
+   - **Answered by gap closure (plan 01-15):** ILLink stalls in `TypeMapInfo.FindAndAddDefaultInterfaceImplementations` (dotnet/runtime #136766, open). The owner accepted the override (option 1, 2026-12-16): Chefs on Uno 6.6 is the trimmed baseline, Gallery untrimmed ceiling only.
 2. **Is upstream HEAD the right baseline?** Chefs is on Uno 6.6 stable with SkiaSharp 3.119; Gallery is on a 7.0 prerelease with SkiaSharp 4.151. The owner needs to accept this or pick different SHAs (D-09, costly to reverse).
 3. **Why ~31 ms frames?** Both apps settle at about 31 ms intervals (about 32 fps) with `Rendering` subscribed, not 16.7 ms. Frame pacing, display mode or power policy was not investigated.
 4. **Publish contents.** Both publishes include `libSkiaSharp.pdb` (84-89 MB) and LibVLC plugins for x86 and arm64. These are counted as-is, but any size comparison should state whether they are excluded.

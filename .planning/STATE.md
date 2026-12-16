@@ -80,7 +80,7 @@ Recent decisions affecting current work:
 - [Phase 01]: Chefs baseline provenance is d3591606 / Uno.Sdk 6.6.42; PR #1781 re-measure on Uno.Sdk 7.0.22 stopped on ILLink 10.0.16 stall
 - [Phase 01]: Trim stall follows Uno 7 + ILLink 10.0.16, not the prerelease SDK; recorded as ADR 0001 addendum
 - [Phase 01]: CR-01 fixed in 9f58d36: Icu.Breaks iterator lifetime inside fixed; SPIKE-05 evidence regenerated identical, verdict unchanged
-- [Phase 01]: Gallery trimmed publish stalls in ILLink TypeMapInfo default-interface mapping (dotnet/runtime #136766) across ILLink 10.0.11/10.0.16/11.0.1 and Uno.Sdk 7.0-dev/7.1-dev; no mitigation adopted, owner escalation open
+- [Phase 01]: Gallery trimmed publish stalls in ILLink TypeMapInfo default-interface mapping (dotnet/runtime #136766) across ILLink 10.0.11/10.0.16/11.0.1 and Uno.Sdk 7.0-dev/7.1-dev; no mitigation adopted; owner accepted the override (option 1, 2026-12-16): Chefs on Uno 6.6 is the trimmed baseline, Gallery untrimmed ceiling only
 
 ### Pending Todos
 
@@ -96,7 +96,7 @@ None yet.
 - [Phase 5]: The manipulation and inertia engine has no DirectManipulation off Windows and is a hidden dependency of every scrolling control.
 - [Phase 6]: The "zero unknowns" corpus gate only holds modulo deferred v2 (Tier 3) controls; the unknowns report is the work queue.
 - Local MSVC lacks desktop CRT libs (only onecore): export LIB='C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Tools\MSVC\14.51.36231\lib\onecore\x64' before cargo, or owner adds VS component Microsoft.VisualStudio.Component.VC.Tools.x86.x64 (see X:/src/uno-rust/TOOLCHAIN.md)
-- TOOL-04 gap 1: owner must pick a Gallery trimmed option in baseline/BASELINE.md Owner escalation; 01-16 halts until decided
+- TOOL-04 gap 1: resolved 2026-12-16 — owner accepted option 1 (Chefs Uno 6.6 trimmed baseline, Gallery untrimmed ceiling only); plan 01-16 superseded
 
 ## Deferred Items
 

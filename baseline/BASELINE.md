@@ -16,7 +16,8 @@ numbers (D-09, costly to reverse). Raw data: [`results.json`](results.json). Tra
 - **Gallery trimmed publish did not complete** (see [below](#gallery-trimmed-publish-attempts)).
   It was re-attempted in gap closure (plan 01-15) on a second machine, with two ILLink
   versions and with Uno.Sdk 7.1-dev, and stalled every time in the same ILLink function. The
-  decision is the owner's (see [Owner escalation](#owner-escalation-tool-04-gap-1)). Gallery is
+  decision was the owner's, and the owner accepted option 1 on 2026-12-16 (see
+  [Owner escalation](#owner-escalation-tool-04-gap-1)). Gallery is
   measured untrimmed instead, as a **size ceiling**. That row is not the D-10
   default-trimmed figure and must not be used as one.
 
@@ -31,7 +32,7 @@ configuration (see [Traced build](#traced-build-differs-from-the-measured-build)
 | chefs | default | 560,760,543 | 286,657,096 | 1,708.7 | 1,280.0 [1,230.4-1,559.6] | 31.0 / 32.9 / 345.3 | `chefs-default-traced/Chefs.exe` (trimmed) |
 | chefs | aggressive | 268,229,921 | 149,507,188 | 2,099.7 | 1,299.0 [1,286.9-1,327.7] | 31.0 / 32.8 / 299.5 | `chefs-aggressive-traced/Chefs.exe` (trimmed, single-file) |
 | gallery | default | **not completed** | **not completed** | n/a | n/a | n/a | none: ILLink stalls (6 attempts on 2 machines, see [attempts](#gallery-trimmed-publish-attempts)) |
-| gallery | aggressive | **not attempted** | **not attempted** | n/a | n/a | n/a | none: needs the same ILLink pass |
+| gallery | aggressive | **not attempted** (by owner override, 2026-12-16) | **not attempted** | n/a | n/a | n/a | none: needs the same ILLink pass |
 | gallery | untrimmed (fallback, size ceiling) | 646,330,183 | 276,735,402 | 14,233.2 | 2,311.3 [2,214.3-2,595.8] | 31.2 / 31.9 / 156.1 | `gallery-untrimmed-traced/Uno.Gallery.exe` (untrimmed) |
 
 Frame interval columns: p50 and p95 are the median across the 5 runs of each run's p50 and
@@ -210,6 +211,8 @@ environment variable and injects `frame-hook/BaselinePublish.props`, which turns
 
 ## Owner escalation (TOOL-04, gap 1)
 
+**Owner decision (2026-12-16):** option 1 accepted — Chefs on Uno 6.6 (`d3591606`) is the trimmed baseline; Gallery stays an untrimmed size ceiling only. Override recorded in `01-VERIFICATION.md`.
+
 **What was tried:** the Gallery `default` trimmed publish ran 6 times on 2 machines (table
 above): unmitigated, with ILLink 11.0.1 and 10.0.11 through `BaselineILLinkPackVersion`, and
 (owner-authorized) with Uno.Sdk 7.1.0-dev.74. M3 (`--disable-opt`) does not apply.
@@ -245,7 +248,7 @@ gallery-aggressive was not started, and nothing was traced. The decision is the 
    `baseline/.work/diag/`) could be added to the issue as a second reproduction. This option
    can run alongside 1, 3 or 4.
 
-Plan 01-16 (gallery-aggressive) halts on its precondition until this is decided.
+Plan 01-16 (gallery-aggressive) is superseded by the owner decision above.
 
 ## Method
 
@@ -393,7 +396,7 @@ Gap-closure machine (plan 01-15):
 | CPU | AMD EPYC 4244P 6-Core Processor |
 | OS | Microsoft Windows 11 Enterprise 10.0.26300 |
 | RAM | 63.6 GB |
-| Cells | `gallery-default` (Gallery trimmed attempts 2-6, not completed); later `gallery-aggressive` (plan 01-16, pending the owner's decision) |
+| Cells | `gallery-default` (Gallery trimmed attempts 2-6, not completed); `gallery-aggressive` not attempted — plan 01-16 superseded by the owner decision (option 1, 2026-12-16) |
 | .NET SDK | 11.0.101 |
 | ILLink | 10.0.16 (default), 11.0.1 and 10.0.11 (overrides, attempts 3-4) |
 | dotnet-trace | 10.0.750501 |
@@ -425,13 +428,14 @@ measured (Pitfall G).
 | SkiaSharp | 4.151.1 (resolved) |
 | HarfBuzzSharp | 14.2.1.1 (resolved) |
 | TFM | `net10.0-desktop` |
-| Measured configurations | `untrimmed` only (fallback, 01-10 laptop); `default` not completed (6 attempts on 2 machines, ILLink stall, owner escalation open); `aggressive` not attempted |
+| Measured configurations | `untrimmed` only (fallback, 01-10 laptop); `default` not completed (6 attempts on 2 machines, ILLink stall, owner override accepted 2026-12-16); `aggressive` not attempted (owner override: Gallery stays an untrimmed ceiling only) |
 
 The local clone `X:\src\uno.gallery` (`54a08b15`, Uno.Sdk 6.5.29) was **not** measured.
 
 **Owner review needed (D-09):** the two apps sit on different Uno generations (Chefs on
 stable 6.6, Gallery on a 7.0 prerelease) and different SkiaSharp majors (3.119 vs 4.151).
-Accepting upstream HEAD as "the baseline" means accepting that split. The cells also span
+Accepting upstream HEAD as "the baseline" means accepting that split. The owner accepted the
+Uno 6.6 vs 7.0-dev split by accepting option 1 on 2026-12-16. The cells also span
 two machines (see the tables above): the 01-10 laptop for Chefs and gallery-untrimmed, and the
 gap-closure machine for the Gallery trimmed attempts. No ILLink mitigation was adopted,
 because none completed. The owner-authorized Uno.Sdk 7.1.0-dev.74 attempts do not change the

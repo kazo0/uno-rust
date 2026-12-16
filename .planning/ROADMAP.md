@@ -77,7 +77,7 @@ Plans:
 - [x] 01-15-PLAN.md — Gallery default trimmed: bounded re-attempt, ILLink diagnosis, capped mitigation ladder, then 5 traced runs or owner escalation (gap 1, TOOL-04)
 
 **Gap closure, Wave 3** *(blocked on 01-15 measuring gallery-default)*
-- [ ] 01-16-PLAN.md — Gallery aggressive trimmed with the proven configuration, then BASELINE/SPIKE-REPORT/ADR 0001/01-10-SUMMARY made consistent (gap 1, TOOL-04)
+- [ ] 01-16-PLAN.md — Gallery aggressive trimmed with the proven configuration, then BASELINE/SPIKE-REPORT/ADR 0001/01-10-SUMMARY made consistent (gap 1, TOOL-04) — superseded: owner accepted the TOOL-04 override (option 1), 2026-12-16
 
 ### Phase 2: Object Model and API Model
 **Goal**: A single non-generic object model (class model, value-precedence property store with the animation level, trees, routed events, pump-driven dispatcher) exists, generated from one API model, with the projection day-one rules built in and tracking tooling guarding every ported file.

@@ -54,7 +54,8 @@ owner), and so did ILLink 11.0.1 (46.9 min, 7.62 GB) and 10.0.11 (8.2 min, 3.22 
 Uno.Sdk 7.1.0-dev.74 (Uno.WinUI 7.2.0-dev.280) run hit its 60-min cap at 13.27 GB. The hot ILLink step is
 marking: `TypeMapInfo.FindAndAddDefaultInterfaceImplementations` spinning in `Monitor.Enter_Slowpath`
 (99%+ of samples). That is [dotnet/runtime #136766](https://github.com/dotnet/runtime/issues/136766),
-with fix PR #136767 open. Nothing completed; owner decision pending (`baseline/BASELINE.md`, "Owner
+with fix PR #136767 open. Nothing completed; the owner accepted the override (option 1, 2026-12-16: Chefs on Uno 6.6
+is the trimmed baseline, Gallery an untrimmed ceiling only; `baseline/BASELINE.md`, "Owner
 escalation").
 
 The stall follows Uno 7 with ILLink 10.0.16, not the prerelease SDK (this answers the prerelease

@@ -59,7 +59,12 @@ covered_files:
   - "tools/xtask/src/main.rs"
 covered_digest: "v4:sha256:5c7a2fa307db26dbbe66252685e85cc9037ad5df6a8f00400dbafdb6c492396c"
 behavior_unverified: 1
-overrides_applied: 0
+overrides_applied: 1
+overrides:
+  - must_have: "A trimmed, published Uno app (Chefs and Gallery) has startup and frame-time traces and sizes committed to the repo"
+    reason: "Uno 7 + ILLink trim does not complete (dotnet/runtime #136766; Gallery 3h25m/24.7 GB; 6 attempts on 2 machines across ILLink 10.0.11/10.0.16/11.0.1 and Uno.Sdk 7.0.0-dev.87/7.1.0-dev.74). Chefs (Uno 6.6) is the trimmed baseline; Gallery is recorded untrimmed as a size ceiling only."
+    accepted_by: "Steve Bilogan"
+    accepted_at: "2026-12-16T00:15:00Z"
 gaps:
   - truth: "SC5 / 01-10 truth 1: A trimmed, published Uno app (Chefs AND Gallery) has startup and frame-time traces and sizes committed, in two configurations (default trimmed, aggressive)"
     status: partial
