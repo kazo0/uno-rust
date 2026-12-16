@@ -9,6 +9,11 @@
 //! host later calls [`complete_load`] on the UI thread with the bytes or a [`LoadError`]. A
 //! synchronous host (the headless host and tests) may call [`complete_load`] from inside `load`.
 //!
+//! Two request kinds share the one loader: image requests (the DPI scale-candidate walk) and
+//! generic raw-byte requests issued with [`request_asset`] and collected with
+//! [`take_asset_result`] (the `ms-appx:///` font files of D-10). Both complete through
+//! [`complete_load`].
+//!
 //! `AssetLoader` holds an opaque `ctx` pointer that is only stored and passed back to the host
 //! callback, never dereferenced here (`uno-imaging` is `forbid(unsafe_code)`).
 
@@ -76,12 +81,24 @@ pub(crate) struct PendingRequest {
     pub(crate) current: usize,
 }
 
+/// An in-flight asset request, dispatched when [`complete_load`] answers it.
+pub(crate) enum PendingAsset {
+    /// A `BitmapImage` source with a scale-candidate walk.
+    Image(PendingRequest),
+    /// A raw-byte request from [`request_asset`], whose outcome lands in `COMPLETED`.
+    Bytes,
+}
+
+/// The outcome of a generic asset request.
+type AssetResult = Result<Arc<[u8]>, LoadError>;
+
 thread_local! {
     static LOADER: RefCell<Option<AssetLoader>> = const { RefCell::new(None) };
     static DECODER: RefCell<Option<Box<dyn ImageEncoderDecoder>>> = const { RefCell::new(None) };
     static DISPLAY_SCALE: Cell<f64> = const { Cell::new(1.0) };
     static NEXT_REQUEST_ID: Cell<u64> = const { Cell::new(1) };
-    static PENDING: RefCell<HashMap<u64, PendingRequest>> = RefCell::new(HashMap::new());
+    static PENDING: RefCell<HashMap<u64, PendingAsset>> = RefCell::new(HashMap::new());
+    static COMPLETED: RefCell<HashMap<u64, AssetResult>> = RefCell::new(HashMap::new());
 }
 
 /// Installs the UI thread's asset loader, replacing any previous one.
@@ -128,7 +145,33 @@ pub(crate) fn request_loader() -> Option<AssetLoader> {
 }
 
 pub(crate) fn insert_pending(request_id: u64, request: PendingRequest) {
-    PENDING.with(|pending| pending.borrow_mut().insert(request_id, request));
+    PENDING.with(|pending| {
+        pending
+            .borrow_mut()
+            .insert(request_id, PendingAsset::Image(request));
+    });
+}
+
+/// Issues a generic raw-byte asset request for `path` through the installed loader.
+///
+/// Returns the request id, or `None` when no loader is installed. The host answers it with
+/// [`complete_load`]; the outcome is collected with [`take_asset_result`]. The core never
+/// probes the file system or blocks (D-18).
+pub fn request_asset(path: &PackagePath) -> Option<u64> {
+    let loader = request_loader()?;
+    let request_id = next_request_id();
+    PENDING.with(|pending| {
+        pending.borrow_mut().insert(request_id, PendingAsset::Bytes);
+    });
+    issue_load(loader, request_id, path);
+    Some(request_id)
+}
+
+/// Takes the completed outcome of a [`request_asset`] request.
+///
+/// Returns `None` while the request is still pending (or when the id is unknown).
+pub fn take_asset_result(request_id: u64) -> Option<AssetResult> {
+    COMPLETED.with(|completed| completed.borrow_mut().remove(&request_id))
 }
 
 /// Calls the host loader for `path` with no borrow held, so a synchronous host may re-enter
@@ -151,6 +194,13 @@ pub fn complete_load(request_id: u64, result: Result<Arc<[u8]>, LoadError>) -> b
     let Some(pending) = pending else {
         return false;
     };
-    crate::bitmap_image::handle_load_result(pending, result);
+    match pending {
+        PendingAsset::Image(pending) => crate::bitmap_image::handle_load_result(pending, result),
+        PendingAsset::Bytes => {
+            COMPLETED.with(|completed| {
+                completed.borrow_mut().insert(request_id, result);
+            });
+        }
+    }
     true
 }

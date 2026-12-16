@@ -10,9 +10,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod font_details;
+pub mod font_details_cache;
+pub mod font_fallback;
+pub mod font_source;
 pub mod unicode_text_icu;
 pub mod unicode_text_shaped_text;
 
+pub use font_details::{FontDetails, TextLineBounds};
+pub use font_details_cache::{
+    get_face, get_font, get_font_for_codepoint, install_font_provider, reset_font_cache,
+};
+pub use font_source::{DEFAULT_FONT_FAMILY, FontSource, ResolvedFont};
 pub use unicode_text_icu::{
     BidiParagraph, BidiRun, FlowDirection, bidi_paragraph, bidi_paragraph_with_base,
     grapheme_breaks, is_right_to_left_paragraph, line_breaks, visual_order, word_breaks,
