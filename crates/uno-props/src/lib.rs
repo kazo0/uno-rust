@@ -13,6 +13,7 @@
 pub mod class_vtable;
 pub mod dependency_object;
 pub mod dependency_property;
+pub mod inherited_properties;
 pub mod modified_value;
 pub mod property_system;
 pub mod solid_color_brush;
@@ -23,6 +24,7 @@ pub use dependency_object::{DependencyObject, LocalValue, PropertyChangedCallbac
 pub use dependency_property::{
     ChangedFn, CreateDefaultFn, DependencyProperty, PropertyChange, PropertyError, PropertyMetadata,
 };
+pub use inherited_properties::{get_value_inherited, property_inherits};
 pub use modified_value::BaseSource;
 pub use solid_color_brush::SolidColorBrush;
 pub use value::{StructValue, Value};
