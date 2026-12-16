@@ -186,6 +186,60 @@ pub(crate) fn float_from_string_prefix(
     Ok((value, i))
 }
 
+/// WinUI `NonSignedFromString`: `FloatFromString` without a sign prefix (used for
+/// arc radii in the geometry mini-language).
+pub(crate) fn non_signed_from_string_prefix(s: &[u8]) -> Result<(f64, usize), ConvertErrorKind> {
+    let mut i = skip_ws(s, 0);
+    let mut n_leading: i64 = 0;
+    while i < s.len() && s[i].is_ascii_digit() {
+        if n_leading > 107_374_181 {
+            return convert_string(s);
+        }
+        n_leading = n_leading * 10 + i64::from(s[i] - b'0');
+        i += 1;
+    }
+    let mut n_trailing: i64 = 0;
+    let mut c_trailing: i32 = 0;
+    if i < s.len() && s[i] == b'.' {
+        i += 1;
+        while i < s.len() && s[i].is_ascii_digit() {
+            if n_trailing > 107_374_181 {
+                return convert_string(s);
+            }
+            n_trailing = n_trailing * 10 + i64::from(s[i] - b'0');
+            i += 1;
+            c_trailing += 1;
+        }
+    }
+    let mut n_exponent: i32 = 0;
+    if i < s.len() && matches!(s[i], b'd' | b'D' | b'e' | b'E') {
+        i += 1;
+        let mut exp_sign = 1i32;
+        if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
+            if s[i] == b'-' {
+                exp_sign = -1;
+            }
+            i += 1;
+        }
+        while i < s.len() && s[i].is_ascii_digit() {
+            if n_exponent > 2 {
+                return convert_string(s);
+            }
+            n_exponent = n_exponent * 10 + i32::from(s[i] - b'0');
+            i += 1;
+        }
+        n_exponent *= exp_sign;
+    }
+    let mut value = n_leading as f64;
+    if c_trailing > 0 {
+        value += (n_trailing as f64) / power10(c_trailing);
+    }
+    if n_exponent != 0 {
+        value *= power10(n_exponent);
+    }
+    Ok((value, i))
+}
+
 /// WinUI `ArrayFromString`: parses exactly `elements` floats separated by whitespace
 /// and/or a single comma, and requires the whole string to be consumed.
 pub(crate) fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertError> {
@@ -414,6 +468,26 @@ pub(crate) fn time_span_from_string(s: &[u8]) -> Result<i64, ConvertErrorKind> {
     Ok(sign * ticks)
 }
 
+/// `TimeSpanToString`: `[-]d.hh:mm:ss.fffffff` (StringConversions.cpp).
+pub(crate) fn time_span_to_string(ticks: i64) -> String {
+    let negative = ticks < 0;
+    let total = ticks.unsigned_abs();
+    let days = total / 864_000_000_000;
+    let hours = (total / 36_000_000_000) % 24;
+    let minutes = (total / 600_000_000) % 60;
+    let seconds = (total / 10_000_000) % 60;
+    let fraction = total % 10_000_000;
+    format!(
+        "{}{}.{:02}:{:02}:{:02}.{:07}",
+        if negative { "-" } else { "" },
+        days,
+        hours,
+        minutes,
+        seconds,
+        fraction
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -455,24 +529,4 @@ mod tests {
         assert!(time_span_from_string(b"12345678").is_err());
         assert_eq!(time_span_from_string(b"1:02:03.25"), Ok(37_232_500_000));
     }
-}
-
-/// `TimeSpanToString`: `[-]d.hh:mm:ss.fffffff` (StringConversions.cpp).
-pub(crate) fn time_span_to_string(ticks: i64) -> String {
-    let negative = ticks < 0;
-    let total = ticks.unsigned_abs();
-    let days = total / 864_000_000_000;
-    let hours = (total / 36_000_000_000) % 24;
-    let minutes = (total / 600_000_000) % 60;
-    let seconds = (total / 10_000_000) % 60;
-    let fraction = total % 10_000_000;
-    format!(
-        "{}{}.{:02}:{:02}:{:02}.{:07}",
-        if negative { "-" } else { "" },
-        days,
-        hours,
-        minutes,
-        seconds,
-        fraction
-    )
 }

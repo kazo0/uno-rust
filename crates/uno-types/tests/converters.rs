@@ -4,10 +4,11 @@ use std::cmp::Ordering;
 
 use uno_types::known_colors::KNOWN_COLORS;
 use uno_types::{
-    Color, CornerRadius, Duration, FontWeight, GridLength, GridUnitType, KeyTime, Matrix, Point,
-    Rect, Size, Thickness, color_from_string, corner_radius_from_string, duration_from_string,
-    font_weight_from_string, grid_length_from_string, key_time_from_string, matrix_from_string,
-    point_from_string, rect_from_string, size_from_string, thickness_from_string,
+    Color, CornerRadius, Duration, FillRule, FontWeight, GridLength, GridUnitType, KeyTime, Matrix,
+    PathSegment, Point, Rect, Size, Thickness, Uri, color_from_string, corner_radius_from_string,
+    duration_from_string, font_weight_from_string, grid_length_from_string, key_time_from_string,
+    matrix_from_string, parse_geometry, point_from_string, rect_from_string, size_from_string,
+    thickness_from_string,
 };
 
 // ---------------------------------------------------------------------------
@@ -716,4 +717,388 @@ fn font_weight_from_string_named_and_numeric() {
     assert!(font_weight_from_string("Heavy").is_err());
     assert!(font_weight_from_string("70000").is_err());
     assert!(font_weight_from_string("").is_err());
+}
+
+// ---------------------------------------------------------------------------
+// Geometry path mini-language (WinUI CPathGeometry::ParseGeometry)
+// ---------------------------------------------------------------------------
+
+fn line(x: f64, y: f64) -> PathSegment {
+    PathSegment::Line { to: Point { x, y } }
+}
+
+#[test]
+fn geometry_move_line_close() {
+    let path = parse_geometry("M 0,0 L 10,10 Z").expect("valid path");
+    assert_eq!(path.fill_rule, FillRule::EvenOdd);
+    assert_eq!(path.figures.len(), 1);
+    let figure = &path.figures[0];
+    assert_eq!(figure.start, Point { x: 0.0, y: 0.0 });
+    assert_eq!(figure.segments, vec![line(10.0, 10.0)]);
+    assert!(figure.is_closed);
+    assert!(figure.is_filled);
+}
+
+#[test]
+fn geometry_fill_rule_nonzero() {
+    let path = parse_geometry("F1 M0 0 H10 V10 Z").expect("valid path");
+    assert_eq!(path.fill_rule, FillRule::Nonzero);
+    assert_eq!(path.figures.len(), 1);
+    let figure = &path.figures[0];
+    assert_eq!(figure.start, Point { x: 0.0, y: 0.0 });
+    assert_eq!(figure.segments, vec![line(10.0, 0.0), line(10.0, 10.0)]);
+    assert!(figure.is_closed);
+}
+
+#[test]
+fn geometry_fill_rule_zero_is_even_odd() {
+    let path = parse_geometry("F0 M0 0 L1 1").expect("valid path");
+    assert_eq!(path.fill_rule, FillRule::EvenOdd);
+    assert_eq!(path.figures[0].segments, vec![line(1.0, 1.0)]);
+    assert!(!path.figures[0].is_closed);
+}
+
+#[test]
+fn geometry_implicit_lineto_after_move() {
+    let path = parse_geometry("M0 0 10 10").expect("valid path");
+    assert_eq!(path.figures[0].start, Point { x: 0.0, y: 0.0 });
+    assert_eq!(path.figures[0].segments, vec![line(10.0, 10.0)]);
+}
+
+#[test]
+fn geometry_adjacent_commands_without_whitespace() {
+    let spaced = parse_geometry("M 0,0 L 10,10 Z").expect("valid path");
+    let compact = parse_geometry("M0 0L10 10Z").expect("valid path");
+    assert_eq!(compact, spaced);
+}
+
+#[test]
+fn geometry_relative_commands() {
+    let path = parse_geometry("m10 10 l5 5 h5 v5 z").expect("valid path");
+    let figure = &path.figures[0];
+    assert_eq!(figure.start, Point { x: 10.0, y: 10.0 });
+    assert_eq!(
+        figure.segments,
+        vec![line(15.0, 15.0), line(20.0, 15.0), line(20.0, 20.0)]
+    );
+    assert!(figure.is_closed);
+}
+
+#[test]
+fn geometry_smooth_cubic_reflection() {
+    let absolute = parse_geometry("M0 0 C1 2 3 4 5 6 S7 8 9 10").expect("valid path");
+    let expected = PathSegment::Bezier {
+        control1: Point { x: 7.0, y: 8.0 },
+        control2: Point { x: 7.0, y: 8.0 },
+        to: Point { x: 9.0, y: 10.0 },
+    };
+    assert_eq!(absolute.figures[0].segments[1], expected);
+
+    let relative = parse_geometry("M0 0 C1 2 3 4 5 6 s2 2 4 4").expect("valid path");
+    assert_eq!(relative.figures[0].segments[1], expected);
+
+    // Mismatched previous segment: reflection falls back to the current point.
+    let mismatched = parse_geometry("M0 0 S1 2 3 4").expect("valid path");
+    assert_eq!(
+        mismatched.figures[0].segments[0],
+        PathSegment::Bezier {
+            control1: Point { x: 0.0, y: 0.0 },
+            control2: Point { x: 1.0, y: 2.0 },
+            to: Point { x: 3.0, y: 4.0 },
+        }
+    );
+}
+
+#[test]
+fn geometry_quadratic_and_smooth_quadratic() {
+    let path = parse_geometry("M0 0 Q5 5 10 0 T20 0").expect("valid path");
+    let segments = &path.figures[0].segments;
+    assert_eq!(
+        segments[0],
+        PathSegment::QuadraticBezier {
+            control1: Point { x: 5.0, y: 5.0 },
+            to: Point { x: 10.0, y: 0.0 },
+        }
+    );
+    assert_eq!(
+        segments[1],
+        PathSegment::QuadraticBezier {
+            control1: Point { x: 15.0, y: -5.0 },
+            to: Point { x: 20.0, y: 0.0 },
+        }
+    );
+}
+
+#[test]
+fn geometry_arc_absolute_and_relative() {
+    let path = parse_geometry("M0 0 A 5 5 0 0 1 10 10").expect("valid path");
+    assert_eq!(
+        path.figures[0].segments[0],
+        PathSegment::Arc {
+            to: Point { x: 10.0, y: 10.0 },
+            size: Size {
+                width: 5.0,
+                height: 5.0
+            },
+            rotation_angle: 0.0,
+            is_large_arc: false,
+            sweep_clockwise: true,
+        }
+    );
+    let relative = parse_geometry("m0 0 a 5 5 0 1 0 10 10").expect("valid path");
+    assert_eq!(
+        relative.figures[0].segments[0],
+        PathSegment::Arc {
+            to: Point { x: 10.0, y: 10.0 },
+            size: Size {
+                width: 5.0,
+                height: 5.0
+            },
+            rotation_angle: 0.0,
+            is_large_arc: true,
+            sweep_clockwise: false,
+        }
+    );
+    // Arc radii use NonSignedFromString: a sign is rejected.
+    assert!(parse_geometry("M0 0 A -5 5 0 0 1 10 10").is_err());
+    // Arc flags are booleans: only 0 or 1.
+    assert!(parse_geometry("M0 0 A 5 5 0 2 1 10 10").is_err());
+}
+
+#[test]
+fn geometry_malformed_missing_numbers() {
+    let error = parse_geometry("M 0,0 L").unwrap_err();
+    assert_eq!(error.offset, 7);
+    let error = parse_geometry("M0 0 L 10").unwrap_err();
+    assert_eq!(error.offset, 9);
+}
+
+#[test]
+fn geometry_malformed_unknown_command() {
+    let error = parse_geometry("X").unwrap_err();
+    assert_eq!(error.offset, 0);
+    let error = parse_geometry("M0 0 X").unwrap_err();
+    assert_eq!(error.offset, 5);
+}
+
+#[test]
+fn geometry_fill_command_only_first() {
+    let error = parse_geometry("M0 0 L1 1 F1").unwrap_err();
+    assert_eq!(error.offset, 10);
+    assert!(parse_geometry("F").is_err());
+    assert!(parse_geometry("F2 M0 0").is_err());
+}
+
+#[test]
+fn geometry_empty_is_empty_path() {
+    let path = parse_geometry("").expect("WinUI accepts an empty path");
+    assert_eq!(path.fill_rule, FillRule::EvenOdd);
+    assert!(path.figures.is_empty());
+    assert_eq!(parse_geometry("   ").unwrap(), path);
+}
+
+#[test]
+fn geometry_numeric_without_command_is_an_error() {
+    let error = parse_geometry("1 2").unwrap_err();
+    assert_eq!(error.offset, 0);
+    assert!(parse_geometry("M0 0 Z 5 5").is_err());
+}
+
+// ---------------------------------------------------------------------------
+// Uri (WinURI parse/combine)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn uri_parse_ms_appx_absolute() {
+    let uri = Uri::parse("ms-appx:///Assets/a.png").expect("valid uri");
+    assert_eq!(uri.scheme(), "ms-appx");
+    assert_eq!(uri.host(), "");
+    assert_eq!(uri.path(), "/Assets/a.png");
+    assert_eq!(uri.query(), None);
+    assert_eq!(uri.fragment(), None);
+    assert_eq!(uri.to_string(), "ms-appx:///Assets/a.png");
+}
+
+#[test]
+fn uri_parse_http_with_query_and_fragment() {
+    let uri = Uri::parse("HTTPS://Example.COM/a/./b/../c?x=1&y=2#frag").expect("valid uri");
+    assert_eq!(uri.scheme(), "https");
+    assert_eq!(uri.host(), "example.com");
+    assert_eq!(uri.path(), "/a/c");
+    assert_eq!(uri.query(), Some("x=1&y=2"));
+    assert_eq!(uri.fragment(), Some("frag"));
+    assert_eq!(uri.to_string(), "https://example.com/a/c?x=1&y=2#frag");
+}
+
+#[test]
+fn uri_parse_rejects_invalid_input() {
+    assert!(Uri::parse("").is_err());
+    assert!(Uri::parse("http://exa mple.com").is_err());
+    assert!(Uri::parse("bad\u{0}uri").is_err());
+}
+
+#[test]
+fn uri_combine_follows_rfc3986_resolution() {
+    let base = Uri::parse("ms-appx:///Assets/").expect("valid base");
+    assert_eq!(
+        base.combine("a.png").unwrap().to_string(),
+        "ms-appx:///Assets/a.png"
+    );
+
+    let base = Uri::parse("https://example.com/a/b/c?q=1").expect("valid base");
+    assert_eq!(
+        base.combine("../d?x=2#y").unwrap().to_string(),
+        "https://example.com/a/d?x=2#y"
+    );
+    assert_eq!(
+        base.combine("/root").unwrap().to_string(),
+        "https://example.com/root"
+    );
+    assert_eq!(
+        base.combine("?q2").unwrap().to_string(),
+        "https://example.com/a/b/c?q2"
+    );
+    assert_eq!(
+        base.combine("#f").unwrap().to_string(),
+        "https://example.com/a/b/c?q=1#f"
+    );
+    assert_eq!(
+        base.combine("").unwrap().to_string(),
+        "https://example.com/a/b/c?q=1"
+    );
+    assert_eq!(
+        base.combine("https://other.test/z").unwrap().to_string(),
+        "https://other.test/z"
+    );
+    assert_eq!(
+        base.combine("//cdn.test/lib.js").unwrap().to_string(),
+        "https://cdn.test/lib.js"
+    );
+
+    let base = Uri::parse("ms-appx:///Assets/a.png").expect("valid base");
+    assert_eq!(
+        base.combine("b.png").unwrap().to_string(),
+        "ms-appx:///Assets/b.png"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// No-panic corpus (T-02-10)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn no_panic_corpus_over_all_converters() {
+    let mut corpus: Vec<String> = [
+        "",
+        " ",
+        "\t\n",
+        ",",
+        ",,",
+        ", ,",
+        "-",
+        "+",
+        ".",
+        "..",
+        "--",
+        "+-",
+        "e",
+        "e5",
+        "d5",
+        "0x10",
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "nan",
+        "inf",
+        "1e",
+        "1e+",
+        "1e-",
+        "1e999999",
+        "1e-999999",
+        "999999999999999999999999999999",
+        "1,,2",
+        "1 2 3",
+        "1,2,3",
+        "1,2,3,4,5",
+        "#",
+        "#1",
+        "#12",
+        "#1234",
+        "#12345",
+        "#1234567",
+        "#123456789",
+        "#GGG",
+        "#-12",
+        "Red ",
+        "NotAColor",
+        "sc#1,2,3",
+        "ContextColor x",
+        "Identity",
+        "Identity ",
+        "1,2,3,4,5,6,7",
+        "M",
+        "M 0",
+        "M 0,0 L",
+        "M 0,0 L 1",
+        "X",
+        "Z",
+        "F",
+        "F2",
+        "F1 M",
+        "M0 0 A",
+        "M0 0 A 1 2 3 4 5 6",
+        "M0 0 A 1 2 3 2 1 5 5",
+        "M0 0 S 1 2 3",
+        "M0 0 T 1",
+        "M0 0 C 1 2 3 4",
+        "M0 0 Q 1 2 3",
+        "M0 0 Z 5 5",
+        "M0 0 L 1 1 F1",
+        "1 2",
+        ":",
+        "::",
+        "-:",
+        "00:00:60",
+        "24:00:00",
+        "0:0:0.123456789012345",
+        "ms-appx:///a b",
+        "http://[::1]:80/x",
+        "://",
+        "%zz",
+        "😀",
+        "bad\u{0}uri",
+        "M0 0 L 1e999999 2",
+        "M0 0 L 999999999999999999999 1",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    corpus.push("1".repeat(10_000));
+    corpus.push("9".repeat(10_000));
+    corpus.push(format!("M0 0 L {} 1", "1".repeat(10_000)));
+    corpus.push(format!("0:0:{}", "9".repeat(10_000)));
+    corpus.push(format!("#{}", "F".repeat(10_000)));
+    corpus.push("M0 0 L ".to_string() + &"1,".repeat(5_000));
+    assert!(corpus.len() >= 50);
+
+    let base = Uri::parse("ms-appx:///Assets/").expect("valid base");
+    for s in &corpus {
+        let outcomes = [
+            thickness_from_string(s).is_ok(),
+            point_from_string(s).is_ok(),
+            size_from_string(s).is_ok(),
+            rect_from_string(s).is_ok(),
+            grid_length_from_string(s).is_ok(),
+            corner_radius_from_string(s).is_ok(),
+            duration_from_string(s).is_ok(),
+            key_time_from_string(s).is_ok(),
+            color_from_string(s).is_ok(),
+            matrix_from_string(s).is_ok(),
+            font_weight_from_string(s).is_ok(),
+            parse_geometry(s).is_ok(),
+            Uri::parse(s).is_ok(),
+            base.combine(s).is_ok(),
+        ];
+        assert_eq!(outcomes.len(), 14);
+    }
 }
