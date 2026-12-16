@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Object Model and API Model
 status: verifying
-stopped_at: Completed 02-19-PLAN.md
-last_updated: "2026-12-16T15:43:59.467Z"
+stopped_at: Completed 02-21-PLAN.md
+last_updated: "2026-12-16T16:30:19.535Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 02 execution started
-state_head: eeb1138e55e87af02b7e5825f1ad196b3c7696a2
+state_head: e79ce770996d4e9967423a6179e3cd2201b91628
 progress:
   total_phases: 10
   completed_phases: 1
-  total_plans: 35
-  completed_plans: 35
+  total_plans: 36
+  completed_plans: 36
   percent: 10
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 ## Current Position
 
 Phase: 02 (Object Model and API Model) — EXECUTING
-Plan: 20 of 20
+Plan: 21 of 21
 Status: Phase complete — ready for verification
 Last activity: 2026-12-16 — Phase 02 execution started
 
@@ -65,6 +65,7 @@ Progress: [█░░░░░░░░░] 10%
 | Phase 02 P18 | 1 min | 2 tasks | 2 files |
 | Phase 02 P20 | 2 min | 2 tasks | 11 files |
 | Phase 02 P19 | 1 min | 2 tasks | 2 files |
+| Phase 02 P21 | 2min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,7 @@ Recent decisions affecting current work:
 - [Phase 02]: Completed-plan awaiting violations are reported per inventory entry against the inventory path (8 entries), not per citing Rust file.
 - [Phase 02]: SetValue(UnsetValue) is ClearValue in WinUI DXaml; Rust/C expose clear_value / uno_clear_value, so the upstream test awaits the milestone-two C# projection.
 - [Phase 02]: Text formatting family owner lookups use is_assignable_from, and IsTextScaleFactorEnabled is the eighth family member (OBJM-05, WR-09)
+- [Phase 02]: 02-21: ObservableVector drops displaced values after the items borrow ends and before VectorChanged dispatch (matches property_system::update)
 
 ### Pending Todos
 
@@ -114,6 +116,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-16T15:43:59.119Z
-Stopped at: Completed 02-19-PLAN.md
+Last session: 2026-12-16T16:30:19.174Z
+Stopped at: Completed 02-21-PLAN.md
 Resume file: None
