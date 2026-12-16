@@ -399,14 +399,20 @@ Not a rename/refactor phase. One migration-like item: `crates/uno-skia-sys` move
 | A6 | Composition objects can reuse the DependencyObject allocation header | Pitfall 11 | ABI/model decision (one-way); confirm before 03-04 |
 | A7 | fontique's Windows fallback picks the same fallback faces as Skia's DWrite `matchFamilyStyleCharacter` for the corpus | D-09 runtime | Desktop runtime fallback differs from Uno; tests use committed fonts so goldens are unaffected |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **WrapGrid scope (criterion 1).** What we know: WinUI WrapGrid is a virtualizing items-host panel; Uno has no working WrapGrid. Recommendation: port VariableSizedWrapGrid in 03-02, inventory WrapGrid tests as `awaiting:phase7:items-host`, and get owner sign-off that criterion 1's "WrapGrid" is satisfied by VariableSizedWrapGrid in this phase.
+   **RESOLVED:** Owner decision D-21 (03-CONTEXT.md): criterion 1's "WrapGrid" is satisfied by VariableSizedWrapGrid in this phase; WinUI WrapGrid moves to Phase 7 (LAYT-03) with its tests inventoried as `awaiting:phase7:items-host`. VariableSizedWrapGrid and the shared `WrapGrid.ComputeAlignmentOffsets` helper are ported in plan 03-17.
 2. **Where expected numbers at non-100% scales come from.** Recommendation: Uno oracle JSON (Pitfall 1); needs local Uno build (same as uno-capture today).
+   **RESOLVED:** Adopted as recommended. Plan 03-02 builds the Uno-driven layout oracle (`tools/oracles/layout-oracle`, JSON under `tests/oracle/layout`) that emits expected numbers at 100/125/150/175% (D-03); the panel/shape/image plans assert against it, with D-02 governing sub-pixel disagreements.
 3. **Linux goldens.** D-08 says goldens reproduce on Linux CI; current policy keeps ubuntu informational and cross-OS is unmeasured. Recommendation: keep ubuntu informational; measure in this phase and record.
+   **RESOLVED:** Adopted as recommended. Plan 03-12 keeps the ubuntu image-diff job informational and uploads the candidates; plan 03-23 measures the cross-OS difference from those artifacts and records it in the phase SUMMARY (APP-04 note). D-08's committed fonts stay the basis for reproducibility.
 4. **`awaiting:phase3:host` entries.** None exist in `tracking/upstream-tests/` (only the README example). Nothing to sweep; the planner should not budget for it.
+   **RESOLVED:** Confirmed; no plan budgets a sweep of `awaiting:phase3:host` entries. Plans add their own `awaiting:<phase>:<reason>` entries per D-12.
 5. **`uno-layout` as a crate vs a module** (Pitfall 6) — decide in 03-01.
+   **RESOLVED:** Claude's discretion (03-CONTEXT.md, crate boundaries), settled in plan 03-01: no `uno-layout` crate; the layout manager is a module inside `uno-element`, because Measure needs tree walks and the panels live in `uno-element`.
 6. **Plan ordering.** The roadmap puts hosts in 03-10; the headless host (or at least its raster replay + fake clock) must land right after 03-04/03-05 so 03-02/03/06/07/09 goldens can run. Recommend splitting 03-10 into headless (early) and Win32 (last), or moving the headless half into 03-05.
+   **RESOLVED:** Settled by the plan set: the roadmap's 03-01..03-10 outline was re-sliced into 23 plans. `uno-host-headless` is created in 03-01, its single-threaded fake-clock host (D-07) lands in 03-12 (wave 5) before any golden-producing plan, and the Win32 host is split out as 03-11 (wave 4), joined with the headless path in 03-23. Plans before 03-12 verify against oracle numbers and unit tests, not goldens.
 
 ## Environment Availability
 
