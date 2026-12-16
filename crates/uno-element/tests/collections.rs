@@ -810,6 +810,115 @@ fn displaced_foreign_release_runs_before_vector_changed_dispatch() {
     assert_eq!(take_events(), vec![(CollectionChange::ItemRemoved, 0)]);
 }
 
+// REVIEW CR-01: a release callback that mutates the vector must have its VectorChanged
+// delivered after the outer mutation's, so an observer replaying events stays in sync.
+
+/// Replays `events` against a mirror of `initial` items and returns the mirror's final length,
+/// panicking when an event index is out of range for the mirror at that point.
+fn replay_len(initial: u32, events: &[(CollectionChange, u32)]) -> u32 {
+    let mut len = initial;
+    for &(change, index) in events {
+        match change {
+            CollectionChange::ItemRemoved | CollectionChange::ItemChanged => {
+                assert!(index < len, "{change:?}({index}) out of range for mirror len {len}");
+                if change == CollectionChange::ItemRemoved {
+                    len -= 1;
+                }
+            }
+            CollectionChange::ItemInserted => {
+                assert!(index <= len, "ItemInserted({index}) past mirror len {len}");
+                len += 1;
+            }
+            CollectionChange::Reset => panic!("unexpected Reset"),
+        }
+    }
+    len
+}
+
+#[test]
+fn set_at_reentrant_release_events_arrive_in_mutation_order() {
+    let vector = vector_target();
+    vector.append(text("a"));
+    vector.append(foreign());
+    vector.add_vector_changed(record_observer_order, ptr::null_mut());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.set_at(1, text("replacement")).unwrap();
+
+    assert_released(1, 2);
+    let events = take_events();
+    assert_eq!(
+        events,
+        vec![
+            (CollectionChange::ItemChanged, 1),
+            (CollectionChange::ItemRemoved, 1)
+        ]
+    );
+    assert_eq!(replay_len(2, &events), vector.size());
+}
+
+#[test]
+fn remove_at_reentrant_release_events_arrive_in_mutation_order() {
+    let vector = vector_target();
+    vector.append(foreign());
+    vector.append(text("a"));
+    vector.append(text("sentinel"));
+    vector.add_vector_changed(record_observer_order, ptr::null_mut());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.remove_at(0).unwrap();
+
+    assert_released(1, 2);
+    let events = take_events();
+    assert_eq!(
+        events,
+        vec![
+            (CollectionChange::ItemRemoved, 0),
+            (CollectionChange::ItemRemoved, 1)
+        ]
+    );
+    assert_eq!(replay_len(3, &events), vector.size());
+    assert_eq!(vector.get_at(0).unwrap(), text("a"));
+}
+
+#[test]
+fn remove_at_end_reentrant_release_events_arrive_in_mutation_order() {
+    let vector = vector_target();
+    vector.append(text("sentinel"));
+    vector.append(foreign());
+    vector.add_vector_changed(record_observer_order, ptr::null_mut());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.remove_at_end().unwrap();
+
+    assert_released(1, 1);
+    let events = take_events();
+    assert_eq!(
+        events,
+        vec![
+            (CollectionChange::ItemRemoved, 1),
+            (CollectionChange::ItemRemoved, 0)
+        ]
+    );
+    assert_eq!(replay_len(2, &events), vector.size());
+}
+
+#[test]
+fn replace_all_reentrant_release_reset_arrives_first() {
+    let vector = vector_target();
+    vector.append(foreign());
+    vector.add_vector_changed(record_observer_order, ptr::null_mut());
+    RELEASE_REMOVES_LAST.with(|r| r.set(true));
+
+    vector.replace_all(vec![text("a"), text("sentinel")]);
+
+    assert_released(1, 2);
+    assert_eq!(
+        take_events(),
+        vec![(CollectionChange::Reset, 0), (CollectionChange::ItemRemoved, 1)]
+    );
+}
+
 #[test]
 fn removing_last_object_with_foreign_release_reenters_vector() {
     let baseline = live_objects();
