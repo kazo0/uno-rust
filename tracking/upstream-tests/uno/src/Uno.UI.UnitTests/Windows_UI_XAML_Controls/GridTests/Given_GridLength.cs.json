@@ -11,6 +11,10 @@
     {
       "disposition": "ported",
       "name": "When_FromValueAndType_Then_DoublePrecisionIsKept"
+    },
+    {
+      "disposition": "n/a:winui-differs;ported-as-when_string_matches_winui_grid_length_from_string",
+      "name": "When_String"
     }
   ]
 }

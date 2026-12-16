@@ -6,6 +6,14 @@
   "tests": [
     {
       "disposition": "ported",
+      "name": "When_Adding_Durations"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Comparing_Durations"
+    },
+    {
+      "disposition": "ported",
       "name": "When_Duration_Is_Automatic"
     },
     {
@@ -15,6 +23,10 @@
     {
       "disposition": "n/a:winui-differs",
       "name": "When_Duration_Is_TimeSpan"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Subtracting_Durations"
     }
   ]
 }

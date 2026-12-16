@@ -39,11 +39,12 @@ struct Header {
     tests: Vec<SourceRef>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Disposition {
     Ported,
     Undecided,
-    Awaiting,
+    /// Awaiting a later phase or plan; holds the `<phase-or-plan>` token.
+    Awaiting(String),
     NotApplicable,
 }
 
@@ -262,7 +263,7 @@ fn parse_disposition(d: &str) -> Result<Disposition, String> {
         if phase.is_empty() || reason.is_empty() {
             return Err(format!("awaiting needs <phase-or-plan>:<reason>, got `{d}`"));
         }
-        return Ok(Disposition::Awaiting);
+        return Ok(Disposition::Awaiting(phase.to_string()));
     }
     if let Some(reason) = d.strip_prefix("n/a:") {
         if reason.trim().is_empty() {
@@ -279,9 +280,9 @@ fn extract_csharp_tests(text: &str) -> Vec<String> {
     for (i, line) in lines.iter().enumerate() {
         let t = line.trim();
         if t == "[TestMethod]" || t == "[DataTestMethod]" {
-            for l in lines.iter().skip(i + 1).take(6) {
+            for l in lines.iter().skip(i + 1) {
                 let lt = l.trim();
-                if lt.is_empty() || lt.starts_with('[') {
+                if lt.is_empty() || lt.starts_with('[') || lt.starts_with("//") {
                     continue;
                 }
                 if let Some(n) = parse_method_name(lt) {
@@ -529,11 +530,37 @@ fn is_ok(log: &BTreeMap<String, String>, name: &str) -> bool {
     log.get(name).is_some_and(|s| s == "ok")
 }
 
+/// Plan ids with a `<id>-SUMMARY.md` under `.planning/phases/*` (for example `02-13`).
+/// A missing `.planning/phases` directory yields an empty set.
+fn completed_plan_ids(root: &Path) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    let Ok(phases) = fs::read_dir(root.join(".planning/phases")) else {
+        return ids;
+    };
+    for dir in phases.filter_map(|e| e.ok().map(|e| e.path())) {
+        if !dir.is_dir() {
+            continue;
+        }
+        let Ok(files) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for file in files.filter_map(|e| e.ok().map(|e| e.path())) {
+            if let Some(name) = file.file_name().and_then(|n| n.to_str())
+                && let Some(id) = name.strip_suffix("-SUMMARY.md")
+            {
+                ids.insert(id.to_string());
+            }
+        }
+    }
+    ids
+}
+
 fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String> {
     let model = load_model(root)?;
     let deviations = deviation_files(root)?;
     let log = test_log.map(parse_test_log);
     let ported = ported_files(root)?;
+    let completed_plans = completed_plan_ids(root);
     let mut report = CheckReport::default();
 
     let mut citing: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -649,6 +676,11 @@ fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String>
             let Some(tests) = v["tests"].as_array() else {
                 return Err(format!("{}: `tests` is not an array", inv_path.display()));
             };
+            let inv_rel = inv_path
+                .strip_prefix(root)
+                .unwrap_or(&inv_path)
+                .to_string_lossy()
+                .replace('\\', "/");
             for t in tests {
                 let Some(name) = t["name"].as_str() else {
                     continue;
@@ -704,7 +736,14 @@ fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String>
                             }
                         }
                     }
-                    Ok(Disposition::Awaiting) | Ok(Disposition::NotApplicable) => {}
+                    Ok(Disposition::Awaiting(token)) => {
+                        if completed_plans.contains(&token) {
+                            report.violations.push(format!(
+                                "{inv_rel}: {name}: awaiting:{token} names a completed plan ({token}-SUMMARY.md exists); port or re-disposition it"
+                            ));
+                        }
+                    }
+                    Ok(Disposition::NotApplicable) => {}
                 }
             }
         }
@@ -1212,6 +1251,68 @@ public class Given_Foo
 }
 "#;
         assert_eq!(extract_csharp_tests(text), vec!["When_B", "When_A"]);
+    }
+
+    #[test]
+    fn extracts_test_after_many_attribute_lines() {
+        let text = r#"
+public class Given_Foo
+{
+    [TestMethod]
+    [GitHubWorkItem("https://x")]
+    [DataRow(1)]
+    [DataRow(1)]
+    [DataRow(1)]
+    [DataRow(1)]
+    [DataRow(1)]
+    // comment
+    public void When_ReplaceRange_Mutates_Then_Indexed_Walk_Is_Invalidated(int a)
+    {
+    }
+}
+"#;
+        assert_eq!(
+            extract_csharp_tests(text),
+            vec!["When_ReplaceRange_Mutates_Then_Indexed_Walk_Is_Invalidated"]
+        );
+    }
+
+    #[test]
+    fn awaiting_a_completed_plan_is_a_violation() {
+        let root = fixture(
+            "awaiting-completed",
+            &[
+                ("api/model/uno-api.json", MODEL_EMPTY),
+                ("crates/demo/Cargo.toml", CRATE_TOML),
+                (
+                    "crates/demo/src/lib.rs",
+                    "//! Port of:\n//!   uno@2644c82a6f src/Foo.cs\n//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Foo.cs\n\npub fn f() {}\n",
+                ),
+                (
+                    "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Foo.cs.json",
+                    &inventory(
+                        "uno",
+                        "src/Uno.UI.UnitTests/Foo.cs",
+                        &[
+                            ("When_A", "awaiting:02-13:tree"),
+                            ("When_B", "awaiting:02-99:later"),
+                            ("When_C", "awaiting:phase4:binding"),
+                        ],
+                    ),
+                ),
+                (
+                    ".planning/phases/02-x/02-13-SUMMARY.md",
+                    "---\nstatus: complete\n---\n",
+                ),
+            ],
+        );
+        let report = check(&root, "");
+        assert_eq!(report.violations.len(), 1, "{:?}", report.violations);
+        assert!(
+            report.violations[0].contains("02-13"),
+            "{:?}",
+            report.violations
+        );
     }
 
     #[test]

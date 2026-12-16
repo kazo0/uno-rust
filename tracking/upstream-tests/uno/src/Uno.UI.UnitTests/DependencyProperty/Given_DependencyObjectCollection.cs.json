@@ -11,6 +11,10 @@
     {
       "disposition": "n/a:uno-only-replace-range-indexed-walk",
       "name": "When_ReplaceRange_Does_Not_Mutate_Then_Indexed_Walk_Remains_Valid"
+    },
+    {
+      "disposition": "n/a:uno-only-replacerange-versioned-walk",
+      "name": "When_ReplaceRange_Mutates_Then_Indexed_Walk_Is_Invalidated"
     }
   ]
 }

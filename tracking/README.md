@@ -50,7 +50,10 @@ every test needs a disposition, so nothing is silently dropped (D-09).
 
 An empty reason (e.g. `awaiting:phase3:` or `n/a:`) and any unknown disposition fail
 `--check`. `--check` also fails when a `ported` test has no Rust test of the mapped name in
-the owning crate, asserts nothing, or is not `ok` in the test log.
+the owning crate, asserts nothing, or is not `ok` in the test log. An `awaiting:<token>`
+disposition fails when `<token>` names a plan that has completed (a `<token>-SUMMARY.md`
+exists under `.planning/phases/`): an awaiting disposition must not point at finished work —
+port the test or re-disposition it with a reason grounded in the upstream body.
 
 ## Running the tracker
 
