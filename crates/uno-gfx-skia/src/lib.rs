@@ -31,3 +31,12 @@ pub use skia_drawing_factory::SkiaDrawingFactory;
 pub use skia_font_provider::SkiaFontProvider;
 pub use skia_image_decoder::SkiaImageDecoder;
 pub use uno_gfx::GfxError;
+
+impl SkiaDrawingFactory {
+    /// Loads libSkiaSharp from `UNO_SKIA_LIB` or the workspace cache written by
+    /// `tools/fetch-skia.ps1`.
+    pub fn load_default() -> Result<Self, GfxError> {
+        let path = uno_skia_sys::locate_library().map_err(GfxError::LibraryLoad)?;
+        Self::load(path)
+    }
+}

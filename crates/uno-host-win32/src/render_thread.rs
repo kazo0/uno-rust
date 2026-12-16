@@ -1,0 +1,232 @@
+//! Host-owned render thread: owns the surface and replays committed snapshots off the UI
+//! thread (D-06, APP-03).
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32WindowWrapper.RenderThread.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
+
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+
+use uno_composition::FrameSnapshot;
+
+/// A replayed frame's pixels (RGBA8, unpremultiplied), handed to a host that presents on the UI
+/// thread (softbuffer's surface is `!Send`, so the UI thread copies these into its buffer).
+#[derive(Clone)]
+pub struct FramePixels {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// One frame handed from the UI thread to the render thread.
+pub struct RenderJob {
+    pub frame_id: u64,
+    pub snapshot: FrameSnapshot,
+}
+
+/// Completion reported back to the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenderEvent {
+    Presented { frame_id: u64 },
+    Failed { message: String },
+}
+
+/// Result of [`RenderThread::submit`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubmitOutcome {
+    /// The job is the render thread's next frame.
+    Submitted,
+    /// A frame was already in flight; the job replaced any older waiting job (newest wins).
+    Held,
+}
+
+/// The surface/context the render thread owns for its lifetime.
+pub trait RenderTarget {
+    /// Resizes the target for the snapshot's `size_px` before replay.
+    fn resize(&mut self, width: u32, height: u32) -> Result<(), String>;
+    /// Replays `snapshot` into the target.
+    fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String>;
+    /// Presents the replayed frame.
+    fn present(&mut self) -> Result<(), String>;
+    /// Encodes the last replayed frame as PNG (used by `--capture`).
+    fn encode_png(&self) -> Result<Vec<u8>, String>;
+    /// Pixels for a host that presents on the UI thread; `None` when the target presents itself.
+    fn take_pixels(&mut self) -> Option<FramePixels> {
+        None
+    }
+}
+
+/// Host notifier called from the render thread; `fn`-pointer + ctx (no boxed closures).
+pub type NotifyFn = fn(usize, RenderEvent);
+
+/// The host-owned render thread. The UI thread commits snapshots and submits them; the render
+/// thread waits on a condvar, replays and presents, and notifies the host of the outcome.
+pub struct RenderThread {
+    slot: Arc<(Mutex<Slot>, Condvar)>,
+    pixels: Arc<Mutex<Option<FramePixels>>>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+struct Slot {
+    pending: Option<RenderJob>,
+    in_flight: bool,
+    stop: bool,
+}
+
+impl RenderThread {
+    /// Starts the render thread. `create_target` runs on the render thread itself, so GPU state
+    /// is created and lives there only (T-03-25).
+    pub fn spawn(
+        create_target: Box<dyn FnOnce() -> Result<Box<dyn RenderTarget>, String> + Send>,
+        notify: NotifyFn,
+        notify_ctx: usize,
+        capture_path: Option<PathBuf>,
+    ) -> RenderThread {
+        let slot = Arc::new((
+            Mutex::new(Slot {
+                pending: None,
+                in_flight: false,
+                stop: false,
+            }),
+            Condvar::new(),
+        ));
+        let pixels = Arc::new(Mutex::new(None));
+        let thread_slot = Arc::clone(&slot);
+        let thread_pixels = Arc::clone(&pixels);
+        let handle = std::thread::Builder::new()
+            .name("uno-render".to_string())
+            .spawn(move || {
+                render_loop(
+                    thread_slot,
+                    thread_pixels,
+                    create_target,
+                    notify,
+                    notify_ctx,
+                    capture_path,
+                );
+            })
+            .expect("spawn the render thread");
+        RenderThread {
+            slot,
+            pixels,
+            handle: Some(handle),
+        }
+    }
+
+    /// Hands `job` to the render thread. When a frame is already in flight the newest job is
+    /// held (replacing any older waiting job) and rendered after the in-flight frame, matching
+    /// Uno's re-enqueue flag; it is never silently dropped.
+    pub fn submit(&self, job: RenderJob) -> SubmitOutcome {
+        let (lock, condvar) = &*self.slot;
+        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.in_flight || slot.pending.is_some() {
+            slot.pending = Some(job);
+            SubmitOutcome::Held
+        } else {
+            slot.pending = Some(job);
+            condvar.notify_one();
+            SubmitOutcome::Submitted
+        }
+    }
+
+    /// Takes the pixels of the most recently replayed frame, when the target produced any.
+    pub fn take_pixels(&self) -> Option<FramePixels> {
+        self.pixels.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
+
+impl Drop for RenderThread {
+    fn drop(&mut self) {
+        {
+            let (lock, condvar) = &*self.slot;
+            let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+            slot.stop = true;
+            condvar.notify_all();
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn render_loop(
+    slot: Arc<(Mutex<Slot>, Condvar)>,
+    pixels: Arc<Mutex<Option<FramePixels>>>,
+    create_target: Box<dyn FnOnce() -> Result<Box<dyn RenderTarget>, String> + Send>,
+    notify: NotifyFn,
+    notify_ctx: usize,
+    capture_path: Option<PathBuf>,
+) {
+    let mut target = match create_target() {
+        Ok(target) => target,
+        Err(message) => {
+            notify(notify_ctx, RenderEvent::Failed { message });
+            return;
+        }
+    };
+    loop {
+        let job = {
+            let (lock, condvar) = &*slot;
+            let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+            while state.pending.is_none() && !state.stop {
+                state = condvar.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
+            if state.stop {
+                return;
+            }
+            state.in_flight = true;
+            state.pending.take().expect("pending job")
+        };
+        // T-03-24: a replay panic is caught per frame and reported; nothing unwinds the thread.
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            run_job(target.as_mut(), &job, capture_path.as_deref(), &pixels)
+        }));
+        let event = match outcome {
+            Ok(Ok(())) => RenderEvent::Presented {
+                frame_id: job.frame_id,
+            },
+            Ok(Err(message)) => RenderEvent::Failed { message },
+            Err(payload) => RenderEvent::Failed {
+                message: panic_message(payload),
+            },
+        };
+        {
+            let (lock, _) = &*slot;
+            let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+            state.in_flight = false;
+        }
+        notify(notify_ctx, event);
+    }
+}
+
+fn run_job(
+    target: &mut dyn RenderTarget,
+    job: &RenderJob,
+    capture_path: Option<&Path>,
+    pixels: &Mutex<Option<FramePixels>>,
+) -> Result<(), String> {
+    let (width, height) = job.snapshot.size_px;
+    target.resize(width, height)?;
+    target.replay(&job.snapshot)?;
+    if let Some(path) = capture_path {
+        let png = target.encode_png()?;
+        std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display()))?;
+    }
+    target.present()?;
+    if let Some(frame) = target.take_pixels() {
+        *pixels.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame);
+    }
+    Ok(())
+}
+
+fn panic_message(payload: Box<dyn Any + Send>) -> String {
+    let detail = payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string());
+    format!("render thread panicked: {detail}")
+}

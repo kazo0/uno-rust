@@ -6,3 +6,13 @@
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Rendering/Win32RenderPacer.cs
 
 #![cfg(windows)]
+
+mod host;
+mod render_thread;
+mod surfaces;
+
+pub use host::{FrameCallback, FrameInfo, HostConfig, run};
+pub use render_thread::{
+    FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread, SubmitOutcome,
+};
+pub use surfaces::{RasterTarget, SoftwareSurface};
