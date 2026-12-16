@@ -89,7 +89,7 @@ Plans:
   3. Work posted from another thread and `DispatcherTimer` ticks run only inside `pump` on a fake clock, and dropping a 10k-node tree returns live-object counters to zero with no strong cycles.
   4. Loaded, Unloaded, enter and leave fire in WinUI's order on a built tree, `FindName` resolves per template and UserControl name scope, and a routed event bubbles, honours `Handled`, and reaches `AddHandler(handledEventsToo)` handlers.
   5. A C test harness built only against the generated header creates an object, sets and gets a property by stable ID, stores a `Foreign` custom-property value, receives a change callback, and gets a stale-handle status for a freed handle. The port tracker reports members present, upstream tests ported and tests passing per file, and CI rejects `todo!`, `unimplemented!` and unwaived `#[ignore]`.
-**Plans**: 6/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
+**Plans**: 8/16 plans executed (9 waves; the 10 topics above, split to 2-3 tasks per plan)
 
 Plans:
 **Wave 1**
@@ -105,8 +105,8 @@ Plans:
 - [x] 02-06-PLAN.md — W3: XamlOM extractor and full API model regenerated with IDs kept (ABI-01)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-07-PLAN.md — W4: Metadata lookup, base chaining, dynamic type/property range (OBJM-01)
-- [ ] 02-08-PLAN.md — W4: WinUI default values extracted and checked against Uno (OBJM-03, ABI-01)
+- [x] 02-07-PLAN.md — W4: Metadata lookup, base chaining, dynamic type/property range (OBJM-01)
+- [x] 02-08-PLAN.md — W4: WinUI default values extracted and checked against Uno (OBJM-03, ABI-01)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 02-09-PLAN.md — W5: Property store core - Value, DependencyObject/Property, ClassVTable, callbacks, custom DPs with Foreign values, SolidColorBrush (OBJM-03, ABI-03, OBJM-06)
@@ -317,7 +317,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
-| 2. Object Model and API Model | 6/16 | In Progress | - |
+| 2. Object Model and API Model | 8/16 | In Progress | - |
 | 3. Layout, Composition, Text and First Pixels | 0/10 | Not started | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
