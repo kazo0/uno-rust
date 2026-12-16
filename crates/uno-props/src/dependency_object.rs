@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use smallvec::SmallVec;
-use uno_base::{Owner, Strong};
+use uno_base::{Owner, Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 
 use crate::class_vtable::ClassVTable;
@@ -69,6 +69,9 @@ pub struct DependencyObject {
     pub(crate) store: RefCell<SmallVec<[(PropertyIndex, Entry); 4]>>,
     pub(crate) observers: RefCell<Vec<Observer>>,
     pub(crate) class_data: RefCell<Option<Box<dyn Any>>>,
+    /// One parent pointer per object (ARCHITECTURE §2): weak so a parent owns its children
+    /// without a cycle. Framework-internal, not part of the projected API.
+    parent: RefCell<Option<Weak<DependencyObject>>>,
 }
 
 impl DependencyObject {
@@ -81,7 +84,24 @@ impl DependencyObject {
             store: RefCell::new(SmallVec::new()),
             observers: RefCell::new(Vec::new()),
             class_data: RefCell::new(None),
+            parent: RefCell::new(None),
         })
+    }
+
+    /// The object's parent, upgraded from the weak link, or `None` when it has no parent or
+    /// the parent has been released.
+    ///
+    /// Framework-internal (`CDependencyObject::GetParent`): not part of the projected API.
+    pub fn parent(&self) -> Option<Strong<DependencyObject>> {
+        self.parent.borrow().as_ref().and_then(Weak::upgrade)
+    }
+
+    /// Sets or clears the object's parent link (`CDependencyObject::SetParent`).
+    ///
+    /// Framework-internal, not part of the projected API: tree operations (`UIElementCollection`
+    /// and `ContentControl`/`UserControl` content changes) call this; app code does not.
+    pub fn set_parent(&self, parent: Option<&Strong<DependencyObject>>) {
+        *self.parent.borrow_mut() = parent.map(Strong::downgrade);
     }
 
     /// Allocates an object of the vtable's own type index.

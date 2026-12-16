@@ -44,8 +44,16 @@ pub enum CollectionError {
     /// The index is outside the range the operation accepts; nothing was mutated or raised.
     OutOfRange,
     /// The value is not of the kind this collection accepts (a `DependencyObjectCollection`
-    /// accepts only [`Value::Object`]).
+    /// accepts only [`Value::Object`], a `UIElementCollection` only UIElement-derived objects).
     TypeMismatch,
+    /// The element is already the child of another element (WinUI
+    /// `AG_E_MANAGED_ELEMENT_ASSOCIATED`: "Element is already the child of another element.").
+    AlreadyParented,
+    /// Adding the element would form a cycle: it is the collection's owner or one of the
+    /// owner's ancestors (WinUI `CDOCollection::CycleCheck`).
+    Cycle,
+    /// The collection's owner object has been released; no parent can be assigned.
+    Detached,
 }
 
 impl fmt::Display for CollectionError {
@@ -53,6 +61,11 @@ impl fmt::Display for CollectionError {
         match self {
             CollectionError::OutOfRange => f.write_str("collection index out of range"),
             CollectionError::TypeMismatch => f.write_str("value is not a DependencyObject"),
+            CollectionError::AlreadyParented => {
+                f.write_str("element is already the child of another element")
+            }
+            CollectionError::Cycle => f.write_str("element cannot be added to its own descendant"),
+            CollectionError::Detached => f.write_str("collection has no live owner"),
         }
     }
 }

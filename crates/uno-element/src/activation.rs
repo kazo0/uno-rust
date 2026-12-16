@@ -1,0 +1,102 @@
+//! Activation by type name from the generated static tables (OBJM-01).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/components/metadata/MetadataAPI.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/inc/MetadataAPI.h
+//!
+//! `activate` resolves a full, case-sensitive type name through `uno_meta::type_by_name` and
+//! constructs the object from a static vtable slice sorted by `TypeIndex` (binary search, no
+//! per-type registration at startup, PROJECT.md binary-size rule). Types flagged abstract or
+//! static, and types with no vtable in this phase, return [`ActivationError::NotActivatable`].
+//! A runtime-registered dynamic type (`TypeIndex >= DYNAMIC_BASE`) walks its base chain to the
+//! first static type with a vtable and creates through that vtable with its own `TypeIndex`.
+
+use std::fmt;
+
+use uno_base::Strong;
+use uno_meta::dynamic_metadata::DYNAMIC_BASE;
+use uno_meta::metadata_api::{TypeIndex, bases, type_by_name, type_info};
+use uno_meta::tables::{TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC};
+use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
+
+use crate::canvas::Canvas;
+use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
+use crate::framework_element::FrameworkElement;
+use crate::item_collection::ItemCollection;
+use crate::panel::Panel;
+use crate::ui_element::UIElement;
+
+/// Why activation by name did not produce an object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivationError {
+    /// No type with that name exists in the static tables or the dynamic registry.
+    UnknownType,
+    /// The type is abstract/static, or has no implementation vtable in this phase.
+    NotActivatable,
+}
+
+impl fmt::Display for ActivationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ActivationError::UnknownType => f.write_str("unknown type"),
+            ActivationError::NotActivatable => f.write_str("type is not activatable"),
+        }
+    }
+}
+
+impl std::error::Error for ActivationError {}
+
+/// Every implemented class vtable, sorted by `TypeIndex` for binary search. Types with no
+/// entry here are table-only and return [`ActivationError::NotActivatable`].
+pub static VTABLES: &[&ClassVTable] = &[
+    UIElement::class_vtable(),                  // 1
+    Panel::class_vtable(),                      // 10
+    &DEPENDENCY_OBJECT_VTABLE,                  // 15
+    FrameworkElement::class_vtable(),           // 16
+    Canvas::class_vtable(),                     // 227
+    ItemCollection::class_vtable(),             // 319
+    DependencyObjectCollection::class_vtable(), // 509
+    SolidColorBrush::class_vtable(),            // 840
+];
+
+fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
+    VTABLES
+        .binary_search_by_key(&type_index, |vtable| vtable.type_index)
+        .ok()
+        .map(|index| VTABLES[index])
+}
+
+fn create_with(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {
+    match vtable.create {
+        Some(create) => create(type_index),
+        None => DependencyObject::with_type(type_index, vtable),
+    }
+}
+
+/// Creates an object for a resolved type index (OBJM-01). Never panics.
+pub fn activate_type(type_index: TypeIndex) -> Result<Strong<DependencyObject>, ActivationError> {
+    let info = type_info(type_index).ok_or(ActivationError::UnknownType)?;
+    if info.flags() & (TYPE_FLAG_ABSTRACT | TYPE_FLAG_STATIC) != 0 {
+        return Err(ActivationError::NotActivatable);
+    }
+    if type_index.0 >= DYNAMIC_BASE {
+        // A dynamic type has no vtable of its own: walk bases to the first static type with
+        // one and create with the dynamic type's own TypeIndex.
+        for base in bases(type_index) {
+            if let Some(vtable) = find_vtable(base) {
+                return Ok(create_with(type_index, vtable));
+            }
+        }
+        return Err(ActivationError::NotActivatable);
+    }
+    match find_vtable(type_index) {
+        Some(vtable) => Ok(create_with(type_index, vtable)),
+        None => Err(ActivationError::NotActivatable),
+    }
+}
+
+/// Creates an object by its full API-model type name (exact, case-sensitive).
+pub fn activate(name: &str) -> Result<Strong<DependencyObject>, ActivationError> {
+    let type_index = type_by_name(name).ok_or(ActivationError::UnknownType)?;
+    activate_type(type_index)
+}
