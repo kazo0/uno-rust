@@ -20,10 +20,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-14)
+See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 01 — Spikes, Baseline and Tooling
+**Current focus:** Phase 2 — Object Model and API Model
 
 ## Current Position
 
@@ -88,15 +88,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 1]: Rust into .NET 11 WASM is the riskiest assumption (`exnref` encoding mismatch plus `wasm-opt` relink failure, dotnet/runtime #132858). Failure means milestone-one WASM is Rust-only.
-- [Phase 1]: Skia C API coverage of Uno's paint calls is unverified; fallback is `skia-safe` 0.159.0.
-- [Phase 1]: Bidi source has no strong candidate; Rust toolchain pin must come from the spike result, not the registry.
-- [Phase 1]: New dependencies (winit, bindgen, harfrust, ICU4X and the rest of STACK.md) need owner approval as a set.
 - [Phase 2]: API-model source of truth (IDL vs XamlOM vs Uno stubs) is unestablished; WinUI pin (`1.6-stable` vs FerroUI's newer) must be chosen per control.
 - [Phase 5]: The manipulation and inertia engine has no DirectManipulation off Windows and is a hidden dependency of every scrolling control.
 - [Phase 6]: The "zero unknowns" corpus gate only holds modulo deferred v2 (Tier 3) controls; the unknowns report is the work queue.
-- Local MSVC lacks desktop CRT libs (only onecore): export LIB='C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Tools\MSVC\14.51.36231\lib\onecore\x64' before cargo, or owner adds VS component Microsoft.VisualStudio.Component.VC.Tools.x86.x64 (see X:/src/uno-rust/TOOLCHAIN.md)
-- TOOL-04 gap 1: resolved 2026-12-16 — owner accepted option 1 (Chefs Uno 6.6 trimmed baseline, Gallery untrimmed ceiling only); plan 01-16 superseded
+- [Follow-up from Phase 1]: CR-01 in `baseline/run.ps1` (deferred by owner override) — the interrupted-traced-run path can mix two builds in one cell; fix before the next baseline measurement (01-VERIFICATION.md override 2, 01-REVIEW.md).
+- [Follow-up from Phase 1]: Uno 7 trimmed publishes stall in ILLink (dotnet/runtime #136766, fix PR #136767 open) — re-measure Gallery trimmed via `-p:BaselineILLinkPackVersion` once a fixed pack ships.
 
 ## Deferred Items
 
@@ -108,6 +104,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T23:58:59.129Z
+Last session: 2026-12-16T00:55:00Z
 Stopped at: Phase 01 complete, ready to plan Phase 2
 Resume file: None

@@ -12,7 +12,7 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ A measured baseline exists: a trimmed, published Uno app with startup and frame-time traces, against which the port is judged — Phase 1 (Chefs trimmed at `d3591606`, Uno.Sdk 6.6.42, both D-10 configurations, 20 LFS traces; Gallery recorded untrimmed as a size ceiling by owner override — `baseline/BASELINE.md`)
 
 ### Active
 
@@ -25,7 +25,6 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 - [ ] A runtime XAML loader can load app-supplied resource dictionaries and markup.
 - [ ] Hosts exist for Skia Desktop and WASM; Android, iOS and Linux follow.
 - [ ] `Uno.UWP` / `Uno.WinRT` (the non-UI `Windows.*` APIs) are ported.
-- [ ] A measured baseline exists: a trimmed, published Uno app with startup and frame-time traces, against which the port is judged.
 - [ ] Milestone two: a C# projection lets C# apps run on the same core on all five platforms.
 
 ### Out of Scope
@@ -47,7 +46,7 @@ Key facts that shape the work:
 - **FerroUI is the prior art:** a Rust port of Avalonia, 14,297 `.rs` files, 99.8% name coverage of its in-scope upstream (names, not behaviour). Its value here is the *method* — `docs/porting/PORTING-GUIDE.md`, `TRACKING.md`, `DEVIATIONS.md`, the Roslyn/port-status tooling, the binary-size rules — plus its language-neutral API model and C ABI shape.
 - **A native framework is not automatically smaller:** FerroUI's hello world is 71.5 MB on Windows; WinUI's native framework is 22.3 MB; Uno's managed framework is 17.6 MB untrimmed.
 - **If C# apps remain, .NET remains:** in the measured WASM build, the runtime, native code and base libraries are 48 of 102.6 MB.
-- **No baseline exists.** No trimmed, published Uno app has been measured and no startup or frame-time trace taken on Uno or FerroUI. `X:\src\uno.chefs` and `X:\src\uno.gallery` are available for one.
+- **Baseline (Phase 1).** Chefs at `d3591606` (Uno.Sdk 6.6.42) is the trimmed baseline — default 560.8 MB, aggressive 268.2 MB, first frame ~1.3 s, frame interval ~31 ms p50, 20 EventPipe traces. Gallery stays an untrimmed size ceiling (646.3 MB) by owner override — the Uno 7 trimmed publish stalls in ILLink (dotnet/runtime #136766). See `baseline/BASELINE.md`.
 - **Local sources:** Uno `X:\src\uno` @ `2644c82a6f` (Apache-2.0); WinUI `X:\src\microsoft-ui-xaml` @ `winui3/release/1.6-stable` `14364e6c` (MIT); FerroUI `X:\src\FerroUI` @ `ef5a56e4e`, v0.6.0 (MIT). FerroUI pins a newer WinUI (`winui3/main` `7e4b0c2096be402f51cc8f7d203ebf67cff183d0`).
 - **Uno docs** are available through the Uno Docs MCP server; Microsoft Learn through its MCP server.
 - **Licensing lineage:** WinUI is MIT, Uno is Apache-2.0. FerroRibbon/FerroBoard cite Uno-derived code, so provenance is already an accepted practice in this space; record it per file.
@@ -59,8 +58,8 @@ Key facts that shape the work:
 - **Platform order:** Skia Desktop → WebAssembly → Android / iOS / Linux.
 - **Repository:** separate code repo (path TBD, proposed `X:\src\uno-rust`); planning artifacts stay in this directory. Planning docs are local to this handoff folder.
 - **FerroUI is reference only** — method, API-model shape, C ABI design, WinUI-port docs. Not its code, not its object model, not its delivery rules.
-- **Skia binding is undecided** — `rust-skia`, FerroUI's vendored bindings, or `libSkiaSharp`'s C API. The C-API route is the only one that shares a single Skia instance with SkiaSharp; its coverage of Uno's paint calls is unverified and needs a spike.
-- **WASM linking is unverified** — linking Rust into .NET's Emscripten runtime is plausible but nobody has done it. This is the riskiest single assumption and needs an early spike.
+- **Skia binding: decided** — the `libSkiaSharp` C API behind a `uno-skia` wrapper (ADR 0001, SPIKE-01: 1,120 call sites, 372 members, 0 unexported among Uno's reached paint calls; Verdict GO). `skia-safe` 0.159.0 stays the recorded fallback.
+- **WASM linking: proven** — a Rust `staticlib` links into a .NET 11 browser-wasm app from a clean machine (SPIKE-02, ADR 0002; dotnet/runtime #132858 does not reproduce), and a Rust host draws Skia frames on `wasm32-unknown-emscripten` (SPIKE-03).
 - **Agent rules:** `C:\Users\steve\.agents\AGENTS.md` — Conventional Commits, no pushes or PRs without asking, "done" means it builds and relevant tests pass, no new dependencies without asking, match repo conventions.
 - **Binary size is a design input, not an afterthought** — FerroUI's rules (no per-type startup registration, thin generics over one non-generic core, function pointers over stored closures, one type-erased observer, optional subsystems behind Cargo features) apply from the first file.
 
@@ -76,6 +75,11 @@ Key facts that shape the work:
 | Dual front end, one core: .NET hosts C# apps, Rust hosts Rust apps | C# apps need .NET to own the process on every platform; Rust apps need no .NET. One C ABI serves both. | — Pending |
 | Core value is WinUI behavioural fidelity | The port's value is behaving like Uno/WinUI. Size and speed get measured against a baseline later. | — Pending |
 | FerroUI used as method and reference only | Its porting guide, tracking tooling, API model and C ABI shape are proven; its object model is not the one the projection needs. | — Pending |
+| Skia binding: the `libSkiaSharp` C API behind `uno-skia` | Only route sharing one Skia instance with SkiaSharp; SPIKE-01 found 0 unexported members among Uno's paint calls | ✓ Decided — ADR 0001, Phase 1 |
+| Milestone-one WASM includes .NET-hosted linking | SPIKE-02 proved the clean-machine link both directions; #132858 does not reproduce | ✓ Proven — ADR 0002, Phase 1 |
+| Object storage: the ADR-0003 design | Re-entrancy torture test passes with zero "already borrowed" panics; cross-language cycles freed via the tracker hook | ✓ Proven — ADR 0003, Phase 1 |
+| Bidi source: the ADR-0004 choice | Multi-script corpus (Latin/Arabic/Devanagari/Thai/CJK/emoji) diffs exact against HarfBuzz+ICU | ✓ Proven — ADR 0004, Phase 1 |
+| Baseline: Chefs on Uno 6.6 is the trimmed baseline; Gallery stands untrimmed as a size ceiling | Uno 7 + ILLink trim does not complete (dotnet/runtime #136766); owner-accepted override | ✓ Measured — Phase 1, `baseline/BASELINE.md` |
 
 ## Evolution
 
@@ -95,4 +99,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-14 after initialization*
+*Last updated: 2026-12-16 after Phase 1*
