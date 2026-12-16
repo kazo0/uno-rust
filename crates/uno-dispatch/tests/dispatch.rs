@@ -7,7 +7,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, ThreadId};
 
-use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
+use uno_dispatch::{
+    CoreDispatcherPriority, DispatchError, DispatcherQueue, DispatcherQueuePriority,
+    DispatcherTimer, run_async,
+};
 use uno_host::HostCallbacks;
 
 extern "C" fn count_wake(ctx: *mut c_void) {
@@ -18,6 +21,10 @@ extern "C" fn noop(_: *mut c_void) {}
 
 fn callbacks(wakes: &AtomicUsize) -> HostCallbacks {
     HostCallbacks { ctx: wakes as *const _ as *mut c_void, wake: count_wake, request_frame: noop }
+}
+
+extern "C" fn bump(ctx: *mut c_void) {
+    unsafe { &*(ctx as *const AtomicUsize) }.fetch_add(1, Ordering::SeqCst);
 }
 
 struct Recorder {
@@ -81,3 +88,216 @@ fn cross_thread_try_enqueue_runs_only_in_pump_on_ui_thread() {
     );
     assert_eq!(wakes.load(Ordering::SeqCst), 1, "no extra wake once drained");
 }
+
+// ---- Task 2: priorities, RunAsync, re-entrancy, timers ----
+
+#[test]
+fn priorities_run_high_normal_low_fifo_within_priority() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    let mut enqueue = |p: DispatcherQueuePriority, t: u32| {
+        let ctx = tag(&rec, t, &mut keep);
+        assert!(queue.try_enqueue(p, record, ctx));
+    };
+    enqueue(DispatcherQueuePriority::Low, 1);
+    enqueue(DispatcherQueuePriority::Normal, 2);
+    enqueue(DispatcherQueuePriority::High, 3);
+    enqueue(DispatcherQueuePriority::Normal, 4);
+    enqueue(DispatcherQueuePriority::Low, 5);
+    enqueue(DispatcherQueuePriority::High, 6);
+    queue.pump(0).unwrap();
+    assert_eq!(rec.events(), vec![3, 6, 2, 4, 1, 5]);
+}
+
+struct EnqueueOnRun {
+    queue: *const DispatcherQueue,
+    inner_ctx: usize,
+    rec: *const Recorder,
+    tag: u32,
+}
+
+extern "C" fn enqueue_on_run(ctx: *mut c_void) {
+    let e = unsafe { &*(ctx as *const EnqueueOnRun) };
+    let queue = unsafe { &*e.queue };
+    let rec = unsafe { &*e.rec };
+    rec.events.lock().unwrap().push(e.tag);
+    assert!(queue.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        record,
+        e.inner_ctx as *mut c_void
+    ));
+}
+
+#[test]
+fn work_enqueued_during_pump_runs_in_next_pump() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    let inner_ctx = tag(&rec, 2, &mut keep) as usize;
+    let outer = Box::leak(Box::new(EnqueueOnRun {
+        queue: &queue,
+        inner_ctx,
+        rec: &rec,
+        tag: 1,
+    }));
+    assert!(queue.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        enqueue_on_run,
+        outer as *const EnqueueOnRun as *mut c_void
+    ));
+    queue.pump(0).unwrap();
+    assert_eq!(rec.events(), vec![1], "only the item present at pump start runs");
+    queue.pump(0).unwrap();
+    assert_eq!(rec.events(), vec![1, 2], "the item enqueued during pump runs next pump");
+}
+
+#[test]
+fn run_async_runs_in_next_pump_and_idle_after_low() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    assert!(run_async(CoreDispatcherPriority::Idle, record, tag(&rec, 4, &mut keep)));
+    assert!(run_async(CoreDispatcherPriority::Low, record, tag(&rec, 3, &mut keep)));
+    assert!(run_async(CoreDispatcherPriority::Normal, record, tag(&rec, 2, &mut keep)));
+    assert!(run_async(CoreDispatcherPriority::High, record, tag(&rec, 1, &mut keep)));
+    assert!(rec.events().is_empty(), "run_async never runs synchronously");
+    queue.pump(0).unwrap();
+    assert_eq!(rec.events(), vec![1, 2, 3, 4]);
+}
+
+#[test]
+fn timer_ticks_at_interval_not_before_and_late_pump_fires_once() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let timer = DispatcherTimer::new();
+    let ticks = AtomicUsize::new(0);
+    timer.set_interval(1_000_000).unwrap(); // 100 ms in 100-ns TimeSpan ticks
+    timer.add_tick(bump, &ticks as *const _ as *mut c_void);
+    timer.start().unwrap();
+    assert!(timer.is_enabled());
+
+    queue.pump(99_999_999).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 0, "not before the interval");
+    queue.pump(100_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 1);
+    queue.pump(200_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 2);
+    queue.pump(350_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 3, "late pump fires once, no burst");
+}
+
+struct StopCtx {
+    timer: *const DispatcherTimer,
+    ticks: AtomicUsize,
+}
+
+extern "C" fn stop_self(ctx: *mut c_void) {
+    let c = unsafe { &*(ctx as *const StopCtx) };
+    c.ticks.fetch_add(1, Ordering::SeqCst);
+    unsafe { &*c.timer }.stop().unwrap();
+}
+
+#[test]
+fn stop_inside_tick_prevents_further_ticks_and_start_resumes_from_pump_time() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let timer = DispatcherTimer::new();
+    timer.set_interval(1_000_000).unwrap(); // 100 ms
+    let ctx = StopCtx { timer: &timer, ticks: AtomicUsize::new(0) };
+    timer.add_tick(stop_self, &ctx as *const StopCtx as *mut c_void);
+    timer.start().unwrap();
+
+    queue.pump(100_000_000).unwrap();
+    assert_eq!(ctx.ticks.load(Ordering::SeqCst), 1);
+    assert!(!timer.is_enabled());
+    queue.pump(200_000_000).unwrap();
+    assert_eq!(ctx.ticks.load(Ordering::SeqCst), 1, "stopped timer does not tick again");
+
+    timer.start().unwrap();
+    assert!(timer.is_enabled());
+    queue.pump(299_999_999).unwrap();
+    assert_eq!(ctx.ticks.load(Ordering::SeqCst), 1, "counts from the pump time it restarted at");
+    queue.pump(300_000_000).unwrap();
+    assert_eq!(ctx.ticks.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn setting_interval_while_running_restarts_countdown_from_last_pump_time() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let timer = DispatcherTimer::new();
+    let ticks = AtomicUsize::new(0);
+    timer.set_interval(1_000_000).unwrap(); // 100 ms
+    timer.add_tick(bump, &ticks as *const _ as *mut c_void);
+    timer.start().unwrap();
+
+    queue.pump(50_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 0);
+    timer.set_interval(2_000_000).unwrap(); // 200 ms while running
+    assert_eq!(timer.interval(), 2_000_000);
+    queue.pump(249_999_999).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 0, "countdown restarted from the 50 ms pump");
+    queue.pump(250_000_000).unwrap();
+    assert_eq!(ticks.load(Ordering::SeqCst), 1);
+
+    assert_eq!(timer.set_interval(-1), Err(DispatchError::NegativeInterval));
+    assert_eq!(timer.interval(), 2_000_000, "rejected interval leaves the value unchanged");
+}
+
+struct ReenterCtx {
+    queue: *const DispatcherQueue,
+    second: *const DispatcherTimer,
+    work_ran: *const AtomicUsize,
+}
+
+extern "C" fn reenter(ctx: *mut c_void) {
+    let c = unsafe { &*(ctx as *const ReenterCtx) };
+    unsafe { &*c.second }.start().unwrap();
+    let queue = unsafe { &*c.queue };
+    assert!(queue.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        bump,
+        c.work_ran as *mut c_void
+    ));
+}
+
+#[test]
+fn tick_handler_can_start_a_second_timer_and_enqueue_work() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let first = DispatcherTimer::new();
+    let second = DispatcherTimer::new();
+    first.set_interval(1_000_000).unwrap(); // 100 ms
+    second.set_interval(1_000_000).unwrap(); // 100 ms
+    let second_ticks = AtomicUsize::new(0);
+    second.add_tick(bump, &second_ticks as *const _ as *mut c_void);
+    let work_ran = AtomicUsize::new(0);
+    let ctx = ReenterCtx { queue: &queue, second: &second, work_ran: &work_ran };
+    first.add_tick(reenter, &ctx as *const ReenterCtx as *mut c_void);
+    first.start().unwrap();
+
+    queue.pump(100_000_000).unwrap();
+    assert_eq!(work_ran.load(Ordering::SeqCst), 0, "work enqueued during pump waits for next pump");
+    assert_eq!(second_ticks.load(Ordering::SeqCst), 0, "second timer due 100 ms after it started");
+
+    queue.pump(200_000_000).unwrap();
+    assert_eq!(work_ran.load(Ordering::SeqCst), 1);
+    assert_eq!(second_ticks.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn timer_start_without_queue_returns_error() {
+    thread::spawn(|| {
+        let timer = DispatcherTimer::new();
+        assert_eq!(timer.start(), Err(DispatchError::WrongThread));
+        assert_eq!(timer.stop(), Err(DispatchError::WrongThread));
+        assert!(!timer.is_enabled());
+    })
+    .join()
+    .unwrap();
+}
+

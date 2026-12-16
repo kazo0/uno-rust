@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::{self, ThreadId};
 
-use uno_host::{Dispatcher, HostCallbacks, Poster, Priority, PumpResult, WorkFn};
+use uno_host::{Dispatcher, HostCallbacks, Poster, Priority, PumpResult, TimerId, TimerFn, WorkFn};
 
 thread_local! {
     static CURRENT: RefCell<Option<ThreadState>> = const { RefCell::new(None) };
@@ -199,6 +199,19 @@ impl DispatcherQueue {
             }
             Ok(f(&mut state.dispatcher))
         })
+    }
+
+    pub(crate) fn add_host_timer(
+        &self,
+        interval_ns: u64,
+        f: TimerFn,
+        ctx: *mut c_void,
+    ) -> Result<TimerId, DispatchError> {
+        self.with_dispatcher(|d| d.add_timer(interval_ns, f, ctx))
+    }
+
+    pub(crate) fn remove_host_timer(&self, id: TimerId) -> Result<bool, DispatchError> {
+        self.with_dispatcher(|d| d.remove_timer(id))
     }
 }
 
