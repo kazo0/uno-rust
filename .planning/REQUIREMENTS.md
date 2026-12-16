@@ -25,7 +25,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **OBJM-03**: Property metadata — default value, `PropertyChangedCallback`, `CreateDefaultValueCallback`, `ReadLocalValue`, `ClearValue`, `GetAnimationBaseValue`, `RegisterPropertyChangedCallback`.
 - [ ] **OBJM-04**: Attached properties (Grid.Row, Canvas.Left, AutomationProperties.*, …).
 - [ ] **OBJM-05**: Inherited properties (DataContext, FlowDirection, font properties, Foreground, RequestedTheme, text scale) flowing along the tree.
-- [ ] **OBJM-06**: Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, collections, Uri).
+- [x] **OBJM-06**: Value types and string converters (Thickness, CornerRadius, GridLength, Duration, KeyTime, Point/Rect/Size, Color, Matrix, FontWeight, brush-from-string, geometry mini-language, collections, Uri).
 - [ ] **OBJM-07**: Collections with change notifications (DependencyObjectCollection, UIElementCollection, ItemCollection, observable vectors).
 - [x] **OBJM-08**: Dispatcher / thread affinity (`DispatcherQueue`, `DispatcherTimer`, `RunAsync`).
 - [ ] **OBJM-09**: Lifetime and ownership model — parent links, weak refs, cycle-free event handler ownership.
@@ -213,7 +213,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | OBJM-03 | Phase 2 | Pending |
 | OBJM-04 | Phase 2 | Pending |
 | OBJM-05 | Phase 2 | Pending |
-| OBJM-06 | Phase 2 | Pending |
+| OBJM-06 | Phase 2 | Complete |
 | OBJM-07 | Phase 2 | Pending |
 | OBJM-08 | Phase 2 | Complete |
 | OBJM-09 | Phase 2 | Pending |
