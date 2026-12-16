@@ -108,7 +108,7 @@ const REAL_EPSILON: f32 = f32::EPSILON;
 
 /// `IsCloseReal` (`components/math/inlined.cpp:339-360`): relative closeness to within
 /// `10 * REAL_EPSILON`.
-fn is_close_real(a: f32, b: f32) -> bool {
+pub(crate) fn is_close_real(a: f32, b: f32) -> bool {
     let denominator = if b == 0.0 { 1.0 } else { b };
     ((a - b) / denominator).abs() < 10.0 * REAL_EPSILON
 }

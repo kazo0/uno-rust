@@ -22,6 +22,7 @@ use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
 use crate::border::Border;
 use crate::canvas::Canvas;
 use crate::content_control::ContentControl;
+use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::font_family::FontFamily;
@@ -32,16 +33,19 @@ use crate::grid_definitions::{
 };
 use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
+use crate::items_presenter::ItemsPresenter;
 use crate::line_break::LineBreak;
 use crate::panel::Panel;
 use crate::relative_panel::RelativePanel;
 use crate::run::Run;
+use crate::scroll_content_presenter::ScrollContentPresenter;
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
 use crate::ui_element::UIElement;
 use crate::user_control::UserControl;
 use crate::variable_sized_wrap_grid::VariableSizedWrapGrid;
+use crate::viewbox::Viewbox;
 
 /// Why activation by name did not produce an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,11 +84,15 @@ pub static VTABLES: &[&ClassVTable] = &[
     Canvas::class_vtable(),                     // 227
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
+    ContentPresenter::class_vtable(),           // 259
     ItemCollection::class_vtable(),             // 319
+    ItemsPresenter::class_vtable(),             // 322
     RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
+    ScrollContentPresenter::class_vtable(),     // 425
     VariableSizedWrapGrid::class_vtable(),      // 470
+    Viewbox::class_vtable(),                    // 471
     DependencyObjectCollection::class_vtable(), // 509
     Bold::class_vtable(),                       // 516
     InlineCollection::class_vtable(),           // 521

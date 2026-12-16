@@ -97,7 +97,7 @@ fn sync_visual_tree(root: &Strong<DependencyObject>, root_container: &ContainerV
         UIElement::sync_visual(&element);
         let visual = UIElement::visual(&element);
         let children = children_of(&element);
-        let desired: Vec<Visual> = children.iter().map(UIElement::visual).collect();
+        let desired: Vec<Visual> = children.iter().map(|child| UIElement::visual(child)).collect();
         reconcile_children(&visual, &desired);
         for child in children.into_iter().rev() {
             stack.push(child);

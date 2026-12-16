@@ -1,0 +1,381 @@
+//! `Microsoft.UI.Xaml.Controls.ScrollContentPresenter`: the scrolling content host's layout
+//! math (LAYT-02).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollContentPresenter_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/ScrollContentPresenter.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/ScrollContentPresenter.Managed.cs
+//! Implements: Microsoft.UI.Xaml.Controls.ScrollContentPresenter
+//!
+//! Layout methods ported from `ScrollContentPresenter_Partial.cpp`:
+//! - `MeasureOverride` (:1610-2110): with `CanHorizontallyScroll`/`CanVerticallyScroll` the
+//!   child is measured with infinity on the scrollable axis (`childAvailableSize` :1774-1840);
+//!   the extent is the child's desired size (`VerifyScrollData` :2035) and the desired size is
+//!   clamped to the available size (:2055-2060). The flow-direction infinite-width branch
+//!   (:1815-1826) is kept; SemanticZoom, `SizesContentToTemplatedParent` and the actual-size-as-
+//!   extent mode belong to ScrollViewer/Phase 7.
+//! - `ArrangeOverride` (:2112-2530): `VerifyScrollData(finalSize, extent)` (:2215) updates the
+//!   viewport and coerces the offsets, the child is arranged at its desired size stretched to
+//!   at least the final size, and `UpdateClip` (:2906-2958) sets or clears the clip.
+//! - `VerifyScrollData`/`CoerceOffsets`/`CoerceOffset` (:3123-3255, :2628-2642) and
+//!   `ValidateInputOffset` (:2567-2586): offsets clamp to `[0, extent - viewport]`; NaN is
+//!   treated as 0 (T-03-41; WinUI fails the set).
+//!
+//! Scrolling input, snap points, `IScrollInfo`/ScrollViewer coupling, `BringIntoView`,
+//! headers and zoom are LAYT-05 (Phase 7). This port is a standalone scroll client (WinUI's
+//! `IsScrollClient` is always true for a ScrollContentPresenter) with zoom 1.0 and no headers.
+//! WinUI computes the negated offset for direct manipulation (`offsetX`/`offsetY`, :2258-2269)
+//! and Uno applies it to the content visual's `AnchorPoint` (`Managed.cs:495-507`); the port
+//! applies the negated offset to the child's arrange rect.
+//!
+//! `Content` is hosted by the inherited ContentPresenter: only a UIElement content is laid out
+//! here, matching Uno's `Content is UIElement` check (`ScrollContentPresenter.cs:113`).
+
+use uno_base::Strong;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS,
+    PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL,
+    PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, PROP_SCROLLCONTENTPRESENTER_EXTENTHEIGHT,
+    PROP_SCROLLCONTENTPRESENTER_EXTENTWIDTH, PROP_SCROLLCONTENTPRESENTER_HORIZONTALOFFSET,
+    PROP_SCROLLCONTENTPRESENTER_VERTICALOFFSET, PROP_SCROLLCONTENTPRESENTER_VIEWPORTHEIGHT,
+    PROP_SCROLLCONTENTPRESENTER_VIEWPORTWIDTH, TYPE_SCROLLCONTENTPRESENTER,
+};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
+use uno_types::{RectF, SizeF};
+
+use crate::content_presenter::{
+    CONTENT_PRESENTER_VTABLE, content_presenter_drain_class_data, content_presenter_extra,
+    content_presenter_extra_mut, content_presenter_for_each_child, content_presenter_validate_set,
+    create_content_presenter_with, hosted_ui_element_content, set_content_presenter_extra,
+};
+use crate::ui_element::{UIElement, is_framework_element};
+
+/// `ScrollData`'s layout state (`ScrollData.h:20-85`): viewport and extent are `XSIZEF`
+/// (`f32`); the requested and computed offsets are `DOUBLE` like WinUI's `m_Offset`/
+/// `m_ComputedOffset`.
+#[derive(Clone, Copy, Default)]
+struct ScrollState {
+    viewport: SizeF,
+    extent: SizeF,
+    offset_x: f64,
+    offset_y: f64,
+    computed_x: f64,
+    computed_y: f64,
+}
+
+pub(crate) static SCROLL_CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_SCROLLCONTENTPRESENTER),
+    base: Some(&CONTENT_PRESENTER_VTABLE),
+    create: Some(create_scroll_content_presenter),
+    validate_set: Some(content_presenter_validate_set),
+    on_property_changed: Some(scroll_content_presenter_property_changed),
+    default_value: Some(scroll_content_presenter_default_value),
+    drain_class_data: Some(content_presenter_drain_class_data),
+    for_each_child: Some(content_presenter_for_each_child),
+    measure_override: Some(scroll_content_presenter_measure),
+    arrange_override: Some(scroll_content_presenter_arrange),
+    ..ClassVTable::EMPTY
+};
+
+fn create_scroll_content_presenter(type_index: TypeIndex) -> Strong<DependencyObject> {
+    let object = create_content_presenter_with(type_index, &SCROLL_CONTENT_PRESENTER_VTABLE);
+    set_content_presenter_extra(&object, ScrollState::default());
+    object
+}
+
+fn scroll_state<R>(element: &DependencyObject, f: impl FnOnce(&ScrollState) -> R) -> R {
+    content_presenter_extra::<ScrollState, _>(element, f)
+        .expect("ScrollContentPresenter has scroll state")
+}
+
+fn scroll_state_mut<R>(element: &DependencyObject, f: impl FnOnce(&mut ScrollState) -> R) -> R {
+    content_presenter_extra_mut::<ScrollState, _>(element, f)
+        .expect("ScrollContentPresenter has scroll state")
+}
+
+fn bool_property(element: &DependencyObject, property: u32) -> bool {
+    matches!(
+        element.get_value(PropertyIndex(property)),
+        Value::Bool(true)
+    )
+}
+
+fn can_horizontally_scroll(element: &DependencyObject) -> bool {
+    bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL)
+}
+
+fn can_vertically_scroll(element: &DependencyObject) -> bool {
+    bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL)
+}
+
+fn flow_direction(element: &DependencyObject) -> i64 {
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    }
+}
+
+/// `ScrollContentPresenter::CoerceOffset` (`ScrollContentPresenter_Partial.cpp:2628-2642`):
+/// clamp to `[0, extent - viewport]`; NaN becomes 0 (T-03-41).
+fn coerce_offset(offset: f64, extent: f64, viewport: f64) -> f64 {
+    if offset.is_nan() {
+        return 0.0;
+    }
+    let mut value = offset;
+    if value > extent - viewport {
+        value = extent - viewport;
+    }
+    if value < 0.0 {
+        value = 0.0;
+    }
+    value
+}
+
+/// `ScrollContentPresenter::ValidateInputOffset` (`ScrollContentPresenter_Partial.cpp:2567-2586`).
+fn validate_input_offset(offset: f64, min_offset: f64, max_offset: f64) -> f64 {
+    if offset.is_nan() {
+        // WinUI returns E_FAIL here; the port treats NaN as the minimum (T-03-41).
+        return min_offset;
+    }
+    min_offset.max(offset.min(max_offset))
+}
+
+/// `ScrollContentPresenter::VerifyScrollData` (`ScrollContentPresenter_Partial.cpp:3123-3170`)
+/// and `CoerceOffsets` (:3170-3255): stores viewport/extent and coerces the offsets.
+fn verify_scroll_data(element: &DependencyObject, viewport: SizeF, extent: SizeF) {
+    let can_h = can_horizontally_scroll(element);
+    let can_v = can_vertically_scroll(element);
+    scroll_state_mut(element, |state| {
+        state.viewport = viewport;
+        state.extent = extent;
+        state.computed_x = coerce_offset(state.offset_x, f64::from(extent.width), f64::from(viewport.width));
+        state.computed_y = coerce_offset(state.offset_y, f64::from(extent.height), f64::from(viewport.height));
+        if !can_h {
+            state.offset_x = 0.0;
+            state.computed_x = 0.0;
+        }
+        if !can_v {
+            state.offset_y = 0.0;
+            state.computed_y = 0.0;
+        }
+    });
+}
+
+/// `ScrollContentPresenter::UpdateClip` (`ScrollContentPresenter_Partial.cpp:2906-2958`): the
+/// presenter clips to its bounds unless `CanContentRenderOutsideBounds` (Uno
+/// `ScrollContentPresenter.Managed.cs:201` sets the same `InsetClip(0, 0, 0, 0)`).
+fn update_clip(element: &DependencyObject) {
+    let can_render_outside =
+        bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS);
+    let visual = UIElement::visual(element);
+    if can_render_outside {
+        if visual.clip().is_some() {
+            visual.set_clip(None);
+        }
+    } else if visual.clip().is_none() {
+        let clip = crate::composition_target::shared_compositor().create_inset_clip();
+        let clip = clip.as_clip();
+        visual.set_clip(Some(&clip));
+    }
+}
+
+fn scroll_content_presenter_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = SCROLL_CONTENT_PRESENTER_VTABLE
+        .base
+        .and_then(|base| base.find_property_changed())
+    {
+        base(object, change);
+    }
+    match change.property.0 {
+        PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL
+        | PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL => UIElement::invalidate_measure(object),
+        PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS => {
+            UIElement::invalidate_arrange(object)
+        }
+        _ => {}
+    }
+}
+
+/// The read-only `IScrollInfo` properties (`ScrollContentPresenter_Partial.cpp:210-370`).
+fn scroll_content_presenter_default_value(
+    object: &DependencyObject,
+    property: PropertyIndex,
+) -> Option<Value> {
+    let state = content_presenter_extra::<ScrollState, _>(object, |state| *state);
+    match property.0 {
+        PROP_SCROLLCONTENTPRESENTER_EXTENTWIDTH => {
+            state.map(|state| Value::F64(f64::from(state.extent.width)))
+        }
+        PROP_SCROLLCONTENTPRESENTER_EXTENTHEIGHT => {
+            state.map(|state| Value::F64(f64::from(state.extent.height)))
+        }
+        PROP_SCROLLCONTENTPRESENTER_VIEWPORTWIDTH => {
+            state.map(|state| Value::F64(f64::from(state.viewport.width)))
+        }
+        PROP_SCROLLCONTENTPRESENTER_VIEWPORTHEIGHT => {
+            state.map(|state| Value::F64(f64::from(state.viewport.height)))
+        }
+        PROP_SCROLLCONTENTPRESENTER_HORIZONTALOFFSET => {
+            state.map(|state| Value::F64(state.computed_x))
+        }
+        PROP_SCROLLCONTENTPRESENTER_VERTICALOFFSET => {
+            state.map(|state| Value::F64(state.computed_y))
+        }
+        _ => None,
+    }
+}
+
+/// `ScrollContentPresenter::MeasureOverride` (`ScrollContentPresenter_Partial.cpp:1610-2110`).
+fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    let Some(child) = hosted_ui_element_content(element) else {
+        let viewport = scroll_state(element, |state| state.viewport);
+        verify_scroll_data(element, viewport, SizeF::default());
+        return SizeF::default();
+    };
+
+    let mut child_available = available;
+    if can_horizontally_scroll(element) {
+        child_available.width = f32::INFINITY;
+    } else if is_framework_element(&child) && flow_direction(element) != flow_direction(&child) {
+        // FlowDirection mismatch still measures at infinite width (:1815-1826).
+        child_available.width = f32::INFINITY;
+    }
+    if can_vertically_scroll(element) {
+        child_available.height = f32::INFINITY;
+    }
+
+    UIElement::measure(&child, child_available);
+    let desired = UIElement::desired_size(&child);
+
+    // Zoom is Phase 7; the extent is the child's desired size (zoom factor 1).
+    let viewport = scroll_state(element, |state| state.viewport);
+    verify_scroll_data(element, viewport, desired);
+
+    SizeF {
+        width: available.width.min(desired.width),
+        height: available.height.min(desired.height),
+    }
+}
+
+/// `ScrollContentPresenter::ArrangeOverride` (`ScrollContentPresenter_Partial.cpp:2112-2530`).
+fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+    let extent = scroll_state(element, |state| state.extent);
+    verify_scroll_data(
+        element,
+        SizeF {
+            width: final_size.width,
+            height: final_size.height,
+        },
+        extent,
+    );
+
+    if let Some(child) = hosted_ui_element_content(element) {
+        let desired = UIElement::desired_size(&child);
+        let (computed_x, computed_y) = scroll_state(element, |state| (state.computed_x, state.computed_y));
+        UIElement::arrange(
+            &child,
+            RectF {
+                x: -(computed_x as f32),
+                y: -(computed_y as f32),
+                width: desired.width.max(final_size.width),
+                height: desired.height.max(final_size.height),
+            },
+        );
+    }
+
+    update_clip(element);
+    SizeF {
+        width: final_size.width,
+        height: final_size.height,
+    }
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.ScrollContentPresenter`; instances are
+/// `Strong<DependencyObject>` like every other object.
+pub struct ScrollContentPresenter;
+
+impl ScrollContentPresenter {
+    /// The class vtable, for base chaining and activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &SCROLL_CONTENT_PRESENTER_VTABLE
+    }
+
+    /// Creates an empty ScrollContentPresenter.
+    pub fn create() -> Strong<DependencyObject> {
+        create_scroll_content_presenter(TypeIndex(TYPE_SCROLLCONTENTPRESENTER))
+    }
+
+    /// `IScrollInfo.SetHorizontalOffset`: stores the offset clamped to `[0, extent - viewport]`
+    /// when horizontal scrolling is enabled.
+    pub fn set_horizontal_offset(presenter: &DependencyObject, offset: f64) {
+        if !can_horizontally_scroll(presenter) {
+            return;
+        }
+        let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+        let validated = validate_input_offset(
+            offset,
+            0.0,
+            f64::from(extent.width) - f64::from(viewport.width),
+        );
+        let changed = scroll_state_mut(presenter, |state| {
+            let changed = state.offset_x != validated;
+            state.offset_x = validated;
+            changed
+        });
+        if changed {
+            UIElement::invalidate_arrange(presenter);
+        }
+    }
+
+    /// `IScrollInfo.SetVerticalOffset`.
+    pub fn set_vertical_offset(presenter: &DependencyObject, offset: f64) {
+        if !can_vertically_scroll(presenter) {
+            return;
+        }
+        let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+        let validated = validate_input_offset(
+            offset,
+            0.0,
+            f64::from(extent.height) - f64::from(viewport.height),
+        );
+        let changed = scroll_state_mut(presenter, |state| {
+            let changed = state.offset_y != validated;
+            state.offset_y = validated;
+            changed
+        });
+        if changed {
+            UIElement::invalidate_arrange(presenter);
+        }
+    }
+
+    /// The horizontal offset used by arrange (`ScrollData.m_ComputedOffset.X`).
+    pub fn horizontal_offset(presenter: &DependencyObject) -> f64 {
+        scroll_state(presenter, |state| state.computed_x)
+    }
+
+    /// The vertical offset used by arrange (`ScrollData.m_ComputedOffset.Y`).
+    pub fn vertical_offset(presenter: &DependencyObject) -> f64 {
+        scroll_state(presenter, |state| state.computed_y)
+    }
+
+    /// `ExtentWidth` (`ScrollData.m_extent.Width`).
+    pub fn extent_width(presenter: &DependencyObject) -> f32 {
+        scroll_state(presenter, |state| state.extent.width)
+    }
+
+    /// `ExtentHeight` (`ScrollData.m_extent.Height`).
+    pub fn extent_height(presenter: &DependencyObject) -> f32 {
+        scroll_state(presenter, |state| state.extent.height)
+    }
+
+    /// `ViewportWidth` (`ScrollData.m_viewport.Width`).
+    pub fn viewport_width(presenter: &DependencyObject) -> f32 {
+        scroll_state(presenter, |state| state.viewport.width)
+    }
+
+    /// `ViewportHeight` (`ScrollData.m_viewport.Height`).
+    pub fn viewport_height(presenter: &DependencyObject) -> f32 {
+        scroll_state(presenter, |state| state.viewport.height)
+    }
+}
