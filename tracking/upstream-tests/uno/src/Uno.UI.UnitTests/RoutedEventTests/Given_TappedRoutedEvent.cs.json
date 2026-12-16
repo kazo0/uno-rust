@@ -1,0 +1,48 @@
+{
+  "blob": "5edf10cb46cdd49c36d7b398f2e3733dd8995fbd",
+  "path": "src/Uno.UI.UnitTests/RoutedEventTests/Given_TappedRoutedEvent.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_SubscribingOnControlDirectly"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SubscribingUsingAddHandler"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SubscribingUsingAddHandlerTwice_And_Unregister"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SubscribingUsingAddHandler_And_BubblingInManagedCode"
+    },
+    {
+      "disposition": "n/a:uno-native-bubbling",
+      "name": "When_SubscribingUsingAddHandler_And_BubblingInNativeCode"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SubscribingUsingAddHandler_And_Unregister"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SubscribingUsingAddHandler_WithHandlesToo_And_BubblingInManagedCode"
+    },
+    {
+      "disposition": "n/a:uno-native-bubbling",
+      "name": "When_SubscribingUsingAddHandler_WithHandlesToo_And_BubblingInNativeCode"
+    },
+    {
+      "disposition": "n/a:uno-native-bubbling",
+      "name": "When_SubscribingUsingAddHandler_WithHandlesToo_And_BubblingInNativeCode_EatenByPlatform"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UsingManaged_WithNoHandlers"
+    }
+  ]
+}
