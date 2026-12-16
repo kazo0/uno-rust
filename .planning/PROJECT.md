@@ -13,14 +13,18 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 ### Validated
 
 - ✓ A measured baseline exists: a trimmed, published Uno app with startup and frame-time traces, against which the port is judged — Phase 1 (Chefs trimmed at `d3591606`, Uno.Sdk 6.6.42, both D-10 configurations, 20 LFS traces; Gallery recorded untrimmed as a size ceiling by owner override — `baseline/BASELINE.md`)
+- ✓ Object model core: runtime type metadata and activation, `DependencyObject`/`DependencyProperty` with the full precedence stack, property metadata, attached and inherited properties, value types and converters, observable collections, dispatcher, lifetime model (OBJM-01..09) — Phase 2
+- ✓ Logical and visual trees with WinUI's Loaded/Unloaded ordering, name scopes, routed events (TREE-01..03) — Phase 2
+- ✓ C ABI with opaque handles, stable IDs, API model JSON with fingerprint and generated bindings; host-defined custom DPs with a boxed `Value` that holds host objects (ABI-01, ABI-03) — Phase 2
+- ✓ Upstream tests ported with each file and per-file port tracking with a `todo!`/`#[ignore]` gate and deviations register (TOOL-01, TOOL-02) — Phase 2
 
 ### Active
 
-- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout.
+- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; styling, resources and layout remain.)
 - [ ] Controls ported from WinUI's C++ sources, one upstream file to one Rust file, with the upstream unit tests ported alongside.
 - [ ] A control catalog app runs on Skia Desktop using the ported WinUI theme.
 - [ ] The same core builds and runs on WebAssembly (Emscripten), driven by the Rust host.
-- [ ] The core exposes a stable, language-neutral C ABI with an API model (stable IDs, fingerprint, generated bindings) used by both front ends.
+- [ ] The core exposes a stable, language-neutral C ABI with an API model (stable IDs, fingerprint, generated bindings) used by both front ends. (Handles, IDs, model and bindings shipped in Phase 2; subclassable bases, host metadata provider and the pump-driven host contract remain — ABI-02, ABI-04, ABI-05.)
 - [ ] A build-time XAML compiler turns WinUI-style markup into Rust, honouring `Style`, `ControlTemplate`, `VisualStateManager`, `ThemeResource` and template part names.
 - [ ] A runtime XAML loader can load app-supplied resource dictionaries and markup.
 - [ ] Hosts exist for Skia Desktop and WASM; Android, iOS and Linux follow.
@@ -80,6 +84,15 @@ Key facts that shape the work:
 | Object storage: the ADR-0003 design | Re-entrancy torture test passes with zero "already borrowed" panics; cross-language cycles freed via the tracker hook | ✓ Proven — ADR 0003, Phase 1 |
 | Bidi source: the ADR-0004 choice | Multi-script corpus (Latin/Arabic/Devanagari/Thai/CJK/emoji) diffs exact against HarfBuzz+ICU | ✓ Proven — ADR 0004, Phase 1 |
 | Baseline: Chefs on Uno 6.6 is the trimmed baseline; Gallery stands untrimmed as a size ceiling | Uno 7 + ILLink trim does not complete (dotnet/runtime #136766); owner-accepted override | ✓ Measured — Phase 1, `baseline/BASELINE.md` |
+| Crate graph `uno-types` ← `uno-base`/`uno-meta` ← `uno-props` ← `uno-element`, with `uno-dispatch` and `uno-capi` on top; `forbid(unsafe_code)` everywhere except `uno-base` and `uno-capi` | Keeps `unsafe` in the ADR-0003 storage crate and the ABI boundary only | ✓ Decided — Phase 2 (02-01) |
+| API model generated from WinUI XamlOM at `14364e6c`, checked against the public IDL; defaults checked against WinUI C++ and Uno sources | XamlOM is what WinUI itself reads; the IDL and Uno cross-checks catch internal types and wrong defaults | ✓ Decided — Phase 2 (02-06, 02-08) |
+| C ABI uses typed scalar getters/setters (`uno_set_f64`, `uno_get_string`, ...), no struct-by-value | Mono WASM P/Invoke needs a fixed scalar signature per call; cbindgen then emits functions and constants only | ✓ Decided — Phase 2 (02-14) |
+| Handles come from one process-wide slotmap keyed by owning thread; posted releases are drained only by the owning thread's `uno_pump` | Two UI threads must never mint the same handle value, foreign handles must read as stale, and a release frees only its own object (CR-02) | ✓ Decided — Phase 2 (02-18) |
+| No `RefCell` borrow is held across a callback; `ObservableVector` drops displaced values after the items borrow ends and before `VectorChanged`, and re-entrant notifications are delivered in mutation order | Re-entrant release callbacks and handlers must see post-mutation state without "already borrowed" panics (UAT G-02-1, CR-01) | ✓ Decided — Phase 2 (02-11, 02-21) |
+| Property validation runs in a `ClassVTable::validate_set` slot before the store mutation | `on_property_changed` runs after the write and cannot refuse it | ✓ Decided — Phase 2 (02-17) |
+| Loaded/Unloaded ordering follows WinUI's C++ (`EnterImpl`, `Tick`), not a simplified registration order | Behavioural fidelity; WinUI raises Loaded children-first with Unloaded drained before Loaded | ✓ Decided — Phase 2 (02-13) |
+| A ported upstream test counts only when its mapped Rust test exists, asserts something, and passes in the same run | Stops name-only coverage of the kind FerroUI reports | ✓ Decided — Phase 2 (02-01, 02-20) |
+| `apps/hello` does not link the object model in Phase 2; the size budget stays at 108544 | Nothing draws yet; revisit when hello draws in Phase 3 | — Pending (Phase 3) |
 
 ## Evolution
 
@@ -99,4 +112,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 after Phase 1*
+*Last updated: 2026-12-16 after Phase 2*

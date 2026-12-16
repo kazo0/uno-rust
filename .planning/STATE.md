@@ -23,7 +23,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 02 — Object Model and API Model
+**Current focus:** Phase 3 — Layout, Composition, Text and First Pixels
 
 ## Current Position
 
@@ -94,6 +94,8 @@ Recent decisions affecting current work:
 - [Phase 02]: SetValue(UnsetValue) is ClearValue in WinUI DXaml; Rust/C expose clear_value / uno_clear_value, so the upstream test awaits the milestone-two C# projection.
 - [Phase 02]: Text formatting family owner lookups use is_assignable_from, and IsTextScaleFactorEnabled is the eighth family member (OBJM-05, WR-09)
 - [Phase 02]: 02-21: ObservableVector drops displaced values after the items borrow ends and before VectorChanged dispatch (matches property_system::update)
+- [Phase 02]: CR-01 (0b2ab13): re-entrant VectorChanged is delivered in mutation order; no RefCell borrow is held across any callback
+- [Phase 02]: apps/hello does not link the object model yet; size budget unchanged at 108544, revisit when hello draws in Phase 3
 
 ### Pending Todos
 
@@ -101,7 +103,10 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 2]: API-model source of truth (IDL vs XamlOM vs Uno stubs) is unestablished; WinUI pin (`1.6-stable` vs FerroUI's newer) must be chosen per control.
+- [Phase 2]: API model is generated from XamlOM at `1.6-stable` `14364e6c` (source-of-truth question closed); the WinUI pin vs FerroUI's newer `winui3/main` must still be chosen per control as controls are ported.
+- [Phase 3]: `apps/hello` does not link the object model yet; when it starts drawing, re-measure and record any size-budget change per `size-budget.toml`'s rule.
+- [Follow-up from Phase 2]: CI has no `pull_request` trigger and no job timeouts (`.github/workflows/ci.yml`, REVIEW WR-14, open).
+- [Follow-up from Phase 2]: Other non-blocking review items (IN-01..IN-06, WR-04..WR-15) are still `open` in `02-REVIEW-DISPOSITION.md`; triage them (several dispositions are stale after gap-closure plans 02-17..02-21).
 - [Phase 5]: The manipulation and inertia engine has no DirectManipulation off Windows and is a hidden dependency of every scrolling control.
 - [Phase 6]: The "zero unknowns" corpus gate only holds modulo deferred v2 (Tier 3) controls; the unknowns report is the work queue.
 - [Follow-up from Phase 1]: CR-01 in `baseline/run.ps1` (deferred by owner override) — the interrupted-traced-run path can mix two builds in one cell; fix before the next baseline measurement (01-VERIFICATION.md override 2, 01-REVIEW.md).
@@ -117,6 +122,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-16T16:30:19.174Z
-Stopped at: Phase 02 complete, ready to plan Phase 3
+Last session: 2026-12-16
+Stopped at: Phase 2 complete, ready to plan Phase 3
 Resume file: None
