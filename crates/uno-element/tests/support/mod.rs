@@ -6,6 +6,7 @@
 
 use std::ffi::c_void;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use serde::Deserialize;
 use uno_base::Strong;
@@ -72,7 +73,7 @@ extern "C" fn noop(_: *mut c_void) {}
 /// `loaded_order.rs`.
 pub struct TestRoot {
     _queue: DispatcherQueue,
-    root: ContentRoot,
+    root: Rc<ContentRoot>,
 }
 
 impl TestRoot {
@@ -83,13 +84,19 @@ impl TestRoot {
             wake: noop,
             request_frame: noop,
         });
-        let root = ContentRoot::new();
+        let root = Rc::new(ContentRoot::new());
         root.set_size(window);
         root.set_rasterization_scale(scale);
         TestRoot {
             _queue: queue,
             root,
         }
+    }
+
+    /// A handle to the content root (for tests that mutate it or call `update_layout` from an
+    /// override).
+    pub fn content_root(&self) -> Rc<ContentRoot> {
+        Rc::clone(&self.root)
     }
 
     /// Attaches `content` as the root visual.
@@ -102,5 +109,10 @@ impl TestRoot {
     /// Runs one layout pass (`update_layout`).
     pub fn layout(&self) -> Result<(), uno_element::LayoutError> {
         uno_element::update_layout(&self.root)
+    }
+
+    /// Pumps the test `DispatcherQueue` once (`now_ns = 0`), raising deferred Loaded/Unloaded.
+    pub fn pump(&self) {
+        self._queue.pump(0).expect("pump on the UI thread");
     }
 }
