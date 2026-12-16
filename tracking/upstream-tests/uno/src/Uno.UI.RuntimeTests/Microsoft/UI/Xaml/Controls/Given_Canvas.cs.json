@@ -1,0 +1,12 @@
+{
+  "blob": "1376534eb68754374981ff51c8e3e303393b9e49",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Canvas.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-only",
+      "name": "When_CanvasPropertyConvert"
+    }
+  ]
+}

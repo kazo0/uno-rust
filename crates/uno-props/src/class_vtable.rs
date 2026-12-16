@@ -119,6 +119,19 @@ impl ClassVTable {
         }
     }
 
+    /// The first non-`None` `on_property_changed` hook on this class or its base chain
+    /// (WinUI's `OnPropertySetImpl` is virtual, so a class that does not override inherits the
+    /// base implementation). A derived hook that overrides it chains to the base explicitly.
+    pub fn find_property_changed(&self) -> Option<PropertyChangedHookFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_property_changed {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
     /// Instantiates this class through its `create` hook, or with a plain `DependencyObject`
     /// when no hook is present.
     pub fn create_object(&'static self) -> Strong<DependencyObject> {

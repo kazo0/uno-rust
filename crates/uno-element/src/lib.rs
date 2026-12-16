@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod activation;
+pub mod border;
 pub mod canvas;
 pub mod content_root;
 pub mod content_control;
@@ -29,6 +30,7 @@ pub mod observable_vector;
 pub mod panel;
 pub mod routed_event;
 pub mod routed_event_args;
+pub mod stack_panel;
 pub mod text_block;
 pub mod ui_element;
 pub mod ui_element_collection;
@@ -37,6 +39,7 @@ pub mod visual_tree_helper;
 pub mod xaml_root;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
+pub use border::Border;
 pub use canvas::Canvas;
 pub use content_root::ContentRoot;
 pub use content_control::ContentControl;
@@ -60,6 +63,7 @@ pub use observable_vector::{CollectionChange, CollectionError, ObservableVector,
 pub use panel::Panel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
+pub use stack_panel::StackPanel;
 pub use text_block::TextBlock;
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;

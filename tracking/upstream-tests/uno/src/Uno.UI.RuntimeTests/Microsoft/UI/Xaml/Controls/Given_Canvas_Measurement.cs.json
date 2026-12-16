@@ -1,0 +1,28 @@
+{
+  "blob": "b5b9a845cd6304bfce11eb591d2e12a8e02a9243",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Canvas_Measurement.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Canvas_Larger_Than_Parent_Should_Not_Clip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Measure_CanvasChildren"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Verify_Canvas_In_Canvas"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Verify_Canvas_With_Outer_Clip"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Verify_Canvas_ZIndex"
+    }
+  ]
+}

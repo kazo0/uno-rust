@@ -1,0 +1,132 @@
+{
+  "blob": "2add2cd1a17b7dac254ac8d428904159755d11b0",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Border.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_AntiAlias"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_CornerRadiusAndClip_Clipping"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_CornerRadius_BorderThickness"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_CornerRadius_Clipping"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_CornerRadius_Content_Clipping"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_CornerRadius_GradientBrush"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Border_LinearGradient"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_Border_Margin"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "Check_CornerRadius_Border_Basic"
+    },
+    {
+      "disposition": "awaiting:phase4:datacontext",
+      "name": "Check_DataContext_Propagation"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "Nested_Element_Tapped"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "Parent_DoubleTapped_When_Child_Has_Tapped"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Border_Centered_With_Margin_Inside_Tall_Rectangle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Border_Centered_With_Margin_Inside_Wide_Rectangle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Set_Same_Reference"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Clip_And_CornerRadius"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Clipped_With_TransformMatrix"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_CornerRadius"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_CornerRadius_AntiAliasing"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Elevation_Renders_Analytic_Shadow_Pipeline"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Elevation_Renders_NonAnalytic_Shadow_Fallback"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Gradient_Rendered_At_Twice_The_Scale_Then_Edges_Stay_Opaque"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Identical_Border_Is_Inserted_Before_Another_Then_Both_Render"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Nested_Rounded_Clips_Exceed_Four"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Non_Empty_Null_Border"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Opaque_Background_Covers_Target_But_Parent_Clip_Cuts_It"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Opaque_Background_Covers_Target_Same_Color_Draws_Above_Other_Content"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Opaque_Background_Is_Clipped_Short_Of_Target"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Rendered_At_Another_Scale_Then_Edges_Stay_Sharp"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Rendered_At_Twice_The_Scale_Then_Clipped_Edges_Stay_Sharp"
+    },
+    {
+      "disposition": "awaiting:03-12:render",
+      "name": "When_Rotated_Rounded_Clip"
+    }
+  ]
+}

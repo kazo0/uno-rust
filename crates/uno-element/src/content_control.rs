@@ -167,7 +167,7 @@ fn content_control_for_each_child(
 fn content_control_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = CONTENT_CONTROL_VTABLE
         .base
-        .and_then(|base| base.on_property_changed)
+        .and_then(|base| base.find_property_changed())
     {
         base(object, change);
     }
