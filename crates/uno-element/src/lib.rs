@@ -22,10 +22,14 @@ pub mod control;
 pub mod dependency_object_collection;
 pub mod element_composition_preview;
 pub mod event_manager;
+pub mod font_family;
 pub mod framework_element;
 pub mod grid;
 pub mod grid_definitions;
+pub mod inline;
+pub mod inline_collection;
 pub mod item_collection;
+pub mod line_break;
 pub mod layout_manager;
 pub mod layout_storage;
 pub mod live_tree;
@@ -34,6 +38,8 @@ pub mod observable_vector;
 pub mod panel;
 pub mod routed_event;
 pub mod routed_event_args;
+pub mod run;
+pub mod span;
 pub mod stack_panel;
 pub mod text_block;
 pub mod ui_element;
@@ -52,12 +58,18 @@ pub use control::Control;
 pub use dependency_object_collection::DependencyObjectCollection;
 pub use element_composition_preview::ElementCompositionPreview;
 pub use event_manager::{raise_direct_event, raise_routed_event};
+pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
 pub use grid::Grid;
 pub use grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
+pub use inline::Inline;
+pub use inline_collection::InlineCollection;
 pub use item_collection::ItemCollection;
+pub use line_break::LineBreak;
+pub use run::Run;
+pub use span::{Bold, Italic, Span, Underline};
 pub use layout_manager::{
     LayoutError, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
     update_layout,

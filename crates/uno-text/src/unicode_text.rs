@@ -30,7 +30,7 @@ use crate::text_run_properties::{
     TextRunProperties, TextTrimming, TextWrapping,
 };
 use crate::unicode_text_icu::{
-    FlowDirection, bidi_paragraph, line_breaks, visual_order,
+    FlowDirection, bidi_paragraph_with_base, line_breaks, visual_order,
 };
 use crate::unicode_text_shaped_text::{
     ShapeRequest, ShapedRun, ShapingFeature, TextDirection, shape,
@@ -82,6 +82,8 @@ struct RunBreak {
     character_spacing: f32,
     features: Vec<ShapingFeature>,
     language: Option<String>,
+    /// `Windows.UI.Text.TextDecorations` flags (`1` underline, `2` strikethrough).
+    decorations: u32,
 }
 
 /// One line of the layout (`UnicodeText.Line`).
@@ -142,6 +144,7 @@ struct Layout {
     flow_right_to_left: bool,
     alignment_includes_trailing_whitespace: bool,
     text_trimming: TextTrimming,
+    default_foreground: Color,
 }
 
 /// Key of the shaped-run cache: `(text, font face, size, direction, script, features, language)`.
@@ -313,10 +316,100 @@ impl UnicodeText {
     }
 
     /// Draws the last layout's glyph runs into `session`, offset by `origin`.
+    ///
+    /// Underline/strikethrough decorations are filled rects at the font's decoration metrics,
+    /// drawn before the glyphs (`UnicodeText.Draw`'s `textDecorationLines`).
     pub fn draw(&self, session: &mut dyn DrawingSession, origin: PointF) {
         let Some(layout) = &self.layout else {
             return;
         };
+        let mut decoration_lines: Vec<(f32, f32, f32, f32, Color)> = Vec::new();
+        for (line_index, line) in layout.lines.iter().enumerate() {
+            let line_top = layout.line_tops[line_index];
+            let alignment_offset = self.alignment_offset_for_line(layout, Some(line_index));
+            let visual = &layout.line_visuals[line_index];
+            let mut previous_prefix = 0.0f32;
+            for (position, &cluster_index) in visual.clusters.iter().enumerate() {
+                let cluster = &layout.clusters[cluster_index];
+                let cluster_x = previous_prefix + alignment_offset;
+                let cluster_right = visual.prefix_widths[position] + alignment_offset;
+                previous_prefix = visual.prefix_widths[position];
+                let Some(run_break) = cluster
+                    .run_index
+                    .and_then(|index| layout.run_breaks.get(index))
+                else {
+                    continue;
+                };
+                let decorations = run_break.decorations;
+                if decorations == 0 {
+                    continue;
+                }
+                // WinUI/DWrite do not decorate collapsed line-trailing whitespace.
+                let decoration_width = line.width_without_trailing_spaces;
+                let (content_left, content_right) = if layout.rtl {
+                    let right = alignment_offset + line.width;
+                    (right - decoration_width, right)
+                } else {
+                    (alignment_offset, alignment_offset + decoration_width)
+                };
+                let left = cluster_x.max(content_left);
+                let right = cluster_right.min(content_right);
+                if right <= left {
+                    continue;
+                }
+                let decoration_baseline = origin.y + line_top + line.baseline_offset;
+                let font = cluster.font.font();
+                let font_size = cluster.font.font_size();
+                let fallback_thickness = (font_size / 20.0).max(1.0);
+                let color = run_break.foreground;
+                if decorations & 1 != 0 {
+                    let top = decoration_baseline
+                        + font
+                            .underline_position()
+                            .unwrap_or(font_size / 10.0);
+                    let thickness = font
+                        .underline_thickness()
+                        .unwrap_or(fallback_thickness);
+                    add_decoration(
+                        &mut decoration_lines,
+                        origin.x + left,
+                        origin.x + right,
+                        top,
+                        thickness,
+                        color,
+                    );
+                }
+                if decorations & 2 != 0 {
+                    let top = decoration_baseline
+                        + font
+                            .strikeout_position()
+                            .unwrap_or(-font_size / 4.0);
+                    let thickness = font
+                        .strikeout_thickness()
+                        .unwrap_or(fallback_thickness);
+                    add_decoration(
+                        &mut decoration_lines,
+                        origin.x + left,
+                        origin.x + right,
+                        top,
+                        thickness,
+                        color,
+                    );
+                }
+            }
+        }
+        for (x1, x2, top, thickness, color) in decoration_lines {
+            session.draw_rect_color(
+                &uno_gfx::RectF {
+                    x: x1,
+                    y: top,
+                    width: x2 - x1,
+                    height: thickness,
+                },
+                color,
+            );
+        }
+
         for (line_index, line) in layout.lines.iter().enumerate() {
             let line_top = layout.line_tops[line_index];
             let alignment_offset = self.alignment_offset_for_line(layout, Some(line_index));
@@ -339,7 +432,7 @@ impl UnicodeText {
                 let color = cluster
                     .run_index
                     .and_then(|index| layout.run_breaks.get(index))
-                    .map_or(0xFF00_0000, |run| run.foreground);
+                    .map_or(layout.default_foreground, |run| run.foreground);
                 let baseline_y = origin.y + line_top + line.baseline_offset;
                 let mut glyphs = Vec::with_capacity(cluster.glyphs.len());
                 let mut positions = Vec::with_capacity(cluster.glyphs.len());
@@ -459,6 +552,7 @@ impl UnicodeText {
                 alignment_includes_trailing_whitespace: paragraph
                     .alignment_includes_trailing_whitespace,
                 text_trimming: paragraph.text_trimming,
+                default_foreground: paragraph.default_foreground,
             };
         }
 
@@ -989,6 +1083,7 @@ impl UnicodeText {
             flow_right_to_left,
             alignment_includes_trailing_whitespace: paragraph.alignment_includes_trailing_whitespace,
             text_trimming: paragraph.text_trimming,
+            default_foreground: paragraph.default_foreground,
         }
     }
 }
@@ -1209,6 +1304,39 @@ fn line_height_and_baseline(
     }
 }
 
+/// `UnicodeText.AddDecoration`: merges a decoration rect with an adjacent one (same top,
+/// thickness and color, within `joinTolerance`).
+fn add_decoration(
+    decorations: &mut Vec<(f32, f32, f32, f32, Color)>,
+    x1: f32,
+    x2: f32,
+    top: f32,
+    thickness: f32,
+    color: Color,
+) {
+    const JOIN_TOLERANCE: f32 = 0.01;
+    let len = decorations.len();
+    for offset in 0..2 {
+        if offset >= len {
+            break;
+        }
+        let index = len - 1 - offset;
+        let previous = decorations[index];
+        if previous.2 != top || previous.3 != thickness || previous.4 != color {
+            continue;
+        }
+        if (previous.1 - x1).abs() <= JOIN_TOLERANCE {
+            decorations[index].1 = previous.1.max(x2);
+            return;
+        }
+        if (x2 - previous.0).abs() <= JOIN_TOLERANCE {
+            decorations[index].0 = x1.min(previous.0);
+            return;
+        }
+    }
+    decorations.push((x1, x2, top, thickness, color));
+}
+
 /// `TextScaleHelper.GetScaledFontSize` / `TextFormatting.GetScaledFontSize`.
 pub fn scale_font_size(input_font_size: f32, font_scale: f32, is_text_scale_factor_enabled: bool) -> f32 {
     if !is_text_scale_factor_enabled || input_font_size <= 0.0 {
@@ -1421,6 +1549,7 @@ fn itemize_and_shape(
             character_spacing: run.font_size * run.character_spacing / CHARACTER_SPACING_SCALE,
             features: run.features.clone(),
             language: run.language.clone(),
+            decorations: run.text_decorations,
         });
     }
 
@@ -1457,7 +1586,16 @@ fn itemize_and_shape(
         bidi_breaks.push((text.len(), FlowDirection::LeftToRight));
         alignment_from_text = TextAlignment::Left;
     } else {
-        let bidi = bidi_paragraph(&text, paragraph.flow_direction);
+        // Uno hands ICU the run directions as explicit embedding levels
+        // (`ParagraphBiDi.Create`, UnicodeText.ShapedText.cs:610-620); for a TextBlock all
+        // runs carry the element's FlowDirection, so the paragraph base level is the flow
+        // direction (0 LTR / 1 RTL) rather than P2-P3's first strong character.
+        let flow_level = if paragraph.flow_direction == FlowDirection::RightToLeft {
+            1
+        } else {
+            0
+        };
+        let bidi = bidi_paragraph_with_base(&text, Some(flow_level), paragraph.flow_direction);
         rtl = bidi.para_level % 2 == 1;
         para_level = bidi.para_level;
         bidi_levels = bidi.levels;

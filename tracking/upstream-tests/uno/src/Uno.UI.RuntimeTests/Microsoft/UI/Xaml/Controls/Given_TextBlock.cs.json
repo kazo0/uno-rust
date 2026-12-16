@@ -1,0 +1,304 @@
+{
+  "blob": "b982c5423508922edc3bc8a66386023204985f51",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Check_ActualWidth_After_Measure"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_ActualWidth_After_Measure_Collapsed"
+    },
+    {
+      "disposition": "n/a:upstream-ignored-fails-on-ci",
+      "name": "Check_FontFallback"
+    },
+    {
+      "disposition": "n/a:system-font-manager-platform-test",
+      "name": "Check_FontFallback_Shaping"
+    },
+    {
+      "disposition": "n/a:skia-wasm-platform",
+      "name": "Check_FontFallback_Shaping2"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_Single_Character_Run_With_Wrapping_Constrained"
+    },
+    {
+      "disposition": "awaiting:phase4:binding",
+      "name": "Check_TextDecorations_Binding"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "Check_Text_When_Having_Inline_Text_In_Span"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Arranged_At_Other_Size_Then_Reparses_Only_If_Layout_Depends_On_It"
+    },
+    {
+      "disposition": "awaiting:phase5:baseline-offset",
+      "name": "When_BaselineOffset_Reflects_First_Line"
+    },
+    {
+      "disposition": "awaiting:phase7:textbox-and-binding",
+      "name": "When_Bound_To_TextBox_Text"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_TextBlock_LineHeight_Override"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_TextBlock_Measure"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_TextBlocks_Stacked"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_FlowDirection_Changes_Then_Text_Moves_To_Start"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_Focus_Changes_Selection_Is_Not_Shown"
+    },
+    {
+      "disposition": "awaiting:phase10:package-assets",
+      "name": "When_FontFamily_Changed"
+    },
+    {
+      "disposition": "n/a:ms-appdata-not-ported",
+      "name": "When_FontFamily_From_MsAppData_Local"
+    },
+    {
+      "disposition": "n/a:android-platform",
+      "name": "When_FontFamily_In_AndroidAsset"
+    },
+    {
+      "disposition": "awaiting:phase10:package-assets",
+      "name": "When_Font_Has_Manifest"
+    },
+    {
+      "disposition": "awaiting:phase5:per-run-flow-direction",
+      "name": "When_Individual_Run_Has_FlowDirection_Set"
+    },
+    {
+      "disposition": "awaiting:phase7:inline-ui-container",
+      "name": "When_InlineUIContainer_Added_To_TextBlock_Throws"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inlines_Transitively_Change"
+    },
+    {
+      "disposition": "awaiting:phase5:xamlroot-on-inlines",
+      "name": "When_Inlines_XamlRoot"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_IsTextSelectionEnabled_CRLF"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_IsTextSelectionEnabled_ContextMenu_Copy"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
+    },
+    {
+      "disposition": "awaiting:phase5:text-trimmed-state",
+      "name": "When_IsTextTrimmedChanged_NotRaisedDuringLayout"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_Justify_Then_Last_Line_Follows_Text_Direction"
+    },
+    {
+      "disposition": "awaiting:03-19:flow-direction-transform",
+      "name": "When_Layered_FlowDirection"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Moved_Then_Recording_Is_Kept_And_Text_Change_Re_Records"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiline_Wrapping_LeadingSpaces"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiline_Wrapping_LongWord_Then_Space_Then_Word"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiline_Wrapping_Text_Ends_In_Too_Many_Spaces"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiline_Wrapping_Word_Then_Space_Then_LongWord"
+    },
+    {
+      "disposition": "awaiting:phase5:segments",
+      "name": "When_NewLine_After_Tab"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Null_FontFamily"
+    },
+    {
+      "disposition": "n/a:skia-wasm-platform",
+      "name": "When_Other_Fallback_Fonts_Loaded_Then_Arabic_Stays_Joined"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_Padding"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_Pointer_Selection_Lines_Trimmed"
+    },
+    {
+      "disposition": "awaiting:03-19:transforms",
+      "name": "When_RenderTransform_Rearrange"
+    },
+    {
+      "disposition": "awaiting:phase7:richeditbox",
+      "name": "When_RichEditBox_Paragraph_Alignments_Become_Mixed_Then_Side_Is_Unchanged"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_SolidColorBrush_With_Opacity"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_TextBlock_ContextFlyout_IsTextCommandBarFlyout"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_TextBlock_FullText_Selected_Commands_Available"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_TextBlock_HasSelection_Commands_Available"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_TextBlock_IsTextSelectionDisabled_NoContextFlyout"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_TextBlock_NoSelection_Commands_Available"
+    },
+    {
+      "disposition": "awaiting:phase5:input",
+      "name": "When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout"
+    },
+    {
+      "disposition": "awaiting:phase7:textbox",
+      "name": "When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
+    },
+    {
+      "disposition": "awaiting:phase5:text-highlighters",
+      "name": "When_TextHighlighter_Default_Brushes_Are_Overridden"
+    },
+    {
+      "disposition": "awaiting:phase5:text-highlighters",
+      "name": "When_TextHighlighter_Has_No_Brushes"
+    },
+    {
+      "disposition": "awaiting:phase5:text-highlighters",
+      "name": "When_TextHighlighter_Has_No_Brushes_Dark_Theme"
+    },
+    {
+      "disposition": "awaiting:phase5:text-highlighters",
+      "name": "When_TextHighlighter_Has_Only_Background"
+    },
+    {
+      "disposition": "awaiting:phase5:text-highlighters",
+      "name": "When_TextHighlighter_Has_Only_Foreground"
+    },
+    {
+      "disposition": "awaiting:phase5:text-highlighters",
+      "name": "When_TextHighlighter_Has_Transparent_Background"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TextLineBounds_Trims_Line_Height"
+    },
+    {
+      "disposition": "awaiting:phase5:text-trimmed-state",
+      "name": "When_TextTrimming"
+    },
+    {
+      "disposition": "awaiting:phase5:text-trimmed-state",
+      "name": "When_TextTrimmingNone"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TextWrapping_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Contains_Tabs_Does_Not_Throw"
+    },
+    {
+      "disposition": "awaiting:phase7:listview-scrollviewer",
+      "name": "When_Text_Does_Not_Fit"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Ends_In_CarriageReturn"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Ends_In_CarriageReturn2"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Ends_In_LineBreak"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Ends_In_LineBreak2"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Ends_In_Return"
+    },
+    {
+      "disposition": "awaiting:phase4:styles",
+      "name": "When_Text_Set_By_Style_Setter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Set_While_Collapsed_Then_Laid_Out_And_Drawn_Once_Visible"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Text_Wrapped_At_LineBreak"
+    },
+    {
+      "disposition": "awaiting:phase4:culture-line-breaks",
+      "name": "When_UI_Culture_Changes_Then_Lines_Do_Not_Break_Before_Small_Kana"
+    }
+  ]
+}

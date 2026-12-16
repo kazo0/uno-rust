@@ -25,7 +25,7 @@
       "name": "When_ListViewItem_Selected_Then_Content_Drawn_Over_Backplate"
     },
     {
-      "disposition": "awaiting:03-15:grid-panel",
+      "disposition": "awaiting:03-23:combined-scene",
       "name": "When_Panel_Children_Insert_Then_ZOrder_Follows_Index"
     },
     {

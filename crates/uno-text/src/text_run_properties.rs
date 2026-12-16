@@ -12,6 +12,8 @@
 //! (`TextRunProperties`) and the `TextBlock` properties (`TextParagraphProperties`). The
 //! `FlowDirection` and `TextLineBounds` types live with the ICU/bidi and font-metrics ports.
 
+use std::cell::Cell;
+
 use uno_gfx::{Color, FontStretch, FontStyle, FontWeight};
 
 use crate::font_details::TextLineBounds;
@@ -20,6 +22,24 @@ use crate::unicode_text_shaped_text::ShapingFeature;
 
 /// `TextRunProperties.CharacterSpacingScale`: character spacing is in 1000ths of the em size.
 pub const CHARACTER_SPACING_SCALE: f32 = 1000.0;
+
+thread_local! {
+    /// The UI thread's OS text scale (`CoreServices.Instance.FontScale`, `UpdateFontScale`).
+    static TEXT_SCALE_FACTOR: Cell<f32> = const { Cell::new(1.0) };
+}
+
+/// The current text scale factor (default `1.0`, no scaling).
+pub fn text_scale_factor() -> f32 {
+    TEXT_SCALE_FACTOR.with(Cell::get)
+}
+
+/// Sets the OS text scale factor (`CoreServices.Instance.UpdateFontScale`). Non-finite or
+/// non-positive values are ignored; values below `1.0` do not shrink text (`scale_font_size`).
+pub fn set_text_scale_factor(scale: f32) {
+    if scale.is_finite() && scale > 0.0 {
+        TEXT_SCALE_FACTOR.with(|cell| cell.set(scale));
+    }
+}
 
 /// `Microsoft.UI.Xaml.TextWrapping`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -100,6 +120,9 @@ pub struct TextRunProperties {
     pub language: Option<String>,
     /// Whether the text scale factor applies to this run (`IsTextScaleFactorEnabled`).
     pub is_text_scale_factor_enabled: bool,
+    /// `TextElement.TextDecorations` flags (`Windows.UI.Text.TextDecorations`): `1` underline,
+    /// `2` strikethrough.
+    pub text_decorations: u32,
 }
 
 impl Default for TextRunProperties {
@@ -115,6 +138,7 @@ impl Default for TextRunProperties {
             features: Vec::new(),
             language: None,
             is_text_scale_factor_enabled: true,
+            text_decorations: 0,
         }
     }
 }
@@ -161,6 +185,9 @@ pub struct TextParagraphProperties {
     pub default_tab_stop: f32,
     /// `TextBlock.AlignmentIncludesTrailingWhitespace`.
     pub alignment_includes_trailing_whitespace: bool,
+    /// `UnicodeText`'s `defaultForeground`: the element's Foreground brush, used for glyphs
+    /// that belong to no run (the trimming ellipsis).
+    pub default_foreground: Color,
 }
 
 impl Default for TextParagraphProperties {
@@ -178,6 +205,7 @@ impl Default for TextParagraphProperties {
             include_trailing_whitespace_in_measurement: false,
             default_tab_stop: 0.0,
             alignment_includes_trailing_whitespace: false,
+            default_foreground: 0xFF00_0000,
         }
     }
 }

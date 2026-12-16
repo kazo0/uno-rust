@@ -9,6 +9,7 @@
 //! use (D-08): the caller passes font bytes it already read (`uno-text` never opens a file,
 //! D-18) and no system fonts are enumerated.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -24,6 +25,29 @@ use crate::font_fallback;
 
 /// `FeatureConfiguration.Font.DefaultTextFontFamily` (Uno `FeatureConfiguration.cs:197`).
 pub const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
+
+thread_local! {
+    /// The UI thread's installed font collection (D-09). Hosts install it once per UI thread;
+    /// the core never enumerates or opens fonts on its own (D-18).
+    static INSTALLED_FONT_SOURCE: RefCell<Option<FontSource>> = const { RefCell::new(None) };
+}
+
+/// Installs `source` as the current UI thread's font collection. Replacing it drops the
+/// previous collection.
+pub fn install_font_source(source: FontSource) {
+    INSTALLED_FONT_SOURCE.with(|slot| *slot.borrow_mut() = Some(source));
+}
+
+/// Runs `f` with the current UI thread's installed font collection, or returns `None` when no
+/// source is installed.
+pub fn with_font_source<R>(f: impl FnOnce(&mut FontSource) -> R) -> Option<R> {
+    INSTALLED_FONT_SOURCE.with(|slot| slot.borrow_mut().as_mut().map(f))
+}
+
+/// Whether a font collection is installed on the current thread.
+pub fn has_font_source() -> bool {
+    INSTALLED_FONT_SOURCE.with(|slot| slot.borrow().is_some())
+}
 
 /// A face selected from a [`FontSource`]: the raw sfnt bytes and the family name fontique
 /// matched. The caller turns it into a backend `FontFace` through its `FontProvider`.

@@ -1,0 +1,136 @@
+{
+  "blob": "5487bf02289492cb0eb0231fb685a3d3f647d8a0",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock_ShapingCache.skia.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase5:custom-text-layout",
+      "name": "When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:phase5:rich-edit-format",
+      "name": "When_A_Run_Format_Changes_Without_Invalidation_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_A_Run_Is_Added_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:phase5:hit-testing",
+      "name": "When_Arrange_Reuses_Layout_Hit_Testing_Matches_A_Fresh_Layout"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Arranged_At_Another_Size_Than_Measured"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Arranged_At_The_Edges_Of_The_Reuse_Range"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Arranged_With_BlockLineHeight"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Arranged_With_WrapWholeWords"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_CharacterSpacing_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_FlowDirection_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_FontSize_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush"
+    },
+    {
+      "disposition": "awaiting:03-23:combined-scene",
+      "name": "When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn"
+    },
+    {
+      "disposition": "awaiting:phase5:spell-check",
+      "name": "When_IsSpellCheckEnabled_Changes_The_Corrections_Follow"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Justified_Arranged_Wider_Than_Measured"
+    },
+    {
+      "disposition": "n/a:internal-parsed-text-reuse-probe",
+      "name": "When_Padding_Is_Larger_Than_The_Arrange_Size"
+    },
+    {
+      "disposition": "awaiting:phase5:rich-edit-format",
+      "name": "When_Paragraph_Format_Reads_The_Width_Layout_Is_Only_Reused_At_That_Width"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_Parent_Width_Changes_Text_Is_Not_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:phase7:richeditbox",
+      "name": "When_RichEditBox_Format_Changes_Layout_Matches_A_Fresh_Editor"
+    },
+    {
+      "disposition": "awaiting:phase7:richeditbox",
+      "name": "When_RichEditBox_Width_Changes_Layout_Matches_A_Fresh_Editor"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_Run_Text_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:phase10:async-font-loading",
+      "name": "When_Shaped_While_A_Font_Loads_The_Shaping_Is_Not_Kept"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_SymbolsFont_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:phase7:textbox",
+      "name": "When_TextBox_Default_Alignment_Comes_From_The_Text"
+    },
+    {
+      "disposition": "awaiting:phase7:textbox",
+      "name": "When_TextBox_IsSpellCheckEnabled_Changes_The_Corrections_Follow"
+    },
+    {
+      "disposition": "awaiting:phase7:textbox",
+      "name": "When_TextBox_Narrows_Layout_Matches_A_Fresh_TextBox"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_Text_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_Text_Is_Long_Its_Shaping_Is_Kept"
+    },
+    {
+      "disposition": "n/a:internal-shaping-cache-probe",
+      "name": "When_Text_Scale_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "awaiting:phase4:culture-line-breaks",
+      "name": "When_UICulture_Changes_Text_Is_Shaped_Again"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Width_Changes_Layout_Matches_A_Fresh_Layout"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Width_Changes_Text_Is_Not_Shaped_Again"
+    }
+  ]
+}
