@@ -2,7 +2,7 @@
 #ifndef UNO_H
 #define UNO_H
 
-#define UNO_API_FINGERPRINT 0xb1df5df04d3acca8ULL
+#define UNO_API_FINGERPRINT 0x975a6faae17a934eULL
 #define UNO_ABI_VERSION 1u
 
 #define UNO_VALUE_KIND_F64 1
@@ -12,6 +12,9 @@
 #define UNO_VALUE_KIND_BOOL 5
 #define UNO_VALUE_KIND_STRING 6
 #define UNO_VALUE_KIND_OBJECT 7
+#define UNO_VALUE_KIND_ENUM 9
+#define UNO_VALUE_KIND_STRUCT 10
+#define UNO_VALUE_KIND_FOREIGN 11
 #define UNO_VALUE_KIND_NAMED 8
 
 /* Microsoft.UI.Xaml.UIElement */

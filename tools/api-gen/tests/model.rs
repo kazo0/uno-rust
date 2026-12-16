@@ -168,6 +168,115 @@ fn t6_interrupted_write_leaves_previous_lock() {
     assert!(lock(&p).types.contains_key("Microsoft.UI.Xaml.Controls.Canvas"));
 }
 
+const TRACER: &str = r#"{
+  "types": [
+    { "name": "Microsoft.UI.Xaml.Visibility", "kind": "enum",
+      "enum_values": [ { "name": "Visible", "value": 0 }, { "name": "Collapsed", "value": 1 } ] },
+    { "name": "Windows.Foundation.Thickness", "kind": "struct",
+      "fields": [ { "name": "Left", "type": "f64" }, { "name": "Top", "type": "f64" },
+                  { "name": "Right", "type": "f64" }, { "name": "Bottom", "type": "f64" } ] },
+    { "name": "Microsoft.UI.Xaml.UIElement", "kind": "class",
+      "properties": [
+        { "name": "Visibility", "value_type": "Microsoft.UI.Xaml.Visibility", "default": "Visible" },
+        { "name": "Margin", "value_type": "Windows.Foundation.Thickness", "default": "0,0,0,0" }
+      ],
+      "events": [
+        { "name": "Tapped", "handler": "Microsoft.UI.Xaml.Input.TappedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Input.TappedRoutedEventArgs", "routed": true }
+      ] }
+  ]
+}"#;
+
+#[test]
+fn tracer_enum_struct_and_routed_event_emit_with_ids() {
+    let (_root, p) = temp_root(TRACER);
+    generate(&p).unwrap();
+    let rust = fs::read_to_string(&p.out_rust).unwrap();
+    let h = fs::read_to_string(&p.out_c).unwrap();
+    let l = lock(&p);
+    let vis = l.types["Microsoft.UI.Xaml.Visibility"];
+    let collapsed = l.members["Microsoft.UI.Xaml.Visibility.Collapsed"];
+    assert!(rust.contains(&format!("pub const TYPE_VISIBILITY: u32 = {vis};")));
+    assert!(rust.contains(&format!("pub const ENUM_VISIBILITY_COLLAPSED: u32 = {collapsed};")));
+    assert!(h.contains(&format!("#define UNO_TYPE_VISIBILITY {vis}u")));
+    assert!(h.contains(&format!("#define UNO_ENUM_VISIBILITY_COLLAPSED {collapsed}u")));
+    assert!(rust.contains("pub const VALUE_KIND_STRUCT: i32 = 10;"));
+    assert!(rust.contains("pub const VALUE_KIND_FOREIGN: i32 = 11;"));
+    assert!(rust.contains("routed: true"));
+    assert!(rust.contains("name: \"Visibility\", value_kind: 9"));
+    assert!(rust.contains("name: \"Margin\", value_kind: 10"));
+    assert!(rust.contains("default: DefaultValue::Enum(0)"));
+    assert!(rust.contains("default: DefaultValue::Struct(&[0.0, 0.0, 0.0, 0.0])"));
+    assert!(h.contains("#define UNO_VALUE_KIND_ENUM 9"));
+    assert!(h.contains("#define UNO_VALUE_KIND_STRUCT 10"));
+    assert!(h.contains("#define UNO_VALUE_KIND_FOREIGN 11"));
+}
+
+const COLLIDING: &str = r#"{
+  "types": [
+    { "name": "A.X", "kind": "class", "properties": [ { "name": "V", "value_type": "f64", "default": "0.0" } ] },
+    { "name": "B.Primitives.X", "kind": "class", "properties": [ { "name": "V", "value_type": "f64", "default": "0.0" } ] }
+  ]
+}"#;
+
+#[test]
+fn colliding_short_type_names_are_qualified_deterministically() {
+    let (_r, p) = temp_root(COLLIDING);
+    generate(&p).unwrap();
+    let l = lock(&p);
+    let ax = l.types["A.X"];
+    let bx = l.types["B.Primitives.X"];
+    assert!(ax < bx, "types are numbered in name order");
+    let rust = fs::read_to_string(&p.out_rust).unwrap();
+    assert!(rust.contains(&format!("pub const TYPE_X: u32 = {ax};")));
+    assert!(rust.contains(&format!("pub const TYPE_PRIMITIVES_X: u32 = {bx};")));
+    assert!(rust.contains(&format!("pub const PROP_X_V: u32 = {};", l.members["A.X.V"])));
+    assert!(rust.contains(&format!("pub const PROP_PRIMITIVES_X_V: u32 = {};", l.members["B.Primitives.X.V"])));
+    let h = fs::read_to_string(&p.out_c).unwrap();
+    assert!(h.contains(&format!("#define UNO_TYPE_PRIMITIVES_X {bx}u")));
+    assert!(h.contains(&format!("#define UNO_PROP_PRIMITIVES_X_V {}u", l.members["B.Primitives.X.V"])));
+}
+
+#[test]
+fn v1_lock_and_model_are_read_and_written_as_v2() {
+    let (_root, p) = temp_root(ONE_TYPE);
+    generate(&p).unwrap();
+    let lock_path = p.out_model.join("ids.lock");
+    let model_path = p.out_model.join("uno-api.json");
+    let mut l = lock(&p);
+    l.format = "uno-api/1".to_string();
+    fs::write(&lock_path, serde_json::to_string_pretty(&l).unwrap()).unwrap();
+    let mut m = model(&p);
+    m.format = "uno-api/1".to_string();
+    fs::write(&model_path, serde_json::to_string_pretty(&m).unwrap()).unwrap();
+    generate(&p).unwrap();
+    assert!(fs::read_to_string(&lock_path).unwrap().contains("\"format\": \"uno-api/2\""));
+    assert!(fs::read_to_string(&model_path).unwrap().contains("\"format\": \"uno-api/2\""));
+    l.format = "uno-api/99".to_string();
+    fs::write(&lock_path, serde_json::to_string_pretty(&l).unwrap()).unwrap();
+    let err = generate(&p).unwrap_err();
+    assert!(err.contains("unsupported ids.lock format"), "{err}");
+}
+
+#[test]
+fn unresolved_named_value_types_keep_named_kind_and_class_is_object() {
+    let src = r#"{ "types": [
+      { "name": "A.Base", "kind": "class" },
+      { "name": "A.Derived", "kind": "class", "base": "A.Base",
+        "properties": [
+          { "name": "Self", "value_type": "A.Base", "default": "null" },
+          { "name": "Unknown", "value_type": "B.SomeEnum", "default": "Some" }
+        ] }
+    ] }"#;
+    let (_r, p) = temp_root(src);
+    generate(&p).unwrap();
+    let rust = fs::read_to_string(&p.out_rust).unwrap();
+    assert!(rust.contains("name: \"Self\", value_kind: 7"));
+    assert!(rust.contains("name: \"Unknown\", value_kind: 8"));
+    assert!(rust.contains("default: DefaultValue::Null"));
+    assert!(rust.contains("default: DefaultValue::Str(\"Some\")"));
+}
+
 #[test]
 fn removal_leaves_tombstone_and_id_is_not_reused() {
     let (root, p) = temp_root(REAL);

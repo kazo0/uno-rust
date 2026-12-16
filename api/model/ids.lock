@@ -1,4 +1,5 @@
 {
+  "format": "uno-api/2",
   "types": {
     "Microsoft.UI.Xaml.Controls.Border": 2,
     "Microsoft.UI.Xaml.Controls.Button": 3,

@@ -1,13 +1,14 @@
 {
-  "format": "uno-api/1",
+  "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "b1df5df04d3acca8",
+  "fingerprint": "975a6faae17a934e",
   "types": [
     {
       "id": 2,
       "name": "Microsoft.UI.Xaml.Controls.Border",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [],
       "properties": [
         {
           "id": 2,
@@ -61,13 +62,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 3,
       "name": "Microsoft.UI.Xaml.Controls.Button",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
+      "flags": [],
       "properties": [
         {
           "id": 9,
@@ -79,13 +84,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 4,
       "name": "Microsoft.UI.Xaml.Controls.ContentControl",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [],
       "properties": [
         {
           "id": 10,
@@ -151,13 +160,17 @@
           ],
           "returns": "void"
         }
-      ]
+      ],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 5,
       "name": "Microsoft.UI.Xaml.Controls.Control",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [],
       "properties": [
         {
           "id": 16,
@@ -381,13 +394,17 @@
           ],
           "returns": "void"
         }
-      ]
+      ],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 6,
       "name": "Microsoft.UI.Xaml.Controls.Grid",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.Panel",
+      "flags": [],
       "properties": [
         {
           "id": 42,
@@ -467,13 +484,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 7,
       "name": "Microsoft.UI.Xaml.Controls.Image",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [],
       "properties": [
         {
           "id": 51,
@@ -517,13 +538,17 @@
           "returns": "Microsoft.UI.Composition.CompositionBrush"
         }
       ],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 8,
       "name": "Microsoft.UI.Xaml.Controls.ItemsControl",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [],
       "properties": [
         {
           "id": 57,
@@ -652,13 +677,17 @@
           ],
           "returns": "void"
         }
-      ]
+      ],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 9,
       "name": "Microsoft.UI.Xaml.Controls.Page",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.UserControl",
+      "flags": [],
       "properties": [
         {
           "id": 70,
@@ -713,13 +742,17 @@
           ],
           "returns": "void"
         }
-      ]
+      ],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 10,
       "name": "Microsoft.UI.Xaml.Controls.Panel",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [],
       "properties": [
         {
           "id": 75,
@@ -756,13 +789,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 11,
       "name": "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "flags": [],
       "properties": [
         {
           "id": 79,
@@ -812,13 +849,17 @@
         }
       ],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 12,
       "name": "Microsoft.UI.Xaml.Controls.StackPanel",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.Panel",
+      "flags": [],
       "properties": [
         {
           "id": 85,
@@ -865,13 +906,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 13,
       "name": "Microsoft.UI.Xaml.Controls.TextBlock",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [],
       "properties": [
         {
           "id": 91,
@@ -998,13 +1043,17 @@
           "returns": "void"
         }
       ],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 14,
       "name": "Microsoft.UI.Xaml.Controls.UserControl",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [],
       "properties": [
         {
           "id": 107,
@@ -1016,13 +1065,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 15,
       "name": "Microsoft.UI.Xaml.DependencyObject",
       "kind": "class",
       "base": null,
+      "flags": [],
       "properties": [
         {
           "id": 108,
@@ -1126,13 +1179,17 @@
           "returns": "void"
         }
       ],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 16,
       "name": "Microsoft.UI.Xaml.FrameworkElement",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.UIElement",
+      "flags": [],
       "properties": [
         {
           "id": 116,
@@ -1372,13 +1429,17 @@
           "params": [],
           "returns": "void"
         }
-      ]
+      ],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 17,
       "name": "Microsoft.UI.Xaml.Setter",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.SetterBase",
+      "flags": [],
       "properties": [
         {
           "id": 145,
@@ -1404,13 +1465,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 18,
       "name": "Microsoft.UI.Xaml.SetterBase",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [],
       "properties": [
         {
           "id": 148,
@@ -1424,13 +1489,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 19,
       "name": "Microsoft.UI.Xaml.Shapes.Rectangle",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Shapes.Shape",
+      "flags": [],
       "properties": [
         {
           "id": 149,
@@ -1449,13 +1518,17 @@
       ],
       "events": [],
       "methods": [],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 20,
       "name": "Microsoft.UI.Xaml.Shapes.Shape",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [],
       "properties": [
         {
           "id": 151,
@@ -1509,13 +1582,17 @@
           "returns": "Microsoft.UI.Composition.CompositionBrush"
         }
       ],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 21,
       "name": "Microsoft.UI.Xaml.Style",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [],
       "properties": [
         {
           "id": 158,
@@ -1559,13 +1636,17 @@
           "returns": "void"
         }
       ],
-      "overridables": []
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     },
     {
       "id": 1,
       "name": "Microsoft.UI.Xaml.UIElement",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [],
       "properties": [
         {
           "id": 163,
@@ -1763,7 +1844,10 @@
           "params": [],
           "returns": "void"
         }
-      ]
+      ],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
     }
   ]
 }
