@@ -73,6 +73,16 @@ created: "2026-12-16"
 | T-02-34 | Denial of service | callback re-entrancy during propagation | medium | mitigate | propagation uses the single callout path with no borrow held; a callback that changes an ancestor during propagation is tested | closed |
 | T-02-35 | Information disclosure | a template's internal parts visible from the page scope | low | mitigate | per-instance template tables; isolation tests | closed |
 | T-02-36 | Denial of service | name tables keeping elements alive (leak) | medium | mitigate | weak registrations; owner-keyed tables pruned on owner death; live-count test | closed |
+| T-02-37 | Denial of service | ContentControl/UserControl Content set to self or an ancestor (02-17) | high | mitigate | `validate_content` via `ClassVTable::validate_set` refuses the set before mutation; tests in tree.rs and capi.rs | closed |
+| T-02-38 | Denial of service | strong parent cycle leaking the subtree (02-17) | medium | mitigate | same cycle refusal; `is_self_or_ancestor` shared with `UIElementCollection::check_child` | closed |
+| T-02-39 | Tampering | collection removal clearing a parent link owned by another host (02-17) | medium | mitigate | owner-guarded `set_parent(None)` in every removal; `collection_removal_clears_parent_only_when_owner` | closed |
+| T-02-40 | Tampering | posted release drained by a non-owning UI thread frees an unrelated object (02-18) | high | mitigate | process-unique handles from `OWNERS`; queue entries carry owner ThreadId; `drain_post_release` returns only the caller's; threads.rs tests | closed |
+| T-02-41 | Elevation of privilege | handle from thread A resolving to thread B's object (02-18) | high | mitigate | per-thread `SecondaryMap` lookup with globally unique keys; `a_handle_from_another_ui_thread_is_stale` | closed |
+| T-02-42 | Denial of service | lock ordering between OWNERS and POST_RELEASE (02-18) | medium | mitigate | the two mutexes are never held together (OWNERS lock scoped out before POST_RELEASE); poisoned locks recovered with `into_inner` | closed |
+| T-02-43 | Denial of service | inherited walk over a parent cycle (02-19) | low | transfer | cycles are made impossible by 02-17 (T-02-37); the walk itself is unchanged | closed |
+| T-02-44 | Repudiation | stale `awaiting:` dispositions hide untracked work and the gate passes (02-20) | medium | mitigate | `--check` rejects awaiting tokens naming a plan with a SUMMARY; unit test `awaiting_a_completed_plan_is_a_violation` | closed |
+| T-02-45 | Tampering | extractor silently dropping tests with long attribute runs (02-20) | low | mitigate | unbounded attribute-skipping scan; unit test with seven attribute/comment lines; re-capture is idempotent | closed |
+| T-02-SC (02-17..02-20) | Tampering | npm/pip/cargo installs | high | accept | no package added by any gap-closure plan (Cargo.lock unchanged since 81c84e5) | closed — accepted risk |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -96,6 +106,7 @@ created: "2026-12-16"
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-16 | 41 | 41 | 0 | claude-code (execute-phase verify:post, ASVS L1) |
+| 2026-12-16 | 51 | 51 | 0 | claude-code (gap-closure verify:post, ASVS L1) |
 
 ---
 
@@ -107,3 +118,11 @@ created: "2026-12-16"
 - [x] `status: verified` set in frontmatter
 
 **Approval:** verified 2026-12-16
+
+## Security Audit 2026-12-16
+
+| Metric | Count |
+|---|---|
+| Threats found | 10 |
+| Closed | 10 |
+| Open | 0 |
