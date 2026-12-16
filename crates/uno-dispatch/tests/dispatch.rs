@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, ThreadId};
 
 use uno_dispatch::{
-    CoreDispatcherPriority, DispatchError, DispatcherQueue, DispatcherQueuePriority,
-    DispatcherTimer, run_async,
+    CoreDispatcherPriority, DispatchError, DispatcherQueue, DispatcherQueueHandle,
+    DispatcherQueuePriority, DispatcherTimer, run_async,
 };
 use uno_host::HostCallbacks;
 
@@ -301,3 +301,111 @@ fn timer_start_without_queue_returns_error() {
     .unwrap();
 }
 
+// ---- Task 3: wrong-thread and teardown edges ----
+
+#[test]
+fn get_for_current_thread_and_has_thread_access() {
+    assert!(DispatcherQueue::get_for_current_thread().is_none(), "fresh thread has no queue");
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    assert!(queue.has_thread_access());
+    let same = DispatcherQueue::get_for_current_thread().expect("queue created on this thread");
+    assert!(same.has_thread_access());
+    drop(same);
+    drop(queue);
+    assert!(
+        DispatcherQueue::get_for_current_thread().is_none(),
+        "dropping the last queue clears the thread's queue"
+    );
+}
+
+#[test]
+fn wrong_thread_pump_returns_error_and_enqueue_still_works() {
+    fn assert_send<T: Send>() {}
+    assert_send::<DispatcherQueueHandle>();
+    assert_send::<DispatcherQueue>();
+
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    let ctx_addr = tag(&rec, 9, &mut keep) as usize;
+    let q = queue.clone();
+    let handle = queue.handle();
+    thread::spawn(move || {
+        assert!(!q.has_thread_access());
+        assert_eq!(q.pump(0), Err(DispatchError::WrongThread));
+        assert!(q.next_wake().is_none());
+        assert!(!run_async(
+            CoreDispatcherPriority::Normal,
+            record,
+            ctx_addr as *mut c_void
+        ));
+        assert!(handle.try_enqueue(
+            DispatcherQueuePriority::Normal,
+            record,
+            ctx_addr as *mut c_void
+        ));
+    })
+    .join()
+    .unwrap();
+    assert!(rec.events().is_empty(), "nothing ran on the wrong thread");
+    queue.pump(0).unwrap();
+    assert_eq!(rec.events(), vec![9]);
+}
+
+#[test]
+fn shutdown_drops_pending_work_and_rejects_later_enqueue() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    let ctx_addr = tag(&rec, 1, &mut keep) as usize;
+    let handle = queue.handle();
+    let q = queue.clone();
+    thread::spawn(move || {
+        assert!(q.try_enqueue(
+            DispatcherQueuePriority::Normal,
+            record,
+            ctx_addr as *mut c_void
+        ));
+    })
+    .join()
+    .unwrap();
+    assert_eq!(wakes.load(Ordering::SeqCst), 1);
+
+    drop(queue);
+    assert!(rec.events().is_empty(), "pending work dropped without running");
+    assert!(DispatcherQueue::get_for_current_thread().is_none());
+    thread::spawn(move || {
+        assert!(!handle.try_enqueue(
+            DispatcherQueuePriority::Normal,
+            record,
+            ctx_addr as *mut c_void
+        ));
+    })
+    .join()
+    .unwrap();
+    assert!(rec.events().is_empty());
+    assert_eq!(wakes.load(Ordering::SeqCst), 1, "rejected enqueue does not wake the host");
+}
+
+#[test]
+fn next_wake_reports_pending_work_timers_and_idle() {
+    let wakes = AtomicUsize::new(0);
+    let queue = DispatcherQueue::create_on_current_thread(callbacks(&wakes));
+    assert_eq!(queue.next_wake(), None, "idle");
+    let timer = DispatcherTimer::new();
+    timer.set_interval(1_000_000).unwrap(); // 100 ms
+    timer.start().unwrap();
+    assert_eq!(queue.next_wake(), Some(100_000_000), "earliest timer due");
+    let rec = Recorder::new();
+    let mut keep = Vec::new();
+    let ctx = tag(&rec, 1, &mut keep);
+    assert!(queue.try_enqueue(DispatcherQueuePriority::Low, record, ctx));
+    assert_eq!(queue.next_wake(), Some(0), "pending work");
+    queue.pump(0).unwrap();
+    assert_eq!(queue.next_wake(), Some(100_000_000));
+    timer.stop().unwrap();
+    assert_eq!(queue.next_wake(), None, "idle again");
+}
