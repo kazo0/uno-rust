@@ -24,8 +24,16 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, prope
 use uno_meta::tables::{
     PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FLAG_AFFECTS_ARRANGE, PROP_FLAG_AFFECTS_MEASURE,
     PROP_GRID_COLUMN, PROP_GRID_COLUMNSPAN, PROP_GRID_ROW, PROP_GRID_ROWSPAN,
-    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
-    TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT,
+    PROP_RELATIVEPANEL_ABOVE, PROP_RELATIVEPANEL_ALIGNBOTTOMWITH,
+    PROP_RELATIVEPANEL_ALIGNBOTTOMWITHPANEL, PROP_RELATIVEPANEL_ALIGNHORIZONTALCENTERWITH,
+    PROP_RELATIVEPANEL_ALIGNHORIZONTALCENTERWITHPANEL, PROP_RELATIVEPANEL_ALIGNLEFTWITH,
+    PROP_RELATIVEPANEL_ALIGNLEFTWITHPANEL, PROP_RELATIVEPANEL_ALIGNRIGHTWITH,
+    PROP_RELATIVEPANEL_ALIGNRIGHTWITHPANEL, PROP_RELATIVEPANEL_ALIGNTOPWITH,
+    PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL, PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH,
+    PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL, PROP_RELATIVEPANEL_BELOW,
+    PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_OPACITY,
+    PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY, TYPE_FRAMEWORKELEMENT,
+    TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{PointF, RectF, SizeF};
@@ -84,6 +92,37 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         UIElement::invalidate_measure(&parent);
     }
+    // Uno `RelativePanel.OnPositioningChanged` (RelativePanel.Properties.cs:536-553): changing
+    // any RelativePanel attached constraint on a child invalidates the parent panel's measure so
+    // it rebuilds its constraint graph.
+    if is_relative_panel_attached(change.property)
+        && let Some(parent) = object.parent()
+    {
+        UIElement::invalidate_measure(&parent);
+    }
+}
+
+/// Whether `property` is one of the sixteen `RelativePanel.*` attached constraint properties.
+fn is_relative_panel_attached(property: PropertyIndex) -> bool {
+    matches!(
+        property.0,
+        PROP_RELATIVEPANEL_ABOVE
+            | PROP_RELATIVEPANEL_ALIGNBOTTOMWITH
+            | PROP_RELATIVEPANEL_ALIGNBOTTOMWITHPANEL
+            | PROP_RELATIVEPANEL_ALIGNHORIZONTALCENTERWITH
+            | PROP_RELATIVEPANEL_ALIGNHORIZONTALCENTERWITHPANEL
+            | PROP_RELATIVEPANEL_ALIGNLEFTWITH
+            | PROP_RELATIVEPANEL_ALIGNLEFTWITHPANEL
+            | PROP_RELATIVEPANEL_ALIGNRIGHTWITH
+            | PROP_RELATIVEPANEL_ALIGNRIGHTWITHPANEL
+            | PROP_RELATIVEPANEL_ALIGNTOPWITH
+            | PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL
+            | PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH
+            | PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL
+            | PROP_RELATIVEPANEL_BELOW
+            | PROP_RELATIVEPANEL_LEFTOF
+            | PROP_RELATIVEPANEL_RIGHTOF
+    )
 }
 
 /// Per-element render state stored in the object's type-erased render slot (plan 03-12):

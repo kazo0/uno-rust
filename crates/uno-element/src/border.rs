@@ -36,9 +36,10 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BORDERBRUSH,
     PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD, PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING,
-    PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_STACKPANEL_BORDERTHICKNESS,
+    PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_RELATIVEPANEL_BORDERTHICKNESS,
+    PROP_RELATIVEPANEL_PADDING, PROP_STACKPANEL_BORDERTHICKNESS,
     PROP_STACKPANEL_PADDING, PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_BORDER, TYPE_GRID,
-    TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
+    TYPE_RELATIVEPANEL, TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
 };
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, SolidColorBrush, StructValue,
@@ -199,14 +200,18 @@ fn thickness(element: &DependencyObject, property: u32) -> (f32, f32, f32, f32) 
     }
 }
 
-/// `CFrameworkElement::GetBorderThickness`: `Border`, `Grid` and `StackPanel` carry their own
-/// `BorderThickness` property (`CGrid::GetBorderThickness` overrides the virtual).
+/// `CFrameworkElement::GetBorderThickness`: `Border`, `Grid`, `RelativePanel` and `StackPanel`
+/// carry their own `BorderThickness` property (`CGrid::GetBorderThickness` overrides the
+/// virtual, and `CRelativePanel::GetBorderThickness` reads `RelativePanel.BorderThickness`,
+/// `RelativePanel.cpp:124-137`).
 pub(crate) fn element_border_thickness(element: &DependencyObject) -> (f32, f32, f32, f32) {
     let type_index = element.type_index();
     if is_assignable_from(TypeIndex(TYPE_BORDER), type_index) {
         thickness(element, PROP_BORDER_BORDERTHICKNESS)
     } else if is_assignable_from(TypeIndex(TYPE_GRID), type_index) {
         thickness(element, PROP_GRID_BORDERTHICKNESS)
+    } else if is_assignable_from(TypeIndex(TYPE_RELATIVEPANEL), type_index) {
+        thickness(element, PROP_RELATIVEPANEL_BORDERTHICKNESS)
     } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         thickness(element, PROP_STACKPANEL_BORDERTHICKNESS)
     } else {
@@ -214,13 +219,16 @@ pub(crate) fn element_border_thickness(element: &DependencyObject) -> (f32, f32,
     }
 }
 
-/// `CFrameworkElement::GetPadding`: `Border`, `Grid` and `StackPanel` carry their own `Padding`.
+/// `CFrameworkElement::GetPadding`: `Border`, `Grid`, `RelativePanel` and `StackPanel` carry
+/// their own `Padding` (`CRelativePanel::GetPadding`, `RelativePanel.cpp:139-144`).
 pub(crate) fn element_padding(element: &DependencyObject) -> (f32, f32, f32, f32) {
     let type_index = element.type_index();
     if is_assignable_from(TypeIndex(TYPE_BORDER), type_index) {
         thickness(element, PROP_BORDER_PADDING)
     } else if is_assignable_from(TypeIndex(TYPE_GRID), type_index) {
         thickness(element, PROP_GRID_PADDING)
+    } else if is_assignable_from(TypeIndex(TYPE_RELATIVEPANEL), type_index) {
+        thickness(element, PROP_RELATIVEPANEL_PADDING)
     } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         thickness(element, PROP_STACKPANEL_PADDING)
     } else {

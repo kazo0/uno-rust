@@ -36,8 +36,11 @@ pub mod live_tree;
 pub mod namescope;
 pub mod observable_vector;
 pub mod panel;
+pub mod relative_panel;
 pub mod routed_event;
 pub mod routed_event_args;
+pub mod rp_graph;
+pub mod rp_node;
 pub mod run;
 pub mod span;
 pub mod stack_panel;
@@ -72,7 +75,7 @@ pub use run::Run;
 pub use span::{Bold, Italic, Span, Underline};
 pub use layout_manager::{
     LayoutError, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
-    update_layout,
+    take_layout_error, update_layout,
 };
 pub use layout_storage::LayoutStorage;
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
@@ -83,7 +86,10 @@ pub use namescope::{
 };
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
+pub use relative_panel::RelativePanel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
+pub use rp_graph::{RPGraph, RelativePanelError};
+pub use rp_node::RPNode;
 pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use stack_panel::StackPanel;
 pub use text_block::TextBlock;

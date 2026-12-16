@@ -34,6 +34,7 @@ use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
 use crate::line_break::LineBreak;
 use crate::panel::Panel;
+use crate::relative_panel::RelativePanel;
 use crate::run::Run;
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
@@ -79,6 +80,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
     ItemCollection::class_vtable(),             // 319
+    RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
     DependencyObjectCollection::class_vtable(), // 509

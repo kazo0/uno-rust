@@ -1,0 +1,231 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        220,
+        160
+      ],
+      "name": "root",
+      "render_size": [
+        220,
+        160
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        64,
+        48
+      ],
+      "layout_slot": [
+        0,
+        0,
+        220,
+        160
+      ],
+      "name": "panel",
+      "render_size": [
+        220,
+        160
+      ]
+    },
+    {
+      "actual_offset": [
+        4.5714287757873535,
+        5.714285850524902
+      ],
+      "desired": [
+        31.428571701049805,
+        20.571428298950195
+      ],
+      "layout_slot": [
+        3.4285714626312256,
+        3.4285714626312256,
+        31.428571701049805,
+        20.571428298950195
+      ],
+      "name": "a",
+      "render_size": [
+        30.285715103149414,
+        18.285715103149414
+      ]
+    },
+    {
+      "actual_offset": [
+        36,
+        3.4285714626312256
+      ],
+      "desired": [
+        25.714284896850586,
+        14.285714149475098
+      ],
+      "layout_slot": [
+        34.85714340209961,
+        3.4285714626312256,
+        25.714284896850586,
+        14.285714149475098
+      ],
+      "name": "b",
+      "render_size": [
+        24.571428298950195,
+        14.285714149475098
+      ]
+    },
+    {
+      "actual_offset": [
+        34.85714340209961,
+        17.714284896850586
+      ],
+      "desired": [
+        20,
+        12
+      ],
+      "layout_slot": [
+        34.85714340209961,
+        17.714284896850586,
+        20,
+        12
+      ],
+      "name": "c",
+      "render_size": [
+        20,
+        12
+      ]
+    },
+    {
+      "actual_offset": [
+        188.57142639160156,
+        3.4285714626312256
+      ],
+      "desired": [
+        28,
+        20
+      ],
+      "layout_slot": [
+        188.57142639160156,
+        3.4285714626312256,
+        28,
+        20
+      ],
+      "name": "d",
+      "render_size": [
+        28,
+        20
+      ]
+    },
+    {
+      "actual_offset": [
+        200.57142639160156,
+        23.428571701049805
+      ],
+      "desired": [
+        16,
+        9.714285850524902
+      ],
+      "layout_slot": [
+        200.57142639160156,
+        23.428571701049805,
+        16,
+        9.714285850524902
+      ],
+      "name": "e",
+      "render_size": [
+        16,
+        9.714285850524902
+      ]
+    },
+    {
+      "actual_offset": [
+        90.28571319580078,
+        30.85714340209961
+      ],
+      "desired": [
+        40,
+        14.857142448425293
+      ],
+      "layout_slot": [
+        90.28571319580078,
+        29.714284896850586,
+        40,
+        14.857142448425293
+      ],
+      "name": "f",
+      "render_size": [
+        40,
+        13.714285850524902
+      ]
+    },
+    {
+      "actual_offset": [
+        98.85713958740234,
+        146.2857208251953
+      ],
+      "desired": [
+        22.285715103149414,
+        10.285714149475098
+      ],
+      "layout_slot": [
+        98.85713958740234,
+        146.2857208251953,
+        22.285715103149414,
+        10.285714149475098
+      ],
+      "name": "g",
+      "render_size": [
+        22.285715103149414,
+        10.285714149475098
+      ]
+    }
+  ],
+  "scale": 1.75,
+  "scene": "relativepanel-constraints",
+  "source": "winui@14364e6c src/dxaml/xcp/core/core/elements/RelativePanel.cpp:18-108, src/dxaml/xcp/components/relativepanel/lib/RPGraph.cpp:14-1226",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    220,
+    160
+  ]
+}
