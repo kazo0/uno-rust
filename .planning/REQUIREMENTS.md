@@ -135,8 +135,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Fidelity Tooling and Method (TOOL)
 
-- [ ] **TOOL-01**: Upstream WinUI/Uno tests ported with each file; no `todo!()` stubs.
-- [ ] **TOOL-02**: Per-file port tracking generated from source, with a `todo!`/`#[ignore]` gate and a deviations register.
+- [x] **TOOL-01**: Upstream WinUI/Uno tests ported with each file; no `todo!()` stubs.
+- [x] **TOOL-02**: Per-file port tracking generated from source, with a `todo!`/`#[ignore]` gate and a deviations register.
 - [ ] **TOOL-03**: Control catalog app running the ported Fluent theme on Skia Desktop, then WASM.
 - [x] **TOOL-04**: Measured Uno baseline — a trimmed, published app with startup and frame-time traces.
 - [x] **TOOL-05**: Size-budget CI from the first thousand files.
@@ -284,8 +284,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ABI-03 | Phase 2 | Pending |
 | ABI-04 | Phase 6 | Pending |
 | ABI-05 | Phase 5 | Pending |
-| TOOL-01 | Phase 2 | Pending |
-| TOOL-02 | Phase 2 | Pending |
+| TOOL-01 | Phase 2 | Complete |
+| TOOL-02 | Phase 2 | Complete |
 | TOOL-03 | Phase 10 | Pending |
 | TOOL-04 | Phase 1 | Complete |
 | TOOL-05 | Phase 1 | Complete |
