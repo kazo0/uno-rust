@@ -6,30 +6,34 @@ findings:
   - id: WR-01
     severity: warning
     disposition: open
-    title: "Multi-paragraph visual runs keep paragraphs in logical order; ICU reorders the whole text as one line"
+    title: "The non-MSAA config picker can choose a format with no stencil buffer, unlike Uno"
+  - id: WR-02
+    severity: warning
+    disposition: open
+    title: "The animated-GIF test passes even when the GIF never animates"
   - id: IN-01
     severity: info
     disposition: open
-    title: "Replacing a shape's brush or geometry (and a visual's brush or clip) never unregisters the old dependency"
+    title: "Corner bounds in the test are magic numbers tied to `scene::image`'s size"
   - id: IN-02
     severity: info
     disposition: open
-    title: "Comment on `para_level` is misleading, and `bidi_paragraph` (`None` base) forces the first-strong level onto every paragraph"
+    title: "The max sample count is queried through FFI on every frame"
   - id: IN-03
     severity: info
     disposition: open
-    title: "Impossible-state guard — `paragraphs.first().map_or(level, …)`"
+    title: "The test name `unrenderable_format_wraps_without_msaa` overstates what it checks"
   - id: IN-04
     severity: info
     disposition: open
-    title: "Deviation 03-24 evidence overstates what panicked"
+    title: "The `hello` size subject now carries app-only code"
   - id: IN-05
     severity: info
     disposition: open
     title: "Fourth copy of the oracle desired-size comparison loop"
-open: 6
-total: 6
-recorded: 2026-12-17T04:11:21.751Z
+open: 7
+total: 7
+recorded: 2026-12-17T14:55:04.934Z
 ---
 
 # Phase 03: Code Review Disposition
@@ -37,11 +41,12 @@ recorded: 2026-12-17T04:11:21.751Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | WR-01 | warning | open | - |
+| WR-02 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
 | IN-04 | info | open | - |
-| IN-05 | info | open | - |
+| IN-05 | info | open | - (not in the current review) |
 | ID | Severity | Disposition | Source | Title |
 | A-CR-01 | critical | open | - | Gradient shaders read `colors.len()` positions from a possibly shorter `color_positions` slice (OOB heap read from safe code) |
 | A-CR-02 | critical | open | - | Decompression-bomb caps never bound the total memory of animated images |
