@@ -164,9 +164,6 @@ pub fn bidi_paragraph_with_base(
         }
     }
 
-    let paragraph = &info.paragraphs[0];
-    let visual = info.reorder_line(paragraph, paragraph.range.clone()).into_owned();
-
     // Byte -> UTF-16 offset table for the run ranges (unicode-bidi reports byte ranges).
     let mut boundaries: Vec<(usize, usize)> = Vec::new();
     let mut utf16_offset = 0usize;
@@ -182,10 +179,14 @@ pub fn bidi_paragraph_with_base(
             .map_or(utf16_offset, |(_, u)| *u)
     };
 
-    let (_, runs) = info.visual_runs(paragraph, paragraph.range.clone());
-    let runs = runs
-        .into_iter()
-        .map(|range| {
+    // ubidi_countRuns/ubidi_getVisualRun cover every paragraph of the text (C-CR-01): paragraphs
+    // stay in logical order, runs are visual within each paragraph.
+    let mut visual = String::with_capacity(text.len());
+    let mut runs = Vec::new();
+    for paragraph in &info.paragraphs {
+        visual.push_str(&info.reorder_line(paragraph, paragraph.range.clone()));
+        let (_, paragraph_runs) = info.visual_runs(paragraph, paragraph.range.clone());
+        runs.extend(paragraph_runs.into_iter().map(|range| {
             let start = to_utf16(range.start);
             let end = to_utf16(range.end);
             BidiRun {
@@ -193,11 +194,12 @@ pub fn bidi_paragraph_with_base(
                 length: end - start,
                 level: info.levels[range.start].number(),
             }
-        })
-        .collect();
+        }));
+    }
 
     BidiParagraph {
-        para_level: paragraph.level.number(),
+        // With an explicit base level every paragraph shares the first one's level.
+        para_level: info.paragraphs.first().map_or(level, |p| p.level).number(),
         levels,
         runs,
         visual,

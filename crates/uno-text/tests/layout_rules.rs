@@ -637,6 +637,64 @@ fn rtl_reorder_places_runs_in_visual_order() {
 }
 
 #[test]
+fn bidi_runs_cover_every_paragraph() {
+    // C-CR-01: ubidi_countRuns/ubidi_getVisualRun cover every paragraph, not only the first.
+    for (text, expected_len) in [("café\nbar", 8usize), ("a\nب", 3usize)] {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        assert_eq!(units.len(), expected_len);
+        let bidi = bidi_paragraph(&units, FlowDirection::LeftToRight);
+        let total: usize = bidi.runs.iter().map(|run| run.length).sum();
+        assert_eq!(total, expected_len, "runs cover {text:?}: {:?}", bidi.runs);
+        let end = bidi
+            .runs
+            .iter()
+            .map(|run| run.logical_start + run.length)
+            .max()
+            .expect("at least one run");
+        assert_eq!(end, expected_len, "last run ends at the text end for {text:?}");
+        if text.starts_with("café") {
+            assert!(bidi.visual.contains("bar"), "visual {:?} covers paragraph 2", bidi.visual);
+        }
+    }
+}
+
+#[test]
+fn multi_paragraph_non_ascii_measures_and_draws() {
+    let mut source = setup();
+    let available = SizeF {
+        width: 800.0,
+        height: f32::INFINITY,
+    };
+    let glyph_count = |layout: &UnicodeText| {
+        let mut session = RecordingSession::default();
+        layout.draw(&mut session, PointF { x: 0.0, y: 0.0 });
+        session
+            .glyph_runs
+            .iter()
+            .map(|run| run.glyphs.len())
+            .sum::<usize>()
+    };
+    let rtl = TextParagraphProperties {
+        flow_direction: FlowDirection::RightToLeft,
+        ..paragraph(TextWrapping::NoWrap)
+    };
+    for (text, first, properties) in [
+        ("café\nbar", "café", paragraph(TextWrapping::NoWrap)),
+        ("naïve\nمرحبا", "naïve", paragraph(TextWrapping::NoWrap)),
+        ("naïve\nمرحبا", "naïve", rtl),
+    ] {
+        let (layout, _) = layout_text(&mut source, text, "Noto Sans", properties.clone(), available);
+        assert_eq!(layout.lines().len(), 2, "{text:?} lays out as two lines");
+        let (first_layout, _) =
+            layout_text(&mut source, first, "Noto Sans", properties, available);
+        assert!(
+            glyph_count(&layout) > glyph_count(&first_layout),
+            "{text:?} draws glyphs for both paragraphs"
+        );
+    }
+}
+
+#[test]
 fn empty_text_measures_to_zero_width_and_one_line() {
     let mut source = setup();
     let height = line_height_of(&mut source, "Noto Sans");
