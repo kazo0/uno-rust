@@ -370,11 +370,12 @@ fn change_visual_state(
         });
     }
 
+    let scope = template_resource_scope(root);
     if let Some(storyboard) = &transition_storyboard {
         start_storyboard(storyboard, root);
     }
     if zero_duration {
-        apply_setters(&destination_setters);
+        apply_setters(&destination_setters, scope.as_ref());
         if let Some(storyboard) = &destination_storyboard {
             start_storyboard(storyboard, root);
         }
@@ -482,8 +483,10 @@ extern "C" fn on_transition_completed(
 
 fn finish_transition(group: &Strong<DependencyObject>, pending: PendingTransition) {
     release_pending(&pending);
-    apply_setters(&pending.setters);
-    if let (Some(storyboard), Some(root)) = (&pending.storyboard, pending.root.upgrade()) {
+    let root = pending.root.upgrade();
+    let scope = root.as_ref().and_then(|root| template_resource_scope(root));
+    apply_setters(&pending.setters, scope.as_ref());
+    if let (Some(storyboard), Some(root)) = (&pending.storyboard, root) {
         start_storyboard(storyboard, &root);
     }
     let active: Vec<_> = pending.storyboard.iter().cloned().collect();
@@ -515,14 +518,40 @@ fn reevaluate_setters(
     state: &DependencyObject,
 ) {
     let setters = resolve_setters(root, state);
+    let scope = template_resource_scope(root);
     for setter in &setters {
         if let Some(target) = setter.target.upgrade()
             && !uno_anim::has_animation_on_property(&target, setter.property)
         {
-            let _ = target.set_animated_value(setter.property, setter.value.clone());
+            apply_setter(&target, setter, scope.as_ref());
         }
     }
     with_data(group, |data| data.active_setters = setters);
+}
+
+/// The template definition scope a template root's members resolve resources against: the
+/// templated parent control's `Template` resource scope, when it has one.
+fn template_resource_scope(root: &DependencyObject) -> Option<uno_styling::ResourceScope> {
+    let control = namescope::templated_parent(root)?;
+    let template = Control::template(&control)?;
+    Some(crate::framework_template::FrameworkTemplate::resource_scope(&template))
+}
+
+/// One state setter at animation precedence. A `{ThemeResource}` setter attaches a live theme
+/// binding so it re-resolves while the state is active; a plain setter clears any such binding
+/// on the property first and writes the value.
+fn apply_setter(
+    target: &DependencyObject,
+    setter: &ResolvedSetter,
+    scope: Option<&uno_styling::ResourceScope>,
+) {
+    uno_anim::release_animation_on_property(target, setter.property);
+    if let Some(key) = &setter.theme_key {
+        uno_styling::set_theme_resource_animated(target, setter.property, key.clone(), scope);
+    } else {
+        uno_styling::clear_theme_resource_animated(target, setter.property);
+        let _ = target.set_animated_value(setter.property, setter.value.clone());
+    }
 }
 
 /// `VisualStateSetterHelper::ResolveSetterTarget` for every setter of `state`. A setter's
@@ -550,11 +579,16 @@ pub(crate) fn resolve_setters(
             _ => continue,
         };
         match target {
-            Ok((object, property)) => resolved.push(ResolvedSetter {
-                target: object.downgrade(),
-                property,
-                value: Setter::value(&setter),
-            }),
+            Ok((object, property)) => {
+                let value = Setter::value(&setter);
+                let theme_key = uno_styling::theme_resource_key(&value);
+                resolved.push(ResolvedSetter {
+                    target: object.downgrade(),
+                    property,
+                    value,
+                    theme_key,
+                })
+            }
             Err(path) => record(
                 DiagnosticKind::VisualStateMissing,
                 state,
@@ -580,11 +614,13 @@ fn resolve_target_path(
 
 /// `PerformAnimatedValueOperation(Set)`: the animation on the property gives it up, then the
 /// setter's value goes in at animation precedence.
-pub(crate) fn apply_setters(setters: &[ResolvedSetter]) {
+pub(crate) fn apply_setters(
+    setters: &[ResolvedSetter],
+    scope: Option<&uno_styling::ResourceScope>,
+) {
     for setter in setters {
         if let Some(target) = setter.target.upgrade() {
-            uno_anim::release_animation_on_property(&target, setter.property);
-            let _ = target.set_animated_value(setter.property, setter.value.clone());
+            apply_setter(&target, setter, scope);
         }
     }
 }
@@ -596,10 +632,15 @@ pub(crate) fn clear_setters(previous: &[ResolvedSetter], kept: &[ResolvedSetter]
         if kept.iter().any(|kept| kept.same_slot(setter)) {
             continue;
         }
-        if let Some(target) = setter.target.upgrade()
-            && !uno_anim::has_animation_on_property(&target, setter.property)
-        {
-            let _ = target.clear_animated_value(setter.property);
+        if let Some(target) = setter.target.upgrade() {
+            // A theme-resource setter's binding is removed even while an animation owns the
+            // property, so a later theme flip cannot overwrite that animation.
+            if setter.theme_key.is_some() {
+                uno_styling::clear_theme_resource_animated(&target, setter.property);
+            }
+            if !uno_anim::has_animation_on_property(&target, setter.property) {
+                let _ = target.clear_animated_value(setter.property);
+            }
         }
     }
 }

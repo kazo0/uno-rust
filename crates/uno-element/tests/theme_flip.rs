@@ -23,8 +23,9 @@ use support::TestRoot;
 use uno_base::Strong;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_RESOURCES,
-    PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
+    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND,
+    PROP_SOLIDCOLORBRUSH_COLOR,
 };
 use uno_props::events::{
     add_handler_record, remove_handler_record, RoutedEventArgs, RoutedEventHandlerFn,
@@ -35,11 +36,15 @@ use uno_styling::framework_theming::{
     register_theme_root,
 };
 use uno_styling::{
-    Application, ResourceDictionary, set_theme_resource, static_resource,
+    Application, ResourceDictionary, ResourceKey, ResourceScope, set_theme_resource,
+    static_resource,
 };
 use uno_types::{Color, SizeF};
 
-use uno_element::{Border, Canvas, FrameworkElement};
+use uno_element::{
+    Border, Canvas, ContentControl, Control, ControlTemplate, FrameworkElement, TemplateContext,
+    TemplateFactory,
+};
 
 thread_local! {
     static THEME_EVENTS: RefCell<Vec<(usize, i64)>> = const { RefCell::new(Vec::new()) };
@@ -643,4 +648,240 @@ fn when_merged_app_resource_theme_resource_tracks_theme_change() {
     install_theme(Theme::Dark);
     notify_system_settings_changed();
     assert_eq!(brush_color(&brush), DARK);
+}
+
+// --- Criterion 2 in full: consumers inside an instantiated template (04-14, Pitfall 2) -------
+
+/// A dictionary with a themed brush, a themed colour and a static colour, captured as the
+/// template's definition scope.
+fn template_theme_dictionary() -> Strong<DependencyObject> {
+    let dictionary = ResourceDictionary::create();
+    let light_dictionary = ResourceDictionary::create();
+    let dark_dictionary = ResourceDictionary::create();
+    for (theme_dictionary, color) in [(&light_dictionary, LIGHT), (&dark_dictionary, DARK)] {
+        let brush = SolidColorBrush::create();
+        brush
+            .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(color))
+            .expect("brush Color");
+        ResourceDictionary::insert(theme_dictionary, "ThemedBrush".into(), Value::Object(brush));
+        ResourceDictionary::insert(theme_dictionary, "ThemedColor".into(), color_value(color));
+    }
+    ResourceDictionary::insert(&dictionary, "StaticColor".into(), color_value(STATIC_COLOR));
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", light_dictionary).unwrap();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", dark_dictionary).unwrap();
+    dictionary
+}
+
+/// A code-built template with three live `ThemeResource` consumers, all resolved through the
+/// template's definition scope:
+/// - `RootBorder.Background` = `{ThemeResource ThemedBrush}` (a brush value);
+/// - `PART_Border.Tag` = `{ThemeResource ThemedColor}` (a template part property);
+/// - `PART_BrushHost.Background` = a property-held `SolidColorBrush` whose `Color` is
+///   `{ThemeResource ThemedColor}` (Pitfall 1/2);
+/// plus a one-shot `StaticResource` value on `RootBorder.Tag` that must never change.
+fn template_theme_consumers(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("RootBorder", &root).expect("RootBorder");
+    assert!(cx.set_theme_resource(
+        &root,
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        "ThemedBrush",
+        BaseSource::Local,
+    ));
+    let static_value = cx
+        .lookup_resource(&root, &ResourceKey::string("StaticColor"))
+        .expect("StaticColor resolves in the definition scope");
+    root.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), static_value)
+        .expect("RootBorder.Tag");
+
+    let part = Border::create();
+    cx.register_name("PART_Border", &part).expect("PART_Border");
+    assert!(cx.set_theme_resource(
+        &part,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        "ThemedColor",
+        BaseSource::Local,
+    ));
+
+    let brush_host = Border::create();
+    cx.register_name("PART_BrushHost", &brush_host)
+        .expect("PART_BrushHost");
+    let brush = SolidColorBrush::create();
+    brush.set_parent(Some(&brush_host));
+    assert!(cx.set_theme_resource(
+        &brush,
+        PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+        "ThemedColor",
+        BaseSource::Local,
+    ));
+    brush_host
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(brush.clone()),
+        )
+        .expect("PART_BrushHost.Background");
+
+    // Parent the parts into the template tree (the namescope holds them weakly and the theme
+    // walk reaches them as live children).
+    part.set_value(
+        PropertyIndex(PROP_BORDER_CHILD),
+        Value::Object(brush_host),
+    )
+    .expect("PART_Border.Child");
+    root.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(part))
+        .expect("RootBorder.Child");
+    root
+}
+
+struct TemplateConsumers {
+    root: TestRoot,
+    control: Strong<DependencyObject>,
+    root_border: Strong<DependencyObject>,
+    part: Strong<DependencyObject>,
+    brush_host: Strong<DependencyObject>,
+}
+
+/// Builds the templated control, hosts it in a live test root, materialises the template and
+/// returns the parts.
+fn template_consumers_fixture() -> TemplateConsumers {
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_with_scope(
+        None,
+        TemplateFactory::new(template_theme_consumers),
+        ResourceScope::from_dictionary(template_theme_dictionary()),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    let root = TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    root.set_content(&control);
+    root.layout().expect("layout");
+    let root_border = Control::get_template_child(&control, "RootBorder").expect("RootBorder");
+    let part = Control::get_template_child(&control, "PART_Border").expect("PART_Border");
+    let brush_host =
+        Control::get_template_child(&control, "PART_BrushHost").expect("PART_BrushHost");
+    TemplateConsumers {
+        root,
+        control,
+        root_border,
+        part,
+        brush_host,
+    }
+}
+
+fn background_color(element: &DependencyObject) -> Color {
+    match element.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) {
+        Value::Object(brush) => brush_color(&brush),
+        other => panic!("Background is not a brush: {other:?}"),
+    }
+}
+
+fn tag_color(element: &DependencyObject) -> Color {
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)) {
+        Value::Struct(StructValue::Color(color)) => color,
+        other => panic!("Tag is not a Color: {other:?}"),
+    }
+}
+
+fn assert_template_consumers(consumers: &TemplateConsumers, expected: Color) {
+    assert_eq!(
+        background_color(&consumers.root_border),
+        expected,
+        "RootBorder.Background (ThemeResource brush) recolors"
+    );
+    assert_eq!(
+        tag_color(&consumers.part),
+        expected,
+        "PART_Border.Tag (template part ThemeResource value) recolors"
+    );
+    assert_eq!(
+        background_color(&consumers.brush_host),
+        expected,
+        "PART_BrushHost.Background (property-held brush Color ThemeResource) recolors"
+    );
+    assert_eq!(
+        tag_color(&consumers.root_border),
+        STATIC_COLOR,
+        "StaticResource-valued property is unchanged"
+    );
+}
+
+/// Criterion 2, app-level path: flipping the base theme through the provider recolors every
+/// consumer inside the already-instantiated template (brush value, template part property and
+/// property-held brush), leaves StaticResource untouched, fires ActualThemeChanged on the
+/// templated control, and records nothing in strict mode (D-06).
+#[test]
+fn template_internal_theme_resources_recolor_on_app_flip() {
+    support::strict::strict_clean(|| {
+        install_theme(Theme::Light);
+        let consumers = template_consumers_fixture();
+        assert_template_consumers(&consumers, LIGHT);
+        let _token = on_actual_theme_changed(&consumers.control);
+        clear_theme_events();
+
+        install_theme(Theme::Dark);
+        notify_system_settings_changed();
+        assert_template_consumers(&consumers, DARK);
+        let events = theme_events();
+        assert!(
+            events
+                .iter()
+                .any(|(ptr, theme)| *ptr == address(&consumers.control) && *theme == 2),
+            "ActualThemeChanged fired on the templated control with the new theme: {events:?}"
+        );
+
+        install_theme(Theme::Light);
+        notify_system_settings_changed();
+        assert_template_consumers(&consumers, LIGHT);
+        let events = theme_events();
+        assert!(
+            events
+                .iter()
+                .any(|(ptr, theme)| *ptr == address(&consumers.control) && *theme == 1),
+            "ActualThemeChanged fired again returning to Light: {events:?}"
+        );
+        let _ = &consumers.root;
+    });
+}
+
+/// Criterion 2, element-level path: the templated control's own `RequestedTheme` recolors the
+/// template-internal brush and template-part consumers, fires ActualThemeChanged, and keeps
+/// StaticResource unchanged; a subsequent app-level flip respects the element override. Strict
+/// mode records nothing (D-06).
+#[test]
+fn brush_and_template_consumers_recolor_on_element_flip() {
+    support::strict::strict_clean(|| {
+        install_theme(Theme::Light);
+        let consumers = template_consumers_fixture();
+        assert_template_consumers(&consumers, LIGHT);
+        let _token = on_actual_theme_changed(&consumers.control);
+        clear_theme_events();
+
+        set_requested(&consumers.control, 2); // ElementTheme.Dark
+        assert_template_consumers(&consumers, DARK);
+        let events = theme_events();
+        assert!(
+            events
+                .iter()
+                .any(|(ptr, theme)| *ptr == address(&consumers.control) && *theme == 2),
+            "ActualThemeChanged fired on the element-level flip: {events:?}"
+        );
+
+        set_requested(&consumers.control, 1); // ElementTheme.Light
+        assert_template_consumers(&consumers, LIGHT);
+        assert!(!theme_events().is_empty(), "ActualThemeChanged fired returning to Light");
+
+        // Back to Default: the application base theme applies again, and an app flip then
+        // recolors the template-internal consumers under the Default element.
+        set_requested(&consumers.control, 0);
+        assert_template_consumers(&consumers, LIGHT);
+        install_theme(Theme::Dark);
+        notify_system_settings_changed();
+        assert_template_consumers(&consumers, DARK);
+        let _ = &consumers.root;
+    });
 }

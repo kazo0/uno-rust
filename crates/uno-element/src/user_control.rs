@@ -49,7 +49,11 @@ fn user_control_for_each_child(
     object: &DependencyObject,
     f: &mut dyn FnMut(&Strong<DependencyObject>),
 ) {
-    content_for_each_child(object, PropertyIndex(PROP_USERCONTROL_CONTENT), f);
+    if let Some(child) = crate::control::template_child(object) {
+        f(&child);
+    } else {
+        content_for_each_child(object, PropertyIndex(PROP_USERCONTROL_CONTENT), f);
+    }
 }
 
 fn user_control_validate_set(

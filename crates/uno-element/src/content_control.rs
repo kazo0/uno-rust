@@ -178,7 +178,14 @@ fn content_control_for_each_child(
     object: &DependencyObject,
     f: &mut dyn FnMut(&Strong<DependencyObject>),
 ) {
-    content_for_each_child(object, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), f);
+    // Once a template is applied the template root is the only live child (content is hosted
+    // by its ContentPresenter), matching `live_tree::children_of`; the theme walk needs it to
+    // reach the template's members.
+    if let Some(child) = crate::control::template_child(object) {
+        f(&child);
+    } else {
+        content_for_each_child(object, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), f);
+    }
 }
 
 fn content_control_property_changed(object: &DependencyObject, change: &PropertyChange) {
