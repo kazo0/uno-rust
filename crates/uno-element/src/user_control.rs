@@ -23,9 +23,9 @@ use uno_meta::tables::{PROP_USERCONTROL_CONTENT, TYPE_USERCONTROL};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::content_control::{
-    ContentHostData, content_for_each_child, sync_content_parent, validate_content,
+    content_for_each_child, sync_content_parent, validate_content,
 };
-use crate::control::CONTROL_VTABLE;
+use crate::control::{CONTROL_VTABLE, control_drain_class_data, create_control_with};
 use crate::namescope::ensure_name_scope;
 
 pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -35,14 +35,12 @@ pub(crate) static USER_CONTROL_VTABLE: ClassVTable = ClassVTable {
     validate_set: Some(user_control_validate_set),
     on_property_changed: Some(user_control_property_changed),
     for_each_child: Some(user_control_for_each_child),
+    drain_class_data: Some(control_drain_class_data),
     ..ClassVTable::EMPTY
 };
 
 fn create_user_control(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let object = DependencyObject::with_type(type_index, &USER_CONTROL_VTABLE);
-    object.set_class_data(ContentHostData {
-        self_weak: object.downgrade(),
-    });
+    let object = create_control_with(type_index, &USER_CONTROL_VTABLE);
     ensure_name_scope(&object);
     object
 }

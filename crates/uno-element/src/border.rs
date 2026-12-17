@@ -49,7 +49,7 @@ use uno_types::{CornerRadius, PointF, RectF, SizeF};
 
 use crate::brush_paint::{fill_ring, fill_round_rect, property_paint};
 use crate::content_control::{
-    ContentHostData, content_for_each_child, sync_content_parent, validate_content,
+    content_for_each_child, sync_content_parent, validate_content,
 };
 use crate::content_root::rasterization_scale_for;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
@@ -69,11 +69,7 @@ pub(crate) static BORDER_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn create_border(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let object = DependencyObject::with_type(type_index, &BORDER_VTABLE);
-    object.set_class_data(ContentHostData {
-        self_weak: object.downgrade(),
-    });
-    object
+    DependencyObject::with_type(type_index, &BORDER_VTABLE)
 }
 
 fn border_validate_set(

@@ -31,16 +31,10 @@ use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, Value,
 };
 
-use crate::control::CONTROL_VTABLE;
+use crate::control::{CONTROL_VTABLE, control_drain_class_data, create_control_with};
 use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::live_tree::{self, is_live};
 use crate::ui_element::{is_self_or_ancestor, is_ui_element};
-
-/// Class-specific state shared by ContentControl and UserControl: a weak self-reference so the
-/// after-mutation property hook can set a child's parent without owning itself.
-pub(crate) struct ContentHostData {
-    pub(crate) self_weak: Weak<DependencyObject>,
-}
 
 pub(crate) static CONTENT_CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_CONTENTCONTROL),
@@ -49,15 +43,12 @@ pub(crate) static CONTENT_CONTROL_VTABLE: ClassVTable = ClassVTable {
     validate_set: Some(content_control_validate_set),
     on_property_changed: Some(content_control_property_changed),
     for_each_child: Some(content_control_for_each_child),
+    drain_class_data: Some(control_drain_class_data),
     ..ClassVTable::EMPTY
 };
 
 fn create_content_control(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let object = DependencyObject::with_type(type_index, &CONTENT_CONTROL_VTABLE);
-    object.set_class_data(ContentHostData {
-        self_weak: object.downgrade(),
-    });
-    object
+    create_control_with(type_index, &CONTENT_CONTROL_VTABLE)
 }
 
 /// Shared Content/UserControl validation, called before any store mutation: refuses a UIElement
@@ -78,13 +69,15 @@ pub(crate) fn validate_content(
     if !is_ui_element(child) {
         return Ok(());
     }
-    let Some(host) = object
-        .class_data::<ContentHostData, _>(|data| data.self_weak.upgrade())
-        .flatten()
-    else {
+    let Some(host) = Weak::from_ref(object).upgrade() else {
         return Ok(());
     };
-    if child.parent().is_some_and(|parent| !parent.ptr_eq(&host)) {
+    // A template's ContentPresenter takes over the content its templated parent was hosting
+    // (the content is the presenter's visual child, the control's logical child).
+    if child.parent().is_some_and(|parent| {
+        !parent.ptr_eq(&host)
+            && !uno_props::namescope::templated_parent(&host).is_some_and(|tp| tp.ptr_eq(&parent))
+    }) {
         return Err(PropertyError::AlreadyParented);
     }
     if is_self_or_ancestor(&host, child) {
@@ -117,10 +110,7 @@ pub(crate) fn sync_content_parent(
     if change.property != content_property {
         return;
     }
-    let Some(host) = object
-        .class_data::<ContentHostData, _>(|data| data.self_weak.upgrade())
-        .flatten()
-    else {
+    let Some(host) = Weak::from_ref(object).upgrade() else {
         return;
     };
     if let Value::Object(old) = &change.old_value
@@ -132,8 +122,11 @@ pub(crate) fn sync_content_parent(
         }
         old.set_parent(None);
     }
+    // A content the host's template presenter already took (the base hook pushed the
+    // TemplateBinding first) keeps the presenter as its parent.
     if let Value::Object(new) = &change.new_value
         && is_ui_element(new)
+        && new.parent().is_none_or(|parent| parent.ptr_eq(&host))
     {
         new.set_parent(Some(&host));
         if is_live(&host) {

@@ -25,6 +25,7 @@ use crate::composite_transform::CompositeTransform;
 use crate::content_control::ContentControl;
 use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
+use crate::control_template::ControlTemplate;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::font_family::FontFamily;
 use crate::framework_element::FrameworkElement;
@@ -128,6 +129,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
     ContentPresenter::class_vtable(),           // 259
+    ControlTemplate::class_vtable(),            // 262
     ItemCollection::class_vtable(),             // 319
     ItemsPresenter::class_vtable(),             // 322
     RelativePanel::class_vtable(),              // 414

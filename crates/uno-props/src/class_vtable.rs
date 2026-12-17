@@ -52,6 +52,9 @@ pub type ConnectionFn = fn(&DependencyObject);
 /// Live-tree enter hook (`EnterImpl` subclass work, e.g. `Control` applying its built-in style
 /// and template): runs after the element's theme is applied and its expressions refresh.
 pub type OnEnterTreeFn = fn(&Strong<DependencyObject>);
+/// `OnApplyTemplate` hook (`Control.OnApplyTemplate`, plan 04-10): called once after a control's
+/// template child is wired and its template bindings are refreshed (framework.cpp:1199-1237).
+pub type OnApplyTemplateFn = fn(&Strong<DependencyObject>);
 /// Per-object construction hook (called once by `DependencyObject::with_type` after the
 /// object is allocated, e.g. a `FrameworkElement` registering its theme listener). Not
 /// chained automatically; [`ClassVTable::find_on_created`] finds the nearest override.
@@ -112,6 +115,10 @@ pub struct ClassVTable {
     /// theme is applied and its expressions refresh. [`ClassVTable::find_on_enter_tree`] finds
     /// the nearest override on the base chain.
     pub on_enter_tree: Option<OnEnterTreeFn>,
+    /// `OnApplyTemplate`: called after the control's template is applied. Not chained
+    /// automatically; [`ClassVTable::find_on_apply_template`] finds the nearest override, and a
+    /// derived hook that wants the base behaviour calls it explicitly.
+    pub on_apply_template: Option<OnApplyTemplateFn>,
     /// Per-object construction hook: runs once when an instance of this class (or a subclass
     /// whose vtable chains here) is allocated.
     pub on_created: Option<CreatedFn>,
@@ -140,6 +147,7 @@ impl ClassVTable {
         on_connected: None,
         on_disconnected: None,
         on_enter_tree: None,
+        on_apply_template: None,
         on_created: None,
         collection: None,
     };
@@ -215,6 +223,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.on_enter_tree {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_apply_template` hook on this class or its base chain.
+    pub fn find_on_apply_template(&self) -> Option<OnApplyTemplateFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_apply_template {
                 return Some(hook);
             }
             class = class.base?;

@@ -9,8 +9,9 @@
 //!
 //! `GetChildrenCount`/`GetChild` walk a Panel's `Children` collection (WinUI
 //! `GetRelative(reference, RelativeKindChild)` returns the element's visual child vector). A
-//! `ContentControl` or `UserControl` has no visual children before templates are applied
-//! (Phase 4), so its content is reachable through `GetParent` but not `GetChild`.
+//! `ContentControl` or `UserControl` has no visual children before a template is applied, so its
+//! content is reachable through `GetParent` but not `GetChild`; once a template is applied the
+//! template root is the control's one visual child (plan 04-10).
 //!
 //! Out-of-range indices: WinUI `GetChildStatic` (`VisualTreeHelper.cpp:352`) calls
 //! `IVector::GetAt`, which returns an error (`E_BOUNDS`) for an index outside the vector; Uno
@@ -36,6 +37,9 @@ impl VisualTreeHelper {
     /// `Children` count, or 0 for an element without visual children (including a
     /// ContentControl/UserControl before templates).
     pub fn get_children_count(reference: &DependencyObject) -> u32 {
+        if crate::control::template_child(reference).is_some() {
+            return 1;
+        }
         Panel::children(reference).map_or(0, |children| UIElementCollection::size(&children))
     }
 
@@ -47,6 +51,9 @@ impl VisualTreeHelper {
     ) -> Option<Strong<DependencyObject>> {
         if child_index < 0 {
             return None;
+        }
+        if let Some(root) = crate::control::template_child(reference) {
+            return (child_index == 0).then_some(root);
         }
         let children = Panel::children(reference)?;
         match UIElementCollection::get_at(&children, child_index as u32) {

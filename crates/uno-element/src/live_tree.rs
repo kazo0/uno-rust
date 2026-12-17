@@ -79,7 +79,12 @@ pub fn is_live(element: &Strong<DependencyObject>) -> bool {
     element.header().flags().contains(ObjFlags::IN_LIVE_TREE)
 }
 
+/// The element's tree children: a templated control's template root (its only visual child,
+/// WinUI `GetFirstChildNoAddRef`), else the class's `for_each_child` children.
 pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    if let Some(root) = crate::control::template_child(element) {
+        return vec![root];
+    }
     let mut children = Vec::new();
     if let Some(for_each_child) = element.class().for_each_child {
         for_each_child(element, &mut |child| children.push(child.clone()));

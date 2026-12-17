@@ -1,16 +1,12 @@
-//! `Microsoft.UI.Xaml.Controls.Control`: the base of templated controls (TREE-01, RES-04).
+//! `Microsoft.UI.Xaml.Controls.Control`: the base of templated controls (TREE-01, RES-04,
+//! TMPL-01, TMPL-02).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/Control.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Control_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp (InvokeApplyTemplate / ApplyTemplate :1193-1400)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Control/Control.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Control
-//!
-//! Phase 2 lands the object-model slice: the class vtable chained to FrameworkElement. The
-//! API model marks `Control` abstract (XamlOM reads WinUI's protected constructor), so
-//! `activate` refuses the static type; derived controls such as `ContentControl` and
-//! `UserControl` chain to this vtable. Template application and measure/arrange are Phase 4
-//! and Phase 3.
 //!
 //! Plan 04-08 extends the live-tree enter hook (`CControl::EnterImpl`): after the
 //! FrameworkElement step (implicit style), a live control that supports built-in styles
@@ -18,25 +14,96 @@
 //! applies the style at `BaseSource::BuiltInStyle`, once per object (`m_fIsBuiltInStyleApplied`).
 //! The StateTriggers initialisation (`CVisualStateManager2::InitializeStateTriggers`) sits at
 //! the end of the same hook; plan 04-11 adds the trigger engine there.
+//!
+//! Plan 04-10 lands template application. `apply_template` (`CFrameworkElement::ApplyTemplate`)
+//! is a no-op once the control has a template child; otherwise it takes the effective
+//! `Template` (Local > Style > BuiltInStyle, the property store's precedence), rejects a
+//! circular templated-parent chain (`E_INVALIDARG`) and a `TargetType` mismatch, runs the
+//! recipe into a fresh template namescope, wires the root as the control's only visual child
+//! (parent link, live-tree enter when live), attaches the recorded `TemplateBinding`s and only
+//! then calls the class's `on_apply_template` hook (`OnApplyTemplate`). It runs lazily from the
+//! first `MeasureCore` (`framework_element::invoke_apply_template`) or from an explicit
+//! `Control::apply_template` call. A `Template` change removes the template child so the next
+//! measure applies the new template.
+//!
+//! `get_template_child` looks a name up in the control's template namescope
+//! (`CControl::GetTemplateChild`, Control.cpp:277-293): a missing or empty name returns `None`,
+//! and in strict mode records `TemplatePartMissing` (D-06).
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
-use uno_meta::tables::{TYPE_CONTROL, TYPE_USERCONTROL};
-use uno_props::{BaseSource, ClassVTable, DependencyObject, Theme, Value};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{PROP_CONTROL_TEMPLATE, TYPE_CONTROL, TYPE_USERCONTROL};
+use uno_props::diagnostics::{DiagnosticKind, record};
+use uno_props::namescope;
+use uno_props::{
+    BaseSource, ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Theme,
+    Value,
+};
+use uno_types::{RectF, SizeF};
 
+use crate::control_template::ControlTemplate;
+use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, framework_element_enter_tree};
-use crate::live_tree::is_live;
+use crate::framework_template::instantiate;
+use crate::live_tree::{self, is_live};
+use crate::ui_element::{UIElement, is_ui_element};
+
+/// Per-control template state (`CControl` members): the template child (WinUI keeps it as the
+/// first and only visual child).
+#[derive(Default)]
+pub(crate) struct ControlData {
+    pub(crate) template_child: Option<Strong<DependencyObject>>,
+}
 
 pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_CONTROL),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
     create: Some(create_control),
+    on_property_changed: Some(control_property_changed),
+    drain_class_data: Some(control_drain_class_data),
+    measure_override: Some(control_measure),
+    arrange_override: Some(control_arrange),
     on_enter_tree: Some(control_enter_tree),
     ..ClassVTable::EMPTY
 };
 
 fn create_control(type_index: TypeIndex) -> Strong<DependencyObject> {
-    DependencyObject::with_type(type_index, &CONTROL_VTABLE)
+    create_control_with(type_index, &CONTROL_VTABLE)
+}
+
+/// Allocates a Control-shaped object with `vtable` (subclasses whose vtable chains here).
+pub(crate) fn create_control_with(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let object = DependencyObject::with_type(type_index, vtable);
+    object.set_class_data(ControlData::default());
+    object
+}
+
+/// Moves the template child into the release worklist.
+pub(crate) fn control_drain_class_data(
+    object: &DependencyObject,
+    out: &mut Vec<Strong<DependencyObject>>,
+) {
+    let child = object
+        .class_data_mut::<ControlData, _>(|data| data.template_child.take())
+        .flatten();
+    if let Some(child) = child {
+        out.push(child);
+    }
+}
+
+/// Whether `object` is a `Control` (or derived).
+pub(crate) fn is_control(object: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_CONTROL), object.type_index())
+}
+
+/// The control's template child (its only visual child once a template is applied).
+pub(crate) fn template_child(object: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    object
+        .class_data::<ControlData, _>(|data| data.template_child.clone())
+        .flatten()
 }
 
 /// `CControl::EnterImpl`: the FrameworkElement enter step first, then `ApplyBuiltInStyle` when
@@ -81,6 +148,147 @@ fn control_enter_tree(element: &Strong<DependencyObject>) {
     // WinUI; the trigger engine lands in plan 04-11, which extends this hook.
 }
 
+/// `CControl::OnPropertyChanged` for `Template`: drop the old template child (the next
+/// measure applies the new template, framework.cpp `InvokeApplyTemplate`).
+fn control_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = CONTROL_VTABLE
+        .base
+        .and_then(|base| base.find_property_changed())
+    {
+        base(object, change);
+    }
+    if change.property == PropertyIndex(PROP_CONTROL_TEMPLATE) {
+        remove_template_child(object);
+        UIElement::invalidate_measure(object);
+    }
+}
+
+/// Removes the template child: leaves the live tree, clears its parent link and the
+/// control's template namescope.
+fn remove_template_child(control: &DependencyObject) {
+    let old = control
+        .class_data_mut::<ControlData, _>(|data| data.template_child.take())
+        .flatten();
+    let Some(old) = old else {
+        return;
+    };
+    if is_live(&old) {
+        live_tree::leave(&old);
+    }
+    old.set_parent(None);
+    namescope::remove_template_name_scope(control);
+}
+
+/// `CFrameworkElement::MeasureOverride` default: the first visual child (the template root)
+/// is measured with the available size and its desired size is returned.
+fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    match template_child(element) {
+        Some(child) => {
+            UIElement::measure(&child, available);
+            UIElement::desired_size(&child)
+        }
+        None => SizeF::default(),
+    }
+}
+
+/// `CFrameworkElement::ArrangeOverride` default: the template root fills the final rect.
+fn control_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+    if let Some(child) = template_child(element) {
+        UIElement::arrange(
+            &child,
+            RectF {
+                x: 0.0,
+                y: 0.0,
+                width: final_size.width,
+                height: final_size.height,
+            },
+        );
+    }
+    SizeF {
+        width: final_size.width,
+        height: final_size.height,
+    }
+}
+
+/// `CFrameworkElement::ApplyTemplate` + `InvokeApplyTemplate` for a control. Returns whether
+/// visuals were added. See the module docs for the order.
+pub(crate) fn apply_template(control: &Strong<DependencyObject>) -> Result<bool, PropertyError> {
+    if template_child(control).is_some() {
+        return Ok(false);
+    }
+    let Value::Object(template) = control.get_value(PropertyIndex(PROP_CONTROL_TEMPLATE)) else {
+        return Ok(false);
+    };
+    if !ControlTemplate::is_control_template(&template) {
+        return Ok(false);
+    }
+
+    // Circular check (framework.cpp:1322-1347): an ancestor templated parent that applies the
+    // same template means the template instantiates itself. A templated parent with a local
+    // Template (or a non-Control one) ends the check.
+    let mut templated_parent = namescope::templated_parent(control);
+    while let Some(parent) = templated_parent {
+        if !is_control(&parent)
+            || parent.read_local_value(PropertyIndex(PROP_CONTROL_TEMPLATE)) != LocalValue::Unset
+        {
+            break;
+        }
+        if let Value::Object(parent_template) =
+            parent.get_value(PropertyIndex(PROP_CONTROL_TEMPLATE))
+            && parent_template.ptr_eq(&template)
+        {
+            return Err(PropertyError::InvalidValue);
+        }
+        templated_parent = namescope::templated_parent(&parent);
+    }
+
+    // `ValidateTargetType` (framework.cpp:1350-1360).
+    if let Some(target) = ControlTemplate::target_type(&template)
+        && !is_assignable_from(target, control.type_index())
+    {
+        return Err(PropertyError::TypeMismatch);
+    }
+
+    // A control subclass created without class data gets its template state now; one whose
+    // class data is something else cannot host a template.
+    if control.class_data::<ControlData, _>(|_| ()).is_none() {
+        if control.has_class_data() {
+            return Ok(false);
+        }
+        control.set_class_data(ControlData::default());
+    }
+
+    // Fresh template namescope for this instance.
+    namescope::remove_template_name_scope(control);
+    let Some(instance) = instantiate(&template, Some(control)) else {
+        return Ok(false);
+    };
+    let root = instance.root;
+    if !is_ui_element(&root) {
+        return Err(PropertyError::TypeMismatch);
+    }
+    // T-04-29: a recipe that returns an element parented elsewhere is refused.
+    if root.parent().is_some_and(|parent| !parent.ptr_eq(control)) {
+        return Err(PropertyError::AlreadyParented);
+    }
+
+    // `AddTemplateChild`: the root becomes the only visual child.
+    root.set_parent(Some(control));
+    control.class_data_mut::<ControlData, _>(|data| data.template_child = Some(root.clone()));
+    if is_live(control) {
+        live_tree::enter(&root);
+        let _ = request_raise_loaded_on_next_tick();
+    }
+
+    // `OnApplyTemplate` runs after the tree is wired (and, from plan 04-10 task 2, after the
+    // template bindings are refreshed).
+    drop(instance.bindings);
+    if let Some(hook) = control.class().find_on_apply_template() {
+        hook(control);
+    }
+    Ok(true)
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.Control`; instances are
 /// `Strong<DependencyObject>` like every other object.
 pub struct Control;
@@ -89,5 +297,69 @@ impl Control {
     /// The class vtable, for base chaining and activation by name.
     pub const fn class_vtable() -> &'static ClassVTable {
         &CONTROL_VTABLE
+    }
+
+    /// Allocates a Control subclass instance of `type_index` with `vtable` (whose base chain
+    /// reaches `Control`), with the control's template state installed.
+    pub fn create_derived(
+        type_index: TypeIndex,
+        vtable: &'static ClassVTable,
+    ) -> Strong<DependencyObject> {
+        create_control_with(type_index, vtable)
+    }
+
+    /// `Control.Template`.
+    pub fn template(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match control.get_value(PropertyIndex(PROP_CONTROL_TEMPLATE)) {
+            Value::Object(template) => Some(template),
+            _ => None,
+        }
+    }
+
+    /// Sets `Control.Template` (local value).
+    pub fn set_template(
+        control: &DependencyObject,
+        template: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_CONTROL_TEMPLATE),
+            template.map_or(Value::Null, |template| Value::Object(template.clone())),
+        )
+    }
+
+    /// `FrameworkElement.ApplyTemplate()`: applies the template now if it has not been applied.
+    /// Returns whether new visuals were added; a circular template chain or a `TargetType`
+    /// mismatch is an error.
+    pub fn apply_template(control: &Strong<DependencyObject>) -> Result<bool, PropertyError> {
+        let added = apply_template(control)?;
+        if added {
+            UIElement::invalidate_measure(control);
+        }
+        Ok(added)
+    }
+
+    /// The template root, or `None` before the template is applied.
+    pub fn template_root(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        template_child(control)
+    }
+
+    /// `Control.GetTemplateChild(name)`: the named part of the applied template, or `None`.
+    /// Names compare as exact, case-sensitive strings; a miss records `TemplatePartMissing` in
+    /// strict mode and never panics.
+    pub fn get_template_child(
+        control: &DependencyObject,
+        name: &str,
+    ) -> Option<Strong<DependencyObject>> {
+        let found = namescope::find_template_name(control, name);
+        if found.is_none() {
+            record(
+                DiagnosticKind::TemplatePartMissing,
+                control,
+                None,
+                name,
+                "GetTemplateChild found no template part with this name",
+            );
+        }
+        found
     }
 }

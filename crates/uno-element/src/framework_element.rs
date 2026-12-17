@@ -24,7 +24,8 @@
 //! (`framework.cpp:1728`) with margin, `HorizontalAlignment`/`VerticalAlignment`, explicit
 //! `Width`/`Height`, `Min*`/`Max*` (Min wins over Max), the unclipped desired size and the
 //! needs-clip flag, all in `f32` (D-01) and layout-rounded through `UIElement::layout_round`.
-//! Template application is Phase 4.
+//! Plan 04-10 adds template application: `MeasureCore` calls [`invoke_apply_template`] before
+//! `GetMinMax` (framework.cpp:1474-1498), as WinUI does ("Templates should be applied here").
 
 use std::ffi::c_void;
 
@@ -350,6 +351,9 @@ pub(crate) fn get_min_max(element: &DependencyObject, scale: f32) -> (f32, f32, 
 /// `measure_override`, then rounds, stores the unclipped desired size, clamps to Max and to the
 /// parent's available size, and rounds again.
 pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> SizeF {
+    if let Some(strong) = Weak::from_ref(element).upgrade() {
+        invoke_apply_template(&strong);
+    }
     let use_rounding = use_layout_rounding(element);
     let scale = rasterization_scale_for(element);
     let (margin_left, margin_top, margin_right, margin_bottom) = margin(element);
@@ -440,6 +444,21 @@ pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> Size
         desired.height = layout_round_value(desired.height, scale);
     }
     desired
+}
+
+/// `CFrameworkElement::InvokeApplyTemplate` from `MeasureCore` (framework.cpp:1474-1498): a
+/// control without a template child applies its template. Templates are applied only here and
+/// from an explicit `ApplyTemplate()` call, never from arrange or a property set.
+///
+/// WinUI skips this while the element is the layout manager's transitioning element
+/// (`GetTransitioningElement() == this`); plan 04-12's layout transitions add that check here.
+pub(crate) fn invoke_apply_template(element: &Strong<DependencyObject>) {
+    if crate::control::is_control(element) {
+        // A failed application (circular template, TargetType mismatch) leaves the control
+        // without visuals; layout continues (WinUI's MeasureCore returns the error code, which
+        // the layout manager logs and skips).
+        let _ = crate::control::apply_template(element);
+    }
 }
 
 /// `CFrameworkElement::ArrangeCore` (`framework.cpp:1728-2027`): subtracts the rounded margin,
