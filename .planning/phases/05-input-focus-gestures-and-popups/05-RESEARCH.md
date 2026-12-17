@@ -584,36 +584,42 @@ windows-sys = { workspace = true, features = [
 
 **If this table is empty:** not applicable — the above items need confirmation or will be confirmed during planning/implementation.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Can the CI Windows runner run `InjectSyntheticPointerInput`?**
    - What we know: `windows-sys` exposes `CreateSyntheticPointerDevice`/`InjectSyntheticPointerInput`; GitHub `windows-latest` runs the job in a session that may or may not have an interactive desktop; D-03 says test it, and if it cannot run, run locally and state the gap.
    - What's unclear: whether the injected events reach a window owned by a non-foreground process on the runner.
    - Recommendation: write the test so it skips with an explicit `#[ignore = "reason"]`/runtime skip when `GetDesktopWindow`/session check fails, attempt it in CI, and record the outcome; add the manual hardware UAT regardless.
+   - **RESOLVED by plan 05-09 (Task 3, D-03):** `crates/uno-host-win32/tests/pointer_injection.rs` attempts touch and pen injection, prints `SKIPPED:` with the Win32 error and returns when device creation/injection fails for a non-interactive session or missing privilege, fails on any other error, and the SUMMARY records a skip as a gap (never a pass).
 
 2. **Exact `HostServices` vtable layout and whether to extend `uno_init` or add a new install export.**
    - What we know: `uno_init(wake, request_frame, ctx)` and `uno_pump(now, out_next_wake)` exist; ABI-05 requires `core_init`/`core_pump`/`core_next_wake`/`core_post`/per-window input/frame/`HostServices`; only scalars/pointers/f64 cross; cbindgen emits functions+constants only.
    - What's unclear: whether to change `uno_init` (breaking) or add `uno_host_services_install(abi_version, size, ptr)` (append-only) and a `size` field for future growth.
    - Recommendation: append-only `uno_host_services_install` + `HostServices` struct with `abi_version`/`size`; keep `uno_init` unchanged; document the versioning rule.
+   - **RESOLVED by plan 05-08 (Task 1):** keep `uno_init`/`uno_pump` signatures unchanged; add append-only `uno_host_services_install(*const UnoHostServices)` (null clears), `UnoHostServices` mirroring `uno_host::HostServices`, and a leading `size` field on the `#[repr(C)]` wire structs (`UnoInputEvent`, `UnoHostServices`); exports are `uno_next_wake`, `uno_post`, `uno_window_create/destroy/set_content/input/frame`.
 
 3. **Focus visual style without the Fluent theme.**
    - What we know: D-11 forbids Phase 4 dependency; WinUI `FocusRect` fallback is black/white 1 px, while `FrameworkElement.FocusVisual*` DPs default 2 px primary / 1 px secondary; `FocusVisualKind` (DottedLine vs HighVisibility) is an `Application` setting not in Phase 5's model? (check: `FocusVisualKind` exists in the model as an enum, `Application` comes in Phase 6).
    - What's unclear: which visual (legacy dotted-line vs high-visibility) a test expects without a theme.
    - Recommendation: implement `GetDefaultFocusOptions` (black/white 1 px) as the fallback, honor `FrameworkElement.FocusVisual*` DPs when set, and record the default in the plan/SUMMARY; port `Given_FrameworkElement_FocusVisuals.cs` rows that do not need templates.
+   - **RESOLVED by plan 05-15 (Task 3, D-11):** `crates/uno-element/src/focus_rect.rs` uses WinUI's `GetDefaultFocusOptions` fallback (outer `0xFF000000`, inner `0xFFFFFFFF`) with `FrameworkElement` defaults primary thickness 2, secondary thickness 1, margin 0, drawn as root-owned composition visuals (no template/theme); reveal focus is not ported.
 
 4. **Tooltip delay source.**
    - What we know: WinUI reads `SPI_GETMOUSEHOVERTIME` (fallback 400 ms, ×2 mouse/keyboard, ×1 touch); Uno uses `FeatureConfiguration.ToolTip.ShowDelay = 1000` / `ShowDuration = 5000`.
    - What's unclear: which number the ported Uno ToolTip tests expect; D-16 says WinUI wins unless a deviation is recorded.
    - Recommendation: host-provided hover time via `HostServices` (Win32 reads `SystemParametersInfo`; headless installs a fixed value, default 400 ms), record the choice; adjust if a ported test asserts 1000 ms and log a deviation.
+   - **RESOLVED by plan 05-21 (Task 1/3, A6):** the show delay is `uno_host::services::hover_time_ms()` (400 ms when the host supplies none), scaled ×2 for mouse/keyboard and ×1 for touch as `ToolTipService_Partial.cpp` does, on the dispatcher clock; Uno's fixed 1000 ms is not used and the difference is recorded in `tracking/deviations/05-21-tooltip-hover-time-source.md`.
 
 5. **Where `Popup`/`PopupRoot` and the text-input seam live given `uno-element`'s `forbid(unsafe_code)` and module count.**
    - What we know: `uno-element` already hosts Border/TextBlock/panels; `uno-input` can hold pure engines.
    - Recommendation: `uno-input` for pure engines; `uno-element` for element classes and the pipeline; confirm at plan time that no `uno-element` visibility (`pub(crate)`) blocks the split.
+   - **RESOLVED by plans 05-03, 05-14, 05-17, 05-18, 05-19, 05-20:** `uno-input` holds only the pure gesture/manipulation engines (05-03); tree-walking and element-facing code stays in `uno-element` — XY focus algorithms beside the walker (05-17), accelerator matching beside its caller (05-18), flyout placement math in `uno-element/src/flyout_base_placement.rs` (05-20), `popup.rs`/`popup_root.rs` (05-19) and the text-input seam `text_input.rs` (05-14). No visibility blocker was found.
 
 6. **How `window_frame` interacts with the existing Win32 render thread and `ElementHost`.**
    - What we know: `ElementHost::frame(FrameInfo) -> FrameSnapshot`; `uno-host-win32` submits to a render thread; headless replays on the pumping thread.
    - What's unclear: whether `window_frame` should return a snapshot to the host or drive `ElementHost` internally (per-window handle) for the C ABI.
    - Recommendation: keep the Rust path (`ElementHost::frame`) as the host implementation and expose `uno_window_frame` as a thin wrapper that returns `needs_frame`/`next_wake` and commits through the existing snapshot path; the host owns the surface.
+   - **RESOLVED by plan 05-08 (Task 1, scope boundary):** `uno_window_frame(window, now_ns, out_needs_frame)` ticks animations, runs layout and composition sync via `prepare_frame` and reports needs-frame; it draws nothing (no C render export is in ABI-05). The Rust hosts keep drawing through `composition_target::frame` with their drawing factory, and `ElementHost::input` (05-09) forwards input to `uno_element::window_input`.
 
 ## Environment Availability
 

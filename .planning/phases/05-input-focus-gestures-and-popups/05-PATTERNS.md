@@ -417,9 +417,9 @@ Test the re-entrancy case: removing the element / opening a popup inside `Pointe
 
 | File | Role | Data Flow | Reason |
 |------|------|-----------|--------|
-| `crates/uno-input/src/focus_nav.rs` | utility | transform | No pure-geometry navigation code exists yet; use WinUI `components/focus/XYFocus/AlgorithmHelper.cpp` via RESEARCH Pattern 7; `uno-element/src/geometry.rs` shows the pure-f32 style. |
-| `crates/uno-input/src/accelerators.rs` | utility | request-response | No key-matching code exists; port WinUI `CKeyboardAccelerator.cpp` (RESEARCH Pattern 6). |
-| `crates/uno-input/src/placement.rs` | utility | transform | No placement math exists; port Uno `FlyoutBase.Placement.mux.cs` / `PopupPanel.Placement.cs` (RESEARCH Pattern 8). |
+| `crates/uno-element/src/xy_focus/` (05-17) | utility | transform | No pure-geometry navigation code exists yet; use WinUI `components/focus/XYFocus/AlgorithmHelper.cpp` via RESEARCH Pattern 7; `uno-element/src/geometry.rs` shows the pure-f32 style. Kept in `uno-element` beside the tree walker. |
+| `crates/uno-element/src/keyboard_accelerator.rs`, `keyboard_accelerator_utility.rs` (05-18) | utility | request-response | No key-matching code exists; port WinUI `CKeyboardAccelerator.cpp` (RESEARCH Pattern 6). Kept in `uno-element` beside its caller. |
+| `crates/uno-element/src/flyout_base_placement.rs` (05-20) | utility | transform | No placement math exists; port Uno `FlyoutBase.Placement.mux.cs` / `PopupPanel.Placement.cs` (RESEARCH Pattern 8). Kept in `uno-element` beside the flyout code. |
 | `crates/uno-element/src/popup.rs`, `popup_root.rs`, `flyout*.rs`, `tooltip*.rs` | model + service | event-driven | No popup/flyout types exist in `uno-element` yet; closest structural analog is `content_control.rs` (FrameworkElement subclass with a single child) and `content_root.rs` (root attachment); port WinUI `popup.cpp` / `FlyoutBase.cpp` / Uno `Popup.cs` per RESEARCH Pattern 8. |
 | `crates/uno-host-win32/src/wndproc_hook.rs`, `ime.rs` | middleware/service | event-driven | No Win32 message hook or IMM32 code exists; only `SetTimer` in `host.rs:331-347` shows the `unsafe extern "system"` + `windows_sys` style. Follow Uno `Win32WindowWrapper.Pointers.cs` and `Win32ImeTextBoxExtension.cs` (D-01/D-05). |
 
