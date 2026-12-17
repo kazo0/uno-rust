@@ -1,0 +1,16 @@
+{
+  "blob": "3132a7cd705d43b65d891b590beaaf8980460dd6",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_DoubleAnimationUsingKeyFrames.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:requires-uno-element-live-tree",
+      "name": "When_Begin_Stop_Begin"
+    },
+    {
+      "disposition": "n/a:requires-vsm-and-live-tree",
+      "name": "When_Quickly_Transitions"
+    }
+  ]
+}

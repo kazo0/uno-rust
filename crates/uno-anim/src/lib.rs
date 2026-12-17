@@ -9,8 +9,15 @@
 #![forbid(unsafe_code)]
 
 pub mod animation;
+pub mod color_animation;
 pub mod double_animation;
+pub mod easing_functions;
+pub mod key_frame;
+pub mod key_frame_collection;
+pub mod key_spline;
+pub mod object_animation_using_key_frames;
 pub mod parallel_timeline;
+pub mod point_animation;
 pub mod storyboard;
 pub mod time_manager;
 pub mod timeline;
@@ -20,7 +27,25 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_TIMELINE;
 use uno_props::{ClassVTable, DependencyObject};
 
-pub use double_animation::DoubleAnimation;
+pub use color_animation::{ColorAnimation, ColorAnimationUsingKeyFrames};
+pub use double_animation::{DoubleAnimation, DoubleAnimationUsingKeyFrames};
+pub use easing_functions::{
+    BackEase, BounceEase, CircleEase, CubicEase, EasingFunctionBase, EasingMode, ElasticEase,
+    ExponentialEase, PowerEase, QuadraticEase, QuarticEase, QuinticEase, SineEase,
+};
+pub use key_frame::{
+    DiscreteColorKeyFrame, DiscreteDoubleKeyFrame, DiscreteObjectKeyFrame, DiscretePointKeyFrame,
+    EasingColorKeyFrame, EasingDoubleKeyFrame, EasingPointKeyFrame, LinearColorKeyFrame,
+    LinearDoubleKeyFrame, LinearPointKeyFrame, ObjectKeyFrame, SplineColorKeyFrame,
+    SplineDoubleKeyFrame, SplinePointKeyFrame,
+};
+pub use key_frame_collection::{
+    ColorKeyFrameCollection, DoubleKeyFrameCollection, ObjectKeyFrameCollection,
+    PointKeyFrameCollection,
+};
+pub use key_spline::KeySpline;
+pub use object_animation_using_key_frames::ObjectAnimationUsingKeyFrames;
+pub use point_animation::{PointAnimation, PointAnimationUsingKeyFrames};
 pub use storyboard::{Storyboard, StoryboardError};
 pub use timeline::{ClockState, register_completed_callback, unregister_completed_callback};
 
@@ -31,17 +56,56 @@ pub(crate) static TIMELINE_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-/// Moves a group's children into the release worklist when it is freed.
+/// Moves a group's children and a key-frame animation's sorted frames into the release worklist
+/// when it is freed.
 pub(crate) fn drain_timeline(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
-    object.class_data_mut::<timeline::TimelineState, _>(|s| out.append(&mut s.children));
+    object.class_data_mut::<timeline::TimelineState, _>(|s| {
+        out.append(&mut s.children);
+        out.append(&mut s.key_frames);
+    });
 }
 
 /// Every class vtable owned by this crate, sorted by `TypeIndex` for binary search (no per-type
 /// registration at startup, PROJECT.md binary-size rule). `uno-element` activation falls through
 /// to this slice after its own `VTABLES`.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    static VTABLES: [&ClassVTable; 2] = [
+    static VTABLES: [&ClassVTable; 37] = [
+        &easing_functions::BACK_EASE_VTABLE,
+        &easing_functions::BOUNCE_EASE_VTABLE,
+        &easing_functions::CIRCLE_EASE_VTABLE,
+        &color_animation::COLOR_ANIMATION_VTABLE,
+        &color_animation::COLOR_ANIMATION_USING_KEY_FRAMES_VTABLE,
+        &key_frame_collection::COLOR_KEY_FRAME_COLLECTION_VTABLE,
+        &easing_functions::CUBIC_EASE_VTABLE,
+        &key_frame::DISCRETE_COLOR_KEY_FRAME_VTABLE,
+        &key_frame::DISCRETE_DOUBLE_KEY_FRAME_VTABLE,
+        &key_frame::DISCRETE_OBJECT_KEY_FRAME_VTABLE,
+        &key_frame::DISCRETE_POINT_KEY_FRAME_VTABLE,
         &double_animation::DOUBLE_ANIMATION_VTABLE,
+        &double_animation::DOUBLE_ANIMATION_USING_KEY_FRAMES_VTABLE,
+        &key_frame_collection::DOUBLE_KEY_FRAME_COLLECTION_VTABLE,
+        &key_frame::EASING_COLOR_KEY_FRAME_VTABLE,
+        &key_frame::EASING_DOUBLE_KEY_FRAME_VTABLE,
+        &key_frame::EASING_POINT_KEY_FRAME_VTABLE,
+        &easing_functions::ELASTIC_EASE_VTABLE,
+        &easing_functions::EXPONENTIAL_EASE_VTABLE,
+        &key_spline::KEY_SPLINE_VTABLE,
+        &key_frame::LINEAR_COLOR_KEY_FRAME_VTABLE,
+        &key_frame::LINEAR_DOUBLE_KEY_FRAME_VTABLE,
+        &key_frame::LINEAR_POINT_KEY_FRAME_VTABLE,
+        &object_animation_using_key_frames::OBJECT_ANIMATION_USING_KEY_FRAMES_VTABLE,
+        &key_frame_collection::OBJECT_KEY_FRAME_COLLECTION_VTABLE,
+        &point_animation::POINT_ANIMATION_VTABLE,
+        &point_animation::POINT_ANIMATION_USING_KEY_FRAMES_VTABLE,
+        &key_frame_collection::POINT_KEY_FRAME_COLLECTION_VTABLE,
+        &easing_functions::POWER_EASE_VTABLE,
+        &easing_functions::QUADRATIC_EASE_VTABLE,
+        &easing_functions::QUARTIC_EASE_VTABLE,
+        &easing_functions::QUINTIC_EASE_VTABLE,
+        &easing_functions::SINE_EASE_VTABLE,
+        &key_frame::SPLINE_COLOR_KEY_FRAME_VTABLE,
+        &key_frame::SPLINE_DOUBLE_KEY_FRAME_VTABLE,
+        &key_frame::SPLINE_POINT_KEY_FRAME_VTABLE,
         &storyboard::STORYBOARD_VTABLE,
     ];
     &VTABLES

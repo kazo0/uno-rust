@@ -1,15 +1,17 @@
-//! `Microsoft.UI.Xaml.Media.Animation.DoubleAnimation`: From/To/By linear interpolation of a
-//! `double` property (ANIM-01). Easing is plan 04-06.
+//! `Microsoft.UI.Xaml.Media.Animation.DoubleAnimation`: From/To/By interpolation of a `double`
+//! property with an optional easing curve (ANIM-01, ANIM-02).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/animation/DoubleAnimation.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/animation/DoubleAnimation.cpp
 //! Implements: Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
 //!
 //! `From`, `To` and `By` are nullable (`IReference<double>`): WinUI's `CAnimation::GetValue`
 //! reports null for a property still at its default, and `SetValue(null)` resets it to the
 //! default. Here the class default hook makes the default null, and the property system
 //! accepts a null write for these three properties. Values interpolate in `f32` like
-//! `CDoubleAnimation::m_v*` (`XFLOAT`).
+//! `CDoubleAnimation::m_v*` (`XFLOAT`). The `EasingFunction` is evaluated at each tick
+//! (`CEasingFunctionBase::EaseValue`), and the eased progress feeds the interpolation.
 
 use uno_base::Strong;
 use uno_meta::metadata_api;
@@ -18,6 +20,9 @@ use uno_meta::tables::*;
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::TIMELINE_VTABLE;
+use crate::animation::AnimValue;
+use crate::easing_functions;
+use crate::key_frame_collection::DoubleKeyFrameCollection;
 use crate::timeline::{self, TimelineKind, TimelineState, with_state};
 
 pub(crate) static DOUBLE_ANIMATION_VTABLE: ClassVTable = ClassVTable {
@@ -26,6 +31,7 @@ pub(crate) static DOUBLE_ANIMATION_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_double_animation),
     validate_set: Some(timeline::validate_set),
     default_value: Some(default_value),
+    drain_class_data: Some(crate::drain_timeline),
     ..ClassVTable::EMPTY
 };
 
@@ -80,19 +86,19 @@ impl DoubleAnimation {
             Value::Bool(true)
         )
     }
+
+    /// `DoubleAnimation.EasingFunction` (`None` when unset).
+    pub fn easing_function(animation: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match animation.get_value(PropertyIndex(PROP_DOUBLEANIMATION_EASINGFUNCTION)) {
+            Value::Object(easing) => Some(easing),
+            _ => None,
+        }
+    }
 }
 
 fn nullable(animation: &DependencyObject, property: u32) -> Option<f64> {
     match animation.get_value(PropertyIndex(property)) {
         Value::F64(v) => Some(v),
-        _ => None,
-    }
-}
-
-/// A property value as the animation's `XFLOAT` (`CDoubleAnimation::GetAnimationBaseValue`).
-pub(crate) fn value_as_f32(value: &Value) -> Option<f32> {
-    match value {
-        Value::F64(v) => Some(*v as f32),
         _ => None,
     }
 }
@@ -105,39 +111,53 @@ pub(crate) fn initialize_from_to(animation: &Strong<DependencyObject>) {
     let by = DoubleAnimation::by(animation).map(|v| v as f32);
     with_state(animation, |s| {
         let a = &mut s.animation;
-        match from {
-            None => a.from = a.base_value,
+        let base_value = match a.base_value {
+            AnimValue::Double(v) => v,
+            _ => 0.0,
+        };
+        let non_animated_base_value = match a.non_animated_base_value {
+            AnimValue::Double(v) => v,
+            _ => 0.0,
+        };
+        let from_value = match from {
+            None => base_value,
             Some(from) => {
-                a.from = from;
                 a.has_handoff = false;
+                from
             }
-        }
+        };
+        a.from = AnimValue::Double(from_value);
         match (to, by) {
             (Some(to), _) => {
-                a.to = to;
+                a.to = AnimValue::Double(to);
                 a.is_to_animation = true;
             }
             (None, None) => {
-                a.to = a.non_animated_base_value;
+                a.to = AnimValue::Double(non_animated_base_value);
                 a.is_to_animation = true;
             }
             (None, Some(by)) => {
-                a.to = a.from + by; // ComputeToUsingFromAndBy
+                a.to = AnimValue::Double(from_value + by); // ComputeToUsingFromAndBy
                 a.is_to_animation = false;
             }
         }
     });
 }
 
-/// `CDoubleAnimation::InterpolateCurrentValue` at the current progress (linear until easing
-/// lands in 04-06).
+/// `CDoubleAnimation::InterpolateCurrentValue` at the eased current progress:
+/// `rEasedProgress = EaseValue(m_pEasingFunction, m_rCurrentProgress)`, then linear blend.
 pub(crate) fn interpolate_current_value(animation: &DependencyObject) -> Value {
+    let easing = DoubleAnimation::easing_function(animation);
     with_state(animation, |s| {
-        let percent_end = s.current_progress;
+        let percent_end = easing_functions::ease_value(easing.as_deref(), s.current_progress);
         let percent_start = 1.0 - percent_end;
-        let a = &mut s.animation;
-        a.current_value = a.from * percent_start + percent_end * a.to;
-        Value::F64(f64::from(a.current_value))
+        let (from, to) = match (&s.animation.from, &s.animation.to) {
+            (AnimValue::Double(from), AnimValue::Double(to)) => (*from, *to),
+            _ => (0.0, 0.0),
+        };
+        let current = from * percent_start + percent_end * to;
+        s.animation.current_value = AnimValue::Double(current);
+        Value::F64(f64::from(current))
     })
 }
 
@@ -229,5 +249,62 @@ pub(crate) fn find_independent_animation_targets_recursive(
     } else {
         // A shareable resource defined in a dictionary does not disable the animation.
         is_a(object, TYPE_RESOURCEDICTIONARY)
+    }
+}
+
+// ---- DoubleAnimationUsingKeyFrames ---------------------------------------------------------
+
+pub(crate) static DOUBLE_ANIMATION_USING_KEY_FRAMES_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DOUBLEANIMATIONUSINGKEYFRAMES),
+    base: Some(&DOUBLE_ANIMATION_VTABLE),
+    create: Some(create_double_animation_using_key_frames),
+    validate_set: Some(timeline::validate_set),
+    default_value: Some(default_value),
+    drain_class_data: Some(crate::drain_timeline),
+    ..ClassVTable::EMPTY
+};
+
+fn create_double_animation_using_key_frames(type_index: TypeIndex) -> Strong<DependencyObject> {
+    let object = DependencyObject::with_type(type_index, &DOUBLE_ANIMATION_USING_KEY_FRAMES_VTABLE);
+    object.set_class_data(TimelineState::new(TimelineKind::DoubleAnimationUsingKeyFrames));
+    let collection = DoubleKeyFrameCollection::create();
+    let _ = object.set_value_internal(
+        PropertyIndex(PROP_DOUBLEANIMATIONUSINGKEYFRAMES_KEYFRAMES),
+        Value::Object(collection),
+    );
+    object
+}
+
+
+/// Entry points for `DoubleAnimationUsingKeyFrames`.
+pub struct DoubleAnimationUsingKeyFrames;
+
+impl DoubleAnimationUsingKeyFrames {
+    /// The class vtable, for activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &DOUBLE_ANIMATION_USING_KEY_FRAMES_VTABLE
+    }
+
+    /// `new DoubleAnimationUsingKeyFrames()`.
+    pub fn create() -> Strong<DependencyObject> {
+        create_double_animation_using_key_frames(TypeIndex(TYPE_DOUBLEANIMATIONUSINGKEYFRAMES))
+    }
+
+    /// `DoubleAnimationUsingKeyFrames.KeyFrames` (the read-only collection).
+    pub fn key_frames(animation: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match animation.get_value(PropertyIndex(PROP_DOUBLEANIMATIONUSINGKEYFRAMES_KEYFRAMES)) {
+            Value::Object(collection) => Some(collection),
+            _ => None,
+        }
+    }
+
+    /// `DoubleAnimationUsingKeyFrames.EnableDependentAnimation`.
+    pub fn enable_dependent_animation(animation: &DependencyObject) -> bool {
+        matches!(
+            animation.get_value(PropertyIndex(
+                PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
+            )),
+            Value::Bool(true)
+        )
     }
 }

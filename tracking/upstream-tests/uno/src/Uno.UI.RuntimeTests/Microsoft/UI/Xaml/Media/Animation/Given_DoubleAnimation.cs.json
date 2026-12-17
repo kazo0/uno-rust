@@ -1,0 +1,32 @@
+{
+  "blob": "de6acaa602d737e772d0dec7752c942677b211a4",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_DoubleAnimation.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_OverridingFillingValue_WithLocalValue"
+    },
+    {
+      "disposition": "n/a:requires-uno-element-live-tree",
+      "name": "When_RepeatForever_ShouldLoop"
+    },
+    {
+      "disposition": "n/a:requires-uno-element-live-tree",
+      "name": "When_RepeatForever_WithoutFrom"
+    },
+    {
+      "disposition": "n/a:requires-uno-element-live-tree",
+      "name": "When_SeekAlignedToLastTick"
+    },
+    {
+      "disposition": "n/a:requires-uno-element-live-tree",
+      "name": "When_StartingFrom_AnimatedValue"
+    },
+    {
+      "disposition": "n/a:requires-uno-element-live-tree",
+      "name": "When_StartingFrom_AnimatingValue"
+    }
+  ]
+}

@@ -16,27 +16,90 @@ use uno_base::{Strong, Weak};
 use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_STORYBOARD_TARGETNAME, PROP_STORYBOARD_TARGETPROPERTY, TYPE_DOUBLEANIMATION,
-    TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_UIELEMENT, VALUE_KIND_F64,
+    PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION, PROP_COLORANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
+    PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
+    PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
+    PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
+    PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION,
+    PROP_POINTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION, PROP_STORYBOARD_TARGETNAME,
+    PROP_STORYBOARD_TARGETPROPERTY, TYPE_COLOR, TYPE_DOUBLEANIMATION,
+    TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_POINT, TYPE_UIELEMENT, VALUE_KIND_F64,
+    VALUE_KIND_STRUCT,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
-use uno_props::{DependencyObject, Value, namescope};
+use uno_props::{DependencyObject, StructValue, Value, namescope};
 use uno_types::Duration;
 
+use crate::color_animation;
 use crate::double_animation;
+use crate::key_frame_collection;
+use crate::point_animation;
 use crate::storyboard::StoryboardError;
 use crate::time_manager;
 use crate::timeline::{
-    self, ClockState, ComputeStateParams, DurationType, completed_event_fired, with_state,
+    self, ClockState, ComputeStateParams, DurationType, TimelineKind, completed_event_fired,
+    with_state,
 };
 
 /// `NULL_DURATION_DEFAULT`: an animation without a TimeSpan duration runs one second.
 const NULL_DURATION_DEFAULT: f32 = 1.0;
 
-/// `CAnimation::GetNaturalDuration`: an explicit TimeSpan, else Forever, else one second.
+/// One animation operand (`CAnimation`'s internal `m_vFrom`/`m_vTo`/... per derived kind):
+/// a `double` (`f32` like `CDoubleAnimation`), an ARGB color (`CColorAnimation::m_v*`), a point
+/// (`CPointAnimation::m_pt*`) or an arbitrary `Value` (`CObjectAnimationUsingKeyFrames`).
+#[derive(Clone, Debug)]
+pub(crate) enum AnimValue {
+    Double(f32),
+    Color(u32),
+    Point(f32, f32),
+    Object(Value),
+}
+
+impl Default for AnimValue {
+    fn default() -> Self {
+        AnimValue::Double(0.0)
+    }
+}
+
+impl AnimValue {
+    /// Converts a property value into the animation operand for `kind` (the derived
+    /// `GetAnimationBaseValue` / `ValueAssign`).
+    pub(crate) fn from_property_value(kind: TimelineKind, value: &Value) -> Option<AnimValue> {
+        match kind {
+            TimelineKind::DoubleAnimation | TimelineKind::DoubleAnimationUsingKeyFrames => {
+                match value {
+                    Value::F64(v) => Some(AnimValue::Double(*v as f32)),
+                    _ => None,
+                }
+            }
+            TimelineKind::ColorAnimation | TimelineKind::ColorAnimationUsingKeyFrames => match value
+            {
+                Value::Struct(StructValue::Color(c)) => {
+                    Some(AnimValue::Color(color_animation::color_to_u32(*c)))
+                }
+                _ => None,
+            },
+            TimelineKind::PointAnimation | TimelineKind::PointAnimationUsingKeyFrames => match value
+            {
+                Value::Struct(StructValue::Point(p)) => {
+                    Some(AnimValue::Point(p.x as f32, p.y as f32))
+                }
+                _ => None,
+            },
+            TimelineKind::ObjectAnimationUsingKeyFrames => Some(AnimValue::Object(value.clone())),
+            TimelineKind::Storyboard => None,
+        }
+    }
+}
+
+/// `CAnimation::GetNaturalDuration`: an explicit TimeSpan, else the largest key time for a
+/// key-frame animation (`GetNaturalDurationFromKeyFrames`), else Forever, else one second.
 pub(crate) fn natural_duration(animation: &DependencyObject) -> (DurationType, f32) {
     match timeline::duration(animation) {
         d @ Duration::TimeSpan(_) => (DurationType::TimeSpan, timeline::duration_seconds(d) as f32),
+        _ if timeline::kind(animation).uses_key_frames() => {
+            key_frame_collection::natural_duration(animation)
+        }
         Duration::Forever => (DurationType::Forever, 0.0),
         Duration::Automatic => (DurationType::TimeSpan, NULL_DURATION_DEFAULT),
     }
@@ -222,10 +285,21 @@ fn resolve_local_target_checked(
             return Err(StoryboardError::NoTarget);
         };
         if property.0 < DYNAMIC_BASE {
-            let kind = metadata_api::property_info(property).map(|p| p.value_kind());
+            let info = metadata_api::property_info(property);
+            let kind = info.as_ref().map(|p| p.value_kind());
+            let value_type = info.as_ref().map(|p| p.value_type());
             let compatible = match timeline::kind(animation) {
-                timeline::TimelineKind::DoubleAnimation => kind == Some(VALUE_KIND_F64),
-                timeline::TimelineKind::Storyboard => false,
+                TimelineKind::DoubleAnimation | TimelineKind::DoubleAnimationUsingKeyFrames => {
+                    kind == Some(VALUE_KIND_F64)
+                }
+                TimelineKind::ColorAnimation | TimelineKind::ColorAnimationUsingKeyFrames => {
+                    kind == Some(VALUE_KIND_STRUCT) && value_type == Some(TYPE_COLOR)
+                }
+                TimelineKind::PointAnimation | TimelineKind::PointAnimationUsingKeyFrames => {
+                    kind == Some(VALUE_KIND_STRUCT) && value_type == Some(TYPE_POINT)
+                }
+                TimelineKind::ObjectAnimationUsingKeyFrames => true,
+                TimelineKind::Storyboard => false,
             };
             if !compatible {
                 return Err(StoryboardError::IncompatibleType);
@@ -275,6 +349,9 @@ pub(crate) fn on_begin(animation: &Strong<DependencyObject>) -> Result<(), Story
         previously_animated.as_ref(),
     );
     let (_, duration) = natural_duration(animation);
+    if timeline::kind(animation).uses_key_frames() {
+        key_frame_collection::initialize_key_frames(animation, duration)?;
+    }
     let mut is_zero =
         duration == 0.0 || timeline::repeat_is_zero_length(timeline::repeat_behavior(animation));
     let mut parent = timeline::timing_parent(animation);
@@ -309,7 +386,8 @@ fn read_base_values_from_target_or_handoff(
     previously_animated: Option<&(Strong<DependencyObject>, PropertyIndex)>,
 ) {
     // GetAnimationBaseValue: the current (possibly animated) value.
-    let base = double_animation::value_as_f32(&object.get_value(property));
+    let kind = timeline::kind(animation);
+    let base = AnimValue::from_property_value(kind, &object.get_value(property));
     with_state(animation, |s| {
         if let Some(base) = base {
             s.animation.base_value = base;
@@ -318,7 +396,7 @@ fn read_base_values_from_target_or_handoff(
     if let Some(preceding) = preceding {
         let (non_animated, preceding_filling, preceding_zero) = with_state(preceding, |s| {
             (
-                s.animation.non_animated_base_value,
+                s.animation.non_animated_base_value.clone(),
                 s.clock_state == ClockState::Filling,
                 s.animation.is_zero_duration,
             )
@@ -330,17 +408,30 @@ fn read_base_values_from_target_or_handoff(
     } else if previously_animated.is_none_or(|(o, p)| !o.ptr_eq(object) || *p != property) {
         // A setter (VSM) can animate the property without an animation: use its base value.
         let non_animated = if object.is_animated(property) {
-            double_animation::value_as_f32(&object.get_animation_base_value(property))
+            AnimValue::from_property_value(kind, &object.get_animation_base_value(property))
         } else {
             None
         };
         with_state(animation, |s| {
-            s.animation.non_animated_base_value = non_animated.unwrap_or(s.animation.base_value);
+            s.animation.non_animated_base_value = non_animated.unwrap_or_else(|| s.animation.base_value.clone());
             s.animation.has_handoff = false;
         });
     }
     // Self-handoff keeps the non-animated base value from before this animation ever ran.
-    double_animation::initialize_from_to(animation);
+    // Key-frames don't expose From/To/By, so this is unnecessary for them.
+    if !kind.uses_key_frames() {
+        initialize_from_to(animation);
+    }
+}
+
+/// `ReadBaseValuesFromTargetOrHandoff` From/To/By setup, per animation kind.
+fn initialize_from_to(animation: &Strong<DependencyObject>) {
+    match timeline::kind(animation) {
+        TimelineKind::DoubleAnimation => double_animation::initialize_from_to(animation),
+        TimelineKind::ColorAnimation => color_animation::initialize_from_to(animation),
+        TimelineKind::PointAnimation => point_animation::initialize_from_to(animation),
+        _ => {}
+    }
 }
 
 /// `CAnimation::UpdateAnimation`: writes the interpolated value while active or filling,
@@ -350,6 +441,8 @@ pub(crate) fn update_animation(
     parent: &ComputeStateParams,
     mine: &ComputeStateParams,
     begin: f64,
+    duration_type: DurationType,
+    duration_value: f32,
     expiration: Option<f64>,
 ) {
     let has_target = with_state(animation, |s| s.target.is_some());
@@ -387,7 +480,16 @@ pub(crate) fn update_animation(
         }
         ClockState::Active => {
             if !mine.is_paused {
-                time_manager::request_additional_frame(0.0);
+                if timeline::kind(animation).uses_key_frames() {
+                    key_frame_collection::request_next_tick_for_key_frames(
+                        animation,
+                        mine,
+                        duration_type,
+                        duration_value,
+                    );
+                } else {
+                    time_manager::request_additional_frame(0.0);
+                }
             }
             write_current_value(animation, &object, property);
         }
@@ -404,16 +506,31 @@ pub(crate) fn update_animation(
 }
 
 /// Interpolates at the current progress and writes it at animation precedence
-/// (`InterpolateCurrentValue` + `DoAnimationValueOperation(AnimationValueSet)`).
+/// (`InterpolateCurrentValue` + `DoAnimationValueOperation(AnimationValueSet)`). Key-frame
+/// animations resolve their active segment and write through `UpdateAnimationUsingKeyFrames`.
 fn write_current_value(
     animation: &Strong<DependencyObject>,
     object: &DependencyObject,
     property: PropertyIndex,
 ) {
-    let value = double_animation::interpolate_current_value(animation);
+    if timeline::kind(animation).uses_key_frames() {
+        key_frame_collection::update_animation_using_key_frames(animation, object, property);
+        return;
+    }
+    let value = interpolate_current_value(animation);
     // A write the target refuses (validation) is dropped like WinUI's
     // `AG_E_PARSER_INVALID_ATTR_VALUE` origination: the tick continues.
     let _ = object.set_animated_value(property, value);
+}
+
+/// `InterpolateCurrentValue` (virtual) for the linear From/To/By animation kinds.
+fn interpolate_current_value(animation: &DependencyObject) -> Value {
+    match timeline::kind(animation) {
+        TimelineKind::DoubleAnimation => double_animation::interpolate_current_value(animation),
+        TimelineKind::ColorAnimation => color_animation::interpolate_current_value(animation),
+        TimelineKind::PointAnimation => point_animation::interpolate_current_value(animation),
+        _ => Value::Null,
+    }
 }
 
 /// `CAnimation::FinalizeIteration`: leaves the (object, property) registry and, if this
@@ -500,12 +617,17 @@ pub(crate) fn find_independent_animation_targets_recursive(
     targets: &mut usize,
 ) -> bool {
     match timeline::kind(animation) {
-        timeline::TimelineKind::DoubleAnimation => {
+        TimelineKind::DoubleAnimation | TimelineKind::DoubleAnimationUsingKeyFrames => {
             double_animation::find_independent_animation_targets_recursive(
                 animation, object, sender, property, targets,
             )
         }
-        timeline::TimelineKind::Storyboard => false,
+        TimelineKind::ColorAnimation | TimelineKind::ColorAnimationUsingKeyFrames => {
+            color_animation::find_independent_animation_targets_recursive(
+                animation, object, sender, property, targets,
+            )
+        }
+        _ => false,
     }
 }
 
@@ -545,8 +667,33 @@ fn should_tick_on_ui_thread(
     {
         return true;
     }
-    ALLOW_DEPENDENT_ANIMATIONS
-        && double_animation::DoubleAnimation::enable_dependent_animation(animation)
+    ALLOW_DEPENDENT_ANIMATIONS && enable_dependent_animation(animation)
+}
+
+/// `EnableDependentAnimation` on the concrete animation kind (each class declares its own DP).
+fn enable_dependent_animation(animation: &DependencyObject) -> bool {
+    let property = match timeline::kind(animation) {
+        TimelineKind::DoubleAnimation => PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
+        TimelineKind::DoubleAnimationUsingKeyFrames => {
+            PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
+        }
+        TimelineKind::ColorAnimation => PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION,
+        TimelineKind::ColorAnimationUsingKeyFrames => {
+            PROP_COLORANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
+        }
+        TimelineKind::PointAnimation => PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION,
+        TimelineKind::PointAnimationUsingKeyFrames => {
+            PROP_POINTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
+        }
+        TimelineKind::ObjectAnimationUsingKeyFrames => {
+            PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION
+        }
+        TimelineKind::Storyboard => return false,
+    };
+    matches!(
+        animation.get_value(PropertyIndex(property)),
+        Value::Bool(true)
+    )
 }
 
 /// Whether `object` is a `DoubleAnimation` created by this crate.

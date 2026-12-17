@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-06:object-key-frames",
+      "disposition": "ported",
       "name": "When_Begin_Again_After_Local_Value_Animated_Value_Wins"
     },
     {
@@ -25,7 +25,7 @@
       "name": "When_Empty_Storyboard_Stopped"
     },
     {
-      "disposition": "awaiting:04-06:object-key-frames",
+      "disposition": "ported",
       "name": "When_SkipToFill_Running_Object_Animation_Completes"
     },
     {
