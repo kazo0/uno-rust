@@ -10,6 +10,7 @@
 
 pub mod animation;
 pub mod double_animation;
+pub mod easing_functions;
 pub mod parallel_timeline;
 pub mod storyboard;
 pub mod time_manager;
@@ -21,6 +22,10 @@ use uno_meta::tables::TYPE_TIMELINE;
 use uno_props::{ClassVTable, DependencyObject};
 
 pub use double_animation::DoubleAnimation;
+pub use easing_functions::{
+    BackEase, BounceEase, CircleEase, CubicEase, EasingFunctionBase, EasingMode, ElasticEase,
+    ExponentialEase, PowerEase, QuadraticEase, QuarticEase, QuinticEase, SineEase,
+};
 pub use storyboard::{Storyboard, StoryboardError};
 pub use timeline::{ClockState, register_completed_callback, unregister_completed_callback};
 
@@ -40,8 +45,19 @@ pub(crate) fn drain_timeline(object: &DependencyObject, out: &mut Vec<Strong<Dep
 /// registration at startup, PROJECT.md binary-size rule). `uno-element` activation falls through
 /// to this slice after its own `VTABLES`.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    static VTABLES: [&ClassVTable; 2] = [
+    static VTABLES: [&ClassVTable; 13] = [
+        &easing_functions::BACK_EASE_VTABLE,
+        &easing_functions::BOUNCE_EASE_VTABLE,
+        &easing_functions::CIRCLE_EASE_VTABLE,
+        &easing_functions::CUBIC_EASE_VTABLE,
         &double_animation::DOUBLE_ANIMATION_VTABLE,
+        &easing_functions::ELASTIC_EASE_VTABLE,
+        &easing_functions::EXPONENTIAL_EASE_VTABLE,
+        &easing_functions::POWER_EASE_VTABLE,
+        &easing_functions::QUADRATIC_EASE_VTABLE,
+        &easing_functions::QUARTIC_EASE_VTABLE,
+        &easing_functions::QUINTIC_EASE_VTABLE,
+        &easing_functions::SINE_EASE_VTABLE,
         &storyboard::STORYBOARD_VTABLE,
     ];
     &VTABLES

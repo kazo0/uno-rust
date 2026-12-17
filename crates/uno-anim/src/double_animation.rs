@@ -1,15 +1,17 @@
-//! `Microsoft.UI.Xaml.Media.Animation.DoubleAnimation`: From/To/By linear interpolation of a
-//! `double` property (ANIM-01). Easing is plan 04-06.
+//! `Microsoft.UI.Xaml.Media.Animation.DoubleAnimation`: From/To/By interpolation of a `double`
+//! property with an optional easing curve (ANIM-01, ANIM-02).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/animation/DoubleAnimation.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/animation/DoubleAnimation.cpp
 //! Implements: Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
 //!
 //! `From`, `To` and `By` are nullable (`IReference<double>`): WinUI's `CAnimation::GetValue`
 //! reports null for a property still at its default, and `SetValue(null)` resets it to the
 //! default. Here the class default hook makes the default null, and the property system
 //! accepts a null write for these three properties. Values interpolate in `f32` like
-//! `CDoubleAnimation::m_v*` (`XFLOAT`).
+//! `CDoubleAnimation::m_v*` (`XFLOAT`). The `EasingFunction` is evaluated at each tick
+//! (`CEasingFunctionBase::EaseValue`), and the eased progress feeds the interpolation.
 
 use uno_base::Strong;
 use uno_meta::metadata_api;
@@ -18,6 +20,7 @@ use uno_meta::tables::*;
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::TIMELINE_VTABLE;
+use crate::easing_functions;
 use crate::timeline::{self, TimelineKind, TimelineState, with_state};
 
 pub(crate) static DOUBLE_ANIMATION_VTABLE: ClassVTable = ClassVTable {
@@ -80,6 +83,14 @@ impl DoubleAnimation {
             Value::Bool(true)
         )
     }
+
+    /// `DoubleAnimation.EasingFunction` (`None` when unset).
+    pub fn easing_function(animation: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match animation.get_value(PropertyIndex(PROP_DOUBLEANIMATION_EASINGFUNCTION)) {
+            Value::Object(easing) => Some(easing),
+            _ => None,
+        }
+    }
 }
 
 fn nullable(animation: &DependencyObject, property: u32) -> Option<f64> {
@@ -129,11 +140,12 @@ pub(crate) fn initialize_from_to(animation: &Strong<DependencyObject>) {
     });
 }
 
-/// `CDoubleAnimation::InterpolateCurrentValue` at the current progress (linear until easing
-/// lands in 04-06).
+/// `CDoubleAnimation::InterpolateCurrentValue` at the eased current progress:
+/// `rEasedProgress = EaseValue(m_pEasingFunction, m_rCurrentProgress)`, then linear blend.
 pub(crate) fn interpolate_current_value(animation: &DependencyObject) -> Value {
+    let easing = DoubleAnimation::easing_function(animation);
     with_state(animation, |s| {
-        let percent_end = s.current_progress;
+        let percent_end = easing_functions::ease_value(easing.as_deref(), s.current_progress);
         let percent_start = 1.0 - percent_end;
         let a = &mut s.animation;
         a.current_value = a.from * percent_start + percent_end * a.to;
