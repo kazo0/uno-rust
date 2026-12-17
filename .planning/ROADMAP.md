@@ -219,19 +219,23 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 10 plans
+**Plans**: 14 plans (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
 
 Plans:
-- [ ] 04-01: ResourceDictionary - MergedDictionaries, ThemeDictionaries, lazy values, `x:Key`, `x:Shared`, lookup order including template-scoped lookup (RES-01)
-- [ ] 04-02: StaticResource and live ThemeResource re-resolution; Application and FrameworkElement RequestedTheme, ActualTheme, ActualThemeChanged, high contrast, system accent (RES-02, RES-05)
-- [ ] 04-03: Style - TargetType, BasedOn, setters with ThemeResource, Binding and TemplateBinding values, implicit styles, sealing; DefaultStyleKey and per-library Generic.xaml lookup (RES-03, RES-04)
-- [ ] 04-04: Animation engine - Timeline and Storyboard semantics, fake-clock tests, writes at animation precedence, UI-thread only with the dependent/independent seam kept (ANIM-01, ANIM-04)
-- [ ] 04-05: Animation types and transitions - Double, Color, Point and ObjectAnimationUsingKeyFrames, easing, theme animations, Entrance and Content transitions, TransitionCollection (ANIM-02, ANIM-03)
-- [ ] 04-06: Binding engine - paths, indexers, attached properties, modes, Source, ElementName, RelativeSource, converters, FallbackValue, TargetNullValue, UpdateSourceTrigger, DataContext inheritance (BIND-01)
-- [ ] 04-07: Change notification and diagnostics - INotifyPropertyChanged and INotifyCollectionChanged equivalents, observable collections, `BindableObject` trait, binding-failure diagnostics (BIND-02, BIND-04)
-- [ ] 04-08: Control, ControlTemplate, TemplateBinding, ContentPresenter, ItemsPresenter - lazy template application, OnApplyTemplate timing, GetTemplateChild, TemplateSettings (TMPL-01, TMPL-02, TMPL-03)
-- [ ] 04-09: VisualStateManager - groups, states, setters including `Name.Property` targets, StateTriggers, VisualTransitions, GoToState, CurrentStateChanging and Changed, CustomVisualStateManager (TMPL-04)
-- [ ] 04-10: DataTemplate, DataTemplateSelector, ItemsPanelTemplate, ItemTemplate, ItemContainerStyle, ContentTemplate, GroupStyle, plus the theme-flip and state-change test suites on programmatic templates (TMPL-05)
+- [ ] 04-01-PLAN.md — Foundation: `uno-styling`/`uno-anim`/`uno-binding` scaffolds + workspace deps, `uno-props` seams F-1..F-7 (expression map, diagnostics sink, namescope move, theme walk over properties, struct values, internal read-only set, direct-event raise), API-model patches (`Application` D-01a, markup types, `DefaultStyleKey`), tracker re-disposition (RES-05, BIND-04)
+- [ ] 04-02-PLAN.md — ResourceDictionary: merged/theme dictionaries, lazy, `x:Shared`, WinUI lookup order, template definition scopes, implicit type-keyed walk (RES-01)
+- [ ] 04-03-PLAN.md — Animation engine: Timeline/Storyboard/TimeManager on the fake clock, `frame()` tick, animation precedence, handoff, dependent/independent seam (ANIM-01, ANIM-04)
+- [ ] 04-04-PLAN.md — Binding sources: `BindableObject` trait + `ExternalObjectReference` (D-03), PropertyPathParser, per-step listeners, collection notification (BIND-02)
+- [ ] 04-05-PLAN.md — ThemeResource live re-resolution, system-settings provider (D-02), `Application` + D-13 deviation, `DebugSettings`, `ActualTheme`/`ActualThemeChanged` (RES-02, RES-05)
+- [ ] 04-06-PLAN.md — Animation types: Double/Color/Point/Object animations, every key-frame family, 11 easing functions, KeySpline (ANIM-02)
+- [ ] 04-07-PLAN.md — Binding expressions: modes, converters, Fallback/TargetNull, UpdateSourceTrigger, RelativeSource/ElementName, DataContext activation; binding diagnostics + `DebugSettings.BindingFailed` (D-04a) (BIND-01, BIND-04)
+- [ ] 04-08-PLAN.md — Style: TargetType/BasedOn/sealing, implicit styles, `DefaultStyleKey` generic-dictionary registry, built-in styles on Control enter (RES-03, RES-04)
+- [ ] 04-09-PLAN.md — Theme animations and generator transitions: the full API-model `*ThemeAnimation` set, ThemeGenerator, TransitionCollection, Content/EdgeUI/Popup/Pane/Brush/Scalar/Vector3 transitions (ANIM-03, D-07)
+- [ ] 04-10-PLAN.md — Templates: `TemplateFactory` recipe (D-05), lazy ApplyTemplate, OnApplyTemplate timing, GetTemplateChild, TemplateBinding, ContentControl default template, TemplateSettings, DataTemplate/ItemsPanelTemplate objects (TMPL-01, TMPL-02, TMPL-03)
+- [ ] 04-11-PLAN.md — VisualStateManager: GoToState, animation-precedence setters, VisualTransitions, State/Adaptive triggers, CurrentStateChanging/Changed, CustomVisualStateManager (TMPL-04)
+- [ ] 04-12-PLAN.md — Layout transitions: Entrance/AddDelete/Reposition/Reorder from the layout pass, TransitionTarget (ANIM-03, D-07 completion)
+- [ ] 04-13-PLAN.md — DataTemplateSelector realisation and the minimal non-virtualizing ItemsControl: ItemTemplate/ItemContainerStyle/ItemsPanel, GroupStyle storage, ContentPresenter content path (TMPL-05)
+- [ ] 04-14-PLAN.md — Phase integration suites: template-internal theme flips, state-change suite with transitions and theme animations, strict-diagnostics suites (D-06), full phase gate + VALIDATION map (RES-02, RES-05, TMPL-04, ANIM-03)
 
 ### Phase 5: Input, Focus, Gestures and Popups
 **Goal**: Pointer, touch, pen, keyboard, focus and IME input reach elements through hit testing and routed events exactly as in WinUI, with a manipulation engine and a popup layer ready for the controls, and the pump-driven host contract complete.
