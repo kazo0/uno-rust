@@ -106,12 +106,32 @@ Measured on 2026-12-17 on the dev machine:
 
 ## GL vs headless
 
-Not yet measured (no GL display): this machine's session exposes only Microsoft GDI Generic
-OpenGL 1.1, so `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png`
-declines GL and falls back to the software context. Its capture equals the software one (1 of
-70,236 pixels differs from the golden). On a machine with an OpenGL 2.0+ driver, run that command
-and `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png --measure`,
-then record the differing-pixel figure here. CI runners lack GL too (RESEARCH Pitfall 7).
+Measured on 2026-12-17 on the physical GPU machine (Windows 11 Pro build 26300, Lenovo
+21DECT01WW, 12th Gen Intel Core i7-12800H, Intel Iris Xe Graphics driver 32.0.101.7088 with an
+NVIDIA GeForce RTX 3050 Ti Laptop GPU driver 32.0.15.9647; 2560x1600 display). Captures ran on
+the GL path (Ganesh on the GPU, no software fallback), against the Uno CPU-raster goldens:
+
+- **100%** (`target/w32-gl-100.png` vs `tests/golden/combined-basic-100.png`): 50 of 70,236
+  pixels differ at the CPU tolerance (T=4 F=0.0001, 0.0712%). Histogram tail above T=4:
+  5:12 6:14 7:6 8:2 9:2 11:2 34:4 63:4 69:2 80:1 81:1.
+- **150%** (`target/w32-gl-150.png` vs `tests/golden/combined-basic-150.png`): 64 of 157,932
+  pixels differ at the CPU tolerance (T=4 F=0.0001, 0.0405%). Histogram tail above T=4:
+  5:21 6:15 7:5 8:3 9:1 10:2 11:1 21:2 35:2 45:1 46:1 55:2 56:1 57:1 62:1 63:1 79:4.
+
+The differing pixels sit only on shape edges, image borders and text — Ganesh analytic AA for
+ovals/rrects, GPU path AA, GPU texture sampling of the scaled images and shader gradients vs the
+CPU raster — not in flat interiors. That is rasterizer noise, not a rendering bug, so GPU
+captures use a separate frozen tolerance, `image-diff-policy-gl.toml` (T=6, F=0.0007; see its
+header for the measurement and derivation rule). Passing commands:
+
+```bash
+cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png --policy image-diff-policy-gl.toml
+cargo xtask image-diff target/w32-gl-150.png tests/golden/combined-basic-150.png --policy image-diff-policy-gl.toml
+```
+
+The CPU tolerance in `image-diff-policy.toml` is unchanged and still gates CI. This machine's
+RDP session exposes only Microsoft GDI Generic OpenGL 1.1, where `--gl` falls back to software;
+CI runners lack GL too (RESEARCH Pitfall 7).
 
 ## Deferred
 

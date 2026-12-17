@@ -1,0 +1,35 @@
+# Image-diff tolerance for GPU (Skia Ganesh GL) captures vs the Uno CPU-raster goldens (G-03-4, TOOL-06).
+# Read by `cargo xtask image-diff <candidate> <reference> --policy image-diff-policy-gl.toml`.
+# A pixel differs when any RGBA channel's |delta| is strictly greater than channel_threshold;
+# a comparison fails when differing / compared pixels > max_diff_fraction.
+#
+# FROZEN 2026-12-17 (plan 03-30 Task 3). Changing either value now that GL captures are compared against
+# it needs a recorded re-baseline (new measurement in this comment block, reason, and the plan or ADR that
+# approved it). The CPU-vs-CPU tolerance in image-diff-policy.toml (T=4, F=0.0001) is unchanged and still
+# gates CI `--all`.
+#
+# Measurement: physical GPU machine (Lenovo 21DECT01WW, 12th Gen Intel Core i7-12800H, Intel Iris Xe Graphics
+# driver 32.0.101.7088 and NVIDIA GeForce RTX 3050 Ti Laptop GPU driver 32.0.15.9647, Windows 11 Pro 64-bit
+# build 26300, 2560x1600 display), `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture
+# target/w32-gl-<pct>.png` then `cargo xtask image-diff target/w32-gl-<pct>.png
+# tests/golden/combined-basic-<pct>.png --measure`; goldens are host uno-headless, backend skia-software.
+#   100%: compared 70,236
+#     histogram (max channel delta: pixels): 0:68047 1:1997 2:70 3:38 4:34 5:12 6:14 7:6 8:2 9:2 11:2
+#       34:4 63:4 69:2 80:1 81:1
+#     T=4 differing 50 (0.0712%), T=5 38 (0.0541%), T=6 24 (0.0342%), T=7..16 18..12 (0.0256%..0.0171%)
+#   150%: compared 157,932
+#     histogram (max channel delta: pixels): 0:154810 1:2925 2:79 3:34 4:20 5:21 6:15 7:5 8:3 9:1 10:2
+#       11:1 21:2 35:2 45:1 46:1 55:2 56:1 57:1 62:1 63:1 79:4
+#     T=4 differing 64 (0.0405%), T=5 43 (0.0272%), T=6 28 (0.0177%), T=7..16 23..16 (0.0146%..0.0101%)
+#   The 64 px at 150% T=4 reproduce the UAT failure (G-03-4). Red pixels in the diff PNG sit only on shape
+#   edges, image borders and text (Ganesh analytic AA, GPU texture sampling and shader gradients vs CPU
+#   raster), not in flat interiors.
+#
+# Rule (plan 03-30): keep T = 4 unless the worst measured T=4 fraction x 2 exceeds 0.001; then pick the
+# smallest T in 4..16 whose worst measured fraction x 2 is <= 0.001, and set F to that doubled worst
+# fraction rounded up to one significant digit.
+#   T=4 worst (100%) 0.000712 x 2 = 0.001424 > 0.001
+#   T=5 worst (100%) 0.000541 x 2 = 0.001082 > 0.001
+#   T=6 worst (100%) 0.000342 x 2 = 0.000683 <= 0.001  -> T = 6, F = 0.0007 (0.07%, ~49 px of 70,236)
+channel_threshold = 6
+max_diff_fraction = 0.0007
