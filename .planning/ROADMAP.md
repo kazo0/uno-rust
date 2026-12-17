@@ -266,7 +266,7 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 21 plans
+**Plans**: 23 plans
 
 Plans:
 - [ ] 05-01: Wave 1 - Hit testing: IsHitTestVisible, clip- and transform-aware walk, shape geometry, `FindElementsInHostCoordinates` (TREE-07)
@@ -280,16 +280,18 @@ Plans:
 - [ ] 05-09: Wave 3 - Win32 `WM_POINTER` window hook, cursor, OS-injection test (TREE-04)
 - [ ] 05-10: Wave 4 - Gesture and manipulation routed events on `UIElement` (TREE-05)
 - [ ] 05-11: Wave 4 - Win32 keyboard mapping and window metric/activation events (TREE-06)
-- [ ] 05-12: Wave 5 - Keyboard routing: PreviewKeyDown/KeyDown/KeyUp, CharacterReceived, key state (TREE-06)
-- [ ] 05-13: Wave 6 - FocusManager core: Focus, FocusState, GettingFocus/LosingFocus/GotFocus/LostFocus (TREE-06)
+- [ ] 05-12: Wave 5 - FocusManager core: Focus, FocusState, GettingFocus/LosingFocus/GotFocus/LostFocus (TREE-06)
+- [ ] 05-13: Wave 6 - Keyboard routing: PreviewKeyDown/KeyDown/KeyUp, CharacterReceived, key state (TREE-06)
 - [ ] 05-14: Wave 7 - Text-input client seam and the sample edit element with composition rendering (TREE-09)
 - [ ] 05-15: Wave 8 - Tab navigation and focus visuals (TREE-06)
 - [ ] 05-16: Wave 8 - Win32 IME through IMM32 in the window hook (TREE-09)
 - [ ] 05-17: Wave 9 - XY focus navigation (TREE-06)
-- [ ] 05-18: Wave 10 - KeyboardAccelerator and access keys (TREE-06)
+- [ ] 05-18: Wave 10 - KeyboardAccelerator: matching, scope, ProcessKeyboardAccelerators (TREE-06)
 - [ ] 05-19: Wave 11 - Popup, PopupRoot and light dismiss (TREE-08)
 - [ ] 05-20: Wave 12 - FlyoutBase, Flyout and MenuFlyout: lifecycle, placement, edge flipping (TREE-08)
 - [ ] 05-21: Wave 13 - ToolTip and ToolTipService (TREE-08)
+- [ ] 05-22: Wave 14 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
+- [ ] 05-23: Wave 15 - KeyTip visuals for access keys with WinUI placement (TREE-06)
 
 ### Phase 6: XAML Loader, Fluent Theme and Readiness Gate
 **Goal**: Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
