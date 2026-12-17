@@ -20,7 +20,8 @@
 //! A key that does not resolve records `ThemeResourceUnresolved` in strict mode (D-06); the
 //! permissive default leaves the property untouched (WinUI-faithful default, D-06).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -28,11 +29,13 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{TYPE_DEPENDENCYOBJECT, TYPE_THEMERESOURCE};
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::expression::PropertyExpression;
+use uno_props::theming;
 use uno_props::{BaseSource, ClassVTable, DependencyObject, Theme, Value};
 
 use crate::framework_theming;
 use crate::resource_dictionary::ResourceKey;
 use crate::resource_resolver;
+use crate::scoped_resources::ResourceScope;
 
 /// Class data of a `{ThemeResource Key}` markup value (a code-built `ThemeResource` object
 /// used as a `Setter.Value`, plan 04-08).
@@ -80,6 +83,9 @@ pub struct ThemeResourceRef {
     property: PropertyIndex,
     key: ResourceKey,
     base_source: BaseSource,
+    /// The template definition scope the key resolves against (a template member's captured
+    /// `ResourceScope`, 04-02); `None` for ambient lookup.
+    scope: Option<ResourceScope>,
     own_write: Cell<bool>,
 }
 
@@ -101,7 +107,13 @@ impl ThemeResourceRef {
 
     fn resolve(&self, target: &DependencyObject, theme: Theme) -> Option<Value> {
         let high_contrast = framework_theming::high_contrast();
-        resource_resolver::lookup(target, &self.key, theme, high_contrast)
+        resource_resolver::lookup_with_scope(
+            target,
+            self.scope.as_ref(),
+            &self.key,
+            theme,
+            high_contrast,
+        )
     }
 
     fn apply(&self, target: &DependencyObject, theme: Theme) {
@@ -174,13 +186,27 @@ pub fn set_theme_resource(
     key: impl Into<ResourceKey>,
     base_source: BaseSource,
 ) -> bool {
+    set_theme_resource_with_scope(object, property, key, base_source, None)
+}
+
+/// [`set_theme_resource`] with a template definition scope: the key resolves through
+/// `lookup_with_scope` (the element's own and ancestor dictionaries up to the templated
+/// parent, then `scope`, then the application), and the stored reference re-resolves with the
+/// same scope on every theme change.
+pub fn set_theme_resource_with_scope(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    key: impl Into<ResourceKey>,
+    base_source: BaseSource,
+    scope: Option<&ResourceScope>,
+) -> bool {
     if matches!(base_source, BaseSource::Default | BaseSource::Inherited) {
         return false;
     }
     let key = key.into();
     let theme = resolution_theme(object);
     let high_contrast = framework_theming::high_contrast();
-    let resolved = resource_resolver::lookup(object, &key, theme, high_contrast);
+    let resolved = resource_resolver::lookup_with_scope(object, scope, &key, theme, high_contrast);
     match &resolved {
         Some(value) => {
             let _ = object.set_value_with_source(property, value.clone(), base_source);
@@ -192,10 +218,134 @@ pub fn set_theme_resource(
         property,
         key,
         base_source,
+        scope: scope.cloned(),
         own_write: Cell::new(false),
     };
     object.set_expression(property, Rc::new(reference));
     resolved.is_some()
+}
+
+/// One active animated theme-resource binding: a VisualState setter whose value is a
+/// `{ThemeResource}` markup object, applied at animation precedence. The listener re-applies
+/// the resolved value at animation precedence whenever the target's effective theme changes,
+/// so the setter re-resolves while its state is active (WinUI `ThemeResource_In_Visual_States`).
+struct AnimatedBinding {
+    token: u64,
+    target: Weak<DependencyObject>,
+    property: PropertyIndex,
+    key: ResourceKey,
+    scope: Option<ResourceScope>,
+}
+
+thread_local! {
+    static ANIMATED_BINDINGS: RefCell<Vec<AnimatedBinding>> = const { RefCell::new(Vec::new()) };
+}
+
+fn prune_animated_bindings() {
+    ANIMATED_BINDINGS.with(|bindings| {
+        bindings.borrow_mut().retain(|binding| binding.target.upgrade().is_some());
+    });
+}
+
+fn animated_theme_changed(
+    ctx: *mut c_void,
+    sender: &DependencyObject,
+    _old_theme: Theme,
+    new_theme: Theme,
+) {
+    let token = ctx as usize as u64;
+    let entry = ANIMATED_BINDINGS.with(|bindings| {
+        bindings.borrow().iter().find_map(|binding| {
+            (binding.token == token).then(|| {
+                (binding.property, binding.key.clone(), binding.scope.clone())
+            })
+        })
+    });
+    let Some((property, key, scope)) = entry else {
+        return;
+    };
+    let high_contrast = framework_theming::high_contrast();
+    match resource_resolver::lookup_with_scope(sender, scope.as_ref(), &key, new_theme, high_contrast)
+    {
+        Some(value) => {
+            let _ = sender.set_animated_value(property, value);
+        }
+        None => record_unresolved(sender, Some(property), &key, new_theme),
+    }
+}
+
+/// Applies `key` to `property` at animation precedence and keeps it live: the resolved value is
+/// written with `set_animated_value` and re-resolved on every theme change of `object` until
+/// [`clear_theme_resource_animated`] removes it (a VisualState setter, 04-14). `scope` is the
+/// template's definition scope when the setter belongs to a template.
+pub fn set_theme_resource_animated(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    key: impl Into<ResourceKey>,
+    scope: Option<&ResourceScope>,
+) -> bool {
+    clear_theme_resource_animated(object, property);
+    prune_animated_bindings();
+    let key = key.into();
+    let theme = resolution_theme(object);
+    let high_contrast = framework_theming::high_contrast();
+    let resolved = resource_resolver::lookup_with_scope(object, scope, &key, theme, high_contrast);
+    match &resolved {
+        Some(value) => {
+            let _ = object.set_animated_value(property, value.clone());
+        }
+        None => record_unresolved(object, Some(property), &key, theme),
+    }
+    // The listener context is a registry token so the callback finds its binding without
+    // holding a pointer to it (the same token-in-ctx pattern the VSM completion links use).
+    let token = next_animated_token();
+    ANIMATED_BINDINGS.with(|bindings| {
+        bindings.borrow_mut().push(AnimatedBinding {
+            token,
+            target: Weak::from_ref(object),
+            property,
+            key,
+            scope: scope.cloned(),
+        });
+    });
+    theming::register_theme_changed_listener(
+        object,
+        animated_theme_changed,
+        std::ptr::without_provenance_mut(token as usize),
+    );
+    resolved.is_some()
+}
+
+thread_local! {
+    static NEXT_ANIMATED_TOKEN: Cell<u64> = const { Cell::new(1) };
+}
+
+fn next_animated_token() -> u64 {
+    NEXT_ANIMATED_TOKEN.with(|next| {
+        let token = next.get();
+        next.set(token + 1);
+        token
+    })
+}
+
+/// Removes the animated theme-resource binding on `object.property`, if any.
+pub fn clear_theme_resource_animated(object: &DependencyObject, property: PropertyIndex) -> bool {
+    let removed = ANIMATED_BINDINGS.with(|bindings| {
+        let mut bindings = bindings.borrow_mut();
+        let index = bindings.iter().position(|binding| {
+            binding.property == property
+                && binding
+                    .target
+                    .upgrade()
+                    .is_some_and(|target| std::ptr::from_ref(&*target) == std::ptr::from_ref(object))
+        })?;
+        Some(bindings.remove(index))
+    });
+    let Some(binding) = removed else {
+        return false;
+    };
+    theming::unregister_theme_changed_listener(object, binding.token);
+    true
 }
 
 /// Removes the expression attached to `property` (`ClearThemeResource`). Returns whether one

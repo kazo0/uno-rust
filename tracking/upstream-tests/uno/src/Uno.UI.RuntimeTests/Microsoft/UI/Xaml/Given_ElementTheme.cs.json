@@ -9,19 +9,19 @@
       "name": "When_Parent_Has_RequestedTheme_Dark_Child_Gets_Dark_ActualTheme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Parent_Has_RequestedTheme_Light_Child_Gets_Light_ActualTheme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Grandparent_Has_RequestedTheme_Grandchild_Inherits"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Parent_Light_Child_Dark_Grandchild_Gets_Dark"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Multiple_Nested_Theme_Boundaries"
     },
     {
@@ -61,7 +61,7 @@
       "name": "When_ThemeResource_Resolved_During_ActualThemeChanged_Returns_New_Value"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_AppTheme_Changes_ThemeResource_Resolved_During_Event_Returns_New_Value"
     },
     {
@@ -69,11 +69,11 @@
       "name": "When_Element_Has_Dark_Theme_Uses_Dark_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Element_Has_Light_Theme_Uses_Light_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Child_Inherits_Theme_Uses_Correct_Resources"
     },
     {
@@ -85,7 +85,7 @@
       "name": "When_Element_Added_To_Themed_Parent_Inherits_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Subtree_Added_To_Themed_Parent_All_Inherit"
     },
     {
@@ -97,23 +97,23 @@
       "name": "When_RequestedTheme_Default_ActualTheme_Not_Default"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Panel_With_Multiple_Children_All_Inherit_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Only_Some_Children_Have_Explicit_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Sibling_Has_Different_Theme_No_Interference"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Siblings_With_Different_Themes_Use_Correct_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Multiple_Siblings_With_Subtrees_Each_Uses_Own_Theme"
     },
     {
@@ -125,331 +125,331 @@
       "name": "When_Parent_Theme_Changes_Child_Resources_Update"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Grandparent_Theme_Changes_Grandchild_Resources_Update"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Child_Has_Explicit_Theme_Parent_Change_Does_Not_Affect_Child_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "WinUI_Parity_Nested_RequestedTheme_Boundaries"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Deep_Nesting_With_Multiple_Theme_Boundaries"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Theme_Boundary_Changes_Dynamically"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Parent_Theme_Changes_And_Child_Has_Explicit_Theme_Grandchild_Uses_Child_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Button_In_Themed_Region_Uses_Correct_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_TextBlock_In_Different_Theme_Regions"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Child_With_Themed_Resource_Added_After_Load"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Subtree_With_Theme_Boundary_Added_Dynamically"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Child_Loads_After_Parent_Uses_Inherited_Theme_For_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Grandchild_Loads_After_Ancestor_Uses_Inherited_Theme_For_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Child_Added_To_Light_Parent_In_Dark_App_Uses_Light_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Child_Added_To_Nested_Theme_Boundary_Uses_Nearest_Ancestor_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_TextBlock_In_Dark_Themed_Region_Has_Theme_Aware_Foreground"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_App_Theme_Changes_Element_With_Explicit_Theme_Keeps_Correct_Foreground"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_TextBlock_Nested_In_Different_Theme_Regions_Uses_Nearest_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Local_ThemeResource_In_Different_Regions_Uses_Correct_Theme_Dictionary"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Sibling_Has_Different_Theme_TextBlock_Foreground_Matches_App_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_TemplateBinding_Theme_Changes_During_VisualState"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Theme_Changes_ThemeResource_In_Style_Preserves_BaseValue"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_New_Style_Without_ThemeResource_Clears_Old_ThemeExpression"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_RequestedTheme_Changes_At_Runtime_TextBlock_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Page_Theme_Changes_Runtime_Default_Column_Inherits_And_Explicit_Column_Keeps"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Popup_Child_Inherits_Theme_From_Popup_Owner"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Popup_Owner_Theme_Changes_At_Runtime_Popup_Content_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_ComboBox_In_Dark_Region_Dropdown_Has_Dark_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_ComboBox_Theme_Changes_At_Runtime_Dropdown_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Flyout_Opened_From_Dark_Region_Has_Dark_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Flyout_Target_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Nested_Theme_Boundary_Flyout_Gets_Nearest_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Setter_VisualState_Entered_After_Element_Theme_Change"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Theme_Changes_Active_Setter_Based_VisualState_Reapplies"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Theme_Changes_Then_Enter_VisualState_Uses_New_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Theme_Changes_Active_VisualState_Background_Reapplies"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Theme_Changes_Active_VisualState_Foreground_Reapplies"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Page_Theme_Changes_TextBox_Focused_BorderBrush_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Theme_Changes_Button_Normal_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Grandparent_RequestedTheme_Changes_Button_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_XamlParsed_Buttons_Theme_Change_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
       "name": "When_Theme_Changes_TextBlock_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Theme_Default_To_Dark_Button_PointerOver_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_MenuFlyout_Opened_After_Theme_Change_Items_Use_New_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_MenuFlyout_Open_During_Theme_Change_PointerOver_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Storyboard_VisualState_After_Element_Theme_Change"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
       "name": "When_Root_Theme_Cycles_Dark_Default_TextBlock_Foreground_Restores"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
       "name": "When_Root_Theme_Cycles_New_Content_Has_Correct_Foreground"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_RootTheme_Cycles_Then_Element_RequestedTheme_Dark_Button_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_RootTheme_Cycles_Then_Element_Dark_PointerOver_Uses_Correct_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_RootTheme_Cycles_Then_Element_Dark_PointerExit_Restores_Correct_Foreground"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_CheckBox_In_Dark_Theme_Foreground_Stays_Correct_After_PointerOver"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Checked_CheckBox_In_Dark_Theme_Has_Correct_Fill"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_SameTheme_NotifyThemeChanged_EarlyOuts"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_Child_Has_Explicit_RequestedTheme_Parent_Theme_Walk_Still_Reaches_It"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
       "name": "When_Freeze_Ordering_Foreground_Resolves_Correctly"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "ported",
       "name": "When_ActualThemeChanged_Fires_After_Children_Updated"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_ToolTip_Owner_Is_TextElement_Theme_Forwards"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_PopupRoot_Skips_Parented_Popups"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
       "name": "When_ForceRefresh_Updates_Elements_With_Same_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Flyout_PlacementTarget_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_App_Theme_Changes_Explicit_Element_Keeps_Own_Resources"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "n/a:uno-only Application.Current.ActualElementTheme API; behaviour covered by when_no_requested_theme_uses_app_theme",
       "name": "When_Element_Theme_None_Does_Not_Force_Dark"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "n/a:uno-only Application.IsThemeSetExplicitly API (not in the WinUI API model)",
       "name": "When_UseApplicationDarkTheme_Disposed_IsThemeSetExplicitly_Restored"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Flyout_Closed_Target_Does_Not_Hold_Flyout"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_TextBox_Theme_Changes_Caret_Updates"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
       "name": "When_ParentThemeChanges_BasicThemeResources_FullRepro"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
       "name": "When_Slider_Tooltip_Opens_After_Dynamic_Theme_Switch_Foreground_Matches_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Style_Set_From_CodeBehind_ThemeResource_Foreground_Resolves_Correctly"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Style_With_ThemeResource_Set_From_CodeBehind_Uses_Correct_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Style_With_Template_Set_From_CodeBehind_VisualState_ThemeResources_Correct"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Style_Set_From_CodeBehind_In_Opposite_Theme_Subtree"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_Style_With_Template_Applied_CodeBehind_In_Light_Subtree_Under_Dark_App"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_AppTheme_Changes_ThemeResource_Values_Update"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_AppTheme_Changes_Nested_Elements_ThemeResources_Update"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_DataTemplate_LoadContent_Inside_Light_Subtree_Resolves_Light"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_ContentTemplate_Materialized_In_Themed_Subtree_Uses_Subtree_Theme"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
       "name": "When_ThemeResource_On_NonFE_DependencyObject_Inside_Themed_Subtree_Resolves_Correctly"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_NumberBox_Focused_In_Dark_Theme_Text_Is_Light"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Editable_ComboBox_Focused_In_Dark_Theme_Text_Is_Light"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Editable_ComboBox_Focused_In_Dark_Theme_Without_Theme_Walk_Text_Is_Light"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Editable_ComboBox_Refocused_In_Dark_Theme_Text_Is_Light"
     },
     {
-      "disposition": "awaiting:04-14:theme-suite",
+      "disposition": "awaiting:phase7:controls: needs the control and its Fluent style",
       "name": "When_Editable_ComboBox_Focused_In_Dark_Theme_ContentElement_Foreground_Is_Light"
     }
   ]

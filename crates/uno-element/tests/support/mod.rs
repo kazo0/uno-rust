@@ -4,6 +4,8 @@
 // Each integration test binary includes this module but uses only the helpers it needs.
 #![allow(dead_code)]
 
+pub mod strict;
+
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::rc::Rc;

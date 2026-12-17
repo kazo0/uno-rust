@@ -23,8 +23,9 @@ use support::TestRoot;
 use uno_base::Strong;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_RESOURCES,
-    PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
+    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND,
+    PROP_SOLIDCOLORBRUSH_COLOR,
 };
 use uno_props::events::{
     add_handler_record, remove_handler_record, RoutedEventArgs, RoutedEventHandlerFn,
@@ -35,11 +36,15 @@ use uno_styling::framework_theming::{
     register_theme_root,
 };
 use uno_styling::{
-    Application, ResourceDictionary, set_theme_resource, static_resource,
+    Application, ResourceDictionary, ResourceKey, ResourceScope, set_theme_resource,
+    static_resource,
 };
 use uno_types::{Color, SizeF};
 
-use uno_element::{Border, Canvas, FrameworkElement};
+use uno_element::{
+    Border, Canvas, ContentControl, Control, ControlTemplate, FrameworkElement, StackPanel,
+    TemplateContext, TemplateFactory,
+};
 
 thread_local! {
     static THEME_EVENTS: RefCell<Vec<(usize, i64)>> = const { RefCell::new(Vec::new()) };
@@ -643,4 +648,654 @@ fn when_merged_app_resource_theme_resource_tracks_theme_change() {
     install_theme(Theme::Dark);
     notify_system_settings_changed();
     assert_eq!(brush_color(&brush), DARK);
+}
+
+// --- Criterion 2 in full: consumers inside an instantiated template (04-14, Pitfall 2) -------
+
+/// A dictionary with a themed brush, a themed colour and a static colour, captured as the
+/// template's definition scope.
+fn template_theme_dictionary() -> Strong<DependencyObject> {
+    let dictionary = ResourceDictionary::create();
+    let light_dictionary = ResourceDictionary::create();
+    let dark_dictionary = ResourceDictionary::create();
+    for (theme_dictionary, color) in [(&light_dictionary, LIGHT), (&dark_dictionary, DARK)] {
+        let brush = SolidColorBrush::create();
+        brush
+            .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(color))
+            .expect("brush Color");
+        ResourceDictionary::insert(theme_dictionary, "ThemedBrush".into(), Value::Object(brush));
+        ResourceDictionary::insert(theme_dictionary, "ThemedColor".into(), color_value(color));
+    }
+    ResourceDictionary::insert(&dictionary, "StaticColor".into(), color_value(STATIC_COLOR));
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", light_dictionary).unwrap();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", dark_dictionary).unwrap();
+    dictionary
+}
+
+/// A code-built template with three live `ThemeResource` consumers, all resolved through the
+/// template's definition scope:
+/// - `RootBorder.Background` = `{ThemeResource ThemedBrush}` (a brush value);
+/// - `PART_Border.Tag` = `{ThemeResource ThemedColor}` (a template part property);
+/// - `PART_BrushHost.Background` = a property-held `SolidColorBrush` whose `Color` is
+///   `{ThemeResource ThemedColor}` (Pitfall 1/2);
+///   plus a one-shot `StaticResource` value on `RootBorder.Tag` that must never change.
+fn template_theme_consumers(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("RootBorder", &root).expect("RootBorder");
+    assert!(cx.set_theme_resource(
+        &root,
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        "ThemedBrush",
+        BaseSource::Local,
+    ));
+    let static_value = cx
+        .lookup_resource(&root, &ResourceKey::string("StaticColor"))
+        .expect("StaticColor resolves in the definition scope");
+    root.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), static_value)
+        .expect("RootBorder.Tag");
+
+    let part = Border::create();
+    cx.register_name("PART_Border", &part).expect("PART_Border");
+    assert!(cx.set_theme_resource(
+        &part,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        "ThemedColor",
+        BaseSource::Local,
+    ));
+
+    let brush_host = Border::create();
+    cx.register_name("PART_BrushHost", &brush_host)
+        .expect("PART_BrushHost");
+    let brush = SolidColorBrush::create();
+    brush.set_parent(Some(&brush_host));
+    assert!(cx.set_theme_resource(
+        &brush,
+        PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+        "ThemedColor",
+        BaseSource::Local,
+    ));
+    brush_host
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(brush.clone()),
+        )
+        .expect("PART_BrushHost.Background");
+
+    // Parent the parts into the template tree (the namescope holds them weakly and the theme
+    // walk reaches them as live children).
+    part.set_value(
+        PropertyIndex(PROP_BORDER_CHILD),
+        Value::Object(brush_host),
+    )
+    .expect("PART_Border.Child");
+    root.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(part))
+        .expect("RootBorder.Child");
+    root
+}
+
+struct TemplateConsumers {
+    root: TestRoot,
+    control: Strong<DependencyObject>,
+    root_border: Strong<DependencyObject>,
+    part: Strong<DependencyObject>,
+    brush_host: Strong<DependencyObject>,
+}
+
+/// Builds the templated control, hosts it in a live test root, materialises the template and
+/// returns the parts.
+fn template_consumers_fixture() -> TemplateConsumers {
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_with_scope(
+        None,
+        TemplateFactory::new(template_theme_consumers),
+        ResourceScope::from_dictionary(template_theme_dictionary()),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    let root = TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    root.set_content(&control);
+    root.layout().expect("layout");
+    let root_border = Control::get_template_child(&control, "RootBorder").expect("RootBorder");
+    let part = Control::get_template_child(&control, "PART_Border").expect("PART_Border");
+    let brush_host =
+        Control::get_template_child(&control, "PART_BrushHost").expect("PART_BrushHost");
+    TemplateConsumers {
+        root,
+        control,
+        root_border,
+        part,
+        brush_host,
+    }
+}
+
+fn background_color(element: &DependencyObject) -> Color {
+    match element.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) {
+        Value::Object(brush) => brush_color(&brush),
+        other => panic!("Background is not a brush: {other:?}"),
+    }
+}
+
+fn tag_color(element: &DependencyObject) -> Color {
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)) {
+        Value::Struct(StructValue::Color(color)) => color,
+        other => panic!("Tag is not a Color: {other:?}"),
+    }
+}
+
+fn assert_template_consumers(consumers: &TemplateConsumers, expected: Color) {
+    assert_eq!(
+        background_color(&consumers.root_border),
+        expected,
+        "RootBorder.Background (ThemeResource brush) recolors"
+    );
+    assert_eq!(
+        tag_color(&consumers.part),
+        expected,
+        "PART_Border.Tag (template part ThemeResource value) recolors"
+    );
+    assert_eq!(
+        background_color(&consumers.brush_host),
+        expected,
+        "PART_BrushHost.Background (property-held brush Color ThemeResource) recolors"
+    );
+    assert_eq!(
+        tag_color(&consumers.root_border),
+        STATIC_COLOR,
+        "StaticResource-valued property is unchanged"
+    );
+}
+
+/// Criterion 2, app-level path: flipping the base theme through the provider recolors every
+/// consumer inside the already-instantiated template (brush value, template part property and
+/// property-held brush), leaves StaticResource untouched, fires ActualThemeChanged on the
+/// templated control, and records nothing in strict mode (D-06).
+#[test]
+fn template_internal_theme_resources_recolor_on_app_flip() {
+    support::strict::strict_clean(|| {
+        install_theme(Theme::Light);
+        let consumers = template_consumers_fixture();
+        assert_template_consumers(&consumers, LIGHT);
+        let _token = on_actual_theme_changed(&consumers.control);
+        clear_theme_events();
+
+        install_theme(Theme::Dark);
+        notify_system_settings_changed();
+        assert_template_consumers(&consumers, DARK);
+        let events = theme_events();
+        assert!(
+            events
+                .iter()
+                .any(|(ptr, theme)| *ptr == address(&consumers.control) && *theme == 2),
+            "ActualThemeChanged fired on the templated control with the new theme: {events:?}"
+        );
+
+        install_theme(Theme::Light);
+        notify_system_settings_changed();
+        assert_template_consumers(&consumers, LIGHT);
+        let events = theme_events();
+        assert!(
+            events
+                .iter()
+                .any(|(ptr, theme)| *ptr == address(&consumers.control) && *theme == 1),
+            "ActualThemeChanged fired again returning to Light: {events:?}"
+        );
+        let _ = &consumers.root;
+    });
+}
+
+/// Criterion 2, element-level path: the templated control's own `RequestedTheme` recolors the
+/// template-internal brush and template-part consumers, fires ActualThemeChanged, and keeps
+/// StaticResource unchanged; a subsequent app-level flip respects the element override. Strict
+/// mode records nothing (D-06).
+#[test]
+fn brush_and_template_consumers_recolor_on_element_flip() {
+    support::strict::strict_clean(|| {
+        install_theme(Theme::Light);
+        let consumers = template_consumers_fixture();
+        assert_template_consumers(&consumers, LIGHT);
+        let _token = on_actual_theme_changed(&consumers.control);
+        clear_theme_events();
+
+        set_requested(&consumers.control, 2); // ElementTheme.Dark
+        assert_template_consumers(&consumers, DARK);
+        let events = theme_events();
+        assert!(
+            events
+                .iter()
+                .any(|(ptr, theme)| *ptr == address(&consumers.control) && *theme == 2),
+            "ActualThemeChanged fired on the element-level flip: {events:?}"
+        );
+
+        set_requested(&consumers.control, 1); // ElementTheme.Light
+        assert_template_consumers(&consumers, LIGHT);
+        assert!(!theme_events().is_empty(), "ActualThemeChanged fired returning to Light");
+
+        // Back to Default: the application base theme applies again, and an app flip then
+        // recolors the template-internal consumers under the Default element.
+        set_requested(&consumers.control, 0);
+        assert_template_consumers(&consumers, LIGHT);
+        install_theme(Theme::Dark);
+        notify_system_settings_changed();
+        assert_template_consumers(&consumers, DARK);
+        let _ = &consumers.root;
+    });
+}
+
+// --- Ported Given_ElementTheme rows (uno@2644c82a6f
+// src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_ElementTheme.cs) -------------------------
+// XAML-built rows are translated to code-built trees (D-12); rows needing XamlReader, Fluent
+// control styles, Popup/Flyout or later-phase controls are dispositioned in the inventory.
+
+fn actual(element: &DependencyObject) -> i64 {
+    FrameworkElement::actual_theme(element)
+}
+
+fn link(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+    Border::set_child(parent, Some(child)).expect("Border.Child");
+}
+
+#[test]
+fn when_parent_has_requested_theme_light_child_gets_light_actual_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Border::create();
+    set_requested(&parent, 1);
+    let child = Border::create();
+    link(&parent, &child);
+    root.set_content(&parent);
+    assert_eq!(actual(&child), 1);
+}
+
+#[test]
+fn when_grandparent_has_requested_theme_grandchild_inherits() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let grandparent = Border::create();
+    set_requested(&grandparent, 2);
+    let parent = Border::create();
+    let child = Border::create();
+    link(&grandparent, &parent);
+    link(&parent, &child);
+    root.set_content(&grandparent);
+    assert_eq!(actual(&parent), 2);
+    assert_eq!(actual(&child), 2);
+}
+
+#[test]
+fn when_parent_light_child_dark_grandchild_gets_dark() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Border::create();
+    set_requested(&parent, 1);
+    let child = Border::create();
+    set_requested(&child, 2);
+    let grandchild = Border::create();
+    link(&parent, &child);
+    link(&child, &grandchild);
+    root.set_content(&parent);
+    assert_eq!(actual(&parent), 1);
+    assert_eq!(actual(&child), 2);
+    assert_eq!(actual(&grandchild), 2);
+}
+
+#[test]
+fn when_multiple_nested_theme_boundaries() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let root_border = Border::create();
+    set_requested(&root_border, 2);
+    let child1 = Border::create();
+    set_requested(&child1, 1);
+    let child2 = Border::create();
+    set_requested(&child2, 2);
+    let leaf = Border::create();
+    link(&root_border, &child1);
+    link(&child1, &child2);
+    link(&child2, &leaf);
+    root.set_content(&root_border);
+    assert_eq!(actual(&root_border), 2);
+    assert_eq!(actual(&child1), 1);
+    assert_eq!(actual(&child2), 2);
+    assert_eq!(actual(&leaf), 2);
+}
+
+#[test]
+fn when_subtree_added_to_themed_parent_all_inherit() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Border::create();
+    set_requested(&parent, 2);
+    root.set_content(&parent);
+    let child = Border::create();
+    let grandchild = Border::create();
+    link(&child, &grandchild);
+    link(&parent, &child);
+    root.pump();
+    assert_eq!(actual(&child), 2);
+    assert_eq!(actual(&grandchild), 2);
+}
+
+#[test]
+fn when_panel_with_multiple_children_all_inherit_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let panel = StackPanel::create();
+    set_requested(&panel, 2);
+    let child1 = Border::create();
+    let child2 = Border::create();
+    let child3 = Border::create();
+    support::append_child(&panel, &child1);
+    support::append_child(&panel, &child2);
+    support::append_child(&panel, &child3);
+    root.set_content(&panel);
+    assert_eq!(actual(&child1), 2);
+    assert_eq!(actual(&child2), 2);
+    assert_eq!(actual(&child3), 2);
+}
+
+#[test]
+fn when_only_some_children_have_explicit_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let panel = StackPanel::create();
+    set_requested(&panel, 1);
+    let child1 = Border::create();
+    let child2 = Border::create();
+    set_requested(&child2, 2);
+    let child3 = Border::create();
+    support::append_child(&panel, &child1);
+    support::append_child(&panel, &child2);
+    support::append_child(&panel, &child3);
+    root.set_content(&panel);
+    assert_eq!(actual(&child1), 1);
+    assert_eq!(actual(&child2), 2);
+    assert_eq!(actual(&child3), 1);
+}
+
+#[test]
+fn when_sibling_has_different_theme_no_interference() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = StackPanel::create();
+    let light_sibling = Border::create();
+    set_requested(&light_sibling, 1);
+    let dark_sibling = Border::create();
+    set_requested(&dark_sibling, 2);
+    support::append_child(&parent, &light_sibling);
+    support::append_child(&parent, &dark_sibling);
+    root.set_content(&parent);
+    assert_eq!(actual(&light_sibling), 1);
+    assert_eq!(actual(&dark_sibling), 2);
+}
+
+#[test]
+fn when_multiple_siblings_with_subtrees_each_uses_own_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = StackPanel::create();
+    let light_subtree = Border::create();
+    set_requested(&light_subtree, 1);
+    let light_child = Border::create();
+    link(&light_subtree, &light_child);
+    let dark_subtree = Border::create();
+    set_requested(&dark_subtree, 2);
+    let dark_child = Border::create();
+    link(&dark_subtree, &dark_child);
+    support::append_child(&parent, &light_subtree);
+    support::append_child(&parent, &dark_subtree);
+    root.set_content(&parent);
+    assert_eq!(actual(&light_subtree), 1);
+    assert_eq!(actual(&light_child), 1);
+    assert_eq!(actual(&dark_subtree), 2);
+    assert_eq!(actual(&dark_child), 2);
+}
+
+#[test]
+fn when_deep_nesting_with_multiple_theme_boundaries() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let level1 = Border::create();
+    set_requested(&level1, 1);
+    let level2 = Border::create();
+    set_requested(&level2, 2);
+    let level3 = Border::create();
+    set_requested(&level3, 1);
+    let level4 = Border::create();
+    set_requested(&level4, 2);
+    let deep_child = Border::create();
+    link(&level1, &level2);
+    link(&level2, &level3);
+    link(&level3, &level4);
+    link(&level4, &deep_child);
+    root.set_content(&level1);
+    assert_eq!(actual(&level1), 1);
+    assert_eq!(actual(&level2), 2);
+    assert_eq!(actual(&level3), 1);
+    assert_eq!(actual(&level4), 2);
+    assert_eq!(actual(&deep_child), 2);
+}
+
+#[test]
+fn when_theme_boundary_changes_dynamically() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let root_border = Border::create();
+    set_requested(&root_border, 1);
+    let middle = Border::create();
+    let child = Border::create();
+    link(&root_border, &middle);
+    link(&middle, &child);
+    root.set_content(&root_border);
+    assert_eq!(actual(&middle), 1);
+    assert_eq!(actual(&child), 1);
+
+    set_requested(&middle, 2);
+    assert_eq!(actual(&middle), 2);
+    assert_eq!(actual(&child), 2);
+
+    set_requested(&middle, 0);
+    assert_eq!(actual(&middle), 1);
+    assert_eq!(actual(&child), 1);
+}
+
+#[test]
+fn when_parent_theme_changes_and_child_has_explicit_theme_grandchild_uses_child_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let root_border = Border::create();
+    set_requested(&root_border, 1);
+    let child = Border::create();
+    set_requested(&child, 2);
+    let grandchild = Border::create();
+    link(&root_border, &child);
+    link(&child, &grandchild);
+    root.set_content(&root_border);
+    assert_eq!(actual(&grandchild), 2);
+
+    set_requested(&root_border, 2);
+    assert_eq!(actual(&grandchild), 2);
+
+    set_requested(&child, 1);
+    assert_eq!(actual(&grandchild), 1);
+}
+
+#[test]
+fn when_subtree_with_theme_boundary_added_dynamically() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let root_border = Border::create();
+    set_requested(&root_border, 1);
+    root.set_content(&root_border);
+
+    let subtree = Border::create();
+    set_requested(&subtree, 2);
+    let subtree_child = Border::create();
+    link(&subtree, &subtree_child);
+    link(&root_border, &subtree);
+    root.pump();
+    assert_eq!(actual(&root_border), 1);
+    assert_eq!(actual(&subtree), 2);
+    assert_eq!(actual(&subtree_child), 2);
+}
+
+#[test]
+fn when_same_theme_notify_theme_changed_early_outs() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Border::create();
+    set_requested(&parent, 2);
+    let child = Border::create();
+    link(&parent, &child);
+    root.set_content(&parent);
+    assert_eq!(actual(&child), 2);
+    let _token = on_actual_theme_changed(&child);
+    clear_theme_events();
+
+    set_requested(&parent, 2); // same theme again
+    assert!(theme_events().is_empty(), "a same-theme write raises nothing");
+    assert_eq!(actual(&child), 2);
+}
+
+thread_local! {
+    static OBSERVED_CHILD_THEME: RefCell<Option<i64>> = const { RefCell::new(None) };
+    static WATCHED_CHILD: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static SENTINEL_OBSERVED: RefCell<Vec<(i64, Value)>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_child_theme(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let theme = WATCHED_CHILD.with(|child| {
+        child
+            .borrow()
+            .as_ref()
+            .map(|child| FrameworkElement::actual_theme(child))
+    });
+    OBSERVED_CHILD_THEME.with(|observed| *observed.borrow_mut() = theme);
+}
+
+extern "C" fn record_sentinel(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let theme = FrameworkElement::actual_theme(sender);
+    let key = ResourceKey::string("SentinelColor");
+    let resolved = uno_styling::lookup(
+        sender,
+        &key,
+        if theme == 2 { Theme::Dark } else { Theme::Light },
+        false,
+    )
+    .unwrap_or(Value::Null);
+    SENTINEL_OBSERVED.with(|observed| observed.borrow_mut().push((theme, resolved)));
+}
+
+#[test]
+fn when_actual_theme_changed_fires_after_children_updated() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Border::create();
+    set_requested(&parent, 1);
+    let child = Border::create();
+    link(&parent, &child);
+    root.set_content(&parent);
+    WATCHED_CHILD.with(|watched| *watched.borrow_mut() = Some(child.clone()));
+    OBSERVED_CHILD_THEME.with(|observed| *observed.borrow_mut() = None);
+    add_handler_record(
+        &parent,
+        FrameworkElement::ACTUAL_THEME_CHANGED,
+        record_child_theme as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+
+    set_requested(&parent, 2);
+    WATCHED_CHILD.with(|watched| *watched.borrow_mut() = None);
+    let observed = OBSERVED_CHILD_THEME.with(|observed| *observed.borrow());
+    assert_eq!(
+        observed,
+        Some(2),
+        "the child already carries the new theme when the parent's event fires"
+    );
+}
+
+#[test]
+fn when_child_has_explicit_requested_theme_parent_theme_walk_still_reaches_it() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Border::create();
+    set_requested(&parent, 1);
+    let child = Border::create();
+    set_requested(&child, 2);
+    let grandchild = uno_element::TextBlock::create();
+    link(&parent, &child);
+    link(&child, &grandchild);
+    root.set_content(&parent);
+    assert_eq!(actual(&parent), 1);
+    assert_eq!(actual(&child), 2);
+    assert_eq!(actual(&grandchild), 2);
+
+    set_requested(&parent, 2);
+    assert_eq!(actual(&child), 2);
+    assert_eq!(actual(&grandchild), 2);
+
+    set_requested(&parent, 1);
+    assert_eq!(actual(&child), 2);
+    assert_eq!(actual(&grandchild), 2);
+}
+
+#[test]
+fn when_app_theme_changes_theme_resource_resolved_during_event_returns_new_value() {
+    install_theme(Theme::Light);
+    let element = Border::create();
+    let dictionary = ResourceDictionary::create();
+    let light_dictionary = ResourceDictionary::create();
+    let dark_dictionary = ResourceDictionary::create();
+    let white = Color {
+        a: 0xFF,
+        r: 0xFF,
+        g: 0xFF,
+        b: 0xFF,
+    };
+    let black = Color {
+        a: 0xFF,
+        r: 0x00,
+        g: 0x00,
+        b: 0x00,
+    };
+    ResourceDictionary::insert(&light_dictionary, "SentinelColor".into(), color_value(white));
+    ResourceDictionary::insert(&dark_dictionary, "SentinelColor".into(), color_value(black));
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", light_dictionary).unwrap();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", dark_dictionary).unwrap();
+    attach_resources(&element, &dictionary);
+    register_theme_root(&element);
+    notify_system_settings_changed();
+    assert_eq!(actual(&element), 1, "starts Light");
+
+    add_handler_record(
+        &element,
+        FrameworkElement::ACTUAL_THEME_CHANGED,
+        record_sentinel as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    SENTINEL_OBSERVED.with(|observed| observed.borrow_mut().clear());
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    let observed = SENTINEL_OBSERVED.with(|observed| observed.borrow().clone());
+    assert_eq!(
+        observed,
+        vec![(2, color_value(black))],
+        "the handler sees ActualTheme Dark and resolves the Dark dictionary value"
+    );
 }

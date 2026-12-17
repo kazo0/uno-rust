@@ -26,7 +26,7 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::ffi::c_void;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::PROP_FRAMEWORKELEMENT_REQUESTEDTHEME;
 
@@ -55,6 +55,10 @@ pub(crate) struct ThemeListener {
     pub(crate) token: u64,
     pub(crate) callback: ThemeChangedFn,
     pub(crate) ctx: *mut c_void,
+    /// Raised after the subtree walk (descendants first): the `FrameworkElement` theme
+    /// listener that updates `ActualTheme` and raises `ActualThemeChanged`
+    /// (WinUI `CFrameworkElement::NotifyThemeChangedCore` raises after the subtree walk).
+    pub(crate) post_walk: bool,
 }
 
 /// Per-object theme state (`CDependencyObject::m_theme` and the walk guard).
@@ -101,10 +105,32 @@ pub fn effective_theme(object: &DependencyObject) -> Theme {
 }
 
 /// Registers a listener notified when `object`'s effective theme changes, returning its token.
+/// Normal listeners run pre-order, as the walk visits each node.
 pub fn register_theme_changed_listener(
     object: &DependencyObject,
     callback: ThemeChangedFn,
     ctx: *mut c_void,
+) -> u64 {
+    register_theme_listener(object, callback, ctx, false)
+}
+
+/// Registers a listener raised after the subtree walk, descendants before ancestors: an
+/// ancestor's handler then observes its descendants' new effective theme (WinUI raises
+/// `FrameworkElement.ActualThemeChanged` after `CUIElement::NotifyThemeChangedCore` has
+/// notified the subtree).
+pub fn register_post_theme_changed_listener(
+    object: &DependencyObject,
+    callback: ThemeChangedFn,
+    ctx: *mut c_void,
+) -> u64 {
+    register_theme_listener(object, callback, ctx, true)
+}
+
+fn register_theme_listener(
+    object: &DependencyObject,
+    callback: ThemeChangedFn,
+    ctx: *mut c_void,
+    post_walk: bool,
 ) -> u64 {
     let token = NEXT_THEME_TOKEN.with(|counter| {
         let token = counter.get();
@@ -115,6 +141,7 @@ pub fn register_theme_changed_listener(
         token,
         callback,
         ctx,
+        post_walk,
     });
     token
 }
@@ -157,20 +184,40 @@ fn notify_theme_changed_inner(object: &DependencyObject, theme: Theme, force_ref
 
     object.theme.borrow_mut().processing = true;
     let mut visited: Vec<Strong<DependencyObject>> = Vec::new();
+    // Nodes whose effective theme changed, with their old theme; listeners are raised after the
+    // walk so every descendant is updated before an ancestor's ActualThemeChanged
+    // (WinUI CFrameworkElement::NotifyThemeChangedCore raises after CUIElement::NotifyThemeChangedCore
+    // has notified the subtree).
+    let mut changed: Vec<(Strong<DependencyObject>, Theme)> = Vec::new();
     let mut stack: Vec<(Strong<DependencyObject>, Theme)> = Vec::new();
     // Cycle guard: every node is queued at most once, whether reached as a tree child or as an
     // object held in a sparse property (T-04-02).
     let mut seen: BTreeSet<usize> = BTreeSet::new();
     seen.insert(ptr_key(object));
 
-    apply_theme_to_node(object, theme, force_refresh);
+    if let Some(old_theme) = apply_theme_to_node(object, theme, force_refresh) {
+        notify_theme_listeners(object, old_theme, theme, false);
+        if let Some(root) = Weak::from_ref(object).upgrade() {
+            changed.push((root, old_theme));
+        }
+    }
     push_children(object, theme, &mut stack, &mut seen);
     while let Some((node, incoming)) = stack.pop() {
         let effective = requested_theme_override(&node, incoming);
         node.theme.borrow_mut().processing = true;
         visited.push(node.clone());
-        apply_theme_to_node(&node, effective, force_refresh);
+        if let Some(old_theme) = apply_theme_to_node(&node, effective, force_refresh) {
+            notify_theme_listeners(&node, old_theme, effective, false);
+            changed.push((node.clone(), old_theme));
+        }
         push_children(&node, effective, &mut stack, &mut seen);
+    }
+
+    // Post-walk listeners (ActualTheme/ActualThemeChanged) run descendants first so an
+    // ancestor's handler observes the subtree's new effective theme.
+    for (node, old_theme) in changed.into_iter().rev() {
+        let new_theme = node.theme.borrow().theme;
+        notify_theme_listeners(&node, old_theme, new_theme, true);
     }
 
     object.theme.borrow_mut().processing = false;
@@ -208,17 +255,41 @@ fn push_children(
     }
 }
 
-fn apply_theme_to_node(object: &DependencyObject, theme: Theme, force_refresh: bool) {
+/// Applies the new effective theme and re-resolves property expressions; returns the old theme
+/// when the theme changed so the caller can raise listeners after the subtree walk.
+fn apply_theme_to_node(
+    object: &DependencyObject,
+    theme: Theme,
+    force_refresh: bool,
+) -> Option<Theme> {
     let old_theme = object.theme.borrow().theme;
     if old_theme == theme && !force_refresh {
-        return;
+        return None;
     }
     object.theme.borrow_mut().theme = theme;
     // Property expressions (ThemeResource references) re-resolve on the new theme first
     // (`UpdateAllThemeReferences` before property/event notification, Theming.cpp:310); the
     // helper snapshots the map first so no borrow is held while they run.
     crate::expression::on_theme_changed_all(object, theme);
-    let listeners: Vec<ThemeListener> = object.theme.borrow().listeners.clone();
+    Some(old_theme)
+}
+
+/// Raises `object`'s theme-change listeners of one phase (`post_walk == false`: pre-order
+/// listeners; `true`: listeners raised after the subtree walk).
+fn notify_theme_listeners(
+    object: &DependencyObject,
+    old_theme: Theme,
+    new_theme: Theme,
+    post_walk: bool,
+) {
+    let listeners: Vec<ThemeListener> = object
+        .theme
+        .borrow()
+        .listeners
+        .iter()
+        .copied()
+        .filter(|listener| listener.post_walk == post_walk)
+        .collect();
     for listener in listeners {
         let still_registered = object
             .theme
@@ -227,7 +298,7 @@ fn apply_theme_to_node(object: &DependencyObject, theme: Theme, force_refresh: b
             .iter()
             .any(|current| current.token == listener.token);
         if still_registered {
-            (listener.callback)(listener.ctx, object, old_theme, theme);
+            (listener.callback)(listener.ctx, object, old_theme, new_theme);
         }
     }
 }

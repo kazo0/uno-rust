@@ -38,7 +38,8 @@ pub use setter::Setter;
 pub use setter_base_collection::SetterBaseCollection;
 pub use style::{Style, StyleApplication, StyleError};
 pub use theme_resource::{
-    ThemeResourceRef, clear_theme_resource, set_theme_resource, static_resource,
+    ThemeResourceRef, clear_theme_resource, clear_theme_resource_animated, set_theme_resource,
+    set_theme_resource_animated, set_theme_resource_with_scope, static_resource,
     theme_resource_key, theme_resource_value,
 };
 

@@ -29,7 +29,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_FRAMEWORKTEMPLATE};
 use uno_props::diagnostics::{DiagnosticKind, record};
 use uno_props::namescope::{self, NameScopeError, TemplateNamescope};
-use uno_props::{ClassVTable, DependencyObject, PropertyError, Theme, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme, Value};
 use uno_styling::{ResourceKey, ResourceScope};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -164,6 +164,26 @@ impl TemplateContext {
             Err(PropertyError::ReadOnly) => root.set_value_internal(property, groups),
             other => other,
         }
+    }
+
+    /// Attaches a live `ThemeResource` reference to `target.property`, resolved through this
+    /// template's definition scope: the template member's own and ancestor dictionaries up to
+    /// the templated parent, then the captured scope, then the application. The reference
+    /// re-resolves through the same scope on every theme flip (04-14).
+    pub fn set_theme_resource(
+        &self,
+        target: &DependencyObject,
+        property: PropertyIndex,
+        key: impl Into<ResourceKey>,
+        base_source: BaseSource,
+    ) -> bool {
+        uno_styling::set_theme_resource_with_scope(
+            target,
+            property,
+            key,
+            base_source,
+            Some(&self.resource_scope),
+        )
     }
 
     /// Resolves `key` for a template member `element`: its own and parent dictionaries up to

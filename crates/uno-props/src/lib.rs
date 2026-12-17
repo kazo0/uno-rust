@@ -44,6 +44,7 @@ pub use solid_color_brush::{Brush, SolidColorBrush};
 pub use text_formatting::{TextFamily, corresponding_property, family_of};
 pub use theming::{
     Theme, ThemeChangedFn, effective_theme, notify_theme_changed,
-    register_theme_changed_listener, unregister_theme_changed_listener,
+    register_post_theme_changed_listener, register_theme_changed_listener,
+    unregister_theme_changed_listener,
 };
 pub use value::{StructValue, Value};

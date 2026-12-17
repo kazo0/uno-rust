@@ -154,18 +154,25 @@ fn theme_to_element_theme(theme: Theme) -> i64 {
 /// Registers the element's theme listener when the element is created; the listener is stored
 /// on the object's theme state and dropped with it (`FrameworkElement` theme tracking, RES-05).
 fn framework_element_created(object: &Strong<DependencyObject>) {
+    // `ActualTheme` is written pre-order (WinUI updates the property store during the walk);
+    // `ActualThemeChanged` is raised post-walk, descendants before ancestors
+    // (WinUI CFrameworkElement::NotifyThemeChangedCore raises after CUIElement's child walk).
     uno_props::theming::register_theme_changed_listener(
         object,
-        framework_element_theme_changed,
+        framework_element_update_actual_theme,
+        std::ptr::null_mut(),
+    );
+    uno_props::theming::register_post_theme_changed_listener(
+        object,
+        framework_element_raise_actual_theme_changed,
         std::ptr::null_mut(),
     );
 }
 
 /// `CFrameworkElement::RaiseActiveThemeChangedEvent` (framework.cpp): on an effective-theme
-/// change, write `ActualTheme` through `set_value_internal` (read-only DP, F-6) and raise
-/// `ActualThemeChanged` through the direct-event raise. A forced refresh whose theme did not
-/// change raises nothing.
-fn framework_element_theme_changed(
+/// change, write `ActualTheme` through `set_value_internal` (read-only DP, F-6). A forced
+/// refresh whose theme did not change writes nothing.
+fn framework_element_update_actual_theme(
     _ctx: *mut c_void,
     sender: &DependencyObject,
     old_theme: Theme,
@@ -178,6 +185,18 @@ fn framework_element_theme_changed(
         PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALTHEME),
         Value::Enum(theme_to_element_theme(new_theme)),
     );
+}
+
+/// Raises `ActualThemeChanged` through the direct-event raise after the subtree walk.
+fn framework_element_raise_actual_theme_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    old_theme: Theme,
+    new_theme: Theme,
+) {
+    if old_theme == new_theme {
+        return;
+    }
     let mut args = uno_props::RoutedEventArgs::new();
     uno_props::events::raise_direct_event(
         sender,

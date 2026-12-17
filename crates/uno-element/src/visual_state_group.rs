@@ -25,6 +25,7 @@ use uno_meta::tables::{
 };
 use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use uno_props::{ClassVTable, DependencyObject, PropertyError, RoutedEventArgs, Value};
+use uno_styling::ResourceKey;
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::visual_state::VisualState;
@@ -36,6 +37,9 @@ pub(crate) struct ResolvedSetter {
     pub(crate) target: Weak<DependencyObject>,
     pub(crate) property: PropertyIndex,
     pub(crate) value: Value,
+    /// Set when the setter's `Value` is a `{ThemeResource Key}` markup object: the setter is
+    /// applied as a live theme reference at animation precedence (04-14).
+    pub(crate) theme_key: Option<ResourceKey>,
 }
 
 impl ResolvedSetter {

@@ -70,8 +70,21 @@ pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(control_measure),
     arrange_override: Some(control_arrange),
     on_enter_tree: Some(control_enter_tree),
+    for_each_child: Some(control_for_each_child),
     ..ClassVTable::EMPTY
 };
+
+/// The children the inherited-property and theme walks follow: a templated control's template
+/// root (its only visual child). Without this the theme walk could not reach instantiated
+/// template members, so a theme flip would never re-resolve their `ThemeResource` references.
+fn control_for_each_child(
+    object: &DependencyObject,
+    f: &mut dyn FnMut(&Strong<DependencyObject>),
+) {
+    if let Some(child) = template_child(object) {
+        f(&child);
+    }
+}
 
 fn create_control(type_index: TypeIndex) -> Strong<DependencyObject> {
     create_control_with(type_index, &CONTROL_VTABLE)
