@@ -642,3 +642,43 @@ fn when_shape_geometry_changes_then_shape_visual_is_rerecorded_and_damaged() {
         snapshot.damage
     );
 }
+
+/// C-CR-02: removing a shape (uno RemoveContext) stops its changes dirtying the old ShapeVisual,
+/// whether it leaves through `remove` or `clear`.
+#[test]
+fn when_shape_is_removed_then_its_changes_do_not_dirty_the_visual() {
+    let factory = factory();
+    for use_clear in [false, true] {
+        let scene = shape_scene();
+        let _first = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+        if use_clear {
+            scene.shape_visual.shapes().clear();
+        } else {
+            assert!(scene.shape_visual.shapes().remove(&scene.shape));
+        }
+        // A remaining shape gives the visual content, so a stray dirty flag would re-record it.
+        let keeper_geometry = scene.compositor.create_rounded_rectangle_geometry();
+        keeper_geometry.set_offset(100.0, 10.0);
+        keeper_geometry.set_size(40.0, 30.0);
+        let keeper = scene.compositor.create_sprite_shape();
+        keeper.set_geometry(Some(&keeper_geometry.as_geometry()));
+        let keeper_brush = magenta(&scene.compositor);
+        keeper.set_fill_brush(Some(&keeper_brush.as_brush()));
+        scene.shape_visual.shapes().add(&keeper);
+        let _removed = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+        scene.compositor.reset_recorded_visual_count();
+
+        scene.brush.set_color(0xFF00_FF00);
+        let snapshot = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+        assert_eq!(
+            scene.compositor.recorded_visual_count(),
+            0,
+            "nothing re-records (clear: {use_clear})"
+        );
+        assert!(
+            snapshot.damage.is_empty(),
+            "no damage (clear: {use_clear}, got {:?})",
+            snapshot.damage
+        );
+    }
+}
