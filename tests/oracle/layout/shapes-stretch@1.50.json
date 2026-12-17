@@ -1,0 +1,1071 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        400,
+        240
+      ],
+      "name": "root",
+      "render_size": [
+        400,
+        240
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_none_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        50,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        50,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_none_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        100,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_fill_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        150,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_fill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        200,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        200,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_uniform_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        250,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        250,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_uniform_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        0
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        300,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_uniformtofill_fixed",
+      "render_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        350,
+        0,
+        40,
+        30
+      ],
+      "name": "rect_uniformtofill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_none_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        50,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        50,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_none_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        100,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_fill_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        150,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_fill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        200,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        200,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_uniform_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        250,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        250,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_uniform_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        40
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        300,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_uniformtofill_fixed",
+      "render_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        40
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        350,
+        40,
+        40,
+        30
+      ],
+      "name": "ellipse_uniformtofill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        80
+      ],
+      "desired": [
+        32,
+        22
+      ],
+      "layout_slot": [
+        0,
+        80,
+        40,
+        30
+      ],
+      "name": "line_none_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        50,
+        80
+      ],
+      "desired": [
+        32,
+        22
+      ],
+      "layout_slot": [
+        50,
+        80,
+        40,
+        30
+      ],
+      "name": "line_none_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        80
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        100,
+        80,
+        40,
+        30
+      ],
+      "name": "line_fill_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        80
+      ],
+      "desired": [
+        31.33333396911621,
+        20.66666603088379
+      ],
+      "layout_slot": [
+        150,
+        80,
+        40,
+        30
+      ],
+      "name": "line_fill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        200,
+        82
+      ],
+      "desired": [
+        40,
+        25.33333396911621
+      ],
+      "layout_slot": [
+        200,
+        80,
+        40,
+        30
+      ],
+      "name": "line_uniform_fixed",
+      "render_size": [
+        40,
+        25.33333396911621
+      ]
+    },
+    {
+      "actual_offset": [
+        250,
+        82
+      ],
+      "desired": [
+        31.33333396911621,
+        20.66666603088379
+      ],
+      "layout_slot": [
+        250,
+        80,
+        40,
+        30
+      ],
+      "name": "line_uniform_auto",
+      "render_size": [
+        40,
+        25.33333396911621
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        80
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        300,
+        80,
+        40,
+        30
+      ],
+      "name": "line_uniformtofill_fixed",
+      "render_size": [
+        47.33333206176758,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        80
+      ],
+      "desired": [
+        31.33333396911621,
+        20.66666603088379
+      ],
+      "layout_slot": [
+        350,
+        80,
+        40,
+        30
+      ],
+      "name": "line_uniformtofill_auto",
+      "render_size": [
+        47.33333206176758,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        120
+      ],
+      "desired": [
+        32,
+        26.66666603088379
+      ],
+      "layout_slot": [
+        0,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_none_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        50,
+        120
+      ],
+      "desired": [
+        32,
+        26.66666603088379
+      ],
+      "layout_slot": [
+        50,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_none_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        120
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        100,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_fill_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        120
+      ],
+      "desired": [
+        31.33333396911621,
+        26.66666603088379
+      ],
+      "layout_slot": [
+        150,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_fill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        202,
+        120
+      ],
+      "desired": [
+        36,
+        30
+      ],
+      "layout_slot": [
+        200,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_uniform_fixed",
+      "render_size": [
+        36,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        252,
+        120
+      ],
+      "desired": [
+        31.33333396911621,
+        26.66666603088379
+      ],
+      "layout_slot": [
+        250,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_uniform_auto",
+      "render_size": [
+        36,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        120
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        300,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_uniformtofill_fixed",
+      "render_size": [
+        40,
+        33.33333206176758
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        120
+      ],
+      "desired": [
+        31.33333396911621,
+        26.66666603088379
+      ],
+      "layout_slot": [
+        350,
+        120,
+        40,
+        30
+      ],
+      "name": "polyline_uniformtofill_auto",
+      "render_size": [
+        40,
+        33.33333206176758
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        160
+      ],
+      "desired": [
+        32,
+        26
+      ],
+      "layout_slot": [
+        0,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_none_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        50,
+        160
+      ],
+      "desired": [
+        32,
+        26
+      ],
+      "layout_slot": [
+        50,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_none_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        160
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        100,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_fill_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        160
+      ],
+      "desired": [
+        31.33333396911621,
+        25.33333396911621
+      ],
+      "layout_slot": [
+        150,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_fill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        201.3333282470703,
+        160
+      ],
+      "desired": [
+        37.33333206176758,
+        30
+      ],
+      "layout_slot": [
+        200,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_uniform_fixed",
+      "render_size": [
+        37.33333206176758,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        251.3333282470703,
+        160
+      ],
+      "desired": [
+        31.33333396911621,
+        25.33333396911621
+      ],
+      "layout_slot": [
+        250,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_uniform_auto",
+      "render_size": [
+        37.33333206176758,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        160
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        300,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_uniformtofill_fixed",
+      "render_size": [
+        40,
+        32
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        160
+      ],
+      "desired": [
+        31.33333396911621,
+        25.33333396911621
+      ],
+      "layout_slot": [
+        350,
+        160,
+        40,
+        30
+      ],
+      "name": "polygon_uniformtofill_auto",
+      "render_size": [
+        40,
+        32
+      ]
+    },
+    {
+      "actual_offset": [
+        0,
+        200
+      ],
+      "desired": [
+        40,
+        24
+      ],
+      "layout_slot": [
+        0,
+        200,
+        40,
+        30
+      ],
+      "name": "path_none_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        50,
+        200
+      ],
+      "desired": [
+        40,
+        24
+      ],
+      "layout_slot": [
+        50,
+        200,
+        40,
+        30
+      ],
+      "name": "path_none_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        200
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        100,
+        200,
+        40,
+        30
+      ],
+      "name": "path_fill_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        200
+      ],
+      "desired": [
+        39.33333206176758,
+        23.33333396911621
+      ],
+      "layout_slot": [
+        150,
+        200,
+        40,
+        30
+      ],
+      "name": "path_fill_auto",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        200,
+        203.3333282470703
+      ],
+      "desired": [
+        40,
+        24
+      ],
+      "layout_slot": [
+        200,
+        200,
+        40,
+        30
+      ],
+      "name": "path_uniform_fixed",
+      "render_size": [
+        40,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        250,
+        203.3333282470703
+      ],
+      "desired": [
+        39.33333206176758,
+        23.33333396911621
+      ],
+      "layout_slot": [
+        250,
+        200,
+        40,
+        30
+      ],
+      "name": "path_uniform_auto",
+      "render_size": [
+        40,
+        24
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        200
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        300,
+        200,
+        40,
+        30
+      ],
+      "name": "path_uniformtofill_fixed",
+      "render_size": [
+        51.33333206176758,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        200
+      ],
+      "desired": [
+        39.33333206176758,
+        23.33333396911621
+      ],
+      "layout_slot": [
+        350,
+        200,
+        40,
+        30
+      ],
+      "name": "path_uniformtofill_auto",
+      "render_size": [
+        51.33333206176758,
+        30
+      ]
+    }
+  ],
+  "scale": 1.5,
+  "scene": "shapes-stretch",
+  "source": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Shapes/Shape.layout.cs:24-205, Shape.layout.crossruntime.cs:22-165",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    400,
+    240
+  ]
+}

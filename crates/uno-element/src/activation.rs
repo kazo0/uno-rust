@@ -47,6 +47,7 @@ use crate::rectangle_geometry::RectangleGeometry;
 use crate::relative_panel::RelativePanel;
 use crate::run::Run;
 use crate::scroll_content_presenter::ScrollContentPresenter;
+use crate::shapes::Rectangle;
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
@@ -92,6 +93,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     UserControl::class_vtable(),                // 14
     &DEPENDENCY_OBJECT_VTABLE,                  // 15
     FrameworkElement::class_vtable(),           // 16
+    Rectangle::class_vtable(),                  // 19
     Canvas::class_vtable(),                     // 227
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
