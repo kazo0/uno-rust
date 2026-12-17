@@ -1,13 +1,15 @@
 //! `cargo xtask image-diff` (TOOL-06): compare a candidate render with a Uno-made reference.
 //!
 //! ```text
-//! cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--measure]
+//! cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure]
 //! cargo xtask image-diff --all [--measure]
 //! ```
 //!
 //! A pixel differs when any RGBA channel's absolute difference is strictly greater than
 //! `channel_threshold` (T); the comparison fails when differing / compared pixels exceeds
-//! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12). The diff image is always
+//! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12), or from `--policy file.toml`
+//! in pair mode; a GPU-backend capture is compared with `--policy image-diff-policy-gl.toml` (G-03-4).
+//! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
 //! In pair mode, a reference with a sibling sidecar (`<reference>.json`) keeps its exclusions.
@@ -83,25 +85,28 @@ impl Outcome {
 }
 
 pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
-    let policy = load_policy(
-        &std::fs::read_to_string(root.join(POLICY_FILE))
-            .map_err(|e| format!("cannot read {POLICY_FILE}: {e}"))?,
-    )?;
     if args.first().map(String::as_str) == Some("--all") {
+        let policy = load_policy_file(&root.join(POLICY_FILE))?;
         return all(root, policy, args[1..].iter().any(|a| a == "--measure"));
     }
-    let (mut pos, mut out, mut measure_flag) = (Vec::new(), None, false);
+    let (mut pos, mut out, mut measure_flag, mut policy_file) = (Vec::new(), None, false, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--out" => out = Some(PathBuf::from(it.next().ok_or("`--out` needs a value")?)),
+            "--policy" => {
+                policy_file = Some(PathBuf::from(it.next().ok_or("`--policy` needs a value")?))
+            }
             "--measure" => measure_flag = true,
             s if s.starts_with("--") => return Err(format!("unknown argument `{s}`")),
             s => pos.push(PathBuf::from(s)),
         }
     }
+    let policy = load_policy_file(
+        &root.join(policy_file.unwrap_or_else(|| PathBuf::from(POLICY_FILE))),
+    )?;
     let [cand, reference] = pos.as_slice() else {
-        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--measure] | --all".into());
+        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure] | --all".into());
     };
     let (cand, reference) = (root.join(cand), root.join(reference));
     let out = out
@@ -405,6 +410,13 @@ pub fn check_sidecar(text: &str) -> Result<Sidecar, String> {
     })
 }
 
+/// Reads and parses one policy file; errors name the file actually read.
+fn load_policy_file(path: &Path) -> Result<Policy, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    load_policy(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Reads `channel_threshold` and `max_diff_fraction` (flat `key = value` lines, `#` comments).
 pub fn load_policy(text: &str) -> Result<Policy, String> {
     let (mut t, mut f) = (None, None);
@@ -437,9 +449,9 @@ pub fn load_policy(text: &str) -> Result<Policy, String> {
                 max_diff_fraction,
             })
         }
-        _ => Err(format!(
-            "{POLICY_FILE} needs channel_threshold (0..255) and max_diff_fraction (0..1)"
-        )),
+        _ => Err(
+            "policy file needs channel_threshold (0..255) and max_diff_fraction (0..1)".into(),
+        ),
     }
 }
 
@@ -815,6 +827,38 @@ mod tests {
         );
         assert!(load_policy("channel_threshold = 300\nmax_diff_fraction = 0.1\n").is_err());
         assert!(load_policy("channel_threshold = 8\n").is_err());
+    }
+
+    #[test]
+    fn image_diff_policy_flag_selects_the_file() {
+        let root = std::env::temp_dir().join(format!("xtask-policy-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join(POLICY_FILE),
+            "channel_threshold = 0\nmax_diff_fraction = 0\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("loose.toml"),
+            "channel_threshold = 255\nmax_diff_fraction = 1.0\n",
+        )
+        .unwrap();
+        let (mut c, r) = (img(4, 4), img(4, 4));
+        c.rgba.fill(0);
+        encode(&root.join("c.png"), 4, 4, &c.rgba).unwrap();
+        encode(&root.join("r.png"), 4, 4, &r.rgba).unwrap();
+        let args = |extra: &[&str]| -> Vec<String> {
+            ["c.png", "r.png"]
+                .iter()
+                .chain(extra)
+                .map(|s| s.to_string())
+                .collect()
+        };
+        assert_eq!(
+            run(&args(&["--policy", "loose.toml"]), &root).unwrap(),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(run(&args(&[]), &root).unwrap(), ExitCode::from(1));
     }
 
     const SIDECAR: &str = r#"{
