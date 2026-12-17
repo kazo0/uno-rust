@@ -82,10 +82,10 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Data Binding (BIND)
 
-- [ ] **BIND-01**: `{Binding}` — dotted paths, indexers, attached properties, modes, `Source`, `ElementName`, `RelativeSource` (Self, TemplatedParent), converters, `FallbackValue`, `TargetNullValue`, `UpdateSourceTrigger`, `DataContext` inheritance.
+- [x] **BIND-01**: `{Binding}` — dotted paths, indexers, attached properties, modes, `Source`, `ElementName`, `RelativeSource` (Self, TemplatedParent), converters, `FallbackValue`, `TargetNullValue`, `UpdateSourceTrigger`, `DataContext` inheritance.
 - [x] **BIND-02**: Property and collection change notification (`INotifyPropertyChanged`/`INotifyCollectionChanged` equivalents, observable collections).
 - [ ] **BIND-03**: `x:Bind` — compile-time bindings, `OneTime` default, function binding, event binding, `x:Phase`.
-- [ ] **BIND-04**: Binding failure diagnostics.
+- [x] **BIND-04**: Binding failure diagnostics.
 
 ### XAML Pipeline (XAML)
 
@@ -252,10 +252,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TMPL-04 | Phase 4 | Pending |
 | TMPL-05 | Phase 4 | Pending |
 | TMPL-06 | Phase 6 | Pending |
-| BIND-01 | Phase 4 | Pending |
+| BIND-01 | Phase 4 | Complete |
 | BIND-02 | Phase 4 | Complete |
 | BIND-03 | Phase 9 | Pending |
-| BIND-04 | Phase 4 | Pending |
+| BIND-04 | Phase 4 | Complete |
 | XAML-01 | Phase 6 | Pending |
 | XAML-02 | Phase 6 | Pending |
 | XAML-03 | Phase 6 | Pending |
