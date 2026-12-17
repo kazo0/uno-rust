@@ -144,7 +144,7 @@ Plans:
   3. One scene with shapes, solid, gradient and image brushes, PNG, JPEG, WebP and GIF images, clips, transforms, CornerRadius clipping and opacity renders within the diff tolerance identically in the headless host and in a live Win32 window, and changing a brush color repaints its owners without a tree rebuild.
   4. The headless host, driven by a fake clock, produces deterministic frames for golden-image tests through the Phase 1 harness, and the Win32 host paces frames from the display. In both, the core creates no thread, never blocks and never reads the clock directly.
   5. The build links one Skia and one shaper, and no Skia type appears above the `uno-skia` trait.
-**Plans**: 29/30 plans executed (1 gap-closure plan pending: 03-30)
+**Plans**: 30/30 plans executed (1 gap-closure plan pending: 03-30)
 
 Plans:
 **Wave 1**
@@ -207,7 +207,7 @@ Plans:
 - [x] 03-27-PLAN.md — GL: clamp samples to Skia's max in SkiaGlTarget::begin, fewest-samples WGL config (APP-03, G-03-1)
 - [x] 03-28-PLAN.md — Live hello window adds animated.gif outside the golden scene (APP-03, LAYT-09, G-03-2)
 - [x] 03-29-PLAN.md — Dev-profile opt-level for uno-host-win32, README note on RDP 32 Hz composition (APP-03, G-03-3)
-- [ ] 03-30-PLAN.md — image-diff `--policy`, GL tolerance frozen from a GPU-machine measurement, README GL figures (APP-03, TOOL-06, G-03-4)
+- [x] 03-30-PLAN.md — image-diff `--policy`, GL tolerance frozen from a GPU-machine measurement, README GL figures (APP-03, TOOL-06, G-03-4)
 
 ### Phase 4: Styling, Templating, Animation and Binding
 **Goal**: Controls can be styled, themed, templated, animated and bound the WinUI way: a ControlTemplate built from code changes visual state through the VisualStateManager, and a theme flip re-resolves every live `ThemeResource`.
@@ -377,7 +377,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 |-------|----------------|--------|-----------|
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
-| 3. Layout, Composition, Text and First Pixels | 29/29 | In Progress | - |
+| 3. Layout, Composition, Text and First Pixels | 30/30 | In Progress | - |
 | 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |

@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Layout, Composition, Text and First Pixels
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-12-17T14:23:51.747Z"
+stopped_at: Completed 03-30-PLAN.md
+last_updated: "2026-12-17T17:00:48.896Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 03 execution resumed (wave continue)
-state_head: 01c540944d120a504ca4ae5f36e9a3a6ec1bc515
+state_head: dc57034dc5b6903561eeaa92a9e3da7e0e7992cf
 progress:
   total_phases: 10
   completed_phases: 2
-  total_plans: 65
-  completed_plans: 62
+  total_plans: 66
+  completed_plans: 66
   percent: 20
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-16)
 ## Current Position
 
 Phase: 03 (Layout, Composition, Text and First Pixels) — EXECUTING
-Plan: 24 of 26
-Status: Executing Phase 03
+Plan: 25 of 26
+Status: Ready to execute
 Last activity: 2026-12-17 — Phase 03 execution resumed (wave continue)
 
 Progress: [██░░░░░░░░] 20%
@@ -69,6 +69,7 @@ Progress: [██░░░░░░░░] 20%
 | Phase 02 P21 | 2min | 2 tasks | 2 files |
 | Phase 03 P01 | 4 min | 3 tasks | 31 files |
 | Phase 03 P02 | 15 min | 2 tasks | 15 files |
+| Phase 03 P30 | 11 min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -104,6 +105,7 @@ Recent decisions affecting current work:
 - [Phase 03]: ElementSceneBase pre-seeds DisplayInformation for the next WindowId with a headless extension carrying raw size/scale, then uses the real headless Window and RenderTargetBitmap at device pixels
 - [Phase 03]: Both oracles use a committed-only font provider (OpenSans + SPIKE-05 Noto set), never system fonts
 - [Phase 03]: Smoke scene root Border has fractional BorderThickness so the child LayoutSlot x is layout-rounded differently per scale
+- [Phase 03]: GL tolerance derived by fixed rule from worst of 100%/150% GPU measurements: T=6 F=0.0007; CPU policy unchanged; GPU-machine PASS re-run pending UAT — T=4 and T=5 doubled worst fractions exceeded the 0.001 cap; T=6 doubled = 0.000683
 
 ### Pending Todos
 
@@ -130,6 +132,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-16T20:15:47.932Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-12-17T17:00:48.214Z
+Stopped at: Completed 03-30-PLAN.md
 Resume file: None
