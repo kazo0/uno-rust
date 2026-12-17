@@ -1,0 +1,128 @@
+{
+  "blob": "e078a6b458766e6019283197ca343bf9fff21d12",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Theme_Changed_ApplicationPageBackground"
+    },
+    {
+      "disposition": "awaiting:04-08:style",
+      "name": "When_Theme_Changed_ResourceKey"
+    },
+    {
+      "disposition": "awaiting:04-08:style",
+      "name": "When_Theme_Changed_ImplicitStyle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Theme_Changed_LocalValue"
+    },
+    {
+      "disposition": "awaiting:04-08:style",
+      "name": "When_Theme_Changed_Default_Style_Overridden"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed_Color_Theme_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Element_Theme_Changed"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_Visual_States_Keyframe_Theme_Changed_Reapplied"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_Visual_States_DoubleAnimation_Theme_Changed_Reapplied"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed_Reapplied"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_System_ThemeResource_Light"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_System_ThemeResource_Dark"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_App_ThemeResource_Default"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_App_ThemeResource_Light"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Inherited_In_Template_Applied"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Inherited_In_Template_Applied_XAML_Scope"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Theme_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Theme_Changed_Static"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Theme_Changed_ContentControl"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Theme_Changed_From_Setter"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Theme_Changed_From_Setter_Library"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "ThemeResource_When_Setter_Override_From_Visual_Parent"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "ThemeResource_When_Setter_Override_State_From_Visual_Parent"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_TemplateBinding_And_VisualState_Setter_ClearValue"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_StaticResource_And_VisualState_Setter_ClearValue"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Direct_Assignment_Incompatible"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Theme_Bound_Overwritten_By_Local"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_VisualState_Setter_Value"
+    },
+    {
+      "disposition": "awaiting:04-11:vsm",
+      "name": "When_VisualState_Setter_Value_Complex_Path"
+    }
+  ]
+}
