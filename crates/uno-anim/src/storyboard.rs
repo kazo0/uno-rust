@@ -324,7 +324,7 @@ pub(crate) fn begin_private(
     for child in parallel_timeline::children(storyboard) {
         let result = match timeline::kind(&child) {
             TimelineKind::Storyboard => begin_private(&child, false),
-            TimelineKind::DoubleAnimation => crate::animation::on_begin(&child),
+            _ => crate::animation::on_begin(&child),
         };
         if let Err(error) = result {
             timeline::finalize_iteration(storyboard);

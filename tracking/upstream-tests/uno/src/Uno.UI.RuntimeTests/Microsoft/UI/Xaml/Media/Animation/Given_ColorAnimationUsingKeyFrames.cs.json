@@ -1,0 +1,16 @@
+{
+  "blob": "f0aee85d83ef3d706d28e7f1e8477c23fdb51aa3",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ColorAnimationUsingKeyFrames.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:requires-live-theme-and-controls",
+      "name": "When_ThemeChanged_WithBrushBinding_AndColorPath"
+    },
+    {
+      "disposition": "n/a:requires-live-theme-and-controls",
+      "name": "When_ThemeChanged_WithColorBinding"
+    }
+  ]
+}

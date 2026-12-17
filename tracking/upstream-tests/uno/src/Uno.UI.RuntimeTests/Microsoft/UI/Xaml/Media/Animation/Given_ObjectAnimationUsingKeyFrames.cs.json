@@ -1,0 +1,16 @@
+{
+  "blob": "ed125e9ad4ad262cf785ee892fb1ffff107db5a8",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ObjectAnimationUsingKeyFrames.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_FirstFrameTimeIsZero_Then_ItsAppliedSyncOnStart"
+    },
+    {
+      "disposition": "n/a:requires-live-theme-and-controls",
+      "name": "When_Theme_Changed_Animated_Value"
+    }
+  ]
+}

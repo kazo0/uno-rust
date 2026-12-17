@@ -1,0 +1,76 @@
+{
+  "blob": "63c52c35436163d07d2720b85d726d23333ae44a",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml_Media_Animation/Given_Ease.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_BackEase_Amplitude_1"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_BackEase_Amplitude_4"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_BounceEase_FinalValueGreaterThanInitial"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_BounceEase_FinalValueLowerThanInitial"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_CircleEase"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CubicEase"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_ElasticEase"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_ElasticEase_Oscillations_Apringiness"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_ExponentialEase"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_ExponentialEase_ZeroExponent"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_PowerEase"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_PowerEase_NegativePower"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_PowerEase_ZeroPower"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_QuadraticEase"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_QuarticEase"
+    },
+    {
+      "disposition": "awaiting:04-06:easing-suite",
+      "name": "When_QuinticEase"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SineEase"
+    }
+  ]
+}

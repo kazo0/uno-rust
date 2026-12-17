@@ -79,6 +79,25 @@ pub(crate) const FILL_BEHAVIOR_HOLD_END: i64 = 0;
 pub(crate) enum TimelineKind {
     Storyboard,
     DoubleAnimation,
+    DoubleAnimationUsingKeyFrames,
+    ColorAnimation,
+    ColorAnimationUsingKeyFrames,
+    PointAnimation,
+    PointAnimationUsingKeyFrames,
+    ObjectAnimationUsingKeyFrames,
+}
+
+impl TimelineKind {
+    /// Whether this timeline is an animation (`m_fUsesKeyFrames` set on the key-frame kinds).
+    pub(crate) fn uses_key_frames(self) -> bool {
+        matches!(
+            self,
+            TimelineKind::DoubleAnimationUsingKeyFrames
+                | TimelineKind::ColorAnimationUsingKeyFrames
+                | TimelineKind::PointAnimationUsingKeyFrames
+                | TimelineKind::ObjectAnimationUsingKeyFrames
+        )
+    }
 }
 
 /// `ComputeStateParams`: the parent's time frame handed down the timing tree.
@@ -131,15 +150,16 @@ impl Default for StoryboardState {
     }
 }
 
-/// `CAnimation` fields (only used when the timeline is an animation). Values are `f32` like
-/// `CDoubleAnimation::m_v*`.
+/// `CAnimation` fields (only used when the timeline is an animation). Operands hold the
+/// animation's value type (`CDoubleAnimation::m_v*` are `f32`, `CColorAnimation::m_v*` are
+/// ARGB `u32`, `CPointAnimation::m_pt*` are `f32` pairs, object key frames hold a `Value`).
 #[derive(Default)]
 pub(crate) struct AnimationState {
-    pub base_value: f32,
-    pub non_animated_base_value: f32,
-    pub from: f32,
-    pub to: f32,
-    pub current_value: f32,
+    pub base_value: animation::AnimValue,
+    pub non_animated_base_value: animation::AnimValue,
+    pub from: animation::AnimValue,
+    pub to: animation::AnimValue,
+    pub current_value: animation::AnimValue,
     pub has_control_of_target: bool,
     pub is_to_animation: bool,
     pub is_zero_duration: bool,
@@ -169,6 +189,8 @@ pub(crate) struct TimelineState {
     pub target_property: Option<PropertyIndex>,
     /// `CTimelineGroup::m_pChild`.
     pub children: Vec<Strong<DependencyObject>>,
+    /// The key frames sorted by key time, filled by `InitializeKeyFrames` at Begin.
+    pub key_frames: Vec<Strong<DependencyObject>>,
     pub storyboard: StoryboardState,
     pub animation: AnimationState,
 }
@@ -190,6 +212,7 @@ impl TimelineState {
             target: None,
             target_property: None,
             children: Vec::new(),
+            key_frames: Vec::new(),
             storyboard: StoryboardState::default(),
             animation: AnimationState::default(),
         }
@@ -241,7 +264,7 @@ pub(crate) fn is_in_active_state(timeline: &DependencyObject) -> bool {
         let active = matches!(s.clock_state, ClockState::Active | ClockState::NotStarted);
         match s.kind {
             TimelineKind::Storyboard => !s.storyboard.is_paused && active,
-            TimelineKind::DoubleAnimation => active,
+            _ => active,
         }
     })
 }
@@ -252,7 +275,7 @@ pub(crate) fn is_in_stopped_state(timeline: &DependencyObject) -> bool {
         let stopped = matches!(s.clock_state, ClockState::Stopped | ClockState::NotStarted);
         match s.kind {
             TimelineKind::Storyboard => s.storyboard.is_stopped && stopped,
-            TimelineKind::DoubleAnimation => stopped,
+            _ => stopped,
         }
     })
 }
@@ -356,7 +379,7 @@ pub(crate) fn validate_set(
 pub(crate) fn natural_duration(timeline: &Strong<DependencyObject>) -> (DurationType, f32) {
     match kind(timeline) {
         TimelineKind::Storyboard => parallel_timeline::natural_duration(timeline),
-        TimelineKind::DoubleAnimation => animation::natural_duration(timeline),
+        _ => animation::natural_duration(timeline),
     }
 }
 
@@ -457,7 +480,7 @@ pub(crate) fn compute_state(timeline: &Strong<DependencyObject>, parent: &Comput
     mine.speed_ratio *= speed_ratio(timeline);
     match kind(timeline) {
         TimelineKind::Storyboard => storyboard::compute_state_impl(timeline, parent, &mut mine),
-        TimelineKind::DoubleAnimation => compute_state_impl(timeline, parent, &mut mine),
+        _ => compute_state_impl(timeline, parent, &mut mine),
     }
 }
 
@@ -610,9 +633,15 @@ fn update_animation(
             duration_value,
             expiration,
         ),
-        TimelineKind::DoubleAnimation => {
-            animation::update_animation(timeline, parent, mine, begin, expiration)
-        }
+        _ => animation::update_animation(
+            timeline,
+            parent,
+            mine,
+            begin,
+            duration_type,
+            duration_value,
+            expiration,
+        ),
     }
 }
 
@@ -650,7 +679,7 @@ pub(crate) fn request_tick_to_active_period_end(
 pub(crate) fn finalize_iteration(timeline: &Strong<DependencyObject>) {
     match kind(timeline) {
         TimelineKind::Storyboard => parallel_timeline::finalize_iteration(timeline),
-        TimelineKind::DoubleAnimation => animation::finalize_iteration(timeline),
+        _ => animation::finalize_iteration(timeline),
     }
 }
 
@@ -675,7 +704,7 @@ thread_local! {
 pub(crate) fn fire_completed_event(timeline: &Strong<DependencyObject>) {
     match kind(timeline) {
         TimelineKind::Storyboard => parallel_timeline::fire_completed_event(timeline),
-        TimelineKind::DoubleAnimation => animation::fire_completed_event(timeline),
+        _ => animation::fire_completed_event(timeline),
     }
 }
 
