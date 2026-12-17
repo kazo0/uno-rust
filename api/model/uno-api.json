@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "4557c8014812530b",
+  "fingerprint": "7573b04cf1d47203",
   "types": [
     {
       "id": 22,
@@ -45383,6 +45383,77 @@
           "flags": [
             "dp_handle_public",
             "affects_measure"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 974,
+      "name": "Microsoft.UI.Xaml.Media.RadialGradientBrush",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Media.XamlCompositionBrushBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4714,
+          "name": "Center",
+          "value_type": "Windows.Foundation.Point",
+          "default": "0.5,0.5",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 4715,
+          "name": "GradientOrigin",
+          "value_type": "Windows.Foundation.Point",
+          "default": "0.5,0.5",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 4716,
+          "name": "MappingMode",
+          "value_type": "Microsoft.UI.Xaml.Media.BrushMappingMode",
+          "default": "RelativeToBoundingBox",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 4717,
+          "name": "RadiusX",
+          "value_type": "f64",
+          "default": "0.5",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 4718,
+          "name": "RadiusY",
+          "value_type": "f64",
+          "default": "0.5",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 4719,
+          "name": "SpreadMethod",
+          "value_type": "Microsoft.UI.Xaml.Media.GradientSpreadMethod",
+          "default": "Pad",
+          "flags": [
+            "dp_handle_public"
           ]
         }
       ],

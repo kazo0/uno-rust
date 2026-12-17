@@ -21,7 +21,7 @@
       "name": "When_TransformGroup_Children_Cleared_Then_Removed_Child_Collected"
     },
     {
-      "disposition": "awaiting:03-20:brush-relative-transform",
+      "disposition": "ported",
       "name": "When_Transform_Shared_By_Brushes_Then_Discarded_Brushes_Collected"
     },
     {

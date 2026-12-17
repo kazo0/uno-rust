@@ -1,0 +1,12 @@
+{
+  "blob": "20f1edf026e2f66e3df7ecbeab3f30bcda95f54b",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_SolidColorBrush_UITest.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:03-21:shapes-and-panel-border",
+      "name": "When_SolidColorBrush_Color_Changed"
+    }
+  ]
+}

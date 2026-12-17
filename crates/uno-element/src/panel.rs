@@ -10,11 +10,19 @@
 //! `Panel` is abstract in the API model (`TYPE_FLAG_ABSTRACT`), so `activate` refuses it; its
 //! class data carries the `Children` collection object (`UIElementCollection`) that subclasses
 //! such as `Canvas` inherit. Measure/arrange are Phase 3.
+//!
+//! `Panel.Background` paints the panel's render size through the panel's `record` hook (Uno's
+//! panels use a `BorderVisual`, `Panel.CreateElementVisual`, whose background with no border fills
+//! the whole visual). The Grid/StackPanel/RelativePanel border properties are not painted yet.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_PANEL_CHILDREN, TYPE_PANEL};
+use uno_gfx::{DrawingFactory, DrawingSession, PointF, RectF, RoundRect};
+use uno_meta::tables::{PROP_PANEL_BACKGROUND, PROP_PANEL_CHILDREN, TYPE_PANEL};
 use uno_props::{ClassVTable, DependencyObject, Value};
+
+use crate::brush_paint::{fill_round_rect, property_paint};
+use crate::ui_element::UIElement;
 
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::ui_element_collection::UIElementCollection;
@@ -34,8 +42,39 @@ pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
     default_value: Some(panel_default_value),
     drain_class_data: Some(drain_panel_class_data),
     for_each_child: Some(panel_for_each_child),
+    record: Some(panel_record),
     ..ClassVTable::EMPTY
 };
+
+/// The panel's `BorderVisual` background (`BorderVisual.Paint` with no border or corner radius):
+/// `Background` fills the render size.
+fn panel_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return;
+    }
+    let rect = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: size.width,
+        height: size.height,
+    };
+    if let Some(paint) = property_paint(element, PROP_PANEL_BACKGROUND, rect, factory) {
+        let zero = PointF { x: 0.0, y: 0.0 };
+        let round_rect = RoundRect {
+            rect,
+            top_left: zero,
+            top_right: zero,
+            bottom_right: zero,
+            bottom_left: zero,
+        };
+        fill_round_rect(session, &round_rect, &paint);
+    }
+}
 
 fn create_panel(type_index: TypeIndex) -> Strong<DependencyObject> {
     create_panel_object(type_index, &PANEL_VTABLE)

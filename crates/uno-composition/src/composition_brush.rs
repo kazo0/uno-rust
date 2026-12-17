@@ -67,6 +67,24 @@ impl CompositionBrush {
     pub fn as_object(&self) -> &CompositionObject {
         &self.object
     }
+
+    /// The solid colour of a `CompositionColorBrush`, or `None` for any other brush kind.
+    pub fn solid_color(&self) -> Option<u32> {
+        color_brush_color(&self.object)
+    }
+
+    /// The gradient shader a linear or radial gradient brush paints over `bounds` with `opacity`
+    /// folded into its stops (Uno `CompositionGradientBrush.TryBuildShader`); `None` for other
+    /// kinds or an empty stop list. Used by XAML brushes that wrap a composition brush
+    /// (`XamlCompositionBrushBase.CompositionBrush`).
+    pub fn build_shader(
+        &self,
+        factory: &dyn DrawingFactory,
+        bounds: RectF,
+        opacity: f32,
+    ) -> Option<std::sync::Arc<dyn uno_gfx::Shader>> {
+        build_gradient_shader(&self.object, factory, bounds, opacity)
+    }
 }
 
 impl Deref for CompositionBrush {

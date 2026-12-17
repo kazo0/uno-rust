@@ -1,0 +1,48 @@
+{
+  "blob": "ffc271c2c335b2d4263cd24594d32230dcffc524",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml_Media/Given_LinearGradientBrush.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_135Angle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ArbitraryAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DefaultConstructor"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FullAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_HalfAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NegativeFullAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NegativeRightAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RightAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ThreeTimesFullAngle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ZeroAngle"
+    }
+  ]
+}

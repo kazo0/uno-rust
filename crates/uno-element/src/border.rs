@@ -31,7 +31,7 @@
 //! link and live tree (`sync_content_parent`), as for `ContentControl.Content`.
 
 use uno_base::Strong;
-use uno_gfx::{ClipOp, DrawingSession, RoundRect};
+use uno_gfx::{ClipOp, DrawingFactory, DrawingSession, RoundRect};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BORDERBRUSH,
@@ -41,14 +41,12 @@ use uno_meta::tables::{
     PROP_RELATIVEPANEL_BORDERTHICKNESS, PROP_RELATIVEPANEL_PADDING,
     PROP_STACKPANEL_BORDERTHICKNESS, PROP_STACKPANEL_PADDING,
     PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_BORDER, TYPE_CONTENTPRESENTER, TYPE_GRID,
-    TYPE_ITEMSPRESENTER, TYPE_RELATIVEPANEL, TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
+    TYPE_ITEMSPRESENTER, TYPE_RELATIVEPANEL, TYPE_STACKPANEL,
 };
-use uno_props::{
-    ClassVTable, DependencyObject, PropertyChange, PropertyError, SolidColorBrush, StructValue,
-    Value,
-};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
 use uno_types::{CornerRadius, PointF, RectF, SizeF};
 
+use crate::brush_paint::{fill_ring, fill_round_rect, property_paint};
 use crate::content_control::{
     ContentHostData, content_for_each_child, sync_content_parent, validate_content,
 };
@@ -438,26 +436,6 @@ fn is_close_real(a: f64, b: f64) -> bool {
     ((a - b) / denominator).abs() < 10.0 * f64::from(f32::EPSILON)
 }
 
-/// The `#AARRGGBB` colour of a `SolidColorBrush` property with the brush's opacity applied
-/// (`Brush.GetColorWithOpacity`), or `None` when the brush is absent, not a solid colour brush,
-/// or fully transparent (`CompositionColorBrush.CanPaint`).
-pub(crate) fn brush_color(element: &DependencyObject, property: u32) -> Option<u32> {
-    let Value::Object(brush) = element.get_value(PropertyIndex(property)) else {
-        return None;
-    };
-    if !is_assignable_from(TypeIndex(TYPE_SOLIDCOLORBRUSH), brush.type_index()) {
-        return None;
-    }
-    let color = SolidColorBrush::color(&brush)?;
-    let opacity = SolidColorBrush::opacity(&brush).unwrap_or(1.0);
-    let alpha = (opacity * f64::from(color.a)) as u8;
-    let argb = (u32::from(alpha) << 24)
-        | (u32::from(color.r) << 16)
-        | (u32::from(color.g) << 8)
-        | u32::from(color.b);
-    (argb != 0).then_some(argb)
-}
-
 /// `BorderVisual._childClipCausedByCornerRadius` (`BorderVisual.skia.cs:344-354`): the inner
 /// rounded rect that clips the border's children when any corner radius is non-zero, even when
 /// the child draws outside the border bounds. The clip is in the border's local coordinates.
@@ -503,7 +481,11 @@ pub(crate) fn children_corner_clip(element: &DependencyObject) -> Option<CornerC
 /// `BorderVisual.RebuildPathsAndCornerClip`/`Paint`: paints the background rounded rect (inner
 /// area for `InnerBorderEdge`, the default) and the border ring between the outer and inner
 /// rounded rects.
-fn border_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
+fn border_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
     let size = UIElement::render_size(element);
     let size_x = size.width;
     let size_y = size.height;
@@ -569,22 +551,24 @@ fn border_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
         session.clip_round_rect(&outer_clip, ClipOp::Intersect);
     }
 
-    if let Some(color) = brush_color(element, PROP_BORDER_BACKGROUND) {
-        let (bg_rect, bg_radii, offset_x, offset_y) = if use_inner_background {
-            (
-                RectF {
-                    x: 0.0,
-                    y: 0.0,
-                    width: inner_width,
-                    height: inner_height,
-                },
-                inner_radii,
-                border_left,
-                border_top,
-            )
-        } else {
-            (outer_area, outer_radii, 0.0, 0.0)
-        };
+    let (bg_rect, bg_radii, offset_x, offset_y) = if use_inner_background {
+        (
+            RectF {
+                x: 0.0,
+                y: 0.0,
+                width: inner_width,
+                height: inner_height,
+            },
+            inner_radii,
+            border_left,
+            border_top,
+        )
+    } else {
+        (outer_area, outer_radii, 0.0, 0.0)
+    };
+    // The background brush maps onto the background shape's own bounds (`bgRect`, offset at
+    // render time), as BorderVisual's background CompositionSpriteShape does.
+    if let Some(paint) = property_paint(element, PROP_BORDER_BACKGROUND, bg_rect, factory) {
         let round_rect = RoundRect {
             rect: bg_rect,
             top_left: bg_radii.top_left,
@@ -621,12 +605,12 @@ fn border_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
         if offset_x != 0.0 || offset_y != 0.0 {
             session.translate(offset_x, offset_y);
         }
-        session.draw_rounded_rect(&round_rect, color);
+        fill_round_rect(session, &round_rect, &paint);
         session.restore();
     }
 
-    if let Some(color) = brush_color(element, PROP_BORDER_BORDERBRUSH)
-        && (left > 0.0 || top > 0.0 || right > 0.0 || bottom > 0.0)
+    if (left > 0.0 || top > 0.0 || right > 0.0 || bottom > 0.0)
+        && let Some(paint) = property_paint(element, PROP_BORDER_BORDERBRUSH, outer_area, factory)
     {
         let outer = RoundRect {
             rect: outer_area,
@@ -642,7 +626,7 @@ fn border_record(element: &DependencyObject, session: &mut dyn DrawingSession) {
             bottom_right: inner_radii.bottom_right,
             bottom_left: inner_radii.bottom_left,
         };
-        session.draw_rounded_rect_border(&outer, &inner, color);
+        fill_ring(session, &outer, &inner, &paint);
     }
 
     if outer_clip_active {

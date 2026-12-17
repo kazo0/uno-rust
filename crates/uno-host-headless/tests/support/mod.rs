@@ -533,3 +533,152 @@ pub fn build_transforms_clips() -> Strong<DependencyObject> {
     Border::set_child(&root, Some(&canvas)).expect("root Child");
     root
 }
+
+/// Builds the `brushes-basic` scene, the Rust counterpart of `BrushesScene.cs` (LAYT-08):
+/// linear gradients (relative; absolute + Reflect; Repeat), a radial gradient with an off-centre
+/// origin, a solid brush at Opacity 0.5, a RelativeTransform-rotated gradient, a gradient
+/// BorderBrush on a rounded Border and a TextBlock whose Foreground is a RadialGradientBrush.
+pub fn build_brushes_basic() -> Strong<DependencyObject> {
+    use uno_element::{
+        FontFamily, GradientBrush, GradientStop, GradientStopCollection, LinearGradientBrush,
+        RadialGradientBrush, RotateTransform, TextBlock, XamlCompositionBrushBase,
+    };
+    use uno_meta::tables::{
+        PROP_BRUSH_OPACITY, PROP_BRUSH_RELATIVETRANSFORM, PROP_TEXTBLOCK_FONTFAMILY,
+        PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND,
+    };
+    use uno_types::Point;
+
+    fn argb(value: u32) -> Color {
+        Color {
+            a: (value >> 24) as u8,
+            r: (value >> 16) as u8,
+            g: (value >> 8) as u8,
+            b: value as u8,
+        }
+    }
+
+    fn linear(start: (f64, f64), end: (f64, f64), from: u32, to: u32) -> Strong<DependencyObject> {
+        let brush = LinearGradientBrush::create();
+        LinearGradientBrush::set_start_point(&brush, Point { x: start.0, y: start.1 })
+            .expect("StartPoint");
+        LinearGradientBrush::set_end_point(&brush, Point { x: end.0, y: end.1 }).expect("EndPoint");
+        let stops = GradientBrush::gradient_stops(&brush).expect("GradientStops");
+        GradientStopCollection::append(&stops, Value::Object(GradientStop::with(0.0, argb(from))))
+            .expect("stop");
+        GradientStopCollection::append(&stops, Value::Object(GradientStop::with(1.0, argb(to))))
+            .expect("stop");
+        brush
+    }
+
+    fn radial(from: u32, to: u32) -> Strong<DependencyObject> {
+        let brush = RadialGradientBrush::create();
+        let stops = RadialGradientBrush::gradient_stops(&brush);
+        GradientStopCollection::append(&stops, Value::Object(GradientStop::with(0.0, argb(from))))
+            .expect("stop");
+        GradientStopCollection::append(&stops, Value::Object(GradientStop::with(1.0, argb(to))))
+            .expect("stop");
+        brush
+    }
+
+    fn card(
+        left: f64,
+        top: f64,
+        width: f64,
+        height: f64,
+        background: Strong<DependencyObject>,
+    ) -> Strong<DependencyObject> {
+        let border = Border::create();
+        set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, width);
+        set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+        border
+            .set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(background))
+            .expect("Background");
+        set_f64(&border, PROP_CANVAS_LEFT, left);
+        set_f64(&border, PROP_CANVAS_TOP, top);
+        border
+    }
+
+    let canvas = Canvas::create();
+
+    append_child(
+        &canvas,
+        &card(8.0, 8.0, 100.0, 30.0, linear((0.0, 0.0), (1.0, 0.0), 0xFFE5_3935, 0xFF1E_88E5)),
+    );
+
+    let reflect = linear((10.0, 0.0), (40.0, 0.0), 0xFF43_A047, 0xFFFB_8C00);
+    GradientBrush::set_mapping_mode(&reflect, 0).expect("Absolute");
+    GradientBrush::set_spread_method(&reflect, 1).expect("Reflect");
+    append_child(&canvas, &card(8.0, 44.0, 100.0, 30.0, reflect));
+
+    let repeat = linear((0.0, 0.0), (0.2, 0.0), 0xFF8E_24AA, 0xFFFF_C107);
+    GradientBrush::set_spread_method(&repeat, 2).expect("Repeat");
+    append_child(&canvas, &card(8.0, 80.0, 100.0, 30.0, repeat));
+
+    let origin = radial(0xFFFF_FFFF, 0xFF1E_88E5);
+    RadialGradientBrush::set_gradient_origin(&origin, Point { x: 0.3, y: 0.3 }).expect("origin");
+    append_child(&canvas, &card(120.0, 8.0, 70.0, 70.0, origin));
+
+    let half = solid(0xFF1E_88E5);
+    set_f64(&half, PROP_BRUSH_OPACITY, 0.5);
+    append_child(&canvas, &card(120.0, 84.0, 70.0, 26.0, half));
+
+    let rotated = linear((0.0, 0.0), (1.0, 0.0), 0xFFE5_3935, 0xFF1E_88E5);
+    let rotate = RotateTransform::create();
+    RotateTransform::set_angle(&rotate, 90.0).expect("Angle");
+    RotateTransform::set_center_x(&rotate, 0.5).expect("CenterX");
+    RotateTransform::set_center_y(&rotate, 0.5).expect("CenterY");
+    rotated
+        .set_value(PropertyIndex(PROP_BRUSH_RELATIVETRANSFORM), Value::Object(rotate))
+        .expect("RelativeTransform");
+    append_child(&canvas, &card(200.0, 8.0, 50.0, 50.0, rotated));
+
+    let ring = card(196.0, 66.0, 56.0, 44.0, solid(0xFFF5_F5F5));
+    ring.set_value(
+        PropertyIndex(PROP_BORDER_BORDERTHICKNESS),
+        Value::Struct(StructValue::Thickness(thickness(4.0))),
+    )
+    .expect("BorderThickness");
+    ring.set_value(
+        PropertyIndex(PROP_BORDER_CORNERRADIUS),
+        Value::Struct(StructValue::CornerRadius(CornerRadius {
+            top_left: 8.0,
+            top_right: 8.0,
+            bottom_right: 8.0,
+            bottom_left: 8.0,
+        })),
+    )
+    .expect("CornerRadius");
+    ring.set_value(
+        PropertyIndex(PROP_BORDER_BORDERBRUSH),
+        Value::Object(linear((0.0, 0.0), (1.0, 1.0), 0xFF43_A047, 0xFFFB_8C00)),
+    )
+    .expect("BorderBrush");
+    append_child(&canvas, &ring);
+
+    let foreground = radial(0xFFE5_3935, 0xFF1E_88E5);
+    XamlCompositionBrushBase::set_fallback_color(&foreground, argb(0xFF6A_1B9A))
+        .expect("FallbackColor");
+    let text = TextBlock::create();
+    TextBlock::set_text(&text, Value::Str(std::rc::Rc::from("Gradient text"))).expect("Text");
+    text.set_value(
+        PropertyIndex(PROP_TEXTBLOCK_FONTFAMILY),
+        Value::Object(FontFamily::create("Noto Sans")),
+    )
+    .expect("FontFamily");
+    set_f64(&text, PROP_TEXTBLOCK_FONTSIZE, 20.0);
+    text.set_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND), Value::Object(foreground))
+        .expect("Foreground");
+    set_f64(&text, PROP_CANVAS_LEFT, 8.0);
+    set_f64(&text, PROP_CANVAS_TOP, 124.0);
+    append_child(&canvas, &text);
+
+    let root = Border::create();
+    root.set_value(
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        Value::Object(solid(0xFFFF_FFFF)),
+    )
+    .expect("root Background");
+    Border::set_child(&root, Some(&canvas)).expect("root Child");
+    root
+}

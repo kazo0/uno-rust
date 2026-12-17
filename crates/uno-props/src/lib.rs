@@ -21,14 +21,14 @@ pub mod text_formatting;
 pub mod theming;
 pub mod value;
 
-pub use class_vtable::ClassVTable;
-pub use dependency_object::{DependencyObject, LocalValue, PropertyChangedCallbackFn};
+pub use class_vtable::{ClassVTable, ConnectionFn};
+pub use dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, PropertyChangedCallbackFn};
 pub use dependency_property::{
     ChangedFn, CreateDefaultFn, DependencyProperty, PropertyChange, PropertyError, PropertyMetadata,
 };
 pub use inherited_properties::{get_value_inherited, property_inherits};
 pub use modified_value::BaseSource;
-pub use solid_color_brush::SolidColorBrush;
+pub use solid_color_brush::{Brush, SolidColorBrush};
 pub use text_formatting::{TextFamily, corresponding_property, family_of};
 pub use theming::{
     Theme, ThemeChangedFn, effective_theme, notify_theme_changed,

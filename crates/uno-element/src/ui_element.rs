@@ -102,6 +102,9 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     if change.property == PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION) {
         UIElement::on_render_transform_changed(object);
     }
+    // A replaced Background/BorderBrush/Foreground brush loses this element as an owner; the
+    // visual sync links the new brush (Uno `Brush.SetupBrushChanged`).
+    crate::brush_paint::on_brush_property_changed(object, change);
     // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
     // immediately and marks it transform-dirty only (no content re-record).
     if change.property == PropertyIndex(PROP_UIELEMENT_CLIP)
@@ -195,6 +198,9 @@ pub(crate) struct ElementRenderState {
     pub(crate) clip_state: Option<ElementClipState>,
     /// The cached `Border` CornerRadius children clip and its key.
     pub(crate) children_clip_state: Option<ChildrenClipState>,
+    /// `(brush property, brush address)` pairs the visual sync registered this element as an
+    /// owner of (`brush_paint::sync_brush_owners`).
+    pub(crate) registered_brushes: Vec<(u32, usize)>,
 }
 
 /// The geometry inputs a `UIElement.Clip` composition clip was built from, so the sync rebuilds
@@ -703,6 +709,7 @@ impl UIElement {
     /// transform in place.
     pub(crate) fn sync_visual(element: &Strong<DependencyObject>) {
         sync_render_transform_owner(element);
+        crate::brush_paint::sync_brush_owners(element);
         let visual = visual_for(element);
         let size_changed = apply_element_to_visual(element, &visual);
         if size_changed {
