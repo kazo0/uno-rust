@@ -3,7 +3,7 @@ status: diagnosed
 phase: 03-layout-composition-text-and-first-pixels
 source: [03-VERIFICATION.md]
 started: 2026-12-16T00:00:00Z
-updated: 2026-12-17T04:35:22.070Z
+updated: 2026-12-17T14:59:19.751Z
 ---
 
 ## Current Test
@@ -35,12 +35,20 @@ reported: "present intervals over frames 279-300 range 37.30-74.19 ms (mostly 42
 severity: major
 context: "`cargo run -p uno-host-win32 --example scene -- --frames 300`, software context, debug build, dev machine (whose session exposes only GDI Generic GL 1.1, possibly a remote session — diagnosis should rule out debug-build render cost and remote-desktop compositor rate before blaming DwmFlush pacing)"
 
+### 4. UAT test 1 re-run on the physical GPU machine: `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png`, then `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png`
+expected: No software-fallback message, exit 0, and the diff passes. The previous run failed with 'sk_surface_new_backend_render_target returned null'
+result: [pending]
+
+### 5. UAT test 3 re-run on a local console session: `cargo run --release -p uno-host-win32 --example scene -- --frames 300`
+expected: Present intervals of about 1000/refresh ms (16.7 ms at 60 Hz)
+result: [pending]
+
 ## Summary
 
-total: 3
+total: 5
 passed: 0
 issues: 3
-pending: 0
+pending: 2
 skipped: 0
 blocked: 0
 
