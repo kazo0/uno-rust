@@ -156,16 +156,13 @@ static DEPENDENCY_OBJECT_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-static RESOURCE_DICTIONARY_VTABLE: ClassVTable = ClassVTable {
+pub(crate) static RESOURCE_DICTIONARY_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_RESOURCEDICTIONARY),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_resource_dictionary),
     drain_class_data: Some(drain_resource_dictionary),
     ..ClassVTable::EMPTY
 };
-
-/// This crate's class vtables, sorted by `TypeIndex` for binary search.
-pub static VTABLES: &[&ClassVTable] = &[&RESOURCE_DICTIONARY_VTABLE];
 
 fn create_resource_dictionary(type_index: TypeIndex) -> Strong<DependencyObject> {
     let dictionary = DependencyObject::with_type(type_index, &RESOURCE_DICTIONARY_VTABLE);

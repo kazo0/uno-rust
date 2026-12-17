@@ -24,7 +24,7 @@ use crate::scoped_resources::{self, ResourceScope};
 /// The application-level dictionary seam (`CCoreServices::GetApplicationResourceDictionary`).
 /// Returns `None` until plan 04-05 installs `Application.Resources`.
 pub fn application_resources() -> Option<Strong<DependencyObject>> {
-    None
+    crate::application::Application::existing_resources()
 }
 
 /// Resolves `key` for `element` in WinUI's lookup order: the element's own `Resources`
@@ -49,6 +49,13 @@ pub fn lookup_with_scope(
     theme: Theme,
     high_contrast: bool,
 ) -> Option<Value> {
+    // System color/brush keys resolve from the host-provided system settings before any
+    // dictionary lookup (D-02 lookup side, FrameworkTheming::RebuildColorAndBrushResources).
+    if let ResourceKey::String(name) = key
+        && let Some(value) = crate::framework_theming::system_resource(name)
+    {
+        return Some(value);
+    }
     let templated_parent = namescope::templated_parent(element);
     let mut node = Node::Borrowed(element);
     loop {

@@ -215,6 +215,10 @@ impl HeadlessHost {
     /// frame-request-recording callback, and a content root with that size and scale.
     pub fn new(width_dip: f32, height_dip: f32, scale: f32) -> Result<HeadlessHost, HostError> {
         install_committed_fonts()?;
+        // D-02: a fixed light provider (the core reads no OS state).
+        uno_styling::framework_theming::install_system_settings(Arc::new(
+            uno_styling::framework_theming::FixedSystemSettings::light(),
+        ));
         let factory = SkiaDrawingFactory::load_default()?;
         let dispatcher = DispatcherQueue::create_on_current_thread(HostCallbacks {
             ctx: std::ptr::null_mut(),

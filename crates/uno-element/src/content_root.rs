@@ -237,10 +237,13 @@ impl ContentRoot {
         let old = self.state.root_visual.replace(root.clone());
         if let Some(old) = &old {
             unregister_root(old);
+            uno_styling::framework_theming::unregister_theme_root(old);
             live_tree::leave(old);
         }
         if let Some(root) = &root {
             register_root(root, &self.state);
+            // A content root is a theme root: a provider/app theme flip walks it (D-02).
+            uno_styling::framework_theming::register_theme_root(root);
             live_tree::enter(root);
         }
         request_raise_loaded_on_next_tick()

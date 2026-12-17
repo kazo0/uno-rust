@@ -2124,6 +2124,7 @@ dependencies = [
  "uno-imaging",
  "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-text",
  "uno-types",
 ]
@@ -2147,6 +2148,7 @@ dependencies = [
  "uno-host-headless",
  "uno-imaging",
  "uno-props",
+ "uno-styling",
  "uno-text",
  "uno-types",
  "windows-sys 0.101.0",

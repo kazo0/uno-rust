@@ -26,18 +26,21 @@
 //! needs-clip flag, all in `f32` (D-01) and layout-rounded through `UIElement::layout_round`.
 //! Template application is Phase 4.
 
+use std::ffi::c_void;
+
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED, EVENT_FRAMEWORKELEMENT_LOADED,
-    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_FRAMEWORKELEMENT_UNLOADED,
+    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
+    EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALTHEME,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, TYPE_FRAMEWORKELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
+use uno_props::{ClassVTable, DependencyObject, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
@@ -50,8 +53,72 @@ use crate::ui_element::{
 pub(crate) static FRAMEWORK_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_FRAMEWORKELEMENT),
     base: Some(&UI_ELEMENT_VTABLE),
+    on_created: Some(framework_element_created),
+    default_value: Some(framework_element_default_value),
     ..ClassVTable::EMPTY
 };
+
+/// `ElementTheme` values (`Microsoft.UI.Xaml.ElementTheme`).
+const ELEMENT_THEME_DEFAULT: i64 = 0;
+const ELEMENT_THEME_LIGHT: i64 = 1;
+const ELEMENT_THEME_DARK: i64 = 2;
+
+fn theme_to_element_theme(theme: Theme) -> i64 {
+    match theme {
+        Theme::Dark => ELEMENT_THEME_DARK,
+        Theme::Light => ELEMENT_THEME_LIGHT,
+        Theme::None => ELEMENT_THEME_DEFAULT,
+    }
+}
+
+/// Registers the element's theme listener when the element is created; the listener is stored
+/// on the object's theme state and dropped with it (`FrameworkElement` theme tracking, RES-05).
+fn framework_element_created(object: &Strong<DependencyObject>) {
+    uno_props::theming::register_theme_changed_listener(
+        object,
+        framework_element_theme_changed,
+        std::ptr::null_mut(),
+    );
+}
+
+/// `CFrameworkElement::RaiseActiveThemeChangedEvent` (framework.cpp): on an effective-theme
+/// change, write `ActualTheme` through `set_value_internal` (read-only DP, F-6) and raise
+/// `ActualThemeChanged` through the direct-event raise. A forced refresh whose theme did not
+/// change raises nothing.
+fn framework_element_theme_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    old_theme: Theme,
+    new_theme: Theme,
+) {
+    if old_theme == new_theme {
+        return;
+    }
+    let _ = sender.set_value_internal(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALTHEME),
+        Value::Enum(theme_to_element_theme(new_theme)),
+    );
+    let mut args = uno_props::RoutedEventArgs::new();
+    uno_props::events::raise_direct_event(
+        sender,
+        FrameworkElement::ACTUAL_THEME_CHANGED,
+        &mut args,
+    );
+}
+
+/// `FrameworkElement.ActualTheme` default before the first theme walk: the application's
+/// effective base theme (so a newly created element reports the app theme, Uno
+/// `Given_Element_Theme.ActualTheme_Matching_App_Theme`).
+fn framework_element_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    if property != PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALTHEME) {
+        return None;
+    }
+    let theme = match uno_props::theming::effective_theme(object) {
+        Theme::None => uno_styling::framework_theming::effective_base_theme(),
+        theme => theme,
+    };
+    Some(Value::Enum(theme_to_element_theme(theme)))
+}
 
 /// Entry points for `Microsoft.UI.Xaml.FrameworkElement`; instances are
 /// `Strong<DependencyObject>` like every other object.
@@ -75,6 +142,20 @@ impl FrameworkElement {
     /// LayoutManager.cpp:566-605). Not routed; the payload is in
     /// [`RoutedEventArgs::size_changed`](crate::RoutedEventArgs::size_changed).
     pub const SIZE_CHANGED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED);
+
+    /// `FrameworkElement.ActualThemeChanged`: raised when the element's effective theme
+    /// changes (direct, non-routed).
+    pub const ACTUAL_THEME_CHANGED: EventIndex =
+        EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED);
+
+    /// `FrameworkElement.ActualTheme`: the effective `ElementTheme` (`Light` = 1, `Dark` = 2),
+    /// set by the theme walk through `set_value_internal`.
+    pub fn actual_theme(element: &DependencyObject) -> i64 {
+        match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALTHEME)) {
+            Value::Enum(theme) => theme,
+            _ => ELEMENT_THEME_DEFAULT,
+        }
+    }
 
     /// `FrameworkElement.LayoutUpdated`: raised once per completed layout pass
     /// (`CLayoutManager::UpdateLayout`, LayoutManager.cpp:414-444). Not routed.

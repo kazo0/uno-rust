@@ -1,0 +1,36 @@
+{
+  "blob": "bb195d37a2f555a92de35ef7816ae965f1f9035d",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResolution.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-internal-theme-resolution-helper",
+      "name": "When_Owner_Has_Own_Theme_Returns_Own"
+    },
+    {
+      "disposition": "n/a:uno-internal-theme-resolution-helper",
+      "name": "When_Owner_Theme_Set_Overrides_Themed_Ancestor"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Owner_Theme_None_Returns_Ambient_Not_Ancestor"
+    },
+    {
+      "disposition": "n/a:uno-internal-theme-resolution-helper",
+      "name": "When_NonFrameworkElement_Owner_Has_Store_Theme_Returns_Own"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_Theme_Anywhere_Returns_App_Fallback"
+    },
+    {
+      "disposition": "n/a:uno-internal-theme-resolution-helper",
+      "name": "When_Owner_Null_Returns_App_Fallback"
+    },
+    {
+      "disposition": "n/a:uno-internal-theme-resolution-helper",
+      "name": "When_Owner_Null_Follows_Active_Theme"
+    }
+  ]
+}

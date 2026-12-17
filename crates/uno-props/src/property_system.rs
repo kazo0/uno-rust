@@ -492,10 +492,19 @@ impl DependencyObject {
         property: PropertyIndex,
         info: &Resolved,
     ) -> Result<Value, PropertyError> {
-        if let Some(hook) = self.class.default_value
-            && let Some(value) = hook(self, property)
-        {
-            return Ok(value);
+        // A class default-value hook chains to its base chain when it returns None (WinUI
+        // `GetDefaultValueInternal` chains), so a subclass inherits FrameworkElement's defaults.
+        let mut class = self.class;
+        loop {
+            if let Some(hook) = class.default_value
+                && let Some(value) = hook(self, property)
+            {
+                return Ok(value);
+            }
+            match class.base {
+                Some(base) => class = base,
+                None => break,
+            }
         }
         if let Some(prop) = info.static_info {
             return Ok(match prop.default {

@@ -76,6 +76,22 @@ impl Default for ThemeState {
 
 thread_local! {
     static NEXT_THEME_TOKEN: Cell<u64> = const { Cell::new(1) };
+    /// The application base theme (`FrameworkTheming::GetBaseTheme`): the fallback when an
+    /// element's `RequestedTheme` returns to `Default` and there is no parent theme.
+    static BASE_THEME: Cell<Theme> = const { Cell::new(Theme::Light) };
+}
+
+/// Sets the thread's application base theme (host/styling seam; `Light` by default).
+pub fn set_base_theme(theme: Theme) {
+    BASE_THEME.with(|cell| cell.set(match theme {
+        Theme::Dark => Theme::Dark,
+        _ => Theme::Light,
+    }));
+}
+
+/// The thread's application base theme.
+pub fn base_theme() -> Theme {
+    BASE_THEME.with(Cell::get)
 }
 
 /// The object's current effective theme (`CDependencyObject::GetTheme`). `Theme::None` until a
@@ -198,6 +214,10 @@ fn apply_theme_to_node(object: &DependencyObject, theme: Theme, force_refresh: b
         return;
     }
     object.theme.borrow_mut().theme = theme;
+    // Property expressions (ThemeResource references) re-resolve on the new theme first
+    // (`UpdateAllThemeReferences` before property/event notification, Theming.cpp:310); the
+    // helper snapshots the map first so no borrow is held while they run.
+    crate::expression::on_theme_changed_all(object, theme);
     let listeners: Vec<ThemeListener> = object.theme.borrow().listeners.clone();
     for listener in listeners {
         let still_registered = object
@@ -210,9 +230,6 @@ fn apply_theme_to_node(object: &DependencyObject, theme: Theme, force_refresh: b
             (listener.callback)(listener.ctx, object, old_theme, theme);
         }
     }
-    // Property expressions (ThemeResource references) re-resolve on the new theme; the helper
-    // snapshots the map first so no borrow is held while they run.
-    crate::expression::on_theme_changed_all(object, theme);
 }
 
 /// `CFrameworkElement::OnRequestedThemeChanged` (framework.cpp:3485): a `RequestedTheme`
@@ -228,7 +245,7 @@ pub fn on_requested_theme_changed(object: &DependencyObject) {
                 .map(|parent| effective_theme(&parent))
                 .unwrap_or(Theme::None);
             if parent_theme == Theme::None {
-                Theme::Light
+                base_theme()
             } else {
                 parent_theme
             }

@@ -52,6 +52,10 @@ pub type ConnectionFn = fn(&DependencyObject);
 /// Live-tree enter hook (`EnterImpl` subclass work, e.g. `Control` applying its built-in style
 /// and template): runs after the element's theme is applied and its expressions refresh.
 pub type OnEnterTreeFn = fn(&Strong<DependencyObject>);
+/// Per-object construction hook (called once by `DependencyObject::with_type` after the
+/// object is allocated, e.g. a `FrameworkElement` registering its theme listener). Not
+/// chained automatically; [`ClassVTable::find_on_created`] finds the nearest override.
+pub type CreatedFn = fn(&Strong<DependencyObject>);
 /// Collection-access hook (binding indexers): returns the object's observable collection
 /// interface when the class carries one (WinUI's `IObservableVector` QI), else `None`.
 pub type CollectionFn = fn(&DependencyObject) -> Option<Rc<dyn CollectionSource>>;
@@ -108,6 +112,9 @@ pub struct ClassVTable {
     /// theme is applied and its expressions refresh. [`ClassVTable::find_on_enter_tree`] finds
     /// the nearest override on the base chain.
     pub on_enter_tree: Option<OnEnterTreeFn>,
+    /// Per-object construction hook: runs once when an instance of this class (or a subclass
+    /// whose vtable chains here) is allocated.
+    pub on_created: Option<CreatedFn>,
     /// Collection-access hook: exposes the object's observable collection to binding indexers.
     /// Not chained automatically; [`ClassVTable::find_collection`] finds the nearest override
     /// on the base chain.
@@ -133,6 +140,7 @@ impl ClassVTable {
         on_connected: None,
         on_disconnected: None,
         on_enter_tree: None,
+        on_created: None,
         collection: None,
     };
 
@@ -185,6 +193,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.on_disconnected {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` construction hook on this class or its base chain.
+    pub fn find_on_created(&self) -> Option<CreatedFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_created {
                 return Some(hook);
             }
             class = class.base?;
