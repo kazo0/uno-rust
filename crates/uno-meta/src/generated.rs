@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x1319ffe3c7481b72;
+pub const API_FINGERPRINT: u64 = 0x2fcb4a55d32308ce;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -25050,7 +25050,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 8,
         properties: &[
             PropInfo { id: 4396, name: "CustomVisualStateManager", value_kind: 7, value_type: 913, flags: 9, target_type: 16, default: DefaultValue::Zero },
-            PropInfo { id: 4397, name: "VisualStateGroups", value_kind: 8, value_type: 0, flags: 1, target_type: 16, default: DefaultValue::Zero },
+            PropInfo { id: 4397, name: "VisualStateGroups", value_kind: 7, value_type: 0, flags: 1, target_type: 16, default: DefaultValue::Zero },
         ],
         events: &[
         ],

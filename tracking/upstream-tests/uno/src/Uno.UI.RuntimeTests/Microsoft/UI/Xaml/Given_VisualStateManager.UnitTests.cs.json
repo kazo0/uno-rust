@@ -1,0 +1,40 @@
+{
+  "blob": "bbf71f6fdfa1f42199ab6009f5110f076c05f848",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.UnitTests.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_CustomManager_Then_UseIt"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GoToStateWhileAnimating_Then_StopAnimation"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GoToStateWhileTransitionning_Then_StopTransition"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NoSetter_Then_OriginalValueRestored"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetterAffectsSameProperty_Then_OriginalValueNotRestored"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TransitionAndSetter_Then_SetterAppliedAfter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UsingStateTrigger"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UsingStateTriggerAndStoryboard"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "blob": "6952edddcfc067f6049ba04663dad58a1a63004c",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/VisualStateManagerTests/Given_VisualStateGroup_FindTransition.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_No_Perfect_Match_A_From_Only_Transition_Is_Used"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_Perfect_Match_A_From_Only_Transition_Takes_Priority_Over_A_To_Only_Transition"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_Perfect_Or_From_Only_Match_A_To_Only_Transition_Is_Used"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_Transition_Matches_None_Is_Applied"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Perfect_Match_Exists_It_Takes_Priority_Over_Partial_Matches"
+    }
+  ]
+}

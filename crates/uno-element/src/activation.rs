@@ -128,6 +128,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     &DEPENDENCY_OBJECT_VTABLE,                  // 15
     FrameworkElement::class_vtable(),           // 16
     Rectangle::class_vtable(),                  // 19
+    crate::adaptive_trigger::AdaptiveTrigger::class_vtable(), // 31
     BrushTransition::class_vtable(),            // 200
     Canvas::class_vtable(),                     // 227
     ColumnDefinition::class_vtable(),           // 234
@@ -217,7 +218,12 @@ pub static VTABLES: &[&ClassVTable] = &[
     Path::class_vtable(),                       // 883
     Polygon::class_vtable(),                    // 884
     Polyline::class_vtable(),                   // 885
+    crate::state_trigger::StateTrigger::class_vtable(), // 889
     Vector3Transition::class_vtable(),          // 906
+    crate::visual_state::VisualState::class_vtable(), // 910
+    crate::visual_state_group::VisualStateGroup::class_vtable(), // 912
+    crate::visual_state_manager::VisualStateManager::class_vtable(), // 913
+    crate::visual_transition::VisualTransition::class_vtable(), // 914
     RadialGradientBrush::class_vtable(),        // 974
     TemplateBinding::class_vtable(),            // 977
 ];

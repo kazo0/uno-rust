@@ -1055,6 +1055,20 @@
         ]
       },
       "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl:2373 declares `ToolTipTemplateSettings TemplateSettings{ get; };` (read-only); the extractor emits it without flags. Marked read_only for the TMPL-03 vehicle (plan 04-10)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.VisualStateManager",
+      "op": "set_member",
+      "member": "VisualStateGroups",
+      "value": {
+        "name": "VisualStateGroups",
+        "value_type": "object",
+        "flags": [
+          "attached"
+        ],
+        "target_type": "Microsoft.UI.Xaml.FrameworkElement"
+      },
+      "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes2.idl:895 declares `static Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.VisualStateGroup> GetVisualStateGroups(FrameworkElement)`; XamlOM types the attached property as the internal Microsoft.UI.Xaml.Internal.VisualStateGroupCollection, which the model does not carry, so no value could be stored. Typed as object so the code-built group collection (a DependencyObjectCollection of VisualStateGroups) can be set on a template root (TMPL-04, plan 04-11)."
     }
   ]
 }
