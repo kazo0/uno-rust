@@ -1641,18 +1641,31 @@ fn itemize_and_shape(
     let mut font_break_index = 0usize;
     let mut start = 0usize;
     let mut pending_glyphs: Vec<Glyph> = Vec::new();
+    // C-CR-01: never index past the bidi breaks; fall back to a terminal break (deviation 03-24).
+    let bidi_fallback = (
+        text.len(),
+        bidi_breaks
+            .last()
+            .map_or(FlowDirection::LeftToRight, |&(_, direction)| direction),
+    );
     while run_break_index < run_breaks.len() {
         let run_index = run_break_index;
         let next_run_break = run_breaks[run_index].end;
         let next_script_break = script_breaks[script_break_index];
-        let next_bidi_break = bidi_breaks[bidi_break_index].0;
+        debug_assert!(
+            bidi_break_index < bidi_breaks.len(),
+            "bidi breaks exhausted before the text end"
+        );
+        let (next_bidi_break, direction) = bidi_breaks
+            .get(bidi_break_index)
+            .copied()
+            .unwrap_or(bidi_fallback);
         let next_font_break = font_breaks[font_break_index].0;
         let next_break = next_run_break
             .min(next_script_break)
             .min(next_bidi_break)
             .min(next_font_break);
         let font_details = font_breaks[font_break_index].1.clone();
-        let direction = bidi_breaks[bidi_break_index].1;
 
         if next_break == next_run_break {
             run_break_index += 1;
