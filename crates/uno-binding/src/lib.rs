@@ -7,6 +7,7 @@
 
 pub mod bindable_object;
 pub mod external_object_reference;
+pub mod property_path_parser;
 
 use uno_props::ClassVTable;
 
@@ -14,6 +15,7 @@ pub use bindable_object::{
     BindableObject, BindingSource, IndexKey, PropertyChangeFn, SourceError,
 };
 pub use external_object_reference::ExternalObjectReference;
+pub use property_path_parser::{PathParseError, PathParseErrorKind, PathStep, parse};
 
 /// Every class vtable owned by this crate, sorted by `TypeIndex` for binary search (no per-type
 /// registration at startup, PROJECT.md binary-size rule). `uno-element` activation falls through
