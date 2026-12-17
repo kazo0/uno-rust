@@ -107,7 +107,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Animation (ANIM)
 
 - [x] **ANIM-01**: `Storyboard` and `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`, Begin/Stop/Pause/Seek, `Completed`).
-- [ ] **ANIM-02**: `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames`, easing functions.
+- [x] **ANIM-02**: `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames`, easing functions.
 - [ ] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
 - [x] **ANIM-04**: UI-thread animation everywhere, with the dependent/independent seam kept for a later compositor thread.
 
@@ -268,7 +268,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CTRL-03 | Phase 8 | Pending |
 | CTRL-04 | Phase 7 | Pending |
 | ANIM-01 | Phase 4 | Complete |
-| ANIM-02 | Phase 4 | Pending |
+| ANIM-02 | Phase 4 | Complete |
 | ANIM-03 | Phase 4 | Pending |
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Pending |
