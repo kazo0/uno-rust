@@ -37,6 +37,13 @@ unsafe extern "C" fn gl_get_proc_trampoline(
     }
 }
 
+/// Clamps a framebuffer's GL_SAMPLES to Skia's max for RGBA8, floored at 0.
+/// Uno `SkiaDrawingFactory.cs:211-214`: an unclamped count makes surface creation return
+/// null instead of quietly downgrading MSAA.
+fn clamp_sample_count(samples: i32, max: i32) -> i32 {
+    samples.min(max).max(0)
+}
+
 /// GPU state for one GL context. `!Send`: created on and owned by the render thread (PITFALLS 11).
 pub struct SkiaGlTarget {
     lib: Arc<SkiaLibrary>,
@@ -131,6 +138,16 @@ impl GlRenderTarget for SkiaGlTarget {
         // Wrap the framebuffer fresh each frame; the GR context is cached for its lifetime.
         self.surface = None;
         self.session = None;
+        // SAFETY: context is the live direct context owned by this target.
+        let max_samples = unsafe {
+            self.lib
+                .sk
+                .gr_recording_context_get_max_surface_sample_count_for_color_type(
+                    self.context as *mut sys::gr_recording_context_t,
+                    sys::sk_colortype_t_RGBA_8888_SK_COLORTYPE,
+                )
+        };
+        let samples = clamp_sample_count(samples, max_samples);
         let info = sys::gr_gl_framebufferinfo_t {
             fFBOID: framebuffer,
             // GL_RGBA8 (Uno `ToGlSizedFormat` for Rgba8888).
