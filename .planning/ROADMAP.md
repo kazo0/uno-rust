@@ -225,7 +225,7 @@ Plans:
 - [ ] 04-01-PLAN.md — Foundation: `uno-styling`/`uno-anim`/`uno-binding` scaffolds + workspace deps, `uno-props` seams F-1..F-7 (expression map, diagnostics sink, namescope move, theme walk over properties, struct values, internal read-only set, direct-event raise), API-model patches (`Application` D-01a, markup types, `DefaultStyleKey`), tracker re-disposition (RES-05, BIND-04)
 - [ ] 04-02-PLAN.md — ResourceDictionary: merged/theme dictionaries, lazy, `x:Shared`, WinUI lookup order, template definition scopes, implicit type-keyed walk (RES-01)
 - [ ] 04-03-PLAN.md — Animation engine: Timeline/Storyboard/TimeManager on the fake clock, `frame()` tick, animation precedence, handoff, dependent/independent seam (ANIM-01, ANIM-04)
-- [ ] 04-04-PLAN.md — Binding sources: `BindableObject` trait + `ExternalObjectReference` (D-03), PropertyPathParser, per-step listeners, collection notification (BIND-02)
+- [ ] 04-04-PLAN.md — Binding sources: `BindableObject` trait + `ExternalObjectReference` (D-03), PropertyPathParser, per-step listeners, collection notification (BIND-01 path half, BIND-02)
 - [ ] 04-05-PLAN.md — ThemeResource live re-resolution, system-settings provider (D-02), `Application` + D-13 deviation, `DebugSettings`, `ActualTheme`/`ActualThemeChanged` (RES-02, RES-05)
 - [ ] 04-06-PLAN.md — Animation types: Double/Color/Point/Object animations, every key-frame family, 11 easing functions, KeySpline (ANIM-02)
 - [ ] 04-07-PLAN.md — Binding expressions: modes, converters, Fallback/TargetNull, UpdateSourceTrigger, RelativeSource/ElementName, DataContext activation; binding diagnostics + `DebugSettings.BindingFailed` (D-04a) (BIND-01, BIND-04)
