@@ -101,6 +101,24 @@ pub struct KeyTime {
     pub time_span_ticks: i64,
 }
 
+/// `Microsoft.UI.Xaml.Media.Animation.RepeatBehavior` (WinRT `TimeSpan` is 100 ns ticks).
+///
+/// WinUI stores a type tag plus count/duration fields (`RepeatBehaviorVO`); here the tag and
+/// its payload are one enum. The default is `Count(1.0)` (`RepeatBehaviorVO::s_defaultCount`
+/// is `1.0f` with `RepeatBehaviorType::Count`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RepeatBehavior {
+    Count(f64),
+    Duration(i64),
+    Forever,
+}
+
+impl Default for RepeatBehavior {
+    fn default() -> Self {
+        RepeatBehavior::Count(1.0)
+    }
+}
+
 /// Failure of a string converter, with the byte offset where parsing stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConvertError {

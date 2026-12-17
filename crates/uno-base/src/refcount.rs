@@ -251,6 +251,30 @@ pub struct Weak<T: Owner> {
 }
 
 impl<T: Owner> Weak<T> {
+    /// Creates a weak reference from a borrow of a live object.
+    ///
+    /// `value` must be the value of an object allocated by [`Strong::new`] (every object in the
+    /// core is), since the owning `RcBox` pointer is recovered with `offset_of!`. Used by the
+    /// diagnostics sink to keep a `Weak` target without holding a `Strong`.
+    pub fn from_ref(value: &T) -> Self {
+        let value_ptr = std::ptr::from_ref(value).cast::<u8>();
+        let offset = std::mem::offset_of!(RcBox<T>, value);
+        // SAFETY: `value` is borrowed from a live `RcBox<T>` allocated by `Strong::new`; its
+        // address minus the `value` field offset is the `RcBox` allocation start.
+        let box_ptr = value_ptr.wrapping_sub(offset).cast::<RcBox<T>>();
+        let ptr = NonNull::new(box_ptr.cast_mut()).expect("object pointer is non-null");
+        // SAFETY: the `RcBox` is alive for at least the borrow of `value`.
+        let header = unsafe { &(*box_ptr).header };
+        let prev = header.weak.get();
+        header
+            .weak
+            .set(prev.checked_add(1).expect("weak count overflow"));
+        Weak {
+            ptr,
+            _not_send_sync: PhantomData,
+        }
+    }
+
     fn header(&self) -> &ObjHeader {
         // SAFETY: a `Weak` keeps the allocation (header) alive until it drops.
         unsafe { &self.ptr.as_ref().header }

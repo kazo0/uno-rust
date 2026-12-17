@@ -37,7 +37,7 @@
       "name": "When_IsTextScaleFactorEnabled_Propagates_To_Inlines"
     },
     {
-      "disposition": "awaiting:phase4:font-scale-service",
+      "disposition": "awaiting:v2:font-scale-service",
       "name": "When_TextScaleFactorChanges_Nested_Inlines_Are_Invalidated"
     },
     {

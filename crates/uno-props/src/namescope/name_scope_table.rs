@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use uno_base::Strong;
-use uno_props::DependencyObject;
+use crate::DependencyObject;
 
 use super::name_scope_table_entry::NameScopeTableEntry;
 use super::NameScopeError;

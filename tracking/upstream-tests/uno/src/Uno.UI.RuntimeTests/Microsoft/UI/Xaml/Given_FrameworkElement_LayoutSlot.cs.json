@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase4:templates",
+      "disposition": "awaiting:04-10:templates",
       "name": "When_Border_Applied_In_Templated_Control"
     },
     {
-      "disposition": "awaiting:phase4:templates",
+      "disposition": "awaiting:04-10:templates",
       "name": "When_Border_Applied_In_Templated_Control_And_Page"
     },
     {

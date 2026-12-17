@@ -12,7 +12,7 @@
 //! ElementStub) arrive with Phase 6.
 
 use uno_base::{Strong, Weak};
-use uno_props::DependencyObject;
+use crate::DependencyObject;
 
 /// A namescope table entry: a weak reference to the named element.
 pub struct NameScopeTableEntry {

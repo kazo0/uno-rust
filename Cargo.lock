@@ -2010,10 +2010,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
+name = "uno-anim"
+version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-meta",
+ "uno-props",
+ "uno-types",
+]
+
+[[package]]
 name = "uno-base"
 version = "0.0.0"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "uno-binding"
+version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-meta",
+ "uno-props",
+ "uno-types",
 ]
 
 [[package]]
@@ -2054,7 +2074,9 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "uno-anim",
  "uno-base",
+ "uno-binding",
  "uno-composition",
  "uno-dispatch",
  "uno-gfx",
@@ -2063,6 +2085,7 @@ dependencies = [
  "uno-imaging",
  "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-text",
  "uno-types",
 ]
@@ -2163,6 +2186,16 @@ name = "uno-skia-sys"
 version = "0.0.0"
 dependencies = [
  "libloading 0.9.1",
+]
+
+[[package]]
+name = "uno-styling"
+version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-meta",
+ "uno-props",
+ "uno-types",
 ]
 
 [[package]]

@@ -1,31 +1,30 @@
-//! The template namescope table: one per templated parent (TREE-02).
+//! The standard namescope table, for pages, UserControls and other non-templated roots
+//! (TREE-02).
 //!
 //! Port of:
-//!   winui@14364e6c src/dxaml/xcp/components/namescope/lib/TemplateNameScopeTable.h
-//!   winui@14364e6c src/dxaml/xcp/components/namescope/lib/TemplateNameScopeTable.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/namescope/lib/StandardNameScopeTable.h
+//!   winui@14364e6c src/dxaml/xcp/components/namescope/lib/StandardNameScopeTable.cpp
 //!
-//! WinUI's `TemplateNameScopeTable` shares a string -> index table in `CTemplateContent` and
-//! stores a per-instance vector of entries indexed by it, so two instances of one template
-//! keep separate entries. `TemplateContent` (and that shared name index) arrives with template
-//! expansion in Phase 4; until then each table owns its sorted name map, which gives the same
-//! per-instance isolation and exact lookup.
+//! WinUI's `StandardNameScopeTable` stores a `containers::vector_map<xstring_ptr,
+//! NameScopeTableEntry>` keyed by name. Here a `BTreeMap` keeps the same sorted, exact
+//! (case-sensitive) UTF-8 lookup.
 
 use std::collections::BTreeMap;
 
 use uno_base::Strong;
-use uno_props::DependencyObject;
+use crate::DependencyObject;
 
-use super::NameScopeError;
-use super::name_scope_table::{NameScopeTable, lookup_in_map, register_in_map};
+use super::name_scope_table::{lookup_in_map, register_in_map, NameScopeTable};
 use super::name_scope_table_entry::NameScopeTableEntry;
+use super::NameScopeError;
 
-/// Per-template-instance namescope table.
+/// Page/UserControl namescope table: one table per namescope owner.
 #[derive(Default)]
-pub struct TemplateNameScopeTable {
+pub struct StandardNameScopeTable {
     entries: BTreeMap<String, NameScopeTableEntry>,
 }
 
-impl TemplateNameScopeTable {
+impl StandardNameScopeTable {
     /// An empty table.
     pub fn new() -> Self {
         Self::default()
@@ -42,7 +41,7 @@ impl TemplateNameScopeTable {
     }
 }
 
-impl NameScopeTable for TemplateNameScopeTable {
+impl NameScopeTable for StandardNameScopeTable {
     fn register_name(
         &mut self,
         name: &str,

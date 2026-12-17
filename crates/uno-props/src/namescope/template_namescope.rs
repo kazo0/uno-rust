@@ -13,7 +13,7 @@
 //! `FrameworkElement::find_name` resolves it through the template table.
 
 use uno_base::{Strong, Weak};
-use uno_props::DependencyObject;
+use crate::DependencyObject;
 
 use super::name_scope_root::NameScopeType;
 use super::{NameScopeError, with_root};

@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_Native"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_Native_And_Collected"
     },
     {

@@ -869,6 +869,153 @@
         ]
       },
       "reason": "Not present in XamlOM at 14364e6c: RadialGradientBrush is a WinUI controls runtimeclass (winui@14364e6c src/controls/dev/RadialGradientBrush/RadialGradientBrush.idl, unsealed, derives from XamlCompositionBrushBase, defaults Center/GradientOrigin 0.5,0.5, RadiusX/RadiusY 0.5, MappingMode RelativeToBoundingBox, SpreadMethod Pad) outside the Microsoft.UI.Xaml core extraction. Uno src/Uno.UI/UI/Xaml/Media/RadialGradientBrush.cs declares the same DPs; crates/uno-element/src/radial_gradient_brush.rs Implements it (LAYT-08). InterpolationSpace (Microsoft.UI.Composition.CompositionColorSpace, [NotImplemented] in Uno) and the GradientStops IObservableVector (not a DP) are not modelled."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Application",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Application",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Current",
+            "value_type": "Microsoft.UI.Xaml.Application",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "DebugSettings",
+            "value_type": "Microsoft.UI.Xaml.DebugSettings",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "FocusVisualKind",
+            "value_type": "Microsoft.UI.Xaml.FocusVisualKind"
+          },
+          {
+            "name": "HighContrastAdjustment",
+            "value_type": "Microsoft.UI.Xaml.ApplicationHighContrastAdjustment"
+          },
+          {
+            "name": "RequestedTheme",
+            "value_type": "Microsoft.UI.Xaml.ApplicationTheme"
+          },
+          {
+            "name": "Resources",
+            "value_type": "Microsoft.UI.Xaml.ResourceDictionary"
+          }
+        ]
+      },
+      "reason": "Missing from the extracted xamlom.json (the IDL check excluded it or its hand-written XamlOM declaration at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:3163 was not extracted). Public surface follows the WinUI IDL at the pin (winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes2.idl:703-749): Current, Resources, RequestedTheme, DebugSettings, FocusVisualKind, HighContrastAdjustment — and deliberately NO public ActualTheme, ActualThemeChanged or HighContrast (D-01a). Phase 6 extends the same type (D-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.MarkupExtensionBase",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.MarkupExtensionBase",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": []
+      },
+      "reason": "XamlOM declares MarkupExtensionBase at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:4525 as a class deriving from DependencyObject with IsHiddenFromIdl=true, so the IDL check excluded it from xamlom.json. Added as the base type of StaticResource, ThemeResource, CustomResource and TemplateBinding (D-10, plan 04-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.StaticResource",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.StaticResource",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ResourceKey",
+            "value_type": "string"
+          }
+        ]
+      },
+      "reason": "XamlOM declares StaticResource at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:4099-4118 (sealed markup extension, string ResourceKey) but it is absent from the public IDL, so the IDL check excluded it from xamlom.json. Added for the resource markup surface (D-10, plan 04-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.CustomResource",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.CustomResource",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ResourceKey",
+            "value_type": "string"
+          }
+        ]
+      },
+      "reason": "XamlOM declares CustomResource at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:4120-4139 (sealed markup extension, string ResourceKey) but it is absent from the public IDL, so the IDL check excluded it from xamlom.json. Added for the resource markup surface (D-10, plan 04-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.ThemeResource",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.ThemeResource",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ResourceKey",
+            "value_type": "string"
+          }
+        ]
+      },
+      "reason": "XamlOM declares ThemeResource at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:4141-4163 (sealed markup extension, string ResourceKey) but it is absent from the public IDL, so the IDL check excluded it from xamlom.json. Added for the resource markup surface (D-10, plan 04-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Data.TemplateBinding",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Data.TemplateBinding",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Property",
+            "value_type": "Microsoft.UI.Xaml.DependencyProperty"
+          }
+        ]
+      },
+      "reason": "XamlOM declares TemplateBinding at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Data.cs:564-583 (sealed markup extension, Property) but it is absent from the public IDL, so the IDL check excluded it from xamlom.json. Property is typed as the internal DependencyPropertyProxy in XamlOM; the public type is Microsoft.UI.Xaml.DependencyProperty, matching the Setter.Property override above (D-10, plan 04-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Control",
+      "op": "set_member",
+      "member": "DefaultStyleKey",
+      "value": {
+        "name": "DefaultStyleKey",
+        "value_type": "object",
+        "flags": []
+      },
+      "reason": "XamlOM declares protected Object DefaultStyleKey on Control at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs:3215-3216; the extractor omits protected members. Public IDL at the pin (src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes.idl:4031,4041) declares DefaultStyleKeyProperty and the protected DefaultStyleKey member. Added as a property so DefaultStyleKey-based style lookup has a model entry (D-10, plan 04-01)."
     }
   ]
 }

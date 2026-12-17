@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x7573b04cf1d47203;
+pub const API_FINGERPRINT: u64 = 0x2c5fb35615bb1131;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -315,6 +315,7 @@ pub const PROP_CONTROL_BORDERBRUSH: u32 = 17;
 pub const PROP_CONTROL_BORDERTHICKNESS: u32 = 18;
 pub const PROP_CONTROL_CHARACTERSPACING: u32 = 1274;
 pub const PROP_CONTROL_CORNERRADIUS: u32 = 19;
+pub const PROP_CONTROL_DEFAULTSTYLEKEY: u32 = 4726;
 pub const PROP_CONTROL_DEFAULTSTYLERESOURCEURI: u32 = 1275;
 pub const PROP_CONTROL_ELEMENTSOUNDMODE: u32 = 1276;
 pub const PROP_CONTROL_FONTFAMILY: u32 = 20;
@@ -5797,6 +5798,22 @@ pub const PROP_RADIALGRADIENTBRUSH_MAPPINGMODE: u32 = 4716;
 pub const PROP_RADIALGRADIENTBRUSH_RADIUSX: u32 = 4717;
 pub const PROP_RADIALGRADIENTBRUSH_RADIUSY: u32 = 4718;
 pub const PROP_RADIALGRADIENTBRUSH_SPREADMETHOD: u32 = 4719;
+pub const TYPE_APPLICATION: u32 = 975;
+pub const PROP_APPLICATION_CURRENT: u32 = 4720;
+pub const PROP_APPLICATION_DEBUGSETTINGS: u32 = 4721;
+pub const PROP_APPLICATION_FOCUSVISUALKIND: u32 = 4722;
+pub const PROP_APPLICATION_HIGHCONTRASTADJUSTMENT: u32 = 4723;
+pub const PROP_APPLICATION_REQUESTEDTHEME: u32 = 4724;
+pub const PROP_APPLICATION_RESOURCES: u32 = 4725;
+pub const TYPE_CUSTOMRESOURCE: u32 = 976;
+pub const PROP_CUSTOMRESOURCE_RESOURCEKEY: u32 = 4727;
+pub const TYPE_TEMPLATEBINDING: u32 = 977;
+pub const PROP_TEMPLATEBINDING_PROPERTY: u32 = 4728;
+pub const TYPE_MARKUPEXTENSIONBASE: u32 = 978;
+pub const TYPE_STATICRESOURCE: u32 = 979;
+pub const PROP_STATICRESOURCE_RESOURCEKEY: u32 = 4729;
+pub const TYPE_THEMERESOURCE: u32 = 980;
+pub const PROP_THEMERESOURCE_RESOURCEKEY: u32 = 4730;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -6046,6 +6063,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 18, name: "BorderThickness", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1274, name: "CharacterSpacing", value_kind: 3, value_type: 0, flags: 28, target_type: 0, default: DefaultValue::I32(0) },
             PropInfo { id: 19, name: "CornerRadius", value_kind: 10, value_type: 477, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4726, name: "DefaultStyleKey", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1275, name: "DefaultStyleResourceUri", value_kind: 7, value_type: 937, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1276, name: "ElementSoundMode", value_kind: 9, value_type: 551, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 20, name: "FontFamily", value_kind: 7, value_type: 779, flags: 28, target_type: 0, default: DefaultValue::Computed },
@@ -26392,6 +26410,118 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 975,
+        name: "Microsoft.UI.Xaml.Application",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4720, name: "Current", value_kind: 7, value_type: 975, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4721, name: "DebugSettings", value_kind: 7, value_type: 508, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4722, name: "FocusVisualKind", value_kind: 9, value_type: 560, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4723, name: "HighContrastAdjustment", value_kind: 9, value_type: 32, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4724, name: "RequestedTheme", value_kind: 9, value_type: 35, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4725, name: "Resources", value_kind: 7, value_type: 874, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 976,
+        name: "Microsoft.UI.Xaml.CustomResource",
+        base: 978,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 4727, name: "ResourceKey", value_kind: 6, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 977,
+        name: "Microsoft.UI.Xaml.Data.TemplateBinding",
+        base: 978,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 4728, name: "Property", value_kind: 7, value_type: 510, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 978,
+        name: "Microsoft.UI.Xaml.MarkupExtensionBase",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 979,
+        name: "Microsoft.UI.Xaml.StaticResource",
+        base: 978,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 4729, name: "ResourceKey", value_kind: 6, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 980,
+        name: "Microsoft.UI.Xaml.ThemeResource",
+        base: 978,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 4730, name: "ResourceKey", value_kind: 6, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -26429,6 +26559,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Input.PointerDeviceType", 29),
     ("Microsoft.UI.WindowId", 30),
     ("Microsoft.UI.Xaml.AdaptiveTrigger", 31),
+    ("Microsoft.UI.Xaml.Application", 975),
     ("Microsoft.UI.Xaml.ApplicationHighContrastAdjustment", 32),
     ("Microsoft.UI.Xaml.ApplicationInitializationCallbackParams", 33),
     ("Microsoft.UI.Xaml.ApplicationRequiresPointerMode", 34),
@@ -26888,6 +27019,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.WrapGrid", 475),
     ("Microsoft.UI.Xaml.Controls.ZoomMode", 476),
     ("Microsoft.UI.Xaml.CornerRadius", 477),
+    ("Microsoft.UI.Xaml.CustomResource", 976),
     ("Microsoft.UI.Xaml.Data.Binding", 478),
     ("Microsoft.UI.Xaml.Data.BindingBase", 479),
     ("Microsoft.UI.Xaml.Data.BindingExpression", 480),
@@ -26914,6 +27046,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Data.PropertyChangedEventArgs", 501),
     ("Microsoft.UI.Xaml.Data.RelativeSource", 502),
     ("Microsoft.UI.Xaml.Data.RelativeSourceMode", 503),
+    ("Microsoft.UI.Xaml.Data.TemplateBinding", 977),
     ("Microsoft.UI.Xaml.Data.UpdateSourceTrigger", 504),
     ("Microsoft.UI.Xaml.DataContextChangedEventArgs", 505),
     ("Microsoft.UI.Xaml.DataTemplate", 506),
@@ -27087,6 +27220,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Markup.XamlMarkupHelper", 672),
     ("Microsoft.UI.Xaml.Markup.XamlReader", 673),
     ("Microsoft.UI.Xaml.Markup.XmlnsDefinition", 674),
+    ("Microsoft.UI.Xaml.MarkupExtensionBase", 978),
     ("Microsoft.UI.Xaml.Media.AlignmentX", 675),
     ("Microsoft.UI.Xaml.Media.AlignmentY", 676),
     ("Microsoft.UI.Xaml.Media.Animation.AddDeleteThemeTransition", 677),
@@ -27308,6 +27442,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.SizeHelper", 888),
     ("Microsoft.UI.Xaml.StateTrigger", 889),
     ("Microsoft.UI.Xaml.StateTriggerBase", 890),
+    ("Microsoft.UI.Xaml.StaticResource", 979),
     ("Microsoft.UI.Xaml.Style", 21),
     ("Microsoft.UI.Xaml.TargetPropertyPath", 891),
     ("Microsoft.UI.Xaml.TextAlignment", 892),
@@ -27315,6 +27450,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.TextReadingOrder", 894),
     ("Microsoft.UI.Xaml.TextTrimming", 895),
     ("Microsoft.UI.Xaml.TextWrapping", 896),
+    ("Microsoft.UI.Xaml.ThemeResource", 980),
     ("Microsoft.UI.Xaml.Thickness", 897),
     ("Microsoft.UI.Xaml.TransitionParent", 898),
     ("Microsoft.UI.Xaml.TransitionTrigger", 899),
@@ -29783,4 +29919,15 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4717, 974),
     (4718, 974),
     (4719, 974),
+    (4720, 975),
+    (4721, 975),
+    (4722, 975),
+    (4723, 975),
+    (4724, 975),
+    (4725, 975),
+    (4726, 5),
+    (4727, 976),
+    (4728, 977),
+    (4729, 979),
+    (4730, 980),
 ];

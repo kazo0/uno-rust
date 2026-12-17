@@ -172,11 +172,21 @@ pub static VTABLES: &[&ClassVTable] = &[
     RadialGradientBrush::class_vtable(),        // 974
 ];
 
-fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
-    VTABLES
+fn search_vtables(
+    tables: &'static [&'static ClassVTable],
+    type_index: TypeIndex,
+) -> Option<&'static ClassVTable> {
+    tables
         .binary_search_by_key(&type_index, |vtable| vtable.type_index)
         .ok()
-        .map(|index| VTABLES[index])
+        .map(|index| tables[index])
+}
+
+fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
+    search_vtables(VTABLES, type_index)
+        .or_else(|| search_vtables(uno_styling::vtables(), type_index))
+        .or_else(|| search_vtables(uno_anim::vtables(), type_index))
+        .or_else(|| search_vtables(uno_binding::vtables(), type_index))
 }
 
 fn create_with(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {

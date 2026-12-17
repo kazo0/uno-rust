@@ -1,0 +1,32 @@
+{
+  "blob": "0393c914a604c451d955bf03b0084d6f7a747003",
+  "path": "src/Uno.UI.UnitTests/Animations/Given_RepeatBehavior.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Formatted_Through_IFormattable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatBehavior_From_String"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatBehavior_Is_Count"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatBehavior_Is_Forever"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatBehavior_Is_TimeSpan"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ToString_Matches_WinUI"
+    }
+  ]
+}

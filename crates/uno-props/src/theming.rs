@@ -23,6 +23,7 @@
 //! The walk is iterative (explicit stack) so a deep tree cannot overflow the stack (T-02-33).
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::ffi::c_void;
 
 use uno_base::Strong;
@@ -141,15 +142,19 @@ fn notify_theme_changed_inner(object: &DependencyObject, theme: Theme, force_ref
     object.theme.borrow_mut().processing = true;
     let mut visited: Vec<Strong<DependencyObject>> = Vec::new();
     let mut stack: Vec<(Strong<DependencyObject>, Theme)> = Vec::new();
+    // Cycle guard: every node is queued at most once, whether reached as a tree child or as an
+    // object held in a sparse property (T-04-02).
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    seen.insert(ptr_key(object));
 
     apply_theme_to_node(object, theme, force_refresh);
-    push_children(object, theme, &mut stack);
+    push_children(object, theme, &mut stack, &mut seen);
     while let Some((node, incoming)) = stack.pop() {
         let effective = requested_theme_override(&node, incoming);
         node.theme.borrow_mut().processing = true;
         visited.push(node.clone());
         apply_theme_to_node(&node, effective, force_refresh);
-        push_children(&node, effective, &mut stack);
+        push_children(&node, effective, &mut stack, &mut seen);
     }
 
     object.theme.borrow_mut().processing = false;
@@ -158,12 +163,31 @@ fn notify_theme_changed_inner(object: &DependencyObject, theme: Theme, force_ref
     }
 }
 
+fn ptr_key(object: &DependencyObject) -> usize {
+    std::ptr::from_ref(object) as usize
+}
+
 fn push_children(
     object: &DependencyObject,
     theme: Theme,
     stack: &mut Vec<(Strong<DependencyObject>, Theme)>,
+    seen: &mut BTreeSet<usize>,
 ) {
-    for child in children_of(object).into_iter().rev() {
+    let mut children = Vec::new();
+    for child in children_of(object) {
+        if seen.insert(ptr_key(&child)) {
+            children.push(child);
+        }
+    }
+    // WinUI `NotifyThemeChangedCoreImpl` also visits object-valued sparse properties (a
+    // `SolidColorBrush` held in a property is notified), skipping objects already pushed as
+    // tree children.
+    for value in object.stored_object_values() {
+        if seen.insert(ptr_key(&value)) {
+            children.push(value);
+        }
+    }
+    for child in children.into_iter().rev() {
         stack.push((child, theme));
     }
 }
@@ -186,6 +210,9 @@ fn apply_theme_to_node(object: &DependencyObject, theme: Theme, force_refresh: b
             (listener.callback)(listener.ctx, object, old_theme, theme);
         }
     }
+    // Property expressions (ThemeResource references) re-resolve on the new theme; the helper
+    // snapshots the map first so no borrow is held while they run.
+    crate::expression::on_theme_changed_all(object, theme);
 }
 
 /// `CFrameworkElement::OnRequestedThemeChanged` (framework.cpp:3485): a `RequestedTheme`

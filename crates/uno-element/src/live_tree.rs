@@ -105,6 +105,12 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
         // with an established theme takes that theme synchronously.
         uno_props::theming::apply_enter_theme(&element);
+        // Expression refresh (ThemeResource, TemplateBinding, Binding) and the class's
+        // enter hook (built-in style/template application) run after the theme is applied.
+        uno_props::expression::on_enter_all(&element);
+        if let Some(on_enter_tree) = element.class().find_on_enter_tree() {
+            on_enter_tree(&element);
+        }
         let children = children_of(&element);
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
@@ -123,6 +129,7 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
             event_manager::queue_unloaded(&element);
         }
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        uno_props::expression::on_leave_all(&element);
         event_manager::remove_requests(&element);
         // A leaving element stops owning its brushes (T-03-44).
         crate::brush_paint::release_owner(&element);

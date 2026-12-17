@@ -46,6 +46,9 @@ pub type RecordFn = fn(&DependencyObject, &mut dyn DrawingSession, &dyn DrawingF
 /// `XamlCompositionBrushBase.OnConnected`/`OnDisconnected` (plan 03-20): the brush gained its
 /// first on-screen owner or lost its last one.
 pub type ConnectionFn = fn(&DependencyObject);
+/// Live-tree enter hook (`EnterImpl` subclass work, e.g. `Control` applying its built-in style
+/// and template): runs after the element's theme is applied and its expressions refresh.
+pub type OnEnterTreeFn = fn(&Strong<DependencyObject>);
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -95,6 +98,10 @@ pub struct ClassVTable {
     pub on_connected: Option<ConnectionFn>,
     /// `XamlCompositionBrushBase.OnDisconnected`: the last live element using the brush left.
     pub on_disconnected: Option<ConnectionFn>,
+    /// Live-tree enter hook: called by `uno-element`'s live-tree Enter walk after the element's
+    /// theme is applied and its expressions refresh. [`ClassVTable::find_on_enter_tree`] finds
+    /// the nearest override on the base chain.
+    pub on_enter_tree: Option<OnEnterTreeFn>,
 }
 
 impl ClassVTable {
@@ -115,6 +122,7 @@ impl ClassVTable {
         record: None,
         on_connected: None,
         on_disconnected: None,
+        on_enter_tree: None,
     };
 
     /// The first non-`None` measure override on this class or its base chain.
@@ -166,6 +174,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.on_disconnected {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_enter_tree` hook on this class or its base chain.
+    pub fn find_on_enter_tree(&self) -> Option<OnEnterTreeFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_enter_tree {
                 return Some(hook);
             }
             class = class.base?;

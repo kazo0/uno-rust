@@ -21,7 +21,7 @@
       "name": "When_SetValue_Null_And_ValueType_Has_No_Default_Then_GetValue_Null"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_TwoWay_Binding_Writes_Into_Struct_Default_Then_Other_Properties_Keep_Theirs"
     },
     {
