@@ -1215,7 +1215,7 @@ fn when_theme_changed_implicit_style() {
         DARK,
         "the implicit style's ThemeResource setter re-resolved on the theme flip"
     );
-    let _ = framework_theming::clear_system_settings();
+    framework_theming::clear_system_settings();
 }
 
 fn solid_brush_with_color(color: Color) -> Strong<DependencyObject> {

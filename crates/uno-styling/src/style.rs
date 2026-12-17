@@ -161,6 +161,10 @@ struct ElementStyleState {
     implicit: Option<AppliedStyle>,
     built_in: Option<AppliedStyle>,
     built_in_applied: bool,
+    /// Whether this element or one of its ancestors carries a `Resources` dictionary. Lets the
+    /// enter hook skip the ancestor walk on a deep chain with no resources (O(n) instead of
+    /// O(n^2) on a 10,000-deep tree).
+    ancestry_has_resources: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -555,6 +559,23 @@ impl Style {
             element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE)),
             Value::Object(_)
         ) {
+            return Vec::new();
+        }
+        // No implicit style can exist without a resource dictionary on this element, an
+        // ancestor, or the application. Recording the ancestor flag keeps a deep chain with no
+        // resources O(n) instead of walking every ancestor for every element.
+        let own_resources = crate::resource_resolver::resources_dictionary(element).is_some();
+        let parent_resources = element.parent().is_some_and(|parent| {
+            crate::resource_resolver::resources_dictionary(&parent).is_some()
+                || parent
+                    .style_state::<ElementStyleState, _>(|state| state.ancestry_has_resources)
+                    .unwrap_or(false)
+        });
+        if own_resources || parent_resources {
+            element.with_style_state::<ElementStyleState, _>(|state| {
+                state.ancestry_has_resources = true;
+            });
+        } else if crate::resource_resolver::application_resources().is_none() {
             return Vec::new();
         }
         let theme = resolution_theme(element);

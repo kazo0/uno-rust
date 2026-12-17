@@ -426,11 +426,20 @@ impl DependencyObject {
         }
     }
 
-    /// Runs the class's pre-mutation validation hook, when it has one.
+    /// Runs the class's pre-mutation validation hook, when it has one. The nearest hook on the
+    /// base chain runs (a derived hook chains to `base` explicitly, like `on_property_changed`),
+    /// so a subclass without its own hook inherits the base class's validation (e.g. a Control
+    /// subclass inherits FrameworkElement's `Style` TargetType validation).
     fn validate_class(&self, property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
-        match self.class.validate_set {
-            Some(validate) => validate(self, property, value),
-            None => Ok(()),
+        let mut class = self.class;
+        loop {
+            if let Some(validate) = class.validate_set {
+                return validate(self, property, value);
+            }
+            match class.base {
+                Some(base) => class = base,
+                None => return Ok(()),
+            }
         }
     }
 
