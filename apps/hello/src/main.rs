@@ -4,6 +4,8 @@
 //! - `hello --headless --out PATH [--scale S]`: render through the headless host, write a PNG.
 //! - `hello [--frames N] [--capture PATH] [--capture-before PATH] [--recolor-at N]
 //!   [--committed-fonts] [--gl] [--package-root DIR]` (Windows): open a Win32 window.
+//!   The interactive run (no `--frames`, `--capture` or `--recolor-at`) adds an animated GIF in
+//!   the bottom-left corner; deterministic runs draw only the golden scene.
 //!   `--recolor-at N` changes the shared brush before frame N and exits non-zero unless that
 //!   frame re-records exactly the two owners with no layout pass and unchanged identities;
 //!   `--capture-before` writes frame N - 1.
@@ -200,10 +202,14 @@ mod window {
         let failure = Rc::new(RefCell::new(None));
         let app_failure = failure.clone();
         let recolor_at = options.recolor_at;
+        let live = options.frames.is_none() && options.capture.is_none() && options.recolor_at.is_none();
         run(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 let (root, shared) = scene::combined_scene();
+                if live {
+                    scene::add_animated_gif(&root);
+                }
                 host.set_content(root.clone())?;
                 Ok(App {
                     host,
