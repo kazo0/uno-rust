@@ -40,6 +40,12 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
 - **GL version gate:** OpenGL below 2.0 (the Microsoft GDI Generic 1.1 software rasterizer) is
   declined, as Uno does, and the host falls back to the software context. The GL context is only
   used when the driver reports OpenGL 2.0 or newer.
+- **Measuring pacing:** over Remote Desktop, DWM composes at the Remote Display Adapter's ~32 Hz,
+  so `DwmFlush` (and any `DwmFlush`-paced host, Uno's included) returns every ~31.25 ms and
+  16.7 ms is unreachable. Measure present intervals from a local console session, with a release
+  build on an idle machine (`cargo run --release -p uno-host-win32 --example scene -- --frames 300`),
+  and expect ~1000/refresh ms. Debug builds optimise `uno-host-win32` (root `Cargo.toml`
+  dev-profile override) because the UI-thread RGBA->0RGB copy is too slow unoptimised under load.
 
 ## RESEARCH assumption A4 outcome
 
