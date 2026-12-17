@@ -90,7 +90,8 @@ impl ShapeCollection {
         let Some(removed) = removed else {
             return false;
         };
-        drop(removed);
+        // uno CompositionShapeCollection.Remove: `item.RemoveContext(collection)`.
+        removed.remove_dependent(&self.owner);
         true
     }
 
@@ -103,7 +104,9 @@ impl ShapeCollection {
             v.dirty_transform = true;
             std::mem::take(&mut v.shapes)
         });
-        drop(removed);
+        for shape in &removed {
+            shape.remove_dependent(&self.owner);
+        }
     }
 }
 
