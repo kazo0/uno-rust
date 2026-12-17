@@ -1,0 +1,52 @@
+{
+  "blob": "85153ee719a1598238f5689227d733ca8c8fe219",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_Path.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Should_Not_Include_Control_Points_Bounds"
+    },
+    {
+      "disposition": "ported",
+      "name": "Should_not_throw_if_Path_Data_is_set_to_null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GeometryGroup_Children_Have_Transforms"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Geometry_Transform_Changed_At_Runtime"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Geometry_Transform_Translates_Rendering"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PathGeometry_Figures_Not_Filled_ColorBrush"
+    },
+    {
+      "disposition": "awaiting:03-22:image-brush",
+      "name": "When_PathGeometry_Figures_Not_Filled_ImageBrush"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Path_ArcTo_Multiple_Arcs_Does_Not_Throw"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Path_In_Nested_Canvas_With_MatrixTransform_Renders_Transformed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PolyLineSegment_Is_Stroked_Renders_All_Points"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SvgPath_String_With_Elliptical_Arc_Parses"
+    }
+  ]
+}

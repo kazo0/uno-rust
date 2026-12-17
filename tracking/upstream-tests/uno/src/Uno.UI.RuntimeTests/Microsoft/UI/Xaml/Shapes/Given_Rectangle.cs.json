@@ -1,0 +1,20 @@
+{
+  "blob": "3bf5cf72a770f6d31fde8777cf7a702eac6582be",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_Rectangle.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_RectangleMeasure"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_StrokeThickness_Is_GreaterThan_Or_Equals_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_StrokeThickness_Should_Arrange_Correctly"
+    }
+  ]
+}

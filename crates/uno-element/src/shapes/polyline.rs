@@ -1,0 +1,94 @@
+//! `Microsoft.UI.Xaml.Shapes.Polyline` (LAYT-07).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/polyline.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Shapes/Polyline.cs
+//! Implements: Microsoft.UI.Xaml.Shapes.Polyline
+//!
+//! An open figure through `Points`, filled with `FillRule` (`CPolyline`, polyline.cpp: the
+//! render geometry takes `m_nFillRule`); laid out by `MeasureAbsoluteShape`/`ArrangeAbsoluteShape`.
+//! Uno builds the figure through a `StreamGeometry` that ignores `FillRule` (always EvenOdd);
+//! this port follows WinUI (D-02, tracking/deviations/03-21-shapes.md).
+
+use uno_base::Strong;
+use uno_gfx::{PathCommand, PathData, PointF};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_POLYLINE_FILLRULE, PROP_POLYLINE_POINTS, TYPE_POLYLINE};
+use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_types::{RectF, SizeF};
+
+use crate::geometry::{GeometryCollections, object_property};
+use crate::path_geometry::fill_rule;
+use crate::point_collection::PointCollection;
+use crate::shapes::shape::{
+    SHAPE_VTABLE, arrange_absolute, create_shape, measure_absolute, shape_default_value,
+};
+
+pub(crate) static POLYLINE_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_POLYLINE),
+    base: Some(&SHAPE_VTABLE),
+    create: Some(create_polyline),
+    default_value: Some(shape_default_value),
+    measure_override: Some(polyline_measure),
+    arrange_override: Some(polyline_arrange),
+    ..ClassVTable::EMPTY
+};
+
+/// A new Polyline owns an empty `Points` collection (Uno `Polyline()`).
+fn create_polyline(type_index: TypeIndex) -> Strong<DependencyObject> {
+    let shape = create_shape(type_index, &POLYLINE_VTABLE);
+    // A fresh shape accepts its own collection.
+    let _ = shape.set_value(PropertyIndex(PROP_POLYLINE_POINTS), Value::Object(PointCollection::create()));
+    shape
+}
+
+/// `GetPath`: an open figure through the points; `None` for fewer than two points.
+fn polyline_path(shape: &DependencyObject) -> Option<PathData> {
+    let points: Vec<PointF> = object_property(shape, PROP_POLYLINE_POINTS)
+        .map(|collection| GeometryCollections::points(&collection))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| PointF { x: p.x as f32, y: p.y as f32 })
+        .collect();
+    if points.len() <= 1 {
+        return None;
+    }
+    let mut commands = vec![PathCommand::MoveTo(points[0])];
+    commands.extend(points[1..].iter().copied().map(PathCommand::LineTo));
+    Some(PathData {
+        commands,
+        fill_rule: fill_rule(shape, PROP_POLYLINE_FILLRULE),
+    })
+}
+
+fn polyline_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    measure_absolute(element, available, polyline_path(element).as_ref())
+}
+
+fn polyline_arrange(element: &DependencyObject, final_rect: RectF) -> SizeF {
+    let size = SizeF {
+        width: final_rect.width,
+        height: final_rect.height,
+    };
+    arrange_absolute(element, size, polyline_path(element), None)
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Shapes.Polyline`.
+pub struct Polyline;
+
+impl Polyline {
+    /// The class vtable, for activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &POLYLINE_VTABLE
+    }
+
+    /// Creates a polyline with an empty `Points` collection (`Stretch` None, `FillRule` EvenOdd).
+    pub fn create() -> Strong<DependencyObject> {
+        create_polyline(TypeIndex(TYPE_POLYLINE))
+    }
+
+    /// The `Points` collection.
+    pub fn points(shape: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        object_property(shape, PROP_POLYLINE_POINTS)
+    }
+}

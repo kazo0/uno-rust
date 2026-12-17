@@ -6,6 +6,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Shapes/Rectangle.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionGeometry.skia.cs
 //! Implements: Microsoft.UI.Xaml.Shapes.Rectangle
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_Rectangle.cs
 //!
 //! Measure is `MeasureRelativeShape` (`CRectangle::MeasureOverride`); arrange draws the
 //! rendering area (`ArrangeRelativeShape`, the final size inset by half the stroke) as a plain

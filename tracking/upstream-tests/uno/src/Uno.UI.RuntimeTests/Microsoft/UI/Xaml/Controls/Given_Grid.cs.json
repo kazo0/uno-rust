@@ -37,7 +37,7 @@
       "name": "When_Has_ColumnSpacing"
     },
     {
-      "disposition": "awaiting:03-21:shapes",
+      "disposition": "ported",
       "name": "When_Negative_Margin_Should_Not_Clip"
     },
     {
@@ -45,7 +45,7 @@
       "name": "When_Padding_Set_In_SizeChanged"
     },
     {
-      "disposition": "awaiting:03-21:shapes",
+      "disposition": "ported",
       "name": "When_RenderTransform_Ensure_Correct_Clipping"
     }
   ]

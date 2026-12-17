@@ -36,7 +36,7 @@ pub(crate) static RECTANGLE_GEOMETRY_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn create_rectangle_geometry(type_index: TypeIndex) -> Strong<DependencyObject> {
-    DependencyObject::with_type(type_index, &RECTANGLE_GEOMETRY_VTABLE)
+    crate::geometry::create_node(type_index, &RECTANGLE_GEOMETRY_VTABLE, false)
 }
 
 /// Rejects NaN/infinite `Rect`/`RadiusX`/`RadiusY` values (T-03-42).

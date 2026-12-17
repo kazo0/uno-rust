@@ -9,11 +9,11 @@
       "name": "When_ShapeVisual_Has_Many_Moving_Shapes_Then_Frames_Stay_Fast"
     },
     {
-      "disposition": "awaiting:03-21:shapes-and-viewbox",
+      "disposition": "awaiting:phase7:composition-viewbox",
       "name": "When_ShapeVisual_ViewBox_Shape_Combinations"
     },
     {
-      "disposition": "awaiting:03-21:shapes-and-viewbox",
+      "disposition": "awaiting:phase7:composition-viewbox",
       "name": "When_ShapeVisual_ViewBox_Then_Children_Not_Scaled"
     }
   ]

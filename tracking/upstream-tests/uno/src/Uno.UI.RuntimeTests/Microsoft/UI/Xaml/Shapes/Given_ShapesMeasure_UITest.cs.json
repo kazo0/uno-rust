@@ -1,0 +1,12 @@
+{
+  "blob": "4c32f7aa2ca67962f7d1bb465026bed423987c50",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_ShapesMeasure_UITest.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:scroll-viewer",
+      "name": "When_Collapsed_Shape_In_Small_ScrollViewer"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "blob": "27dcf5ee598e705d4a886ca13354011ae49bf49d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_Ellipse.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Fill_Edge_Is_One_Device_Pixel_At_4x"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UniformToFill_Wider_Than_Container_Bottom_Aligned"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UniformToFill_Wider_Than_Container_Top_Aligned"
+    }
+  ]
+}

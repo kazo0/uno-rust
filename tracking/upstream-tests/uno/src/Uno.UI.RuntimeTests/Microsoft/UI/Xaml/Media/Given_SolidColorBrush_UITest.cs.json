@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:03-21:shapes-and-panel-border",
+      "disposition": "awaiting:phase7:panel-border-painting",
       "name": "When_SolidColorBrush_Color_Changed"
     }
   ]

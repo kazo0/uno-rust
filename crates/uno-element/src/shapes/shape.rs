@@ -8,6 +8,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Shapes/Shape.layout.crossruntime.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionSpriteShape.skia.cs
 //! Implements: Microsoft.UI.Xaml.Shapes.Shape
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_ShapesMeasure_UITest.cs
 //!
 //! Layout follows Uno's Skia shape layout (the pixel and oracle reference), which mirrors WinUI's
 //! rules: `MeasureRelativeShape`/`ArrangeRelativeShape` for Rectangle and Ellipse (the outline
@@ -26,7 +27,7 @@
 
 use std::sync::Arc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_gfx::{
     ClipOp, DrawingFactory, DrawingSession, Geometry as GfxGeometry, PathCommand, PathData,
     PointF, StrokeCap, StrokeJoin, StrokeStyle,
@@ -37,8 +38,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_SHAPE_FILL, PROP_SHAPE_STRETCH, PROP_SHAPE_STROKE,
     PROP_SHAPE_STROKEDASHARRAY, PROP_SHAPE_STROKEDASHCAP, PROP_SHAPE_STROKEDASHOFFSET,
     PROP_SHAPE_STROKEENDLINECAP, PROP_SHAPE_STROKELINEJOIN, PROP_SHAPE_STROKEMITERLIMIT,
-    PROP_SHAPE_STROKESTARTLINECAP, PROP_SHAPE_STROKETHICKNESS, TYPE_ELLIPSE, TYPE_RECTANGLE,
-    TYPE_SHAPE,
+    PROP_SHAPE_STROKESTARTLINECAP, PROP_SHAPE_STROKETHICKNESS, PROP_PATH_DATA,
+    PROP_POLYGON_POINTS, PROP_POLYLINE_POINTS, TYPE_ELLIPSE, TYPE_RECTANGLE, TYPE_SHAPE,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{RectF, SizeF};
@@ -66,6 +67,8 @@ pub(crate) static SHAPE_VTABLE: ClassVTable = ClassVTable {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Outline {
     Path(PathData),
+    /// `IPrimitiveGeometryBuilder.AddEllipse` (Uno `Ellipse.GetGeometry`).
+    Ellipse { center: PointF, radius_x: f32, radius_y: f32 },
 }
 
 /// What arrange decided to draw (Uno `Shape.Render(path, scaleX, scaleY, originX, originY)`).
@@ -82,6 +85,7 @@ pub(crate) struct ShapeRender {
 
 /// Class data of every shape.
 pub(crate) struct ShapeData {
+    pub(crate) self_weak: Weak<DependencyObject>,
     pub(crate) render: Option<ShapeRender>,
 }
 
@@ -89,6 +93,7 @@ pub(crate) struct ShapeData {
 pub(crate) fn create_shape(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, vtable);
     object.set_class_data(ShapeData {
+        self_weak: object.downgrade(),
         render: None,
     });
     object
@@ -115,6 +120,16 @@ pub(crate) fn shape_default_value(object: &DependencyObject, property: PropertyI
 fn shape_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = SHAPE_VTABLE.base.and_then(|base| base.find_property_changed()) {
         base(object, change);
+    }
+    // `Path.Data`, `Polygon/Polyline.Points` and `StrokeDashArray` link back to the shape so
+    // a change inside them re-lays out the shape (Uno `OnDataChanged` + `GeometryChanged`,
+    // `PointCollection.RegisterChangedListener(InvalidateMeasure)`).
+    if matches!(
+        change.property.0,
+        PROP_PATH_DATA | PROP_POLYGON_POINTS | PROP_POLYLINE_POINTS | PROP_SHAPE_STROKEDASHARRAY
+    ) && let Some(weak) = object.class_data::<ShapeData, _>(|data| data.self_weak.clone())
+    {
+        crate::geometry::relink(object, weak, change);
     }
     if matches!(
         change.property.0,
@@ -269,11 +284,157 @@ pub(crate) fn arrange_relative(shape: &DependencyObject, final_size: SizeF) -> R
     area
 }
 
+/// `Shape.MeasureAbsoluteShape` (Line, Polyline, Polygon, Path): the desired size from the
+/// path's tight bounds, the stroke and `Stretch` (Shape.layout.cs:71-205). `None` path or
+/// infinite bounds measure to 0x0. The stretch arithmetic runs in `f64` as Uno's does (the path
+/// bounds are `f32`), so the results match the oracle to the bit; the element boundary stays
+/// `f32` (D-01).
+pub(crate) fn measure_absolute(shape: &DependencyObject, available: SizeF, path: Option<&PathData>) -> SizeF {
+    let Some(path) = path else {
+        return SizeF::default();
+    };
+    let stroke = f64::from(layout_stroke_thickness(shape));
+    let bounds = crate::geometry::tight_bounds(path);
+    let (left, top) = (f64::from(bounds.x), f64::from(bounds.y));
+    let (path_width, path_height) = (f64::from(bounds.width), f64::from(bounds.height));
+    let (right, bottom) = (left + path_width, top + path_height);
+    if right.is_infinite() || bottom.is_infinite() {
+        return SizeF::default();
+    }
+    let aspect = path_width / path_height;
+    // "Workaround. This should be happening by FrameworkElement": the available size is at
+    // least `GetMinMax().min`.
+    let (min_width, _, min_height, _) = crate::framework_element::get_min_max(
+        shape,
+        crate::content_root::rasterization_scale_for(shape),
+    );
+    let available_width = f64::from(available.width).max(f64::from(min_width));
+    let available_height = f64::from(available.height).max(f64::from(min_height));
+    let inf = f64::INFINITY;
+    let (width, height) = match stretch(shape) {
+        STRETCH_FILL => (
+            if available_width == inf { path_width + stroke } else { available_width.max(stroke) },
+            if available_height == inf { path_height + stroke } else { available_height.max(stroke) },
+        ),
+        STRETCH_UNIFORM => {
+            if available_width == inf && available_height == inf {
+                (path_width + stroke, path_height + stroke)
+            } else if available_width <= stroke || available_height <= stroke {
+                (stroke, stroke)
+            } else if path_width / (available_width - stroke) > path_height / (available_height - stroke) {
+                (available_width, (available_width - stroke) / aspect + stroke)
+            } else {
+                ((available_height - stroke) * aspect + stroke, available_height)
+            }
+        }
+        STRETCH_UNIFORM_TO_FILL => {
+            if available_width == inf && available_height == inf {
+                (path_width + stroke, path_height + stroke)
+            } else if available_width <= stroke && available_height <= stroke {
+                (stroke, stroke)
+            } else {
+                let without_width = (available_width - stroke).max(0.0);
+                let without_height = (available_height - stroke).max(0.0);
+                if available_height == inf
+                    || (available_height == 0.0 && available_width != inf)
+                    || (available_width != inf && path_width / without_width <= path_height / without_height)
+                {
+                    let height = without_width / aspect + stroke;
+                    (available_width.max(stroke), height.max(stroke))
+                } else {
+                    let width = without_height * aspect + stroke;
+                    (width.max(stroke), available_height.max(stroke))
+                }
+            }
+        }
+        // Stretch.None keeps the path origin and includes half the stroke (as WinUI does).
+        _ => (right + stroke / 2.0, bottom + stroke / 2.0),
+    };
+    SizeF {
+        width: width as f32,
+        height: height as f32,
+    }
+}
+
+/// `Shape.ArrangeAbsoluteShape` + `GetStretchMetrics` (Shape.layout.crossruntime.cs:22-165):
+/// stores the path with its stretch scale and layout-rounded offset and returns the stretched
+/// size (`f64` arithmetic as in Uno). `fill_path` is `Path.Data`'s fill-only path.
+pub(crate) fn arrange_absolute(
+    shape: &DependencyObject,
+    final_size: SizeF,
+    path: Option<PathData>,
+    fill_path: Option<PathData>,
+) -> SizeF {
+    let Some(path) = path else {
+        set_render(shape, None);
+        return SizeF::default();
+    };
+    let stroke = f64::from(layout_stroke_thickness(shape));
+    let bounds = crate::geometry::tight_bounds(&path);
+    let (left, top) = (f64::from(bounds.x), f64::from(bounds.y));
+    let (path_width, path_height) = (f64::from(bounds.width), f64::from(bounds.height));
+    if (left + path_width).is_infinite() || (top + path_height).is_infinite() {
+        return SizeF::default();
+    }
+    let mode = stretch(shape);
+    let (scale, offset, size) = if mode == STRETCH_NONE {
+        ((1.0, 1.0), (0.0, 0.0), final_size)
+    } else {
+        // `Rect.IsEmpty` is only `Rect.Empty`, never a path's bounds: even a zero-area path
+        // takes this branch.
+        let margin = stroke / 2.0;
+        let mut x_scale = (f64::from(final_size.width) - stroke).max(0.0);
+        let mut y_scale = (f64::from(final_size.height) - stroke).max(0.0);
+        // `geometryBounds.Width > xScale * Double.Epsilon`: C#'s `Double.Epsilon` is the smallest
+        // denormal, so this is a positive-width test.
+        x_scale = if path_width > 0.0 { x_scale / path_width } else { 1.0 };
+        y_scale = if path_height > 0.0 { y_scale / path_height } else { 1.0 };
+        if mode == STRETCH_UNIFORM {
+            let uniform = x_scale.min(y_scale);
+            (x_scale, y_scale) = (uniform, uniform);
+        } else if mode == STRETCH_UNIFORM_TO_FILL {
+            let uniform = x_scale.max(y_scale);
+            (x_scale, y_scale) = (uniform, uniform);
+        }
+        (
+            (x_scale as f32, y_scale as f32),
+            (margin - left * x_scale, margin - top * y_scale),
+            SizeF {
+                width: (path_width * x_scale + stroke) as f32,
+                height: (path_height * y_scale + stroke) as f32,
+            },
+        )
+    };
+    let offset = PointF {
+        x: UIElement::layout_round(shape, offset.0 as f32),
+        y: UIElement::layout_round(shape, offset.1 as f32),
+    };
+    set_render(
+        shape,
+        Some(ShapeRender {
+            outline: Outline::Path(path),
+            fill_outline: fill_path,
+            scale: Some(scale),
+            offset,
+        }),
+    );
+    size
+}
+
 /// Builds backend geometry for `outline` (the path builder for paths, the primitive builder for
 /// an ellipse), or `None` when the backend cannot.
 pub(crate) fn build_geometry(outline: &Outline, factory: &dyn DrawingFactory) -> Option<Arc<dyn GfxGeometry>> {
     match outline {
         Outline::Path(path) => build_path(path, factory),
+        Outline::Ellipse {
+            center,
+            radius_x,
+            radius_y,
+        } => {
+            let mut builder = factory.geometry_factory().create_primitive_geometry_builder().ok()?;
+            builder.add_ellipse(*center, *radius_x, *radius_y);
+            Some(builder.build())
+        }
     }
 }
 
@@ -338,9 +499,9 @@ fn dash_array(shape: &DependencyObject) -> Vec<f32> {
     values.iter().map(|v| (v * thickness) as f32).collect()
 }
 
-/// The dash values of a `DoubleCollection` (empty until plan 03-21 task 2 lands the collection).
-pub(crate) fn dash_values(_collection: &DependencyObject) -> Vec<f64> {
-    Vec::new()
+/// The dash values of a `DoubleCollection`.
+pub(crate) fn dash_values(collection: &DependencyObject) -> Vec<f64> {
+    crate::double_collection::DoubleCollection::values(collection)
 }
 
 /// The `StrokeStyle` the stroke is built with (Uno `CompositionSpriteShape.GetStrokeStyle`).
