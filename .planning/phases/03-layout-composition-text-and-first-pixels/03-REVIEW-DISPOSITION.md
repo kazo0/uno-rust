@@ -1,239 +1,48 @@
 ---
-phase: 03-layout-composition-text-and-first-pixels
-source: 03-REVIEW.md
+phase: 03
+review: 03-REVIEW.md
+titles: json
 findings:
-  - id: A-CR-01
-    severity: critical
-    disposition: open
-  - id: A-CR-02
-    severity: critical
-    disposition: open
-  - id: A-WR-01
+  - id: WR-01
     severity: warning
     disposition: open
-  - id: A-WR-02
-    severity: warning
-    disposition: open
-  - id: A-WR-03
-    severity: warning
-    disposition: open
-  - id: A-WR-04
-    severity: warning
-    disposition: open
-  - id: A-WR-05
-    severity: warning
-    disposition: open
-  - id: A-WR-06
-    severity: warning
-    disposition: open
-  - id: A-WR-07
-    severity: warning
-    disposition: open
-  - id: A-WR-08
-    severity: warning
-    disposition: open
-  - id: A-WR-09
-    severity: warning
-    disposition: open
-  - id: A-IN-01
+    title: "Multi-paragraph visual runs keep paragraphs in logical order; ICU reorders the whole text as one line"
+  - id: IN-01
     severity: info
     disposition: open
-  - id: A-IN-02
+    title: "Replacing a shape's brush or geometry (and a visual's brush or clip) never unregisters the old dependency"
+  - id: IN-02
     severity: info
     disposition: open
-  - id: A-IN-03
+    title: "Comment on `para_level` is misleading, and `bidi_paragraph` (`None` base) forces the first-strong level onto every paragraph"
+  - id: IN-03
     severity: info
     disposition: open
-  - id: A-IN-04
+    title: "Impossible-state guard — `paragraphs.first().map_or(level, …)`"
+  - id: IN-04
     severity: info
     disposition: open
-  - id: A-IN-05
+    title: "Deviation 03-24 evidence overstates what panicked"
+  - id: IN-05
     severity: info
     disposition: open
-  - id: A-IN-06
-    severity: info
-    disposition: open
-  - id: A-IN-07
-    severity: info
-    disposition: open
-  - id: A-IN-08
-    severity: info
-    disposition: open
-  - id: A-IN-09
-    severity: info
-    disposition: open
-  - id: B-CR-01
-    severity: critical
-    disposition: open
-  - id: B-WR-01
-    severity: warning
-    disposition: open
-  - id: B-WR-02
-    severity: warning
-    disposition: open
-  - id: B-WR-03
-    severity: warning
-    disposition: open
-  - id: B-WR-04
-    severity: warning
-    disposition: open
-  - id: B-WR-05
-    severity: warning
-    disposition: open
-  - id: B-WR-06
-    severity: warning
-    disposition: open
-  - id: B-WR-07
-    severity: warning
-    disposition: open
-  - id: B-WR-08
-    severity: warning
-    disposition: open
-  - id: B-WR-09
-    severity: warning
-    disposition: open
-  - id: B-WR-10
-    severity: warning
-    disposition: open
-  - id: B-WR-11
-    severity: warning
-    disposition: open
-  - id: B-WR-12
-    severity: warning
-    disposition: open
-  - id: B-IN-01
-    severity: info
-    disposition: open
-  - id: B-IN-02
-    severity: info
-    disposition: open
-  - id: B-IN-03
-    severity: info
-    disposition: open
-  - id: B-IN-04
-    severity: info
-    disposition: open
-  - id: C-CR-01
-    severity: critical
-    disposition: open
-  - id: C-CR-02
-    severity: critical
-    disposition: open
-  - id: C-WR-01
-    severity: warning
-    disposition: open
-  - id: C-WR-02
-    severity: warning
-    disposition: open
-  - id: C-WR-03
-    severity: warning
-    disposition: open
-  - id: C-WR-04
-    severity: warning
-    disposition: open
-  - id: C-WR-05
-    severity: warning
-    disposition: open
-  - id: C-WR-06
-    severity: warning
-    disposition: open
-  - id: C-IN-01
-    severity: info
-    disposition: open
-  - id: C-IN-02
-    severity: info
-    disposition: open
-  - id: C-IN-03
-    severity: info
-    disposition: open
-  - id: C-IN-04
-    severity: info
-    disposition: open
-  - id: C-IN-05
-    severity: info
-    disposition: open
-  - id: D-CR-01
-    severity: critical
-    disposition: open
-  - id: D-CR-02
-    severity: critical
-    disposition: open
-  - id: D-CR-03
-    severity: critical
-    disposition: open
-  - id: D-WR-01
-    severity: warning
-    disposition: open
-  - id: D-WR-02
-    severity: warning
-    disposition: open
-  - id: D-WR-03
-    severity: warning
-    disposition: open
-  - id: D-WR-04
-    severity: warning
-    disposition: open
-  - id: D-WR-05
-    severity: warning
-    disposition: open
-  - id: D-WR-06
-    severity: warning
-    disposition: open
-  - id: D-WR-07
-    severity: warning
-    disposition: open
-  - id: D-WR-08
-    severity: warning
-    disposition: open
-  - id: D-WR-09
-    severity: warning
-    disposition: open
-  - id: D-WR-10
-    severity: warning
-    disposition: open
-  - id: D-WR-11
-    severity: warning
-    disposition: open
-  - id: D-IN-01
-    severity: info
-    disposition: open
-  - id: D-IN-02
-    severity: info
-    disposition: open
-  - id: D-IN-03
-    severity: info
-    disposition: open
-  - id: D-IN-04
-    severity: info
-    disposition: open
-  - id: D-IN-05
-    severity: info
-    disposition: open
-  - id: D-IN-06
-    severity: info
-    disposition: open
-  - id: D-IN-07
-    severity: info
-    disposition: open
-  - id: D-IN-08
-    severity: info
-    disposition: open
-  - id: D-IN-09
-    severity: info
-    disposition: open
-  - id: D-IN-10
-    severity: info
-    disposition: open
-open: 74
-total: 74
+    title: "Fourth copy of the oracle desired-size comparison loop"
+open: 6
+total: 6
+recorded: 2026-12-17T04:11:21.751Z
 ---
 
-# Phase 03 Review Disposition
+# Phase 03: Code Review Disposition
 
-One row per finding in 03-REVIEW.md. IDs carry the review partition prefix (A-D).
-
+| Finding | Severity | Disposition | Source |
+|---------|----------|-------------|--------|
+| WR-01 | warning | open | - |
+| IN-01 | info | open | - |
+| IN-02 | info | open | - |
+| IN-03 | info | open | - |
+| IN-04 | info | open | - |
+| IN-05 | info | open | - |
 | ID | Severity | Disposition | Source | Title |
-|----|----------|-------------|--------|-------|
 | A-CR-01 | critical | open | - | Gradient shaders read `colors.len()` positions from a possibly shorter `color_positions` slice (OOB heap read from safe code) |
 | A-CR-02 | critical | open | - | Decompression-bomb caps never bound the total memory of animated images |
 | A-WR-01 | warning | open | - | Runtime-effect uniforms are packed as 16-bit halves, but Skia's uniform block stores `half` as 32-bit float |
@@ -309,4 +118,6 @@ One row per finding in 03-REVIEW.md. IDs carry the review partition prefix (A-D)
 | D-IN-09 | info | open | - | `hello`'s frame counter and the host's `next_frame_id` can drift |
 | D-IN-10 | info | open | - | Already-defended-elsewhere: `RenderThread`'s "Held" submit path never runs from the host |
 
-Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`. Set `deferred` by hand and put the reason in the Source cell.
+Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
+Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
+Re-running the gate keeps every row it can. A row the current review no longer reports is kept and its Source cell flagged, so a finding does not leave this record silently. ONE exception: when a finding id is REUSED by a different finding, the earlier decision cannot keep a row — the id is taken — and it is dropped. A RECORDED decision (anything but `open`) is named on the console when that happens; a row still at `open` is replaced silently, because `open` records no decision to lose.
