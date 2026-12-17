@@ -219,7 +219,7 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 4/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
+**Plans**: 6/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
 
 Plans:
 **Wave 1**
@@ -231,8 +231,8 @@ Plans:
 - [x] 04-04-PLAN.md — Binding sources: `BindableObject` trait + `ExternalObjectReference` (D-03), PropertyPathParser, per-step listeners, collection notification (BIND-01 path half, BIND-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-05-PLAN.md — ThemeResource live re-resolution, system-settings provider (D-02), `Application` + D-13 deviation, `DebugSettings`, `ActualTheme`/`ActualThemeChanged` (RES-02, RES-05)
-- [ ] 04-06-PLAN.md — Animation types: Double/Color/Point/Object animations, every key-frame family, 11 easing functions, KeySpline (ANIM-02)
+- [x] 04-05-PLAN.md — ThemeResource live re-resolution, system-settings provider (D-02), `Application` + D-13 deviation, `DebugSettings`, `ActualTheme`/`ActualThemeChanged` (RES-02, RES-05)
+- [x] 04-06-PLAN.md — Animation types: Double/Color/Point/Object animations, every key-frame family, 11 easing functions, KeySpline (ANIM-02)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 04-07-PLAN.md — Binding expressions: modes, converters, Fallback/TargetNull, UpdateSourceTrigger, RelativeSource/ElementName, DataContext activation; binding diagnostics + `DebugSettings.BindingFailed` (D-04a) (BIND-01, BIND-04)
@@ -401,7 +401,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
-| 4. Styling, Templating, Animation and Binding | 4/14 | In Progress | - |
+| 4. Styling, Templating, Animation and Binding | 6/14 | In Progress | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
