@@ -3266,3 +3266,43 @@ fn when_definitions_cleared_and_empty() {
     assert!(size.width > 0.0, "TextBlock width is {}", size.width);
     assert!(size.height > 0.0, "TextBlock height is {}", size.height);
 }
+
+// --- Definition invalidation (B-CR-01) ----------------------------------------------------
+
+/// Grid (100x100) with rows Pixel 30 / Star and two 50x20 children (second in row 1); lays out,
+/// clears the row definitions, lays out, re-adds the same rows and lays out again.
+fn build_cleared_and_readded_grid() -> (
+    support::TestRoot,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    let root = support::TestRoot::new(size(200.0, 200.0), 1.0);
+    let grid = Grid::create();
+    support::set_f64(&grid, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&grid, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    let first = fixed_border(50.0, 20.0);
+    let second = fixed_border(50.0, 20.0);
+    set_attached(&second, PROP_GRID_ROW, 1);
+    support::append_child(&grid, &first);
+    support::append_child(&grid, &second);
+    add_row(&grid, grid_length(30.0, GridUnitType::Pixel));
+    add_row(&grid, grid_length(1.0, GridUnitType::Star));
+    root.set_content(&grid);
+    root.layout().expect("layout with definitions");
+
+    RowDefinitionCollection::clear(&Grid::row_definitions(&grid)).expect("clear rows");
+    root.layout().expect("layout without definitions");
+
+    let first_row = add_row(&grid, grid_length(30.0, GridUnitType::Pixel));
+    add_row(&grid, grid_length(1.0, GridUnitType::Star));
+    root.layout().expect("layout after re-add");
+    (root, first, second, first_row)
+}
+
+#[test]
+fn grid_relayouts_after_definitions_cleared_and_readded() {
+    let (_root, first, second, _first_row) = build_cleared_and_readded_grid();
+    assert_rect(slot_of(&first), rect(0.0, 0.0, 100.0, 30.0), "row 0 child slot");
+    assert_rect(slot_of(&second), rect(0.0, 30.0, 100.0, 70.0), "row 1 child slot");
+}
