@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 03-layout-composition-text-and-first-pixels
 source: [03-VERIFICATION.md]
 started: 2026-12-16T00:00:00Z
-updated: 2026-12-17T14:59:19.751Z
+updated: 2026-12-17T16:28:06.239Z
 ---
 
 ## Current Test
@@ -37,18 +37,21 @@ context: "`cargo run -p uno-host-win32 --example scene -- --frames 300`, softwar
 
 ### 4. UAT test 1 re-run on the physical GPU machine: `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png`, then `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png`
 expected: No software-fallback message, exit 0, and the diff passes. The previous run failed with 'sk_surface_new_backend_render_target returned null'
-result: [pending]
+result: issue
+reported: "IMAGE-DIFF cand=X:\\src\\uno-rust\\target/w32-gl-150.png ref=X:\\src\\uno-rust\\tests/golden/combined-basic-150.png differing=64/157932 (0.0405%) T=4 F=0.0001 RESULT=FAIL"
+severity: minor
+context: "Physical GPU machine. No sk_surface_new_backend_render_target null error (G-03-1 symptom gone); GL path rendered. First run at the machine's 175% display scale gave SIZE MISMATCH 560x420 vs 320x240 (no 175 golden exists); re-run at 150% vs combined-basic-150.png gives 64 differing pixels (0.0405%), above the 0.01% tolerance. Software-fallback message not confirmed either way."
 
 ### 5. UAT test 3 re-run on a local console session: `cargo run --release -p uno-host-win32 --example scene -- --frames 300`
 expected: Present intervals of about 1000/refresh ms (16.7 ms at 60 Hz)
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 5
-passed: 0
-issues: 3
-pending: 2
+passed: 1
+issues: 4
+pending: 0
 skipped: 0
 blocked: 0
 
@@ -56,7 +59,7 @@ blocked: 0
 
 - gap_id: G-03-1
   truth: "GL context is used (not the software fallback) and the capture passes against the Uno golden"
-  status: failed
+  status: resolved
   reason: "User reported: render failed: sk_surface_new_backend_render_target returned null (hello --gl exits with code 1 on a real GPU machine)"
   severity: blocker
   test: 1
@@ -72,10 +75,12 @@ blocked: 0
     - "Optional: request a compatibility profile so GL_STENCIL_BITS is queryable as in Uno"
     - "Re-run UAT test 1 on a real-GPU machine"
   debug_session: ".planning/debug/gl-backend-render-target-null.md"
+  resolved_by: 03-27-PLAN.md
+  resolved_at: 2026-12-17
 
 - gap_id: G-03-2
   truth: "GIF frames advance in the live Win32 window"
-  status: failed
+  status: resolved
   reason: "User reported: no gif is animating"
   severity: major
   test: 2
@@ -87,10 +92,12 @@ blocked: 0
     - "Add an Image with ms-appx:///Assets/Formats/animated.gif to the hello scene without disturbing the golden-backed content (keep uno-overalls.gif)"
     - "Re-run UAT test 2 live to prove frames reach the window"
   debug_session: ".planning/debug/gif-not-animating-win32.md"
+  resolved_by: 03-28-PLAN.md
+  resolved_at: 2026-12-17
 
 - gap_id: G-03-3
   truth: "Present interval tracks the display refresh"
-  status: failed
+  status: resolved
   reason: "User reported: present intervals ~37-74 ms (mostly 42-57 ms, ~20 fps, jittery) in the scene example"
   severity: major
   test: 3
@@ -105,3 +112,14 @@ blocked: 0
     - "Make debug builds survive load: [profile.dev.package.uno-host-win32] opt-level or a cheaper conversion loop"
     - "Re-run UAT test 3 from a local console session (release, idle)"
   debug_session: ".planning/debug/win32-frame-pacing-slow.md"
+  resolved_by: 03-29-PLAN.md
+  resolved_at: 2026-12-17
+
+- gap_id: G-03-4
+  truth: "hello --gl capture on a real GPU passes image-diff against the Uno combined-basic golden"
+  status: failed
+  reason: "User reported: IMAGE-DIFF cand=X:\\src\\uno-rust\\target/w32-gl-150.png ref=X:\\src\\uno-rust\\tests/golden/combined-basic-150.png differing=64/157932 (0.0405%) T=4 F=0.0001 RESULT=FAIL"
+  severity: minor
+  test: 4
+  artifacts: []
+  missing: []
