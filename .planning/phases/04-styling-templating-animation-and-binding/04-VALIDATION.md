@@ -85,3 +85,11 @@ Requirement-level map verified at phase completion (all 14 plans summarized; ful
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** validated 2026-12-17 — all 18 requirements covered by automated tests; gate green in plan 04-14 except `cargo xtask size` (hello dist actual 4,011,008 > max 3,801,088, delta +209,920 — Phase 4 code growth over the Phase 3 budget; not re-baselined here, see deferred-items.md)
+
+## Validation Audit 2026-12-17
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
