@@ -1,0 +1,12 @@
+{
+  "blob": "44831ea099512fbb1183c838bf958a54612633a2",
+  "path": "src/Uno.UI.UnitTests/Animations/Given_KeySpline.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Matching"
+    }
+  ]
+}
