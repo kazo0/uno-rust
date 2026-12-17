@@ -266,11 +266,11 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 23 plans
+**Plans**: 26 plans
 
 Plans:
 - [ ] 05-01: Wave 1 - Hit testing: IsHitTestVisible, clip- and transform-aware walk, shape geometry, `FindElementsInHostCoordinates` (TREE-07)
-- [ ] 05-02: Wave 1 - Host contract types (`UnoInputEvent`, `UnoHostServices`), routed-event payload slot, API-model input types, `awaiting:phase5` tracker triage (ABI-05, TREE-04)
+- [ ] 05-02: Wave 1 - Host contract types (`UnoInputEvent`, `UnoHostServices`), routed-event payload slot, API-model input types (ABI-05, TREE-04)
 - [ ] 05-03: Wave 1 - `uno-input` crate and the gesture recogniser engine: Tapped, DoubleTapped, RightTapped, Holding (TREE-05)
 - [ ] 05-04: Wave 2 - Pointer routing through `window_input`: enter/exit/move/pressed/released/wheel/cancel in WinUI order (TREE-04)
 - [ ] 05-05: Wave 2 - Manipulation engine with inertia, the hidden dependency of every scrolling control (TREE-05)
@@ -288,10 +288,13 @@ Plans:
 - [ ] 05-17: Wave 9 - XY focus navigation (TREE-06)
 - [ ] 05-18: Wave 10 - KeyboardAccelerator: matching, scope, ProcessKeyboardAccelerators (TREE-06)
 - [ ] 05-19: Wave 11 - Popup, PopupRoot and light dismiss (TREE-08)
-- [ ] 05-20: Wave 12 - FlyoutBase, Flyout and MenuFlyout: lifecycle, placement, edge flipping (TREE-08)
-- [ ] 05-21: Wave 13 - ToolTip and ToolTipService (TREE-08)
-- [ ] 05-22: Wave 14 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
-- [ ] 05-23: Wave 15 - KeyTip visuals for access keys with WinUI placement (TREE-06)
+- [ ] 05-20: Wave 13 - FlyoutBase and Flyout: lifecycle, placement, edge flipping (TREE-08)
+- [ ] 05-21: Wave 15 - ToolTip and ToolTipService (TREE-08)
+- [ ] 05-22: Wave 16 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
+- [ ] 05-23: Wave 17 - KeyTip visuals for access keys with WinUI placement (TREE-06)
+- [ ] 05-24: Wave 2 - `awaiting:phase5` tracker triage to plans and owning phases (TREE-04, TREE-08)
+- [ ] 05-25: Wave 12 - Popup target placement, in-window constraint, GetOpenPopups and remaining popup tests (TREE-08)
+- [ ] 05-26: Wave 14 - MenuFlyout open/close/placement, D-09 record and Uno flyout tests (TREE-08)
 
 ### Phase 6: XAML Loader, Fluent Theme and Readiness Gate
 **Goal**: Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
