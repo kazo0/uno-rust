@@ -5,6 +5,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/DataTemplateSelector_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/DataTemplateSelector.cs
 //! Implements: Microsoft.UI.Xaml.Controls.DataTemplateSelector
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_DataTemplateSelector.cs
 //!
 //! `SelectTemplate(item, container)` calls the `SelectTemplateCore(item, container)` overridable
 //! and `SelectTemplate(item)` calls `SelectTemplateCore(item)`. Both defaults return null

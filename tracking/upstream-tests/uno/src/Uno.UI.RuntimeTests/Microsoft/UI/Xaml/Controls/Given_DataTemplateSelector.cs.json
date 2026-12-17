@@ -1,0 +1,24 @@
+{
+  "blob": "f6c175c1bcf71c01cc95ffba5e25f790ee3314f7",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_DataTemplateSelector.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Base_Container_Is_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Custom_Container_Is_Null"
+    },
+    {
+      "disposition": "awaiting:phase7:element-factory:IElementFactory GetElement/RecycleElement (ItemsRepeater recycling)",
+      "name": "When_GetElement_Then_Selected_Template_Is_Used_And_Element_Is_Recycled_Into_It"
+    },
+    {
+      "disposition": "awaiting:phase7:element-factory:IElementFactory GetElement/RecycleElement (ItemsRepeater recycling)",
+      "name": "When_Only_Container_Overload_Is_Implemented_Then_GetElement_Uses_It"
+    }
+  ]
+}

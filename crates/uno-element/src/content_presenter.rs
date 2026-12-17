@@ -546,6 +546,24 @@ pub(crate) fn apply_implicit_template_bindings(presenter: &Strong<DependencyObje
 /// the presenter has visuals, a subclass's `OnApplyTemplate` runs, once.
 pub(crate) fn apply_template(presenter: &Strong<DependencyObject>) {
     apply_implicit_template_bindings(presenter);
+    // Content set before the presenter was in its tree (an items container) chose its
+    // template without the ancestors' resources; WinUI chooses at ApplyTemplate, so the
+    // choice is made again once, now that the presenter is parented.
+    let (applied, current) = presenter
+        .class_data::<ContentPresenterData, _>(|data| (data.applied, data.template.clone()))
+        .unwrap_or((true, None));
+    if !applied {
+        let content = presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENT));
+        let chosen = select_content_template(presenter, &content);
+        let same = match (&chosen, &current) {
+            (Some(chosen), Some(current)) => chosen.ptr_eq(current),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            update_hosted_child(presenter);
+        }
+    }
     let first = presenter
         .class_data_mut::<ContentPresenterData, _>(|data| {
             let first = data.child.is_some() && !data.applied;
