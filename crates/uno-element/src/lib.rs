@@ -66,10 +66,16 @@ pub mod rp_node;
 pub mod run;
 pub mod scroll_content_presenter;
 pub mod shapes;
+pub mod simple_transitions;
 pub mod span;
 pub mod stack_panel;
 pub mod text_block;
+pub mod theme_animation_base;
+pub mod theme_animations;
+pub mod theme_generator;
 pub mod transform;
+pub mod transition;
+pub mod transition_collection;
 pub mod transform_group;
 pub mod ui_element;
 pub mod ui_element_collection;
@@ -152,7 +158,26 @@ pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;
 pub use text_block::TextBlock;
+pub use theme_animation_base::ThemeAnimationBase;
+pub use theme_animations::{
+    DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
+    DrillOutThemeAnimation, DropTargetItemThemeAnimation, FadeInThemeAnimation,
+    FadeOutThemeAnimation, PointerDownThemeAnimation, PointerUpThemeAnimation,
+    PopInThemeAnimation, PopOutThemeAnimation, RepositionThemeAnimation,
+    SplitCloseThemeAnimation, SplitOpenThemeAnimation, SwipeBackThemeAnimation,
+    SwipeHintThemeAnimation,
+};
+pub use theme_generator::{
+    ThemeGenerator, ThemeGeneratorHelper, TimingFunction, TransformType,
+    ThemeAnimationTransform,
+};
 pub use transform::{RotateTransform, ScaleTransform, SkewTransform, Transform, TranslateTransform};
+pub use transition::Transition;
+pub use transition_collection::TransitionCollection;
+pub use simple_transitions::{
+    BrushTransition, ContentThemeTransition, EdgeUIThemeTransition, NavigationTransitionInfo,
+    PaneThemeTransition, PopupThemeTransition, ScalarTransition, Vector3Transition,
+};
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;

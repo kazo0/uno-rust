@@ -34,6 +34,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, type_info};
 use uno_meta::tables::{
+    PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION,
     PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTPRESENTER_HORIZONTALCONTENTALIGNMENT,
     PROP_CONTENTPRESENTER_MAXLINES, PROP_CONTENTPRESENTER_TEXTWRAPPING,
     PROP_CONTENTPRESENTER_VERTICALCONTENTALIGNMENT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
@@ -279,6 +280,13 @@ fn content_presenter_property_changed(object: &DependencyObject, change: &Proper
     if change.property == PropertyIndex(PROP_CONTENTPRESENTER_CONTENT) {
         update_hosted_child(object, &change.new_value);
     }
+    // Uno `ContentPresenter.OnBackgroundChanged` -> `BorderHelper.SetUpBrushTransitionIfAllowed`.
+    crate::simple_transitions::on_background_changed(
+        object,
+        change,
+        PROP_CONTENTPRESENTER_BACKGROUND,
+        PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION,
+    );
 }
 
 fn horizontal_content_alignment(element: &DependencyObject) -> i64 {

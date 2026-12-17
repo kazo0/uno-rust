@@ -1,0 +1,16 @@
+{
+  "blob": "bbc4067a32e1b2cdc373aeb9030a420ccf3dacb5",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_BackgroundTransition.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Animation_With_Brush_Transition"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Brush_Transition"
+    }
+  ]
+}

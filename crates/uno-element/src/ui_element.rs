@@ -105,6 +105,8 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     // A replaced Background/BorderBrush/Foreground brush loses this element as an owner; the
     // visual sync links the new brush (Uno `Brush.SetupBrushChanged`).
     crate::brush_paint::on_brush_property_changed(object, change);
+    // Scalar transitions animate Opacity/Rotation changes over their Duration.
+    crate::simple_transitions::on_scalar_property_changed(object, change);
     // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
     // immediately and marks it transform-dirty only (no content re-record).
     if change.property == PropertyIndex(PROP_UIELEMENT_CLIP)

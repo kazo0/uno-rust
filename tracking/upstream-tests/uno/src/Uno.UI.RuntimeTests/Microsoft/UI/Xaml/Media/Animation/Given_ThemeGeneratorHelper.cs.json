@@ -1,0 +1,68 @@
+{
+  "blob": "50916e2e99c23b4e5152bca11aab28cba921610e",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ThemeGeneratorHelper.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_DragBetween_Translates_To_Destination"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DragSourceStart_Affected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DragSourceStart_DragSource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DragSourceStart_Runs_To_End_And_Reverts_On_Stop"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Easing_Curve_KeyFrame_Is_Spline_From_Inner_Control_Points"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Easing_Linear_KeyFrame_Is_Linear"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Easing_Null_KeyFrame_Is_Discrete"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FadeIn"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FadeOut"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_First_KeyFrame_Has_Begin_Time_Timeline_Starts_Then"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Origin_Set_Twice_Only_First_Is_Kept"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Origin_Storyboard_Begins_Value_Applies_And_Reverts_On_Stop"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Same_Property_Registered_Twice_One_Timeline"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Steady_State_Keeps_Only_Last_KeyFrame_At_Zero"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Steady_State_PVL_Keeps_End_Value_At_Zero"
+    }
+  ]
+}

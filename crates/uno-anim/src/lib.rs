@@ -56,6 +56,22 @@ pub(crate) static TIMELINE_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
+/// The `Timeline` class vtable, for timeline classes owned by other crates (the theme
+/// animations in `uno-element` chain to it).
+pub const fn timeline_vtable() -> &'static ClassVTable {
+    &TIMELINE_VTABLE
+}
+
+/// `CTimeline::SetValue` validation for classes outside this crate: `SpeedRatio <= 0` is
+/// `E_INVALIDARG` (`Timeline.SpeedRatio`).
+pub fn timeline_validate_set(
+    timeline: &DependencyObject,
+    property: uno_meta::metadata_api::PropertyIndex,
+    value: &uno_props::Value,
+) -> Result<(), uno_props::PropertyError> {
+    timeline::validate_set(timeline, property, value)
+}
+
 /// Moves a group's children and a key-frame animation's sorted frames into the release worklist
 /// when it is freed.
 pub(crate) fn drain_timeline(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {

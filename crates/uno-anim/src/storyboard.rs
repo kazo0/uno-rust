@@ -135,12 +135,12 @@ impl Storyboard {
     /// the timing tree runs.
     pub fn set_target(
         timeline: &Strong<DependencyObject>,
-        target: &Strong<DependencyObject>,
+        target: &DependencyObject,
     ) -> Result<(), StoryboardError> {
         if !timeline::can_be_modified(timeline) {
             return Err(StoryboardError::ModifyActiveAnimation);
         }
-        with_state(timeline, |s| s.manual_target = Some(target.downgrade()));
+        with_state(timeline, |s| s.manual_target = Some(Weak::from_ref(target)));
         Ok(())
     }
 
@@ -149,6 +149,12 @@ impl Storyboard {
         with_state(timeline, |s| {
             s.manual_target.as_ref().and_then(Weak::upgrade)
         })
+    }
+
+    /// The property set by [`Storyboard::set_target_property_index`] (the manual target
+    /// property a theme generator or VSM setter uses).
+    pub fn target_property_index(timeline: &DependencyObject) -> Option<PropertyIndex> {
+        with_state(timeline, |s| s.manual_target_property)
     }
 
     /// `Storyboard.SetTargetName` (the `Storyboard.TargetName` attached property).
