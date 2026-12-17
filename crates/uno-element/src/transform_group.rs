@@ -32,7 +32,7 @@ use uno_props::{
 use uno_types::Matrix;
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
-use crate::observable_vector::{CollectionError, ObservableVector};
+use crate::observable_vector::{CollectionError, ObservableVector, as_collection_source};
 use crate::transform::{
     IDENTITY_3X2, TRANSFORM_VTABLE, Transform, install_transform_data, mat3x2_mul,
     notify_transform_changed, register_transform_owner, transform_validate_set,
@@ -55,8 +55,13 @@ pub(crate) static TRANSFORM_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_transform_collection),
     drain_class_data: Some(drain_transform_collection),
+    collection: Some(collection_source),
     ..ClassVTable::EMPTY
 };
+
+fn collection_source(object: &DependencyObject) -> Option<Rc<dyn uno_props::CollectionSource>> {
+    object.class_data::<TransformCollectionData, _>(|data| as_collection_source(&data.vector))
+}
 
 fn create_transform_collection(type_index: TypeIndex) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, &TRANSFORM_COLLECTION_VTABLE);

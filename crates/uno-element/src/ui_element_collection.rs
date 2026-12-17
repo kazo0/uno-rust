@@ -31,7 +31,9 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
 use crate::live_tree::{self, is_live};
-use crate::observable_vector::{CollectionError, ObservableVector, VectorChangedFn};
+use crate::observable_vector::{
+    CollectionError, ObservableVector, VectorChangedFn, as_collection_source,
+};
 use crate::ui_element::{UIElement, is_self_or_ancestor, is_ui_element};
 
 /// A live owner's children can change only when Loaded/Unloaded can be raised.
@@ -82,8 +84,14 @@ static UI_ELEMENT_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENTCOLLECTION),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     drain_class_data: Some(drain_collection_class_data),
+    collection: Some(collection_source),
     ..ClassVTable::EMPTY
 };
+
+fn collection_source(object: &DependencyObject) -> Option<Rc<dyn uno_props::CollectionSource>> {
+    object
+        .class_data::<UIElementCollectionData, _>(|d| as_collection_source(&d.vector))
+}
 
 fn drain_collection_class_data(
     object: &DependencyObject,

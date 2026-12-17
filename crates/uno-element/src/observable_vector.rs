@@ -34,18 +34,11 @@ use std::fmt;
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_props::{DependencyObject, Value};
+use uno_props::{CollectionSource, DependencyObject, Value};
 
-/// The kind of change a vector mutation raises, numbered as WinRT
-/// `Windows.Foundation.Collections.CollectionChange`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u32)]
-pub enum CollectionChange {
-    Reset = 0,
-    ItemInserted = 1,
-    ItemRemoved = 2,
-    ItemChanged = 3,
-}
+/// The WinRT `CollectionChange` kind and `VectorChanged` callback live in `uno-props` so the
+/// binding indexer seam can name them without depending on this crate (BIND-02).
+pub use uno_props::{CollectionChange, VectorChangedFn};
 
 /// Why an indexed vector operation did not apply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,11 +79,6 @@ impl fmt::Display for CollectionError {
 }
 
 impl std::error::Error for CollectionError {}
-
-/// `VectorChanged` observer: a C-ABI callback plus its context pointer.
-///
-/// `change` and `index` describe the mutation that just happened; `index` is 0 for `Reset`.
-pub type VectorChangedFn = extern "C" fn(ctx: *mut c_void, change: CollectionChange, index: u32);
 
 #[derive(Clone, Copy)]
 struct VectorObserver {
@@ -310,6 +298,28 @@ impl ObservableVector {
     }
 }
 
+impl CollectionSource for ObservableVector {
+    fn size(&self) -> u32 {
+        ObservableVector::size(self)
+    }
+
+    fn get_at(&self, index: u32) -> Option<Value> {
+        ObservableVector::get_at(self, index).ok()
+    }
+
+    fn set_at(&self, index: u32, value: Value) -> bool {
+        ObservableVector::set_at(self, index, value).is_ok()
+    }
+
+    fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        ObservableVector::add_vector_changed(self, callback, ctx)
+    }
+
+    fn remove_vector_changed(&self, token: u64) {
+        ObservableVector::remove_vector_changed(self, token)
+    }
+}
+
 fn checked_item_index(index: u32, len: usize) -> Result<usize, CollectionError> {
     let i = index as usize;
     if i < len {
@@ -334,6 +344,17 @@ fn checked_insert_index(index: u32, len: usize) -> Result<usize, CollectionError
 /// `VectorChanged` observer can call back into the collection without hitting a borrow panic.
 pub(crate) fn class_data_vector(object: &DependencyObject) -> Option<Rc<ObservableVector>> {
     object.class_data::<Rc<ObservableVector>, _>(Rc::clone)
+}
+
+/// `ClassVTable::collection` hook for a collection whose `class_data` is directly an
+/// `Rc<ObservableVector>` (DependencyObjectCollection, ItemCollection).
+pub(crate) fn class_data_collection(object: &DependencyObject) -> Option<Rc<dyn CollectionSource>> {
+    class_data_vector(object).map(|vector| vector as Rc<dyn CollectionSource>)
+}
+
+/// Wraps a vector owned inside a class-specific data struct as the type-erased collection seam.
+pub(crate) fn as_collection_source(vector: &Rc<ObservableVector>) -> Rc<dyn CollectionSource> {
+    Rc::clone(vector) as Rc<dyn CollectionSource>
 }
 
 /// `ClassVTable::drain_class_data` hook shared by the collection classes: moves the owned
