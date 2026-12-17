@@ -109,6 +109,9 @@ created: "2026-12-17"
 | T-03-SC (03-28) | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; no new dependency | closed |
 | T-03-60 | D | dev-profile override | low | accept | Affects only debug codegen of one crate; release/dist and the size budget are unchanged | closed — accepted risk |
 | T-03-SC (03-29) | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; Cargo.lock unchanged | closed |
+| T-03-61 | Tampering | image-diff-policy-gl.toml | low | mitigate | Values derived by the fixed rule from the recorded 100%/150% GPU measurement; F capped at 0.001 (T=4/T=5 doubled fractions exceeded the cap, T=6 chosen: 0.000342 x 2 = 0.000683 -> F=0.0007); CPU policy and `--all` CI gate unchanged | closed |
+| T-03-62 | D | load_policy via --policy | low | accept | Developer tool; malformed file is a reported error (exit 3) naming the file read; flat key=value reader only | closed — accepted risk |
+| T-03-SC (03-30) | Tampering | npm/pip/cargo installs | high | mitigate | No package installs; Cargo.lock unchanged | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
@@ -146,6 +149,7 @@ created: "2026-12-17"
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-17 | 64 | 61 | 3 | gsd-security-auditor (execute-phase verify:post, ASVS L1) |
+| 2026-12-17 | 67 | 64 | 3 | execute-phase gap-closure 03-30 (verify:post, ASVS L1) |
 
 ---
 
@@ -164,4 +168,12 @@ created: "2026-12-17"
 |---|---|
 | Threats found | 64 |
 | Closed | 61 |
+| Open | 3 |
+
+## Security Audit 2026-12-17
+
+| Metric | Count |
+|---|---|
+| Threats found | 67 |
+| Closed | 64 |
 | Open | 3 |
