@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use uno_gfx::{
     Geometry, GeometryCombineMode, GeometryFactory, GeometryFillRule, GfxError, PathBuilder,
-    PrimitiveGeometryBuilder, StrokeStyle,
+    PrimitiveGeometryBuilder, StrokeCap, StrokeStyle,
 };
 use uno_skia_sys as sys;
 use uno_gfx::{PointF, RectF};
@@ -195,7 +195,11 @@ impl Geometry for SkiaGeometry {
             sk.sk_paint_set_stroke_miter(paint.raw(), style.miter_limit);
         }
 
+        // Different start/end caps, or Triangle caps, are added as geometry after stroking.
+        let needs_custom_caps =
+            style.start_cap != style.end_cap || style.start_cap == StrokeCap::Triangle;
         let mut dash: Option<SkPathEffect> = None;
+        let mut dash_values: Vec<f32> = Vec::new();
         if !style.dash_array.is_empty() {
             // SAFETY: paint is live; dash caps apply to each dash.
             unsafe {
@@ -209,6 +213,7 @@ impl Geometry for SkiaGeometry {
                 let original = intervals.clone();
                 intervals.extend_from_slice(&original);
             }
+            dash_values = intervals.clone();
             // SAFETY: intervals lives for the call; the effect copies the values.
             let raw = unsafe {
                 self.lib.sk.sk_path_effect_create_dash(
@@ -218,7 +223,7 @@ impl Geometry for SkiaGeometry {
                 )
             };
             dash = SkPathEffect::from_raw(&self.lib, raw);
-        } else {
+        } else if !needs_custom_caps {
             // SAFETY: paint is live.
             unsafe {
                 self.lib
@@ -265,7 +270,390 @@ impl Geometry for SkiaGeometry {
             };
         }
 
-        fill_path(&self.lib, paint.raw(), self.path.raw())
+        let Ok(builder) = SkPathBuilder::new(&self.lib) else {
+            return Arc::new(SkiaGeometry::empty(&self.lib));
+        };
+        let cull = sk_rect_ltrb(-SAFE_EDGE, -SAFE_EDGE, SAFE_EDGE, SAFE_EDGE);
+        let matrix = identity_matrix();
+        // SAFETY: paint, source path, builder, cull rect and matrix are live for the call.
+        unsafe {
+            self.lib.sk.sk_paint_get_fill_path(
+                paint.raw(),
+                self.path.raw(),
+                builder.raw(),
+                &cull,
+                &matrix,
+            );
+        }
+        let src = self.path.raw();
+        if needs_custom_caps && dash_values.is_empty() {
+            add_custom_caps(&self.lib, &builder, src, style.thickness, style.start_cap, style.end_cap);
+        }
+        if !dash_values.is_empty()
+            && (style.dash_cap != StrokeCap::Butt
+                || style.start_cap != StrokeCap::Butt
+                || style.end_cap != StrokeCap::Butt)
+        {
+            fix_dash_endpoint_caps(&self.lib, &builder, src, style, &dash_values);
+        }
+        let detached = builder.detach();
+        match SkPath::from_raw(&self.lib, detached) {
+            Some(path) => Arc::new(SkiaGeometry::new(Arc::clone(&self.lib), path)),
+            None => Arc::new(SkiaGeometry::empty(&self.lib)),
+        }
+    }
+}
+
+/// An `SKPathMeasure` over one source path, destroyed on drop.
+struct PathMeasure<'a> {
+    lib: &'a Arc<SkiaLibrary>,
+    raw: *mut sys::sk_pathmeasure_t,
+}
+
+impl<'a> PathMeasure<'a> {
+    fn new(lib: &'a Arc<SkiaLibrary>, path: *const sys::sk_path_t) -> Option<Self> {
+        // SAFETY: path is live for the measure's lifetime (the caller's source geometry).
+        let raw = unsafe { lib.sk.sk_pathmeasure_new_with_path(path, false, 1.0) };
+        (!raw.is_null()).then_some(Self { lib, raw })
+    }
+
+    fn length(&self) -> f32 {
+        // SAFETY: measure is live.
+        unsafe { self.lib.sk.sk_pathmeasure_get_length(self.raw) }
+    }
+
+    fn is_closed(&self) -> bool {
+        // SAFETY: measure is live.
+        unsafe { self.lib.sk.sk_pathmeasure_is_closed(self.raw) }
+    }
+
+    fn next_contour(&self) -> bool {
+        // SAFETY: measure is live.
+        unsafe { self.lib.sk.sk_pathmeasure_next_contour(self.raw) }
+    }
+
+    fn pos_tan(&self, distance: f32) -> Option<(PointF, PointF)> {
+        let mut position = sys::sk_point_t { x: 0.0, y: 0.0 };
+        let mut tangent = sys::sk_point_t { x: 0.0, y: 0.0 };
+        // SAFETY: measure is live; both out-parameters are valid.
+        let ok = unsafe {
+            self.lib
+                .sk
+                .sk_pathmeasure_get_pos_tan(self.raw, distance, &mut position, &mut tangent)
+        };
+        ok.then_some((
+            PointF {
+                x: position.x,
+                y: position.y,
+            },
+            PointF {
+                x: tangent.x,
+                y: tangent.y,
+            },
+        ))
+    }
+}
+
+impl Drop for PathMeasure<'_> {
+    fn drop(&mut self) {
+        // SAFETY: raw came from sk_pathmeasure_new_with_path and is not used after this drop.
+        unsafe { self.lib.sk.sk_pathmeasure_destroy(self.raw) };
+    }
+}
+
+/// Appends `path` to `builder`.
+fn append_path(lib: &Arc<SkiaLibrary>, builder: &SkPathBuilder, path: &SkPath) {
+    // SAFETY: builder and path are live.
+    unsafe {
+        lib.sk.sk_pathbuilder_add_path(
+            builder.raw(),
+            path.raw(),
+            sys::sk_path_add_mode_t_APPEND_SK_PATH_ADD_MODE,
+        );
+    }
+}
+
+/// `AddCustomCaps`: start and end caps on every open contour when Skia's single cap cannot express
+/// them (different start/end caps, or Triangle).
+fn add_custom_caps(
+    lib: &Arc<SkiaLibrary>,
+    builder: &SkPathBuilder,
+    source: *const sys::sk_path_t,
+    stroke_width: f32,
+    start_cap: StrokeCap,
+    end_cap: StrokeCap,
+) {
+    let Some(measure) = PathMeasure::new(lib, source) else {
+        return;
+    };
+    loop {
+        let length = measure.length();
+        if !measure.is_closed() && length > 0.0 {
+            if start_cap != StrokeCap::Butt
+                && let Some((position, tangent)) = measure.pos_tan(0.0)
+                && let Some(cap) = build_cap_path(lib, position, negate(tangent), stroke_width, start_cap)
+            {
+                append_path(lib, builder, &cap);
+            }
+            if end_cap != StrokeCap::Butt
+                && let Some((position, tangent)) = measure.pos_tan(length)
+                && let Some(cap) = build_cap_path(lib, position, tangent, stroke_width, end_cap)
+            {
+                append_path(lib, builder, &cap);
+            }
+        }
+        if !measure.next_contour() {
+            break;
+        }
+    }
+}
+
+fn negate(p: PointF) -> PointF {
+    PointF { x: -p.x, y: -p.y }
+}
+
+/// Removes everything on the `direction` side of `position` (a half-plane cutter, as
+/// `BuildHalfPlaneCutter` + `SKPathOp.Difference`).
+fn cut_half_plane(lib: &Arc<SkiaLibrary>, builder: &SkPathBuilder, position: PointF, direction: PointF, stroke_width: f32) {
+    let size = stroke_width * 2.0;
+    let normal = PointF {
+        x: -direction.y,
+        y: direction.x,
+    };
+    let p1 = PointF {
+        x: position.x + normal.x * size,
+        y: position.y + normal.y * size,
+    };
+    let p2 = PointF {
+        x: p1.x + direction.x * size,
+        y: p1.y + direction.y * size,
+    };
+    let p3 = PointF {
+        x: position.x - normal.x * size + direction.x * size,
+        y: position.y - normal.y * size + direction.y * size,
+    };
+    let p4 = PointF {
+        x: position.x - normal.x * size,
+        y: position.y - normal.y * size,
+    };
+    let Some(cutter) = poly_path(lib, &[p1, p2, p3, p4]) else {
+        return;
+    };
+    // SAFETY: builder is live; the snapshot is owned by `current`.
+    let Some(current) = SkPath::from_raw(lib, unsafe { lib.sk.sk_pathbuilder_snapshot_path(builder.raw()) }) else {
+        return;
+    };
+    let result = SkPath::new(lib);
+    if result.raw().is_null() {
+        return;
+    }
+    // SAFETY: all three paths are live for the call.
+    let ok = unsafe {
+        lib.sk.sk_pathop_op(
+            current.raw(),
+            cutter.raw(),
+            sys::sk_pathop_t_DIFFERENCE_SK_PATHOP,
+            result.raw(),
+        )
+    };
+    if ok {
+        builder.reset();
+        append_path(lib, builder, &result);
+    }
+}
+
+fn poly_path(lib: &Arc<SkiaLibrary>, points: &[PointF]) -> Option<SkPath> {
+    let builder = SkPathBuilder::new(lib).ok()?;
+    let points: Vec<sys::sk_point_t> = points.iter().map(|p| sys::sk_point_t { x: p.x, y: p.y }).collect();
+    // SAFETY: builder is live; points outlive the call.
+    unsafe {
+        lib.sk
+            .sk_pathbuilder_add_poly(builder.raw(), points.as_ptr(), points.len() as i32, true);
+    }
+    SkPath::from_raw(lib, builder.detach())
+}
+
+/// `BuildCapPath`: a cap of `cap` kind at `position` extending along `direction`.
+fn build_cap_path(
+    lib: &Arc<SkiaLibrary>,
+    position: PointF,
+    direction: PointF,
+    stroke_width: f32,
+    cap: StrokeCap,
+) -> Option<SkPath> {
+    let half = stroke_width / 2.0;
+    let normal = PointF {
+        x: -direction.y,
+        y: direction.x,
+    };
+    match cap {
+        StrokeCap::Round => {
+            let builder = SkPathBuilder::new(lib).ok()?;
+            let start_angle = normal.y.atan2(normal.x).to_degrees();
+            let rect = sk_rect_ltrb(position.x - half, position.y - half, position.x + half, position.y + half);
+            // SAFETY: builder and rect are live for the calls.
+            unsafe {
+                lib.sk.sk_pathbuilder_add_arc(builder.raw(), &rect, start_angle, -180.0);
+                lib.sk.sk_pathbuilder_close(builder.raw());
+            }
+            SkPath::from_raw(lib, builder.detach())
+        }
+        StrokeCap::Square => {
+            let p1 = PointF {
+                x: position.x + normal.x * half,
+                y: position.y + normal.y * half,
+            };
+            let p2 = PointF {
+                x: p1.x + direction.x * half,
+                y: p1.y + direction.y * half,
+            };
+            let p3 = PointF {
+                x: p2.x - normal.x * stroke_width,
+                y: p2.y - normal.y * stroke_width,
+            };
+            let p4 = PointF {
+                x: position.x - normal.x * half,
+                y: position.y - normal.y * half,
+            };
+            poly_path(lib, &[p1, p2, p3, p4])
+        }
+        StrokeCap::Triangle => {
+            let base1 = PointF {
+                x: position.x + normal.x * half,
+                y: position.y + normal.y * half,
+            };
+            let apex = PointF {
+                x: position.x + direction.x * half,
+                y: position.y + direction.y * half,
+            };
+            let base2 = PointF {
+                x: position.x - normal.x * half,
+                y: position.y - normal.y * half,
+            };
+            poly_path(lib, &[base1, apex, base2])
+        }
+        StrokeCap::Butt => None,
+    }
+}
+
+/// `IsPositionInDash`: whether `position` along the path falls in a dash (not a gap).
+fn is_position_in_dash(position: f32, dashes: &[f32], offset: f32) -> bool {
+    let total: f32 = dashes.iter().sum();
+    if total <= 0.0 {
+        return true;
+    }
+    let mut pattern = (position + offset) % total;
+    if pattern < 0.0 {
+        pattern += total;
+    }
+    let mut accumulated = 0.0;
+    for (index, dash) in dashes.iter().enumerate() {
+        accumulated += dash;
+        if pattern < accumulated {
+            return index % 2 == 0;
+        }
+    }
+    true
+}
+
+#[derive(PartialEq)]
+enum EndpointDashState {
+    InRenderedDash,
+    AtGapBoundary,
+    InGap,
+}
+
+/// `GetEndpointDashState`: WinUI renders a zero-length dash at the endpoint only when it lands on
+/// a gap/dash boundary (within `MIN_DASH_ARRAY_LENGTH` = 0.1 px).
+fn endpoint_dash_state(path_length: f32, dashes: &[f32], offset: f32) -> EndpointDashState {
+    const TOLERANCE: f32 = 0.1;
+    let total: f32 = dashes.iter().sum();
+    if total <= 0.0 {
+        return EndpointDashState::InRenderedDash;
+    }
+    let mut start = -(offset % total);
+    if start > 0.0 {
+        start -= total;
+    }
+    let mut position = start;
+    let mut index = 0;
+    while position < path_length {
+        let length = dashes[index % dashes.len()];
+        if length <= 0.0 {
+            index += 1;
+            continue;
+        }
+        let end = position + length;
+        let is_dash = index % 2 == 0;
+        if end >= path_length - TOLERANCE {
+            if is_dash && position < path_length {
+                return EndpointDashState::InRenderedDash;
+            }
+            if !is_dash && (end - path_length).abs() < TOLERANCE {
+                return EndpointDashState::AtGapBoundary;
+            }
+            return EndpointDashState::InGap;
+        }
+        position = end;
+        index += 1;
+    }
+    EndpointDashState::InGap
+}
+
+/// `FixDashEndpointCaps`: Skia caps every dash with the dash cap, but WinUI uses the start/end
+/// caps at the ends of an open figure. Swap them there.
+fn fix_dash_endpoint_caps(
+    lib: &Arc<SkiaLibrary>,
+    builder: &SkPathBuilder,
+    source: *const sys::sk_path_t,
+    style: &StrokeStyle,
+    dashes: &[f32],
+) {
+    let Some(measure) = PathMeasure::new(lib, source) else {
+        return;
+    };
+    let width = style.thickness;
+    let (dash_cap, start_cap, end_cap) = (style.dash_cap, style.start_cap, style.end_cap);
+    loop {
+        let length = measure.length();
+        if !measure.is_closed() && length > 0.0 {
+            if dash_cap != start_cap
+                && let Some((position, tangent)) = measure.pos_tan(0.0)
+                && is_position_in_dash(0.0, dashes, style.dash_offset)
+            {
+                let back = negate(tangent);
+                if dash_cap != StrokeCap::Butt {
+                    cut_half_plane(lib, builder, position, back, width);
+                }
+                if let Some(cap) = build_cap_path(lib, position, back, width, start_cap) {
+                    append_path(lib, builder, &cap);
+                }
+            }
+            if let Some((position, tangent)) = measure.pos_tan(length) {
+                match endpoint_dash_state(length, dashes, style.dash_offset) {
+                    EndpointDashState::InRenderedDash if dash_cap != end_cap => {
+                        if dash_cap != StrokeCap::Butt {
+                            cut_half_plane(lib, builder, position, tangent, width);
+                        }
+                        if let Some(cap) = build_cap_path(lib, position, tangent, width, end_cap) {
+                            append_path(lib, builder, &cap);
+                        }
+                    }
+                    EndpointDashState::AtGapBoundary => {
+                        if let Some(cap) = build_cap_path(lib, position, negate(tangent), width, dash_cap) {
+                            append_path(lib, builder, &cap);
+                        }
+                        if let Some(cap) = build_cap_path(lib, position, tangent, width, end_cap) {
+                            append_path(lib, builder, &cap);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if !measure.next_contour() {
+            break;
+        }
     }
 }
 

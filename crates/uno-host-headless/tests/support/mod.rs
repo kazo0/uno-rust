@@ -682,3 +682,151 @@ pub fn build_brushes_basic() -> Strong<DependencyObject> {
     Border::set_child(&root, Some(&canvas)).expect("root Child");
     root
 }
+
+/// Builds the `shapes-basic` scene, the Rust counterpart of `ShapesScene.cs` (plan 03-21,
+/// LAYT-07): a rounded Rectangle, an Ellipse, a dashed Line with round dash caps, a miter-joined
+/// Polyline, a star Polygon filled EvenOdd and Nonzero, a Path from markup with arcs and Beziers,
+/// a GeometryGroup Path, a Uniform-stretched Path and a Uniform Ellipse.
+pub fn build_shapes_basic() -> Strong<DependencyObject> {
+    use uno_element::{
+        DoubleCollection, Ellipse, EllipseGeometry, GeometryCollections, GeometryGroup, Line,
+        Path, Polygon, Polyline, Rectangle, RectangleGeometry,
+    };
+    use uno_meta::tables::{
+        PROP_GEOMETRYGROUP_FILLRULE, PROP_LINE_X1, PROP_LINE_X2, PROP_LINE_Y1, PROP_LINE_Y2,
+        PROP_POLYGON_FILLRULE, PROP_RECTANGLE_RADIUSX, PROP_RECTANGLE_RADIUSY, PROP_SHAPE_FILL,
+        PROP_SHAPE_STRETCH, PROP_SHAPE_STROKE, PROP_SHAPE_STROKEDASHARRAY,
+        PROP_SHAPE_STROKEDASHCAP, PROP_SHAPE_STROKELINEJOIN, PROP_SHAPE_STROKETHICKNESS,
+    };
+    use uno_types::{Point, Rect};
+
+    fn paint(shape: &DependencyObject, fill: Option<u32>, stroke: Option<(u32, f64)>) {
+        if let Some(fill) = fill {
+            shape
+                .set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(solid(fill)))
+                .expect("Fill");
+        }
+        if let Some((stroke, thickness)) = stroke {
+            shape
+                .set_value(PropertyIndex(PROP_SHAPE_STROKE), Value::Object(solid(stroke)))
+                .expect("Stroke");
+            set_f64(shape, PROP_SHAPE_STROKETHICKNESS, thickness);
+        }
+    }
+
+    fn place(canvas: &Strong<DependencyObject>, shape: &Strong<DependencyObject>, left: f64, top: f64) {
+        set_f64(shape, PROP_CANVAS_LEFT, left);
+        set_f64(shape, PROP_CANVAS_TOP, top);
+        append_child(canvas, shape);
+    }
+
+    fn add_points(collection: &DependencyObject, points: &[(f64, f64)]) {
+        for &(x, y) in points {
+            GeometryCollections::append(collection, Value::Struct(StructValue::Point(Point { x, y })))
+                .expect("point");
+        }
+    }
+
+    const STAR: [(f64, f64); 5] = [(20.0, 0.0), (32.0, 38.0), (0.0, 14.0), (40.0, 14.0), (8.0, 38.0)];
+
+    let canvas = Canvas::create();
+
+    let rect = Rectangle::create();
+    set_f64(&rect, PROP_FRAMEWORKELEMENT_WIDTH, 60.0);
+    set_f64(&rect, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    set_f64(&rect, PROP_RECTANGLE_RADIUSX, 8.0);
+    set_f64(&rect, PROP_RECTANGLE_RADIUSY, 8.0);
+    paint(&rect, Some(0xFF66_BB6A), Some((0xFF1B_5E20, 3.0)));
+    place(&canvas, &rect, 8.0, 8.0);
+
+    let ellipse = Ellipse::create();
+    set_f64(&ellipse, PROP_FRAMEWORKELEMENT_WIDTH, 60.0);
+    set_f64(&ellipse, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    paint(&ellipse, Some(0xFF42_A5F5), Some((0xFF0D_47A1, 2.0)));
+    place(&canvas, &ellipse, 76.0, 8.0);
+
+    let line = Line::create();
+    set_f64(&line, PROP_LINE_X1, 4.0);
+    set_f64(&line, PROP_LINE_Y1, 6.0);
+    set_f64(&line, PROP_LINE_X2, 104.0);
+    set_f64(&line, PROP_LINE_Y2, 6.0);
+    paint(&line, None, Some((0xFF21_2121, 4.0)));
+    line.set_value(
+        PropertyIndex(PROP_SHAPE_STROKEDASHARRAY),
+        Value::Object(DoubleCollection::from_values(&[2.0, 1.5])),
+    )
+    .expect("StrokeDashArray");
+    set_enum(&line, PROP_SHAPE_STROKEDASHCAP, 2);
+    place(&canvas, &line, 144.0, 8.0);
+
+    let polyline = Polyline::create();
+    add_points(
+        &Polyline::points(&polyline).expect("points"),
+        &[(2.0, 34.0), (18.0, 4.0), (34.0, 34.0), (50.0, 4.0), (66.0, 34.0)],
+    );
+    paint(&polyline, None, Some((0xFFE5_3935, 4.0)));
+    set_enum(&polyline, PROP_SHAPE_STROKELINEJOIN, 0);
+    place(&canvas, &polyline, 144.0, 22.0);
+
+    for (rule, left) in [(0, 8.0), (1, 56.0)] {
+        let polygon = Polygon::create();
+        add_points(&Polygon::points(&polygon).expect("points"), &STAR);
+        paint(&polygon, Some(0xFF8E_24AA), None);
+        set_enum(&polygon, PROP_POLYGON_FILLRULE, rule);
+        place(&canvas, &polygon, left, 60.0);
+    }
+
+    let markup = Path::create();
+    Path::set_data_markup(&markup, "M0,20 A20,20 0 0 1 40,20 C40,44 64,44 64,20 Q52,0 40,8 L40,36 Z")
+        .expect("markup");
+    paint(&markup, Some(0xFFFF_A726), Some((0xFFE6_5100, 2.0)));
+    place(&canvas, &markup, 104.0, 62.0);
+
+    let group = GeometryGroup::create();
+    set_enum(&group, PROP_GEOMETRYGROUP_FILLRULE, 0);
+    let children = GeometryGroup::children(&group).expect("children");
+    for center in [20.0, 40.0] {
+        let circle = EllipseGeometry::with(Point { x: center, y: 20.0 }, 18.0, 18.0).expect("circle");
+        GeometryCollections::append(&children, Value::Object(circle)).expect("child");
+    }
+    let bar = RectangleGeometry::create();
+    RectangleGeometry::set_rect(
+        &bar,
+        Rect {
+            x: 14.0,
+            y: 30.0,
+            width: 32.0,
+            height: 10.0,
+        },
+    )
+    .expect("Rect");
+    GeometryCollections::append(&children, Value::Object(bar)).expect("child");
+    let group_path = Path::create();
+    Path::set_data(&group_path, &group).expect("Data");
+    paint(&group_path, Some(0xFF26_A69A), None);
+    place(&canvas, &group_path, 184.0, 64.0);
+
+    let uniform = Path::create();
+    set_f64(&uniform, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+    set_f64(&uniform, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    set_enum(&uniform, PROP_SHAPE_STRETCH, 2);
+    Path::set_data_markup(&uniform, "M0,0 L10,0 A5,5 0 0 1 10,10 L0,10 Z").expect("markup");
+    paint(&uniform, Some(0xFF5C_6BC0), Some((0xFF1A_237E, 2.0)));
+    place(&canvas, &uniform, 8.0, 116.0);
+
+    let ellipse_uniform = Ellipse::create();
+    set_f64(&ellipse_uniform, PROP_FRAMEWORKELEMENT_WIDTH, 90.0);
+    set_f64(&ellipse_uniform, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    set_enum(&ellipse_uniform, PROP_SHAPE_STRETCH, 2);
+    paint(&ellipse_uniform, Some(0xFFFF_EE58), Some((0xFF82_7717, 3.0)));
+    place(&canvas, &ellipse_uniform, 100.0, 116.0);
+
+    let root = Border::create();
+    root.set_value(
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        Value::Object(solid(0xFFFF_FFFF)),
+    )
+    .expect("root Background");
+    Border::set_child(&root, Some(&canvas)).expect("root Child");
+    root
+}

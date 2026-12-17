@@ -1449,3 +1449,24 @@ fn collapsed_shape_measures_to_zero() {
     assert_eq!(UIElement::desired_size(&ellipse), SizeF::default());
 }
 
+
+/// `StrokeStartLineCap` Round with `StrokeEndLineCap` Flat: Skia has one cap per paint, so the
+/// start cap is added as geometry (Uno `AddCustomCaps`). The round cap reaches 2 px before the
+/// start; the flat end stops at the end point.
+#[test]
+fn line_start_and_end_caps_can_differ() {
+    let root = window(40.0, 10.0, 1.0);
+    let line = Line::create();
+    support::set_f64(&line, PROP_LINE_X1, 4.0);
+    support::set_f64(&line, PROP_LINE_Y1, 5.0);
+    support::set_f64(&line, PROP_LINE_X2, 36.0);
+    support::set_f64(&line, PROP_LINE_Y2, 5.0);
+    set_brush(&line, PROP_SHAPE_STROKE, &solid(BLACK));
+    support::set_f64(&line, PROP_SHAPE_STROKETHICKNESS, 4.0);
+    set_enum(&line, uno_meta::tables::PROP_SHAPE_STROKESTARTLINECAP, 2);
+    set_enum(&line, uno_meta::tables::PROP_SHAPE_STROKEENDLINECAP, 0);
+    root.set_content(&line);
+    let shot = Shot::take(&root, &factory(), 40, 10);
+    assert!(shot.has(3, 5, BLACK, 60), "round start cap before x = 4");
+    assert!(!shot.has(36, 5, BLACK, 60), "flat end cap stops at x = 36");
+}
