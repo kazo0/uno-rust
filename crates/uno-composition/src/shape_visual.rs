@@ -67,7 +67,9 @@ impl ShapeCollection {
             v.dirty_content = true;
             v.dirty_transform = true;
         });
-        self.owner.add_dependent(&shape.shape.object);
+        // uno CompositionShapeCollection.Add: `item.AddContext(collection)`, so shape changes
+        // (and, transitively, its geometry and brushes) mark this visual dirty.
+        shape.shape.object.add_dependent(&self.owner);
     }
 
     pub fn remove(&self, shape: &CompositionSpriteShape) -> bool {
