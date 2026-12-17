@@ -44,22 +44,22 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Layout (LAYT)
 
-- [ ] **LAYT-01**: `Measure`/`Arrange` two-pass layout with overrides, `LayoutUpdated`, invalidation, layout-cycle guard, `UseLayoutRounding`, margin/alignment/min/max.
-- [ ] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
+- [x] **LAYT-01**: `Measure`/`Arrange` two-pass layout with overrides, `LayoutUpdated`, invalidation, layout-cycle guard, `UseLayoutRounding`, margin/alignment/min/max.
+- [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
 - [ ] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
 - [ ] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
 - [ ] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`).
-- [ ] **LAYT-06**: Transforms and clipping — `RenderTransform`, origin, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping.
-- [ ] **LAYT-07**: Shapes and geometry — Rectangle, Ellipse, Line, Polyline, Polygon, Path, `StreamGeometry` parser, stroke styles.
-- [ ] **LAYT-08**: Brushes — Solid, LinearGradient, RadialGradient, Image, `XamlCompositionBrushBase`, live `ThemeResource` brushes.
-- [ ] **LAYT-09**: Images — `Image`, `BitmapImage`, `ImageBrush`, `Stretch`, PNG/JPEG/WebP/GIF, `ms-appx:///`, DPI qualifiers.
-- [ ] **LAYT-10**: Display/DPI — `RasterizationScale`, `XamlRoot`, window size changes, high-DPI snapping.
+- [x] **LAYT-06**: Transforms and clipping — `RenderTransform`, origin, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping.
+- [x] **LAYT-07**: Shapes and geometry — Rectangle, Ellipse, Line, Polyline, Polygon, Path, `StreamGeometry` parser, stroke styles.
+- [x] **LAYT-08**: Brushes — Solid, LinearGradient, RadialGradient, Image, `XamlCompositionBrushBase`, live `ThemeResource` brushes.
+- [x] **LAYT-09**: Images — `Image`, `BitmapImage`, `ImageBrush`, `Stretch`, PNG/JPEG/WebP/GIF, `ms-appx:///`, DPI qualifiers.
+- [x] **LAYT-10**: Display/DPI — `RasterizationScale`, `XamlRoot`, window size changes, high-DPI snapping.
 
 ### Rendering and Text (REND)
 
-- [ ] **REND-01**: Composition layer — `Visual`, `ContainerVisual`, `SpriteVisual`, `ShapeVisual`, brushes, clips, transforms, damage tracking.
-- [ ] **REND-02**: Skia backend behind a narrow `uno-skia` trait, sharing one Skia instance with SkiaSharp where the C-API route survives SPIKE-01.
-- [ ] **REND-03**: Text layout and rendering — shaping, bidi, line breaking, font fallback, `TextBlock` inlines, trimming, wrapping, `MaxLines`, line height, text scaling.
+- [x] **REND-01**: Composition layer — `Visual`, `ContainerVisual`, `SpriteVisual`, `ShapeVisual`, brushes, clips, transforms, damage tracking.
+- [x] **REND-02**: Skia backend behind a narrow `uno-skia` trait, sharing one Skia instance with SkiaSharp where the C-API route survives SPIKE-01.
+- [x] **REND-03**: Text layout and rendering — shaping, bidi, line breaking, font fallback, `TextBlock` inlines, trimming, wrapping, `MaxLines`, line height, text scaling.
 
 ### Resources, Styling, Theming (RES)
 
@@ -120,8 +120,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [ ] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
 - [ ] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
-- [ ] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
-- [ ] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
+- [x] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
+- [x] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
 - [ ] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
 - [ ] **APP-06**: WASM host (Emscripten) — WebGL/software renderer, requestAnimationFrame frame source, gated on SPIKE-02/03.
 
@@ -226,19 +226,19 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TREE-07 | Phase 5 | Pending |
 | TREE-08 | Phase 5 | Pending |
 | TREE-09 | Phase 5 | Pending |
-| LAYT-01 | Phase 3 | Pending |
-| LAYT-02 | Phase 3 | Pending |
+| LAYT-01 | Phase 3 | Complete |
+| LAYT-02 | Phase 3 | Complete |
 | LAYT-03 | Phase 7 | Pending |
 | LAYT-04 | Phase 7 | Pending |
 | LAYT-05 | Phase 7 | Pending |
-| LAYT-06 | Phase 3 | Pending |
-| LAYT-07 | Phase 3 | Pending |
-| LAYT-08 | Phase 3 | Pending |
-| LAYT-09 | Phase 3 | Pending |
-| LAYT-10 | Phase 3 | Pending |
-| REND-01 | Phase 3 | Pending |
-| REND-02 | Phase 3 | Pending |
-| REND-03 | Phase 3 | Pending |
+| LAYT-06 | Phase 3 | Complete |
+| LAYT-07 | Phase 3 | Complete |
+| LAYT-08 | Phase 3 | Complete |
+| LAYT-09 | Phase 3 | Complete |
+| LAYT-10 | Phase 3 | Complete |
+| REND-01 | Phase 3 | Complete |
+| REND-02 | Phase 3 | Complete |
+| REND-03 | Phase 3 | Complete |
 | RES-01 | Phase 4 | Pending |
 | RES-02 | Phase 4 | Pending |
 | RES-03 | Phase 4 | Pending |
@@ -275,8 +275,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | A11Y-02 | Phase 8 | Pending |
 | APP-01 | Phase 6 | Pending |
 | APP-02 | Phase 7 | Pending |
-| APP-03 | Phase 3 | Pending |
-| APP-04 | Phase 3 | Pending |
+| APP-03 | Phase 3 | Complete |
+| APP-04 | Phase 3 | Complete |
 | APP-05 | Phase 6 | Pending |
 | APP-06 | Phase 10 | Pending |
 | ABI-01 | Phase 2 | Complete |

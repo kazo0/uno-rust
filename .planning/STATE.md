@@ -1,43 +1,43 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: Layout, Composition, Text and First Pixels
-status: executing
-stopped_at: Completed 03-30-PLAN.md
-last_updated: "2026-12-17T17:00:48.896Z"
+current_phase: 4
+current_phase_name: Styling, Templating, Animation and Binding
+status: planning
+stopped_at: Phase 03 complete, ready to plan Phase 4
+last_updated: "2026-12-17T17:26:01.881Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 03 execution resumed (wave continue)
-state_head: dc57034dc5b6903561eeaa92a9e3da7e0e7992cf
+last_activity_desc: Phase 03 complete, transitioned to Phase 4
+state_head: 284f33bcd0f9ff2031f425d3f56d4ee9033eef23
 progress:
   total_phases: 10
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 66
   completed_plans: 66
-  percent: 20
+  percent: 30
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-16)
+See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 03 — Layout, Composition, Text and First Pixels
+**Current focus:** Phase 4 — Styling, Templating, Animation and Binding
 
 ## Current Position
 
-Phase: 03 (Layout, Composition, Text and First Pixels) — EXECUTING
-Plan: 25 of 26
-Status: Ready to execute
-Last activity: 2026-12-17 — Phase 03 execution resumed (wave continue)
+Phase: 4 — Styling, Templating, Animation and Binding
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-17 — Phase 03 complete, transitioned to Phase 4
 
-Progress: [██░░░░░░░░] 20%
+Progress: [███░░░░░░░] 30%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 36
+- Total plans completed: 66
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -47,6 +47,7 @@ Progress: [██░░░░░░░░] 20%
 |-------|-------|-------|----------|
 | 01 | 15 | - | - |
 | 02 | 21 | - | - |
+| 03 | 30 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -117,6 +118,7 @@ None yet.
 - [Phase 3]: `apps/hello` does not link the object model yet; when it starts drawing, re-measure and record any size-budget change per `size-budget.toml`'s rule.
 - [Follow-up from Phase 2]: CI has no `pull_request` trigger and no job timeouts (`.github/workflows/ci.yml`, REVIEW WR-14, open).
 - [Follow-up from Phase 2]: Other non-blocking review items (IN-01..IN-06, WR-04..WR-15) are still `open` in `02-REVIEW-DISPOSITION.md`; triage them (several dispositions are stale after gap-closure plans 02-17..02-21).
+- [Follow-up from Phase 3]: Non-blocking review items are `open` in `03-REVIEW-DISPOSITION.md` (image-diff `--all` ignores `--policy`, result line omits the policy file, GL tolerance rests on one capture per scale; earlier bidi multi-paragraph order, WGL stencil bits, weak animated-GIF test).
 - [Phase 5]: The manipulation and inertia engine has no DirectManipulation off Windows and is a hidden dependency of every scrolling control.
 - [Phase 6]: The "zero unknowns" corpus gate only holds modulo deferred v2 (Tier 3) controls; the unknowns report is the work queue.
 - [Follow-up from Phase 1]: CR-01 in `baseline/run.ps1` (deferred by owner override) — the interrupted-traced-run path can mix two builds in one cell; fix before the next baseline measurement (01-VERIFICATION.md override 2, 01-REVIEW.md).
@@ -133,5 +135,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-17T17:00:48.214Z
-Stopped at: Completed 03-30-PLAN.md
+Stopped at: Phase 03 complete, ready to plan Phase 4
 Resume file: None

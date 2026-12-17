@@ -17,10 +17,11 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 - ✓ Logical and visual trees with WinUI's Loaded/Unloaded ordering, name scopes, routed events (TREE-01..03) — Phase 2
 - ✓ C ABI with opaque handles, stable IDs, API model JSON with fingerprint and generated bindings; host-defined custom DPs with a boxed `Value` that holds host objects (ABI-01, ABI-03) — Phase 2
 - ✓ Upstream tests ported with each file and per-file port tracking with a `todo!`/`#[ignore]` gate and deviations register (TOOL-01, TOOL-02) — Phase 2
+- ✓ Layout (Measure/Arrange, rounding, core panels), transforms/clips, shapes, brushes, images, composition visuals with damage, and Skia-rendered text matching Uno oracles; headless raster goldens and a live Win32 window (software + GL with a measured GPU tolerance, display-paced) driven only by the pump (LAYT-01/02/06-10, REND-01..03, APP-03, APP-04) — Phase 3
 
 ### Active
 
-- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; styling, resources and layout remain.)
+- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; layout shipped in Phase 3; styling and resources remain.)
 - [ ] Controls ported from WinUI's C++ sources, one upstream file to one Rust file, with the upstream unit tests ported alongside.
 - [ ] A control catalog app runs on Skia Desktop using the ported WinUI theme.
 - [ ] The same core builds and runs on WebAssembly (Emscripten), driven by the Rust host.
@@ -112,4 +113,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 after Phase 2*
+*Last updated: 2026-12-17 after Phase 3*
