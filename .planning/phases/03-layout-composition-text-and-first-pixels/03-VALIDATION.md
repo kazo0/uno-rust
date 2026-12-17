@@ -39,7 +39,7 @@ created: "2026-12-16"
 
 ## Per-Task Verification Map
 
-Requirement-level map verified at phase completion (all 29 plans summarized; full suite green 2026-12-17):
+Requirement-level map verified at phase completion (all 30 plans summarized; full suite green 2026-12-17):
 
 | Requirement | Behavior | Plans | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-------|-----------|-------------------|-------------|--------|
@@ -54,7 +54,8 @@ Requirement-level map verified at phase completion (all 29 plans summarized; ful
 | REND-02 | One Skia, no Skia types above trait, one shaper | 03-01, 03-03, 03-05 | static gate | `cargo xtask skia-gate` | ✅ | ✅ green |
 | REND-03 | TextBlock metrics vs Uno on SPIKE-05 corpus at 2 DPIs | 03-02, 03-13, 03-14, 03-16, 03-24 | oracle compare + golden | `cargo test -p uno-text --test corpus_metrics --test layout_rules --test shaping_corpus --test segmentation_corpus --test fonts` + `cargo test -p uno-element --test text_block` + `cargo test -p uno-host-headless --test goldens_text` | ✅ | ✅ green |
 | APP-04 | Deterministic headless frames | 03-12, 03-23 | integration + golden | `cargo test -p uno-host-headless --test deterministic` + `cargo xtask image-diff --all` | ✅ | ✅ green |
-| APP-03 | Win32 software path matches headless; snapshot `Send`; GL sample clamp + non-MSAA config; frame pacing | 03-11, 03-23, 03-27, 03-28, 03-29 | unit + integration + local capture | `cargo test -p uno-host-win32` + `cargo test -p uno-gfx-skia --lib skia_gl_target` + `cargo test -p hello --test combined` + `cargo run -p hello -- --frames 3 --committed-fonts --capture …` + `cargo xtask image-diff` | ✅ | ✅ green (GPU/RDP UAT re-runs manual) |
+| APP-03 | Win32 software path matches headless; snapshot `Send`; GL sample clamp + non-MSAA config; frame pacing; GL-vs-CPU tolerance (`--policy image-diff-policy-gl.toml`, T=6 F=0.0007) | 03-11, 03-23, 03-27, 03-28, 03-29, 03-30 | unit + integration + local capture | `cargo test -p uno-host-win32` + `cargo test -p uno-gfx-skia --lib skia_gl_target` + `cargo test -p hello --test combined` + `cargo run -p hello -- --frames 3 --committed-fonts --capture …` + `cargo xtask image-diff` | ✅ | ✅ green (GPU/RDP UAT re-runs manual) |
+| TOOL-06 | image-diff harness: per-comparison `--policy <file>`; frozen CPU (T=4 F=0.0001) and GL (T=6 F=0.0007) tolerance files; `--all` unchanged | 03-30 | unit + integration | `cargo test -p xtask image_diff` + `cargo xtask image-diff --all` + `cargo xtask image-diff target/golden-candidates/combined-basic-100.png tests/golden/combined-basic-100.png --policy image-diff-policy-gl.toml` | ✅ | ✅ green |
 | Core rules | No thread/clock/blocking in core | 03-01 | grep gate | `cargo xtask core-purity` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -78,7 +79,7 @@ Requirement-level map verified at phase completion (all 29 plans summarized; ful
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Win32 GL context presents the scene matching headless within tolerance on real GPU hardware | APP-03 | Dev box is RDP/GDI Generic GL 1.1 (software fallback); a real GPU is needed | `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png` then `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png` (UAT test 1 re-run) |
+| Win32 GL context presents the scene matching headless within tolerance on real GPU hardware | APP-03 | Dev box is RDP/GDI Generic GL 1.1 (software fallback); a real GPU is needed | `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-<pct>.png` then `cargo xtask image-diff target/w32-gl-<pct>.png tests/golden/combined-basic-<pct>.png --policy image-diff-policy-gl.toml` at 100% and 150% (UAT test 4 re-run; measurements taken 2026-12-17, PASS re-run with the frozen GL policy pending) |
 | Live hello window shows the animated GIF | APP-03, LAYT-09 | Needs a visible window and human eyes | `cargo run -p hello` (no flags); confirm the bottom-left 56x40 GIF animates, including while dragging/resizing (UAT test 2 — approved 2026-12-17) |
 | Win32 frame pacing from a local console display | APP-03 | RDP caps DWM composition at ~32 Hz / 31.25 ms | From a local console session: `cargo run --release -p uno-host-win32 --example scene -- --frames 300`; intervals should track ~16.7 ms at 60 Hz (UAT test 3 re-run) |
 
