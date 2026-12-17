@@ -1,8 +1,8 @@
 ---
 phase: 03-layout-composition-text-and-first-pixels
-verified: 2026-12-17T15:30:00Z
+verified: 2026-12-17T17:30:00Z
 status: human_needed
-score: 16/17 must-haves verified
+score: 21/22 must-haves verified
 covered_files:
   - .planning/phases/03-layout-composition-text-and-first-pixels/03-01-PLAN.md
   - .planning/phases/03-layout-composition-text-and-first-pixels/03-01-SUMMARY.md
@@ -62,6 +62,8 @@ covered_files:
   - .planning/phases/03-layout-composition-text-and-first-pixels/03-28-SUMMARY.md
   - .planning/phases/03-layout-composition-text-and-first-pixels/03-29-PLAN.md
   - .planning/phases/03-layout-composition-text-and-first-pixels/03-29-SUMMARY.md
+  - .planning/phases/03-layout-composition-text-and-first-pixels/03-30-PLAN.md
+  - .planning/phases/03-layout-composition-text-and-first-pixels/03-30-SUMMARY.md
   - Cargo.toml
   - apps/hello/src/main.rs
   - apps/hello/src/scene.rs
@@ -69,43 +71,42 @@ covered_files:
   - crates/uno-gfx-skia/src/skia_gl_target.rs
   - crates/uno-host-win32/README.md
   - crates/uno-host-win32/src/surfaces.rs
-covered_digest: "v4:sha256:eafc2180e38b49596ba582fcd790ae07101bece0dcb70a407cd08f5827b68859"
-behavior_unverified: 1
+  - image-diff-policy-gl.toml
+  - image-diff-policy.toml
+  - tools/xtask/src/image_diff.rs
+covered_digest: "v4:sha256:32d137cd381629704325f52230812a1f327298e10277e980c190208510a08717"
+behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: human_needed
-  previous_score: 8/9
+  previous_score: 16/17
   gaps_closed:
-    - "G-03-1 (code half): SkiaGlTarget::begin clamps GL_SAMPLES to Skia's RGBA8 max and create_gl_window prefers the fewest-samples WGL config (plan 03-27)"
-    - "G-03-2: the interactive hello window shows the 33-frame animated.gif, which animates (plan 03-28; live animation approved by the user in the UAT test 2 re-run)"
-    - "G-03-3 (code/doc half): uno-host-win32 is optimised in dev builds and the README documents the RDP ~32 Hz composition cap (plan 03-29)"
+    - "G-03-4 (code/doc half): image-diff pair mode takes --policy <file>; image-diff-policy-gl.toml freezes T=6 F=0.0007 from the user's GPU measurements at 100% and 150%; the README records the GL figures (plan 03-30)"
+    - "SC4b display pacing: UAT test 5 (release build, local console session) passed, so the earlier PRESENT_BEHAVIOR_UNVERIFIED truth is now human-verified"
+    - "G-03-1 symptom: UAT test 4 on the GPU machine no longer fails with 'sk_surface_new_backend_render_target returned null'; the GL path renders"
   gaps_remaining: []
   regressions: []
 advisory:
-  - finding: "WR-01 (03-26 review, carried): multi-paragraph bidi runs are ordered per paragraph rather than across the whole text"
+  - finding: "03-30 review WR-01: `cargo xtask image-diff --all --policy X` silently ignores --policy (and any argument other than --measure)"
     category: other
-    reason: "No direction-sensitive oracle check yet. Add one, then fix it or record a deviation."
+    reason: "Plan 03-30 deliberately keeps --all on the CPU policy, but the flag is dropped without an error. Reject extra args after --all."
+    evidence_status: "none provided (no failing check)"
+  - finding: "03-30 review WR-02: the IMAGE-DIFF result line prints T/F but not the policy file, and --policy accepts any path"
+    category: other
+    reason: "A PASS pasted as evidence cannot be traced to the frozen GL file except by its T/F numbers. Print policy=<file>."
     evidence_status: "none provided"
-  - finding: "WR-01 (03-REVIEW): the fewest-samples WGL picker does not request a stencil buffer, so the chosen 0-sample config can have 0 stencil bits, unlike Uno's PIXELFORMATDESCRIPTOR (cStencilBits = 1)"
+  - finding: "03-30 review IN-02: the GL tolerance comes from one capture per scale on one Optimus laptop, and the adapter (Iris Xe or RTX 3050 Ti) is not recorded"
     category: other
-    reason: "Fidelity risk on the --gl path only (stencil clipping). The old picker had the same gap. It cannot be observed on this dev box (software fallback). Worth fixing before or alongside the UAT test 1 re-run: add with_stencil_size(8) and rank by stencil presence."
-    evidence_status: "none provided (no GPU machine run)"
-  - finding: "WR-02 (03-REVIEW): animated_gif_animates_outside_the_golden_scene does not compare two frames, so a GIF frozen on frame 0 would still pass"
+    reason: "The x2 margin is untested against run-to-run or adapter variance. Record GL_RENDERER and add a repeat measurement."
+    evidence_status: "none provided"
+  - finding: "Carried: per-paragraph bidi run order (03-26 WR-01); fewest-samples WGL config may have 0 stencil bits (earlier 03-REVIEW WR-01); hello GIF test does not compare two frames (earlier WR-02)"
     category: other
-    reason: "Frame advance is covered by uno-element's gif_advances_with_clock and by the user's live approval, so G-03-2 is closed. The hello test alone does not guard against a regression. Strengthen it by asserting that Image::frame_index advances or that two captures of the corner differ."
-    evidence_status: "test gap, no failing behavior"
-behavior_unverified_items:
-  - truth: "The Win32 host paces frames from the display (DwmFlush after present; GL swap interval)"
-    test: "On a local console session (not RDP), run `cargo run --release -p uno-host-win32 --example scene -- --frames 300`"
-    expected: "Present intervals track the display refresh, about 16.7 ms at 60 Hz"
-    why_human: "This session is RDP, so DWM composes at 32 Hz. I measured p50 31.25 / p90 31.60 / max 32.07 ms (idle, 120 intervals), which matches that cap. A single refresh rate cannot tell display pacing apart from a fixed ~31 ms cap, so a second display rate is needed to discriminate."
+    reason: "Unchanged since the previous verification. UAT test 4 shows the GL path renders, so the stencil concern stays unevidenced."
+    evidence_status: "none provided"
 human_verification:
-  - test: "UAT test 1 re-run on the physical GPU machine: `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png`, then `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png`"
-    expected: "No software-fallback message, exit 0, and the diff passes. The previous run failed with 'sk_surface_new_backend_render_target returned null'"
-    why_human: "This dev box exposes only GDI Generic OpenGL 1.1 over RDP, so --gl always falls back to software. The fix (sample clamp and non-MSAA config) was found by code comparison and is unit-tested only as a pure function."
-  - test: "UAT test 3 re-run on a local console session: `cargo run --release -p uno-host-win32 --example scene -- --frames 300`"
-    expected: "Present intervals of about 1000/refresh ms (16.7 ms at 60 Hz)"
-    why_human: "An RDP session caps composition at 32 Hz. See behavior_unverified_items."
+  - test: "UAT test 4 re-run on the GPU machine at 100% and 150% display scale: `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-<pct>.png`, then `cargo xtask image-diff target/w32-gl-<pct>.png tests/golden/combined-basic-<pct>.png --policy image-diff-policy-gl.toml`"
+    expected: "No 'GL context unavailable ... falling back' message, hello exits 0, and both diffs print T=6 F=0.0007 RESULT=PASS"
+    why_human: "Only the GPU machine has a Ganesh GL path; this dev box exposes GDI Generic OpenGL 1.1 and always falls back to software. From the recorded histograms the 03-30 captures differ in 24/70,236 and 28/157,932 pixels at T=6, under the caps of about 49 and 110, but nobody has run the PASS command yet."
 ---
 
 # Phase 3: Layout, Composition, Text and First Pixels Verification Report
@@ -113,149 +114,141 @@ human_verification:
 **Phase Goal:** A tree of elements measures, arranges, records and paints real text and graphics through Skia into a headless raster target and a live Win32 window, driven only by the pump.
 **Verified:** 2026-12-17
 **Status:** human_needed
-**Re-verification:** Yes, after UAT gap closure (plans 03-27, 03-28 and 03-29 for G-03-1, G-03-2 and G-03-3)
+**Re-verification:** Yes, after gap-closure plan 03-30 (G-03-4) and UAT tests 4-5
 
 ## Goal Achievement
 
-All three UAT gaps are closed in code. Each fix is the root-cause change named in the diagnosis.
+The previous report left two human checks: GL on a real GPU, and console pacing.
 
-- **G-03-1:** the clamp and the config picker are in place. The dev-box `--gl` capture still matches the golden.
-- **G-03-2:** the live GIF is in place, and the user approved it live.
-- **G-03-3:** the dev-profile override and the README note are in place, and the pacer is untouched.
+- **Console pacing:** UAT test 5 passed. Truth 5 (SC4b) is now verified.
+- **GL on a real GPU:** UAT test 4 showed that the G-03-1 fix works, because the GL path now renders. It also found G-03-4: 64 of 157,932 pixels differed under the CPU tolerance.
+  - Plan 03-30 treats G-03-4 as GPU-vs-CPU rasterizer noise and adds a separate, measured GL tolerance. The CPU policy stays unchanged.
+  - The code and docs are in place and checked.
+  - Nobody has run the final PASS command on the GPU machine yet, so one human item remains.
 
-I ran the full suite, all gates and all 17 goldens on current main, and all of them pass.
-
-Two checks are still open, and both need hardware this machine lacks:
-
-- the real-GPU GL run (UAT test 1)
-- console-session pacing (UAT test 3)
+Since the previous verification (53eac1c), only three non-planning files changed: `tools/xtask/src/image_diff.rs`, `image-diff-policy-gl.toml` and the Win32 README. No runtime crate changed, so I did not rerun the full workspace suite. I did rerun the xtask tests, the hello and headless golden tests, all 17 goldens and all four gates.
 
 ### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: panels match the layout oracle at 100/125/150/175% with rounding; the cycle guard holds | VERIFIED (regression) | Full workspace run green |
-| 2 | SC2: TextBlock measures to Uno's sizes on the SPIKE-05 corpus at two DPIs | VERIFIED (regression) | Full workspace run green |
-| 3 | SC3: the combined scene renders within tolerance headless and in a live Win32 window; recolor repaints without a rebuild | VERIFIED (software context); GL on a real GPU needs a human | `image-diff --all`: 17 goldens, 0 failed. `hello --gl` capture on the dev box: software fallback, diff PASS (1/70236). `recolor_no_rebuild` passes. Real-GPU GL is human item 1 |
-| 4 | SC4a: deterministic headless host; the core spawns no threads, never blocks and never reads the clock | VERIFIED (regression) | `cargo xtask core-purity` exit 0 |
-| 5 | SC4b: the Win32 host paces frames from the display | PRESENT_BEHAVIOR_UNVERIFIED | Pacer unchanged (no commit since 01c5409 touches render_pacer.rs or render_thread.rs). My idle run measured p50 31.25 ms, which equals the RDP 32 Hz cap. A second display rate is needed to discriminate |
-| 6 | SC5: one Skia, one shaper, no Skia type above the seam | VERIFIED (regression) | `cargo xtask skia-gate` exit 0 |
-| 7 | Multi-paragraph non-ASCII TextBlock lays out and paints (REND-03, 03-24) | VERIFIED (regression) | Tests pass in the full run |
-| 8 | Grid re-lays out after its definitions are cleared and re-added (LAYT-02, 03-25) | VERIFIED (regression) | Tests pass in the full run |
-| 9 | ShapeVisual re-records and reports damage on shape, geometry or brush change (REND-01, 03-26) | VERIFIED (regression) | Tests pass in the full run |
-| 10 | SkiaGlTarget::begin never hands Skia a sample count above `gr_recording_context_get_max_surface_sample_count_for_color_type(ctx, RGBA_8888)` (03-27) | VERIFIED | `skia_gl_target.rs:142-150` queries the max and clamps with `clamp_sample_count`, and the clamped value goes to `gr_backendrendertarget_new_gl` (line 162). Four unit tests pass (`cargo test -p uno-gfx-skia --lib skia_gl_target`) |
-| 11 | create_gl_window picks the WGL config with the fewest MSAA samples (03-27) | VERIFIED | `surfaces.rs:187-189` is `configs.min_by_key(\|config\| config.num_samples())`, and the old max picker is gone. The stencil caveat is advisory WR-01 |
-| 12 | On the dev box `hello --gl` still falls back to software and the capture passes combined-basic-100 (03-27) | VERIFIED | I ran it. It printed "GL context unavailable (OpenGL version '1.1.0'...) falling back", exited 0, and image-diff reported RESULT=PASS |
-| 13 | The interactive hello window shows animated.gif and its frames advance (03-28, G-03-2) | VERIFIED (human-approved) | `main.rs:205-212` gates `scene::add_animated_gif(&root)` on a live run, and `scene.rs:252-258` loads `animated.gif` aligned Left/Bottom. The frame advance pipeline is covered by `gif_advances_with_clock` (uno-element). The user approved the live animation in the UAT test 2 re-run (03-28 SUMMARY D1, confirmed by the orchestrator). The hello test is weak (advisory WR-02) |
-| 14 | combined_scene() is unchanged; goldens, the Win32 --frames captures and the recolor check render as before (03-28) | VERIFIED | `golden_combined_basic`, `recolor_no_rebuild` and `animated_gif_animates_outside_the_golden_scene` pass (3/3). The last asserts that no pixel outside the x<56, y>=200 corner changes. `image-diff --all` passes |
-| 15 | Debug builds optimise uno-host-win32 and the debug scene run survives (03-29) | VERIFIED | `Cargo.toml:71-72` `[profile.dev.package.uno-host-win32] opt-level = 3`. My debug idle run of 150 frames exited 0 with intervals p50 31.25 / max 32.07 ms. The loaded-run numbers (p50 31.23 ms) come from the SUMMARY and I did not re-run them |
-| 16 | The README documents the RDP ~32 Hz / 31.25 ms cap and how to measure pacing (03-29) | VERIFIED | `crates/uno-host-win32/README.md:43-44` |
-| 17 | The pacing logic (RenderPacer, DwmFlush, swap interval) is unchanged (03-29) | VERIFIED | The non-planning diff 01c5409..HEAD touches only Cargo.toml, the hello app, skia_gl_target.rs, the win32 README and surfaces.rs (config picker only) |
+| 1 | SC1: panels match the layout oracle at 100/125/150/175% with rounding, and the cycle guard holds | VERIFIED (regression) | No layout code changed since the last full green run (1036 passed); `port-status --check` exit 0 |
+| 2 | SC2: TextBlock measures to Uno's sizes on the SPIKE-05 corpus at two DPIs | VERIFIED (regression) | No text code changed; previous full run green |
+| 3 | SC3: the combined scene renders within tolerance headless and in a live Win32 window, and recolor repaints without a rebuild | VERIFIED (software context) | `image-diff --all`: 17 goldens, 0 failed. `cargo test -p hello --test combined`: 3/3, including `recolor_no_rebuild`. Live `hello --gl --frames 3` on this box: software fallback, exit 0, PASS against combined-basic-150 (4/157,932 at T=4). The GPU GL context is truth 22 |
+| 4 | SC4a: the headless host is deterministic; the core spawns no threads, never blocks and never reads the clock | VERIFIED | `cargo xtask core-purity` exit 0 |
+| 5 | SC4b: the Win32 host paces frames from the display | VERIFIED (human) | UAT test 5, a release build on a local console session, `result: pass`. Pacer unchanged since 01c5409 |
+| 6 | SC5: one Skia, one shaper, no Skia type above the seam | VERIFIED | `cargo xtask skia-gate` exit 0 |
+| 7-9 | Multi-paragraph non-ASCII TextBlock (03-24), Grid re-layout after definitions change (03-25), ShapeVisual damage (03-26) | VERIFIED (regression) | Code unchanged since the green run |
+| 10-11 | Sample clamp in SkiaGlTarget::begin and fewest-samples WGL config (03-27) | VERIFIED | Code unchanged. UAT test 4 on the GPU machine no longer hits the null-surface error |
+| 12 | Dev-box `hello --gl` falls back to software and still passes the golden (03-27) | VERIFIED | Rerun today: fallback message printed, exit 0, PASS (the session is at 150%, so the capture is 480x360 and was compared with combined-basic-150) |
+| 13-14 | The live hello window shows the animated GIF; combined_scene and the goldens are unchanged (03-28) | VERIFIED | The user approved the GIF live. Hello tests 3/3 |
+| 15-17 | Dev-profile opt-level for uno-host-win32, RDP note in the README, pacer unchanged (03-29) | VERIFIED | Unchanged since the last verification |
+| 18 | `image-diff <cand> <ref> --policy <file>` uses that file's tolerance; without it, `image-diff-policy.toml` applies; `--all` is unchanged (03-30) | VERIFIED | `image_diff.rs:88-109`: the `--policy` arm and `load_policy_file`, with `--all` still on POLICY_FILE. `image_diff_policy_flag_selects_the_file` passes (12/12 image_diff tests). Live: the GL policy prints T=6 F=0.0007, no flag prints T=4 F=0.0001, a bare `--policy` exits 3, and a missing file exits 3 |
+| 19 | `image-diff-policy-gl.toml` holds a GPU-vs-CPU tolerance measured at 100% and 150% on the GPU machine, recorded per D-12 (03-30) | VERIFIED | The file has 2 keys (T=6, F=0.0007) and a header giving the machine, command, both histograms and the derivation. I re-added the 100% histogram: 24 px above 6 = 0.000342, and x2 rounds up to 0.0007. The rule holds. The headless candidates pass it (0/70,236 and 1/157,932) |
+| 20 | `image-diff-policy.toml` is byte-for-byte unchanged (03-30) | VERIFIED | `git diff --quiet 5618fc7 HEAD -- image-diff-policy.toml Cargo.lock` is clean |
+| 21 | The README "GL vs headless" section records the GL figures and the passing command (03-30) | VERIFIED | `README.md:107-134` gives 50/70,236 and 64/157,932 at T=4, both `--policy image-diff-policy-gl.toml` commands, and the CI-lacks-GL note. "Not yet measured" is gone |
+| 22 | On the GPU machine, the hello --gl capture at 100% and 150% passes against combined-basic with the GL policy (03-30, human UAT re-run) | UNCERTAIN (human) | Not run yet (03-30 SUMMARY D4, `verification: []`). The recorded histograms predict a pass, but they come from the same captures that set the tolerance, so this check confirms reproducibility, not independent fidelity |
 
-**Score:** 16/17 truths verified (1 present but behavior-unverified, 0 failed)
+**Score:** 21/22 truths verified (0 present but behavior-unverified, 0 failed, 1 awaiting a human)
 
 ### Advisory (New Scope, Unevidenced)
 
 | # | Finding | Category | Why Advisory |
 |---|---------|----------|--------------|
-| 1 | Per-paragraph bidi run order (03-26 WR-01, carried) | other | No direction-sensitive evidence |
-| 2 | The fewest-samples WGL picker may choose a config with 0 stencil bits (03-REVIEW WR-01) | other | GL path only, and this box cannot observe it. Fixing it before the UAT test 1 re-run would make that run more meaningful |
-| 3 | The hello animated-GIF test does not prove frames advance (03-REVIEW WR-02) | other | Covered by `gif_advances_with_clock` and the user's live approval. This is a test-strength issue, not a behavior gap |
+| 1 | `--all` silently ignores `--policy` (03-30 review WR-01) | other | The behavior is intended, but the missing error is a usability trap. No failing check |
+| 2 | The result line does not name the policy file (03-30 review WR-02) | other | Evidence traceability. No failing check |
+| 3 | The GL tolerance rests on one capture per scale, with the adapter unrecorded (IN-02, IN-01) | other | Variance across runs or adapters has not been measured |
+| 4 | Carried: per-paragraph bidi order, stencil bits on the WGL config, weak GIF test | other | Unchanged from the previous report |
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `crates/uno-gfx-skia/src/skia_gl_target.rs` | `clamp_sample_count`, its tests, and the clamp in begin() | VERIFIED | Lines 43-45, 142-162 and 218-233 |
-| `crates/uno-host-win32/src/surfaces.rs` | Fewest-samples config picker | VERIFIED | Lines 184-189 |
-| `apps/hello/src/scene.rs` | `add_animated_gif` | VERIFIED | Lines 249-258. Not part of `combined_scene` |
-| `apps/hello/src/main.rs` | Live-only call to `add_animated_gif` | VERIFIED | Lines 205-212 |
-| `apps/hello/tests/combined.rs` | Corner-isolation test | VERIFIED | Lines 75-116. Passes |
-| `Cargo.toml` | Dev-profile override | VERIFIED | Lines 71-72 |
-| `crates/uno-host-win32/README.md` | RDP pacing note | VERIFIED | Lines 43-44 |
+| `tools/xtask/src/image_diff.rs` | `--policy` option and unit test | VERIFIED | Arm at 97-99, `load_policy_file` at 413-418, test at 832-862. Wired through `run()` |
+| `image-diff-policy-gl.toml` | Frozen GPU tolerance with its measurement record | VERIFIED | Parsed by `load_policy`. Tested live |
+| `crates/uno-host-win32/README.md` | GL vs headless figures | VERIFIED | Lines 107-134. One misleading "This machine" (review IN-04, info) |
 
 ### Key Link Verification
 
 | From | To | Via | Status |
 |------|----|-----|--------|
-| skia_gl_target.rs | uno-skia-sys binding | `gr_recording_context_get_max_surface_sample_count_for_color_type` (compiles and links; the tests run) | WIRED |
-| surfaces.rs GlSurface | `GlRenderTarget::begin(samples)` | the GL_SAMPLES value from `query_gl_state` is clamped inside begin | WIRED |
-| main.rs run_window | scene::add_animated_gif | `if live { scene::add_animated_gif(&root) }` before `set_content` | WIRED |
-| scene.rs | Image frame timer | `animated.gif` → `set_frames` (>1 frame) → timer. The headless test sees NotIdle and more than one frame | WIRED |
-| Cargo.toml dev override | surfaces.rs present_rgba | Cargo per-package profile, honoured from the workspace root | WIRED |
+| image_diff.rs `run()` | image-diff-policy-gl.toml | `--policy` path → `load_policy_file(root.join(path))` | WIRED (live run printed T=6 F=0.0007) |
+| README | image-diff-policy-gl.toml | documented commands (3 mentions) | WIRED |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data | Source | Real Data | Status |
 |----------|------|--------|-----------|--------|
-| hello live GIF | GIF frames | `ms-appx:///Assets/Formats/animated.gif` decoded by sk_codec | 33 frames (test asserts >1) | FLOWING |
-| GL backend render target | sample count | driver GL_SAMPLES clamped by Skia's max | Unit-tested clamp; live driver value not observable here | FLOWING (GPU run pending) |
+| image-diff verdict | T/F | the file named by `--policy`, otherwise image-diff-policy.toml | Yes. The printed T/F changes with the flag | FLOWING |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Sample clamp | `cargo test -p uno-gfx-skia --lib skia_gl_target` | 4 passed | PASS |
+| image-diff unit tests | `cargo test -p xtask image_diff` | 12 passed | PASS |
 | Hello scene tests | `cargo test -p hello --test combined` | 3 passed | PASS |
-| Win32 host tests | `cargo test -p uno-host-win32` | 7 passed | PASS |
-| Dev-box GL-path capture | `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png` + image-diff | Software fallback, RESULT=PASS 1/70236 | PASS |
-| Debug scene pacing (idle, RDP) | `cargo run -p uno-host-win32 --example scene -- --frames 150` | exit 0, p50 31.25 / p90 31.60 / max 32.07 ms | PASS (equals the RDP cap) |
-| Full workspace (once) | `cargo test --workspace --no-fail-fast` | 102 suites, 1036 passed, 0 failed | PASS |
-| Gates | `cargo xtask stub-gate / skia-gate / core-purity / port-status --check` | all exit 0 | PASS |
-| Goldens | `cargo xtask image-diff --all` | 17 goldens, 0 failed | PASS |
+| Headless golden tests | `cargo test -p uno-host-headless --tests -- golden` | all passed | PASS |
+| All goldens, CPU policy | `cargo xtask image-diff --all` | 17 goldens, 0 failed | PASS |
+| GL policy, headless 100/150 | `image-diff ... --policy image-diff-policy-gl.toml` | 0/70,236 and 1/157,932, T=6 F=0.0007, PASS | PASS |
+| Default policy, pair mode | `image-diff combined-basic-150` | 4/157,932, T=4 F=0.0001, PASS | PASS |
+| `--policy` errors | bare `--policy`; `--policy nosuch.toml` | exit 3 both | PASS |
+| Dev-box `hello --gl` | capture, then diff against combined-basic-150 with each policy | fallback, exit 0, PASS at T=4 and T=6 | PASS |
+| Gates | `stub-gate`, `skia-gate`, `core-purity`, `port-status --check` | all exit 0 | PASS |
 
 ### Probe Execution
 
-Not applicable. The phase declares no `probe-*.sh` scripts, and its runnable checks are the xtask gates above.
+Not applicable. The phase declares no `probe-*.sh` scripts; the xtask gates above are its runnable checks.
 
 ### Requirements Coverage
 
-All 12 phase IDs map to Phase 3 in REQUIREMENTS.md, and the union of the plans' `requirements:` fields claims exactly these 12. None is orphaned.
+All 12 phase IDs map to Phase 3 in REQUIREMENTS.md, and the plans' `requirements:` fields claim all 12. None is orphaned. Plan 03-30 also cites TOOL-06 (Phase 1, complete), which it extends without regression.
 
 | Requirement | Source Plans | Status | Evidence |
 |-------------|--------------|--------|----------|
-| LAYT-01 | 03-02, 04, 06 | SATISFIED | Oracle at four scales |
-| LAYT-02 | 03-09, 12, 15, 17, 18, 25 | SATISFIED | Truth 8 |
-| LAYT-06 | 03-19 | SATISFIED | transforms-clips goldens |
-| LAYT-07 | 03-21 | SATISFIED | shapes golden |
-| LAYT-08 | 03-20, 22 | SATISFIED | brushes golden, recolor test |
-| LAYT-09 | 03-05, 10, 22, 28 | SATISFIED | Images golden; GIF animates headless and live (truth 13) |
-| LAYT-10 | 03-04, 06, 19 | SATISFIED | Four-scale oracle |
+| LAYT-01 | 03-02, 04, 06 | SATISFIED | Truth 1 |
+| LAYT-02 | 03-09, 12, 15, 17, 18, 25 | SATISFIED | Truths 1, 8 |
+| LAYT-06 | 03-19 | SATISFIED | transforms-clips goldens pass |
+| LAYT-07 | 03-21 | SATISFIED | shapes golden passes |
+| LAYT-08 | 03-20, 22 | SATISFIED | brushes golden, `recolor_no_rebuild` |
+| LAYT-09 | 03-05, 10, 22, 28 | SATISFIED | images golden, live GIF (truth 13) |
+| LAYT-10 | 03-04, 06, 19 | SATISFIED | four-scale oracle |
 | REND-01 | 03-07, 08, 12, 26 | SATISFIED | Truth 9 |
 | REND-02 | 03-01, 03, 05 | SATISFIED | skia-gate |
-| REND-03 | 03-02, 13, 14, 16, 24 | SATISFIED | Truth 7 |
-| APP-03 | 03-11, 23, 27, 28, 29 | SATISFIED (software) / NEEDS HUMAN (GL on a GPU, console pacing) | Truths 3, 5, 10-17 |
-| APP-04 | 03-12, 23 | SATISFIED | Headless host drives all goldens |
+| REND-03 | 03-02, 13, 14, 16, 24 | SATISFIED | Truths 2, 7 |
+| APP-03 | 03-11, 23, 27, 28, 29, 30 | SATISFIED (software, pacing) / NEEDS HUMAN (GPU GL pass) | Truths 3, 5, 10-22 |
+| APP-04 | 03-12, 23 | SATISFIED | the headless host drives all 17 goldens |
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| Gap-closure files (7) | - | TBD/FIXME/XXX/todo!() | - | None found |
-| crates/uno-gfx-skia/src/skia_gl_target.rs | 142 | Max sample count queried over FFI every frame (review IN-02) | Info | Negligible cost |
-| apps/hello/tests/combined.rs | 109 | Corner bounds are magic numbers (review IN-01) | Info | Test maintenance |
-| Carried from earlier reports: D-CR-01, D-CR-02, D-CR-03, D-WR-07 | - | - | Warning | Unchanged and outside the gap-closure scope |
+| 03-30 files (3) | - | TBD/FIXME/XXX/todo!() | - | None. `image_diff.rs:624` `\uXXXX` is an escape description, not a marker |
+| crates/uno-host-win32/README.md | 132 | "This machine" refers to the RDP box right after the GPU paragraph (IN-04) | Info | Reader confusion |
+| tools/xtask/src/image_diff.rs | 423-442 | Duplicate policy keys: the last one wins (IN-03) | Info | Re-baseline foot-gun |
+| Carried D-CR/D-WR items in 03-REVIEW-DISPOSITION.md | - | open | Warning | Outside the gap-closure scope, unchanged |
 
 ### Human Verification Required
 
-1. **GL on a real GPU (UAT test 1 re-run).** On the GPU machine, run `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png`, then `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png`.
-   - Expected: no fallback message, exit 0, and the diff passes.
-   - Why human: this box only has GDI GL 1.1 over RDP.
-   - Suggestion: consider the stencil fix (advisory 2) first. If the run still fails, plan 03-27 names the next step: request a compatibility profile.
-2. **Console pacing (UAT test 3 re-run).** From a local, non-RDP session, run `cargo run --release -p uno-host-win32 --example scene -- --frames 300`.
-   - Expected: intervals of about 16.7 ms at 60 Hz.
-   - Why human: RDP caps composition at 32 Hz.
+1. **GL capture passes with the GL policy (UAT test 4 re-run).** On the GPU machine, at 100% and then 150% display scale, run:
+   ```
+   cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-<pct>.png
+   cargo xtask image-diff target/w32-gl-<pct>.png tests/golden/combined-basic-<pct>.png --policy image-diff-policy-gl.toml
+   ```
+   - Expected: no software-fallback message, exit 0, and `T=6 F=0.0007 RESULT=PASS` at both scales.
+   - Also confirm the absence of the fallback message. UAT test 4 left that open, although the 03-30 histograms (deltas up to 81) can only come from a GPU rasterizer.
+   - Why human: this dev box has only GDI Generic GL 1.1.
 
 ### Gaps Summary
 
 No code gaps remain.
 
-- **G-03-2** is fully closed: it is implemented, tested headless, and approved live.
-- **G-03-1** and **G-03-3** are closed as far as this machine can show:
-  - G-03-1: Uno's two safeguards are ported, with a unit-tested clamp and no regression on the fallback path.
-  - G-03-3: the debug build no longer starves the present, the RDP cap is documented, and pacing on this RDP session sits at the compositor floor.
-
-Confirming G-03-1 and G-03-3 needs a GPU machine and a console session, so the phase is waiting on the two human checks above.
+- G-03-4 is closed in code and docs:
+  - `--policy` works.
+  - The GL tolerance is frozen from a measurement and its derivation checks out.
+  - The CPU policy and the CI `--all` gate are untouched.
+- G-03-1, G-03-2 and G-03-3 are confirmed closed by UAT tests 4 and 5 and by the earlier live GIF approval.
+- One human check remains: the GPU-machine PASS run with `--policy image-diff-policy-gl.toml`.
+- The new review warnings (--all ignores --policy; the result line omits the policy file) are advisory.
 
 ---
 
