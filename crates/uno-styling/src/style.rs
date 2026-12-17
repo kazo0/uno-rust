@@ -24,8 +24,9 @@
 //!
 //! Setter values that are `{ThemeResource Key}` markup objects route through the 04-05
 //! `set_theme_resource(.., BaseSource::Style)` machinery; `Binding`-valued setters are returned
-//! to the caller as bindings to attach (`04-07`); `TemplateBinding`-valued setters are consumed
-//! by plan 04-10's template binding expression.
+//! to the caller as bindings to attach (`04-07`); `TemplateBinding`-valued setters are returned
+//! the same way and `uno-element` attaches them to the template member's templated parent
+//! (plan 04-10).
 //!
 //! Per-element application records live in the `DependencyObject` style-state slot so
 //! `unapply` clears exactly the properties a style wrote at its own base source, and an
@@ -142,6 +143,8 @@ enum AppliedKind {
     ThemeResource,
     /// A `{Binding}` setter returned to the caller to attach as a binding expression.
     Binding,
+    /// A `{TemplateBinding}` setter returned to the caller to attach (plan 04-10).
+    TemplateBinding,
 }
 
 struct AppliedSetter {
@@ -180,6 +183,8 @@ enum StyleSlot {
 pub struct StyleApplication {
     /// `(property, binding object)` pairs to attach to the element.
     pub bindings: Vec<(PropertyIndex, Strong<DependencyObject>)>,
+    /// `(property, TemplateBinding object)` pairs to attach to the element (plan 04-10).
+    pub template_bindings: Vec<(PropertyIndex, Strong<DependencyObject>)>,
 }
 
 fn with_data<R>(style: &DependencyObject, f: impl FnOnce(&StyleData) -> R) -> Option<R> {
@@ -299,7 +304,7 @@ fn unapply_slot(element: &DependencyObject, slot: StyleSlot) {
                 let _ = element.clear_value_with_source(applied.property, source);
                 clear_theme_resource(element, applied.property);
             }
-            AppliedKind::Binding => {
+            AppliedKind::Binding | AppliedKind::TemplateBinding => {
                 // A binding expression writes at Local precedence (04-07); detach it and clear
                 // the value it wrote.
                 element.detach_expression(applied.property);
@@ -332,6 +337,7 @@ fn apply_at(
     unapply_slot(element, slot);
     let mut applied = Vec::new();
     let mut bindings = Vec::new();
+    let mut template_bindings = Vec::new();
     for (property, value) in setters {
         if let Some(key) = theme_resource_key(&value) {
             set_theme_resource(element, property, key, source);
@@ -351,8 +357,11 @@ fn apply_at(
                 continue;
             }
             if is_assignable_from(TypeIndex(TYPE_TEMPLATEBINDING), object.type_index()) {
-                // TemplateBinding-valued setters are consumed by plan 04-10's template binding
-                // expression when the style is applied inside a template expansion.
+                template_bindings.push((property, object.clone()));
+                applied.push(AppliedSetter {
+                    property,
+                    kind: AppliedKind::TemplateBinding,
+                });
                 continue;
             }
         }
@@ -377,7 +386,10 @@ fn apply_at(
         StyleSlot::Implicit => state.implicit = Some(record),
         StyleSlot::BuiltIn => state.built_in = Some(record),
     });
-    Ok(StyleApplication { bindings })
+    Ok(StyleApplication {
+        bindings,
+        template_bindings,
+    })
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Style`; instances are `Strong<DependencyObject>`.
@@ -554,12 +566,12 @@ impl Style {
     /// `Binding`-valued setters.
     pub fn on_enter_tree(
         element: &Strong<DependencyObject>,
-    ) -> Vec<(PropertyIndex, Strong<DependencyObject>)> {
+    ) -> StyleApplication {
         if matches!(
             element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE)),
             Value::Object(_)
         ) {
-            return Vec::new();
+            return StyleApplication::default();
         }
         // No implicit style can exist without a resource dictionary on this element, an
         // ancestor, or the application. Recording the ancestor flag keeps a deep chain with no
@@ -576,17 +588,17 @@ impl Style {
                 state.ancestry_has_resources = true;
             });
         } else if crate::resource_resolver::application_resources().is_none() {
-            return Vec::new();
+            return StyleApplication::default();
         }
         let theme = resolution_theme(element);
         let high_contrast = framework_theming::high_contrast();
         let Some(Value::Object(style)) =
             crate::resource_resolver::find_by_type(element, element.type_index(), theme, high_contrast)
         else {
-            return Vec::new();
+            return StyleApplication::default();
         };
         if !Self::is_style(&style) {
-            return Vec::new();
+            return StyleApplication::default();
         }
         let already_applied = element
             .style_state::<ElementStyleState, _>(|state| {
@@ -599,12 +611,9 @@ impl Style {
             })
             .unwrap_or(false);
         if already_applied {
-            return Vec::new();
+            return StyleApplication::default();
         }
-        match Self::apply_implicit(&style, element) {
-            Ok(application) => application.bindings,
-            Err(_) => Vec::new(),
-        }
+        Self::apply_implicit(&style, element).unwrap_or_default()
     }
 
     /// `CFrameworkElement::LeaveImpl` implicit-style step: unapplies the implicit style.
@@ -620,21 +629,18 @@ impl Style {
         element: &Strong<DependencyObject>,
         new_value: &Value,
         live: bool,
-    ) -> Vec<(PropertyIndex, Strong<DependencyObject>)> {
+    ) -> StyleApplication {
         Self::unapply(element);
         unapply_slot(element, StyleSlot::Implicit);
         if let Value::Object(style) = new_value
             && Self::is_style(style)
         {
-            return match Self::apply(style, element) {
-                Ok(application) => application.bindings,
-                Err(_) => Vec::new(),
-            };
+            return Self::apply(style, element).unwrap_or_default();
         }
         if live {
             Self::on_enter_tree(element)
         } else {
-            Vec::new()
+            StyleApplication::default()
         }
     }
 }

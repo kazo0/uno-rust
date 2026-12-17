@@ -71,6 +71,7 @@ use crate::span::{Bold, Italic, Span, Underline};
 use crate::transition::Transition;
 use crate::transition_collection::TransitionCollection;
 use crate::stack_panel::StackPanel;
+use crate::template_binding_expression::TemplateBinding;
 use crate::text_block::TextBlock;
 use crate::theme_animations::{
     DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
@@ -212,6 +213,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Polyline::class_vtable(),                   // 885
     Vector3Transition::class_vtable(),          // 906
     RadialGradientBrush::class_vtable(),        // 974
+    TemplateBinding::class_vtable(),            // 977
 ];
 
 fn search_vtables(

@@ -67,7 +67,6 @@ impl TemplateFactory {
 pub(crate) struct PendingTemplateBinding {
     pub(crate) target: Weak<DependencyObject>,
     pub(crate) target_property: PropertyIndex,
-    #[expect(dead_code, reason = "read by the template binding expression (plan 04-10 task 2)")]
     pub(crate) source_property: PropertyIndex,
 }
 

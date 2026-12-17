@@ -9,7 +9,7 @@
       "name": "When_CreateDefaultValueCallback"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase5:focus-is-tab-stop-default: per-class IsTabStop defaults (Control true, UserControl false) are focus metadata (Phase 5); the inventory is cited from uno-props, below Control",
       "name": "When_IsTabStop"
     },
     {

@@ -18,20 +18,43 @@
 //! ContentControl, and replacing it clears the old child's parent. Non-UIElement content (a
 //! string) is stored in the property store with no parent link.
 //!
-//! Content is a logical child, not a visual child: before templates (Phase 4) the
+//! Content is a logical child, not a visual child: before a template is applied the
 //! ContentControl has no visual children (`VisualTreeHelper::get_children_count` is 0), as
 //! in WinUI. It is still walked by Enter/Leave (`for_each_child`): a live host's UIElement
-//! content enters the live tree when set and leaves when replaced (WinUI gets the same through
-//! the template's ContentPresenter, which Phase 4 brings).
+//! content enters the live tree when set and leaves when replaced. Once the template is
+//! applied, the template's ContentPresenter (whose `Content` is template-bound to the control's)
+//! becomes the content's parent and the template root is the control's only tree child.
+//!
+//! Plan 04-10 registers the ContentControl default style in the framework generic dictionary:
+//! a code-built port of `generic.xaml:7145-7166` (`HorizontalContentAlignment=Left`,
+//! `VerticalContentAlignment=Top`, and a `ControlTemplate` holding one `ContentPresenter`
+//! whose `Content`, `ContentTemplate`, `Margin` (= `Padding`), `ContentTransitions`,
+//! `HorizontalAlignment` (= `HorizontalContentAlignment`) and `VerticalAlignment`
+//! (= `VerticalContentAlignment`) are `TemplateBinding`s). It applies through the 04-08
+//! built-in style machinery when a ContentControl enters the live tree. Phase 6 replaces the
+//! code-built entry with the real `generic.xaml` data.
+
+use std::cell::Cell;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, TYPE_CONTENTCONTROL};
+use uno_meta::tables::{
+    PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
+    PROP_CONTENTCONTROL_CONTENTTRANSITIONS, PROP_CONTENTPRESENTER_CONTENT,
+    PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTPRESENTER_CONTENTTRANSITIONS,
+    PROP_CONTROL_HORIZONTALCONTENTALIGNMENT, PROP_CONTROL_PADDING, PROP_CONTROL_TEMPLATE,
+    PROP_CONTROL_VERTICALCONTENTALIGNMENT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, TYPE_CONTENTCONTROL,
+};
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, Value,
 };
+use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
 
+use crate::content_presenter::ContentPresenter;
 use crate::control::{CONTROL_VTABLE, control_drain_class_data, create_control_with};
+use crate::control_template::ControlTemplate;
+use crate::framework_template::{TemplateContext, TemplateFactory};
 use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::live_tree::{self, is_live};
 use crate::ui_element::{is_self_or_ancestor, is_ui_element};
@@ -169,6 +192,62 @@ fn content_control_property_changed(object: &DependencyObject, change: &Property
         object,
         change,
         PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+    );
+}
+
+/// `HorizontalAlignment.Left` / `VerticalAlignment.Top`.
+const ALIGNMENT_LEFT_OR_TOP: i64 = 0;
+
+/// The `ContentControl` default template (`generic.xaml:7149-7157`).
+fn content_control_default_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let presenter = ContentPresenter::create();
+    for (target, source) in [
+        (PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTCONTROL_CONTENT),
+        (PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTCONTROL_CONTENTTEMPLATE),
+        (PROP_FRAMEWORKELEMENT_MARGIN, PROP_CONTROL_PADDING),
+        (PROP_CONTENTPRESENTER_CONTENTTRANSITIONS, PROP_CONTENTCONTROL_CONTENTTRANSITIONS),
+        (PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_CONTROL_HORIZONTALCONTENTALIGNMENT),
+        (PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_CONTROL_VERTICALCONTENTALIGNMENT),
+    ] {
+        cx.template_bind(&presenter, PropertyIndex(target), PropertyIndex(source));
+    }
+    presenter
+}
+
+thread_local! {
+    static FRAMEWORK_STYLES_REGISTERED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Registers the code-built framework default styles (the ContentControl style of
+/// `generic.xaml:7145-7166`) in the framework generic dictionary, once per thread.
+pub(crate) fn ensure_framework_default_styles() {
+    if FRAMEWORK_STYLES_REGISTERED.with(|flag| flag.replace(true)) {
+        return;
+    }
+    let style = Style::create_for_target(TypeIndex(TYPE_CONTENTCONTROL));
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_CONTENTCONTROL),
+        TemplateFactory::new(content_control_default_template),
+    );
+    let setters = Style::setters(&style);
+    for (property, value) in [
+        (
+            PROP_CONTROL_HORIZONTALCONTENTALIGNMENT,
+            Value::Enum(ALIGNMENT_LEFT_OR_TOP),
+        ),
+        (
+            PROP_CONTROL_VERTICALCONTENTALIGNMENT,
+            Value::Enum(ALIGNMENT_LEFT_OR_TOP),
+        ),
+        (PROP_CONTROL_TEMPLATE, Value::Object(template)),
+    ] {
+        let setter = Setter::create_with(PropertyIndex(property), value);
+        let _ = SetterBaseCollection::add(&setters, &setter);
+    }
+    ResourceDictionary::insert(
+        &uno_styling::framework_generic(),
+        ResourceKey::type_key(TypeIndex(TYPE_CONTENTCONTROL)),
+        Value::Object(style),
     );
 }
 

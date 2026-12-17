@@ -8,6 +8,8 @@
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/Template.cpp
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkTemplate.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_Control.cs
+//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentPresenter.cs
+//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentControl.cs
 
 mod support;
 
@@ -22,12 +24,19 @@ use uno_element::{
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_BORDER,
-    TYPE_CONTENTCONTROL,
+    PROP_BORDER_CHILD, PROP_CONTROL_HORIZONTALCONTENTALIGNMENT, PROP_CONTROL_PADDING,
+    PROP_CONTROL_TEMPLATE, PROP_CONTROL_VERTICALCONTENTALIGNMENT,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_STYLE,
+    PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_BORDER,
+    TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
 };
 use uno_props::diagnostics::{DiagnosticKind, set_strict, take_records};
-use uno_props::{ClassVTable, DependencyObject, PropertyError, Value};
-use uno_types::SizeF;
+use uno_props::{
+    BaseSource, ClassVTable, DependencyObject, LocalValue, PropertyError, StructValue, Value,
+};
+use uno_styling::{ResourceDictionary, ResourceKey, ResourceScope, Setter, SetterBaseCollection, Style};
+use uno_types::{SizeF, Thickness};
 
 thread_local! {
     static COUNTER: Cell<u32> = const { Cell::new(0) };
@@ -303,5 +312,333 @@ fn recipe_returning_parented_root_is_refused() {
         Control::apply_template(&second),
         Err(PropertyError::AlreadyParented),
         "a root already parented to another control is refused (T-04-29)"
+    );
+}
+
+// --- Task 2: TemplateBinding, the ContentControl default template, definition scope ----------
+
+fn thickness(value: f64) -> Value {
+    Value::Struct(StructValue::Thickness(Thickness {
+        left: value,
+        top: value,
+        right: value,
+        bottom: value,
+    }))
+}
+
+/// `<ContentPresenter x:Name="Presenter" Margin="{TemplateBinding Padding}"/>`
+fn presenter_bound_to_padding(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let presenter = ContentPresenter::create();
+    cx.register_name("Presenter", &presenter).expect("register");
+    cx.template_bind(
+        &presenter,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN),
+        PropertyIndex(PROP_CONTROL_PADDING),
+    );
+    presenter
+}
+
+fn padding_bound_control() -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    let control = ContentControl::create();
+    let template = ControlTemplate::create(TemplateFactory::new(presenter_bound_to_padding));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(4.0))
+        .expect("Padding");
+    Control::apply_template(&control).expect("apply");
+    let presenter = Control::get_template_child(&control, "Presenter").expect("presenter");
+    (control, presenter)
+}
+
+#[test]
+fn template_binding_flow_follows_the_templated_parent() {
+    let (control, presenter) = padding_bound_control();
+    let margin = PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN);
+    assert_eq!(presenter.get_value(margin), thickness(4.0), "initial value pushed on apply");
+    assert_eq!(presenter.read_local_value(margin), LocalValue::TemplateBound);
+
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(9.0))
+        .expect("Padding");
+    assert_eq!(presenter.get_value(margin), thickness(9.0), "a Padding change moves the Margin");
+    control
+        .clear_value(PropertyIndex(PROP_CONTROL_PADDING))
+        .expect("clear Padding");
+    assert_eq!(presenter.get_value(margin), thickness(0.0), "a cleared source flows too");
+}
+
+#[test]
+fn template_binding_local_set_stops_the_binding() {
+    let (control, presenter) = padding_bound_control();
+    let margin = PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN);
+    presenter.set_value(margin, thickness(1.0)).expect("local Margin");
+    assert_ne!(presenter.read_local_value(margin), LocalValue::TemplateBound);
+
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(20.0))
+        .expect("Padding");
+    assert_eq!(
+        presenter.get_value(margin),
+        thickness(1.0),
+        "an explicit local set stops the TemplateBinding"
+    );
+}
+
+#[test]
+fn template_binding_unresolved_records_strict_diagnostic() {
+    fn bound_to_off_type(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        // ContentPresenter.Content is not a property of a ContentControl.
+        cx.template_bind(
+            &root,
+            PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+            PropertyIndex(uno_meta::tables::PROP_CONTENTPRESENTER_CONTENT),
+        );
+        root
+    }
+    let control = ContentControl::create();
+    let template = ControlTemplate::create(TemplateFactory::new(bound_to_off_type));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    take_records();
+    set_strict(true);
+    assert_eq!(Control::apply_template(&control), Ok(true), "permissive: the template applies");
+    set_strict(false);
+    let records = take_records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].kind, DiagnosticKind::TemplateBindingUnresolved);
+}
+
+/// T-04-28: a source-change push whose target hook writes the templated parent again re-enters
+/// without a borrow panic, and an `OnApplyTemplate` hook may set properties on the control.
+#[test]
+fn template_binding_reentrant_source_writes() {
+    static REENTRANT_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_CONTENTCONTROL),
+        base: Some(ContentControl::class_vtable()),
+        on_apply_template: Some(set_padding_on_apply),
+        ..ClassVTable::EMPTY
+    };
+    fn set_padding_on_apply(control: &Strong<DependencyObject>) {
+        control
+            .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(7.0))
+            .expect("Padding from OnApplyTemplate");
+    }
+    let type_index =
+        register_type(&unique_name("Reentrant"), TypeIndex(TYPE_CONTENTCONTROL)).expect("type");
+    let control = Control::create_derived(type_index, &REENTRANT_VTABLE);
+    let template = ControlTemplate::create(TemplateFactory::new(presenter_bound_to_padding));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    Control::apply_template(&control).expect("apply");
+    let presenter = Control::get_template_child(&control, "Presenter").unwrap();
+    assert_eq!(
+        presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)),
+        thickness(7.0),
+        "OnApplyTemplate runs after the bindings attach and its writes flow"
+    );
+}
+
+#[test]
+fn style_setter_template_binding_attaches_to_a_template_member() {
+    fn styled_presenter(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let presenter = ContentPresenter::create();
+        cx.register_name("Presenter", &presenter).expect("register");
+        let style = Style::create_for_target(TypeIndex(TYPE_CONTENTPRESENTER));
+        let setter = Setter::create_with(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN),
+            Value::Object(uno_element::TemplateBinding::create(PropertyIndex(PROP_CONTROL_PADDING))),
+        );
+        SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+        presenter
+            .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+            .expect("Style");
+        presenter
+    }
+    let control = ContentControl::create();
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(3.0))
+        .expect("Padding");
+    let template = ControlTemplate::create(TemplateFactory::new(styled_presenter));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    Control::apply_template(&control).expect("apply");
+    let presenter = Control::get_template_child(&control, "Presenter").unwrap();
+    let margin = PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN);
+    assert_eq!(presenter.get_value(margin), thickness(3.0));
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(6.0))
+        .expect("Padding");
+    assert_eq!(presenter.get_value(margin), thickness(6.0), "the setter's TemplateBinding flows");
+}
+
+#[test]
+fn content_shows_through_default_template() {
+    let control = ContentControl::create();
+    let content = Border::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    ContentControl::set_content(&control, Value::Object(content.clone())).expect("Content");
+    assert!(content.parent().is_some_and(|p| p.ptr_eq(&control)), "logical child before the template");
+
+    let root = TestRoot::new(window(), 1.0);
+    root.set_content(&control);
+    assert_eq!(
+        control.base_value_source(PropertyIndex(PROP_CONTROL_TEMPLATE)),
+        BaseSource::BuiltInStyle,
+        "the default style supplies the Template"
+    );
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_HORIZONTALCONTENTALIGNMENT)),
+        Value::Enum(0),
+        "HorizontalContentAlignment=Left"
+    );
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_VERTICALCONTENTALIGNMENT)),
+        Value::Enum(0),
+        "VerticalContentAlignment=Top"
+    );
+    root.layout().expect("layout");
+
+    let presenter = Control::template_root(&control).expect("default template applied");
+    assert_eq!(presenter.type_index(), TypeIndex(TYPE_CONTENTPRESENTER));
+    assert!(ContentPresenter::content(&presenter) == Value::Object(content.clone()));
+    assert!(
+        content.parent().is_some_and(|p| p.ptr_eq(&presenter)),
+        "the presenter hosts the content"
+    );
+    assert_eq!(
+        presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT)),
+        Value::Enum(0),
+        "HorizontalAlignment = {{TemplateBinding HorizontalContentAlignment}}"
+    );
+    assert_eq!(UIElement::desired_size(&control), SizeF { width: 50.0, height: 30.0 });
+    assert_eq!(UIElement::render_size(&content), SizeF { width: 50.0, height: 30.0 });
+    assert!(uno_element::is_live(&content));
+
+    // Replacing the content goes through the TemplateBinding to the presenter.
+    let next = Border::create();
+    ContentControl::set_content(&control, Value::Object(next.clone())).expect("Content");
+    assert!(next.parent().is_some_and(|p| p.ptr_eq(&presenter)));
+    assert!(content.parent().is_none(), "the old content is released by the presenter");
+    assert!(!uno_element::is_live(&content));
+    assert!(uno_element::is_live(&next));
+
+    // Padding flows into the presenter's Margin.
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(5.0))
+        .expect("Padding");
+    assert_eq!(
+        presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)),
+        thickness(5.0)
+    );
+}
+
+#[test]
+fn content_string_shows_through_default_template() {
+    let control = ContentControl::create();
+    ContentControl::set_content(&control, Value::Str("Hello".into())).expect("Content");
+    let root = TestRoot::new(window(), 1.0);
+    root.set_content(&control);
+    root.layout().expect("layout");
+    let presenter = Control::template_root(&control).expect("template");
+    assert!(ContentPresenter::has_generated_text_block(&presenter));
+}
+
+/// `<ControlTemplate TargetType="ContentControl"><ContentPresenter/></ControlTemplate>`
+fn bare_presenter(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    ContentPresenter::create()
+}
+
+/// Ported from `Given_ContentPresenter.When_Implicit_Content_Then_First_Measure_Includes_It`.
+#[test]
+fn when_implicit_content_then_first_measure_includes_it() {
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_CONTENTCONTROL),
+        TemplateFactory::new(bare_presenter),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    let content = Border::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    ContentControl::set_content(&control, Value::Object(content)).expect("Content");
+
+    UIElement::measure(&control, SizeF { width: 200.0, height: 200.0 });
+    assert_eq!(UIElement::desired_size(&control), SizeF { width: 50.0, height: 30.0 });
+}
+
+/// Ported from `Given_ContentPresenter.When_Implicit_Content_Binding_Presented_On_First_Measure`
+/// (uno#25920): the implicit Content binding is presented by the first measure, before load.
+#[test]
+fn when_implicit_content_binding_presented_on_first_measure() {
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_CONTENTCONTROL),
+        TemplateFactory::new(bare_presenter),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    let content = Border::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    ContentControl::set_content(&control, Value::Object(content)).expect("Content");
+
+    UIElement::measure(&control, SizeF { width: 200.0, height: 200.0 });
+    assert!(!uno_element::is_live(&control), "not loaded");
+    assert_eq!(UIElement::desired_size(&control), SizeF { width: 40.0, height: 50.0 });
+    let presenter = Control::template_root(&control).unwrap();
+    assert_eq!(
+        presenter.read_local_value(PropertyIndex(uno_meta::tables::PROP_CONTENTPRESENTER_CONTENT)),
+        LocalValue::TemplateBound,
+        "the presenter's Content is implicitly template-bound"
+    );
+}
+
+/// A template member resolves resources in the scope where the template was defined, and an
+/// element outside the template does not see that scope.
+#[test]
+fn definition_scope_resources_resolve_for_template_parts() {
+    fn reads_scoped_resource(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        cx.register_name("Root", &root).expect("register");
+        let value = cx
+            .lookup_resource(&root, &ResourceKey::string("TemplateOnlyKey"))
+            .unwrap_or(Value::Null);
+        root.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), value)
+            .expect("Tag");
+        root
+    }
+    let definition = ResourceDictionary::create();
+    ResourceDictionary::insert(
+        &definition,
+        ResourceKey::string("TemplateOnlyKey"),
+        Value::Str("from definition scope".into()),
+    );
+    let template = ControlTemplate::create_with_scope(
+        None,
+        TemplateFactory::new(reads_scoped_resource),
+        ResourceScope::from_dictionary(definition),
+    );
+    let control = ContentControl::create();
+    Control::set_template(&control, Some(&template)).expect("Template");
+    Control::apply_template(&control).expect("apply");
+    let part = Control::get_template_child(&control, "Root").unwrap();
+    assert_eq!(
+        part.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        Value::Str("from definition scope".into())
+    );
+
+    let outside = Border::create();
+    assert_eq!(
+        uno_styling::lookup(
+            &outside,
+            &ResourceKey::string("TemplateOnlyKey"),
+            uno_props::Theme::Light,
+            false
+        ),
+        None,
+        "the definition scope is not visible outside the template"
+    );
+    // The templated parent's own Resources are not consulted past it either way.
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES)),
+        Value::Null
     );
 }

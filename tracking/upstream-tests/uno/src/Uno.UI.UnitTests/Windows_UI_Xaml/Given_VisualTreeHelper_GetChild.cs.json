@@ -9,15 +9,15 @@
       "name": "When_NoStubs"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:xaml: ElementStub is the x:Load placeholder the XAML loader creates",
       "name": "When_StubMaterialized"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:xaml: ElementStub is the x:Load placeholder the XAML loader creates",
       "name": "When_StubsCleared_ThenFastPath"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:xaml: ElementStub is the x:Load placeholder the XAML loader creates",
       "name": "When_StubsSkipped"
     },
     {

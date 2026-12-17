@@ -71,6 +71,7 @@ pub mod shapes;
 pub mod simple_transitions;
 pub mod span;
 pub mod stack_panel;
+pub mod template_binding_expression;
 pub mod text_block;
 pub mod theme_animation_base;
 pub mod theme_animations;
@@ -161,6 +162,7 @@ pub use scroll_content_presenter::ScrollContentPresenter;
 pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;
+pub use template_binding_expression::TemplateBinding;
 pub use text_block::TextBlock;
 pub use theme_animation_base::ThemeAnimationBase;
 pub use theme_animations::{

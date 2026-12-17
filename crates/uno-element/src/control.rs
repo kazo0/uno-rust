@@ -46,6 +46,7 @@ use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, framework_element_enter_tree};
 use crate::framework_template::instantiate;
 use crate::live_tree::{self, is_live};
+use crate::template_binding_expression::{self, Subscription};
 use crate::ui_element::{UIElement, is_ui_element};
 
 /// Per-control template state (`CControl` members): the template child (WinUI keeps it as the
@@ -53,6 +54,8 @@ use crate::ui_element::{UIElement, is_ui_element};
 #[derive(Default)]
 pub(crate) struct ControlData {
     pub(crate) template_child: Option<Strong<DependencyObject>>,
+    /// `m_propertySubscriptions`: the TemplateBindings whose source is this control.
+    pub(crate) template_bindings: Vec<Subscription>,
 }
 
 pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -122,6 +125,7 @@ fn control_enter_tree(element: &Strong<DependencyObject>) {
     }
     // `CControl::ApplyBuiltInStyle` sets the flag even when no style is found.
     uno_styling::Style::mark_built_in_applied(element);
+    crate::content_control::ensure_framework_default_styles();
 
     // Apply under the element's effective theme (WinUI's theme guard around ApplyBuiltInStyle).
     let theme = match uno_props::theming::effective_theme(element) {
@@ -139,9 +143,7 @@ fn control_enter_tree(element: &Strong<DependencyObject>) {
             BaseSource::BuiltInStyle,
         )
     {
-        for (property, binding) in application.bindings {
-            let _ = uno_binding::set_binding(element, property, &binding);
-        }
+        crate::framework_element::attach_style_bindings(element, application);
     }
 
     // `CVisualStateManager2::InitializeStateTriggers(this, true /*forceUpdate*/)` runs here in
@@ -157,6 +159,8 @@ fn control_property_changed(object: &DependencyObject, change: &PropertyChange) 
     {
         base(object, change);
     }
+    // `CControl` template-binding subscriptions follow their source properties.
+    template_binding_expression::on_source_changed(object, change);
     if change.property == PropertyIndex(PROP_CONTROL_TEMPLATE) {
         remove_template_child(object);
         UIElement::invalidate_measure(object);
@@ -176,6 +180,7 @@ fn remove_template_child(control: &DependencyObject) {
         live_tree::leave(&old);
     }
     old.set_parent(None);
+    template_binding_expression::clear(control);
     namescope::remove_template_name_scope(control);
 }
 
@@ -280,9 +285,18 @@ pub(crate) fn apply_template(control: &Strong<DependencyObject>) -> Result<bool,
         let _ = request_raise_loaded_on_next_tick();
     }
 
-    // `OnApplyTemplate` runs after the tree is wired (and, from plan 04-10 task 2, after the
-    // template bindings are refreshed).
-    drop(instance.bindings);
+    // `RefreshTemplateBindings(All)`: the recorded TemplateBindings attach and push their
+    // values only now that the tree is wired (T-04-28), then `OnApplyTemplate` runs.
+    for binding in instance.bindings {
+        if let Some(target) = binding.target.upgrade() {
+            template_binding_expression::attach(
+                control,
+                &target,
+                binding.target_property,
+                binding.source_property,
+            );
+        }
+    }
     if let Some(hook) = control.class().find_on_apply_template() {
         hook(control);
     }

@@ -15,14 +15,14 @@ use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, Grid, Panel, RectangleGeometry, TextBlock, UIElement,
+    Border, ContentControl, Grid, Panel, RectangleGeometry, TextBlock, UIElement,
     UIElementCollection, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_BORDER_CORNERRADIUS, PROP_BRUSH_OPACITY,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_CORNERRADIUS, PROP_BRUSH_OPACITY, PROP_CONTROL_FOREGROUND,
     PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
@@ -259,6 +259,53 @@ fn when_foreground_changes_the_next_layout_uses_the_new_brush() {
     set(&block, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
     let shot = shot(&root, &factory, &block, 1.0);
     assert!(shot.has_color((0, 0, shot.width, shot.height), RED, 60), "the new brush draws");
+}
+
+/// Ported from `Given_TextBlock_ShapingCache.When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn`
+/// (`[DataRow(true)]`, `[DataRow(false)]`): once the TextBlock uses another (equal) brush, a
+/// change to the old brush must not show when the block repaints. The inherited row sets the
+/// brush on the parent ContentControl, which reaches the TextBlock through its default
+/// template's ContentPresenter.
+#[test]
+fn when_foreground_changes_to_an_equal_brush_the_old_brush_is_not_drawn() {
+    for inherited in [true, false] {
+        let (root, factory) = new_root(400.0, 300.0, 1.0);
+        let old_brush = solid(0xFF00_0000);
+        let new_brush = solid(0xFF00_0000);
+        let block = wrapped_sentence(300.0);
+        let parent = ContentControl::create();
+        ContentControl::set_content(&parent, Value::Object(block.clone())).expect("Content");
+        let set_foreground = |brush: &Strong<DependencyObject>| {
+            if inherited {
+                set(&parent, PROP_CONTROL_FOREGROUND, Value::Object(brush.clone()));
+            } else {
+                set(&block, PROP_TEXTBLOCK_FOREGROUND, Value::Object(brush.clone()));
+            }
+        };
+        set_foreground(&old_brush);
+        load_on_white(&root, &parent);
+        shot(&root, &factory, &block, 1.0);
+        assert_eq!(
+            block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+            Value::Object(old_brush.clone()),
+            "inherited={inherited}: the TextBlock uses the old brush"
+        );
+
+        set_foreground(&new_brush);
+        set(&block, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(250.0));
+        shot(&root, &factory, &block, 1.0);
+        set(&old_brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color(RED))));
+        UIElement::invalidate_render(&block);
+        let shot = shot(&root, &factory, &block, 1.0);
+        assert!(
+            !shot.has_color((0, 0, shot.width, shot.height), RED, 60),
+            "inherited={inherited}: the old brush is not drawn"
+        );
+        assert!(
+            shot.has_color((0, 0, shot.width, shot.height), 0xFF00_0000, 60),
+            "inherited={inherited}: the text draws with the new brush"
+        );
+    }
 }
 
 // --- Given_VisualCollection ------------------------------------------------------------------

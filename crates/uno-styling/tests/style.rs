@@ -275,8 +275,8 @@ fn when_custom_type() {
 
     let explicit = Style::create_for_target(type_index);
     add_setter(&explicit, PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), text("FromDefault"));
-    let bindings = Style::on_style_property_changed(&element, &Value::Object(explicit), true);
-    assert!(bindings.is_empty());
+    let application = Style::on_style_property_changed(&element, &Value::Object(explicit), true);
+    assert!(application.bindings.is_empty());
 
     assert_eq!(
         element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
@@ -724,7 +724,7 @@ fn style_setter_binding_value_is_returned_for_attachment() {
 }
 
 #[test]
-fn style_setter_template_binding_value_is_deferred_to_templates_plan() {
+fn style_setter_template_binding_value_is_returned_for_attachment() {
     let (element, type_index) = new_fe("TemplateBindingSetter");
     let tb_type =
         register_type(&unique_name("FakeTemplateBinding"), TypeIndex(TYPE_TEMPLATEBINDING))
@@ -739,10 +739,15 @@ fn style_setter_template_binding_value_is_deferred_to_templates_plan() {
 
     let application = Style::apply(&style, &element).expect("apply");
     assert!(application.bindings.is_empty());
+    assert_eq!(application.template_bindings.len(), 1);
+    assert_eq!(
+        application.template_bindings[0].0,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)
+    );
     assert_eq!(
         element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
         Value::Null,
-        "TemplateBinding setters are consumed by plan 04-10's template binding expression"
+        "the TemplateBinding object is not written; uno-element attaches it (plan 04-10)"
     );
 }
 

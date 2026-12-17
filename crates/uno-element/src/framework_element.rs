@@ -88,13 +88,21 @@ pub(crate) fn framework_element_validate_set(
     Ok(())
 }
 
-/// Attaches the `Binding`-valued setters a style application returned (`04-07`).
-fn attach_style_bindings(
+/// Attaches the `Binding`-valued (`04-07`) and `TemplateBinding`-valued (`04-10`) setters a
+/// style application returned.
+pub(crate) fn attach_style_bindings(
     element: &Strong<DependencyObject>,
-    bindings: Vec<(PropertyIndex, Strong<DependencyObject>)>,
+    application: uno_styling::StyleApplication,
 ) {
-    for (property, binding) in bindings {
+    for (property, binding) in application.bindings {
         let _ = uno_binding::set_binding(element, property, &binding);
+    }
+    for (property, template_binding) in application.template_bindings {
+        crate::template_binding_expression::TemplateBinding::attach_to(
+            element,
+            property,
+            &template_binding,
+        );
     }
 }
 
@@ -114,16 +122,16 @@ fn framework_element_property_changed(object: &DependencyObject, change: &Proper
         return;
     };
     let live = crate::live_tree::is_live(&element);
-    let bindings =
+    let application =
         uno_styling::Style::on_style_property_changed(&element, &change.new_value, live);
-    attach_style_bindings(&element, bindings);
+    attach_style_bindings(&element, application);
 }
 
 /// `CFrameworkElement::EnterImpl` style step: apply the element's implicit type-keyed style
 /// when it has no explicit style (`ApplyStyle`).
 pub(crate) fn framework_element_enter_tree(element: &Strong<DependencyObject>) {
-    let bindings = uno_styling::Style::on_enter_tree(element);
-    attach_style_bindings(element, bindings);
+    let application = uno_styling::Style::on_enter_tree(element);
+    attach_style_bindings(element, application);
 }
 
 /// `ElementTheme` values (`Microsoft.UI.Xaml.ElementTheme`).
@@ -453,7 +461,9 @@ pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> Size
 /// WinUI skips this while the element is the layout manager's transitioning element
 /// (`GetTransitioningElement() == this`); plan 04-12's layout transitions add that check here.
 pub(crate) fn invoke_apply_template(element: &Strong<DependencyObject>) {
-    if crate::control::is_control(element) {
+    if crate::content_presenter::is_content_presenter(element) {
+        crate::content_presenter::apply_implicit_template_bindings(element);
+    } else if crate::control::is_control(element) {
         // A failed application (circular template, TargetType mismatch) leaves the control
         // without visuals; layout continues (WinUI's MeasureCore returns the error code, which
         // the layout manager logs and skips).
