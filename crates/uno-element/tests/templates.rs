@@ -10,6 +10,7 @@
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_Control.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentPresenter.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentControl.cs
+//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_DataTemplate.cs
 
 mod support;
 
@@ -641,4 +642,166 @@ fn definition_scope_resources_resolve_for_template_parts() {
         control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES)),
         Value::Null
     );
+}
+
+// --- Task 3: DataTemplate / ItemsPanelTemplate objects and the TemplateSettings mechanism ----
+
+fn named_border_in_grid(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = uno_element::Grid::create();
+    let inner = Border::create();
+    cx.register_name("Inner", &inner).expect("register Inner");
+    support::append_child(&root, &inner);
+    root
+}
+
+#[test]
+fn data_template_load_content_builds_a_fresh_tree_each_call() {
+    let template = uno_element::DataTemplate::create(TemplateFactory::new(named_border_in_grid));
+    let first = uno_element::DataTemplate::load_content(&template).expect("content");
+    let second = uno_element::DataTemplate::load_content(&template).expect("content");
+    assert!(!first.ptr_eq(&second), "LoadContent creates a new instance per call");
+    assert!(first.parent().is_none() && second.parent().is_none());
+
+    // Names live in a namescope owned by each root, with no templated parent.
+    let inner_first = uno_element::FrameworkElement::find_name(&first, "Inner").expect("Inner");
+    let inner_second = uno_element::FrameworkElement::find_name(&second, "Inner").expect("Inner");
+    assert!(!inner_first.ptr_eq(&inner_second));
+    assert!(inner_first.parent().is_some_and(|p| p.ptr_eq(&first)));
+    assert!(uno_props::namescope::templated_parent(&inner_first).is_none());
+
+    let empty = uno_element::activate("Microsoft.UI.Xaml.DataTemplate").expect("activate");
+    assert!(uno_element::DataTemplate::load_content(&empty).is_none(), "no recipe, no content");
+}
+
+#[test]
+fn data_template_template_binding_has_no_templated_parent() {
+    fn bound(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        cx.template_bind(
+            &root,
+            PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+            PropertyIndex(PROP_CONTROL_PADDING),
+        );
+        root
+    }
+    let template = uno_element::DataTemplate::create(TemplateFactory::new(bound));
+    take_records();
+    set_strict(true);
+    let root = uno_element::DataTemplate::load_content(&template).expect("content");
+    set_strict(false);
+    assert_eq!(root.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), Value::Null);
+    let records = take_records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].kind, DiagnosticKind::TemplateBindingUnresolved);
+}
+
+#[test]
+fn items_panel_template_loads_a_childless_panel() {
+    use uno_element::{ItemsPanelTemplate, ItemsPanelTemplateError};
+    let owner = ContentControl::create();
+
+    let default = uno_element::activate("Microsoft.UI.Xaml.Controls.ItemsPanelTemplate").unwrap();
+    let panel = ItemsPanelTemplate::load_content(&default, &owner).expect("default panel");
+    assert_eq!(panel.type_index(), TypeIndex(uno_meta::tables::TYPE_STACKPANEL), "StackPanel");
+    assert!(uno_props::namescope::templated_parent(&panel).is_some_and(|tp| tp.ptr_eq(&owner)));
+
+    fn grid(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        uno_element::Grid::create()
+    }
+    let template = ItemsPanelTemplate::create(TemplateFactory::new(grid));
+    let panel = ItemsPanelTemplate::load_content(&template, &owner).expect("grid");
+    assert_eq!(panel.type_index(), TypeIndex(uno_meta::tables::TYPE_GRID));
+
+    fn not_a_panel(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        Border::create()
+    }
+    let template = ItemsPanelTemplate::create(TemplateFactory::new(not_a_panel));
+    assert_eq!(
+        ItemsPanelTemplate::load_content(&template, &owner).err(),
+        Some(ItemsPanelTemplateError::InvalidPanel)
+    );
+
+    let template = ItemsPanelTemplate::create(TemplateFactory::new(named_border_in_grid));
+    assert_eq!(
+        ItemsPanelTemplate::load_content(&template, &owner).err(),
+        Some(ItemsPanelTemplateError::PanelHasChildren)
+    );
+}
+
+/// A ToolTip-typed test control fills its `TemplateSettings` in `OnApplyTemplate` (as WinUI's
+/// controls do), and a template part binds `TemplateSettings.FromHorizontalOffset` with
+/// `RelativeSource TemplatedParent`.
+static SETTINGS_CONTROL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(uno_meta::tables::TYPE_TOOLTIP),
+    base: Some(ContentControl::class_vtable()),
+    on_apply_template: Some(fill_template_settings),
+    ..ClassVTable::EMPTY
+};
+
+fn fill_template_settings(control: &Strong<DependencyObject>) {
+    let settings = uno_element::ToolTipTemplateSettings::create();
+    uno_element::ToolTipTemplateSettings::set_from_horizontal_offset(&settings, 12.0).unwrap();
+    uno_element::ToolTipTemplateSettings::set_from_vertical_offset(&settings, -4.0).unwrap();
+    control
+        .set_value_internal(
+            PropertyIndex(uno_meta::tables::PROP_TOOLTIP_TEMPLATESETTINGS),
+            Value::Object(settings),
+        )
+        .expect("TemplateSettings");
+}
+
+fn settings_bound_border(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("Root", &root).expect("register");
+    let binding = uno_binding::Binding::with_path("TemplateSettings.FromHorizontalOffset");
+    uno_binding::Binding::set_relative_source(
+        &binding,
+        &uno_binding::RelativeSource::create(uno_binding::RelativeSourceMode::TemplatedParent),
+    )
+    .expect("RelativeSource");
+    uno_binding::set_binding(&root, PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), &binding);
+    root
+}
+
+#[test]
+fn template_settings_bind_through_templated_parent() {
+    use uno_element::ToolTipTemplateSettings;
+    use uno_meta::tables::{
+        PROP_TOOLTIP_TEMPLATESETTINGS, PROP_TOOLTIPTEMPLATESETTINGS_FROMHORIZONTALOFFSET,
+    };
+    let control = Control::create_derived(TypeIndex(uno_meta::tables::TYPE_TOOLTIP), &SETTINGS_CONTROL_VTABLE);
+    let template = ControlTemplate::create(TemplateFactory::new(settings_bound_border));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    let root = TestRoot::new(window(), 1.0);
+    root.set_content(&control);
+    root.layout().expect("layout");
+
+    let part = Control::get_template_child(&control, "Root").expect("Root");
+    assert_eq!(
+        part.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        Value::F64(12.0),
+        "TemplateSettings.FromHorizontalOffset flows through RelativeSource TemplatedParent"
+    );
+
+    let Value::Object(settings) = control.get_value(PropertyIndex(PROP_TOOLTIP_TEMPLATESETTINGS))
+    else {
+        panic!("TemplateSettings is set");
+    };
+    assert_eq!(ToolTipTemplateSettings::from_vertical_offset(&settings), -4.0);
+
+    // The values are read-only for app code ...
+    assert_eq!(
+        settings.set_value(
+            PropertyIndex(PROP_TOOLTIPTEMPLATESETTINGS_FROMHORIZONTALOFFSET),
+            Value::F64(1.0)
+        ),
+        Err(PropertyError::ReadOnly)
+    );
+    assert_eq!(
+        control.set_value(PropertyIndex(PROP_TOOLTIP_TEMPLATESETTINGS), Value::Null),
+        Err(PropertyError::ReadOnly)
+    );
+    // ... and the owning control's internal write notifies the binding.
+    ToolTipTemplateSettings::set_from_horizontal_offset(&settings, 30.0).unwrap();
+    assert_eq!(part.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), Value::F64(30.0));
 }

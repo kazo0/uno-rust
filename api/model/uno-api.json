@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "2c5fb35615bb1131",
+  "fingerprint": "1319ffe3c7481b72",
   "types": [
     {
       "id": 22,
@@ -22621,13 +22621,17 @@
           "id": 2093,
           "name": "FromHorizontalOffset",
           "value_type": "f64",
-          "flags": []
+          "flags": [
+            "read_only"
+          ]
         },
         {
           "id": 2094,
           "name": "FromVerticalOffset",
           "value_type": "f64",
-          "flags": []
+          "flags": [
+            "read_only"
+          ]
         }
       ],
       "events": [],
@@ -28247,7 +28251,9 @@
           "id": 2715,
           "name": "TemplateSettings",
           "value_type": "Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings",
-          "flags": []
+          "flags": [
+            "read_only"
+          ]
         },
         {
           "id": 2716,

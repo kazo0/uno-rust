@@ -26,6 +26,9 @@ use crate::content_control::ContentControl;
 use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
 use crate::control_template::ControlTemplate;
+use crate::data_template::DataTemplate;
+use crate::items_panel_template::ItemsPanelTemplate;
+use crate::tool_tip_template_settings::ToolTipTemplateSettings;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::font_family::FontFamily;
 use crate::framework_element::FrameworkElement;
@@ -132,13 +135,16 @@ pub static VTABLES: &[&ClassVTable] = &[
     ContentPresenter::class_vtable(),           // 259
     ControlTemplate::class_vtable(),            // 262
     ItemCollection::class_vtable(),             // 319
+    ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322
+    ToolTipTemplateSettings::class_vtable(),    // 411
     RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
     ScrollContentPresenter::class_vtable(),     // 425
     VariableSizedWrapGrid::class_vtable(),      // 470
     Viewbox::class_vtable(),                    // 471
+    DataTemplate::class_vtable(),               // 506
     DependencyObjectCollection::class_vtable(), // 509
     Bold::class_vtable(),                       // 516
     InlineCollection::class_vtable(),           // 521

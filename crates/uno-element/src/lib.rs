@@ -23,6 +23,7 @@ pub mod content_control;
 pub mod content_presenter;
 pub mod control;
 pub mod control_template;
+pub mod data_template;
 pub mod dependency_object_collection;
 pub mod double_collection;
 pub mod element_composition_preview;
@@ -43,6 +44,7 @@ pub mod grid_definitions;
 pub mod inline;
 pub mod inline_collection;
 pub mod item_collection;
+pub mod items_panel_template;
 pub mod items_presenter;
 pub mod line_break;
 pub mod line_geometry;
@@ -76,6 +78,7 @@ pub mod text_block;
 pub mod theme_animation_base;
 pub mod theme_animations;
 pub mod theme_generator;
+pub mod tool_tip_template_settings;
 pub mod transform;
 pub mod transition;
 pub mod transition_collection;
@@ -104,6 +107,7 @@ pub use content_control::ContentControl;
 pub use content_presenter::ContentPresenter;
 pub use control::Control;
 pub use control_template::ControlTemplate;
+pub use data_template::DataTemplate;
 pub use double_collection::DoubleCollection;
 pub use ellipse_geometry::EllipseGeometry;
 pub use geometry::{Geometry, GeometryCollections, tight_bounds};
@@ -137,6 +141,7 @@ pub use grid_definitions::{
 pub use inline::Inline;
 pub use inline_collection::InlineCollection;
 pub use item_collection::ItemCollection;
+pub use items_panel_template::{ItemsPanelTemplate, ItemsPanelTemplateError};
 pub use items_presenter::ItemsPresenter;
 pub use line_break::LineBreak;
 pub use run::Run;
@@ -177,6 +182,7 @@ pub use theme_generator::{
     ThemeGenerator, ThemeGeneratorHelper, TimingFunction, TransformType,
     ThemeAnimationTransform,
 };
+pub use tool_tip_template_settings::ToolTipTemplateSettings;
 pub use transform::{RotateTransform, ScaleTransform, SkewTransform, Transform, TranslateTransform};
 pub use transition::Transition;
 pub use transition_collection::TransitionCollection;
