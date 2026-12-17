@@ -64,10 +64,10 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Resources, Styling, Theming (RES)
 
 - [x] **RES-01**: `ResourceDictionary` with `MergedDictionaries`, `ThemeDictionaries`, `Source="ms-appx:///…"`, lazy values, `x:Key`, `x:Shared`.
-- [ ] **RES-02**: `StaticResource` (parse-time) and live `ThemeResource` re-resolution on theme and `RequestedTheme` change.
+- [x] **RES-02**: `StaticResource` (parse-time) and live `ThemeResource` re-resolution on theme and `RequestedTheme` change.
 - [x] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
 - [x] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
-- [ ] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
+- [x] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
 - [ ] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
 - [ ] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
 
@@ -76,7 +76,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **TMPL-01**: `Control` + `ControlTemplate` + `TemplateBinding` + `ContentPresenter` + `ItemsPresenter`, lazy application with `OnApplyTemplate` timing.
 - [x] **TMPL-02**: `GetTemplateChild` and WinUI's exact template part names per control, degrading as WinUI does when a part is missing.
 - [x] **TMPL-03**: `TemplateSettings` read-only DPs on the controls whose templates bind to them.
-- [ ] **TMPL-04**: `VisualStateManager` — groups, states, storyboards, setters (incl. `Target="Name.Property"`), `StateTriggers`, `VisualTransition`s, `GoToState`, `CurrentStateChanging/Changed`, `CustomVisualStateManager`.
+- [x] **TMPL-04**: `VisualStateManager` — groups, states, storyboards, setters (incl. `Target="Name.Property"`), `StateTriggers`, `VisualTransition`s, `GoToState`, `CurrentStateChanging/Changed`, `CustomVisualStateManager`.
 - [x] **TMPL-05**: `DataTemplate`, `DataTemplateSelector`, `ItemsPanelTemplate`, `ItemTemplate`, `ItemContainerStyle`, `ContentTemplate`, `GroupStyle`.
 - [ ] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
 
@@ -108,7 +108,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **ANIM-01**: `Storyboard` and `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`, Begin/Stop/Pause/Seek, `Completed`).
 - [x] **ANIM-02**: `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames`, easing functions.
-- [ ] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
+- [x] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
 - [x] **ANIM-04**: UI-thread animation everywhere, with the dependent/independent seam kept for a later compositor thread.
 
 ### Accessibility (A11Y)
@@ -240,16 +240,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REND-02 | Phase 3 | Complete |
 | REND-03 | Phase 3 | Complete |
 | RES-01 | Phase 4 | Complete |
-| RES-02 | Phase 4 | Pending |
+| RES-02 | Phase 4 | Complete |
 | RES-03 | Phase 4 | Complete |
 | RES-04 | Phase 4 | Complete |
-| RES-05 | Phase 4 | Pending |
+| RES-05 | Phase 4 | Complete |
 | RES-06 | Phase 6 | Pending |
 | RES-07 | Phase 6 | Pending |
 | TMPL-01 | Phase 4 | Complete |
 | TMPL-02 | Phase 4 | Complete |
 | TMPL-03 | Phase 4 | Complete |
-| TMPL-04 | Phase 4 | Pending |
+| TMPL-04 | Phase 4 | Complete |
 | TMPL-05 | Phase 4 | Complete |
 | TMPL-06 | Phase 6 | Pending |
 | BIND-01 | Phase 4 | Complete |
@@ -269,7 +269,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CTRL-04 | Phase 7 | Pending |
 | ANIM-01 | Phase 4 | Complete |
 | ANIM-02 | Phase 4 | Complete |
-| ANIM-03 | Phase 4 | Pending |
+| ANIM-03 | Phase 4 | Complete |
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Pending |
 | A11Y-02 | Phase 8 | Pending |
