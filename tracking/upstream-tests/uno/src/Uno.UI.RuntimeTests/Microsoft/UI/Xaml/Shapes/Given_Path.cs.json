@@ -29,7 +29,7 @@
       "name": "When_PathGeometry_Figures_Not_Filled_ColorBrush"
     },
     {
-      "disposition": "awaiting:03-22:image-brush",
+      "disposition": "ported",
       "name": "When_PathGeometry_Figures_Not_Filled_ImageBrush"
     },
     {

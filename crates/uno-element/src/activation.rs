@@ -33,6 +33,7 @@ use crate::gradient_stop::GradientStop;
 use crate::gradient_stop_collection::GradientStopCollection;
 use crate::grid::Grid;
 use crate::image::Image;
+use crate::image_brush::ImageBrush;
 use crate::grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
@@ -139,6 +140,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     GradientBrush::class_vtable(),              // 784
     GradientStop::class_vtable(),               // 786
     GradientStopCollection::class_vtable(),     // 787
+    ImageBrush::class_vtable(),                 // 788
     uno_imaging::BitmapImage::class_vtable(),   // 791
     LineGeometry::class_vtable(),               // 805
     &LINE_SEGMENT_VTABLE,                       // 806

@@ -36,6 +36,7 @@ pub mod gradient_stop;
 pub mod gradient_stop_collection;
 pub mod grid;
 pub mod image;
+pub mod image_brush;
 pub mod grid_definitions;
 pub mod inline;
 pub mod inline_collection;
@@ -84,7 +85,7 @@ pub mod xaml_root;
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use border::Border;
 pub use brush_paint::{
-    Paint, owner_link_count, paint_for, register_brush_owner, unregister_brush_owner,
+    ImagePaint, Paint, owner_link_count, paint_for, register_brush_owner, unregister_brush_owner,
 };
 pub use canvas::Canvas;
 pub use composite_transform::CompositeTransform;
@@ -118,6 +119,7 @@ pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
 pub use grid::Grid;
 pub use image::Image;
+pub use image_brush::ImageBrush;
 pub use grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };

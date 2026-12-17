@@ -525,10 +525,10 @@ fn stroke_style(shape: &DependencyObject, thickness: f32) -> StrokeStyle {
 fn fill_geometry(session: &mut dyn DrawingSession, geometry: &dyn GfxGeometry, paint: &Paint) {
     match paint {
         Paint::Color(color) => session.draw_path(geometry, *color),
-        Paint::Shader(shader) => {
+        Paint::Shader(_) | Paint::Image(_) => {
             session.save();
             session.clip_path(geometry, ClipOp::Intersect);
-            session.draw_rect_shader(&geometry.bounds(), shader.as_ref());
+            crate::brush_paint::fill_bounds(session, &geometry.bounds(), paint);
             session.restore();
         }
     }

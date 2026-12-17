@@ -1,0 +1,172 @@
+{
+  "blob": "d3a89a679ea8e26967dfb8fa1484ef47679d1657",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase4:binding:Binding.TargetNullValue on Image.Source",
+      "name": "TargetNullValue_Is_Correctly_Applied"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "name": "When_AbsoluteLocal"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "name": "When_AbsoluteMain"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Alpha_Blending"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AnimatedWebP_Changes_Frames"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AnimatedWebP_Loads"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_BitmapImage_Should_Have_Correct_Event_Sequence"
+    },
+    {
+      "disposition": "awaiting:phase7:exif-orientation:stream sources and EXIF orientation are not ported yet",
+      "name": "When_Exif_Rotated_From_Stream"
+    },
+    {
+      "disposition": "awaiting:phase7:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual); also needs ms-appdata",
+      "name": "When_Exif_Rotated_MsAppData"
+    },
+    {
+      "disposition": "awaiting:phase7:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual)",
+      "name": "When_Exif_Rotated_MsAppx"
+    },
+    {
+      "disposition": "awaiting:phase7:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual)",
+      "name": "When_Exif_Rotated_MsAppx_Unequal_Dimensions"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "name": "When_Explicit_BitmapImage_Relative_NonRooted"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Fixed_Height_And_Stretch_Uniform"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ImageFailed"
+    },
+    {
+      "disposition": "n/a:http UriSource out of Phase 3 scope (RESEARCH V4)",
+      "name": "When_Image_Is_Loaded_From_URL"
+    },
+    {
+      "disposition": "awaiting:phase7:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "name": "When_Image_Never_In_Tree_Then_Source_Not_Opened"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Image_Source_Nullify"
+    },
+    {
+      "disposition": "awaiting:phase6:ms-appdata:ms-appdata:/// sources need the Windows.Storage ApplicationData subset",
+      "name": "When_Loaded_From_AppData_LocalFolder"
+    },
+    {
+      "disposition": "awaiting:phase7:panel-border-painting:the image sits in a Grid whose BorderBrush/BorderThickness are painted (Grid border painting is not ported yet)",
+      "name": "When_Parent_Has_BorderThickness"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Path_Contains_Space"
+    },
+    {
+      "disposition": "n/a:ignored upstream (\"We are no longer using CatmullRom in favor of better performance.\")",
+      "name": "When_Png_Should_Have_High_Quality"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "name": "When_Relative_NonRooted"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "name": "When_Relative_Rooted"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_Assigned_While_Opening"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_Reloaded_Before_Measure_Then_ImageOpened_Once"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_Reloaded_Then_ImageOpened_Once"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_File_Stream"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_From_Image_ImageOpened"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_From_OpenFailed"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_From_Opened"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_Not_Svg"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_Replaced_Before_Published"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_SetSourceAsync_Twice"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_UriSource_Set_While_SetSourceAsync_Pending"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_Uri_Is_Null"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SVGImageSource_Uri_Is_Set_Null"
+    },
+    {
+      "disposition": "awaiting:phase7:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "name": "When_Source_Shown_Again_While_It_Opens_Again_Then_AutoSized_Image_Keeps_Its_Size"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_StaticWebP_Loads"
+    },
+    {
+      "disposition": "awaiting:phase10:package-assets:assets of a referenced library resolved through the app package",
+      "name": "When_Transitive_Asset_Loaded"
+    },
+    {
+      "disposition": "awaiting:phase10:package-assets:linked assets of a referenced library resolved through the app package",
+      "name": "When_Transitive_Asset_With_Link_Loaded"
+    }
+  ]
+}

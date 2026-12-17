@@ -26,14 +26,17 @@ use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
 use uno_composition::CompositionBrush;
-use uno_gfx::{ClipOp, DrawingFactory, DrawingSession, GradientTileMode, RectF, RoundRect, Shader};
+use uno_gfx::{
+    ClipOp, DrawingFactory, DrawingSession, GradientTileMode, Image, ImageSampling, RectF, RoundRect,
+    Shader,
+};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BRUSH_RELATIVETRANSFORM, PROP_PANEL_BACKGROUND,
     PROP_SHAPE_FILL, PROP_SHAPE_STROKE, TYPE_SHAPE,
     PROP_BRUSH_TRANSFORM, PROP_GRADIENTBRUSH_GRADIENTSTOPS, PROP_TEXTBLOCK_FOREGROUND,
     PROP_XAMLCOMPOSITIONBRUSHBASE_FALLBACKCOLOR, TYPE_BORDER, TYPE_GRADIENTBRUSH,
-    TYPE_LINEARGRADIENTBRUSH, TYPE_PANEL, TYPE_RADIALGRADIENTBRUSH, TYPE_SOLIDCOLORBRUSH,
+    TYPE_IMAGEBRUSH, TYPE_LINEARGRADIENTBRUSH, TYPE_PANEL, TYPE_RADIALGRADIENTBRUSH, TYPE_SOLIDCOLORBRUSH,
     TYPE_TEXTBLOCK,
     TYPE_XAMLCOMPOSITIONBRUSHBASE,
 };
@@ -48,12 +51,23 @@ use crate::transform::{
 };
 use crate::ui_element::{ElementRenderState, UIElement};
 
-/// What a brush paints over a given bounds: a solid `#AARRGGBB` colour (opacity baked in) or a
-/// shader (Uno `CompositionBrush.TryPaint`'s two paths).
+/// What a brush paints over a given bounds: a solid `#AARRGGBB` colour (opacity baked in), a
+/// shader (Uno `CompositionBrush.TryPaint`'s two paths), or an image placed by a matrix (Uno
+/// `CompositionSurfaceBrush.TryPaint`).
 #[derive(Clone)]
 pub enum Paint {
     Color(u32),
     Shader(Arc<dyn Shader>),
+    Image(ImagePaint),
+}
+
+/// An image drawn through `matrix` (image pixels -> element coordinates, row-vector 3x2) with
+/// linear sampling and `opacity` (an `ImageBrush`).
+#[derive(Clone)]
+pub struct ImagePaint {
+    pub image: Arc<dyn Image>,
+    pub matrix: [f32; 6],
+    pub opacity: f32,
 }
 
 /// Class data of the brush classes `uno-element` implements (gradient and composition brushes):
@@ -63,6 +77,8 @@ pub(crate) struct BrushClassData {
     pub(crate) self_weak: Weak<DependencyObject>,
     pub(crate) composition_brush: Option<CompositionBrush>,
     pub(crate) gradient_stops: Option<Strong<DependencyObject>>,
+    /// The source an `ImageBrush` listens to.
+    pub(crate) image_link: Option<crate::image_brush::ImageBrushLink>,
 }
 
 /// Installs [`BrushClassData`] on a freshly created brush.
@@ -71,6 +87,7 @@ pub(crate) fn install_brush_data(object: &Strong<DependencyObject>) {
         self_weak: object.downgrade(),
         composition_brush: None,
         gradient_stops: None,
+        image_link: None,
     });
 }
 
@@ -498,7 +515,38 @@ pub fn paint_for(
     if is_assignable_from(TypeIndex(TYPE_XAMLCOMPOSITIONBRUSHBASE), type_index) {
         return crate::xaml_composition_brush_base::paint(brush, bounds, factory);
     }
+    if is_assignable_from(TypeIndex(TYPE_IMAGEBRUSH), type_index) {
+        return crate::image_brush::paint(brush, bounds);
+    }
     None
+}
+
+/// Fills `rect` (already clipped to the painted shape) with a non-solid `paint`: a shader fills
+/// the rect, an image is drawn through its matrix (Uno `CompositionSurfaceBrush.TryPaint`:
+/// `Concat(matrix)` then a linear-sampled `DrawImage`).
+pub(crate) fn fill_bounds(session: &mut dyn DrawingSession, rect: &RectF, paint: &Paint) {
+    match paint {
+        Paint::Color(color) => session.draw_rect_color(rect, *color),
+        Paint::Shader(shader) => session.draw_rect_shader(rect, shader.as_ref()),
+        Paint::Image(image) => {
+            let m = image.matrix;
+            let full = RectF {
+                x: 0.0,
+                y: 0.0,
+                width: image.image.width() as f32,
+                height: image.image.height() as f32,
+            };
+            session.save();
+            session.concat(&[
+                m[0], m[1], 0.0, 0.0, //
+                m[2], m[3], 0.0, 0.0, //
+                0.0, 0.0, 1.0, 0.0, //
+                m[4], m[5], 0.0, 1.0,
+            ]);
+            session.draw_image(image.image.as_ref(), full, full, ImageSampling::Linear, image.opacity);
+            session.restore();
+        }
+    }
 }
 
 /// The brush held by `element`'s `property`, painted over `bounds`.
@@ -519,10 +567,10 @@ pub(crate) fn property_paint(
 pub(crate) fn fill_round_rect(session: &mut dyn DrawingSession, round_rect: &RoundRect, paint: &Paint) {
     match paint {
         Paint::Color(color) => session.draw_rounded_rect(round_rect, *color),
-        Paint::Shader(shader) => {
+        Paint::Shader(_) | Paint::Image(_) => {
             session.save();
             session.clip_round_rect(round_rect, ClipOp::Intersect);
-            session.draw_rect_shader(&round_rect.rect, shader.as_ref());
+            fill_bounds(session, &round_rect.rect, paint);
             session.restore();
         }
     }
@@ -538,13 +586,13 @@ pub(crate) fn fill_ring(
 ) {
     match paint {
         Paint::Color(color) => session.draw_rounded_rect_border(outer, inner, *color),
-        Paint::Shader(shader) => {
+        Paint::Shader(_) | Paint::Image(_) => {
             session.save();
             session.clip_round_rect(outer, ClipOp::Intersect);
             if inner.rect.width > 0.0 && inner.rect.height > 0.0 {
                 session.clip_round_rect(inner, ClipOp::Difference);
             }
-            session.draw_rect_shader(&outer.rect, shader.as_ref());
+            fill_bounds(session, &outer.rect, paint);
             session.restore();
         }
     }
