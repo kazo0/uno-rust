@@ -36,7 +36,8 @@ use uno_meta::metadata_api::{
     type_info,
 };
 use uno_meta::tables::{
-    DefaultValue, PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY,
+    DefaultValue, PROP_DOUBLEANIMATION_BY, PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO,
+    PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FLAG_READ_ONLY,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
@@ -213,14 +214,21 @@ fn value_matches_kind(value: &Value, info: &Resolved) -> bool {
 /// Set-time validation (T-02-01). WinUI skips validation for custom DPs (`SetEffectiveValue`,
 /// PropertySystem.cpp:1557); generated properties reject a null value for non-nullable value
 /// kinds (`ValueBuffer::RepackageValue_Null`, ValueBuffer.cpp:767-843). `Timeline.BeginTime` is
-/// a nullable `TimeSpan?` in WinUI and accepts null (research A1).
+/// a nullable `TimeSpan?` in WinUI and accepts null (research A1), as do the nullable
+/// `DoubleAnimation.From`/`To`/`By` (`CAnimation::SetValue`, `IsAnimationValueNull`).
 fn validate_for_set(
     property: PropertyIndex,
     value: &Value,
     info: &Resolved,
 ) -> Result<(), PropertyError> {
     if matches!(value, Value::Null) {
-        if property.0 == PROP_TIMELINE_BEGINTIME {
+        if matches!(
+            property.0,
+            PROP_TIMELINE_BEGINTIME
+                | PROP_DOUBLEANIMATION_FROM
+                | PROP_DOUBLEANIMATION_TO
+                | PROP_DOUBLEANIMATION_BY
+        ) {
             return Ok(());
         }
         if info.static_info.is_some() && is_value_kind(info.value_kind) {

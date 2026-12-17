@@ -1,0 +1,466 @@
+//! The common animation core: target resolution, handoff, per-tick value writes at animation
+//! precedence, and finalization (ANIM-01).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/animation/animation.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/animation/Animation.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/inc/animation.h
+//!
+//! An animation writes only through `DependencyObject::set_animated_value` /
+//! `clear_animated_value`, never a base source: the animated value sits over every base level
+//! and the base value returns when the animation clears it. One animation controls an
+//! (object, property) pair at a time; a newer one takes control and its base value from the
+//! older one (handoff, `ReadBaseValuesFromTargetOrHandoff`).
+
+use uno_base::{Strong, Weak};
+use uno_meta::dynamic_metadata::DYNAMIC_BASE;
+use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_STORYBOARD_TARGETNAME, PROP_STORYBOARD_TARGETPROPERTY, TYPE_DOUBLEANIMATION,
+    VALUE_KIND_F64,
+};
+use uno_props::diagnostics::{self, DiagnosticKind};
+use uno_props::{DependencyObject, Value, namescope};
+use uno_types::Duration;
+
+use crate::double_animation;
+use crate::storyboard::StoryboardError;
+use crate::time_manager;
+use crate::timeline::{
+    self, ClockState, ComputeStateParams, DurationType, completed_event_fired, with_state,
+};
+
+/// `NULL_DURATION_DEFAULT`: an animation without a TimeSpan duration runs one second.
+const NULL_DURATION_DEFAULT: f32 = 1.0;
+
+/// `CAnimation::GetNaturalDuration`: an explicit TimeSpan, else Forever, else one second.
+pub(crate) fn natural_duration(animation: &DependencyObject) -> (DurationType, f32) {
+    match timeline::duration(animation) {
+        d @ Duration::TimeSpan(_) => (DurationType::TimeSpan, timeline::duration_seconds(d) as f32),
+        Duration::Forever => (DurationType::Forever, 0.0),
+        Duration::Automatic => (DurationType::TimeSpan, NULL_DURATION_DEFAULT),
+    }
+}
+
+/// The live target object and property, if resolved and alive.
+pub(crate) fn target(
+    animation: &DependencyObject,
+) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
+    with_state(animation, |s| {
+        let object = s.target.as_ref()?.upgrade()?;
+        Some((object, s.target_property?))
+    })
+}
+
+fn string_property(object: &DependencyObject, property: u32) -> Option<String> {
+    match object.get_value(PropertyIndex(property)) {
+        Value::Str(text) if !text.is_empty() => Some(text.to_string()),
+        _ => None,
+    }
+}
+
+/// `CTimeline::ResolveLocalTarget`: the manual target, else `TargetName` (this timeline's or
+/// the nearest group's) resolved through the namescope from this timeline; then the property
+/// from the manual property or the `TargetProperty` path.
+fn resolve_local_target(animation: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+    with_state(animation, |s| {
+        s.target = None;
+        s.target_property = None;
+    });
+    let (mut target, mut property) = with_state(animation, |s| {
+        (
+            s.manual_target.as_ref().and_then(Weak::upgrade),
+            s.manual_target_property,
+        )
+    });
+    let mut name = string_property(animation, PROP_STORYBOARD_TARGETNAME);
+    let mut path = string_property(animation, PROP_STORYBOARD_TARGETPROPERTY);
+    let mut parent = timeline::timing_parent(animation);
+    while let Some(group) = parent {
+        if name.is_none() {
+            name = string_property(&group, PROP_STORYBOARD_TARGETNAME);
+        }
+        if path.is_none() {
+            path = string_property(&group, PROP_STORYBOARD_TARGETPROPERTY);
+        }
+        if target.is_none() {
+            target = with_state(&group, |s| s.manual_target.as_ref().and_then(Weak::upgrade));
+        }
+        parent = timeline::timing_parent(&group);
+    }
+    let mut target = match target {
+        Some(target) => target,
+        None => {
+            let Some(name) = name else {
+                return Ok(());
+            };
+            match namescope::find_name(animation, &name) {
+                Some(found) => found,
+                None => {
+                    diagnostics::record(
+                        DiagnosticKind::StoryboardTargetUnresolved,
+                        animation,
+                        None,
+                        &name,
+                        "Storyboard.TargetName did not resolve in the namescope",
+                    );
+                    return Err(StoryboardError::InvalidTarget(name));
+                }
+            }
+        }
+    };
+    if property.is_none() {
+        let Some(path) = path else {
+            return Ok(());
+        };
+        match resolve_property_path(&target, &path) {
+            Some((object, resolved)) => {
+                target = object;
+                property = Some(resolved);
+            }
+            None => {
+                diagnostics::record(
+                    DiagnosticKind::StoryboardTargetUnresolved,
+                    animation,
+                    None,
+                    &path,
+                    "Storyboard.TargetProperty did not resolve on the target",
+                );
+                return Err(StoryboardError::InvalidProperty(path));
+            }
+        }
+    }
+    with_state(animation, |s| {
+        s.target = Some(target.downgrade());
+        s.target_property = property;
+    });
+    Ok(())
+}
+
+/// Namespaces tried for the owner of a `(Type.Property)` step that is not on the target's own
+/// type chain (attached properties such as `(Canvas.Left)`).
+const OWNER_NAMESPACES: [&str; 6] = [
+    "Microsoft.UI.Xaml.",
+    "Microsoft.UI.Xaml.Controls.",
+    "Microsoft.UI.Xaml.Controls.Primitives.",
+    "Microsoft.UI.Xaml.Media.",
+    "Microsoft.UI.Xaml.Media.Animation.",
+    "Microsoft.UI.Xaml.Shapes.",
+];
+
+/// The short name of a type (`Microsoft.UI.Xaml.UIElement` -> `UIElement`).
+fn short_name(ty: TypeIndex) -> Option<String> {
+    let info = metadata_api::type_info(ty)?;
+    let name = info.name();
+    Some(name.rsplit('.').next().unwrap_or(name).to_string())
+}
+
+/// Resolves one path step on `object`: `Name` on its type chain, or `(Owner.Name)` where the
+/// owner is on the chain or a known framework type.
+fn resolve_step(object: &DependencyObject, step: &str) -> Option<PropertyIndex> {
+    let Some(inner) = step.strip_prefix('(').and_then(|s| s.strip_suffix(')')) else {
+        return metadata_api::property_by_name(object.type_index(), step);
+    };
+    let (owner, name) = inner.rsplit_once('.')?;
+    let owner = owner.rsplit('.').next().unwrap_or(owner);
+    let mut chain =
+        std::iter::once(object.type_index()).chain(metadata_api::bases(object.type_index()));
+    if let Some(ty) = chain.find(|t| short_name(*t).as_deref() == Some(owner)) {
+        return metadata_api::property_by_name(ty, name);
+    }
+    OWNER_NAMESPACES
+        .iter()
+        .find_map(|ns| metadata_api::type_by_name(&format!("{ns}{owner}")))
+        .and_then(|ty| metadata_api::property_by_name(ty, name))
+}
+
+/// `CCoreServices::ParsePropertyPath` for the step forms storyboards use: `Name`,
+/// `(Owner.Name)` and dotted chains of them through object-valued properties
+/// (`(UIElement.RenderTransform).(CompositeTransform.TranslateX)`).
+// ponytail: no indexer steps (`Children[0]`); add them when a ported test needs one.
+pub(crate) fn resolve_property_path(
+    target: &Strong<DependencyObject>,
+    path: &str,
+) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
+    let mut steps = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0usize;
+    for (i, c) in path.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            '.' if depth == 0 => {
+                steps.push(path[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    steps.push(path[start..].trim());
+    let mut object = target.clone();
+    let last = steps.len() - 1;
+    for (i, step) in steps.iter().enumerate() {
+        let property = resolve_step(&object, step)?;
+        if i == last {
+            return Some((object, property));
+        }
+        match object.get_value(property) {
+            Value::Object(next) => object = next,
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// `CAnimation::ResolveLocalTarget`: target resolution plus the target/animation type check
+/// (custom properties are validated at set time instead).
+fn resolve_local_target_checked(
+    animation: &Strong<DependencyObject>,
+) -> Result<(), StoryboardError> {
+    let result = resolve_local_target(animation).and_then(|()| {
+        let Some((_, property)) = target(animation) else {
+            return Err(StoryboardError::NoTarget);
+        };
+        if property.0 < DYNAMIC_BASE {
+            let kind = metadata_api::property_info(property).map(|p| p.value_kind());
+            let compatible = match timeline::kind(animation) {
+                timeline::TimelineKind::DoubleAnimation => kind == Some(VALUE_KIND_F64),
+                timeline::TimelineKind::Storyboard => false,
+            };
+            if !compatible {
+                return Err(StoryboardError::IncompatibleType);
+            }
+        }
+        Ok(())
+    });
+    if result.is_err() {
+        with_state(animation, |s| {
+            s.target = None;
+            s.target_property = None;
+        });
+    }
+    result
+}
+
+/// `CAnimation::OnBegin`: re-resolves the target, refuses composition within one timing tree,
+/// reads base values (from the target or a handoff), registers as the property's animation
+/// and takes control of the target.
+pub(crate) fn on_begin(animation: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+    let mut previously_animated = None;
+    if let Some((object, property)) = target(animation)
+        && time_manager::animation_on_property(&object, property)
+            .is_some_and(|a| a.ptr_eq(animation))
+    {
+        time_manager::clear_animation_on_property(&object, property);
+        previously_animated = Some((object, property));
+    }
+    resolve_local_target_checked(animation)?;
+    let (object, property) = target(animation).ok_or(StoryboardError::NoTarget)?;
+    let other = time_manager::animation_on_property(&object, property);
+    if let Some(other) = &other
+        && timeline::root_timing_parent(other).ptr_eq(&timeline::root_timing_parent(animation))
+    {
+        time_manager::clear_animation_on_property(&object, property);
+        with_state(animation, |s| {
+            s.target = None;
+            s.target_property = None;
+        });
+        return Err(StoryboardError::AnimationComposition);
+    }
+    read_base_values_from_target_or_handoff(
+        animation,
+        &object,
+        property,
+        other.as_ref(),
+        previously_animated.as_ref(),
+    );
+    let (_, duration) = natural_duration(animation);
+    let mut is_zero =
+        duration == 0.0 || timeline::repeat_is_zero_length(timeline::repeat_behavior(animation));
+    let mut parent = timeline::timing_parent(animation);
+    while let Some(group) = parent {
+        if timeline::duration_is_zero_length(timeline::duration(&group))
+            || timeline::repeat_is_zero_length(timeline::repeat_behavior(&group))
+        {
+            is_zero = true;
+            break;
+        }
+        parent = timeline::timing_parent(&group);
+    }
+    with_state(animation, |s| s.animation.is_zero_duration = is_zero);
+    time_manager::set_animation_on_property(&object, property, animation);
+    // TakeControlOfTarget: the preceding animation keeps ticking but stops writing.
+    if let Some(other) = &other {
+        with_state(other, |s| s.animation.has_control_of_target = false);
+    }
+    with_state(animation, |s| {
+        s.animation.has_control_of_target = true;
+        s.completed_fired = false;
+    });
+    Ok(())
+}
+
+/// `CAnimation::ReadBaseValuesFromTargetOrHandoff`.
+fn read_base_values_from_target_or_handoff(
+    animation: &Strong<DependencyObject>,
+    object: &Strong<DependencyObject>,
+    property: PropertyIndex,
+    preceding: Option<&Strong<DependencyObject>>,
+    previously_animated: Option<&(Strong<DependencyObject>, PropertyIndex)>,
+) {
+    // GetAnimationBaseValue: the current (possibly animated) value.
+    let base = double_animation::value_as_f32(&object.get_value(property));
+    with_state(animation, |s| {
+        if let Some(base) = base {
+            s.animation.base_value = base;
+        }
+    });
+    if let Some(preceding) = preceding {
+        let (non_animated, preceding_filling, preceding_zero) = with_state(preceding, |s| {
+            (
+                s.animation.non_animated_base_value,
+                s.clock_state == ClockState::Filling,
+                s.animation.is_zero_duration,
+            )
+        });
+        with_state(animation, |s| {
+            s.animation.non_animated_base_value = non_animated;
+            s.animation.has_handoff = !preceding_filling && !preceding_zero;
+        });
+    } else if previously_animated.is_none_or(|(o, p)| !o.ptr_eq(object) || *p != property) {
+        // A setter (VSM) can animate the property without an animation: use its base value.
+        let non_animated = if object.is_animated(property) {
+            double_animation::value_as_f32(&object.get_animation_base_value(property))
+        } else {
+            None
+        };
+        with_state(animation, |s| {
+            s.animation.non_animated_base_value = non_animated.unwrap_or(s.animation.base_value);
+            s.animation.has_handoff = false;
+        });
+    }
+    // Self-handoff keeps the non-animated base value from before this animation ever ran.
+    double_animation::initialize_from_to(animation);
+}
+
+/// `CAnimation::UpdateAnimation`: writes the interpolated value while active or filling,
+/// fires Completed and finalizes on stop, and schedules the next frame.
+pub(crate) fn update_animation(
+    animation: &Strong<DependencyObject>,
+    parent: &ComputeStateParams,
+    mine: &ComputeStateParams,
+    begin: f64,
+    expiration: Option<f64>,
+) {
+    let has_target = with_state(animation, |s| s.target.is_some());
+    if !has_target {
+        return;
+    }
+    let Some((object, property)) = target(animation) else {
+        // The target died: drop our entry and the target.
+        let stale = with_state(animation, |s| (s.target.take(), s.target_property.take()));
+        if let (Some(_), Some(property)) = stale {
+            time_manager::clear_animation_for_dead_target(property, animation);
+        }
+        return;
+    };
+    let (has_control, state, initialized) = with_state(animation, |s| {
+        (
+            s.animation.has_control_of_target,
+            s.clock_state,
+            s.initialized,
+        )
+    });
+    if !has_control || !should_tick_on_ui_thread(animation, &object, property) {
+        return;
+    }
+    match state {
+        ClockState::NotStarted => {
+            timeline::request_tick_to_active_period_begin(parent, mine, begin)
+        }
+        ClockState::Stopped => {
+            if initialized && !completed_event_fired(animation) {
+                fire_completed_event(animation);
+            }
+            finalize_iteration(animation);
+            timeline::request_tick_to_active_period_end(parent, mine, expiration);
+        }
+        ClockState::Active => {
+            if !mine.is_paused {
+                time_manager::request_additional_frame(0.0);
+            }
+            write_current_value(animation, &object, property);
+        }
+        ClockState::Filling => {
+            if initialized {
+                if !completed_event_fired(animation) {
+                    fire_completed_event(animation);
+                }
+                write_current_value(animation, &object, property);
+            }
+            timeline::request_tick_to_active_period_end(parent, mine, expiration);
+        }
+    }
+}
+
+/// Interpolates at the current progress and writes it at animation precedence
+/// (`InterpolateCurrentValue` + `DoAnimationValueOperation(AnimationValueSet)`).
+fn write_current_value(
+    animation: &Strong<DependencyObject>,
+    object: &DependencyObject,
+    property: PropertyIndex,
+) {
+    let value = double_animation::interpolate_current_value(animation);
+    // A write the target refuses (validation) is dropped like WinUI's
+    // `AG_E_PARSER_INVALID_ATTR_VALUE` origination: the tick continues.
+    let _ = object.set_animated_value(property, value);
+}
+
+/// `CAnimation::FinalizeIteration`: leaves the (object, property) registry and, if this
+/// animation wrote a value and still controls the target, clears it so the base value returns.
+pub(crate) fn finalize_iteration(animation: &Strong<DependencyObject>) {
+    with_state(animation, |s| {
+        if s.clock_state != ClockState::Stopped {
+            s.clock_state = ClockState::Stopped;
+        }
+    });
+    if let Some((object, property)) = target(animation) {
+        if time_manager::animation_on_property(&object, property)
+            .is_some_and(|a| a.ptr_eq(animation))
+        {
+            time_manager::clear_animation_on_property(&object, property);
+        }
+        let (initialized, has_control) = with_state(animation, |s| {
+            (s.initialized, s.animation.has_control_of_target)
+        });
+        if initialized && has_control {
+            let _ = object.clear_animated_value(property);
+        }
+    }
+    with_state(animation, |s| s.animation.has_control_of_target = false);
+    timeline::finalize_iteration_base(animation);
+}
+
+/// `CAnimation::FireCompletedEvent`: only an animation with a target that ticks fires.
+pub(crate) fn fire_completed_event(animation: &Strong<DependencyObject>) {
+    if let Some((object, property)) = target(animation)
+        && should_tick_on_ui_thread(animation, &object, property)
+    {
+        timeline::fire_completed_event_base(animation);
+    }
+}
+
+/// `CAnimation::ShouldTickOnUIThread`. Every animation ticks on the UI thread (ANIM-04).
+fn should_tick_on_ui_thread(
+    _animation: &DependencyObject,
+    _object: &DependencyObject,
+    _property: PropertyIndex,
+) -> bool {
+    true
+}
+
+/// Whether `object` is a `DoubleAnimation` created by this crate.
+pub fn is_double_animation(object: &DependencyObject) -> bool {
+    metadata_api::is_assignable_from(TypeIndex(TYPE_DOUBLEANIMATION), object.type_index())
+        && timeline::is_timeline(object)
+}

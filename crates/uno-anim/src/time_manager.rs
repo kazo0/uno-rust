@@ -1,0 +1,168 @@
+//! The time manager: the active top-level timelines, the per-tick walk driven by the host's
+//! `now_ns`, the one-animation-per-(object, property) registry and frame scheduling (ANIM-01).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/animation/timemgr.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/animation/TimeManager.cpp
+//!
+//! `CCoreServices::Tick` ticks the time manager before layout and drawing; here
+//! `composition_target::frame` calls [`tick`] first. The core reads no clock: `now_ns` is the
+//! host pump's time. Instead of a frame scheduler, the timelines' `RequestAdditionalFrame`
+//! calls fold into [`next_tick_ns`], which the host pump reads like `Dispatcher::next_wake` to
+//! decide when to run the next frame; nothing in the core loops or sleeps (T-04-08).
+
+use std::cell::{Cell, RefCell};
+
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::PropertyIndex;
+use uno_props::DependencyObject;
+
+use crate::timeline::{self, ComputeStateParams, TimelineKind, with_state};
+
+/// One (object, property) -> animation entry (`m_hashTable`): the target is weak, the
+/// animation strong, keyed by the target's address while the target lives.
+struct PropertyAnimation {
+    address: usize,
+    target: Weak<DependencyObject>,
+    property: PropertyIndex,
+    animation: Strong<DependencyObject>,
+}
+
+thread_local! {
+    /// Active top-level timelines, oldest first (`m_pTimelineListHead`, walked newest first).
+    static TIMELINES: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+    static ANIMATIONS: RefCell<Vec<PropertyAnimation>> = const { RefCell::new(Vec::new()) };
+    /// The host time of the last tick (`m_rLastTickTime`, in ns).
+    static LAST_TICK_NS: Cell<u64> = const { Cell::new(0) };
+    /// The earliest frame requested since the last tick: `Some(0)` for "as soon as possible",
+    /// `Some(t)` for an absolute host time, `None` for no request.
+    static NEXT_FRAME_NS: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+fn address(object: &DependencyObject) -> usize {
+    std::ptr::from_ref(object) as usize
+}
+
+/// `CTimeManager::Tick`: computes the state of every active timeline at `now_ns` (host time),
+/// drops the ones that are no longer active, then raises the Completed events due this tick.
+pub fn tick(now_ns: u64) {
+    LAST_TICK_NS.with(|t| t.set(now_ns));
+    NEXT_FRAME_NS.with(|n| n.set(None));
+    let parent = ComputeStateParams::root(now_ns as f64 / 1e9);
+    // Snapshot: Begin/Stop from a value-change callback must not re-enter the list borrow.
+    let snapshot: Vec<_> = TIMELINES.with(|t| t.borrow().iter().rev().cloned().collect());
+    for timeline in snapshot {
+        if !with_state(&timeline, |s| s.in_time_manager) {
+            continue;
+        }
+        timeline::compute_state(&timeline, &parent);
+        let is_paused = with_state(&timeline, |s| {
+            s.kind == TimelineKind::Storyboard && s.storyboard.is_paused
+        });
+        if !timeline::is_in_active_state(&timeline) && !is_paused {
+            remove_timeline(&timeline);
+        }
+    }
+    ANIMATIONS.with(|a| a.borrow_mut().retain(|e| e.target.upgrade().is_some()));
+    timeline::raise_pending_completed();
+}
+
+/// Whether any timeline is in the time manager (`CTimeManager::HasActiveTimelines`).
+pub fn has_active_timelines() -> bool {
+    TIMELINES.with(|t| !t.borrow().is_empty())
+}
+
+/// The host time at which the next tick is needed: `Some(0)` for the next frame, an absolute
+/// time for a later deadline (a BeginTime, the next key time), or `None` when nothing is
+/// scheduled. A paused or filling storyboard requests nothing, so an idle tree stays idle.
+pub fn next_tick_ns() -> Option<u64> {
+    if timeline::has_pending_completed() {
+        return Some(0);
+    }
+    NEXT_FRAME_NS.with(Cell::get)
+}
+
+/// `ITickableFrameScheduler::RequestAdditionalFrame(delay_ms)`: folds a frame request into
+/// [`next_tick_ns`]. A zero (or negative) delay means the next frame.
+pub(crate) fn request_additional_frame(delay_ms: f64) {
+    let request = if delay_ms <= 0.0 {
+        0
+    } else {
+        LAST_TICK_NS
+            .with(Cell::get)
+            .saturating_add((delay_ms * 1e6) as u64)
+    };
+    NEXT_FRAME_NS.with(|n| {
+        n.set(Some(
+            n.get().map_or(request, |current| current.min(request)),
+        ));
+    });
+}
+
+/// `CTimeManager::AddTimeline`: enrolls a top-level timeline (once).
+pub(crate) fn add_timeline(timeline: &Strong<DependencyObject>) {
+    let added = with_state(timeline, |s| {
+        !std::mem::replace(&mut s.in_time_manager, true)
+    });
+    if added {
+        TIMELINES.with(|t| t.borrow_mut().push(timeline.clone()));
+    }
+}
+
+/// `CTimeManager::RemoveTimeline`.
+pub(crate) fn remove_timeline(timeline: &Strong<DependencyObject>) {
+    with_state(timeline, |s| s.in_time_manager = false);
+    TIMELINES.with(|t| t.borrow_mut().retain(|x| !x.ptr_eq(timeline)));
+}
+
+/// `CTimeManager::GetAnimationOnProperty`.
+pub(crate) fn animation_on_property(
+    object: &DependencyObject,
+    property: PropertyIndex,
+) -> Option<Strong<DependencyObject>> {
+    let key = address(object);
+    ANIMATIONS.with(|a| {
+        a.borrow()
+            .iter()
+            .find(|e| e.address == key && e.property == property && e.target.upgrade().is_some())
+            .map(|e| e.animation.clone())
+    })
+}
+
+/// `CTimeManager::SetAnimationOnProperty`: inserts or replaces the property's animation.
+pub(crate) fn set_animation_on_property(
+    object: &Strong<DependencyObject>,
+    property: PropertyIndex,
+    animation: &Strong<DependencyObject>,
+) {
+    clear_animation_on_property(object, property);
+    ANIMATIONS.with(|a| {
+        a.borrow_mut().push(PropertyAnimation {
+            address: address(object),
+            target: object.downgrade(),
+            property,
+            animation: animation.clone(),
+        });
+    });
+}
+
+/// `CTimeManager::ClearAnimationOnProperty`.
+pub(crate) fn clear_animation_on_property(object: &DependencyObject, property: PropertyIndex) {
+    let key = address(object);
+    ANIMATIONS.with(|a| {
+        a.borrow_mut()
+            .retain(|e| !(e.address == key && e.property == property));
+    });
+}
+
+/// Drops `animation`'s entry for a target that has died (`CAnimation::UpdateAnimation`'s
+/// expired-target branch).
+pub(crate) fn clear_animation_for_dead_target(
+    property: PropertyIndex,
+    animation: &Strong<DependencyObject>,
+) {
+    ANIMATIONS.with(|a| {
+        a.borrow_mut()
+            .retain(|e| !(e.property == property && e.animation.ptr_eq(animation)));
+    });
+}

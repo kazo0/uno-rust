@@ -7,8 +7,9 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CompositionTarget.cpp
 //!
-//! `frame` is synchronous and reads no clock: the host supplies `now_ns` (unused until
-//! animations land) and drives the pass. Elements that are render-dirty re-record their own
+//! `frame` is synchronous and reads no clock: the host supplies `now_ns`, which ticks the
+//! animation time manager first (`CCoreServices::Tick` ticks the time manager before layout
+//! and drawing), and drives the pass. Elements that are render-dirty re-record their own
 //! content through the class `record` slot into their visual's `content` record; the
 //! `Compositor` then records only visuals whose content or transform changed and flattens the
 //! tree into a `Send` snapshot.
@@ -34,7 +35,8 @@ pub(crate) fn shared_compositor() -> Compositor {
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
-/// `update_layout` -> visual sync -> record render-dirty elements -> `Compositor::commit`.
+/// time manager tick -> `update_layout` -> visual sync -> record render-dirty elements ->
+/// `Compositor::commit`.
 ///
 /// `now_ns` is the host-supplied time; the pipeline reads no clock (D-18). Returns
 /// [`LayoutError::Cycle`] when the layout pass cannot settle.
@@ -43,8 +45,8 @@ pub fn frame(
     factory: &dyn DrawingFactory,
     now_ns: u64,
 ) -> Result<FrameSnapshot, LayoutError> {
-    // Host-supplied time; animations arrive in a later plan.
-    let _ = now_ns;
+    // Animations write their values before layout reads them (xcpcore.cpp Tick order).
+    uno_anim::time_manager::tick(now_ns);
     update_layout(root)?;
     root.reset_recorded_element_count();
     let container = root.composition_root();
