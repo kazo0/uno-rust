@@ -1,0 +1,300 @@
+{
+  "blob": "7b90d144f799f971c66b6fb45a62edb8c4e1f52f",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "ThemeResource_Named_ResourceDictionary_Override"
+    },
+    {
+      "disposition": "awaiting:phase8:a11y-system-resources",
+      "name": "When_Accessing_System_Resource"
+    },
+    {
+      "disposition": "awaiting:phase4:application-theme-sync",
+      "name": "When_App_RequestedTheme_Matches_Default_InternalRequestedTheme_ThemesActive_Syncs"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_By_Type_From_Code"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_By_Type_With_Template"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_By_xName_And_Key_In_Element_Resources"
+    },
+    {
+      "disposition": "n/a:no-capacity-constructor",
+      "name": "When_CreateWithCapacity_NegativeCapacity_Throws"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Created_From_Local_Source_In_Codebehind"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Created_From_Local_Source_In_Codebehind_AppX"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Created_From_Local_Source_In_Codebehind_Ensure_Lazy"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Created_From_Source_In_Codebehind"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Custom_Resource_Dictionary_With_Custom_Property"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Custom_Resource_Dictionary_With_Custom_Property_in_Custom_Control"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Custom_Theme_Name_Is_Ditched"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Deep_Merged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Default_Theme_Dictionary_Is_Cached"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Default_Theme_Dictionary_Should_Be_Used_After_Removing_Active_Theme"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Different_Control_Instances"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Direct_Local_Assignation_From_Source"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Duplicates_Merged"
+    },
+    {
+      "disposition": "n/a:no-keys-enumerator",
+      "name": "When_Enumerated"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Enumerated_With_StaticResource_Alias"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_External_Source"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_External_Source_Miscased"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Default_And_Light"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Inactive_Theme"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Inherited_Themes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Multiple_Themes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Themes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Themes_And_Direct"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Has_Themes_And_Inherited_Direct"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Has_Themes_Inline_Xaml"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Has_Themes_Merged_Xaml"
+    },
+    {
+      "disposition": "awaiting:phase8:a11y-system-resources",
+      "name": "When_HighContrast_Overrides_Restored_Theme_Dictionaries_Stay_Lazy"
+    },
+    {
+      "disposition": "awaiting:phase8:a11y-system-resources",
+      "name": "When_HighContrast_Restore_Without_Override_Theme_Dictionaries_Stay_Lazy"
+    },
+    {
+      "disposition": "awaiting:phase8:a11y-system-resources",
+      "name": "When_HighContrast_System_Resources_Are_In_Merged_Dictionary_They_Are_Updated"
+    },
+    {
+      "disposition": "awaiting:phase8:a11y-system-resources",
+      "name": "When_HighContrast_System_Resources_Are_Missing_They_Are_Not_Added"
+    },
+    {
+      "disposition": "awaiting:phase8:a11y-system-resources",
+      "name": "When_HighContrast_System_Resources_Are_Updated_In_Place"
+    },
+    {
+      "disposition": "awaiting:phase4:style-application",
+      "name": "When_Implicit_Style_From_Code"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Key_Not_Present"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Lazy"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Local_Dictionary_Intra_Reference"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Local_Lexically_Forward"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Local_Source_Absolute"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Merged"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Merged_Dictionary_Local"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Merged_Dictionary_Style"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Merged_Xaml_By_Type"
+    },
+    {
+      "disposition": "n/a:uno-source-generator-initializer",
+      "name": "When_Needs_Eager_Materialization"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Nested_StaticResource"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Only_Theme_Dictionaries"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Relative_Path_With_Leading_Slash_From_Non_Root"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Relative_Path_With_Leading_Slash_From_Root"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_In_Merged_Inline_Xaml"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_In_Merged_Source_Xaml"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_In_Merged_Source_Xaml_Check_Source"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_In_Merged_Source_Xaml_Element"
+    },
+    {
+      "disposition": "n/a:uno-source-generator-generated-code",
+      "name": "When_Resource_NotImplemented"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_On_Inner_Control_Xaml"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_On_Top_Control_Xaml"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Resource_Referencing_Resource"
+    },
+    {
+      "disposition": "n/a:uno-shared-helpers-api",
+      "name": "When_SharedHelpers_FindResource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Simple_Add_And_Retrieve"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Simple_Add_And_Retrieve_Type_Key"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Source_And_Globbing_From_Included_File"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Space_In_Key"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Theme_Dictionary_Is_Cached_Then_Add_And_Clear_Theme"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Theme_Dictionary_Is_Cached_Then_Add_And_Remove_Theme"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_XamlControlsResources"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Xaml_By_Type_Ref_Equality"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_xName_In_Dictionary"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_xName_In_Dictionary_Reference_Equality"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_xName_In_Merged_Dictionary"
+    }
+  ]
+}

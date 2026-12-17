@@ -1,0 +1,28 @@
+{
+  "blob": "fc059023d28861bee128c6300411b7c46c9eaadf",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/ResourceDictionaryTests/Given_ResourceDictionary_MergeCycle.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Ancestor_Merged_Into_Descendant_Then_Throws"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Dictionaries_Merged_Into_Each_Other_Then_Throws"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Dictionary_Merged_Into_Itself_Then_Throws"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Dictionary_Replaced_By_Itself_Then_Throws"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Same_Dictionary_Merged_Into_Two_Parents_Then_Allowed"
+    }
+  ]
+}
