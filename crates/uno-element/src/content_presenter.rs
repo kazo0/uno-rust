@@ -28,9 +28,21 @@
 //! :565-640) template-binds a presenter's default, unbound `ContentTemplate` and `Content` to its
 //! templated parent's; here that runs from the presenter's first `MeasureCore`
 //! ([`apply_implicit_template_bindings`], plan 04-10). A UIElement content the templated parent
-//! was hosting moves to the presenter. `ContentTemplateSelector` and DataTemplate realisation
-//! are plan 04-13. `ScrollContentPresenter` derives from this class and reuses its content
-//! hosting.
+//! was hosting moves to the presenter. `ScrollContentPresenter` derives from this class and
+//! reuses its content hosting.
+//!
+//! Plan 04-13 adds DataTemplate realisation (TMPL-05). The template is chosen in the order
+//! `ContentTemplate` > `ContentTemplateSelector.SelectTemplate(content, presenter)` > an implicit
+//! `DataTemplateKey` entry (a `DataTemplate` keyed by the content's type in the presenter's or
+//! application's resources) > the default text/UIElement path (`CContentPresenter::GetTemplate`,
+//! ContentPresenter.cpp:814-825, with the implicit key added by the 04-10 assumption delta). The
+//! template is instantiated with the presenter as templated parent (`CFrameworkElement::
+//! ApplyTemplate`), and the presenter's `DataContext` is its non-UIElement content
+//! (`CContentPresenter::SetDataContext`, ContentPresenter.cpp:536-563), so the realised root
+//! inherits the content as its DataContext. A content change that keeps the same template keeps
+//! the realised tree and only moves the DataContext. Inside a ContentControl template the
+//! presenter also template-binds `ContentTemplateSelector` (Uno's stand-in for WinUI's internal
+//! `SelectedContentTemplate`, ContentPresenter.cs:637-644).
 
 use std::any::Any;
 use std::rc::Rc;
@@ -40,7 +52,9 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, type_
 use uno_meta::tables::{
     PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION,
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
-    PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTPRESENTER_CONTENTTEMPLATE,
+    PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR, PROP_CONTENTPRESENTER_CONTENT,
+    PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_CONTENTPRESENTER_HORIZONTALCONTENTALIGNMENT,
     PROP_CONTENTPRESENTER_MAXLINES, PROP_CONTENTPRESENTER_TEXTWRAPPING,
     PROP_CONTENTPRESENTER_VERTICALCONTENTALIGNMENT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
@@ -48,12 +62,16 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_TEXTWRAPPING, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
 };
 use uno_props::{
-    BaseSource, ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Value,
+    BaseSource, ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Theme,
+    Value,
 };
+use uno_styling::ResourceKey;
 use uno_types::{RectF, SizeF};
 
 use crate::border::{helper_get_combined_thickness, helper_get_inner_rect};
 use crate::content_control::validate_content;
+use crate::data_template::DataTemplate;
+use crate::data_template_selector::DataTemplateSelector;
 use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, compute_alignment_offset};
 use crate::live_tree::{self, is_live};
@@ -69,6 +87,10 @@ pub(crate) struct ContentPresenterData {
     pub(crate) self_weak: Weak<DependencyObject>,
     pub(crate) child: Option<Strong<DependencyObject>>,
     pub(crate) child_is_generated: bool,
+    /// The DataTemplate the hosted child was realised from, if any.
+    pub(crate) template: Option<Strong<DependencyObject>>,
+    /// `OnApplyTemplate` has run for this presenter.
+    pub(crate) applied: bool,
     pub(crate) extra: Option<Box<dyn Any>>,
 }
 
@@ -99,6 +121,8 @@ pub(crate) fn create_content_presenter_with(
         self_weak: object.downgrade(),
         child: None,
         child_is_generated: false,
+        template: None,
+        applied: false,
         extra: None,
     });
     object
@@ -236,15 +260,113 @@ fn create_default_text_block(
     text_block
 }
 
-/// Replaces the hosted child for the new `Content` value, maintaining the live tree and the
-/// child's parent link.
-fn update_hosted_child(presenter: &DependencyObject, content: &Value) {
+/// `CContentPresenter::SetDataContext`: the DataContext is the content unless the content is
+/// null or a UIElement, in which case the local DataContext is cleared so it inherits.
+fn set_data_context(presenter: &DependencyObject, content: &Value) {
+    let property = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    match content {
+        Value::Null => {
+            let _ = presenter.clear_value(property);
+        }
+        Value::Object(object) if is_ui_element(object) => {
+            let _ = presenter.clear_value(property);
+        }
+        other => {
+            let _ = presenter.set_value(property, other.clone());
+        }
+    }
+}
+
+/// An implicit `DataTemplateKey` entry: a `DataTemplate` keyed by `type_index` in the
+/// element's or the application's resources (the 04-02 resolver).
+fn implicit_data_template(
+    element: &DependencyObject,
+    type_index: TypeIndex,
+) -> Option<Strong<DependencyObject>> {
+    let theme = match uno_props::theming::effective_theme(element) {
+        Theme::None => uno_styling::framework_theming::effective_base_theme(),
+        theme => theme,
+    };
+    // ponytail: the implicit key shares `ResourceKey::Type` with implicit styles; only a
+    // DataTemplate value counts. A dedicated DataTemplateKey variant if both ever collide.
+    match uno_styling::lookup(
+        element,
+        &ResourceKey::type_key(type_index),
+        theme,
+        uno_styling::framework_theming::high_contrast(),
+    ) {
+        Some(Value::Object(template)) if DataTemplate::is_data_template(&template) => Some(template),
+        _ => None,
+    }
+}
+
+/// The template for `content`: `ContentTemplate`, then the selector, then the implicit key.
+pub(crate) fn select_content_template(
+    presenter: &DependencyObject,
+    content: &Value,
+) -> Option<Strong<DependencyObject>> {
+    if let Value::Object(template) =
+        presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE))
+        && DataTemplate::is_data_template(&template)
+    {
+        return Some(template);
+    }
+    if let Value::Object(selector) =
+        presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR))
+        && let Some(template) =
+            DataTemplateSelector::select_template(&selector, content, Some(presenter))
+    {
+        return Some(template);
+    }
+    match content {
+        Value::Object(object) if !is_ui_element(object) => {
+            implicit_data_template(presenter, object.type_index())
+        }
+        _ => None,
+    }
+}
+
+/// Instantiates `template` with the presenter as templated parent and returns its root, or
+/// `None` when the template has no recipe or its root cannot be hosted.
+fn realise_template(
+    presenter: &Strong<DependencyObject>,
+    template: &DependencyObject,
+) -> Option<Strong<DependencyObject>> {
+    uno_props::namescope::remove_template_name_scope(presenter);
+    // The recorded TemplateBindings have no ControlData source here: a DataTemplate's
+    // TemplateBinding resolves nothing (WinUI binds it to the presenter's own properties,
+    // which carry no Content* sources), so they are dropped.
+    let root = crate::framework_template::instantiate(template, Some(presenter))?.root;
+    if !is_ui_element(&root) || root.parent().is_some_and(|parent| !parent.ptr_eq(presenter)) {
+        return None;
+    }
+    Some(root)
+}
+
+/// Re-chooses the hosted child for the current `Content`, `ContentTemplate` and
+/// `ContentTemplateSelector`, maintaining the live tree and the child's parent link.
+fn update_hosted_child(presenter: &DependencyObject) {
     let Some(host) = presenter
         .class_data::<ContentPresenterData, _>(|data| data.self_weak.upgrade())
         .flatten()
     else {
         return;
     };
+    let content = presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENT));
+    set_data_context(presenter, &content);
+    let template = select_content_template(presenter, &content);
+    let unchanged = presenter
+        .class_data::<ContentPresenterData, _>(|data| {
+            data.child.is_some()
+                && match (&data.template, &template) {
+                    (Some(old), Some(new)) => old.ptr_eq(new),
+                    _ => false,
+                }
+        })
+        .unwrap_or(false);
+    if unchanged {
+        return;
+    }
     let old = presenter
         .class_data_mut::<ContentPresenterData, _>(|data| data.child.take())
         .flatten();
@@ -257,14 +379,20 @@ fn update_hosted_child(presenter: &DependencyObject, content: &Value) {
         }
     }
 
-    let (new_child, generated) = match content {
-        Value::Null => (None, false),
-        Value::Object(object) if is_ui_element(object) => (Some(object.clone()), false),
-        other => (Some(create_default_text_block(presenter, other)), true),
+    let realised = template
+        .as_ref()
+        .and_then(|template| realise_template(&host, template));
+    let (new_child, generated) = match (&realised, &content) {
+        (Some(root), _) => (Some(root.clone()), false),
+        (None, Value::Null) => (None, false),
+        (None, Value::Object(object)) if is_ui_element(object) => (Some(object.clone()), false),
+        (None, other) => (Some(create_default_text_block(presenter, other)), true),
     };
+    let realised_from = realised.and(template);
     presenter.class_data_mut::<ContentPresenterData, _>(|data| {
         data.child = new_child.clone();
         data.child_is_generated = generated;
+        data.template = realised_from;
     });
 
     if let Some(child) = new_child {
@@ -284,8 +412,11 @@ fn content_presenter_property_changed(object: &DependencyObject, change: &Proper
     {
         base(object, change);
     }
-    if change.property == PropertyIndex(PROP_CONTENTPRESENTER_CONTENT) {
-        update_hosted_child(object, &change.new_value);
+    if change.property == PropertyIndex(PROP_CONTENTPRESENTER_CONTENT)
+        || change.property == PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE)
+        || change.property == PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR)
+    {
+        update_hosted_child(object);
     }
     // Uno `ContentPresenter.OnBackgroundChanged` -> `BorderHelper.SetUpBrushTransitionIfAllowed`.
     crate::simple_transitions::on_background_changed(
@@ -390,6 +521,10 @@ pub(crate) fn apply_implicit_template_bindings(presenter: &Strong<DependencyObje
         return;
     }
     for (target, source) in [
+        (
+            PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR,
+            PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR,
+        ),
         (PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTCONTROL_CONTENTTEMPLATE),
         (PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTCONTROL_CONTENT),
     ] {
@@ -407,6 +542,38 @@ pub(crate) fn apply_implicit_template_bindings(presenter: &Strong<DependencyObje
     }
 }
 
+/// `CContentPresenter::ApplyTemplate` tail (from the presenter's `MeasureCore`): the first time
+/// the presenter has visuals, a subclass's `OnApplyTemplate` runs, once.
+pub(crate) fn apply_template(presenter: &Strong<DependencyObject>) {
+    apply_implicit_template_bindings(presenter);
+    let first = presenter
+        .class_data_mut::<ContentPresenterData, _>(|data| {
+            let first = data.child.is_some() && !data.applied;
+            data.applied |= first;
+            first
+        })
+        .unwrap_or(false);
+    if first {
+        if let Some(hook) = presenter.class().find_on_apply_template() {
+            hook(presenter);
+        }
+        // framework.cpp:1211-1217: a realised template root's state triggers initialise now.
+        if is_live(presenter) {
+            crate::visual_state_manager::initialize_state_triggers(presenter, false);
+        }
+    }
+}
+
+/// The realised template root (a DataTemplate instance), the VSM lookup root for state
+/// triggers on a presenter.
+pub(crate) fn realised_template_root(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    presenter
+        .class_data::<ContentPresenterData, _>(|data| {
+            data.template.as_ref().and(data.child.clone())
+        })
+        .flatten()
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.ContentPresenter`; instances are
 /// `Strong<DependencyObject>` like every other object.
 pub struct ContentPresenter;
@@ -420,6 +587,37 @@ impl ContentPresenter {
     /// Creates an empty ContentPresenter.
     pub fn create() -> Strong<DependencyObject> {
         create_content_presenter(TypeIndex(TYPE_CONTENTPRESENTER))
+    }
+
+    /// A ContentPresenter subclass instance of `type_index` with `vtable` (whose base chain
+    /// reaches `ContentPresenter`).
+    pub fn create_derived(
+        type_index: TypeIndex,
+        vtable: &'static ClassVTable,
+    ) -> Strong<DependencyObject> {
+        create_content_presenter_with(type_index, vtable)
+    }
+
+    /// Sets `ContentTemplate`.
+    pub fn set_content_template(
+        presenter: &DependencyObject,
+        template: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        presenter.set_value(
+            PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE),
+            template.map_or(Value::Null, |template| Value::Object(template.clone())),
+        )
+    }
+
+    /// Sets `ContentTemplateSelector`.
+    pub fn set_content_template_selector(
+        presenter: &DependencyObject,
+        selector: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        presenter.set_value(
+            PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR),
+            selector.map_or(Value::Null, |selector| Value::Object(selector.clone())),
+        )
     }
 
     /// The current `Content` value (default null).

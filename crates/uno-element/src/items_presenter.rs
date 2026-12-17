@@ -17,18 +17,23 @@
 //! Uno's layout math.
 //!
 //! `Header`/`Footer` are hosted by `ContentPresenter` children (`header_host`/`footer_host`)
-//! rather than `ContentControl`s: `ContentControl`'s default template is Phase 4, and a
-//! `ContentPresenter` has the same single-child layout path. `HeaderTemplate`, `FooterTemplate`,
-//! the transition properties and the `ItemsControl` coupling (which sets the panel through
-//! `SetItemsPanel`) are Phase 4 (templates/items host). Snap points (`IScrollSnapPointsInfo`)
-//! are Phase 7, so the `PanelIsScrollSpInfo` guard is always false here.
+//! rather than `ContentControl`s: a `ContentPresenter` has the same single-child layout path.
+//! `HeaderTemplate`/`FooterTemplate` become the hosts' `ContentTemplate` (plan 04-13). Snap
+//! points (`IScrollSnapPointsInfo`) are Phase 7, so the `PanelIsScrollSpInfo` guard is always
+//! false here.
+//!
+//! The `ItemsControl` coupling (plan 04-13): on its first measure a presenter whose templated
+//! parent is an `ItemsControl` registers with it (`CItemsControl::RegisterItemsPresenter`, first
+//! presenter wins) and the control loads its `ItemsPanel` into it through
+//! [`ItemsPresenter::set_items_panel`].
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_ITEMSPRESENTER_FOOTER, PROP_ITEMSPRESENTER_FOOTERTEMPLATE,
     PROP_ITEMSPRESENTER_HEADER, PROP_ITEMSPRESENTER_HEADERTEMPLATE,
-    PROP_ITEMSPRESENTER_PADDING, PROP_STACKPANEL_ORIENTATION,
+    PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_ITEMSPRESENTER_PADDING,
+    PROP_STACKPANEL_ORIENTATION,
     PROP_VARIABLESIZEDWRAPGRID_ORIENTATION, TYPE_ITEMSPRESENTER, TYPE_STACKPANEL,
     TYPE_VARIABLESIZEDWRAPGRID,
 };
@@ -131,6 +136,39 @@ fn update_host_content(
     UIElement::invalidate_measure(presenter);
 }
 
+fn update_host_template(
+    presenter: &DependencyObject,
+    host: Option<Strong<DependencyObject>>,
+    template: &Value,
+) {
+    if let Some(host) = host {
+        let _ = host.set_value(
+            PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE),
+            template.clone(),
+        );
+    }
+    UIElement::invalidate_measure(presenter);
+}
+
+/// Whether `object` is an `ItemsPresenter` (sealed).
+pub(crate) fn is_items_presenter(object: &DependencyObject) -> bool {
+    object.type_index() == TypeIndex(TYPE_ITEMSPRESENTER)
+}
+
+/// `ItemsPresenter` apply step (`ItemsPresenter::OnApplyTemplate` + `CItemsControl::
+/// RegisterItemsPresenter`): the first time, a presenter templated by an `ItemsControl` gets
+/// that control's items panel.
+pub(crate) fn apply_template(presenter: &Strong<DependencyObject>) {
+    if ItemsPresenter::items_panel(presenter).is_some() {
+        return;
+    }
+    if let Some(owner) = uno_props::namescope::templated_parent(presenter)
+        && crate::items_control::is_items_control(&owner)
+    {
+        crate::items_control::attach_presenter(&owner, presenter);
+    }
+}
+
 fn items_presenter_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = ITEMS_PRESENTER_VTABLE
         .base
@@ -153,10 +191,13 @@ fn items_presenter_property_changed(object: &DependencyObject, change: &Property
                 change.new_value.clone(),
             );
         }
-        // Templates are Phase 4; the padding and template changes still relayout.
-        PROP_ITEMSPRESENTER_PADDING
-        | PROP_ITEMSPRESENTER_HEADERTEMPLATE
-        | PROP_ITEMSPRESENTER_FOOTERTEMPLATE => UIElement::invalidate_measure(object),
+        PROP_ITEMSPRESENTER_HEADERTEMPLATE => {
+            update_host_template(object, ItemsPresenter::header_host(object), &change.new_value);
+        }
+        PROP_ITEMSPRESENTER_FOOTERTEMPLATE => {
+            update_host_template(object, ItemsPresenter::footer_host(object), &change.new_value);
+        }
+        PROP_ITEMSPRESENTER_PADDING => UIElement::invalidate_measure(object),
         _ => {}
     }
 }

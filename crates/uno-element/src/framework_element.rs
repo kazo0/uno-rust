@@ -473,7 +473,9 @@ pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> Size
 /// element (`layout_transition::frozen_measure`) before reaching this function.
 pub(crate) fn invoke_apply_template(element: &Strong<DependencyObject>) {
     if crate::content_presenter::is_content_presenter(element) {
-        crate::content_presenter::apply_implicit_template_bindings(element);
+        crate::content_presenter::apply_template(element);
+    } else if crate::items_presenter::is_items_presenter(element) {
+        crate::items_presenter::apply_template(element);
     } else if crate::control::is_control(element) {
         // A failed application (circular template, TargetType mismatch) leaves the control
         // without visuals; layout continues (WinUI's MeasureCore returns the error code, which

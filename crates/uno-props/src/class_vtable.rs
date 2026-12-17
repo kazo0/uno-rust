@@ -12,6 +12,7 @@
 //! (D-08): a `ClassVTable` holds the override slots a class supplies, `base` names the
 //! parent class's vtable, and a hook that wants the base behaviour calls it explicitly.
 
+use std::any::Any;
 use std::rc::Rc;
 
 use uno_base::Strong;
@@ -150,6 +151,12 @@ pub struct ClassVTable {
     /// Not chained automatically; [`ClassVTable::find_collection`] finds the nearest override
     /// on the base chain.
     pub collection: Option<CollectionFn>,
+    /// A class's own table of overridables that are not generic hooks (for example
+    /// `ItemsControl.GetContainerForItemOverride` or `DataTemplateSelector.SelectTemplateCore`).
+    /// The crate that defines the class owns the table type and reads it with
+    /// [`ClassVTable::overrides_chain`], so the generic vtable gains one slot, not one per
+    /// overridable.
+    pub overrides: Option<&'static (dyn Any + Send + Sync)>,
 }
 
 impl ClassVTable {
@@ -176,7 +183,16 @@ impl ClassVTable {
         go_to_element_state_core: None,
         on_created: None,
         collection: None,
+        overrides: None,
     };
+
+    /// Every `T` overrides table on this class and its base chain, most derived first. A
+    /// caller takes the first table that fills the slot it needs, so a subclass overrides one
+    /// method without copying the others.
+    pub fn overrides_chain<T: Any>(&'static self) -> impl Iterator<Item = &'static T> {
+        std::iter::successors(Some(self), |class| class.base)
+            .filter_map(|class| class.overrides.and_then(|table| table.downcast_ref::<T>()))
+    }
 
     /// The first non-`None` measure override on this class or its base chain.
     pub fn find_measure_override(&self) -> Option<MeasureOverrideFn> {

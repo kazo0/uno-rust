@@ -627,6 +627,12 @@ thread_local! {
     static TRIGGER_HOSTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// The template root whose groups carry the triggers: a control's template child, or the
+/// DataTemplate root a ContentPresenter realised (`CFrameworkElement::ApplyTemplate`).
+fn trigger_root(host: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    Control::template_root(host).or_else(|| crate::content_presenter::realised_template_root(host))
+}
+
 fn has_triggers(groups: &[Strong<DependencyObject>]) -> bool {
     groups.iter().any(|group| {
         VisualStateGroup::states(group)
@@ -639,7 +645,7 @@ fn has_triggers(groups: &[Strong<DependencyObject>]) -> bool {
 /// selection of every group of `control`'s template root and performs the initial evaluation
 /// (no transitions). Without `force`, a control whose triggers are initialized is left alone.
 pub(crate) fn initialize_state_triggers(control: &Strong<DependencyObject>, force: bool) {
-    let Some(root) = Control::template_root(control) else {
+    let Some(root) = trigger_root(control) else {
         return;
     };
     let groups = VisualStateManager::visual_state_groups(&root);
@@ -677,7 +683,7 @@ fn reevaluate_all_hosts() {
         hosts.iter().filter_map(Weak::upgrade).collect()
     });
     for control in hosts {
-        if let Some(root) = Control::template_root(&control) {
+        if let Some(root) = trigger_root(&control) {
             evaluate_state_triggers(&control, &root);
         }
     }
