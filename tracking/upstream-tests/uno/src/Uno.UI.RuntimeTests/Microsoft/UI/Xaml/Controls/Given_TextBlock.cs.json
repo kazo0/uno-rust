@@ -29,7 +29,7 @@
       "name": "Check_Single_Character_Run_With_Wrapping_Constrained"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "Check_TextDecorations_Binding"
     },
     {
@@ -285,7 +285,7 @@
       "name": "When_Text_Ends_In_Return"
     },
     {
-      "disposition": "awaiting:phase4:styles",
+      "disposition": "awaiting:04-08:style",
       "name": "When_Text_Set_By_Style_Setter"
     },
     {
@@ -297,7 +297,7 @@
       "name": "When_Text_Wrapped_At_LineBreak"
     },
     {
-      "disposition": "awaiting:phase4:culture-line-breaks",
+      "disposition": "awaiting:v2:text-culture-service",
       "name": "When_UI_Culture_Changes_Then_Lines_Do_Not_Break_Before_Small_Kana"
     }
   ]

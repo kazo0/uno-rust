@@ -9,15 +9,15 @@
       "name": "When_NoStubs"
     },
     {
-      "disposition": "awaiting:phase4:templates",
+      "disposition": "awaiting:04-10:templates",
       "name": "When_StubMaterialized"
     },
     {
-      "disposition": "awaiting:phase4:templates",
+      "disposition": "awaiting:04-10:templates",
       "name": "When_StubsCleared_ThenFastPath"
     },
     {
-      "disposition": "awaiting:phase4:templates",
+      "disposition": "awaiting:04-10:templates",
       "name": "When_StubsSkipped"
     },
     {

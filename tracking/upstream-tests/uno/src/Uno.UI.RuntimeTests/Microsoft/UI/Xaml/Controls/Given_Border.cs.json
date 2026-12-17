@@ -41,7 +41,7 @@
       "name": "Check_CornerRadius_Border_Basic"
     },
     {
-      "disposition": "awaiting:phase4:datacontext",
+      "disposition": "awaiting:04-07:binding",
       "name": "Check_DataContext_Propagation"
     },
     {

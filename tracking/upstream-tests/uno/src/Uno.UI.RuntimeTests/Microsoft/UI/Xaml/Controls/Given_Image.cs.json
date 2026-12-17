@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase4:binding:Binding.TargetNullValue on Image.Source",
+      "disposition": "awaiting:04-07:binding",
       "name": "TargetNullValue_Is_Correctly_Applied"
     },
     {

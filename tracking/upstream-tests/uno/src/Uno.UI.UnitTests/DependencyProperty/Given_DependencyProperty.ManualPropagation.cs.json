@@ -5,23 +5,23 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_Grid_DataBound_Setters"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_Grid_NonFE_Child_PreBound_Added_After_DataContext"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_IsAutoPropertyInheritance_Disabled"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Bottom"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Top"
     },
     {
@@ -29,15 +29,15 @@
       "name": "When_PropertyReset_Then_Parent_removed"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_SolidColorBrush_DataBound_Setters"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_StateTrigger_DataBound"
     },
     {
-      "disposition": "awaiting:phase4:binding",
+      "disposition": "awaiting:04-07:binding",
       "name": "When_StateTrigger_DataBound_Late"
     }
   ]

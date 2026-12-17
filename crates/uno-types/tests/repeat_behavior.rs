@@ -82,7 +82,7 @@ fn when_formatted_through_iformattable() {
 }
 
 #[test]
-fn when_to_string_matches_winui() {
+fn when_to_string_matches_win_ui() {
     // Uno issue 25248: under de-DE the default ToString uses ',' and the duration keeps 7
     // fractional digits without a day part.
     assert_eq!(
