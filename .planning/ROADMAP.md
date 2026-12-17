@@ -203,6 +203,11 @@ Plans:
 - [x] 03-25-PLAN.md — Grid always invalidates measure on definition change (WinUI semantics), clear/re-add regression (LAYT-02, B-CR-01)
 - [x] 03-26-PLAN.md — ShapeVisual dependency registered shape -> visual, unregistered on remove/clear (REND-01, C-CR-02)
 
+**Gap closure (UAT), Wave 1** *(from 03-UAT.md; plans independent, disjoint files)*
+- [ ] 03-27-PLAN.md — GL: clamp samples to Skia's max in SkiaGlTarget::begin, fewest-samples WGL config (APP-03, G-03-1)
+- [ ] 03-28-PLAN.md — Live hello window adds animated.gif outside the golden scene (APP-03, LAYT-09, G-03-2)
+- [ ] 03-29-PLAN.md — Dev-profile opt-level for uno-host-win32, README note on RDP 32 Hz composition (APP-03, G-03-3)
+
 ### Phase 4: Styling, Templating, Animation and Binding
 **Goal**: Controls can be styled, themed, templated, animated and bound the WinUI way: a ControlTemplate built from code changes visual state through the VisualStateManager, and a theme flip re-resolves every live `ThemeResource`.
 **Depends on**: Phase 3
