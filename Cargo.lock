@@ -653,6 +653,16 @@ dependencies = [
 [[package]]
 name = "hello"
 version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-element",
+ "uno-host-headless",
+ "uno-host-win32",
+ "uno-imaging",
+ "uno-meta",
+ "uno-props",
+ "uno-types",
+]
 
 [[package]]
 name = "hermit-abi"

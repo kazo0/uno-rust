@@ -10,3 +10,15 @@ workspace = true
 [features]
 # Deliberate 256 KiB regression; CI proves `cargo xtask size` rejects it.
 size-canary = []
+
+[dependencies]
+uno-base.workspace = true
+uno-meta.workspace = true
+uno-element.workspace = true
+uno-imaging.workspace = true
+uno-props.workspace = true
+uno-types.workspace = true
+uno-host-headless.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uno-host-win32.workspace = true

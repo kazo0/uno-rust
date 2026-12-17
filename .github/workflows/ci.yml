@@ -192,6 +192,10 @@ jobs:
       - name: Render the headless golden candidates
         run: cargo test -p uno-host-headless --tests -- golden
 
+      # The combined criterion-3 scene comes from the shipped hello app's own scene code (03-23).
+      - name: Render the combined scene candidates
+        run: cargo test -p hello --test combined -- golden
+
       - name: Image diff against the Uno goldens
         run: cargo xtask image-diff --all
 
