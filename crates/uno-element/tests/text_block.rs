@@ -399,6 +399,64 @@ fn textblock_inlines_matches_uno() {
     );
 }
 
+/// The oracle's `TextBlockMultiParagraphScene` (C-CR-01): non-ASCII text across a paragraph break.
+fn build_multiparagraph_scene() -> Vec<(&'static str, Strong<DependencyObject>)> {
+    let mut blocks = vec![("text_newline", block_with_text("café\nbar"))];
+
+    let accented = TextBlock::create();
+    set_family(&accented, "Noto Sans");
+    set_font_size(&accented, f64::from(FONT_SIZE));
+    let accented_inlines = inlines_of(&accented);
+    append_inline(&accented_inlines, &run("naïve"));
+    append_inline(&accented_inlines, &LineBreak::create());
+    append_inline(&accented_inlines, &run("résumé"));
+    blocks.push(("inlines_accented", accented));
+
+    let rtl = TextBlock::create();
+    set_family(&rtl, "Noto Sans");
+    set_font_size(&rtl, f64::from(FONT_SIZE));
+    set_flow_direction(&rtl, 1);
+    let rtl_inlines = inlines_of(&rtl);
+    append_inline(&rtl_inlines, &run("Hello"));
+    append_inline(&rtl_inlines, &LineBreak::create());
+    append_inline(&rtl_inlines, &run("مرحبا بالعالم"));
+    blocks.push(("inlines_rtl", rtl));
+
+    blocks
+}
+
+#[test]
+fn textblock_multiparagraph_matches_uno() {
+    support::install_committed_fonts();
+    let mut compared = 0usize;
+    let mut mismatches = Vec::new();
+    for scale in SCALES {
+        let oracle = support::oracle("textblock-multiparagraph", scale);
+        let blocks = build_multiparagraph_scene();
+        let owned: Vec<Strong<DependencyObject>> = blocks.iter().map(|(_, b)| b.clone()).collect();
+        let _root = layout_blocks(&owned, 300.0, scale);
+        for (name, block) in &blocks {
+            let expected = oracle.node(name);
+            let desired = UIElement::desired_size(block);
+            compared += 1;
+            let expected_desired = [expected.desired[0] as f32, expected.desired[1] as f32];
+            if [desired.width, desired.height] != expected_desired {
+                mismatches.push(format!(
+                    "{name} @{scale:.2}: rust [{}, {}] != oracle {expected_desired:?}",
+                    desired.width, desired.height
+                ));
+            }
+        }
+    }
+    assert_eq!(compared, 3 * SCALES.len());
+    assert!(
+        mismatches.is_empty(),
+        "{} of {compared} multi-paragraph measurements differ from Uno:\n{}",
+        mismatches.len(),
+        mismatches.join("\n")
+    );
+}
+
 const WRAP_TRIM_STRINGS: [(&str, &str, &str); 3] = [
     ("latin", "The quick brown fox jumps over the lazy dog", "Noto Sans"),
     (

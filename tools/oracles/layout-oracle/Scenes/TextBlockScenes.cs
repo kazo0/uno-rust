@@ -92,3 +92,54 @@ public sealed class TextBlockInlinesScene : ILayoutScene
 		return panel;
 	}
 }
+
+public sealed class TextBlockMultiParagraphScene : ILayoutScene
+{
+	public string Name => "textblock-multiparagraph";
+
+	public string Source => "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBlock/TextBlock.cs:1680-1708; src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs; Documents/UnicodeText.ShapedText.cs:340-380";
+
+	public Size WindowSize => new(400, 400);
+
+	public UIElement Build()
+	{
+		var panel = new TextMeasurePanel { Name = "root", MeasureWidth = 300 };
+
+		panel.Add(new TextBlock
+		{
+			Name = "text_newline",
+			Text = "café\nbar",
+			FontFamily = new FontFamily("Noto Sans"),
+			FontSize = 16,
+		});
+
+		panel.Add(new TextBlock
+		{
+			Name = "inlines_accented",
+			FontFamily = new FontFamily("Noto Sans"),
+			FontSize = 16,
+			Inlines =
+			{
+				new Run { Text = "naïve" },
+				new LineBreak(),
+				new Run { Text = "résumé" },
+			},
+		});
+
+		panel.Add(new TextBlock
+		{
+			Name = "inlines_rtl",
+			FontFamily = new FontFamily("Noto Sans"),
+			FontSize = 16,
+			FlowDirection = FlowDirection.RightToLeft,
+			Inlines =
+			{
+				new Run { Text = "Hello" },
+				new LineBreak(),
+				new Run { Text = "مرحبا بالعالم" },
+			},
+		});
+
+		return panel;
+	}
+}
