@@ -1,10 +1,18 @@
 //! Styling, resources, themes and templating (RES-01..05, TMPL-01..05).
 //!
-//! Phase 4 plan 04-01 scaffolds the crate and its vtable registry seam; later plans in the phase
-//! fill `ResourceDictionary`, resource resolution, `ThemeResource`, `Style`, default styles,
-//! `Application` and `DebugSettings`.
+//! Plan 04-01 scaffolds the crate and its vtable registry seam; plan 04-02 lands
+//! `ResourceDictionary`, resource resolution and template definition scopes; later plans in the
+//! phase fill `ThemeResource`, `Style`, default styles, `Application` and `DebugSettings`.
 
 #![forbid(unsafe_code)]
+
+pub mod resource_dictionary;
+pub mod resource_resolver;
+
+pub use resource_dictionary::{
+    LazyContext, LazyFactory, ResourceDictionary, ResourceDictionaryError, ResourceKey,
+};
+pub use resource_resolver::{application_resources, lookup};
 
 use uno_props::ClassVTable;
 
@@ -12,5 +20,5 @@ use uno_props::ClassVTable;
 /// registration at startup, PROJECT.md binary-size rule). `uno-element` activation falls through
 /// to this slice after its own `VTABLES`.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    resource_dictionary::VTABLES
 }
