@@ -5,19 +5,19 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs Button and its Fluent ThemeResource foreground",
       "name": "When_Detached_From_Window_While_Theme_Changed"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs Button inside the ButtonUserControl XAML page",
       "name": "When_Styled_And_Not_Loaded_While_Theme_Changed"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs ComboBox",
       "name": "When_ComboBox_Theme_Changed"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs ComboBox and its popup",
       "name": "When_ComboBox_Theme_Changed_After_First_Open"
     }
   ]

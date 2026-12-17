@@ -65,15 +65,15 @@
       "name": "When_App_ThemeResource_Light"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:xaml: Test_Control is a XAML page whose templates come from XAML resources",
       "name": "When_Inherited_In_Template_Applied"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:xaml: Test_Control is a XAML page whose templates come from XAML resources",
       "name": "When_Inherited_In_Template_Applied_XAML_Scope"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:xaml: Test_Control is a XAML page whose templates come from XAML resources",
       "name": "When_Theme_Changed"
     },
     {
@@ -81,15 +81,15 @@
       "name": "When_Theme_Changed_Static"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase6:fluent-theme-resources: ContentControl.Foreground comes from the Fluent DefaultTextForegroundThemeBrush (RES-06); the inventory is cited from uno-styling, below ContentControl",
       "name": "When_Theme_Changed_ContentControl"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs Button and its Fluent style",
       "name": "When_Theme_Changed_From_Setter"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs Button and a library style",
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {

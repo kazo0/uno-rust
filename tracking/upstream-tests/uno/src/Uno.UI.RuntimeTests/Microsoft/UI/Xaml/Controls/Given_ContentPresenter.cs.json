@@ -57,19 +57,19 @@
       "name": "When_ContentPresenter_ContentBindingPath"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "n/a:uno-internal-api: the test subclass calls Uno UIElement.AddChild and overrides the private protected OnCornerRadiusChanged hook; WinUI has no public equivalent",
       "name": "When_CornerRadius_Changed_Hook_Fires"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "ported",
       "name": "When_Implicit_Content_Binding_Presented_On_First_Measure"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "ported",
       "name": "When_Implicit_Content_Then_First_Measure_Includes_It"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:04-13:content-template-selector: needs ContentTemplateSelector and DataTemplate realisation in the ContentPresenter content path (CP_InCCTemplate XAML rebuilt in code)",
       "name": "When_Inside_ContentControl_Template"
     },
     {
@@ -77,7 +77,7 @@
       "name": "When_Native_Host_Infinite_Measure_Bounds"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:04-13:content-presenter-apply-template: a ContentPresenter subclass gets OnApplyTemplate from CContentPresenter::ApplyTemplate content realisation (ContentPresenter.cpp:565-660), the content path plan 04-13 ports",
       "name": "When_OnApplyTemplate_Called_Once_Across_Measure_And_Load"
     },
     {
@@ -85,11 +85,11 @@
       "name": "When_Padding_Set_In_SizeChanged"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "n/a:uno-internal-api: the sentinel child is added through Uno UIElement.AddChild (internal); WinUI ContentPresenter has no public way to add a second visual child",
       "name": "When_Sentinel_Child_And_Content_Replaced"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "n/a:uno-internal-api: the sentinel child is added through Uno UIElement.AddChild (internal); WinUI ContentPresenter has no public way to add a second visual child",
       "name": "When_Sentinel_Child_At_Index_0_Template_Root_Used_For_Layout"
     }
   ]

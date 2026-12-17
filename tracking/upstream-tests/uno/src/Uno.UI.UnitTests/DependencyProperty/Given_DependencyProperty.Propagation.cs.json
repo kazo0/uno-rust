@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:04-14:template-host-uno-props-citation: needs VisualStateGroup/VisualTransition (04-11) and ControlTemplate (uno-element); the inventory is cited from uno-props, which sits below both",
       "name": "When_ControlTemplate_And_Animation"
     },
     {

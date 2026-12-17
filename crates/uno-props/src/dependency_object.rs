@@ -193,6 +193,11 @@ impl DependencyObject {
         *self.class_data.borrow_mut() = Some(Box::new(data));
     }
 
+    /// Whether the class-specific state slot holds a value (of any type).
+    pub fn has_class_data(&self) -> bool {
+        self.class_data.borrow().is_some()
+    }
+
     /// Runs `f` with the class-specific state if it is present and of type `T`.
     pub fn class_data<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         let data = self.class_data.borrow();

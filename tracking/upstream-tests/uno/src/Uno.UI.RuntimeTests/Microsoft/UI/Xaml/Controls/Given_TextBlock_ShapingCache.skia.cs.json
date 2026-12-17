@@ -53,7 +53,7 @@
       "name": "When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "ported",
       "name": "When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn"
     },
     {

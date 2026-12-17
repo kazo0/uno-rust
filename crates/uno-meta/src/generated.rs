@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x2c5fb35615bb1131;
+pub const API_FINGERPRINT: u64 = 0x1319ffe3c7481b72;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -14713,8 +14713,8 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 2093, name: "FromHorizontalOffset", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2094, name: "FromVerticalOffset", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2093, name: "FromHorizontalOffset", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2094, name: "FromVerticalOffset", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -16216,7 +16216,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 2712, name: "Placement", value_kind: 9, value_type: 391, flags: 8, target_type: 0, default: DefaultValue::Enum(10) },
             PropInfo { id: 2713, name: "PlacementRect", value_kind: 10, value_type: 934, flags: 8, target_type: 0, default: DefaultValue::Null },
             PropInfo { id: 2714, name: "PlacementTarget", value_kind: 7, value_type: 1, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2715, name: "TemplateSettings", value_kind: 7, value_type: 411, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2715, name: "TemplateSettings", value_kind: 7, value_type: 411, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2716, name: "VerticalOffset", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[

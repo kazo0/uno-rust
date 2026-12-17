@@ -1016,6 +1016,45 @@
         "flags": []
       },
       "reason": "XamlOM declares protected Object DefaultStyleKey on Control at winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs:3215-3216; the extractor omits protected members. Public IDL at the pin (src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes.idl:4031,4041) declares DefaultStyleKeyProperty and the protected DefaultStyleKey member. Added as a property so DefaultStyleKey-based style lookup has a model entry (D-10, plan 04-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings",
+      "op": "set_member",
+      "member": "FromHorizontalOffset",
+      "value": {
+        "name": "FromHorizontalOffset",
+        "value_type": "f64",
+        "flags": [
+          "read_only"
+        ]
+      },
+      "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl:2757-2758 declares `Double FromHorizontalOffset{ get; };` / `Double FromVerticalOffset{ get; };` (read-only); the extractor emits every *TemplateSettings member without flags. Marked read_only for the TMPL-03 vehicle so app writes are refused and the owning control writes through set_value_internal (F-6, plan 04-10)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings",
+      "op": "set_member",
+      "member": "FromVerticalOffset",
+      "value": {
+        "name": "FromVerticalOffset",
+        "value_type": "f64",
+        "flags": [
+          "read_only"
+        ]
+      },
+      "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl:2757-2758 declares `Double FromHorizontalOffset{ get; };` / `Double FromVerticalOffset{ get; };` (read-only); the extractor emits every *TemplateSettings member without flags. Marked read_only for the TMPL-03 vehicle so app writes are refused and the owning control writes through set_value_internal (F-6, plan 04-10)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ToolTip",
+      "op": "set_member",
+      "member": "TemplateSettings",
+      "value": {
+        "name": "TemplateSettings",
+        "value_type": "Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings",
+        "flags": [
+          "read_only"
+        ]
+      },
+      "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl:2373 declares `ToolTipTemplateSettings TemplateSettings{ get; };` (read-only); the extractor emits it without flags. Marked read_only for the TMPL-03 vehicle (plan 04-10)."
     }
   ]
 }

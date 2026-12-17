@@ -24,25 +24,31 @@
 //! presenter, and inherits the presenter's text formatting through the text-formatting family.
 //! A non-UIElement `DependencyObject` content shows its type name, as `Content.ToString()` does.
 //!
-//! Templates, `ContentTemplateSelector`, `DataContext` flow and the `ContentControl` template's
-//! `ContentPresenter` are Phase 4 (templates/binding). `ScrollContentPresenter` derives from
-//! this class and reuses its content hosting.
+//! Inside a `ContentControl` template, `CContentPresenter::ApplyTemplate` (ContentPresenter.cpp
+//! :565-640) template-binds a presenter's default, unbound `ContentTemplate` and `Content` to its
+//! templated parent's; here that runs from the presenter's first `MeasureCore`
+//! ([`apply_implicit_template_bindings`], plan 04-10). A UIElement content the templated parent
+//! was hosting moves to the presenter. `ContentTemplateSelector` and DataTemplate realisation
+//! are plan 04-13. `ScrollContentPresenter` derives from this class and reuses its content
+//! hosting.
 
 use std::any::Any;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex, type_info};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, type_info};
 use uno_meta::tables::{
     PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION,
-    PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTPRESENTER_HORIZONTALCONTENTALIGNMENT,
+    PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
+    PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTPRESENTER_CONTENTTEMPLATE,
+    PROP_CONTENTPRESENTER_HORIZONTALCONTENTALIGNMENT,
     PROP_CONTENTPRESENTER_MAXLINES, PROP_CONTENTPRESENTER_TEXTWRAPPING,
     PROP_CONTENTPRESENTER_VERTICALCONTENTALIGNMENT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_TEXTBLOCK_MAXLINES,
-    PROP_TEXTBLOCK_TEXTWRAPPING, TYPE_CONTENTPRESENTER,
+    PROP_TEXTBLOCK_TEXTWRAPPING, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
 };
 use uno_props::{
-    ClassVTable, DependencyObject, PropertyChange, PropertyError, Value,
+    BaseSource, ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Value,
 };
 use uno_types::{RectF, SizeF};
 
@@ -365,6 +371,39 @@ fn content_presenter_arrange(element: &DependencyObject, final_size: RectF) -> S
     SizeF {
         width: final_size.width,
         height: final_size.height,
+    }
+}
+
+/// Whether `object` is a `ContentPresenter` (or derived).
+pub(crate) fn is_content_presenter(object: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_CONTENTPRESENTER), object.type_index())
+}
+
+/// `CContentPresenter::ApplyTemplate` implicit bindings (ContentPresenter.cpp:580-631): a
+/// presenter whose templated parent is a `ContentControl` template-binds its `ContentTemplate`
+/// and `Content` when they are default and not already template-bound.
+pub(crate) fn apply_implicit_template_bindings(presenter: &Strong<DependencyObject>) {
+    let Some(templated_parent) = uno_props::namescope::templated_parent(presenter) else {
+        return;
+    };
+    if !is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), templated_parent.type_index()) {
+        return;
+    }
+    for (target, source) in [
+        (PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTCONTROL_CONTENTTEMPLATE),
+        (PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTCONTROL_CONTENT),
+    ] {
+        let target = PropertyIndex(target);
+        let is_default = presenter.read_local_value(target) == LocalValue::Unset
+            && presenter.base_value_source(target) == BaseSource::Default;
+        if is_default && !crate::template_binding_expression::is_template_bound(presenter, target) {
+            crate::template_binding_expression::attach(
+                &templated_parent,
+                presenter,
+                target,
+                PropertyIndex(source),
+            );
+        }
     }
 }
 

@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs Button and its Fluent template (BorderThickness via the template Border)",
       "name": "When_Border_Applied_In_Templated_Control"
     },
     {
-      "disposition": "awaiting:04-10:templates",
+      "disposition": "awaiting:phase7:controls: needs Button and Page with their Fluent templates",
       "name": "When_Border_Applied_In_Templated_Control_And_Page"
     },
     {

@@ -35,7 +35,7 @@ use uno_props::{
 use uno_types::{RectF, SizeF};
 
 use crate::content_control::{
-    ContentHostData, content_for_each_child, sync_content_parent, validate_content,
+    content_for_each_child, sync_content_parent, validate_content,
 };
 use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, is_close_real};
 use crate::ui_element::UIElement;
@@ -66,11 +66,7 @@ pub(crate) static VIEWBOX_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn create_viewbox(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let object = DependencyObject::with_type(type_index, &VIEWBOX_VTABLE);
-    object.set_class_data(ContentHostData {
-        self_weak: object.downgrade(),
-    });
-    object
+    DependencyObject::with_type(type_index, &VIEWBOX_VTABLE)
 }
 
 fn viewbox_validate_set(

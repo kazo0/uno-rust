@@ -105,6 +105,30 @@ pub fn templated_parent(element: &DependencyObject) -> Option<Strong<DependencyO
     with_root(|root| root.templated_parent(element))
 }
 
+/// Records `element` as a template member of `templated_parent` (WinUI template expansion sets
+/// the templated parent on every instantiated member, not only the named ones).
+pub fn set_templated_parent(
+    element: &Strong<DependencyObject>,
+    templated_parent: &Strong<DependencyObject>,
+) {
+    with_root(|root| root.set_templated_parent(element, templated_parent));
+}
+
+/// Removes `owner`'s template namescope table (`RemoveNameScope(owner, TemplateNameScope)`),
+/// used when a control's template child is removed; returns whether one existed.
+pub fn remove_template_name_scope(owner: &DependencyObject) -> bool {
+    with_root(|root| root.remove_name_scope(owner, NameScopeType::TemplateNameScope))
+}
+
+/// `GetNamedObject(name, owner, TemplateNameScope)`: resolves `name` in `owner`'s template
+/// namescope without creating one (`CControl::GetTemplateChild`).
+pub fn find_template_name(owner: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {
+    if name.is_empty() {
+        return None;
+    }
+    with_root(|root| root.get_named_object(owner, NameScopeType::TemplateNameScope, name))
+}
+
 /// `CCoreServices::TryGetElementByName`: resolves `name` from `element`.
 pub fn find_name(
     element: &DependencyObject,

@@ -1,0 +1,314 @@
+//! `Microsoft.UI.Xaml.FrameworkTemplate`: the recipe seam every template type shares (D-05).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/Template.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/inc/Template.h
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/TemplateNamescope.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/FrameworkTemplate.cs
+//! Implements: Microsoft.UI.Xaml.FrameworkTemplate
+//!
+//! WinUI's `CFrameworkTemplate` holds a parsed `CTemplateContent` and `LoadContent` replays it
+//! against a fresh template namescope owned by the templated parent. Here the content is a
+//! [`TemplateFactory`]: a plain function pointer plus an optional `Rc<dyn Any>` context (never a
+//! stored closure, the binary-size rule). Phase 6's XAML loader and Phase 9's compiler both
+//! produce this shape. The recipe receives a [`TemplateContext`] carrying the templated parent,
+//! the template namescope, the resource scope captured where the template was defined (04-02)
+//! and the helpers a recipe needs: `register_name`, `template_bind` and
+//! `set_visual_state_groups`.
+//!
+//! `template_bind` only records the binding: bindings attach after the instantiated tree is
+//! wired under its templated parent (WinUI `RefreshTemplateBindings(All)` runs after
+//! `AddTemplateChild`), so a source-change callback can never run against a half-built tree
+//! (T-04-28). A recipe holds no borrow of the template object while it runs.
+
+use std::any::Any;
+use std::rc::Rc;
+
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_FRAMEWORKTEMPLATE};
+use uno_props::diagnostics::{DiagnosticKind, record};
+use uno_props::namescope::{self, NameScopeError, TemplateNamescope};
+use uno_props::{ClassVTable, DependencyObject, PropertyError, Theme, Value};
+use uno_styling::{ResourceKey, ResourceScope};
+
+use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+
+/// A template recipe (D-05): `instantiate` builds one instance of the template's tree and
+/// returns its root; `ctx` is the recipe's optional shared context (`TemplateContext::ctx`).
+#[derive(Clone)]
+pub struct TemplateFactory {
+    pub instantiate: fn(&mut TemplateContext) -> Strong<DependencyObject>,
+    pub ctx: Option<Rc<dyn Any>>,
+}
+
+impl TemplateFactory {
+    /// A recipe with no context.
+    pub fn new(instantiate: fn(&mut TemplateContext) -> Strong<DependencyObject>) -> Self {
+        Self {
+            instantiate,
+            ctx: None,
+        }
+    }
+
+    /// A recipe with a shared context object.
+    pub fn with_context(
+        instantiate: fn(&mut TemplateContext) -> Strong<DependencyObject>,
+        ctx: Rc<dyn Any>,
+    ) -> Self {
+        Self {
+            instantiate,
+            ctx: Some(ctx),
+        }
+    }
+}
+
+/// A `TemplateBinding` recorded by a recipe, attached once the tree is wired.
+pub(crate) struct PendingTemplateBinding {
+    pub(crate) target: Weak<DependencyObject>,
+    pub(crate) target_property: PropertyIndex,
+    pub(crate) source_property: PropertyIndex,
+}
+
+/// What a recipe sees while it builds one template instance.
+pub struct TemplateContext {
+    templated_parent: Option<Strong<DependencyObject>>,
+    namescope: Option<TemplateNamescope>,
+    resource_scope: ResourceScope,
+    ctx: Option<Rc<dyn Any>>,
+    /// Names registered while there is no templated parent (`DataTemplate.LoadContent`); they
+    /// move into the root's own namescope once the recipe returns.
+    detached_names: Vec<(String, Strong<DependencyObject>)>,
+    pub(crate) bindings: Vec<PendingTemplateBinding>,
+}
+
+impl TemplateContext {
+    fn new(
+        templated_parent: Option<&Strong<DependencyObject>>,
+        resource_scope: ResourceScope,
+        ctx: Option<Rc<dyn Any>>,
+    ) -> Self {
+        Self {
+            templated_parent: templated_parent.cloned(),
+            namescope: templated_parent.map(TemplateNamescope::new),
+            resource_scope,
+            ctx,
+            detached_names: Vec::new(),
+            bindings: Vec::new(),
+        }
+    }
+
+    /// The templated parent (`GetTemplatedParent`), or `None` for `DataTemplate.LoadContent`.
+    pub fn templated_parent(&self) -> Option<&Strong<DependencyObject>> {
+        self.templated_parent.as_ref()
+    }
+
+    /// The recipe's shared context, if the factory carries one.
+    pub fn ctx(&self) -> Option<&Rc<dyn Any>> {
+        self.ctx.as_ref()
+    }
+
+    /// The resource scope captured where the template was defined (04-02).
+    pub fn resource_scope(&self) -> &ResourceScope {
+        &self.resource_scope
+    }
+
+    /// `NameScopeHelper::RegisterName`: registers `name` for `element` in this instance's
+    /// template namescope. Names compare as exact, case-sensitive strings.
+    pub fn register_name(
+        &mut self,
+        name: &str,
+        element: &Strong<DependencyObject>,
+    ) -> Result<(), NameScopeError> {
+        match &self.namescope {
+            Some(scope) => scope.register_name(name, element),
+            None => {
+                if self
+                    .detached_names
+                    .iter()
+                    .any(|(existing, other)| existing == name && !other.ptr_eq(element))
+                {
+                    return Err(NameScopeError::DuplicateName(name.to_string()));
+                }
+                self.detached_names.push((name.to_string(), element.clone()));
+                Ok(())
+            }
+        }
+    }
+
+    /// `{TemplateBinding source_property}` on `target.target_property`. Recorded now, attached
+    /// after the instance is wired under its templated parent.
+    pub fn template_bind(
+        &mut self,
+        target: &Strong<DependencyObject>,
+        target_property: PropertyIndex,
+        source_property: PropertyIndex,
+    ) {
+        self.bindings.push(PendingTemplateBinding {
+            target: target.downgrade(),
+            target_property,
+            source_property,
+        });
+    }
+
+    /// Writes the `VisualStateManager.VisualStateGroups` attached property on `root` (the
+    /// template root is where `GoToState` looks the groups up). The group objects are plan
+    /// 04-11's types; this helper only stores the value.
+    pub fn set_visual_state_groups(
+        &mut self,
+        root: &Strong<DependencyObject>,
+        groups: Value,
+    ) -> Result<(), PropertyError> {
+        let property = PropertyIndex(PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS);
+        match root.set_value(property, groups.clone()) {
+            Err(PropertyError::ReadOnly) => root.set_value_internal(property, groups),
+            other => other,
+        }
+    }
+
+    /// Resolves `key` for a template member `element`: its own and parent dictionaries up to
+    /// the templated parent, then this template's definition scope, then the application
+    /// (`ResourceResolver` with the cached parser context, 04-02).
+    pub fn lookup_resource(&self, element: &DependencyObject, key: &ResourceKey) -> Option<Value> {
+        let theme = match uno_props::theming::effective_theme(element) {
+            Theme::None => uno_styling::framework_theming::effective_base_theme(),
+            theme => theme,
+        };
+        uno_styling::lookup_with_scope(
+            element,
+            Some(&self.resource_scope),
+            key,
+            theme,
+            uno_styling::framework_theming::high_contrast(),
+        )
+    }
+}
+
+/// Class data shared by every template type.
+#[derive(Default)]
+pub(crate) struct FrameworkTemplateData {
+    pub(crate) factory: Option<TemplateFactory>,
+    pub(crate) resource_scope: ResourceScope,
+    /// `ControlTemplate.TargetType` (kept in class data like `Style.TargetType`: the model's
+    /// `TypeName` is a struct the value system does not model).
+    pub(crate) target_type: Option<TypeIndex>,
+}
+
+pub(crate) static FRAMEWORK_TEMPLATE_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_FRAMEWORKTEMPLATE),
+    base: Some(&DEPENDENCY_OBJECT_VTABLE),
+    ..ClassVTable::EMPTY
+};
+
+/// Allocates a template object of `type_index` with `vtable` and empty template data.
+pub(crate) fn create_template(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let template = DependencyObject::with_type(type_index, vtable);
+    template.set_class_data(FrameworkTemplateData::default());
+    template
+}
+
+/// One instantiated template tree and the bindings its recipe recorded.
+pub(crate) struct Instance {
+    pub(crate) root: Strong<DependencyObject>,
+    pub(crate) bindings: Vec<PendingTemplateBinding>,
+}
+
+/// Entry points shared by `ControlTemplate`, `DataTemplate` and `ItemsPanelTemplate`.
+pub struct FrameworkTemplate;
+
+impl FrameworkTemplate {
+    /// The class vtable, for base chaining.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &FRAMEWORK_TEMPLATE_VTABLE
+    }
+
+    /// Whether `object` is a template (carries template data).
+    pub fn is_template(object: &DependencyObject) -> bool {
+        object.class_data::<FrameworkTemplateData, _>(|_| ()).is_some()
+    }
+
+    /// Sets the template's recipe.
+    pub fn set_factory(template: &DependencyObject, factory: TemplateFactory) {
+        template.class_data_mut::<FrameworkTemplateData, _>(|data| data.factory = Some(factory));
+    }
+
+    /// Whether the template has a recipe (`CFrameworkTemplate::HasContent`).
+    pub fn has_factory(template: &DependencyObject) -> bool {
+        template
+            .class_data::<FrameworkTemplateData, _>(|data| data.factory.is_some())
+            .unwrap_or(false)
+    }
+
+    /// Sets the definition resource scope the template's members resolve against first.
+    pub fn set_resource_scope(template: &DependencyObject, scope: ResourceScope) {
+        template.class_data_mut::<FrameworkTemplateData, _>(|data| data.resource_scope = scope);
+    }
+
+    /// The definition resource scope.
+    pub fn resource_scope(template: &DependencyObject) -> ResourceScope {
+        template
+            .class_data::<FrameworkTemplateData, _>(|data| data.resource_scope.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// Runs the template's recipe (`CFrameworkTemplate::LoadContent`). With a templated parent the
+/// names go into its template namescope and every instantiated member is marked as its template
+/// member; without one (`DataTemplate.LoadContent`) the names go into a fresh namescope owned by
+/// the root. Returns `None` when the template has no recipe.
+pub(crate) fn instantiate(
+    template: &DependencyObject,
+    templated_parent: Option<&Strong<DependencyObject>>,
+) -> Option<Instance> {
+    // Copy the recipe out: no template borrow is held while app code runs.
+    let (factory, scope) = template
+        .class_data::<FrameworkTemplateData, _>(|data| {
+            (data.factory.clone(), data.resource_scope.clone())
+        })?;
+    let factory = factory?;
+    let mut cx = TemplateContext::new(templated_parent, scope, factory.ctx.clone());
+    let root = (factory.instantiate)(&mut cx);
+
+    match templated_parent {
+        Some(owner) => mark_template_members(&root, owner),
+        None => {
+            if !cx.detached_names.is_empty() {
+                namescope::ensure_name_scope(&root);
+                for (name, element) in std::mem::take(&mut cx.detached_names) {
+                    let _ = namescope::register_name(&root, &name, &element);
+                }
+            }
+            for binding in &cx.bindings {
+                if let Some(target) = binding.target.upgrade() {
+                    record(
+                        DiagnosticKind::TemplateBindingUnresolved,
+                        &target,
+                        Some(binding.target_property),
+                        "TemplatedParent",
+                        "a TemplateBinding outside a control template has no templated parent",
+                    );
+                }
+            }
+            cx.bindings.clear();
+        }
+    }
+    Some(Instance {
+        root,
+        bindings: std::mem::take(&mut cx.bindings),
+    })
+}
+
+/// WinUI's template expansion sets the templated parent on every instantiated member. Walks the
+/// fresh tree iteratively (before any TemplateBinding pushes outside content into it).
+fn mark_template_members(root: &Strong<DependencyObject>, owner: &Strong<DependencyObject>) {
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        if namescope::templated_parent(&element).is_none() {
+            namescope::set_templated_parent(&element, owner);
+        }
+        stack.extend(crate::live_tree::children_of(&element));
+    }
+}
