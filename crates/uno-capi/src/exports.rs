@@ -22,14 +22,14 @@ use uno_meta::metadata_api::{
 use uno_meta::tables::{
     API_FINGERPRINT, PROP_FLAG_ATTACHED, TYPE_COLOR, TYPE_CORNERRADIUS, TYPE_DURATION,
     TYPE_FONTWEIGHT, TYPE_GRIDLENGTH, TYPE_KEYTIME, TYPE_MATRIX, TYPE_POINT, TYPE_RECT,
-    TYPE_SIZE, TYPE_THICKNESS, TYPES,
+    TYPE_REPEATBEHAVIOR, TYPE_SIZE, TYPE_THICKNESS, TYPE_TIMESPAN, TYPES,
 };
 use uno_props::{
     DependencyObject, DependencyProperty, PropertyChange, PropertyMetadata, StructValue, Value,
 };
 use uno_types::{
     Color, CornerRadius, Duration, FontWeight, GridLength, GridUnitType, KeyTime, Matrix, Point,
-    Rect, Size, Thickness,
+    Rect, RepeatBehavior, Size, Thickness,
 };
 
 use crate::handles::{self, HandleEntry, HandleObject, ThreadState};
@@ -292,6 +292,18 @@ fn struct_from_components(type_id: u32, comps: &[f64]) -> Option<StructValue> {
         TYPE_FONTWEIGHT if comps.len() == 1 => Some(StructValue::FontWeight(FontWeight {
             weight: c(0)? as u16,
         })),
+        // Field: TimeSpan (ticks).
+        TYPE_TIMESPAN if comps.len() == 1 => Some(StructValue::TimeSpan(c(0)? as i64)),
+        // Fields: Count, Duration (ticks), Type (0 Count, 1 Duration, 2 Forever).
+        TYPE_REPEATBEHAVIOR if comps.len() == 3 => {
+            let behavior = match c(2)? as i32 {
+                0 => RepeatBehavior::Count(c(0)?),
+                1 => RepeatBehavior::Duration(c(1)? as i64),
+                2 => RepeatBehavior::Forever,
+                _ => return None,
+            };
+            Some(StructValue::RepeatBehavior(behavior))
+        }
         _ => None,
     }
 }
@@ -325,6 +337,12 @@ fn struct_components(value: &StructValue) -> Vec<f64> {
             vec![m.m11, m.m12, m.m21, m.m22, m.offset_x, m.offset_y]
         }
         StructValue::FontWeight(w) => vec![w.weight as f64],
+        StructValue::TimeSpan(ticks) => vec![*ticks as f64],
+        StructValue::RepeatBehavior(behavior) => match behavior {
+            RepeatBehavior::Count(count) => vec![*count, 0.0, 0.0],
+            RepeatBehavior::Duration(ticks) => vec![0.0, *ticks as f64, 1.0],
+            RepeatBehavior::Forever => vec![0.0, 0.0, 2.0],
+        },
     }
 }
 

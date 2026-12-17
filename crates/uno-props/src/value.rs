@@ -17,13 +17,14 @@ use std::rc::Rc;
 use uno_base::{ForeignRef, Strong};
 use uno_meta::tables::{
     DefaultValue, PropInfo, TYPE_COLOR, TYPE_CORNERRADIUS, TYPE_DURATION, TYPE_FONTWEIGHT,
-    TYPE_GRIDLENGTH, TYPE_KEYTIME, TYPE_MATRIX, TYPE_POINT, TYPE_RECT, TYPE_SIZE, TYPE_THICKNESS,
-    VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_FOREIGN, VALUE_KIND_I32,
-    VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRING, VALUE_KIND_STRUCT,
+    TYPE_GRIDLENGTH, TYPE_KEYTIME, TYPE_MATRIX, TYPE_POINT, TYPE_RECT, TYPE_REPEATBEHAVIOR,
+    TYPE_SIZE, TYPE_THICKNESS, TYPE_TIMESPAN, VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F64,
+    VALUE_KIND_FOREIGN, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRING,
+    VALUE_KIND_STRUCT,
 };
 use uno_types::{
     Color, CornerRadius, Duration, FontWeight, GridLength, GridUnitType, KeyTime, Matrix, Point,
-    Rect, Size, Thickness,
+    Rect, RepeatBehavior, Size, Thickness,
 };
 
 use crate::dependency_object::DependencyObject;
@@ -46,6 +47,9 @@ pub enum StructValue {
     KeyTime(KeyTime),
     Matrix(Matrix),
     FontWeight(FontWeight),
+    /// `Windows.Foundation.TimeSpan` (100 ns ticks).
+    TimeSpan(i64),
+    RepeatBehavior(RepeatBehavior),
 }
 
 impl StructValue {
@@ -64,6 +68,8 @@ impl StructValue {
             StructValue::KeyTime(_) => TYPE_KEYTIME,
             StructValue::Matrix(_) => TYPE_MATRIX,
             StructValue::FontWeight(_) => TYPE_FONTWEIGHT,
+            StructValue::TimeSpan(_) => TYPE_TIMESPAN,
+            StructValue::RepeatBehavior(_) => TYPE_REPEATBEHAVIOR,
         }
     }
 }
@@ -88,6 +94,9 @@ fn zero_of_struct(type_id: u32) -> Option<StructValue> {
         TYPE_KEYTIME => Some(StructValue::KeyTime(KeyTime::default())),
         TYPE_MATRIX => Some(StructValue::Matrix(Matrix::default())),
         TYPE_FONTWEIGHT => Some(StructValue::FontWeight(FontWeight::default())),
+        TYPE_TIMESPAN => Some(StructValue::TimeSpan(0)),
+        // WinUI `RepeatBehaviorVO`: default type Count with count 1.0.
+        TYPE_REPEATBEHAVIOR => Some(StructValue::RepeatBehavior(RepeatBehavior::default())),
         _ => None,
     }
 }
@@ -151,6 +160,17 @@ fn struct_from_fields(type_id: u32, v: &[f64]) -> Option<StructValue> {
         TYPE_FONTWEIGHT if v.len() == 1 => Some(StructValue::FontWeight(FontWeight {
             weight: f(0)? as u16,
         })),
+        // Field: TimeSpan (100 ns ticks, matching the Duration struct's TimeSpan field).
+        TYPE_TIMESPAN if v.len() == 1 => Some(StructValue::TimeSpan(f(0)? as i64)),
+        // Fields: Count, Duration (TimeSpan ticks), Type (RepeatBehaviorType 0/1/2).
+        TYPE_REPEATBEHAVIOR if v.len() == 3 => {
+            let behavior = match f(2)? as i64 {
+                0 => RepeatBehavior::Count(f(0)?),
+                1 => RepeatBehavior::Duration(f(1)? as i64),
+                _ => RepeatBehavior::Forever,
+            };
+            Some(StructValue::RepeatBehavior(behavior))
+        }
         _ => None,
     }
 }

@@ -40,9 +40,12 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
-    PROP_FRAMEWORKELEMENT_WIDTH, PropInfo, VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F64,
-    VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_TIMELINE_BEGINTIME, PropInfo, VALUE_KIND_BOOL,
+    VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT,
+    VALUE_KIND_STRUCT,
 };
+
+use uno_base::Strong;
 
 use crate::dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, Observer};
 use crate::dependency_property::{PropertyChange, PropertyError, with_metadata};
@@ -134,6 +137,30 @@ impl Entry {
             .chain(self.built_in_style)
             .chain(self.modifier.map(|modifier| modifier.animated))
     }
+
+    /// Every object-valued value the entry holds, for the theme walk (WinUI
+    /// `NotifyThemeChangedCoreImpl` visits property-held objects).
+    pub(crate) fn object_values(&self) -> Vec<Strong<DependencyObject>> {
+        let mut out = Vec::new();
+        let mut push = |value: &Value| {
+            if let Value::Object(object) = value {
+                out.push(object.clone());
+            }
+        };
+        if let Some(value) = &self.local {
+            push(value);
+        }
+        if let Some(value) = &self.style {
+            push(value);
+        }
+        if let Some(value) = &self.built_in_style {
+            push(value);
+        }
+        if let Some(modifier) = &self.modifier {
+            push(&modifier.animated);
+        }
+        out
+    }
 }
 
 /// A resolved property: its declared kind, type, flags and (for generated properties) its
@@ -185,9 +212,17 @@ fn value_matches_kind(value: &Value, info: &Resolved) -> bool {
 
 /// Set-time validation (T-02-01). WinUI skips validation for custom DPs (`SetEffectiveValue`,
 /// PropertySystem.cpp:1557); generated properties reject a null value for non-nullable value
-/// kinds (`ValueBuffer::RepackageValue_Null`, ValueBuffer.cpp:767-843).
-fn validate_for_set(value: &Value, info: &Resolved) -> Result<(), PropertyError> {
+/// kinds (`ValueBuffer::RepackageValue_Null`, ValueBuffer.cpp:767-843). `Timeline.BeginTime` is
+/// a nullable `TimeSpan?` in WinUI and accepts null (research A1).
+fn validate_for_set(
+    property: PropertyIndex,
+    value: &Value,
+    info: &Resolved,
+) -> Result<(), PropertyError> {
     if matches!(value, Value::Null) {
+        if property.0 == PROP_TIMELINE_BEGINTIME {
+            return Ok(());
+        }
         if info.static_info.is_some() && is_value_kind(info.value_kind) {
             return Err(PropertyError::TypeMismatch);
         }
@@ -309,6 +344,17 @@ impl DependencyObject {
         self.with_existing(property, Entry::effective).flatten()
     }
 
+    /// Every object value held in the sparse property store (for the theme walk, which visits
+    /// property-held objects such as a `SolidColorBrush`).
+    pub(crate) fn stored_object_values(&self) -> Vec<Strong<DependencyObject>> {
+        let store = self.store.borrow();
+        let mut out = Vec::new();
+        for (_, entry) in store.iter() {
+            out.extend(entry.object_values());
+        }
+        out
+    }
+
     pub(crate) fn default_or_zero(&self, property: PropertyIndex, info: &Resolved) -> Value {
         match self.resolve_default(property, info) {
             Ok(value) => value,
@@ -375,9 +421,30 @@ impl DependencyObject {
         if info.flags & PROP_FLAG_READ_ONLY != 0 {
             return Err(PropertyError::ReadOnly);
         }
-        validate_for_set(value, &info)?;
+        validate_for_set(property, value, &info)?;
         validate_float_value(property, value)?;
         self.validate_class(property, value)
+    }
+
+    /// Internal write for read-only properties (F-6): repeats [`check_writable`] minus the
+    /// read-only branch so `ActualTheme` / `CurrentState` / `*TemplateSettings` change callouts
+    /// fire, then mutates through [`update`] so metadata, vtable and observer callbacks run.
+    pub fn set_value_internal(
+        &self,
+        property: PropertyIndex,
+        value: Value,
+    ) -> Result<(), PropertyError> {
+        let info = self.resolve(property)?;
+        validate_for_set(property, &value, &info)?;
+        validate_float_value(property, &value)?;
+        self.validate_class(property, &value)?;
+        self.update(property, |entry| {
+            let old = entry.local.replace(value);
+            entry.stop_template_binding();
+            entry.rebase();
+            old
+        });
+        Ok(())
     }
 
     fn set_local(
@@ -387,6 +454,12 @@ impl DependencyObject {
         template_bound: bool,
     ) -> Result<(), PropertyError> {
         self.check_writable(property, &value)?;
+        if !template_bound {
+            // WinUI `UpdateEffectiveValue` calls `ClearThemeResource` on a local write
+            // (PropertySystem.cpp:1893-1894): the expression's `on_detach` runs before the
+            // store mutates, with no borrow held. An expression's own write stays attached.
+            self.detach_expression(property);
+        }
         self.update(property, |entry| {
             let old = entry.local.replace(value);
             if template_bound {
@@ -522,6 +595,8 @@ impl DependencyObject {
     /// notification when the effective value changes; under an active animation it does not.
     pub fn clear_value(&self, property: PropertyIndex) -> Result<(), PropertyError> {
         self.resolve(property)?;
+        // A clear detaches any expression on the property first (WinUI `ClearThemeResource`).
+        self.detach_expression(property);
         let has_local = self
             .with_existing(property, |entry| {
                 entry.local.is_some() || entry.template_bound
@@ -576,7 +651,7 @@ impl DependencyObject {
         value: Value,
     ) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
-        validate_for_set(&value, &info)?;
+        validate_for_set(property, &value, &info)?;
         self.validate_class(property, &value)?;
         self.update(property, |entry| match &mut entry.modifier {
             Some(modifier) => {
@@ -716,5 +791,64 @@ impl DependencyObject {
                 (observer.callback)(observer.ctx, sender, &change);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::ffi::c_void;
+
+    use uno_meta::dynamic_metadata::register_type;
+    use uno_meta::tables::{PROP_FLAG_READ_ONLY, TYPE_UIELEMENT, VALUE_KIND_I32};
+
+    use super::*;
+    use crate::{ClassVTable, DependencyProperty, PropertyMetadata};
+
+    thread_local! {
+        static CALLED: Cell<u32> = const { Cell::new(0) };
+    }
+
+    static EMPTY: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_UIELEMENT),
+        ..ClassVTable::EMPTY
+    };
+
+    extern "C" fn count_callback(
+        _ctx: *mut c_void,
+        _sender: *const DependencyObject,
+        _change: *const PropertyChange,
+    ) {
+        CALLED.with(|c| c.set(c.get() + 1));
+    }
+
+    #[test]
+    fn set_value_internal_writes_read_only_property_and_fires_callout() {
+        let ty = register_type(
+            "Uno.Props.PropertySystemTests.ReadOnly",
+            TypeIndex(TYPE_UIELEMENT),
+        )
+        .unwrap();
+        let property = DependencyProperty::register(
+            ty,
+            "ActualTheme",
+            VALUE_KIND_I32,
+            PropertyMetadata {
+                default: Value::I32(0),
+                ..PropertyMetadata::default()
+            },
+            PROP_FLAG_READ_ONLY,
+        )
+        .unwrap();
+        let object = DependencyObject::with_type(ty, &EMPTY);
+        object.register_property_changed_callback(property, count_callback, std::ptr::null_mut());
+        CALLED.with(|c| c.set(0));
+
+        assert_eq!(object.set_value(property, Value::I32(1)), Err(PropertyError::ReadOnly));
+        assert_eq!(object.get_value(property), Value::I32(0));
+
+        object.set_value_internal(property, Value::I32(1)).unwrap();
+        assert_eq!(object.get_value(property), Value::I32(1));
+        assert_eq!(CALLED.with(Cell::get), 1, "internal write fires the change callout");
     }
 }

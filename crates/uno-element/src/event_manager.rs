@@ -41,21 +41,21 @@
 //! Loaded list (WinUI's `Tick` processes the async event queue before the draw pass that raises
 //! Loaded). Phase 3 inserts layout before the Loaded step.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_props::DependencyObject;
+use uno_props::events::{
+    EventIndex, EventList, HandlerSnapshot, HandlerToken, ReleaseFn, RoutedEventArgs,
+    RoutedEventHandlerFn, invoke_handlers, invoke_snapshot,
+};
+pub use uno_props::events::{has_handler, raise_direct_event};
 
 use crate::framework_element::FrameworkElement;
 use crate::live_tree::{LiveTreeError, is_live};
-use crate::routed_event::{
-    EventIndex, EventList, HandlerRecord, HandlerSnapshot, HandlerToken, ReleaseFn,
-    RoutedEventHandlerFn,
-};
-use crate::routed_event_args::RoutedEventArgs;
 
 const LOADED: EventIndex = FrameworkElement::LOADED;
 const UNLOADED: EventIndex = FrameworkElement::UNLOADED;
@@ -75,7 +75,6 @@ struct Pending {
 }
 
 thread_local! {
-    static NEXT_HANDLER_TOKEN: Cell<u64> = const { Cell::new(1) };
     static PENDING: RefCell<Pending> = const {
         RefCell::new(Pending {
             loaded_list: Vec::new(),
@@ -92,7 +91,8 @@ fn same(a: &DependencyObject, b: &DependencyObject) -> bool {
 
 /// Appends a handler record to `element`'s list and returns its token
 /// (`CEventManager::AddEventListener`). A Loaded handler added to a live element is a new
-/// request, so the element joins the Loaded list (`IsFiringEvents` -> `AddRequest`).
+/// request, so the element joins the Loaded list (`IsFiringEvents` -> `AddRequest`). The record
+/// itself lives in `uno_props::events`; the Loaded/LayoutUpdated bookkeeping stays here.
 pub(crate) fn add_handler_record(
     element: &Strong<DependencyObject>,
     event: EventIndex,
@@ -101,22 +101,8 @@ pub(crate) fn add_handler_record(
     release: Option<ReleaseFn>,
     handled_events_too: bool,
 ) -> HandlerToken {
-    let token = HandlerToken(NEXT_HANDLER_TOKEN.with(|c| {
-        let token = c.get();
-        c.set(token.wrapping_add(1));
-        token
-    }));
-    element.with_event_list::<EventList, _>(|list| {
-        list.records.push(HandlerRecord {
-            token,
-            event,
-            handler,
-            ctx,
-            release,
-            handled_events_too,
-            fired: false,
-        });
-    });
+    let token =
+        uno_props::events::add_handler_record(element, event, handler, ctx, release, handled_events_too);
     if event == LOADED && is_live(element) {
         PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
     }
@@ -134,14 +120,7 @@ pub(crate) fn remove_handler_record(
     element: &DependencyObject,
     token: HandlerToken,
 ) -> Option<EventIndex> {
-    let record = element
-        .event_list::<EventList, _>(|list| {
-            let index = list.records.iter().position(|r| r.token == token)?;
-            Some(list.records.remove(index))
-        })
-        .flatten()?;
-    let event = record.event;
-    record.release();
+    let event = uno_props::events::remove_handler_record(element, token)?;
     if event == LOADED && !has_handler(element, LOADED) {
         remove_from_loaded_list(element);
     }
@@ -151,13 +130,6 @@ pub(crate) fn remove_handler_record(
         crate::layout_manager::remove_layout_updated_subscriber(element);
     }
     Some(event)
-}
-
-/// Whether `element` has at least one handler registered for `event`.
-pub(crate) fn has_handler(element: &DependencyObject, event: EventIndex) -> bool {
-    element
-        .event_list::<EventList, _>(|list| list.has(event))
-        .unwrap_or(false)
 }
 
 /// `RemoveFromLoadedEventList`: erases every entry for `element`. Removed references drop
@@ -278,32 +250,6 @@ extern "C" fn raise_pending_events(_ctx: *mut c_void) {
     drop(cleared);
 }
 
-/// Invokes the snapshot's handlers that are still registered on `element`, honouring `handled`.
-fn invoke_snapshot(
-    element: &DependencyObject,
-    snapshot: Vec<HandlerSnapshot>,
-    args: &mut RoutedEventArgs,
-) {
-    for entry in snapshot {
-        let still_registered = element
-            .event_list::<EventList, _>(|list| list.contains(entry.token))
-            .unwrap_or(false);
-        if !still_registered {
-            continue;
-        }
-        if !args.handled() || entry.handled_events_too {
-            (entry.handler)(entry.ctx, element, args);
-        }
-    }
-}
-
-/// Invokes `element`'s handlers for `event` in registration order, honouring `handled`.
-fn invoke_handlers(element: &DependencyObject, event: EventIndex, args: &mut RoutedEventArgs) {
-    if let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(event)) {
-        invoke_snapshot(element, snapshot, args);
-    }
-}
-
 /// Raises a bubbling routed event from `source` up through its parents
 /// (`CEventManager::RaiseRoutedEvent` with `RoutingStrategy::Bubbling`).
 ///
@@ -322,16 +268,5 @@ pub fn raise_routed_event(
         invoke_handlers(&element, event, args);
         current = element.parent();
     }
-    args.handled()
-}
-
-/// Raises a direct (non-bubbling) event: only `element`'s own handlers run
-/// (`CEventManager::Raise` with a sender). Returns `args.handled()`.
-pub fn raise_direct_event(
-    element: &DependencyObject,
-    event: EventIndex,
-    args: &mut RoutedEventArgs,
-) -> bool {
-    invoke_handlers(element, event, args);
     args.handled()
 }

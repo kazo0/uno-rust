@@ -19,7 +19,9 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::ffi::c_void;
+use std::rc::Rc;
 
 use smallvec::SmallVec;
 use uno_base::{Owner, Strong, Weak};
@@ -27,6 +29,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 
 use crate::class_vtable::ClassVTable;
 use crate::dependency_property::PropertyChange;
+use crate::expression::PropertyExpression;
 use crate::property_system::Entry;
 use crate::value::Value;
 
@@ -86,6 +89,9 @@ pub struct DependencyObject {
     /// flag, Uno's `UIElement._visual`), type-erased so the element crate owns the type. Kept
     /// apart from `layout_state` and `class_data` for the same reasons.
     render_state: RefCell<Option<Box<dyn Any>>>,
+    /// Per-object property expressions (F-1): one expression per property (ThemeResource,
+    /// TemplateBinding, Binding). See `crate::expression`; a local write or clear detaches it.
+    pub(crate) expressions: RefCell<BTreeMap<PropertyIndex, Rc<dyn PropertyExpression>>>,
     /// Per-object effective theme and theme-walk guard (`CDependencyObject::m_theme` and
     /// `fIsProcessingThemeWalk`): not a dependency property value. See `crate::theming`.
     pub(crate) theme: RefCell<crate::theming::ThemeState>,
@@ -107,6 +113,7 @@ impl DependencyObject {
             event_list: RefCell::new(None),
             layout_state: RefCell::new(None),
             render_state: RefCell::new(None),
+            expressions: RefCell::new(BTreeMap::new()),
             theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
         })
@@ -308,6 +315,8 @@ impl Owner for DependencyObject {
         drop(layout);
         let render = self.render_state.borrow_mut().take();
         drop(render);
+        let expressions = std::mem::take(&mut *self.expressions.borrow_mut());
+        drop(expressions);
         // Handler records drop last, outside the borrow: their `release` callbacks may re-enter.
         let events = self.event_list.borrow_mut().take();
         drop(events);
