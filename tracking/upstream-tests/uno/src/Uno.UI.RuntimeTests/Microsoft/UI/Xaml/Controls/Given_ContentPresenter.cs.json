@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Binding_And_DataContext_Same_As_Content"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Binding_DataContext_Set_After_First_Measure"
     },
     {
@@ -21,39 +21,39 @@
       "name": "When_Content_Alignment_Set_Default_Alignment_Not_Overriden"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Presenter_Empty"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Presenter_Inheritance"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Presenter_Null_Content_Changed"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Presenter_Priority"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Presenter_SameValue"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Presenter_SameValue_Changing"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_Content_Unset_Release"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_ContentPresenter_ContentBindingNonPath"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:ContentPresenter content/DataContext binding rows need the 04-13 content-template path (04-13 owns Given_ContentPresenter binding rows)",
       "name": "When_ContentPresenter_ContentBindingPath"
     },
     {

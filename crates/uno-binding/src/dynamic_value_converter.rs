@@ -16,6 +16,8 @@ use uno_meta::tables::{
 };
 use uno_props::Value;
 
+use crate::default_value_converter::{self, ConversionFailed};
+
 /// `MetadataAPI::IsInstanceOfType`: whether `value` can be stored in a property of
 /// `(kind, value_type)` as is. Null is handled by the callers (`IsNullOrEmpty`).
 pub fn is_instance_of(value: &Value, kind: i32, value_type: u32) -> bool {
@@ -52,4 +54,24 @@ pub fn is_value_type(kind: i32) -> bool {
             | VALUE_KIND_ENUM
             | VALUE_KIND_STRUCT
     )
+}
+
+/// `DynamicValueConverter::Convert`: a value that is already an instance passes through; null
+/// passes for reference types and fails for value types; anything else goes through the
+/// `DefaultValueConverter` for the pair.
+pub fn convert(value: &Value, kind: i32, value_type: u32) -> Result<Value, ConversionFailed> {
+    if matches!(value, Value::Null) {
+        return if is_value_type(kind) { Err(ConversionFailed) } else { Ok(Value::Null) };
+    }
+    if is_instance_of(value, kind, value_type) {
+        return Ok(value.clone());
+    }
+    default_value_converter::convert(value, kind, value_type)
+}
+
+/// `DynamicValueConverter::ConvertBack`: converts a target value back to the source property's
+/// type. The default converters are symmetric, so this is the forward conversion to the source
+/// type.
+pub fn convert_back(value: &Value, kind: i32, value_type: u32) -> Result<Value, ConversionFailed> {
+    convert(value, kind, value_type)
 }

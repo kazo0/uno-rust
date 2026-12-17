@@ -1,0 +1,20 @@
+{
+  "blob": "cbe9c58754ec59f5534688801c0c6d1a1c60afa3",
+  "path": "src/Uno.UI.UnitTests/BinderTests/Given_Binder.TargetNullValue.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Converted_Value_NotNull"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Converted_Value_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_Null_Converted_Value_Not_Null"
+    }
+  ]
+}

@@ -21,7 +21,7 @@
       "name": "When_SetValue_Null_And_ValueType_Has_No_Default_Then_GetValue_Null"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_TwoWay_Binding_Writes_Into_Struct_Default_Then_Other_Properties_Keep_Theirs"
     },
     {

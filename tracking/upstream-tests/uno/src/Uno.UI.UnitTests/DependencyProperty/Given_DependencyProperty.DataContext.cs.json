@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_DataContext_Binding"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_DataContext_Binding_Two_Levels"
     },
     {

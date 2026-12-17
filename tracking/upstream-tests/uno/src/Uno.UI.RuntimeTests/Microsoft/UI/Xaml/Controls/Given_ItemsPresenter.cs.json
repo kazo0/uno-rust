@@ -13,7 +13,7 @@
       "name": "When_Big_Elements_Vertical_Many_Margins"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:Header/Footer bindings need the 04-13 ItemsControl/ItemsPresenter template path",
       "name": "When_Footer_Binding"
     },
     {
@@ -25,7 +25,7 @@
       "name": "When_Footer_Template"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-13:binding:Header/Footer bindings need the 04-13 ItemsControl/ItemsPresenter template path",
       "name": "When_Header_Binding"
     },
     {

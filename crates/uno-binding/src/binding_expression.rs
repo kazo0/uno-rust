@@ -10,14 +10,27 @@
 //!
 //! The expression lives in the target's F-1 expression map: its own Local write reports
 //! `is_own_write`, so the store does not detach it, and any other local set detaches it
-//! (`on_detach` disconnects everything). Activation runs when the binding is set
+//! (`on_detach` disconnects everything). A TwoWay binding accepts local sets
+//! (`GetCanSetValue`) and pushes them to the source. Activation runs when the binding is set
 //! (`OnAttach`) and again on live Enter (`on_enter`), which re-resolves sources that depend on
-//! the tree. A `DataContext` source follows the target's inherited `DataContext` through a
-//! property observer (`DataContextChanged`).
+//! the tree (DataContext, ElementName, RelativeSource). A `DataContext` source follows the
+//! target's inherited `DataContext` through a property observer (`DataContextChanged`).
+//!
+//! The value pipeline is WinUI's (`GetValue`, `ConvertToTarget`): a path that does not fully
+//! resolve takes `FallbackValue` (else the target default); a resolved leaf goes through the
+//! `Converter`, then a null result takes `TargetNullValue`, then the built-in
+//! `DynamicValueConverter`; a failed conversion takes `FallbackValue`. TwoWay updates run the
+//! reverse pipeline (`UpdateSourceInternal`).
+//!
+//! `UpdateSourceTrigger.LostFocus` is `awaiting:phase5:focus`: focus is Phase 5, so LostFocus
+//! behaves as Default, and Default is PropertyChanged for every target (`TextBox.Text`, the
+//! one LostFocus default, does not exist yet).
 //!
 //! State is `Cell`/`RefCell` fields read and written in short scopes: no borrow is held while
 //! the listener, a source, a converter or the target store runs (ADR 0003). Callbacks reach the
 //! expression through a small integer id in a thread-local registry, never a raw pointer.
+//! Re-entrancy follows `BEState`: a source notification raised by the expression's own source
+//! write, and a target change raised by its own target write, are ignored (T-04-19, T-04-21).
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -26,18 +39,21 @@ use std::rc::{Rc, Weak as RcWeak};
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT};
-use uno_props::{DependencyObject, PropertyChange, PropertyExpression, Value};
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT, VALUE_KIND_OBJECT};
+use uno_props::{DependencyObject, PropertyChange, PropertyExpression, Value, namescope};
 
-use crate::binding::{Binding, BindingMode};
 use crate::bindable_object::BindingSource;
+use crate::binding::{Binding, BindingMode, UpdateSourceTrigger};
+use crate::dynamic_value_converter;
 use crate::property_path_listener::PropertyPathListener;
+use crate::relative_source::{RelativeSource, RelativeSourceMode};
 
 /// WinUI `BEState`: which direction the expression is currently transferring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BeState {
     Normal,
     SettingTarget,
+    SettingSource,
 }
 
 /// Where the effective source came from (`EffectiveSourceType`).
@@ -45,6 +61,9 @@ enum BeState {
 enum EffectiveSourceType {
     None,
     BindingSource,
+    ElementName,
+    Target,
+    TemplatedParent,
     DataContext,
 }
 
@@ -54,13 +73,16 @@ thread_local! {
     static NEXT_EXPRESSION: Cell<u64> = const { Cell::new(1) };
 }
 
-fn lookup(ctx: *mut c_void) -> Option<Rc<BindingExpression>> {
-    let id = ctx as usize as u64;
+fn lookup(id: u64) -> Option<Rc<BindingExpression>> {
     EXPRESSIONS.with(|map| map.borrow().get(&id).and_then(RcWeak::upgrade))
 }
 
+fn ctx_id(ctx: *mut c_void) -> u64 {
+    ctx as usize as u64
+}
+
 fn listener_changed(ctx: *mut c_void, value: Option<&Value>) {
-    if let Some(expression) = lookup(ctx) {
+    if let Some(expression) = lookup(ctx_id(ctx)) {
         expression.source_changed(value.cloned());
     }
 }
@@ -70,8 +92,18 @@ extern "C" fn data_context_changed(
     _sender: *const DependencyObject,
     _change: *const PropertyChange,
 ) {
-    if let Some(expression) = lookup(ctx) {
+    if let Some(expression) = lookup(ctx_id(ctx)) {
         expression.data_context_changed();
+    }
+}
+
+extern "C" fn target_property_changed(
+    ctx: *mut c_void,
+    _sender: *const DependencyObject,
+    _change: *const PropertyChange,
+) {
+    if let Some(expression) = lookup(ctx_id(ctx)) {
+        expression.target_changed();
     }
 }
 
@@ -85,10 +117,16 @@ pub struct BindingExpression {
     attached: Cell<bool>,
     source_type: Cell<EffectiveSourceType>,
     listener: RefCell<Option<Rc<PropertyPathListener>>>,
-    /// Observer token on the target's `DataContext` (0 when not listening).
+    /// The effective source value (`m_tpEffectiveSource`), `None` when there is none.
+    source: RefCell<Option<Value>>,
+    /// An empty or `.` path binds to the source itself (`SourceAccessPathStep`): no listener.
+    source_access: Cell<bool>,
+    /// Observer token on the `DataContext` owner (0 when not listening).
     data_context_token: Cell<u64>,
-    /// True while the expression itself re-points the listener (initial evaluation and
-    /// DataContext changes): a OneTime binding transfers only then.
+    /// Observer token on the target property for TwoWay updates (0 when not listening).
+    target_token: Cell<u64>,
+    /// True while the expression itself re-points the listener (activation and DataContext
+    /// changes): a OneTime binding transfers only then.
     refreshing: Cell<bool>,
 }
 
@@ -109,79 +147,154 @@ impl BindingExpression {
     }
 
     /// `BindingExpression.DataItem`: the effective source, if any.
-    pub fn data_item(&self) -> Option<BindingSource> {
-        let listener = self.listener.borrow().clone()?;
-        listener.source()
+    pub fn data_item(&self) -> Option<Value> {
+        self.source.borrow().clone()
+    }
+
+    /// `BindingExpression.UpdateSource`: pushes the target value to the source now (the
+    /// `Explicit` trigger). Only a TwoWay binding with a resolved path updates its source.
+    pub fn update_source(&self) {
+        if self.attached.get() && self.mode() == BindingMode::TwoWay && self.full_path_exists() {
+            self.update_source_internal();
+        }
     }
 
     fn mode(&self) -> BindingMode {
         Binding::mode(&self.binding)
     }
 
-    /// `OnAttach`: resolve the effective source, connect the listener and transfer once.
-    fn attach(self: &Rc<Self>) {
+    fn listener(&self) -> Option<Rc<PropertyPathListener>> {
+        self.listener.borrow().clone()
+    }
+
+    /// `FullPathExists`: the listener reached the leaf (a source-access path needs a source;
+    /// it cannot be written back).
+    fn full_path_exists(&self) -> bool {
+        !self.source_access.get() && self.listener().is_some_and(|listener| listener.value().is_some())
+    }
+
+    /// The target property's `(value_kind, value_type)` (`m_pDP->GetPropertyType()`).
+    fn target_type(&self) -> (i32, u32) {
+        property_info(self.property)
+            .map_or((VALUE_KIND_OBJECT, 0), |info| (info.value_kind(), info.value_type()))
+    }
+
+    /// `OnAttach`: connect to the target (TwoWay), resolve the effective source, connect the
+    /// listener and transfer once.
+    fn attach(&self) {
         let Some(target) = self.target.upgrade() else {
             return;
         };
         self.attached.set(true);
-        let listener = match PropertyPathListener::from_path(
-            &Binding::path(&self.binding),
+        self.connect_to_target(&target);
+        let path = Binding::path(&self.binding);
+        let path = path.trim();
+        if path.is_empty() || path == "." {
+            self.source_access.set(true);
+            self.calculate_effective_source(&target);
+            return;
+        }
+        match PropertyPathListener::from_path(
+            path,
             listener_changed,
             self.id as usize as *mut c_void,
         ) {
-            Ok(listener) => listener,
+            Ok(listener) => *self.listener.borrow_mut() = Some(listener),
             Err(_) => {
-                // A malformed path never resolves: the target takes its default.
-                self.write_target(&target, target.default_value_for(self.property));
+                // A malformed path never resolves: the target takes the fallback/default.
+                let value = self.converted_fallback_or_default(&target);
+                self.write_target(&target, value);
                 return;
             }
-        };
-        *self.listener.borrow_mut() = Some(listener);
+        }
         self.calculate_effective_source(&target);
     }
 
-    /// `CalculateEffectiveSource` + `ConnectToEffectiveSource`.
-    fn calculate_effective_source(self: &Rc<Self>, target: &Strong<DependencyObject>) {
+    /// `ConnectToTarget`: a TwoWay binding whose trigger is not Explicit observes its target
+    /// property (LostFocus behaves as PropertyChanged until Phase 5 focus).
+    fn connect_to_target(&self, target: &DependencyObject) {
+        if self.mode() != BindingMode::TwoWay
+            || Binding::update_source_trigger(&self.binding) == UpdateSourceTrigger::Explicit
+            || self.target_token.get() != 0
+        {
+            return;
+        }
+        let token = target.register_property_changed_callback(
+            self.property,
+            target_property_changed,
+            self.id as usize as *mut c_void,
+        );
+        self.target_token.set(token);
+    }
+
+    /// `CalculateEffectiveSource` + `ConnectToEffectiveSource`: explicit `Source`, then
+    /// `ElementName`, then `RelativeSource`, then the inherited `DataContext`.
+    fn calculate_effective_source(&self, target: &Strong<DependencyObject>) {
         if let Some(source) = Binding::source(&self.binding) {
             self.source_type.set(EffectiveSourceType::BindingSource);
             self.stop_listening_for_data_context(target);
-            self.set_listener_source(BindingSource::from_value(&source));
+            self.set_source(Some(source));
             return;
+        }
+        if let Some(name) = Binding::element_name(&self.binding) {
+            self.source_type.set(EffectiveSourceType::ElementName);
+            let element = namescope::find_name(target, &name);
+            self.set_source(element.map(Value::Object));
+            return;
+        }
+        if let Some(relative_source) = Binding::relative_source(&self.binding) {
+            match RelativeSource::mode(&relative_source) {
+                RelativeSourceMode::Self_ => {
+                    // ponytail: the listener holds its target strongly (target -> expression ->
+                    // listener -> target); `on_leave` breaks the cycle for live elements. A Self
+                    // binding on an element that never enters the tree lives until detached.
+                    self.source_type.set(EffectiveSourceType::Target);
+                    self.set_source(Some(Value::Object(target.clone())));
+                    return;
+                }
+                RelativeSourceMode::TemplatedParent => {
+                    self.source_type.set(EffectiveSourceType::TemplatedParent);
+                    let parent = namescope::templated_parent(target);
+                    self.set_source(parent.map(Value::Object));
+                    return;
+                }
+                RelativeSourceMode::None => {}
+            }
         }
         self.source_type.set(EffectiveSourceType::DataContext);
         self.listen_for_data_context(target);
         let data_context = self.data_context(target);
-        self.set_listener_source(data_context.as_ref().and_then(BindingSource::from_value));
+        self.set_source(data_context);
     }
 
-    fn set_listener_source(&self, source: Option<BindingSource>) {
-        let Some(listener) = self.listener.borrow().clone() else {
-            return;
-        };
+    /// Sets the effective source and re-evaluates (`ConnectToEffectiveSource` +
+    /// `RefreshBindingValue`).
+    fn set_source(&self, source: Option<Value>) {
+        *self.source.borrow_mut() = source.clone();
         self.refreshing.set(true);
-        listener.set_source(source);
+        if self.source_access.get() {
+            self.source_changed(source);
+        } else if let Some(listener) = self.listener() {
+            listener.set_source(source.as_ref().and_then(BindingSource::from_value));
+        }
         self.refreshing.set(false);
     }
 
     /// The target's effective `DataContext` (`GetDataContext`). A binding on `DataContext`
-    /// itself reads the parent's, so it does not bind to its own result.
-    fn data_context(&self, target: &DependencyObject) -> Option<Value> {
-        let data_context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
-        if !is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), target.type_index()) {
-            return None;
-        }
-        let value = if self.property == data_context {
-            target.parent()?.get_value(data_context)
-        } else {
-            target.get_value(data_context)
-        };
-        match value {
+    /// itself reads the parent's (`GetEffectiveDataContext`), so it does not bind to its own
+    /// result.
+    fn data_context(&self, target: &Strong<DependencyObject>) -> Option<Value> {
+        let owner = self.data_context_owner(target)?;
+        match owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)) {
             Value::Null => None,
             value => Some(value),
         }
     }
 
-    fn data_context_owner(&self, target: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    fn data_context_owner(
+        &self,
+        target: &Strong<DependencyObject>,
+    ) -> Option<Strong<DependencyObject>> {
         if !is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), target.type_index()) {
             return None;
         }
@@ -227,19 +340,13 @@ impl BindingExpression {
             return;
         };
         let new_source = self.data_context(&target);
-        let current = self.listener.borrow().clone().and_then(|listener| listener.source());
-        let new_source = new_source.as_ref().and_then(BindingSource::from_value);
-        let same = match (&current, &new_source) {
-            (Some(a), Some(b)) => a.same(b),
-            (None, None) => true,
-            _ => false,
-        };
-        if !same {
-            self.set_listener_source(new_source);
+        if *self.source.borrow() != new_source {
+            self.set_source(new_source);
         }
     }
 
-    /// `SourceChanged` / `UpdateTarget`: the listener delivered a new leaf value.
+    /// `SourceChanged` / `UpdateTarget`: the listener delivered a new leaf value (`None` when
+    /// the full path does not exist).
     fn source_changed(&self, value: Option<Value>) {
         if !self.attached.get() || self.state.get() != BeState::Normal {
             return;
@@ -252,19 +359,56 @@ impl BindingExpression {
             return;
         };
         let converted = match value {
-            Some(value) => self.convert_to_target(&target, value),
-            None => target.default_value_for(self.property),
+            Some(value) => self.convert_to_target(&target, value, true),
+            None => self.converted_fallback_or_default(&target),
         };
-        self.write_target(&target, converted);
+        // A re-entrant converter may have detached the binding (a local set of the target).
+        if self.attached.get() {
+            self.write_target(&target, converted);
+        }
     }
 
-    /// `ConvertToTarget`: a value valid for the target property passes; otherwise the target
-    /// takes its default.
-    fn convert_to_target(&self, target: &DependencyObject, value: Value) -> Value {
-        if value_fits(&value, self.property) {
-            value
-        } else {
-            target.default_value_for(self.property)
+    /// `GetConvertedFallbackOrDefaultValue`.
+    fn converted_fallback_or_default(&self, target: &DependencyObject) -> Value {
+        let (kind, value_type) = self.target_type();
+        Binding::fallback_value(&self.binding)
+            .and_then(|fallback| dynamic_value_converter::convert(&fallback, kind, value_type).ok())
+            .unwrap_or_else(|| target.default_value_for(self.property))
+    }
+
+    /// `GetConvertedTargetNullOrDefaultValue`.
+    fn converted_target_null_or_default(&self, target: &DependencyObject) -> Value {
+        match Binding::target_null_value(&self.binding) {
+            Some(target_null) => self.convert_to_target(target, target_null, false),
+            None => target.default_value_for(self.property),
+        }
+    }
+
+    /// `ConvertToTarget`: Converter, then TargetNullValue for null, then the built-in
+    /// conversion; a failed conversion falls back.
+    fn convert_to_target(&self, target: &DependencyObject, value: Value, use_target_null: bool) -> Value {
+        let (kind, value_type) = self.target_type();
+        let mut converted = value;
+        if let Some(converter) = Binding::converter(&self.binding) {
+            let parameter = Binding::converter_parameter(&self.binding);
+            let language = Binding::converter_language(&self.binding);
+            match converter.convert(&converted, TypeIndex(value_type), &parameter, &language) {
+                Ok(Some(value)) => converted = value,
+                // UnsetValue: the fallback or the target default.
+                Ok(None) => converted = self.converted_fallback_or_default(target),
+                Err(_) => return self.converted_fallback_or_default(target),
+            }
+        }
+        if matches!(converted, Value::Null) {
+            if use_target_null {
+                converted = self.converted_target_null_or_default(target);
+            }
+        } else if dynamic_value_converter::is_instance_of(&converted, kind, value_type) {
+            return converted;
+        }
+        match dynamic_value_converter::convert(&converted, kind, value_type) {
+            Ok(value) => value,
+            Err(_) => self.converted_fallback_or_default(target),
         }
     }
 
@@ -275,16 +419,69 @@ impl BindingExpression {
         self.state.set(BeState::Normal);
     }
 
+    /// The target property changed (`BindingExpressionDPChangedHandler`).
+    fn target_changed(&self) {
+        if !self.attached.get() || self.state.get() != BeState::Normal {
+            return;
+        }
+        self.update_source();
+    }
+
+    /// `UpdateSourceInternal`: the reverse pipeline, target value -> TargetNullValue check ->
+    /// ConvertBack -> built-in conversion to the leaf type -> source write.
+    fn update_source_internal(&self) {
+        let (Some(target), Some(listener)) = (self.target.upgrade(), self.listener()) else {
+            return;
+        };
+        let mut value = target.get_value(self.property);
+
+        // A target value equal to TargetNullValue writes null to the source.
+        if let Some(target_null) = Binding::target_null_value(&self.binding)
+            && self.convert_to_target(&target, target_null, true) == value
+        {
+            value = Value::Null;
+        }
+
+        let leaf = listener.leaf_property().and_then(property_info);
+        if let Some(converter) = Binding::converter(&self.binding) {
+            let parameter = Binding::converter_parameter(&self.binding);
+            let language = Binding::converter_language(&self.binding);
+            let source_type = TypeIndex(leaf.as_ref().map_or(0, |info| info.value_type()));
+            match converter.convert_back(&value, source_type, &parameter, &language) {
+                Ok(Some(converted)) => value = converted,
+                // UnsetValue stops the transfer silently.
+                Ok(None) => return,
+                Err(_) => return,
+            }
+        }
+
+        if let Some(info) = leaf {
+            match dynamic_value_converter::convert_back(&value, info.value_kind(), info.value_type()) {
+                Ok(converted) => value = converted,
+                Err(_) => return,
+            }
+        }
+
+        self.state.set(BeState::SettingSource);
+        let _ = listener.set_value(value);
+        self.state.set(BeState::Normal);
+    }
+
     /// `OnDetach`: disconnect the listener and every observer.
     fn disconnect(&self) {
         self.attached.set(false);
         if let Some(target) = self.target.upgrade() {
             self.stop_listening_for_data_context(&target);
+            let token = self.target_token.replace(0);
+            if token != 0 {
+                target.unregister_property_changed_callback(self.property, token);
+            }
         }
         let listener = self.listener.borrow_mut().take();
         if let Some(listener) = listener {
             listener.stop();
         }
+        *self.source.borrow_mut() = None;
     }
 }
 
@@ -297,23 +494,47 @@ impl PropertyExpression for BindingExpression {
     }
 
     fn on_enter(&self) {
-        // Re-resolve tree-dependent sources on live Enter (ARCHITECTURE §2).
-        let Some(expression) = lookup(self.id as usize as *mut c_void) else {
-            return;
-        };
         let Some(target) = self.target.upgrade() else {
             return;
         };
         if !self.attached.get() {
-            expression.attach();
-        } else if self.source_type.get() == EffectiveSourceType::DataContext {
-            expression.listen_for_data_context(&target);
-            expression.data_context_changed();
+            self.attach();
+            return;
+        }
+        match self.source_type.get() {
+            EffectiveSourceType::DataContext => {
+                self.listen_for_data_context(&target);
+                self.data_context_changed();
+            }
+            // Tree-dependent sources re-resolve on Enter (ARCHITECTURE §2).
+            EffectiveSourceType::ElementName
+            | EffectiveSourceType::Target
+            | EffectiveSourceType::TemplatedParent => self.calculate_effective_source(&target),
+            EffectiveSourceType::BindingSource | EffectiveSourceType::None => {}
+        }
+    }
+
+    fn on_leave(&self) {
+        // Break the target -> expression -> listener -> target cycle of Self/TemplatedParent
+        // sources while the element is out of the tree; `on_enter` reconnects. The target keeps
+        // its last value.
+        if matches!(
+            self.source_type.get(),
+            EffectiveSourceType::Target | EffectiveSourceType::TemplatedParent
+        ) {
+            *self.source.borrow_mut() = None;
+            if let Some(listener) = self.listener() {
+                listener.stop();
+            }
         }
     }
 
     fn is_own_write(&self) -> bool {
         self.state.get() == BeState::SettingTarget
+    }
+
+    fn can_set_value(&self) -> bool {
+        self.attached.get() && self.mode() == BindingMode::TwoWay
     }
 }
 
@@ -323,14 +544,6 @@ impl Drop for BindingExpression {
             map.borrow_mut().remove(&self.id);
         });
     }
-}
-
-/// Whether `value` can be stored in `property` without conversion (`IsInstanceOfType`).
-fn value_fits(value: &Value, property: PropertyIndex) -> bool {
-    let Some(info) = property_info(property) else {
-        return true;
-    };
-    crate::dynamic_value_converter::is_instance_of(value, info.value_kind(), info.value_type())
 }
 
 /// Attaches `binding` to `property` of `target` (`FrameworkElement.SetBinding` /
@@ -355,7 +568,10 @@ pub fn set_binding(
         attached: Cell::new(false),
         source_type: Cell::new(EffectiveSourceType::None),
         listener: RefCell::new(None),
+        source: RefCell::new(None),
+        source_access: Cell::new(false),
         data_context_token: Cell::new(0),
+        target_token: Cell::new(0),
         refreshing: Cell::new(false),
     });
     EXPRESSIONS.with(|map| {
@@ -372,6 +588,9 @@ pub fn get_binding_expression(
     target: &DependencyObject,
     property: PropertyIndex,
 ) -> Option<Rc<BindingExpression>> {
+    if !target.has_expression(property) {
+        return None;
+    }
     // ponytail: linear scan of the live expressions; key by (target, property) if it shows up
     // in a profile.
     let expressions: Vec<Rc<BindingExpression>> = EXPRESSIONS.with(|map| {
@@ -379,10 +598,10 @@ pub fn get_binding_expression(
     });
     expressions.into_iter().find(|expression| {
         expression.property == property
+            && expression.attached.get()
             && expression
                 .target
                 .upgrade()
                 .is_some_and(|candidate| std::ptr::eq(&*candidate, target))
-            && target.has_expression(property)
     })
 }

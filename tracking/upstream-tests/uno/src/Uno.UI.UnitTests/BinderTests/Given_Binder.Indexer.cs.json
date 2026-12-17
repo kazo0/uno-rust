@@ -9,7 +9,7 @@
       "name": "When_Binding_DataTable_With_Integer_Indexer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_DataTable_With_Integer_Indexer_And_TwoWay"
     },
     {
@@ -17,11 +17,11 @@
       "name": "When_Binding_DataTable_With_String_Indexer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_DataTable_With_String_Indexer_And_TwoWay"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_IntegerOnly_Indexer_And_Invalid"
     },
     {
@@ -33,15 +33,15 @@
       "name": "When_Binding_IntegerOnly_Indexer_Readonly_And_Invalid"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_IntegerOnly_Indexer_TwoWay"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_StringOnly_Indexer_And_Integer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_StringOnly_Indexer_And_String"
     },
     {
@@ -53,27 +53,27 @@
       "name": "When_Binding_StringOnly_Indexer_Readonly_And_String"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestIntObject_Indexer_And_Integer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestIntObject_Indexer_And_String"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestIntObject_Indexer_Readonly_And_Integer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestIntObject_Indexer_Readonly_And_String"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestIntString_Indexer_And_Integer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestIntString_Indexer_And_String"
     },
     {
@@ -85,19 +85,19 @@
       "name": "When_Binding_TestIntString_Indexer_Readonly_And_String"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestObject_Indexer_And_Integer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestObject_Indexer_And_String"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestObject_Indexer_Readonly_And_Integer"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_Binding_TestObject_Indexer_Readonly_And_String"
     }
   ]

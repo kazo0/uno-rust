@@ -37,15 +37,15 @@
       "name": "When_Parse_SimpleProperty"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "ported",
       "name": "When_SetValue_Then_TargetUpdated"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "n/a:uno-internal-bindingpath-animation-write-mode",
       "name": "When_WithHigherPrecedence_SetValueAndClear_SetTargetValue_Then_ValueUpdated"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "n/a:uno-internal-bindingpath-animation-write-mode",
       "name": "When_WithHigherPrecedence_SetValue_Then_ValueUpdated"
     }
   ]

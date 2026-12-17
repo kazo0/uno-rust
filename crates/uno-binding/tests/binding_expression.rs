@@ -13,15 +13,23 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use uno_meta::metadata_api::PropertyIndex;
+use uno_base::Strong;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT;
-use uno_props::Value;
+use uno_props::{DependencyObject, Value, namescope};
 
-use uno_binding::{Binding, ExternalObjectReference, set_binding};
+use uno_binding::{
+    Binding, BindingMode, BindingOperations, ExternalObjectReference, RelativeSource,
+    RelativeSourceMode, UpdateSourceTrigger, ValueConverter, get_binding_expression, set_binding,
+};
 
-use common::{ViewModel, add_child, framework_element, panel, string_property, text};
+use common::{
+    ViewModel, add_child, dependency_object_type, double_property, framework_element, instance,
+    int_property, panel, string_property, text,
+};
 
 fn data_context() -> PropertyIndex {
     PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)
@@ -165,6 +173,382 @@ fn one_way_explicit_source() {
 
     set_binding(&element, target, &binding);
     assert_eq!(element.get_value(target), text("explicit"));
-    vm.set_field("Name", Value::Str(Rc::from("updated")));
+    vm.set_field("Name", text("updated"));
     assert_eq!(element.get_value(target), text("updated"));
+}
+
+// --- Modes, triggers, value pipeline, sources (BIND-01) -----------------------------------------
+
+/// A converter that fails (a converter exception) or echoes.
+struct FailingConverter;
+
+impl ValueConverter for FailingConverter {
+    fn convert(&self, _: &Value, _: TypeIndex, _: &Value, _: &str) -> Result<Option<Value>, String> {
+        Err("converter threw".to_string())
+    }
+    fn convert_back(&self, _: &Value, _: TypeIndex, _: &Value, _: &str) -> Result<Option<Value>, String> {
+        Err("converter threw".to_string())
+    }
+}
+
+fn source_binding(
+    source: &Strong<DependencyObject>,
+    path: &str,
+    mode: BindingMode,
+) -> Strong<DependencyObject> {
+    let binding = Binding::with_path(path);
+    Binding::set_source(&binding, Value::Object(source.clone())).unwrap();
+    Binding::set_mode(&binding, mode).unwrap();
+    binding
+}
+
+#[test]
+fn one_time_transfers_once_and_on_data_context_change() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.OneTime");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("first"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_mode(&binding, BindingMode::OneTime).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("first"));
+
+    vm.set_field("Name", text("ignored"));
+    assert_eq!(element.get_value(target), text("first"), "OneTime ignores property changes");
+
+    let vm2 = ViewModel::new();
+    vm2.set_field("Name", text("new context"));
+    element.set_value(data_context(), vm2.wrap()).unwrap();
+    assert_eq!(element.get_value(target), text("new context"), "a DataContext change re-evaluates");
+}
+
+#[test]
+fn two_way_property_changed_trigger_updates_source() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.TwoWay.Trigger");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::PropertyChanged).unwrap();
+    set_binding(&element, target, &binding);
+
+    element.set_value(target, text("b")).unwrap();
+    assert_eq!(vm.field("Name"), Some(text("b")));
+    assert!(element.has_expression(target), "a TwoWay binding stays attached on local set");
+
+    // ClearValue still removes the binding.
+    element.clear_value(target).unwrap();
+    assert!(!element.has_expression(target));
+}
+
+#[test]
+fn two_way_lost_focus_behaves_as_default_until_phase5() {
+    // awaiting:phase5:focus: LostFocus needs focus (Phase 5); until then it transfers like
+    // Default (PropertyChanged).
+    let (element, ty) = framework_element("Uno.Binding.Tests.TwoWay.LostFocus");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::LostFocus).unwrap();
+    set_binding(&element, target, &binding);
+    element.set_value(target, text("b")).unwrap();
+    assert_eq!(vm.field("Name"), Some(text("b")));
+}
+
+#[test]
+fn explicit_trigger_updates_source_only_on_update_source() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.Explicit");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::Explicit).unwrap();
+    let expression = set_binding(&element, target, &binding);
+
+    element.set_value(target, text("b")).unwrap();
+    assert_eq!(vm.field("Name"), Some(text("a")), "Explicit does not push on change");
+    let found = get_binding_expression(&element, target).expect("expression attached");
+    assert!(Rc::ptr_eq(&found, &expression));
+    found.update_source();
+    assert_eq!(vm.field("Name"), Some(text("b")));
+}
+
+#[test]
+fn one_way_does_not_update_source() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.OneWay.NoSource");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let expression = set_binding(&element, target, &Binding::with_path("Name"));
+    expression.update_source();
+    assert_eq!(vm.set_count.get(), 0);
+}
+
+#[test]
+fn fallback_value_for_broken_path_and_failed_convert() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.Fallback");
+    let target = int_property(ty, "Count");
+    let vm = ViewModel::new();
+    vm.set_field("Count", text("not a number"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+
+    // Broken path -> FallbackValue, converted to the target type.
+    let binding = Binding::with_path("Missing");
+    Binding::set_fallback_value(&binding, text("7")).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), Value::I32(7));
+
+    // Conversion failure -> FallbackValue.
+    let binding = Binding::with_path("Count");
+    Binding::set_fallback_value(&binding, Value::I32(9)).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), Value::I32(9));
+
+    // Neither: the target default.
+    set_binding(&element, target, &Binding::with_path("Missing"));
+    assert_eq!(element.get_value(target), Value::I32(0));
+}
+
+#[test]
+fn fallback_value_on_converter_error() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.Fallback.Converter");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("x"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_converter(&binding, Rc::new(FailingConverter)).unwrap();
+    Binding::set_fallback_value(&binding, text("fallback")).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("fallback"));
+}
+
+#[test]
+fn target_null_value_for_null_leaf_and_two_way_back() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.Tnv.Plain");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", Value::Null);
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_target_null_value(&binding, text("(none)")).unwrap();
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("(none)"));
+
+    // TwoWay: a target value equal to TargetNullValue writes null back.
+    element.set_value(target, text("set")).unwrap();
+    assert_eq!(vm.field("Name"), Some(text("set")));
+    element.set_value(target, text("(none)")).unwrap();
+    assert_eq!(vm.field("Name"), Some(Value::Null));
+}
+
+#[test]
+fn relative_source_self_binds_to_target() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.Self");
+    let source = string_property(ty, "Source");
+    let target = string_property(ty, "Mirror");
+    element.set_value(source, text("me")).unwrap();
+    let binding = Binding::with_path("Source");
+    Binding::set_relative_source(&binding, &RelativeSource::create(RelativeSourceMode::Self_))
+        .unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("me"));
+    element.set_value(source, text("changed")).unwrap();
+    assert_eq!(element.get_value(target), text("changed"));
+    // Break the self cycle (the element never enters a tree here).
+    element.clear_value(target).unwrap();
+}
+
+#[test]
+fn relative_source_templated_parent_resolves_through_namescope() {
+    let (templated_parent, parent_ty) =
+        framework_element("Uno.Binding.Tests.TemplatedParent.Owner");
+    let (part, part_ty) = framework_element("Uno.Binding.Tests.TemplatedParent.Part");
+    let header = string_property(parent_ty, "Header");
+    let target = string_property(part_ty, "Text");
+    templated_parent.set_value(header, text("from templated parent")).unwrap();
+    // `part` becomes a template-namescope member of `templated_parent`.
+    let scope = namescope::TemplateNamescope::new(&templated_parent);
+    scope.register_name("PART_Text", &part).unwrap();
+
+    let binding = Binding::with_path("Header");
+    Binding::set_relative_source(
+        &binding,
+        &RelativeSource::create(RelativeSourceMode::TemplatedParent),
+    )
+    .unwrap();
+    set_binding(&part, target, &binding);
+    assert_eq!(part.get_value(target), text("from templated parent"));
+    templated_parent.set_value(header, text("updated")).unwrap();
+    assert_eq!(part.get_value(target), text("updated"));
+    part.clear_value(target).unwrap();
+}
+
+#[test]
+fn element_name_resolves_through_standard_namescope() {
+    let root = panel("Uno.Binding.Tests.ElementName.Root");
+    let (named, named_ty) = framework_element("Uno.Binding.Tests.ElementName.Named");
+    let (element, ty) = framework_element("Uno.Binding.Tests.ElementName.Element");
+    let label = string_property(named_ty, "Label");
+    let target = string_property(ty, "Text");
+    add_child(&root, &named);
+    add_child(&root, &element);
+    namescope::ensure_name_scope(&root);
+    namescope::register_name(&root, "Source", &named).unwrap();
+    named.set_value(label, text("named")).unwrap();
+
+    let binding = Binding::with_path("Label");
+    Binding::set_element_name(&binding, "Source").unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("named"));
+    named.set_value(label, text("renamed")).unwrap();
+    assert_eq!(element.get_value(target), text("renamed"));
+
+    // An unresolvable name falls back.
+    let binding = Binding::with_path("Label");
+    Binding::set_element_name(&binding, "Nobody").unwrap();
+    Binding::set_fallback_value(&binding, text("no element")).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("no element"));
+}
+
+#[test]
+fn element_name_resolves_on_enter() {
+    let root = panel("Uno.Binding.Tests.ElementName.Late.Root");
+    let (named, named_ty) = framework_element("Uno.Binding.Tests.ElementName.Late.Named");
+    let (element, ty) = framework_element("Uno.Binding.Tests.ElementName.Late.Element");
+    let label = string_property(named_ty, "Label");
+    let target = string_property(ty, "Text");
+    named.set_value(label, text("late")).unwrap();
+    let binding = Binding::with_path("Label");
+    Binding::set_element_name(&binding, "Source").unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text(""), "not in a namescope yet");
+
+    add_child(&root, &named);
+    add_child(&root, &element);
+    namescope::ensure_name_scope(&root);
+    namescope::register_name(&root, "Source", &named).unwrap();
+    uno_props::expression::on_enter_all(&element);
+    assert_eq!(element.get_value(target), text("late"));
+}
+
+#[test]
+fn default_value_converter_string_and_number_conversions() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.DefaultConverter");
+    let number = double_property(ty, "Number");
+    let label = string_property(ty, "Label");
+    let count = int_property(ty, "Count");
+    let vm = ViewModel::new();
+    vm.set_field("Text", text("42"));
+    vm.set_field("Double", Value::F64(2.5));
+    vm.set_field("Int", Value::I32(7));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+
+    set_binding(&element, number, &Binding::with_path("Text"));
+    assert_eq!(element.get_value(number), Value::F64(42.0), "\"42\" -> number");
+    set_binding(&element, label, &Binding::with_path("Double"));
+    assert_eq!(element.get_value(label), text("2.5"), "number -> string");
+    set_binding(&element, count, &Binding::with_path("Double"));
+    assert_eq!(element.get_value(count), Value::I32(2), "number -> number truncates");
+    set_binding(&element, label, &Binding::with_path("Int"));
+    assert_eq!(element.get_value(label), text("7"));
+
+    // TwoWay into a dependency-object source converts back to the leaf property's type.
+    let types = dependency_object_type("Uno.Binding.Tests.DefaultConverter.Source");
+    let source = instance(types);
+    let source_count = int_property(types, "Count");
+    set_binding(&element, label, &source_binding(&source, "Count", BindingMode::TwoWay));
+    assert_eq!(element.get_value(label), text("0"));
+    element.set_value(label, text("13")).unwrap();
+    assert_eq!(source.get_value(source_count), Value::I32(13), "\"13\" -> int (ConvertBack)");
+}
+
+#[test]
+fn default_value_converter_brush_struct_enum_and_bool() {
+    use uno_binding::default_value_converter::convert;
+    use uno_meta::tables::{
+        TYPE_SOLIDCOLORBRUSH, TYPE_THICKNESS, TYPE_VISIBILITY, VALUE_KIND_BOOL, VALUE_KIND_ENUM,
+        VALUE_KIND_OBJECT, VALUE_KIND_STRUCT,
+    };
+    let Ok(Value::Object(brush)) = convert(&text("Red"), VALUE_KIND_OBJECT, TYPE_SOLIDCOLORBRUSH)
+    else {
+        panic!("string -> brush produces a SolidColorBrush");
+    };
+    assert_eq!(
+        uno_props::SolidColorBrush::color(&brush),
+        Some(uno_types::Color::from_argb(0xFF, 0xFF, 0, 0))
+    );
+    assert!(matches!(
+        convert(&text("1,2,3,4"), VALUE_KIND_STRUCT, TYPE_THICKNESS),
+        Ok(Value::Struct(_))
+    ));
+    assert_eq!(convert(&text("Collapsed"), VALUE_KIND_ENUM, TYPE_VISIBILITY), Ok(Value::Enum(1)));
+    assert_eq!(convert(&Value::Bool(false), VALUE_KIND_ENUM, TYPE_VISIBILITY), Ok(Value::Enum(1)));
+    assert_eq!(convert(&Value::Enum(0), VALUE_KIND_BOOL, 0), Ok(Value::Bool(true)));
+    assert_eq!(convert(&text("True"), VALUE_KIND_BOOL, 0), Ok(Value::Bool(true)));
+    assert!(convert(&text("nope"), VALUE_KIND_BOOL, 0).is_err());
+}
+
+#[test]
+fn reentrant_converter_setting_target_does_not_panic() {
+    // T-04-19: a converter that sets the bound property during evaluation detaches the binding
+    // (a local set); the pending write is dropped and nothing panics.
+    struct Reentrant {
+        target: RefCell<Option<(Strong<DependencyObject>, PropertyIndex)>>,
+    }
+    impl ValueConverter for Reentrant {
+        fn convert(&self, value: &Value, _: TypeIndex, _: &Value, _: &str) -> Result<Option<Value>, String> {
+            let target = self.target.borrow().clone();
+            if let Some((element, property)) = target {
+                element.set_value(property, text("from converter")).unwrap();
+            }
+            Ok(Some(value.clone()))
+        }
+        fn convert_back(&self, value: &Value, _: TypeIndex, _: &Value, _: &str) -> Result<Option<Value>, String> {
+            Ok(Some(value.clone()))
+        }
+    }
+    let (element, ty) = framework_element("Uno.Binding.Tests.Reentrant");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let converter = Rc::new(Reentrant { target: RefCell::new(None) });
+    let binding = Binding::with_path("Name");
+    Binding::set_converter(&binding, converter.clone()).unwrap();
+    set_binding(&element, target, &binding);
+    assert_eq!(element.get_value(target), text("a"));
+
+    *converter.target.borrow_mut() = Some((element.clone(), target));
+    vm.set_field("Name", text("b"));
+    assert_eq!(element.get_value(target), text("from converter"));
+    assert!(!element.has_expression(target));
+    *converter.target.borrow_mut() = None;
+}
+
+#[test]
+fn two_way_binding_loop_between_two_objects_terminates() {
+    // T-04-21: A.MyInt <-> B.MyInt TwoWay both ways; the BEState guards stop the ping-pong.
+    let ty = dependency_object_type("Uno.Binding.Tests.Loop");
+    let my_int = int_property(ty, "MyInt");
+    let (a, b) = (instance(ty), instance(ty));
+    BindingOperations::set_binding(&b, my_int, &source_binding(&a, "MyInt", BindingMode::TwoWay));
+    BindingOperations::set_binding(&a, my_int, &source_binding(&b, "MyInt", BindingMode::TwoWay));
+    a.set_value(my_int, Value::I32(5)).unwrap();
+    assert_eq!(a.get_value(my_int), Value::I32(5));
+    assert_eq!(b.get_value(my_int), Value::I32(5));
+    b.set_value(my_int, Value::I32(6)).unwrap();
+    assert_eq!(a.get_value(my_int), Value::I32(6));
+    assert_eq!(b.get_value(my_int), Value::I32(6));
 }
