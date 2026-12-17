@@ -67,7 +67,9 @@ impl ShapeCollection {
             v.dirty_content = true;
             v.dirty_transform = true;
         });
-        self.owner.add_dependent(&shape.shape.object);
+        // uno CompositionShapeCollection.Add: `item.AddContext(collection)`, so shape changes
+        // (and, transitively, its geometry and brushes) mark this visual dirty.
+        shape.shape.object.add_dependent(&self.owner);
     }
 
     pub fn remove(&self, shape: &CompositionSpriteShape) -> bool {
@@ -88,7 +90,8 @@ impl ShapeCollection {
         let Some(removed) = removed else {
             return false;
         };
-        drop(removed);
+        // uno CompositionShapeCollection.Remove: `item.RemoveContext(collection)`.
+        removed.remove_dependent(&self.owner);
         true
     }
 
@@ -101,7 +104,9 @@ impl ShapeCollection {
             v.dirty_transform = true;
             std::mem::take(&mut v.shapes)
         });
-        drop(removed);
+        for shape in &removed {
+            shape.remove_dependent(&self.owner);
+        }
     }
 }
 

@@ -129,6 +129,13 @@ impl CompositionObject {
         list.push(dependent.downgrade());
     }
 
+    /// Unregisters `dependent` (uno `RemoveContext`); also sweeps entries whose target is gone.
+    pub(crate) fn remove_dependent(&self, dependent: &Strong<CompositionObject>) {
+        self.dependents
+            .borrow_mut()
+            .retain(|weak| weak.upgrade().is_some_and(|strong| !strong.ptr_eq(dependent)));
+    }
+
     /// Marks every live dependent dirty (transitively: geometry -> shape -> visual).
     pub(crate) fn notify_dependents(&self) {
         let deps: Vec<Strong<CompositionObject>> = {
