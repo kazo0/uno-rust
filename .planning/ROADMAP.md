@@ -219,11 +219,11 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 14 plans (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
+**Plans**: 1/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — Foundation: `uno-styling`/`uno-anim`/`uno-binding` scaffolds + workspace deps, `uno-props` seams F-1..F-7 (expression map, diagnostics sink, namescope move, theme walk over properties, struct values, internal read-only set, direct-event raise), API-model patches (`Application` D-01a, markup types, `DefaultStyleKey`), tracker re-disposition (RES-05, BIND-04)
+- [x] 04-01-PLAN.md — Foundation: `uno-styling`/`uno-anim`/`uno-binding` scaffolds + workspace deps, `uno-props` seams F-1..F-7 (expression map, diagnostics sink, namescope move, theme walk over properties, struct values, internal read-only set, direct-event raise), API-model patches (`Application` D-01a, markup types, `DefaultStyleKey`), tracker re-disposition (RES-05, BIND-04)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 04-02-PLAN.md — ResourceDictionary: merged/theme dictionaries, lazy, `x:Shared`, WinUI lookup order, template definition scopes, implicit type-keyed walk (RES-01)
@@ -401,7 +401,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
-| 4. Styling, Templating, Animation and Binding | 0/10 | Not started | - |
+| 4. Styling, Templating, Animation and Binding | 1/14 | In Progress | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
