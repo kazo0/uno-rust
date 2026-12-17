@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: complete
 phase: 03-layout-composition-text-and-first-pixels
 source: [03-VERIFICATION.md]
 started: 2026-12-16T00:00:00Z
-updated: 2026-12-17T17:50:00Z
+updated: 2026-12-17T17:25:42.584Z
 ---
 
 ## Current Test
@@ -123,7 +123,7 @@ blocked: 0
 
 - gap_id: G-03-4
   truth: "hello --gl capture on a real GPU passes image-diff against the Uno combined-basic golden"
-  status: failed
+  status: resolved
   reason: "User reported: IMAGE-DIFF cand=X:\\src\\uno-rust\\target/w32-gl-150.png ref=X:\\src\\uno-rust\\tests/golden/combined-basic-150.png differing=64/157932 (0.0405%) T=4 F=0.0001 RESULT=FAIL"
   severity: minor
   test: 4
@@ -138,3 +138,5 @@ blocked: 0
     - "Add a separate GL tolerance (documented per the policy file's frozen-value rule) or compare the GL capture against the CPU capture with a GPU tolerance"
     - "Record the GL-vs-headless figure in the README's GL vs headless section"
   debug_session: ".planning/debug/gl-capture-diff-gpu.md"
+  resolved_by: 03-30-PLAN.md
+  resolved_at: 2026-12-17
