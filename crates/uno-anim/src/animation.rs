@@ -17,7 +17,7 @@ use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_STORYBOARD_TARGETNAME, PROP_STORYBOARD_TARGETPROPERTY, TYPE_DOUBLEANIMATION,
-    VALUE_KIND_F64,
+    TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_UIELEMENT, VALUE_KIND_F64,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{DependencyObject, Value, namescope};
@@ -450,13 +450,103 @@ pub(crate) fn fire_completed_event(animation: &Strong<DependencyObject>) {
     }
 }
 
-/// `CAnimation::ShouldTickOnUIThread`. Every animation ticks on the UI thread (ANIM-04).
-fn should_tick_on_ui_thread(
-    _animation: &DependencyObject,
-    _object: &DependencyObject,
-    _property: PropertyIndex,
+/// `CTimeline::s_allowDependentAnimations` (the static `Timeline.AllowDependentAnimations`,
+/// default true): when false, `EnableDependentAnimation` is ignored.
+const ALLOW_DEPENDENT_ANIMATIONS: bool = true;
+
+/// `CAnimation::IsAllowedDependentAnimation`: animations that could never run independently but
+/// tick on the UI thread by default anyway: an explicit zero `Duration` (a XAML "setter") and
+/// `ObjectAnimationUsingKeyFrames` (discrete UI-logic changes).
+pub fn is_allowed_dependent_animation(animation: &DependencyObject) -> bool {
+    timeline::duration_is_zero_length(timeline::duration(animation))
+        || metadata_api::is_assignable_from(
+            TypeIndex(TYPE_OBJECTANIMATIONUSINGKEYFRAMES),
+            animation.type_index(),
+        )
+}
+
+/// `CAnimation::FindIndependentAnimationTargets`: whether animating `property` on `object`
+/// qualifies as independent. A shareable resource (ResourceDictionary) counts only when some
+/// element consumes it, so an independent walk that found no target is dependent.
+pub fn find_independent_animation_targets(
+    animation: &DependencyObject,
+    object: &Strong<DependencyObject>,
+    property: PropertyIndex,
 ) -> bool {
-    true
+    let mut targets = 0usize;
+    let independent = find_independent_animation_targets_recursive(
+        animation,
+        object,
+        None,
+        property,
+        &mut targets,
+    );
+    // A non-UIElement direct target that qualified is itself a target.
+    if independent
+        && !metadata_api::is_assignable_from(TypeIndex(TYPE_UIELEMENT), object.type_index())
+    {
+        targets += 1;
+    }
+    independent && targets > 0
+}
+
+/// `FindIndependentAnimationTargetsRecursive` (virtual): `CAnimation`'s default is dependent;
+/// `DoubleAnimation` ports the allow-list.
+pub(crate) fn find_independent_animation_targets_recursive(
+    animation: &DependencyObject,
+    object: &Strong<DependencyObject>,
+    sender: Option<&Strong<DependencyObject>>,
+    property: PropertyIndex,
+    targets: &mut usize,
+) -> bool {
+    match timeline::kind(animation) {
+        timeline::TimelineKind::DoubleAnimation => {
+            double_animation::find_independent_animation_targets_recursive(
+                animation, object, sender, property, targets,
+            )
+        }
+        timeline::TimelineKind::Storyboard => false,
+    }
+}
+
+/// `CAnimation::CheckElementUsingAnimatedTarget`: a transform/projection/geometry target is
+/// independent only when every element using it is (each parent is walked with the target as
+/// the sender).
+pub(crate) fn check_element_using_animated_target(
+    animation: &DependencyObject,
+    object: &Strong<DependencyObject>,
+    property: PropertyIndex,
+    targets: &mut usize,
+) -> bool {
+    // One parent per object here (ARCHITECTURE section 2); WinUI walks every parent.
+    match object.parent() {
+        Some(parent) => find_independent_animation_targets_recursive(
+            animation,
+            &parent,
+            Some(object),
+            property,
+            targets,
+        ),
+        None => false,
+    }
+}
+
+/// `CAnimation::ShouldTickOnUIThread`: a continuous animation ticks only when it qualifies as
+/// independent or opts in with `EnableDependentAnimation`; zero-duration and object key-frame
+/// animations always tick. Everything that ticks runs here, on the UI thread: there is no
+/// compositor offload (ANIM-04; ANIM-05 is v2).
+fn should_tick_on_ui_thread(
+    animation: &DependencyObject,
+    object: &Strong<DependencyObject>,
+    property: PropertyIndex,
+) -> bool {
+    if is_allowed_dependent_animation(animation)
+        || find_independent_animation_targets(animation, object, property)
+    {
+        return true;
+    }
+    ALLOW_DEPENDENT_ANIMATIONS
+        && double_animation::DoubleAnimation::enable_dependent_animation(animation)
 }
 
 /// Whether `object` is a `DoubleAnimation` created by this crate.

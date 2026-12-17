@@ -12,11 +12,9 @@
 //! `CDoubleAnimation::m_v*` (`XFLOAT`).
 
 use uno_base::Strong;
+use uno_meta::metadata_api;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{
-    PROP_DOUBLEANIMATION_BY, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION,
-    PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, TYPE_DOUBLEANIMATION,
-};
+use uno_meta::tables::*;
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::TIMELINE_VTABLE;
@@ -141,4 +139,95 @@ pub(crate) fn interpolate_current_value(animation: &DependencyObject) -> Value {
         a.current_value = a.from * percent_start + percent_end * a.to;
         Value::F64(f64::from(a.current_value))
     })
+}
+
+fn is_a(object: &DependencyObject, ty: u32) -> bool {
+    metadata_api::is_assignable_from(TypeIndex(ty), object.type_index())
+}
+
+/// `CDoubleAnimation::FindIndependentAnimationTargetsRecursive`: the approved list of
+/// independently animatable `double` properties. Reaching a `UIElement` decides by property
+/// (and, for transform/projection properties, by what kind of object led there); a transform,
+/// projection or clip geometry walks up to the elements using it; a resource dictionary does
+/// not disqualify. `TransitionTarget` (internal, not in the public model) is omitted.
+pub(crate) fn find_independent_animation_targets_recursive(
+    animation: &DependencyObject,
+    object: &Strong<DependencyObject>,
+    sender: Option<&Strong<DependencyObject>>,
+    property: PropertyIndex,
+    targets: &mut usize,
+) -> bool {
+    if is_a(object, TYPE_UIELEMENT) {
+        let independent = match property.0 {
+            // Canvas.Left/Top only when the element's parent is a Canvas.
+            PROP_CANVAS_LEFT | PROP_CANVAS_TOP => object
+                .parent()
+                .is_some_and(|parent| is_a(&parent, TYPE_CANVAS)),
+            PROP_UIELEMENT_OPACITY => true,
+            PROP_ROTATETRANSFORM_CENTERX
+            | PROP_ROTATETRANSFORM_CENTERY
+            | PROP_ROTATETRANSFORM_ANGLE
+            | PROP_SCALETRANSFORM_CENTERY
+            | PROP_SCALETRANSFORM_SCALEX
+            | PROP_SCALETRANSFORM_SCALEY
+            | PROP_SCALETRANSFORM_CENTERX
+            | PROP_SKEWTRANSFORM_CENTERX
+            | PROP_SKEWTRANSFORM_CENTERY
+            | PROP_SKEWTRANSFORM_ANGLEX
+            | PROP_SKEWTRANSFORM_ANGLEY
+            | PROP_TRANSLATETRANSFORM_X
+            | PROP_TRANSLATETRANSFORM_Y
+            | PROP_COMPOSITETRANSFORM_CENTERX
+            | PROP_COMPOSITETRANSFORM_CENTERY
+            | PROP_COMPOSITETRANSFORM_SCALEX
+            | PROP_COMPOSITETRANSFORM_SCALEY
+            | PROP_COMPOSITETRANSFORM_SKEWX
+            | PROP_COMPOSITETRANSFORM_SKEWY
+            | PROP_COMPOSITETRANSFORM_ROTATION
+            | PROP_COMPOSITETRANSFORM_TRANSLATEX
+            | PROP_COMPOSITETRANSFORM_TRANSLATEY => {
+                // Render transforms and clip transforms are independent.
+                sender.is_some_and(|s| is_a(s, TYPE_TRANSFORM) || is_a(s, TYPE_RECTANGLEGEOMETRY))
+            }
+            PROP_PLANEPROJECTION_ROTATIONY
+            | PROP_PLANEPROJECTION_ROTATIONZ
+            | PROP_PLANEPROJECTION_ROTATIONX
+            | PROP_PLANEPROJECTION_CENTEROFROTATIONX
+            | PROP_PLANEPROJECTION_CENTEROFROTATIONY
+            | PROP_PLANEPROJECTION_CENTEROFROTATIONZ
+            | PROP_PLANEPROJECTION_LOCALOFFSETX
+            | PROP_PLANEPROJECTION_LOCALOFFSETY
+            | PROP_PLANEPROJECTION_LOCALOFFSETZ
+            | PROP_PLANEPROJECTION_GLOBALOFFSETX
+            | PROP_PLANEPROJECTION_GLOBALOFFSETY
+            | PROP_PLANEPROJECTION_GLOBALOFFSETZ
+            | PROP_COMPOSITETRANSFORM3D_CENTERX
+            | PROP_COMPOSITETRANSFORM3D_CENTERY
+            | PROP_COMPOSITETRANSFORM3D_CENTERZ
+            | PROP_COMPOSITETRANSFORM3D_ROTATIONX
+            | PROP_COMPOSITETRANSFORM3D_ROTATIONY
+            | PROP_COMPOSITETRANSFORM3D_ROTATIONZ
+            | PROP_COMPOSITETRANSFORM3D_SCALEX
+            | PROP_COMPOSITETRANSFORM3D_SCALEY
+            | PROP_COMPOSITETRANSFORM3D_SCALEZ
+            | PROP_COMPOSITETRANSFORM3D_TRANSLATEX
+            | PROP_COMPOSITETRANSFORM3D_TRANSLATEY
+            | PROP_COMPOSITETRANSFORM3D_TRANSLATEZ => true,
+            _ => false,
+        };
+        if independent {
+            *targets += 1;
+        }
+        independent
+    } else if is_a(object, TYPE_TRANSFORM)
+        || is_a(object, TYPE_TRANSFORMCOLLECTION)
+        || is_a(object, TYPE_PROJECTION)
+        || is_a(object, TYPE_TRANSFORM3D)
+        || is_a(object, TYPE_RECTANGLEGEOMETRY)
+    {
+        crate::animation::check_element_using_animated_target(animation, object, property, targets)
+    } else {
+        // A shareable resource defined in a dictionary does not disable the animation.
+        is_a(object, TYPE_RESOURCEDICTIONARY)
+    }
 }
