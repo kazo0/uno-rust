@@ -1,0 +1,28 @@
+{
+  "blob": "bcf5fcbf78bb094bfa7bb329cff61ae2434f9404",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionarySourceLocation.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Application_Resources_Then_Location_Is_The_Dictionary_Declaration"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Element_Resources_Then_Location_Is_The_Dictionary_Declaration"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Merged_Code_Defined_Dictionary_Then_Location_Is_The_Declaring_Markup"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Merged_Dictionary_From_Source_Then_Location_Is_Not_The_Declaring_Markup"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Merged_Xaml_Dictionary_Then_Location_Is_Its_Own_Declaration"
+    }
+  ]
+}

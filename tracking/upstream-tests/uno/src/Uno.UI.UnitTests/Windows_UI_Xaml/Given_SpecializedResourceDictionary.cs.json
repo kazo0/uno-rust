@@ -1,0 +1,16 @@
+{
+  "blob": "eb66d645bd6076cab41b34ad6ee2d372c306cb0d",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_SpecializedResourceDictionary.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ResourceKey_HashCode_Equal"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ResourceKey_HashCode_NotEqual"
+    }
+  ]
+}
