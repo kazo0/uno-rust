@@ -1,0 +1,28 @@
+{
+  "blob": "e41a84427c1d4710f028aa9dafa10b5abe8f2687",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_Style.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Sealed_Style_Add_Setter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sealed_Style_Remove"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sealed_Style_Setter_Update"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sealed_Style_BasedOn_Sealed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sealed_Style_On_Apply"
+    }
+  ]
+}

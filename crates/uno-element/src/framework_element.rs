@@ -28,8 +28,8 @@
 
 use std::ffi::c_void;
 
-use uno_base::Strong;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
     EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
@@ -37,10 +37,11 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
-    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, TYPE_FRAMEWORKELEMENT,
+    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_STYLE,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    TYPE_FRAMEWORKELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, StructValue, Theme, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
@@ -54,9 +55,75 @@ pub(crate) static FRAMEWORK_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_FRAMEWORKELEMENT),
     base: Some(&UI_ELEMENT_VTABLE),
     on_created: Some(framework_element_created),
+    validate_set: Some(framework_element_validate_set),
+    on_property_changed: Some(framework_element_property_changed),
+    on_enter_tree: Some(framework_element_enter_tree),
     default_value: Some(framework_element_default_value),
     ..ClassVTable::EMPTY
 };
+
+/// `CFrameworkElement::SetValue` style validation (T-04-23): a `Style` set on the element must
+/// be a `Style` whose `TargetType` is assignable from the element's type. Returning an error
+/// refuses the write before the store mutates.
+pub(crate) fn framework_element_validate_set(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    value: &Value,
+) -> Result<(), PropertyError> {
+    if property != PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE) {
+        return Ok(());
+    }
+    let Value::Object(style) = value else {
+        return Ok(());
+    };
+    if !uno_styling::Style::is_style(style) {
+        return Err(PropertyError::TypeMismatch);
+    }
+    if let Some(target) = uno_styling::Style::target_type(style)
+        && !is_assignable_from(target, object.type_index())
+    {
+        return Err(PropertyError::TypeMismatch);
+    }
+    Ok(())
+}
+
+/// Attaches the `Binding`-valued setters a style application returned (`04-07`).
+fn attach_style_bindings(
+    element: &Strong<DependencyObject>,
+    bindings: Vec<(PropertyIndex, Strong<DependencyObject>)>,
+) {
+    for (property, binding) in bindings {
+        let _ = uno_binding::set_binding(element, property, &binding);
+    }
+}
+
+/// `CFrameworkElement::SetValue` style step: unapply the previous style and apply the new
+/// explicit style (or fall back to the implicit style when the local `Style` is cleared).
+fn framework_element_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = FRAMEWORK_ELEMENT_VTABLE
+        .base
+        .and_then(|base| base.find_property_changed())
+    {
+        base(object, change);
+    }
+    if change.property != PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE) {
+        return;
+    }
+    let Some(element) = Weak::from_ref(object).upgrade() else {
+        return;
+    };
+    let live = crate::live_tree::is_live(&element);
+    let bindings =
+        uno_styling::Style::on_style_property_changed(&element, &change.new_value, live);
+    attach_style_bindings(&element, bindings);
+}
+
+/// `CFrameworkElement::EnterImpl` style step: apply the element's implicit type-keyed style
+/// when it has no explicit style (`ApplyStyle`).
+pub(crate) fn framework_element_enter_tree(element: &Strong<DependencyObject>) {
+    let bindings = uno_styling::Style::on_enter_tree(element);
+    attach_style_bindings(element, bindings);
+}
 
 /// `ElementTheme` values (`Microsoft.UI.Xaml.ElementTheme`).
 const ELEMENT_THEME_DEFAULT: i64 = 0;

@@ -44,3 +44,22 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   file plus removing these inventories from the uno-props headers.
 - **BindingFailed message text is not WinUI's string table** (research A2): messages follow
   the `TEXT_BINDINGTRACE_*` shape but the resource strings were not located.
+
+## From plan 04-08 (styles, setters and default styles)
+
+- **7 style rows in `Given_DependencyProperty.cs` cannot be marked `ported` where they are
+  cited.** The inventory is cited by `crates/uno-props/src/*.rs` and
+  `crates/uno-props/tests/*.rs`; `port-status` looks for a ported row's Rust test in the citing
+  file's crate, and uno-props sits below uno-styling, so the tests cannot use `Style`/`Setter`
+  there. They are dispositioned `awaiting:04-14:style-host-uno-props-citation`. The behaviours
+  are covered by code-built ports in `crates/uno-element/tests/default_style.rs`
+  (`when_set_style_property`, `when_set_style_multiple_property`,
+  `when_set_style_property_precedence_in_context`,
+  `when_set_style_property_precedence_in_context_no_local`,
+  `when_set_style_property_from_callback_precedence_in_context_no_local`,
+  `when_set_with_both_style_and_local_value`, `when_set_within_style_application`). The
+  inventory is not cited from `default_style.rs` because citing it from uno-element would also
+  require every other `ported` row of that inventory to exist in uno-element. Fix options are
+  the same as the 04-07 binding-host note above.
+- **`Given_StyleHelper.cs` rows are not applicable in Phase 4.** Both rows toggle Fluent/UWP
+  style dictionaries (`XamlControlsResources`); Fluent `Generic.xaml` data is Phase 6 (RES-06).

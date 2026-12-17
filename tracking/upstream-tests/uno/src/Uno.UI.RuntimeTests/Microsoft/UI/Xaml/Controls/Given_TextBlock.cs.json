@@ -285,7 +285,7 @@
       "name": "When_Text_Ends_In_Return"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "ported",
       "name": "When_Text_Set_By_Style_Setter"
     },
     {

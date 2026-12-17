@@ -1,0 +1,60 @@
+{
+  "blob": "91f967a1c8ded2cef882082e766f1a74c753eec8",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_Implicit_Style.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Implicit_Style_In_Application_Merged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Implicit_Style_In_Visual_Tree_Local_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Implicit_Style_In_Visual_Tree_Framework_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Newly_Created_Custom_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Framework_Type_Default_Style"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Newly_Created_Framework_Type_Set_Style"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Newly_Created_Framework_Type_ApplyTemplate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Implicit_Style_And_Programmatic_Explicit_Style"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inheriting_From_Type_With_Implicit_Style"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_From_External_Library_And_CodeBehind"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_From_External_Library_And_Xaml"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inherited_Property"
+    },
+    {
+      "disposition": "ported",
+      "name": "Verify_Framework_DefaultStyleKeys"
+    }
+  ]
+}

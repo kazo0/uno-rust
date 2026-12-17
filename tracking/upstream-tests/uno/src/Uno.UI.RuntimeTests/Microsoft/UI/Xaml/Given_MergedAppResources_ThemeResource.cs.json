@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "ported",
       "name": "When_MergedAppResource_ThemeResource_On_Direct_Property_And_Setter"
     },
     {

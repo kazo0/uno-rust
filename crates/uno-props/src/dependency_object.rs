@@ -89,6 +89,10 @@ pub struct DependencyObject {
     /// flag, Uno's `UIElement._visual`), type-erased so the element crate owns the type. Kept
     /// apart from `layout_state` and `class_data` for the same reasons.
     render_state: RefCell<Option<Box<dyn Any>>>,
+    /// Per-object style application state (plan 04-08: the explicit/implicit/built-in style
+    /// applications recorded on an element, type-erased so `uno-styling` owns the type). Kept
+    /// apart from `class_data` because every element class may carry its own class data.
+    style_state: RefCell<Option<Box<dyn Any>>>,
     /// Per-object property expressions (F-1): one expression per property (ThemeResource,
     /// TemplateBinding, Binding). See `crate::expression`; a local write or clear detaches it.
     pub(crate) expressions: RefCell<BTreeMap<PropertyIndex, Rc<dyn PropertyExpression>>>,
@@ -113,6 +117,7 @@ impl DependencyObject {
             event_list: RefCell::new(None),
             layout_state: RefCell::new(None),
             render_state: RefCell::new(None),
+            style_state: RefCell::new(None),
             expressions: RefCell::new(BTreeMap::new()),
             theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
@@ -250,6 +255,32 @@ impl DependencyObject {
         f(value)
     }
 
+    /// Runs `f` with the object's style application state, creating a default one when absent.
+    /// The borrow is held only for `f`: never call class override code inside it (ADR 0003).
+    pub fn with_style_state<T: Any + Default, R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let mut slot = self.style_state.borrow_mut();
+        let entry = slot.get_or_insert_with(|| Box::new(T::default()));
+        if entry.downcast_ref::<T>().is_none() {
+            *entry = Box::new(T::default());
+        }
+        let value = entry
+            .downcast_mut::<T>()
+            .expect("style state was just created with type T");
+        f(value)
+    }
+
+    /// Runs `f` with the object's style application state if one exists and is of type `T`.
+    pub fn style_state<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let slot = self.style_state.borrow();
+        slot.as_ref()?.downcast_ref::<T>().map(f)
+    }
+
+    /// Runs `f` with a mutable reference to the object's style application state if present.
+    pub fn style_state_mut<T: Any, R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let mut slot = self.style_state.borrow_mut();
+        slot.as_mut()?.downcast_mut::<T>().map(f)
+    }
+
     /// Runs `f` with the object's render state if one exists and is of type `T`.
     pub fn render_state<T: Any, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         let slot = self.render_state.borrow();
@@ -320,6 +351,8 @@ impl Owner for DependencyObject {
         drop(layout);
         let render = self.render_state.borrow_mut().take();
         drop(render);
+        let style = self.style_state.borrow_mut().take();
+        drop(style);
         let expressions = std::mem::take(&mut *self.expressions.borrow_mut());
         drop(expressions);
         // Handler records drop last, outside the borrow: their `release` callbacks may re-enter.

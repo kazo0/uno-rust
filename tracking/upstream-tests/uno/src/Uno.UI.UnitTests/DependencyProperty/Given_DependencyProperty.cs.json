@@ -261,31 +261,31 @@
       "name": "When_SetValue_and_NoMetadata"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_Style_MultipleProperty"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_Style_Property"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_Style_Property_FromCallback_PrecedenceInContext_No_Local"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_Style_Property_PrecedenceInContext"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_Style_Property_PrecedenceInContext_No_Local"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_With_Both_Style_And_LocalValue"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:04-14:style-host-uno-props-citation",
       "name": "When_Set_Within_Style_Application"
     },
     {

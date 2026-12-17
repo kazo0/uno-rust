@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "ported",
       "name": "When_Projection_Shared_By_Style_Then_Discarded_Elements_Collected"
     },
     {
@@ -13,7 +13,7 @@
       "name": "When_RenderTransform_Shared_By_Popup_Style_Then_Discarded_Popups_Collected"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "ported",
       "name": "When_RenderTransform_Shared_By_Style_Then_Discarded_Elements_Collected"
     },
     {
