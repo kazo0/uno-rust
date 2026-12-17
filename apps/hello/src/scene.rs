@@ -7,7 +7,9 @@
 //! Path; PNG, JPEG, WebP and GIF (single frame) Images; a rounded Border with an ImageBrush; a
 //! RectangleGeometry-clipped panel at Opacity 0.6; a TextBlock; and two Borders sharing one
 //! SolidColorBrush (the recolor check). Images come from the `ms-appx:///` package
-//! (`tests/assets/package` in the repository).
+//! (`tests/assets/package` in the repository). The live window adds an animated GIF in the
+//! free bottom-left corner via [`add_animated_gif`], kept out of [`combined_scene`] so the
+//! golden and recolor checks are untouched.
 
 use uno_base::Strong;
 use uno_element::{
@@ -242,4 +244,15 @@ pub fn combined_scene() -> (Strong<DependencyObject>, SharedBrush) {
     set(&root, PROP_PANEL_BACKGROUND, Value::Object(solid(0xFFFF_FFFF)));
     append(&root, &canvas);
     (root, SharedBrush { brush: shared, owners })
+}
+
+/// The live window's animated GIF (G-03-2): a 56x40 multi-frame GIF arranged in the free
+/// bottom-left corner of the root Grid. Kept out of [`combined_scene`] because that scene is the
+/// Uno-oracle golden and the recolor check counts re-recorded elements.
+pub fn add_animated_gif(root: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let image = image("ms-appx:///Assets/Formats/animated.gif", 2);
+    set(&image, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&image, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(2));
+    append(root, &image);
+    image
 }
