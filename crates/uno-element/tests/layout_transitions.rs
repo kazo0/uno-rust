@@ -14,10 +14,10 @@ mod support;
 
 use uno_base::{Strong, live_objects};
 use uno_element::{
-    AddDeleteThemeTransition, Border, EntranceThemeTransition, Grid, Panel,
-    RepositionThemeTransition, StackPanel, TransitionCollection, TransitionKind, TransitionTarget,
-    UIElement, UIElementCollection, activate, composition_target, is_live, is_transitioning,
-    layout_transition,
+    AddDeleteThemeTransition, Border, CompositeTransform, EntranceThemeTransition, Grid, Panel,
+    ReorderThemeTransition, RepositionThemeTransition, StackPanel, TransitionCollection,
+    TransitionTarget, TransitionKind, UIElement, UIElementCollection, activate,
+    composition_target, is_live, is_transitioning, layout_transition,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -137,7 +137,7 @@ fn white_brush() -> Strong<DependencyObject> {
     brush
 }
 
-
+/// A red 100 x `height` Border.
 fn red_border(height: f64) -> Strong<DependencyObject> {
     let border = Border::create();
     support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
@@ -168,7 +168,7 @@ fn transition_collection(transition: &Strong<DependencyObject>) -> Strong<Depend
     collection
 }
 
-
+/// A rendered frame's RGBA8 pixels.
 struct Pixels {
     width: u32,
     height: u32,
@@ -381,7 +381,6 @@ fn no_transition_immediate() {
     );
 }
 
-
 // ---- Task 2: TransitionTarget keeps leaving elements animating, then releases -------------
 
 #[test]
@@ -573,5 +572,276 @@ fn no_transition_leaves_immediately() {
     assert!(!is_live(&child), "leaves immediately without a transition");
     assert!(child.parent().is_none());
     assert_eq!(TransitionTarget::active_count(), 0);
+}
+
+// ---- Task 3: Reposition and Reorder transitions from layout diffs -------------------------
+
+#[test]
+fn reposition_transition_animates_displaced_child() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    let reposition = RepositionThemeTransition::create();
+    RepositionThemeTransition::set_is_staggering_enabled(&reposition, false).expect("stagger");
+    set_object(
+        &panel,
+        PROP_PANEL_CHILDRENTRANSITIONS,
+        &transition_collection(&reposition),
+    );
+    scene.host(&panel);
+    scene.layout();
+
+    let first = red_border(20.0);
+    let second = red_border(20.0);
+    append_child(&panel, &first);
+    append_child(&panel, &second);
+    scene.layout();
+    assert_eq!(slot(&first).y, 0.0);
+    assert_eq!(slot(&second).y, 20.0);
+
+    // Insert a new child above: the existing children are displaced down by 20.
+    let inserted = red_border(20.0);
+    insert_child(&panel, 0, &inserted);
+    scene.layout();
+
+    assert_eq!(slot(&inserted).y, 0.0);
+    assert_eq!(slot(&first).y, 20.0);
+    assert_eq!(slot(&second).y, 40.0);
+    assert!(is_transitioning(&first), "the displaced child animates");
+    assert!(is_transitioning(&second));
+    // The layout is already at the new slot; the visual starts at the old slot via translate.
+    assert_eq!(translate(&first), (0.0, -20.0));
+    assert_eq!(translate(&second), (0.0, -20.0));
+
+    scene.frame(0);
+    assert_eq!(translate(&first), (0.0, -20.0));
+    scene.frame(100);
+    let mid = translate(&first).1;
+    assert!(mid > -20.0 && mid < 0.0, "mid-way translate, got {mid}");
+    assert_eq!(slot(&first).y, 20.0, "layout is already at the target slot");
+    scene.frame(200);
+    assert_eq!(translate(&first), (0.0, 0.0));
+    assert_eq!(translate(&second), (0.0, 0.0));
+    assert!(!is_transitioning(&first));
+    assert!(!is_transitioning(&second));
+}
+
+#[test]
+fn reposition_transition_keeps_final_layout_identical() {
+    fn run(with_transition: bool) -> Vec<(f32, f32)> {
+        let scene = Scene::new();
+        let panel = StackPanel::create();
+        if with_transition {
+            let reposition = RepositionThemeTransition::create();
+            RepositionThemeTransition::set_is_staggering_enabled(&reposition, false)
+                .expect("stagger");
+            set_object(
+                &panel,
+                PROP_PANEL_CHILDRENTRANSITIONS,
+                &transition_collection(&reposition),
+            );
+        }
+        scene.host(&panel);
+        scene.layout();
+        let first = red_border(20.0);
+        let second = red_border(20.0);
+        append_child(&panel, &first);
+        append_child(&panel, &second);
+        scene.layout();
+        let inserted = red_border(20.0);
+        insert_child(&panel, 0, &inserted);
+        scene.layout();
+        scene.frame(0);
+        scene.frame(100);
+        scene.frame(200);
+        [inserted, first, second]
+            .iter()
+            .map(|child| {
+                let slot = slot(child);
+                (slot.y, slot.height)
+            })
+            .collect()
+    }
+
+    let with_transition = run(true);
+    let without_transition = run(false);
+    assert_eq!(
+        with_transition, without_transition,
+        "final layout slots are identical with and without the transition"
+    );
+    assert_eq!(with_transition, vec![(0.0, 20.0), (20.0, 20.0), (40.0, 20.0)]);
+}
+
+#[test]
+fn reorder_transition_animates_displaced_siblings() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    let reorder = ReorderThemeTransition::create();
+    set_object(
+        &panel,
+        PROP_PANEL_CHILDRENTRANSITIONS,
+        &transition_collection(&reorder),
+    );
+    scene.host(&panel);
+    scene.layout();
+
+    let a = red_border(20.0);
+    let b = red_border(20.0);
+    let c = red_border(20.0);
+    append_child(&panel, &a);
+    append_child(&panel, &b);
+    append_child(&panel, &c);
+    scene.layout();
+    assert_eq!(slot(&a).y, 0.0);
+    assert_eq!(slot(&b).y, 20.0);
+    assert_eq!(slot(&c).y, 40.0);
+
+    // Reorder: move `a` after `c` (remove + insert at the end).
+    remove_child_at(&panel, 0);
+    insert_child(&panel, 2, &a);
+    scene.layout();
+
+    // New order: b=0, c=20, a=40. The displaced siblings animate; the reordered item appears.
+    assert_eq!(slot(&b).y, 0.0);
+    assert_eq!(slot(&c).y, 20.0);
+    assert_eq!(slot(&a).y, 40.0);
+    assert!(is_transitioning(&b), "the first displaced sibling animates");
+    assert!(is_transitioning(&c), "the second displaced sibling animates");
+    assert!(!is_transitioning(&a), "the reordered item appears at its new slot");
+    assert_eq!(translate(&b), (0.0, 20.0));
+    assert_eq!(translate(&c), (0.0, 20.0));
+
+    scene.frame(0);
+    scene.frame(50);
+    // Stagger: the first sibling has started (0 ms step), the second waits for its 50 ms step.
+    let b_translate = translate(&b).1;
+    assert!(
+        b_translate < 20.0 && b_translate > 0.0,
+        "first sibling moved at 50 ms, got {b_translate}"
+    );
+    assert_eq!(
+        translate(&c).1,
+        20.0,
+        "second sibling waits for its stagger step"
+    );
+
+    scene.frame(250);
+    assert_eq!(translate(&b), (0.0, 0.0));
+    assert_eq!(translate(&c), (0.0, 0.0));
+    assert!(!is_transitioning(&b));
+    assert!(!is_transitioning(&c));
+}
+
+// ---- Ported Given_TransitionTarget rows ---------------------------------------------------
+
+/// Uno `When_TranslateX_Moves_Pixels_But_Not_Layout`: a translate transform moves the visual
+/// without changing the layout slot or ActualOffset. Adapted: WinUI/Uno animate the internal
+/// `TransitionTarget` layer; this port's stand-in is the element's `CompositeTransform` on
+/// `RenderTransform`.
+#[test]
+fn when_translate_x_moves_pixels_but_not_layout() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    scene.host(&panel);
+    scene.layout();
+
+    let child = red_border(20.0);
+    append_child(&panel, &child);
+    scene.layout();
+    let slot_before = slot(&child);
+    let offset_before = UIElement::layout_offset(&child);
+
+    let transform = CompositeTransform::create();
+    CompositeTransform::set_translate_x(&transform, 50.0).expect("translate");
+    set_object(&child, PROP_UIELEMENT_RENDERTRANSFORM, &transform);
+    scene.frame(0);
+
+    assert_eq!(slot(&child), slot_before, "the layout slot is unchanged");
+    assert_eq!(
+        UIElement::layout_offset(&child),
+        offset_before,
+        "ActualOffset is unchanged"
+    );
+    let matrix = UIElement::transform_to_visual(&child, Some(&panel));
+    assert_eq!(
+        matrix.offset_x,
+        f64::from(offset_before.x) + 50.0,
+        "the visual transform carries the translate on top of the layout offset"
+    );
+    assert_eq!(matrix.offset_y, f64::from(offset_before.y));
+}
+
+/// Uno `When_No_TransitionTarget_Unaffected`: an element with no transition keeps its own
+/// opacity and has no transition target / render transform.
+#[test]
+fn when_no_transition_target_unaffected() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    scene.host(&panel);
+    scene.layout();
+
+    let child = red_border(20.0);
+    support::set_f64(&child, PROP_UIELEMENT_OPACITY, 0.5);
+    append_child(&panel, &child);
+    scene.layout();
+    scene.frame(0);
+
+    assert_eq!(opacity(&child), 0.5, "element opacity is unaffected");
+    assert_eq!(translate(&child), (0.0, 0.0), "no transition transform");
+    assert_eq!(TransitionTarget::active_count(), 0);
+    assert!(!is_transitioning(&child));
+}
+
+/// Uno `When_TransitionTarget_Removed_Restores_Element`: once the transition is over the
+/// element's animated values are cleared (opacity restored to its base value) and the remaining
+/// elements are unaffected. Adapted: the transition ends when the leave storyboard completes.
+#[test]
+fn when_transition_target_removed_restores_element() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    let add_delete = AddDeleteThemeTransition::create();
+    set_object(
+        &panel,
+        PROP_PANEL_CHILDRENTRANSITIONS,
+        &transition_collection(&add_delete),
+    );
+    scene.host(&panel);
+    scene.layout();
+
+    let keep = red_border(20.0);
+    let leaving = red_border(20.0);
+    append_child(&panel, &keep);
+    append_child(&panel, &leaving);
+    scene.layout();
+    // Let the AddDelete add animations finish first.
+    scene.frame(0);
+    scene.frame(200);
+    assert_eq!(opacity(&keep), 1.0);
+    assert_eq!(opacity(&leaving), 1.0);
+
+    remove_child_at(&panel, 1);
+    scene.frame(0);
+    scene.frame(50);
+    let mid = opacity(&leaving);
+    assert!(mid > 0.0 && mid < 1.0, "leaving opacity mid-animation, got {mid}");
+
+    scene.frame(167);
+    assert_eq!(TransitionTarget::active_count(), 0);
+    assert!(!is_live(&leaving));
+    assert_eq!(
+        opacity(&leaving),
+        1.0,
+        "the animated opacity is cleared when the transition ends"
+    );
+    assert_eq!(opacity(&keep), 1.0, "the remaining element is unaffected");
+    assert_eq!(
+        slot(&keep),
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 20.0
+        },
+        "the remaining element keeps its layout slot"
+    );
 }
 

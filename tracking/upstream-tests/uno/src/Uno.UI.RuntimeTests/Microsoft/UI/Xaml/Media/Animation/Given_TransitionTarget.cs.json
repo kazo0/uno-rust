@@ -1,0 +1,56 @@
+{
+  "blob": "70365f35ee3f96cfb1a386bd353384a5d85c4fe4",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_TransitionTarget.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:TransitionTarget is not a XamlOM public type; element opacity is already covered by the theme animation suite",
+      "name": "When_Opacity_Multiplies_Element_Opacity"
+    },
+    {
+      "disposition": "n/a:TransitionTarget is not a XamlOM public type",
+      "name": "When_Opacity_Out_Of_Range_Is_Clamped"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TranslateX_Moves_Pixels_But_Not_Layout"
+    },
+    {
+      "disposition": "n/a:TransitionTarget is not a XamlOM public type; translate animations are covered by theme_animations.rs",
+      "name": "When_TranslateX_Animated_By_Reference"
+    },
+    {
+      "disposition": "n/a:TransitionTarget is not a XamlOM public type; scale about TransformOrigin is covered by transforms.rs",
+      "name": "When_ScaleX_About_TransformOrigin"
+    },
+    {
+      "disposition": "n/a:TransitionTarget is not a XamlOM public type; transform composition is covered by transforms.rs",
+      "name": "When_Transform_Composes_After_RenderTransform"
+    },
+    {
+      "disposition": "n/a:clip-layer transforms and hit testing are not wired until Phase 5 (input) and the clip layer is not in the API model",
+      "name": "When_ClipTransform_Clips_Sticky_And_HitTest"
+    },
+    {
+      "disposition": "n/a:TransitionTarget clip layer is not in the API model",
+      "name": "When_ClipTransform_About_ClipTransformOrigin"
+    },
+    {
+      "disposition": "n/a:TransitionTarget clip layer is not in the API model",
+      "name": "When_ClipTransform_Intersects_Explicit_Clip"
+    },
+    {
+      "disposition": "n/a:TransitionTarget is not a XamlOM public type; FlowDirection is covered by render_parity.rs",
+      "name": "When_RightToLeft_Transform_Applies_Before_Flip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_TransitionTarget_Unaffected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TransitionTarget_Removed_Restores_Element"
+    }
+  ]
+}
