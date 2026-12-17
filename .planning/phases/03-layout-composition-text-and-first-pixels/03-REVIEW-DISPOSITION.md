@@ -6,34 +6,34 @@ findings:
   - id: WR-01
     severity: warning
     disposition: open
-    title: "The non-MSAA config picker can choose a format with no stencil buffer, unlike Uno"
+    title: "`--all` silently ignores `--policy` (and any other argument)"
   - id: WR-02
     severity: warning
     disposition: open
-    title: "The animated-GIF test passes even when the GIF never animates"
+    title: "The result line does not name the policy file, and any file is accepted"
   - id: IN-01
     severity: info
     disposition: open
-    title: "Corner bounds in the test are magic numbers tied to `scene::image`'s size"
+    title: "The policy header lists two GPUs but not which one rendered"
   - id: IN-02
     severity: info
     disposition: open
-    title: "The max sample count is queried through FFI on every frame"
+    title: "The frozen tolerance rests on one capture per scale"
   - id: IN-03
     severity: info
     disposition: open
-    title: "The test name `unrenderable_format_wraps_without_msaa` overstates what it checks"
+    title: "`load_policy` silently takes the last value when a key is duplicated"
   - id: IN-04
     severity: info
     disposition: open
-    title: "The `hello` size subject now carries app-only code"
+    title: "The README says \"This machine\" right after describing a different machine"
   - id: IN-05
     severity: info
     disposition: open
     title: "Fourth copy of the oracle desired-size comparison loop"
 open: 7
 total: 7
-recorded: 2026-12-17T14:55:04.934Z
+recorded: 2026-12-17T17:04:25.314Z
 ---
 
 # Phase 03: Code Review Disposition
