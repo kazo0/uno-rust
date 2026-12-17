@@ -219,7 +219,7 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 9/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
+**Plans**: 10/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
 
 Plans:
 **Wave 1**
@@ -242,7 +242,7 @@ Plans:
 - [x] 04-08-PLAN.md — Style: TargetType/BasedOn/sealing, implicit styles, `DefaultStyleKey` generic-dictionary registry, built-in styles on Control enter (RES-03, RES-04)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 04-10-PLAN.md — Templates: `TemplateFactory` recipe (D-05), lazy ApplyTemplate, OnApplyTemplate timing, GetTemplateChild, TemplateBinding, ContentControl default template, TemplateSettings, DataTemplate/ItemsPanelTemplate objects (TMPL-01, TMPL-02, TMPL-03)
+- [x] 04-10-PLAN.md — Templates: `TemplateFactory` recipe (D-05), lazy ApplyTemplate, OnApplyTemplate timing, GetTemplateChild, TemplateBinding, ContentControl default template, TemplateSettings, DataTemplate/ItemsPanelTemplate objects (TMPL-01, TMPL-02, TMPL-03)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 04-11-PLAN.md — VisualStateManager: GoToState, animation-precedence setters, VisualTransitions, State/Adaptive triggers, CurrentStateChanging/Changed, CustomVisualStateManager (TMPL-04)
@@ -418,7 +418,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
-| 4. Styling, Templating, Animation and Binding | 9/14 | In Progress | - |
+| 4. Styling, Templating, Animation and Binding | 10/14 | In Progress | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
