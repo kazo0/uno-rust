@@ -3306,3 +3306,15 @@ fn grid_relayouts_after_definitions_cleared_and_readded() {
     assert_rect(slot_of(&first), rect(0.0, 0.0, 100.0, 30.0), "row 0 child slot");
     assert_rect(slot_of(&second), rect(0.0, 30.0, 100.0, 70.0), "row 1 child slot");
 }
+
+#[test]
+fn grid_relayouts_on_height_change_after_readd() {
+    let (root, _first, second, first_row) = build_cleared_and_readded_grid();
+    set_grid_length(
+        &first_row,
+        PROP_ROWDEFINITION_HEIGHT,
+        grid_length(50.0, GridUnitType::Pixel),
+    );
+    root.layout().expect("layout after height change");
+    assert_rect(slot_of(&second), rect(0.0, 50.0, 100.0, 50.0), "row 1 child slot");
+}
