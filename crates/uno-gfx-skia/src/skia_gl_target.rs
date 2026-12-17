@@ -191,3 +191,28 @@ impl Drop for SkiaGlTarget {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_msaa_framebuffer_stays_zero() {
+        assert_eq!(clamp_sample_count(0, 4), 0);
+    }
+
+    #[test]
+    fn sample_count_above_skia_max_is_clamped() {
+        assert_eq!(clamp_sample_count(16, 4), 4);
+    }
+
+    #[test]
+    fn supported_sample_count_passes_through() {
+        assert_eq!(clamp_sample_count(4, 8), 4);
+    }
+
+    #[test]
+    fn unrenderable_format_wraps_without_msaa() {
+        assert_eq!(clamp_sample_count(8, 0), 0);
+    }
+}
