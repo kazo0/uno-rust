@@ -219,7 +219,7 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 13/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
+**Plans**: 14/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
 
 Plans:
 **Wave 1**
@@ -254,7 +254,7 @@ Plans:
 - [x] 04-13-PLAN.md — DataTemplateSelector realisation and the minimal non-virtualizing ItemsControl: ItemTemplate/ItemContainerStyle/ItemsPanel, GroupStyle storage, ContentPresenter content path (TMPL-05)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 04-14-PLAN.md — Phase integration suites: template-internal theme flips, state-change suite with transitions and theme animations, strict-diagnostics suites (D-06), full phase gate + VALIDATION map (RES-02, RES-05, TMPL-04, ANIM-03)
+- [x] 04-14-PLAN.md — Phase integration suites: template-internal theme flips, state-change suite with transitions and theme animations, strict-diagnostics suites (D-06), full phase gate + VALIDATION map (RES-02, RES-05, TMPL-04, ANIM-03)
 
 ### Phase 5: Input, Focus, Gestures and Popups
 **Goal**: Pointer, touch, pen, keyboard, focus and IME input reach elements through hit testing and routed events exactly as in WinUI, with a manipulation engine and a popup layer ready for the controls, and the pump-driven host contract complete.
@@ -468,7 +468,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
-| 4. Styling, Templating, Animation and Binding | 13/14 | In Progress | - |
+| 4. Styling, Templating, Animation and Binding | 14/14 | In Progress | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
