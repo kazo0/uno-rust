@@ -65,8 +65,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **RES-01**: `ResourceDictionary` with `MergedDictionaries`, `ThemeDictionaries`, `Source="ms-appx:///…"`, lazy values, `x:Key`, `x:Shared`.
 - [ ] **RES-02**: `StaticResource` (parse-time) and live `ThemeResource` re-resolution on theme and `RequestedTheme` change.
-- [ ] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
-- [ ] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
+- [x] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
+- [x] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
 - [ ] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
 - [ ] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
 - [ ] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
@@ -241,8 +241,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REND-03 | Phase 3 | Complete |
 | RES-01 | Phase 4 | Complete |
 | RES-02 | Phase 4 | Pending |
-| RES-03 | Phase 4 | Pending |
-| RES-04 | Phase 4 | Pending |
+| RES-03 | Phase 4 | Complete |
+| RES-04 | Phase 4 | Complete |
 | RES-05 | Phase 4 | Pending |
 | RES-06 | Phase 6 | Pending |
 | RES-07 | Phase 6 | Pending |
