@@ -151,6 +151,12 @@ impl Storyboard {
         })
     }
 
+    /// The property set by [`Storyboard::set_target_property_index`] (the manual target
+    /// property a theme generator or VSM setter uses).
+    pub fn target_property_index(timeline: &DependencyObject) -> Option<PropertyIndex> {
+        with_state(timeline, |s| s.manual_target_property)
+    }
+
     /// `Storyboard.SetTargetName` (the `Storyboard.TargetName` attached property).
     pub fn set_target_name(
         timeline: &Strong<DependencyObject>,

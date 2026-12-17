@@ -69,6 +69,9 @@ pub mod shapes;
 pub mod span;
 pub mod stack_panel;
 pub mod text_block;
+pub mod theme_animation_base;
+pub mod theme_animations;
+pub mod theme_generator;
 pub mod transform;
 pub mod transform_group;
 pub mod ui_element;
@@ -152,6 +155,12 @@ pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;
 pub use text_block::TextBlock;
+pub use theme_animation_base::ThemeAnimationBase;
+pub use theme_animations::{FadeInThemeAnimation, FadeOutThemeAnimation};
+pub use theme_generator::{
+    ThemeGenerator, ThemeGeneratorHelper, TimingFunction, TransformType,
+    ThemeAnimationTransform,
+};
 pub use transform::{RotateTransform, ScaleTransform, SkewTransform, Transform, TranslateTransform};
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;

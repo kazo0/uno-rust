@@ -65,6 +65,7 @@ use crate::shapes::{Ellipse, Line, Path, Polygon, Polyline, Rectangle};
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
+use crate::theme_animations::{FadeInThemeAnimation, FadeOutThemeAnimation};
 use crate::transform::{RotateTransform, ScaleTransform, SkewTransform, TranslateTransform};
 use crate::transform_group::{TransformCollection, TransformGroup};
 use crate::ui_element::UIElement;
@@ -129,6 +130,8 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    FadeInThemeAnimation::class_vtable(),       // 717
+    FadeOutThemeAnimation::class_vtable(),      // 718
     &ARC_SEGMENT_VTABLE,                        // 764
     &BEZIER_SEGMENT_VTABLE,                     // 765
     CompositeTransform::class_vtable(),         // 772
