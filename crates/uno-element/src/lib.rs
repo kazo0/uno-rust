@@ -88,6 +88,7 @@ pub mod transform;
 pub mod transition;
 pub mod transition_collection;
 pub mod transform_group;
+pub mod transition_target;
 pub mod ui_element;
 pub mod ui_element_collection;
 pub mod user_control;
@@ -207,6 +208,7 @@ pub use tool_tip_template_settings::ToolTipTemplateSettings;
 pub use transform::{RotateTransform, ScaleTransform, SkewTransform, Transform, TranslateTransform};
 pub use transition::Transition;
 pub use transition_collection::TransitionCollection;
+pub use transition_target::TransitionTarget;
 pub use simple_transitions::{
     BrushTransition, ContentThemeTransition, EdgeUIThemeTransition, NavigationTransitionInfo,
     PaneThemeTransition, PopupThemeTransition, ScalarTransition, Vector3Transition,

@@ -229,6 +229,20 @@ pub fn size_changed_queue_len() -> usize {
     LAYOUT.with(|layout| layout.borrow().size_changed_queue.len())
 }
 
+/// Routes a child removed from a live container through a [`TransitionTarget`] when the
+/// container (or the child) declares an `AddDeleteThemeTransition` (ANIM-03, D-07). The target
+/// keeps the child alive and renders its fade-out until the storyboard completes, then runs the
+/// normal leave sequence. Returns `true` when the target owns the leave sequence; `false` means
+/// the caller must leave the child immediately.
+///
+/// [`TransitionTarget`]: crate::transition_target::TransitionTarget
+pub(crate) fn begin_delete_transition(
+    owner: &Strong<DependencyObject>,
+    child: &Strong<DependencyObject>,
+) -> bool {
+    crate::transition_target::TransitionTarget::begin_leave(owner, child)
+}
+
 /// `CLayoutManager::RaiseSizeChangedEvents` (LayoutManager.cpp:571-605): drains the queue in
 /// batches, raising each batch in reverse queue order. Handlers may queue more requests while
 /// they run, so the queue is moved out before any handler is invoked (ADR 0003).

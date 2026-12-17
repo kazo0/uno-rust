@@ -51,9 +51,15 @@ pub fn frame(
     root.reset_recorded_element_count();
     let container = root.composition_root();
     if let Some(content) = root.root_visual() {
+        // Leaving elements held by transition targets render on top of the live tree (WinUI's
+        // TransitionRoot, D-07).
+        let transition_targets = crate::transition_target::TransitionTarget::active_elements();
         let mut elements = Vec::new();
         collect_elements(&content, &mut elements);
-        sync_visual_tree(&content, &container);
+        for target in &transition_targets {
+            collect_elements(target, &mut elements);
+        }
+        sync_visual_tree(&content, &container, &transition_targets);
         let recorded = record_dirty_elements(&elements, factory);
         root.set_recorded_element_count(recorded);
     } else {
@@ -91,9 +97,28 @@ fn collect_elements(root: &Strong<DependencyObject>, out: &mut Vec<Strong<Depend
 }
 
 /// Synchronises every element's visual with layout and makes each container visual's children
-/// mirror the live tree order.
-fn sync_visual_tree(root: &Strong<DependencyObject>, root_container: &ContainerVisual) {
-    reconcile_children(root_container.as_visual(), &[UIElement::visual(root)]);
+/// mirror the live tree order. Transition-target elements (leaving elements mid-animation) are
+/// appended to the root container above the live tree.
+fn sync_visual_tree(
+    root: &Strong<DependencyObject>,
+    root_container: &ContainerVisual,
+    transition_targets: &[Strong<DependencyObject>],
+) {
+    let mut desired: Vec<Visual> = vec![UIElement::visual(root)];
+    desired.extend(
+        transition_targets
+            .iter()
+            .map(|target| UIElement::visual(target)),
+    );
+    reconcile_children(root_container.as_visual(), &desired);
+    sync_subtree(root);
+    for target in transition_targets {
+        sync_subtree(target);
+    }
+}
+
+/// Synchronises one element and its descendants' visuals with layout.
+fn sync_subtree(root: &Strong<DependencyObject>) {
     let mut stack = vec![root.clone()];
     while let Some(element) = stack.pop() {
         UIElement::sync_visual(&element);

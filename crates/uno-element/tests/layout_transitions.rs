@@ -12,12 +12,14 @@
 
 mod support;
 
-use uno_base::Strong;
+use uno_base::{Strong, live_objects};
 use uno_element::{
-    Border, EntranceThemeTransition, Panel, RepositionThemeTransition, StackPanel,
-    TransitionCollection, TransitionKind, UIElement, UIElementCollection, activate,
-    composition_target, is_transitioning, layout_transition,
+    AddDeleteThemeTransition, Border, EntranceThemeTransition, Grid, Panel,
+    RepositionThemeTransition, StackPanel, TransitionCollection, TransitionKind, TransitionTarget,
+    UIElement, UIElementCollection, activate, composition_target, is_live, is_transitioning,
+    layout_transition,
 };
+use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::*;
@@ -119,6 +121,23 @@ fn red_brush() -> Strong<DependencyObject> {
     brush
 }
 
+fn white_brush() -> Strong<DependencyObject> {
+    let brush = SolidColorBrush::create();
+    brush
+        .set_value(
+            PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+            Value::Struct(StructValue::Color(Color {
+                a: 255,
+                r: 255,
+                g: 255,
+                b: 255,
+            })),
+        )
+        .expect("color");
+    brush
+}
+
+
 fn red_border(height: f64) -> Strong<DependencyObject> {
     let border = Border::create();
     support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
@@ -138,6 +157,10 @@ fn insert_child(parent: &Strong<DependencyObject>, index: u32, child: &Strong<De
         .expect("insert child");
 }
 
+fn remove_child_at(parent: &Strong<DependencyObject>, index: u32) {
+    let children = Panel::children(parent).expect("panel children");
+    UIElementCollection::remove_at(&children, index).expect("remove child");
+}
 
 fn transition_collection(transition: &Strong<DependencyObject>) -> Strong<DependencyObject> {
     let collection = TransitionCollection::create();
@@ -145,6 +168,54 @@ fn transition_collection(transition: &Strong<DependencyObject>) -> Strong<Depend
     collection
 }
 
+
+struct Pixels {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+impl Pixels {
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let index = ((y * self.width + x) * 4) as usize;
+        [
+            self.rgba[index],
+            self.rgba[index + 1],
+            self.rgba[index + 2],
+            self.rgba[index + 3],
+        ]
+    }
+
+    /// Whether any pixel in `[x0, x1) x [y0, y1)` is reddish (a fading red Border over white).
+    fn has_reddish(&self, x0: u32, y0: u32, x1: u32, y1: u32) -> bool {
+        (y0..y1.min(self.height)).any(|y| {
+            (x0..x1.min(self.width)).any(|x| {
+                let [r, g, b, _] = self.pixel(x, y);
+                r > 200 && g < 180 && b < 180
+            })
+        })
+    }
+}
+
+fn render(scene: &Scene, now_ms: u64) -> Pixels {
+    let snapshot = composition_target::frame(
+        &scene.root.content_root(),
+        &scene.factory,
+        now_ms * 1_000_000,
+    )
+    .expect("frame");
+    let (width, height) = snapshot.size_px;
+    let mut target = scene
+        .factory
+        .create_software_target(width, height)
+        .expect("software target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    Pixels {
+        width,
+        height,
+        rgba: target.read_pixels(),
+    }
+}
 
 // ---- Task 1 (tracer): EntranceThemeTransition on the layout pass --------------------------
 
@@ -308,5 +379,199 @@ fn no_transition_immediate() {
             height: 20.0
         }
     );
+}
+
+
+// ---- Task 2: TransitionTarget keeps leaving elements animating, then releases -------------
+
+#[test]
+fn delete_animates_out() {
+    let scene = Scene::new();
+    let grid = Grid::create();
+    set_object(&grid, PROP_PANEL_BACKGROUND, &white_brush());
+    let panel = StackPanel::create();
+    let add_delete = AddDeleteThemeTransition::create();
+    set_object(
+        &panel,
+        PROP_PANEL_CHILDRENTRANSITIONS,
+        &transition_collection(&add_delete),
+    );
+    append_child(&grid, &panel);
+    scene.host(&grid);
+    scene.layout();
+
+    let child = red_border(20.0);
+    append_child(&panel, &child);
+    scene.layout();
+    // Let the AddDelete load animation (the add half) finish before removing the child.
+    scene.frame(0);
+    scene.frame(200);
+    let before = render(&scene, 200);
+    assert!(before.has_reddish(10, 5, 100, 15), "the child draws before removal");
+
+    remove_child_at(&panel, 0);
+    assert_eq!(TransitionTarget::active_count(), 1, "a transition target owns the leave");
+    assert!(is_live(&child), "the leaving child stays alive during the out-animation");
+    assert!(child.parent().is_some(), "the child stays parented visually");
+
+    // Mid-animation: the child is still drawn (fading) even though it is no longer a child of
+    // the panel. The first frame after Begin anchors the storyboard clock at 0, the second
+    // advances it.
+    scene.frame(0);
+    let mid = render(&scene, 50);
+    assert!(
+        mid.has_reddish(10, 5, 100, 15),
+        "the leaving element's record is still drawn while it animates out"
+    );
+    let mid_opacity = opacity(&child);
+    assert!(
+        mid_opacity > 0.0 && mid_opacity < 1.0,
+        "fading out, got {mid_opacity}"
+    );
+    assert_eq!(
+        slot(&child),
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 20.0
+        },
+        "the leaving element keeps its last layout slot"
+    );
+}
+
+/// Warms up this scene's frame pipeline (the Skia factory and shared compositor lazily create a
+/// few objects on the first frame), so the lifetime assertions below measure only transition
+/// objects.
+fn warm_up_scene(scene: &Scene) {
+    let panel = StackPanel::create();
+    scene.host(&panel);
+    scene.layout();
+    let child = red_border(20.0);
+    append_child(&panel, &child);
+    scene.layout();
+    scene.frame(0);
+    scene
+        .root
+        .content_root()
+        .set_root_visual(None)
+        .expect("detach root");
+    scene.root.pump();
+}
+
+#[test]
+fn released_after_complete() {
+    let scene = Scene::new();
+    warm_up_scene(&scene);
+    let baseline = live_objects();
+    {
+        let panel = StackPanel::create();
+        let add_delete = AddDeleteThemeTransition::create();
+        set_object(
+            &panel,
+            PROP_PANEL_CHILDRENTRANSITIONS,
+            &transition_collection(&add_delete),
+        );
+        scene.host(&panel);
+        scene.layout();
+
+        let child = red_border(20.0);
+        append_child(&panel, &child);
+        scene.layout();
+        // Let the AddDelete add animation finish first.
+        scene.frame(0);
+        scene.frame(200);
+
+        let weak = child.downgrade();
+        remove_child_at(&panel, 0);
+        assert_eq!(TransitionTarget::active_count(), 1);
+
+        scene.frame(0);
+        scene.frame(50);
+        assert_eq!(TransitionTarget::active_count(), 1, "still animating at 50 ms");
+        scene.frame(167);
+        assert_eq!(TransitionTarget::active_count(), 0, "released on completion");
+        assert!(!is_live(&child), "the element left the live tree");
+        assert!(child.parent().is_none(), "the element's parent link is cleared");
+        // The queued Unloaded raise holds the element until the next pump.
+        scene.root.pump();
+
+        scene.root.content_root().set_root_visual(None).expect("detach root");
+        scene.root.pump();
+        drop(child);
+        assert!(
+            weak.upgrade().is_none(),
+            "the transition target released the leaving element exactly once"
+        );
+    }
+    assert!(
+        live_objects() <= baseline,
+        "no live object leaked: {} > {baseline}",
+        live_objects()
+    );
+}
+
+#[test]
+fn delete_transition_released_on_root_teardown() {
+    let scene = Scene::new();
+    warm_up_scene(&scene);
+    let baseline = live_objects();
+    {
+        let panel = StackPanel::create();
+        let add_delete = AddDeleteThemeTransition::create();
+        set_object(
+            &panel,
+            PROP_PANEL_CHILDRENTRANSITIONS,
+            &transition_collection(&add_delete),
+        );
+        scene.host(&panel);
+        scene.layout();
+
+        let child = red_border(20.0);
+        append_child(&panel, &child);
+        scene.layout();
+        // Let the AddDelete add animation finish first.
+        scene.frame(0);
+        scene.frame(200);
+
+        let weak = child.downgrade();
+        remove_child_at(&panel, 0);
+        assert_eq!(TransitionTarget::active_count(), 1);
+
+        // The root goes away while the out-animation is still running: the target releases the
+        // element instead of stranding it (T-04-33).
+        scene.root.content_root().set_root_visual(None).expect("detach root");
+        assert_eq!(TransitionTarget::active_count(), 0);
+        assert!(!is_live(&child));
+        assert!(child.parent().is_none());
+        scene.root.pump();
+        drop(child);
+        assert!(
+            weak.upgrade().is_none(),
+            "the target released the leaving element on teardown"
+        );
+    }
+    assert!(
+        live_objects() <= baseline,
+        "no live object leaked: {} > {baseline}",
+        live_objects()
+    );
+}
+
+#[test]
+fn no_transition_leaves_immediately() {
+    let scene = Scene::new();
+    let panel = StackPanel::create();
+    scene.host(&panel);
+    scene.layout();
+
+    let child = red_border(20.0);
+    append_child(&panel, &child);
+    scene.layout();
+
+    remove_child_at(&panel, 0);
+    assert!(!is_live(&child), "leaves immediately without a transition");
+    assert!(child.parent().is_none());
+    assert_eq!(TransitionTarget::active_count(), 0);
 }
 

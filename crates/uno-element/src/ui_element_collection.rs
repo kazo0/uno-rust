@@ -61,7 +61,9 @@ fn child_removing(child: &Strong<DependencyObject>) {
 }
 
 /// Detaches a removed child: leaves it when live and clears its parent link only when that
-/// link names `owner` (a stolen child keeps its other parent).
+/// link names `owner` (a stolen child keeps its other parent). A child removed from a live
+/// container that declares an `AddDeleteThemeTransition` is handed to a `TransitionTarget`
+/// instead (the layout manager owns its leave sequence until the out-animation completes).
 fn detach_child(owner: Option<&Strong<DependencyObject>>, value: &Value) {
     let Some(owner) = owner else {
         return;
@@ -70,6 +72,9 @@ fn detach_child(owner: Option<&Strong<DependencyObject>>, value: &Value) {
         return;
     };
     if child.parent().is_some_and(|parent| parent.ptr_eq(owner)) {
+        if crate::layout_manager::begin_delete_transition(owner, child) {
+            return;
+        }
         child_removing(child);
         child.set_parent(None);
     }
