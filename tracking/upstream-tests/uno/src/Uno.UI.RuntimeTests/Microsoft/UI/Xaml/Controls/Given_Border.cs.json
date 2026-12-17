@@ -73,7 +73,7 @@
       "name": "When_Clipped_With_TransformMatrix"
     },
     {
-      "disposition": "awaiting:03-21:shapes",
+      "disposition": "ported",
       "name": "When_CornerRadius"
     },
     {

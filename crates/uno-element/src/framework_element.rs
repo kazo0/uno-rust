@@ -155,7 +155,7 @@ fn alignment_vertical(element: &DependencyObject) -> i64 {
 
 /// `CFrameworkElement::GetMinMax` (`framework.cpp:1130-1173`): applies `Width`/`Height` to
 /// `Min*`/`Max*` (Min wins over Max) and layout-rounds the finite values.
-fn get_min_max(element: &DependencyObject, scale: f32) -> (f32, f32, f32, f32) {
+pub(crate) fn get_min_max(element: &DependencyObject, scale: f32) -> (f32, f32, f32, f32) {
     let is_default_height = f64_property(element, PROP_FRAMEWORKELEMENT_HEIGHT).is_nan();
     let is_default_width = f64_property(element, PROP_FRAMEWORKELEMENT_WIDTH).is_nan();
     let user_height = f64_property(element, PROP_FRAMEWORKELEMENT_HEIGHT);

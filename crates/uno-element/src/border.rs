@@ -408,7 +408,7 @@ fn corner_radii(
         },
         bottom_left: PointF {
             x: left_bottom as f32,
-            y: left_bottom as f32,
+            y: bottom_left as f32,
         },
     }
 }

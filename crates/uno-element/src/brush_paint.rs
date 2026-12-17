@@ -30,6 +30,7 @@ use uno_gfx::{ClipOp, DrawingFactory, DrawingSession, GradientTileMode, RectF, R
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BRUSH_RELATIVETRANSFORM, PROP_PANEL_BACKGROUND,
+    PROP_SHAPE_FILL, PROP_SHAPE_STROKE, TYPE_SHAPE,
     PROP_BRUSH_TRANSFORM, PROP_GRADIENTBRUSH_GRADIENTSTOPS, PROP_TEXTBLOCK_FOREGROUND,
     PROP_XAMLCOMPOSITIONBRUSHBASE_FALLBACKCOLOR, TYPE_BORDER, TYPE_GRADIENTBRUSH,
     TYPE_LINEARGRADIENTBRUSH, TYPE_PANEL, TYPE_RADIALGRADIENTBRUSH, TYPE_SOLIDCOLORBRUSH,
@@ -210,6 +211,8 @@ fn brush_properties(element: &DependencyObject) -> &'static [u32] {
         &[PROP_TEXTBLOCK_FOREGROUND]
     } else if is_assignable_from(TypeIndex(TYPE_PANEL), type_index) {
         &[PROP_PANEL_BACKGROUND]
+    } else if is_assignable_from(TypeIndex(TYPE_SHAPE), type_index) {
+        &[PROP_SHAPE_FILL, PROP_SHAPE_STROKE]
     } else {
         &[]
     }

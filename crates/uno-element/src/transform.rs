@@ -157,6 +157,10 @@ pub(crate) fn notify_transform_changed(transform: &DependencyObject) {
             // A brush's Transform/RelativeTransform changed: repaint the brush's owners (Uno
             // `Brush.OnTransformChange` -> `OnInvalidateRender`).
             crate::brush_paint::notify_brush_changed(&current);
+        } else if crate::geometry::Geometry::is_geometry(&current) {
+            // A geometry's Transform changed: re-measure the shapes using it (Uno
+            // `Geometry.OnTransformSubChanged` -> `RaiseGeometryChanged`).
+            crate::geometry::notify_geometry_changed(&current);
         } else if crate::ui_element::is_ui_element(&current) {
             crate::ui_element::UIElement::on_render_transform_changed(&current);
         }

@@ -47,6 +47,19 @@ use crate::rectangle_geometry::RectangleGeometry;
 use crate::relative_panel::RelativePanel;
 use crate::run::Run;
 use crate::scroll_content_presenter::ScrollContentPresenter;
+use crate::double_collection::DoubleCollection;
+use crate::ellipse_geometry::EllipseGeometry;
+use crate::geometry_group::GeometryGroup;
+use crate::line_geometry::LineGeometry;
+use crate::path_figure::PathFigure;
+use crate::path_geometry::PathGeometry;
+use crate::path_segments::{
+    ARC_SEGMENT_VTABLE, BEZIER_SEGMENT_VTABLE, LINE_SEGMENT_VTABLE, PATH_SEGMENT_COLLECTION_VTABLE,
+    POLY_BEZIER_SEGMENT_VTABLE, POLY_LINE_SEGMENT_VTABLE, POLY_QUADRATIC_BEZIER_SEGMENT_VTABLE,
+    QUADRATIC_BEZIER_SEGMENT_VTABLE,
+};
+use crate::point_collection::PointCollection;
+use crate::shapes::{Ellipse, Line, Path, Polygon, Polyline, Rectangle};
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
@@ -92,6 +105,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     UserControl::class_vtable(),                // 14
     &DEPENDENCY_OBJECT_VTABLE,                  // 15
     FrameworkElement::class_vtable(),           // 16
+    Rectangle::class_vtable(),                  // 19
     Canvas::class_vtable(),                     // 227
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
@@ -112,13 +126,30 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    &ARC_SEGMENT_VTABLE,                        // 764
+    &BEZIER_SEGMENT_VTABLE,                     // 765
     CompositeTransform::class_vtable(),         // 772
+    DoubleCollection::class_vtable(),           // 774
+    EllipseGeometry::class_vtable(),            // 776
     FontFamily::class_vtable(),                 // 779
+    GeometryGroup::collection_class_vtable(),   // 782
+    GeometryGroup::class_vtable(),              // 783
     GradientBrush::class_vtable(),              // 784
     GradientStop::class_vtable(),               // 786
     GradientStopCollection::class_vtable(),     // 787
+    LineGeometry::class_vtable(),               // 805
+    &LINE_SEGMENT_VTABLE,                       // 806
     LinearGradientBrush::class_vtable(),        // 807
     MatrixTransform::class_vtable(),            // 813
+    PathFigure::class_vtable(),                 // 819
+    PathFigure::collection_class_vtable(),      // 820
+    PathGeometry::class_vtable(),               // 821
+    &PATH_SEGMENT_COLLECTION_VTABLE,            // 823
+    PointCollection::class_vtable(),            // 827
+    &POLY_BEZIER_SEGMENT_VTABLE,                // 828
+    &POLY_LINE_SEGMENT_VTABLE,                  // 829
+    &POLY_QUADRATIC_BEZIER_SEGMENT_VTABLE,      // 830
+    &QUADRATIC_BEZIER_SEGMENT_VTABLE,           // 832
     RectangleGeometry::class_vtable(),          // 833
     RotateTransform::class_vtable(),            // 836
     ScaleTransform::class_vtable(),             // 837
@@ -128,6 +159,11 @@ pub static VTABLES: &[&ClassVTable] = &[
     TransformGroup::class_vtable(),             // 849
     TranslateTransform::class_vtable(),         // 850
     XamlCompositionBrushBase::class_vtable(),   // 852
+    Ellipse::class_vtable(),                    // 881
+    Line::class_vtable(),                       // 882
+    Path::class_vtable(),                       // 883
+    Polygon::class_vtable(),                    // 884
+    Polyline::class_vtable(),                   // 885
     RadialGradientBrush::class_vtable(),        // 974
 ];
 
