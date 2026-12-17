@@ -342,15 +342,32 @@ Plans:
 **Plans**: 10 plans
 
 Plans:
+**Wave 1**
 - [ ] 06-01: XAML front end - scanner, parser and backend-neutral typed IR with property elements, content properties, implicit collections, `xmlns` and `using:`, all `x:` directives (XAML-01)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 06-02: Markup extensions - StaticResource, ThemeResource, Binding, TemplateBinding, RelativeSource, `x:Null`, `x:Type`, custom MarkupExtension (XAML-02)
 - [ ] 06-03: Conditional XAML - `mc:Ignorable` and platform prefixes resolved before object-graph building (XAML-03)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 06-04: Runtime loader - object-graph builder, `XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI and from string, full type registry, template content as a replayable factory (XAML-04)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 06-05: Parse diagnostics with line and column, and strict mode for CI (XAML-07)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 06-06: Deferred instantiation - `x:Load`, `x:DeferLoadStrategy`, ElementStub, FindName realisation (TMPL-06)
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 06-07: Resource loading - `ms-appx:///`, `ms-resource:`, `x:Uid` and `.resw`, asset qualifiers, embedded fonts (RES-07)
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 06-08: Application and Window lifecycle (OnLaunched, Resources, RequestedTheme, UnhandledException), and the minimal `Windows.*` subset with typed NotSupported elsewhere (APP-01, APP-05)
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 06-09: Fluent theme as XAML data - `generic.xaml`, `*_themeresources.xaml`, density styles, tokens, corpus parse and ranked-unknowns report, template-contract suite, first templated Button end to end (RES-06)
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 06-10: Projection-readiness gate - metadata provider for host types, subclassable bases with native-to-host callbacks, the C test program (ABI-02, ABI-04)
 
 ### Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery
