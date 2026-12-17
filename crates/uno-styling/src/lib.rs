@@ -6,12 +6,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod application;
+pub mod debug_settings;
 pub mod framework_theming;
 pub mod resource_dictionary;
 pub mod resource_resolver;
 pub mod scoped_resources;
 pub mod theme_resource;
 
+pub use application::Application;
+pub use debug_settings::DebugSettings;
 pub use framework_theming::{
     FixedSystemSettings, SystemSettingsProvider, clear_system_settings, install_system_settings,
     notify_system_settings_changed,
@@ -30,6 +34,12 @@ use uno_props::ClassVTable;
 /// Every class vtable owned by this crate, sorted by `TypeIndex` for binary search (no per-type
 /// registration at startup, PROJECT.md binary-size rule). `uno-element` activation falls through
 /// to this slice after its own `VTABLES`.
+static STYLING_VTABLES: &[&ClassVTable] = &[
+    &debug_settings::DEBUG_SETTINGS_VTABLE,
+    &resource_dictionary::RESOURCE_DICTIONARY_VTABLE,
+    &application::APPLICATION_VTABLE,
+];
+
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    resource_dictionary::VTABLES
+    STYLING_VTABLES
 }

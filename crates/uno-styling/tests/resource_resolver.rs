@@ -242,6 +242,10 @@ fn control_part_type_key_walk_reaches_templated_parent() {
 }
 
 #[test]
-fn application_resources_seam_is_none_until_plan_04_05() {
+fn application_resources_seam_follows_application_resources() {
+    // Before an Application exists the seam is empty; once Application.Resources exists the
+    // resolver falls back to it (plan 04-05 fills the seam).
     assert!(application_resources().is_none());
+    let resources = uno_styling::Application::resources();
+    assert!(application_resources().is_some_and(|seam| seam.ptr_eq(&resources)));
 }

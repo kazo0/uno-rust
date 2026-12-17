@@ -18,6 +18,7 @@ uno-gfx-skia.workspace = true
 uno-text.workspace = true
 uno-imaging.workspace = true
 uno-props.workspace = true
+uno-styling.workspace = true
 uno-types.workspace = true
 
 [dev-dependencies]

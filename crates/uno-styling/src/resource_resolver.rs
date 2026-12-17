@@ -24,7 +24,7 @@ use crate::scoped_resources::{self, ResourceScope};
 /// The application-level dictionary seam (`CCoreServices::GetApplicationResourceDictionary`).
 /// Returns `None` until plan 04-05 installs `Application.Resources`.
 pub fn application_resources() -> Option<Strong<DependencyObject>> {
-    None
+    crate::application::Application::existing_resources()
 }
 
 /// Resolves `key` for `element` in WinUI's lookup order: the element's own `Resources`

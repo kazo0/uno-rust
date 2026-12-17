@@ -147,7 +147,7 @@ pub fn accent_color() -> Color {
 /// The effective application base theme: `Application.RequestedTheme` when it was explicitly
 /// set at runtime (D-13), else the provider's base theme.
 pub fn effective_base_theme() -> Theme {
-    provider_base_theme()
+    crate::application::Application::explicit_requested_theme().unwrap_or_else(provider_base_theme)
 }
 
 fn address(object: &DependencyObject) -> usize {

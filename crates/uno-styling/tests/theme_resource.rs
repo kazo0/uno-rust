@@ -23,10 +23,15 @@ use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{
     BaseSource, ClassVTable, DependencyObject, SolidColorBrush, StructValue, Theme, Value,
 };
+use uno_props::events::{add_handler_record, has_handler, remove_handler_record};
+use uno_styling::application::{APPLICATION_THEME_DARK, APPLICATION_THEME_LIGHT};
 use uno_styling::framework_theming::{
     self, FixedSystemSettings, SystemSettingsProvider, register_theme_root,
 };
-use uno_styling::{ResourceDictionary, set_theme_resource, static_resource};
+use uno_styling::{
+    Application, DebugSettings, ResourceDictionary, application_resources, set_theme_resource,
+    static_resource,
+};
 use uno_types::Color;
 
 thread_local! {
@@ -401,4 +406,107 @@ fn strict_mode_records_theme_resource_unresolved() {
             .all(|record| record.kind == DiagnosticKind::ThemeResourceUnresolved)
     );
     assert_eq!(records[0].key_or_path, "MissingKey");
+}
+
+
+// --- application runtime (D-01a, D-13) ---------------------------------------------------
+
+fn app_themed_dictionary(light: Color, dark: Color) -> Strong<DependencyObject> {
+    let dictionary = ResourceDictionary::create();
+    let light_dictionary = ResourceDictionary::create();
+    let dark_dictionary = ResourceDictionary::create();
+    ResourceDictionary::insert(&light_dictionary, "ThemedBrushColor".into(), color_value(light));
+    ResourceDictionary::insert(&dark_dictionary, "ThemedBrushColor".into(), color_value(dark));
+    ResourceDictionary::insert(&dictionary, "AppKey".into(), Value::Str("app-value".into()));
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", light_dictionary)
+        .expect("Light theme dictionary");
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", dark_dictionary)
+        .expect("Dark theme dictionary");
+    dictionary
+}
+
+/// Uno `Application.RequestedTheme` set/get and `Resources`; D-13 allows a runtime set, which
+/// drives the theme walk over registered roots (the app-level flip of success criterion 2).
+#[test]
+fn application_requested_theme_runtime_set() {
+    framework_theming::install_system_settings(provider(Theme::Light, false, Vec::new()));
+    assert_eq!(Application::requested_theme(), APPLICATION_THEME_LIGHT);
+    assert!(application_resources().is_none(), "no application yet");
+
+    let resources = Application::resources();
+    assert!(ResourceDictionary::is_resource_dictionary(&resources));
+    assert!(
+        application_resources().is_some_and(|seam| seam.ptr_eq(&resources)),
+        "Application.Resources is the resolver's application-level seam"
+    );
+
+    // The application dictionary resolves as the lookup fallback for a brush with no parent.
+    let app_dictionary = app_themed_dictionary(LIGHT_BLUE, DARK_BLUE);
+    Application::set_resources(&app_dictionary).expect("set Application.Resources");
+
+    let page = new_panel("AppPage");
+    let brush = SolidColorBrush::create();
+    attach_brush(&page, &brush);
+    assert!(set_theme_resource(
+        &brush,
+        PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+        "ThemedBrushColor",
+        BaseSource::Local,
+    ));
+    assert_eq!(brush_color(&brush), LIGHT_BLUE);
+    assert_eq!(
+        static_resource(&page, "AppKey"),
+        Some(Value::Str("app-value".into()))
+    );
+    register_theme_root(&page);
+
+    // D-13: setting RequestedTheme at runtime is allowed and walks the tree.
+    Application::set_requested_theme(APPLICATION_THEME_DARK).expect("runtime RequestedTheme set");
+    assert_eq!(Application::requested_theme(), APPLICATION_THEME_DARK);
+    assert_eq!(brush_color(&brush), DARK_BLUE);
+
+    // While RequestedTheme is set, a provider change does not override it.
+    framework_theming::install_system_settings(provider(Theme::Light, false, Vec::new()));
+    framework_theming::notify_system_settings_changed();
+    assert_eq!(brush_color(&brush), DARK_BLUE);
+
+    // Clearing falls back to the provider's base theme.
+    Application::current()
+        .clear_value(PropertyIndex(uno_meta::tables::PROP_APPLICATION_REQUESTEDTHEME))
+        .unwrap();
+    assert_eq!(brush_color(&brush), LIGHT_BLUE);
+    Application::set_requested_theme(APPLICATION_THEME_LIGHT).unwrap();
+    assert_eq!(brush_color(&brush), LIGHT_BLUE);
+}
+
+extern "C" fn on_binding_failed(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    _args: &mut uno_props::RoutedEventArgs,
+) {
+}
+
+/// WinUI `DebugSettings_Partial.cpp`: `IsBindingTracingEnabled` defaults to true; the
+/// `BindingFailed` event is usable through the per-object event-list slot (D-04a).
+#[test]
+fn debug_settings_binding_tracing_default_true() {
+    let settings = Application::debug_settings();
+    assert!(DebugSettings::is_binding_tracing_enabled(&settings));
+    DebugSettings::set_is_binding_tracing_enabled(&settings, false).unwrap();
+    assert!(!DebugSettings::is_binding_tracing_enabled(&settings));
+    DebugSettings::set_is_binding_tracing_enabled(&settings, true).unwrap();
+    assert!(DebugSettings::is_binding_tracing_enabled(&settings));
+
+    let token = add_handler_record(
+        &settings,
+        DebugSettings::BINDING_FAILED,
+        on_binding_failed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    assert!(has_handler(&settings, DebugSettings::BINDING_FAILED));
+    assert!(!has_handler(&settings, DebugSettings::XAML_RESOURCE_REFERENCE_FAILED));
+    remove_handler_record(&settings, token);
+    assert!(!has_handler(&settings, DebugSettings::BINDING_FAILED));
 }
