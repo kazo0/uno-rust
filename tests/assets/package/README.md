@@ -10,6 +10,13 @@ directory.
 | `Assets/uno-overalls.png` | 32x24 | solid red (`#CC3333`) | unqualified asset |
 | `Assets/uno-overalls.scale-150.png` | 48x36 | solid green (`#33CC33`) | `name.scale-150.ext` qualifier at 150% |
 | `Assets/scale-200/logo.png` | 16x16 | solid blue (`#3333CC`) | `scale-200/name.ext` folder qualifier at 200% |
+| `Assets/Formats/uno-overalls.{jpg,webp,gif}`, `Assets/Formats/animated.gif` | (see `tests/assets/images/README.md`) | Uno SamplesApp format fixtures, byte-identical copies of `tests/assets/images/` | JPEG/WebP/GIF Images and the animated GIF timer (03-22) |
+| `Assets/Formats/animated.webp` | 618 bytes | Uno SamplesApp `Assets/Formats/animated.webp` (SHA-256 `603e51a3...aad0b9`) | `When_AnimatedWebP_*` (03-22) |
+| `Assets/colored-ellipse.jpg` | 61042 bytes | Uno SamplesApp `Assets/colored-ellipse.jpg` (SHA-256 `2776b67b...bd0dad`) | `Given_ImageBrush.When_Stretch` (03-22) |
+| `Assets/square100.png`, `Assets/image with space in path.png` | 100x100 blue | Uno SamplesApp assets of the same names (SHA-256 `7d087015...29808`) | `When_Image_Source_Nullify`, `When_Path_Contains_Space`, ImageBrush alignment (03-22) |
+| `Assets/test_image_100_150.png` | 100x150 | Uno SamplesApp `Assets/test_image_100_150.png` (SHA-256 `18aa94b1...12d7`) | `When_BitmapImage_Should_Have_Correct_Event_Sequence`, NineGrid (03-22) |
+| `Assets/rect.png` | 1926 bytes | Uno SamplesApp `Assets/rect.png` (SHA-256 `d434e575...4b2d`) | `Given_Path.When_PathGeometry_Figures_Not_Filled_ImageBrush` (03-22) |
+| `Assets/when_alpha_blending.png` | 100x100 `#7F007F00` premultiplied | Uno SamplesApp `Assets/when_alpha_blending.png` (SHA-256 `50af1a3b...cc5`) | `When_Alpha_Blending` (03-22) |
 | `Fonts/OpenSans-Regular.ttf` | 130832 bytes | Open Sans Regular (family `Open Sans`, weight 400) | `ms-appx:///Fonts/OpenSans-Regular.ttf#Open Sans` font family (D-10, 03-13) |
 
 `Fonts/OpenSans-Regular.ttf` is byte-identical to `spikes/s01-skia-capi/assets/OpenSans-Regular.ttf`
@@ -19,3 +26,8 @@ The PNGs are generated once by encoding solid software targets through `uno-gfx-
 `SkiaSoftwareTarget::encode_png` (`SkiaDrawingFactory::create_software_target` +
 `DrawingSession::draw_rect_color`); no upstream bytes are copied. Distinct colours and sizes make
 the chosen qualifier observable from the decoded pixels and `PixelWidth`/`PixelHeight`.
+
+The 03-22 fixtures marked "Uno SamplesApp" are copied verbatim from
+`src/SamplesApp/SamplesApp.Samples/Assets/` at the pinned Uno revision `2644c82a6f` (Apache-2.0).
+The headless host serves this directory as its default package root, and the layout oracle and
+`uno-capture` copy it next to their executables as their app package.

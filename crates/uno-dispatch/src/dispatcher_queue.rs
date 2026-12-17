@@ -189,6 +189,12 @@ impl DispatcherQueue {
         self.with_dispatcher(|d| d.next_wake()).ok().flatten()
     }
 
+    /// The host time passed to the latest [`DispatcherQueue::pump`] (0 before the first one),
+    /// or `None` on another thread. Core code reads elapsed host time here, never a clock (D-18).
+    pub fn now_ns(&self) -> Option<u64> {
+        self.with_dispatcher(|d| d.now_ns()).ok()
+    }
+
     fn with_dispatcher<R>(
         &self,
         f: impl FnOnce(&mut Dispatcher) -> R,

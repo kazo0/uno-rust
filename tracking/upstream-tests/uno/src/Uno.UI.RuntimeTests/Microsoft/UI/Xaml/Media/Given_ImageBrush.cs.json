@@ -1,0 +1,40 @@
+{
+  "blob": "45b50d9ae5835baf516839c76136ae21c1e7d852",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_ImageBrush.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:ignored upstream (\"Flaky. https://github.com/unoplatform/uno/issues/9080\")",
+      "name": "When_DownSampling"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Reparented_To_TileBrush"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Stretch"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SvgImageSource_Brush_Attached_While_Loading_Reloads_From_ImageOpened"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SvgImageSource_Reloaded_From_ImageOpened_Then_Each_Raises_Once"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SvgImageSource_Reloaded_From_Opened_Then_Each_Raises_Once"
+    },
+    {
+      "disposition": "n/a:SvgImageSource is outside LAYT-09 (bitmap formats) and is not scheduled on the roadmap; recorded for owner visibility",
+      "name": "When_SvgImageSource_Reloaded_Then_ImageOpened_Once"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TileBrush_Defaults_Preserved"
+    }
+  ]
+}

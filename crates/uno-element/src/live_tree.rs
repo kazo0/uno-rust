@@ -126,6 +126,8 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         event_manager::remove_requests(&element);
         // A leaving element stops owning its brushes (T-03-44).
         crate::brush_paint::release_owner(&element);
+        // A leaving Image releases its decoded frames (Uno `Image.OnUnloaded`).
+        crate::image::on_leave_live_tree(&element);
         notify(&element, false);
         let children = children_of(&element);
         stack.extend(children.into_iter().rev());

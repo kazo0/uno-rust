@@ -1,0 +1,273 @@
+{
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "nodes": [
+    {
+      "actual_offset": [
+        0,
+        0
+      ],
+      "desired": [
+        0,
+        0
+      ],
+      "layout_slot": [
+        0,
+        0,
+        400,
+        120
+      ],
+      "name": "root",
+      "render_size": [
+        400,
+        120
+      ]
+    },
+    {
+      "actual_offset": [
+        6,
+        0
+      ],
+      "desired": [
+        48,
+        30
+      ],
+      "layout_slot": [
+        0,
+        0,
+        60,
+        30
+      ],
+      "name": "image_none_fixed",
+      "render_size": [
+        48,
+        36
+      ]
+    },
+    {
+      "actual_offset": [
+        56,
+        0
+      ],
+      "desired": [
+        48,
+        36
+      ],
+      "layout_slot": [
+        50,
+        0,
+        60,
+        30
+      ],
+      "name": "image_none_auto",
+      "render_size": [
+        48,
+        36
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        0
+      ],
+      "desired": [
+        60,
+        30
+      ],
+      "layout_slot": [
+        100,
+        0,
+        60,
+        30
+      ],
+      "name": "image_fill_fixed",
+      "render_size": [
+        60,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        150,
+        0
+      ],
+      "desired": [
+        48,
+        36
+      ],
+      "layout_slot": [
+        150,
+        0,
+        60,
+        30
+      ],
+      "name": "image_fill_auto",
+      "render_size": [
+        60,
+        36
+      ]
+    },
+    {
+      "actual_offset": [
+        210,
+        0
+      ],
+      "desired": [
+        40,
+        30
+      ],
+      "layout_slot": [
+        200,
+        0,
+        60,
+        30
+      ],
+      "name": "image_uniform_fixed",
+      "render_size": [
+        40,
+        30
+      ]
+    },
+    {
+      "actual_offset": [
+        256,
+        0
+      ],
+      "desired": [
+        48,
+        36
+      ],
+      "layout_slot": [
+        250,
+        0,
+        60,
+        30
+      ],
+      "name": "image_uniform_auto",
+      "render_size": [
+        48,
+        36
+      ]
+    },
+    {
+      "actual_offset": [
+        300,
+        0
+      ],
+      "desired": [
+        60,
+        30
+      ],
+      "layout_slot": [
+        300,
+        0,
+        60,
+        30
+      ],
+      "name": "image_uniformtofill_fixed",
+      "render_size": [
+        60,
+        45
+      ]
+    },
+    {
+      "actual_offset": [
+        350,
+        0
+      ],
+      "desired": [
+        48,
+        36
+      ],
+      "layout_slot": [
+        350,
+        0,
+        60,
+        30
+      ],
+      "name": "image_uniformtofill_auto",
+      "render_size": [
+        60,
+        45
+      ]
+    },
+    {
+      "actual_offset": [
+        15,
+        64
+      ],
+      "desired": [
+        30,
+        23
+      ],
+      "layout_slot": [
+        0,
+        60,
+        60,
+        30
+      ],
+      "name": "image_width30",
+      "render_size": [
+        30,
+        22.5
+      ]
+    },
+    {
+      "actual_offset": [
+        100,
+        65
+      ],
+      "desired": [
+        60,
+        20
+      ],
+      "layout_slot": [
+        100,
+        60,
+        60,
+        30
+      ],
+      "name": "image_height20_fill",
+      "render_size": [
+        60,
+        20
+      ]
+    }
+  ],
+  "scale": 1,
+  "scene": "image-stretch",
+  "source": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Image/Image.cs:102-232, ImageSizeHelper.cs:10-206",
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "window": [
+    400,
+    120
+  ]
+}

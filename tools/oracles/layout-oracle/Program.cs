@@ -191,12 +191,24 @@ public static class Program
 
 public sealed class OracleApp : Application
 {
-	protected override void OnLaunched(LaunchActivatedEventArgs args)
+	protected override async void OnLaunched(LaunchActivatedEventArgs args)
 	{
 		try
 		{
 			var root = Program.Scene.Build();
 			CoreWindowLayoutHost.Attach(root, Program.Scene.WindowSize, Program.Scale);
+
+			// A scene with asynchronous content (image decodes) records once that content is in.
+			if (Program.Scene is IAsyncLayoutScene asyncScene)
+			{
+				var ready = asyncScene.StartAsync(root);
+				if (await Task.WhenAny(ready, Task.Delay(TimeSpan.FromSeconds(30))) != ready)
+				{
+					throw new TimeoutException($"scene '{Program.Scene.Name}' did not become ready");
+				}
+
+				await ready;
+			}
 
 			// One dispatcher idle, then record: layout has settled.
 			DispatcherQueue.GetForCurrentThread().TryEnqueue(DispatcherQueuePriority.Low, () =>

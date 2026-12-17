@@ -225,6 +225,12 @@ impl Dispatcher {
         true
     }
 
+    /// The host time of the latest pump (`now_ns` of the last [`Dispatcher::take_due`]); 0
+    /// before the first pump. Lets core code measure elapsed host time without a clock (D-18).
+    pub fn now_ns(&self) -> u64 {
+        self.now_ns
+    }
+
     /// Ask the host for a frame outside a pump.
     pub fn request_frame(&self) {
         (self.shared.cb.request_frame)(self.shared.cb.ctx);

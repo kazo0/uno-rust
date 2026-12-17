@@ -3,18 +3,19 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Headless
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
-use uno_dispatch::{DispatchError, DispatcherQueue};
+use uno_dispatch::{DispatchError, DispatcherQueue, DispatcherQueuePriority};
 use uno_element::{ContentRoot, composition_target};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
+use uno_imaging::{AssetLoader, LoadError, complete_load, install_asset_loader, install_image_decoder};
 use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
@@ -58,6 +59,70 @@ fn install_committed_fonts() -> Result<(), HostError> {
 thread_local! {
     /// Set by the dispatcher's `request_frame` callback (the host records frame requests).
     static FRAME_REQUESTED: Cell<bool> = const { Cell::new(false) };
+    /// The canonical package root the asset loader reads under (T-03-48).
+    static PACKAGE_ROOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// Loads read by the asset loader, completed on the next pump of this thread.
+    static COMPLETIONS: RefCell<Vec<(u64, AssetResult)>> = const { RefCell::new(Vec::new()) };
+}
+
+type AssetResult = Result<Arc<[u8]>, LoadError>;
+
+/// The default package root for goldens: the repository's test package (`tests/assets/package`).
+fn default_package_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/assets/package")
+}
+
+/// Reads `relative` (a `PackagePath` from the `ms-appx` resolver, which never contains `..`)
+/// under `root`, and refuses any path whose canonical form leaves the canonical root (T-03-48).
+fn read_package_file(root: &Path, relative: &str) -> AssetResult {
+    let joined = root.join(relative);
+    let canonical = match joined.canonicalize() {
+        Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(LoadError::NotFound),
+        Err(error) => return Err(LoadError::Io(error.to_string())),
+    };
+    if !canonical.starts_with(root) {
+        return Err(LoadError::Io("path leaves the package root".to_string()));
+    }
+    match std::fs::read(&canonical) {
+        Ok(bytes) => Ok(Arc::from(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
+        Err(error) => Err(LoadError::Io(error.to_string())),
+    }
+}
+
+/// The asset loader callback: reads the requested package file now and completes the request on
+/// the next pump of this (the pumping) thread, so an image opens asynchronously, as in Uno, yet
+/// deterministically (D-07). The path comes from `uno_imaging::request_path`, never from the raw
+/// pointer (this crate is `forbid(unsafe_code)`).
+extern "C" fn load_package_asset(_ctx: *mut std::ffi::c_void, request_id: u64, _ptr: *const u8, _len: usize) {
+    let Some(path) = uno_imaging::request_path(request_id) else {
+        return;
+    };
+    let result = PACKAGE_ROOT.with(|root| match root.borrow().as_deref() {
+        Some(root) => read_package_file(root, path.as_str()),
+        None => Err(LoadError::NotFound),
+    });
+    COMPLETIONS.with(|completions| completions.borrow_mut().push((request_id, result)));
+    if let Some(queue) = DispatcherQueue::get_for_current_thread() {
+        queue.try_enqueue(DispatcherQueuePriority::Normal, complete_package_loads, std::ptr::null_mut());
+    }
+}
+
+extern "C" fn complete_package_loads(_ctx: *mut std::ffi::c_void) {
+    let completed = COMPLETIONS.with(|completions| std::mem::take(&mut *completions.borrow_mut()));
+    for (request_id, result) in completed {
+        complete_load(request_id, result);
+    }
+}
+
+/// Installs the package-root asset loader on this thread, rooted at `root` (canonicalized).
+fn install_package_loader(root: &Path) -> Result<(), HostError> {
+    let canonical = root.canonicalize()?;
+    PACKAGE_ROOT.with(|slot| *slot.borrow_mut() = Some(canonical));
+    COMPLETIONS.with(|completions| completions.borrow_mut().clear());
+    install_asset_loader(AssetLoader::new(std::ptr::null_mut(), load_package_asset));
+    Ok(())
 }
 
 extern "C" fn noop_wake(_: *mut std::ffi::c_void) {}
@@ -160,6 +225,9 @@ impl HeadlessHost {
             height: height_dip,
         });
         root.set_rasterization_scale(scale);
+        install_image_decoder(factory.create_image_decoder());
+        uno_imaging::set_display_scale(f64::from(scale));
+        install_package_loader(&default_package_root())?;
         let size_px = (
             (f64::from(width_dip) * f64::from(scale)).round().max(1.0) as u32,
             (f64::from(height_dip) * f64::from(scale)).round().max(1.0) as u32,
@@ -172,6 +240,14 @@ impl HeadlessHost {
             size_px,
             clock_ns: 0,
         })
+    }
+
+    /// Serves `ms-appx:///` assets from `root` instead of the default test package
+    /// (`tests/assets/package`). The loader reads only files whose canonical path stays under the
+    /// canonical root and completes each load on the next pump (T-03-48, D-07).
+    pub fn with_package_root(self, root: impl AsRef<Path>) -> Result<HeadlessHost, HostError> {
+        install_package_loader(root.as_ref())?;
+        Ok(self)
     }
 
     /// Sets the window content (the content root's root visual).

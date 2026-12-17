@@ -830,3 +830,104 @@ pub fn build_shapes_basic() -> Strong<DependencyObject> {
     Border::set_child(&root, Some(&canvas)).expect("root Child");
     root
 }
+
+/// Builds the `images-basic` scene, the Rust counterpart of `ImagesScene.cs` (plan 03-22,
+/// LAYT-09): PNG (the DPI-qualified asset, Stretch None), JPEG (Uniform), WebP (UniformToFill) and
+/// GIF (Fill) Images, a NineGrid Image, a rounded Border with a Uniform/AlignmentX Left ImageBrush,
+/// a Rectangle filled with an UniformToFill ImageBrush and a Uniform tall Image. The sources come
+/// from the headless host's default package root (`tests/assets/package`).
+pub fn build_images_basic() -> Strong<DependencyObject> {
+    use uno_element::{Image, ImageBrush, Rectangle};
+    use uno_imaging::BitmapImage;
+    use uno_meta::tables::{
+        PROP_IMAGEBRUSH_IMAGESOURCE, PROP_IMAGE_NINEGRID, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH,
+        PROP_PANEL_BACKGROUND, PROP_SHAPE_FILL, PROP_TILEBRUSH_ALIGNMENTX, PROP_TILEBRUSH_STRETCH,
+    };
+
+    fn bitmap(uri: &str) -> Strong<DependencyObject> {
+        let source = BitmapImage::create();
+        BitmapImage::set_uri_source_from_string(&source, Some(uri));
+        source
+    }
+
+    fn image(uri: &str, stretch: i64, size: Option<(f64, f64)>) -> Strong<DependencyObject> {
+        let image = Image::create();
+        set_enum(&image, PROP_IMAGE_STRETCH, stretch);
+        if let Some((width, height)) = size {
+            set_f64(&image, PROP_FRAMEWORKELEMENT_WIDTH, width);
+            set_f64(&image, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+        }
+        image
+            .set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(bitmap(uri)))
+            .expect("Source");
+        image
+    }
+
+    fn brush(uri: &str, stretch: i64, alignment_x: i64) -> Strong<DependencyObject> {
+        let brush = ImageBrush::create();
+        set_enum(&brush, PROP_TILEBRUSH_STRETCH, stretch);
+        set_enum(&brush, PROP_TILEBRUSH_ALIGNMENTX, alignment_x);
+        brush
+            .set_value(PropertyIndex(PROP_IMAGEBRUSH_IMAGESOURCE), Value::Object(bitmap(uri)))
+            .expect("ImageSource");
+        brush
+    }
+
+    fn place(canvas: &Strong<DependencyObject>, element: &Strong<DependencyObject>, left: f64, top: f64) {
+        set_f64(element, PROP_CANVAS_LEFT, left);
+        set_f64(element, PROP_CANVAS_TOP, top);
+        append_child(canvas, element);
+    }
+
+    // Stretch: None 0, Fill 1, Uniform 2, UniformToFill 3; AlignmentX: Left 0, Center 1.
+    let canvas = Canvas::create();
+    canvas
+        .set_value(PropertyIndex(PROP_PANEL_BACKGROUND), Value::Object(solid(0xFFF5_F5F5)))
+        .expect("Background");
+    place(&canvas, &image("ms-appx:///Assets/uno-overalls.png", 0, None), 8.0, 8.0);
+    place(&canvas, &image("ms-appx:///Assets/Formats/uno-overalls.jpg", 2, Some((60.0, 40.0))), 64.0, 8.0);
+    place(&canvas, &image("ms-appx:///Assets/Formats/uno-overalls.webp", 3, Some((60.0, 40.0))), 130.0, 8.0);
+    place(&canvas, &image("ms-appx:///Assets/Formats/uno-overalls.gif", 1, Some((60.0, 40.0))), 196.0, 8.0);
+
+    let nine_grid = image("ms-appx:///Assets/test_image_100_150.png", 1, Some((80.0, 50.0)));
+    nine_grid
+        .set_value(PropertyIndex(PROP_IMAGE_NINEGRID), Value::Struct(StructValue::Thickness(thickness(10.0))))
+        .expect("NineGrid");
+    place(&canvas, &nine_grid, 8.0, 60.0);
+
+    let border = Border::create();
+    set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 120.0);
+    set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    border
+        .set_value(
+            PropertyIndex(PROP_BORDER_CORNERRADIUS),
+            Value::Struct(StructValue::CornerRadius(CornerRadius {
+                top_left: 6.0,
+                top_right: 6.0,
+                bottom_right: 6.0,
+                bottom_left: 6.0,
+            })),
+        )
+        .expect("CornerRadius");
+    border
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(brush("ms-appx:///Assets/colored-ellipse.jpg", 2, 0)),
+        )
+        .expect("Background");
+    place(&canvas, &border, 100.0, 60.0);
+
+    let rectangle = Rectangle::create();
+    set_f64(&rectangle, PROP_FRAMEWORKELEMENT_WIDTH, 90.0);
+    set_f64(&rectangle, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    rectangle
+        .set_value(
+            PropertyIndex(PROP_SHAPE_FILL),
+            Value::Object(brush("ms-appx:///Assets/colored-ellipse.jpg", 3, 1)),
+        )
+        .expect("Fill");
+    place(&canvas, &rectangle, 8.0, 120.0);
+
+    place(&canvas, &image("ms-appx:///Assets/test_image_100_150.png", 2, Some((60.0, 50.0))), 110.0, 120.0);
+    canvas
+}

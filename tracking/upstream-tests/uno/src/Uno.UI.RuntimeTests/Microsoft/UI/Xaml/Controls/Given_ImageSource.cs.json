@@ -1,0 +1,28 @@
+{
+  "blob": "29c727f7362db5cf2c52c162390ed577e75105b9",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ImageSource.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ImageSource_From_Relative_Uri"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ImageSource_Is_Custom_Scheme"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ImageSource_Is_MsAppx"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ImageSource_Is_Not_Prefixed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ImageSource_Is_Prefixed_With_Slash"
+    }
+  ]
+}

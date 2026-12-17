@@ -24,3 +24,13 @@ public interface ILayoutScene
 	/// <summary>Builds the element tree. Every element whose values are recorded carries a non-empty Name.</summary>
 	UIElement Build();
 }
+
+/// <summary>
+/// A scene whose layout depends on asynchronous work (an image decode): the oracle calls
+/// <see cref="StartAsync"/> once the tree is attached and records only after it completes.
+/// </summary>
+public interface IAsyncLayoutScene : ILayoutScene
+{
+	/// <summary>Starts the scene's asynchronous content (e.g. image decodes) and completes when it is in.</summary>
+	Task StartAsync(UIElement root);
+}

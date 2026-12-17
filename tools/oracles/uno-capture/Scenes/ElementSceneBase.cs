@@ -30,6 +30,12 @@ public abstract class ElementSceneBase : ICaptureScene
 	/// <summary>Builds the scene's element tree (every recorded element carries a Name).</summary>
 	protected abstract UIElement Build();
 
+	/// <summary>
+	/// Completes when the scene's asynchronous content is in (e.g. every image opened); the capture waits
+	/// for it, bounded, after the window is activated.
+	/// </summary>
+	protected virtual Task WhenContentReady(UIElement root) => Task.CompletedTask;
+
 	public string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
 
 	public string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
@@ -43,6 +49,15 @@ public abstract class ElementSceneBase : ICaptureScene
 		window.Activate();
 
 		// Layout, then one dispatcher idle, then one rendered frame before the snapshot.
+		root.UpdateLayout();
+		await WaitForDispatcherIdle();
+		var ready = WhenContentReady(root);
+		if (await Task.WhenAny(ready, Task.Delay(TimeSpan.FromSeconds(30))) != ready)
+		{
+			throw new TimeoutException($"scene '{Name}' content did not become ready");
+		}
+
+		await ready;
 		root.UpdateLayout();
 		await WaitForDispatcherIdle();
 		root.UpdateLayout();

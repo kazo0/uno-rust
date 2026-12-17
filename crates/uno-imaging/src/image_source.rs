@@ -58,7 +58,9 @@ impl ImageSource {
         if trimmed.is_empty() {
             return None;
         }
-        let normalized = trimmed.replace('\\', "/");
+        // .NET's `Uri` constructor escapes spaces (`%20`) instead of rejecting them; the
+        // `ms-appx` resolver percent-decodes the path again.
+        let normalized = trimmed.replace('\\', "/").replace(' ', "%20");
         let prefixed = if normalized.starts_with('/') {
             format!("{MS_APPX_SCHEME}://{normalized}")
         } else {
