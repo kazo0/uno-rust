@@ -1,0 +1,12 @@
+{
+  "blob": "cd5ddb6d6afc2117c21c6e23055b71c54eaafee3",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_XamlCompositionBrushBase.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:nine-grid-brush-child-visual",
+      "name": "When_CompositionBrush_Changes"
+    }
+  ]
+}

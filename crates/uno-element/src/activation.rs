@@ -28,6 +28,9 @@ use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::font_family::FontFamily;
 use crate::framework_element::FrameworkElement;
+use crate::gradient_brush::GradientBrush;
+use crate::gradient_stop::GradientStop;
+use crate::gradient_stop_collection::GradientStopCollection;
 use crate::grid::Grid;
 use crate::grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
@@ -36,8 +39,10 @@ use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
 use crate::items_presenter::ItemsPresenter;
 use crate::line_break::LineBreak;
+use crate::linear_gradient_brush::LinearGradientBrush;
 use crate::matrix_transform::MatrixTransform;
 use crate::panel::Panel;
+use crate::radial_gradient_brush::RadialGradientBrush;
 use crate::rectangle_geometry::RectangleGeometry;
 use crate::relative_panel::RelativePanel;
 use crate::run::Run;
@@ -51,6 +56,7 @@ use crate::ui_element::UIElement;
 use crate::user_control::UserControl;
 use crate::variable_sized_wrap_grid::VariableSizedWrapGrid;
 use crate::viewbox::Viewbox;
+use crate::xaml_composition_brush_base::XamlCompositionBrushBase;
 
 /// Why activation by name did not produce an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +114,10 @@ pub static VTABLES: &[&ClassVTable] = &[
     Underline::class_vtable(),                  // 535
     CompositeTransform::class_vtable(),         // 772
     FontFamily::class_vtable(),                 // 779
+    GradientBrush::class_vtable(),              // 784
+    GradientStop::class_vtable(),               // 786
+    GradientStopCollection::class_vtable(),     // 787
+    LinearGradientBrush::class_vtable(),        // 807
     MatrixTransform::class_vtable(),            // 813
     RectangleGeometry::class_vtable(),          // 833
     RotateTransform::class_vtable(),            // 836
@@ -117,6 +127,8 @@ pub static VTABLES: &[&ClassVTable] = &[
     TransformCollection::class_vtable(),        // 848
     TransformGroup::class_vtable(),             // 849
     TranslateTransform::class_vtable(),         // 850
+    XamlCompositionBrushBase::class_vtable(),   // 852
+    RadialGradientBrush::class_vtable(),        // 974
 ];
 
 fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {

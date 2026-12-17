@@ -1,0 +1,16 @@
+{
+  "blob": "200f2249394f5c3b12a222f30fbc33a29e68f9a9",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_LinearGradientBrush_UITest.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_GradientStops_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Opacity_Is_Specified"
+    }
+  ]
+}

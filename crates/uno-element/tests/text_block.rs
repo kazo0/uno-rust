@@ -1227,7 +1227,8 @@ fn when_moved_then_recording_is_kept_and_text_change_re_records() {
     let factory = SkiaDrawingFactory::load_default().expect("load skia");
 
     composition_target::frame(&root.content_root(), &factory, 0).expect("first frame");
-    assert_eq!(root.content_root().recorded_element_count(), 1);
+    // The text and the canvas (a panel records its Background, plan 03-20).
+    assert_eq!(root.content_root().recorded_element_count(), 2);
 
     set_f64(&block, uno_meta::tables::PROP_CANVAS_LEFT, 150.0);
     composition_target::frame(&root.content_root(), &factory, 16_666_667).expect("move frame");

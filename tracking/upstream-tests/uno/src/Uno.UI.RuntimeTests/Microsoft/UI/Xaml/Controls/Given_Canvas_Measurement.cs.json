@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:03-20:panel-background",
+      "disposition": "ported",
       "name": "When_Canvas_Larger_Than_Parent_Should_Not_Clip"
     },
     {

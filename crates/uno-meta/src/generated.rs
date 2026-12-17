@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x4557c8014812530b;
+pub const API_FINGERPRINT: u64 = 0x7573b04cf1d47203;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -5790,6 +5790,13 @@ pub const METHOD_VISUALCOLLECTION_INSERTATTOP: u32 = 4710;
 pub const METHOD_VISUALCOLLECTION_INSERTBELOW: u32 = 4711;
 pub const METHOD_VISUALCOLLECTION_REMOVE: u32 = 4712;
 pub const METHOD_VISUALCOLLECTION_REMOVEALL: u32 = 4713;
+pub const TYPE_RADIALGRADIENTBRUSH: u32 = 974;
+pub const PROP_RADIALGRADIENTBRUSH_CENTER: u32 = 4714;
+pub const PROP_RADIALGRADIENTBRUSH_GRADIENTORIGIN: u32 = 4715;
+pub const PROP_RADIALGRADIENTBRUSH_MAPPINGMODE: u32 = 4716;
+pub const PROP_RADIALGRADIENTBRUSH_RADIUSX: u32 = 4717;
+pub const PROP_RADIALGRADIENTBRUSH_RADIUSY: u32 = 4718;
+pub const PROP_RADIALGRADIENTBRUSH_SPREADMETHOD: u32 = 4719;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -26362,6 +26369,29 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 974,
+        name: "Microsoft.UI.Xaml.Media.RadialGradientBrush",
+        base: 852,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4714, name: "Center", value_kind: 10, value_type: 933, flags: 8, target_type: 0, default: DefaultValue::Struct(&[0.5, 0.5]) },
+            PropInfo { id: 4715, name: "GradientOrigin", value_kind: 10, value_type: 933, flags: 8, target_type: 0, default: DefaultValue::Struct(&[0.5, 0.5]) },
+            PropInfo { id: 4716, name: "MappingMode", value_kind: 9, value_type: 769, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
+            PropInfo { id: 4717, name: "RadiusX", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(0.5) },
+            PropInfo { id: 4718, name: "RadiusY", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(0.5) },
+            PropInfo { id: 4719, name: "SpreadMethod", value_kind: 9, value_type: 785, flags: 8, target_type: 0, default: DefaultValue::Enum(0) },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -27215,6 +27245,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Media.PolyQuadraticBezierSegment", 830),
     ("Microsoft.UI.Xaml.Media.Projection", 831),
     ("Microsoft.UI.Xaml.Media.QuadraticBezierSegment", 832),
+    ("Microsoft.UI.Xaml.Media.RadialGradientBrush", 974),
     ("Microsoft.UI.Xaml.Media.RectangleGeometry", 833),
     ("Microsoft.UI.Xaml.Media.RenderedEventArgs", 834),
     ("Microsoft.UI.Xaml.Media.RenderingEventArgs", 835),
@@ -29746,4 +29777,10 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4705, 971),
     (4706, 972),
     (4707, 973),
+    (4714, 974),
+    (4715, 974),
+    (4716, 974),
+    (4717, 974),
+    (4718, 974),
+    (4719, 974),
 ];

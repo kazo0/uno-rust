@@ -806,6 +806,69 @@
         ]
       },
       "reason": "Not present in XamlOM at 14364e6c (the extraction covers Microsoft.UI.Xaml*/Microsoft.UI.Dispatching only). Uno src/Uno.UI.Composition/Generated/3.0.0.0/Microsoft.UI.Composition/CompositionRoundedRectangleGeometry.cs declares Microsoft.UI.Composition.CompositionRoundedRectangleGeometry; crates/uno-composition/src/composition_shape.rs Implements it (D-13, D-22)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.RadialGradientBrush",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Media.RadialGradientBrush",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Media.XamlCompositionBrushBase",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Center",
+            "value_type": "Windows.Foundation.Point",
+            "default": "0.5,0.5",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "GradientOrigin",
+            "value_type": "Windows.Foundation.Point",
+            "default": "0.5,0.5",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MappingMode",
+            "value_type": "Microsoft.UI.Xaml.Media.BrushMappingMode",
+            "default": "RelativeToBoundingBox",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "RadiusX",
+            "value_type": "f64",
+            "default": "0.5",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "RadiusY",
+            "value_type": "f64",
+            "default": "0.5",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SpreadMethod",
+            "value_type": "Microsoft.UI.Xaml.Media.GradientSpreadMethod",
+            "default": "Pad",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not present in XamlOM at 14364e6c: RadialGradientBrush is a WinUI controls runtimeclass (winui@14364e6c src/controls/dev/RadialGradientBrush/RadialGradientBrush.idl, unsealed, derives from XamlCompositionBrushBase, defaults Center/GradientOrigin 0.5,0.5, RadiusX/RadiusY 0.5, MappingMode RelativeToBoundingBox, SpreadMethod Pad) outside the Microsoft.UI.Xaml core extraction. Uno src/Uno.UI/UI/Xaml/Media/RadialGradientBrush.cs declares the same DPs; crates/uno-element/src/radial_gradient_brush.rs Implements it (LAYT-08). InterpolationSpace (Microsoft.UI.Composition.CompositionColorSpace, [NotImplemented] in Uno) and the GradientStops IObservableVector (not a DP) are not modelled."
     }
   ]
 }

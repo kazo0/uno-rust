@@ -5,6 +5,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/brushes/Brush.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Brush.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_SolidColorBrush_UITest.cs
 //!
 //! Uno's `Brush.RegisterInvalidateRender` keeps a weak handler list per brush and calls it from
 //! `OnPropertyChanged2`; WinUI's `CBrush::NWPropagateDirtyFlag` marks the brush's owners render
@@ -24,17 +25,26 @@ use std::ffi::c_void;
 use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
-use uno_gfx::{ClipOp, DrawingFactory, DrawingSession, RectF, RoundRect, Shader};
+use uno_composition::CompositionBrush;
+use uno_gfx::{ClipOp, DrawingFactory, DrawingSession, GradientTileMode, RectF, RoundRect, Shader};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BRUSH_RELATIVETRANSFORM, PROP_PANEL_BACKGROUND,
+    PROP_BRUSH_TRANSFORM, PROP_GRADIENTBRUSH_GRADIENTSTOPS, PROP_TEXTBLOCK_FOREGROUND,
     PROP_XAMLCOMPOSITIONBRUSHBASE_FALLBACKCOLOR, TYPE_BORDER, TYPE_GRADIENTBRUSH,
-    TYPE_SOLIDCOLORBRUSH, TYPE_TEXTBLOCK, TYPE_XAMLCOMPOSITIONBRUSHBASE,
+    TYPE_LINEARGRADIENTBRUSH, TYPE_PANEL, TYPE_RADIALGRADIENTBRUSH, TYPE_SOLIDCOLORBRUSH,
+    TYPE_TEXTBLOCK,
+    TYPE_XAMLCOMPOSITIONBRUSHBASE,
 };
 use uno_props::{
     ANY_PROPERTY, DependencyObject, PropertyChange, SolidColorBrush, StructValue, Value,
 };
 
+use crate::gradient_stop::GradientStop;
+use crate::gradient_stop_collection::GradientStopCollection;
+use crate::transform::{
+    IDENTITY_3X2, Transform, mat3x2_mul, register_transform_owner, unregister_transform_owner,
+};
 use crate::ui_element::{ElementRenderState, UIElement};
 
 /// What a brush paints over a given bounds: a solid `#AARRGGBB` colour (opacity baked in) or a
@@ -43,6 +53,128 @@ use crate::ui_element::{ElementRenderState, UIElement};
 pub enum Paint {
     Color(u32),
     Shader(Arc<dyn Shader>),
+}
+
+/// Class data of the brush classes `uno-element` implements (gradient and composition brushes):
+/// a weak self reference (to own transforms and stop collections), the composition brush a
+/// `XamlCompositionBrushBase` paints with, and a `RadialGradientBrush`'s own stop collection.
+pub(crate) struct BrushClassData {
+    pub(crate) self_weak: Weak<DependencyObject>,
+    pub(crate) composition_brush: Option<CompositionBrush>,
+    pub(crate) gradient_stops: Option<Strong<DependencyObject>>,
+}
+
+/// Installs [`BrushClassData`] on a freshly created brush.
+pub(crate) fn install_brush_data(object: &Strong<DependencyObject>) {
+    object.set_class_data(BrushClassData {
+        self_weak: object.downgrade(),
+        composition_brush: None,
+        gradient_stops: None,
+    });
+}
+
+/// Releases a brush's owned stop collection with the brush.
+pub(crate) fn drain_brush_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
+    let stops = object
+        .class_data_mut::<BrushClassData, _>(|data| data.gradient_stops.take())
+        .flatten();
+    if let Some(stops) = stops {
+        out.push(stops);
+    }
+}
+
+fn self_weak(object: &DependencyObject) -> Option<Weak<DependencyObject>> {
+    object.class_data::<BrushClassData, _>(|data| data.self_weak.clone())
+}
+
+/// The shared `OnPropertyChanged2` of the gradient and composition brush classes (Uno
+/// `Brush.OnPropertyChanged2` / `GradientBrush.OnGradientStopsChanged`): the brush registers as a
+/// weak owner of its `Transform`/`RelativeTransform` (so a transform change repaints the brush's
+/// owners) and claims its `GradientStops` collection. The property change itself reaches the
+/// owners through their `ANY_PROPERTY` observers.
+pub(crate) fn brush_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    let property = change.property.0;
+    if property == PROP_BRUSH_TRANSFORM || property == PROP_BRUSH_RELATIVETRANSFORM {
+        if let Value::Object(old) = &change.old_value
+            && Transform::is_transform(old)
+        {
+            unregister_transform_owner(old, object);
+        }
+        if let Value::Object(new) = &change.new_value
+            && Transform::is_transform(new)
+            && let Some(weak) = self_weak(object)
+        {
+            register_transform_owner(new, weak);
+        }
+    }
+    if property == PROP_GRADIENTBRUSH_GRADIENTSTOPS {
+        if let Value::Object(old) = &change.old_value {
+            crate::gradient_stop_collection::set_owner(old, None);
+        }
+        if let Value::Object(new) = &change.new_value {
+            crate::gradient_stop_collection::set_owner(new, self_weak(object));
+        }
+    }
+}
+
+/// `CBrushTypeUtils::GetBrushTransform` (BrushTypeUtils.cpp:26-88): the `RelativeTransform`
+/// converted to absolute space over `bounds` (`ConvertRelativeTransformToAbsolute`, skipped for a
+/// degenerate box), then the absolute `Transform` appended. Identity when neither is set.
+pub(crate) fn brush_transform(brush: &DependencyObject, bounds: RectF) -> [f32; 6] {
+    let transform_of = |property: u32| match brush.get_value(PropertyIndex(property)) {
+        Value::Object(transform) if Transform::is_transform(&transform) => {
+            Some(Transform::matrix(&transform))
+        }
+        _ => None,
+    };
+    let mut result: Option<[f32; 6]> = None;
+    if let Some(r) = transform_of(PROP_BRUSH_RELATIVETRANSFORM)
+        && bounds.width != 0.0
+        && bounds.height != 0.0
+    {
+        let (x, y, w, h) = (bounds.x, bounds.y, bounds.width, bounds.height);
+        let h_over_w = h / w;
+        let w_over_h = w / h;
+        result = Some([
+            r[0],
+            r[1] * h_over_w,
+            r[2] * w_over_h,
+            r[3],
+            r[4] * w - r[0] * x - r[2] * y * w_over_h + x,
+            r[5] * h - r[1] * x * h_over_w - r[3] * y + y,
+        ]);
+    }
+    if let Some(absolute) = transform_of(PROP_BRUSH_TRANSFORM) {
+        result = Some(match result {
+            Some(relative) => mat3x2_mul(&relative, &absolute),
+            None => absolute,
+        });
+    }
+    result.unwrap_or(IDENTITY_3X2)
+}
+
+/// The stops of `collection` as Skia-ready colours (with `opacity` baked into each alpha, Uno
+/// `ConvertGradientColorStops` -> `Color.WithOpacity`) and positions, in collection order.
+pub(crate) fn stop_arrays(collection: &DependencyObject, opacity: f64) -> (Vec<u32>, Vec<f32>) {
+    let stops = GradientStopCollection::items(collection);
+    let colors = stops
+        .iter()
+        .map(|stop| color_with_opacity(GradientStop::color(stop), opacity))
+        .collect();
+    let positions = stops
+        .iter()
+        .map(|stop| GradientStop::offset(stop) as f32)
+        .collect();
+    (colors, positions)
+}
+
+/// `Brush.ConvertGradientExtendMode`: Pad -> Clamp, Reflect -> Mirror, Repeat -> Wrap.
+pub(crate) fn tile_mode(spread_method: i64) -> GradientTileMode {
+    match spread_method {
+        1 => GradientTileMode::Mirror,
+        2 => GradientTileMode::Repeat,
+        _ => GradientTileMode::Clamp,
+    }
 }
 
 /// One (owner, brush) link: the observer token on the brush and how many brush properties of the
@@ -76,6 +208,8 @@ fn brush_properties(element: &DependencyObject) -> &'static [u32] {
         &[PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH]
     } else if is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), type_index) {
         &[PROP_TEXTBLOCK_FOREGROUND]
+    } else if is_assignable_from(TypeIndex(TYPE_PANEL), type_index) {
+        &[PROP_PANEL_BACKGROUND]
     } else {
         &[]
     }
@@ -156,10 +290,8 @@ fn has_owner(brush: &DependencyObject) -> bool {
 
 /// Calls the brush class's `OnDisconnected` when no live owner references it any more.
 fn disconnect_if_unused(brush: &DependencyObject) {
-    if !has_owner(brush)
-        && let Some(hook) = brush.class().find_on_disconnected()
-    {
-        hook(brush);
+    if !has_owner(brush) {
+        crate::xaml_composition_brush_base::XamlCompositionBrushBase::on_disconnected(brush);
     }
 }
 
@@ -202,8 +334,8 @@ pub fn register_brush_owner(owner: &Strong<DependencyObject>, brush: &Strong<Dep
     });
     // `XamlCompositionBrushBase.OnConnected` runs with no borrow held: it may set the composition
     // brush, which notifies the owner just linked.
-    if first && let Some(hook) = brush.class().find_on_connected() {
-        hook(brush);
+    if first {
+        crate::xaml_composition_brush_base::XamlCompositionBrushBase::on_connected(brush);
     }
 }
 
@@ -294,6 +426,7 @@ pub(crate) fn on_brush_property_changed(object: &DependencyObject, change: &Prop
     if !brush_properties(object).contains(&change.property.0) {
         return;
     }
+    UIElement::invalidate_render(object);
     let was_registered = object
         .render_state_mut::<ElementRenderState, _>(|state| {
             let before = state.registered_brushes.len();
@@ -346,12 +479,21 @@ pub fn paint_for(
     bounds: RectF,
     factory: &dyn DrawingFactory,
 ) -> Option<Paint> {
-    let _ = (bounds, factory);
-    if is_assignable_from(TypeIndex(TYPE_SOLIDCOLORBRUSH), brush.type_index()) {
+    let type_index = brush.type_index();
+    if is_assignable_from(TypeIndex(TYPE_SOLIDCOLORBRUSH), type_index) {
         let color = SolidColorBrush::color(brush)?;
         let argb = color_with_opacity(color, uno_props::Brush::opacity(brush));
         // `CompositionColorBrush.CanPaint`: a fully transparent colour paints nothing.
         return (argb >> 24 != 0).then_some(Paint::Color(argb));
+    }
+    if is_assignable_from(TypeIndex(TYPE_LINEARGRADIENTBRUSH), type_index) {
+        return crate::linear_gradient_brush::paint(brush, bounds, factory);
+    }
+    if is_assignable_from(TypeIndex(TYPE_RADIALGRADIENTBRUSH), type_index) {
+        return crate::radial_gradient_brush::paint(brush, bounds, factory);
+    }
+    if is_assignable_from(TypeIndex(TYPE_XAMLCOMPOSITIONBRUSHBASE), type_index) {
+        return crate::xaml_composition_brush_base::paint(brush, bounds, factory);
     }
     None
 }

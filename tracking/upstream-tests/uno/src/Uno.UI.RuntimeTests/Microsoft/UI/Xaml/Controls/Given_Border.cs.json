@@ -25,11 +25,11 @@
       "name": "Border_CornerRadius_Content_Clipping"
     },
     {
-      "disposition": "awaiting:03-20:gradient-brushes",
+      "disposition": "ported",
       "name": "Border_CornerRadius_GradientBrush"
     },
     {
-      "disposition": "awaiting:03-20:gradient-brushes",
+      "disposition": "awaiting:phase7:textbox",
       "name": "Border_LinearGradient"
     },
     {
@@ -89,7 +89,7 @@
       "name": "When_Elevation_Renders_NonAnalytic_Shadow_Fallback"
     },
     {
-      "disposition": "awaiting:03-20:gradient-brushes",
+      "disposition": "ported",
       "name": "When_Gradient_Rendered_At_Twice_The_Scale_Then_Edges_Stay_Opaque"
     },
     {
