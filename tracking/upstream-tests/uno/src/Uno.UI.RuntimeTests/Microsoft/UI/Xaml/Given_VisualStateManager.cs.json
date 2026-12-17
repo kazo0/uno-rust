@@ -49,7 +49,7 @@
       "name": "When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins"
     },
     {
-      "disposition": "awaiting:04-13:content-template-realisation",
+      "disposition": "ported",
       "name": "When_StateTriggers_Evaluated_Before_First_Layout"
     },
     {

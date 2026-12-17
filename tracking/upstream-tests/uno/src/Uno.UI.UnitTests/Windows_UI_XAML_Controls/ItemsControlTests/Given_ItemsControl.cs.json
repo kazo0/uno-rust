@@ -1,0 +1,84 @@
+{
+  "blob": "a1e9ad3ab3d09abdcffeff7f155e330e412726bc",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/ItemsControlTests/Given_ItemsControl.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:collection-view-source:CollectionViewSource is not ported in Phase 4",
+      "name": "When_CollectionViewSource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Collection_Append"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Collection_Reset"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContainerStyleSet"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:x:Name registration of Items members comes from the XAML loader namescope",
+      "name": "When_EarlyItems"
+    },
+    {
+      "disposition": "awaiting:phase7:grouping:grouped CollectionViewSource and IsGrouping data (IVIC)",
+      "name": "When_GroupedCollectionViewSource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsSource_Changes_Items_VectorChanged_Triggered"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ObservableCollectionChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ObservableVectorIntChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ObservableVectorStringChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged_AfterAdd_ThenIndexesAreRecalculated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged_AfterClear_ThenIndexesAreRecalculated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged_AfterInsert_ThenIndexesAreRecalculated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged_AfterMove_ThenIndexesAreRecalculated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged_AfterRemove_ThenIndexesAreRecalculated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_OnItemsSourceChanged_AfterReplace_ThenIndexesAreRecalculated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TemplatedParent_Before_Loading"
+    }
+  ]
+}

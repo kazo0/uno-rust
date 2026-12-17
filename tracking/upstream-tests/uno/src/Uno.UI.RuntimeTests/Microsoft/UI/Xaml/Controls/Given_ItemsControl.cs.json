@@ -1,0 +1,68 @@
+{
+  "blob": "7d89e26e064c47947f0bee503ce870e299308b30",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ItemsControl.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase6:xaml:TestsResources XAML dictionary (CounterGrid item and container templates)",
+      "name": "Check_Creation_Count_ItemsSource_After_Load"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:TestsResources XAML dictionary (CounterGrid item and container templates)",
+      "name": "Check_Creation_Count_ItemsSource_Before_Load"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_ItemContainerStyle_ContentControl"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_ItemContainerStyle_TextBlock"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContainerSet_Then_ContentShouldBeSet"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContentControl_ContainerRecycled_And_Explicit_Item"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContentPresenter_ContainerRecycled_And_ContentControl_Template"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContentPresenter_ContainerRecycled_And_Explicit_Item"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsItsOwnItemContainer_FromSource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemContainerStyleSelector_Set_After_Containers_Realized"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemContainerStyleSelector_Set_While_ItemContainerStyle_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemContainerStyle_Set_After_Containers_Realized"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NestedItemsControl_RecycleTemplate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NoItemTemplate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SpecifyingDisplayMemberPath_Then_ContentShouldBeSet"
+    }
+  ]
+}

@@ -57,6 +57,8 @@ pub(crate) struct ControlData {
     pub(crate) template_child: Option<Strong<DependencyObject>>,
     /// `m_propertySubscriptions`: the TemplateBindings whose source is this control.
     pub(crate) template_bindings: Vec<Subscription>,
+    /// A subclass's own state (`ItemsControl`'s items host), like `ContentPresenterData::extra`.
+    pub(crate) extra: Option<Box<dyn std::any::Any>>,
 }
 
 pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -216,9 +218,34 @@ fn control_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
     }
 }
 
+/// `AddTemplateChild`: `root` becomes the control's only visual child, entering the live tree
+/// when the control is live.
+pub(crate) fn add_template_child(control: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+    root.set_parent(Some(control));
+    control.class_data_mut::<ControlData, _>(|data| data.template_child = Some(root.clone()));
+    if is_live(control) {
+        live_tree::enter(root);
+        let _ = request_raise_loaded_on_next_tick();
+        // framework.cpp:1211-1217: in the visual tree, the state triggers initialise now.
+        crate::visual_state_manager::initialize_state_triggers(control, false);
+    }
+}
+
 /// `CFrameworkElement::ApplyTemplate` + `InvokeApplyTemplate` for a control. Returns whether
-/// visuals were added. See the module docs for the order.
+/// visuals were added. See the module docs for the order. An `ItemsControl` left without
+/// visuals gets its default `ItemsPresenter` (`CItemsControl::ApplyTemplate`).
 pub(crate) fn apply_template(control: &Strong<DependencyObject>) -> Result<bool, PropertyError> {
+    let added = apply_control_template(control)?;
+    if !added
+        && template_child(control).is_none()
+        && crate::items_control::is_items_control(control)
+    {
+        return Ok(crate::items_control::add_default_presenter(control));
+    }
+    Ok(added)
+}
+
+fn apply_control_template(control: &Strong<DependencyObject>) -> Result<bool, PropertyError> {
     if template_child(control).is_some() {
         return Ok(false);
     }
@@ -278,15 +305,7 @@ pub(crate) fn apply_template(control: &Strong<DependencyObject>) -> Result<bool,
         return Err(PropertyError::AlreadyParented);
     }
 
-    // `AddTemplateChild`: the root becomes the only visual child.
-    root.set_parent(Some(control));
-    control.class_data_mut::<ControlData, _>(|data| data.template_child = Some(root.clone()));
-    if is_live(control) {
-        live_tree::enter(&root);
-        let _ = request_raise_loaded_on_next_tick();
-        // framework.cpp:1211-1217: in the visual tree, the state triggers initialise now.
-        crate::visual_state_manager::initialize_state_triggers(control, false);
-    }
+    add_template_child(control, &root);
 
     // `RefreshTemplateBindings(All)`: the recorded TemplateBindings attach and push their
     // values only now that the tree is wired (T-04-28), then `OnApplyTemplate` runs.

@@ -27,6 +27,7 @@ use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
 use crate::control_template::ControlTemplate;
 use crate::data_template::DataTemplate;
+use crate::data_template_selector::DataTemplateSelector;
 use crate::items_panel_template::ItemsPanelTemplate;
 use crate::tool_tip_template_settings::ToolTipTemplateSettings;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
@@ -36,6 +37,7 @@ use crate::gradient_brush::GradientBrush;
 use crate::gradient_stop::GradientStop;
 use crate::gradient_stop_collection::GradientStopCollection;
 use crate::grid::Grid;
+use crate::group_style::GroupStyle;
 use crate::image::Image;
 use crate::image_brush::ImageBrush;
 use crate::grid_definitions::{
@@ -43,6 +45,7 @@ use crate::grid_definitions::{
 };
 use crate::inline_collection::InlineCollection;
 use crate::item_collection::ItemCollection;
+use crate::items_control::ItemsControl;
 use crate::items_presenter::ItemsPresenter;
 use crate::line_break::LineBreak;
 use crate::linear_gradient_brush::LinearGradientBrush;
@@ -74,6 +77,7 @@ use crate::span::{Bold, Italic, Span, Underline};
 use crate::transition::Transition;
 use crate::transition_collection::TransitionCollection;
 use crate::stack_panel::StackPanel;
+use crate::style_selector::StyleSelector;
 use crate::template_binding_expression::TemplateBinding;
 use crate::text_block::TextBlock;
 use crate::theme_animations::{
@@ -122,6 +126,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Control::class_vtable(),                    // 5
     Grid::class_vtable(),                       // 6
     Image::class_vtable(),                      // 7
+    ItemsControl::class_vtable(),               // 8
     Panel::class_vtable(),                      // 10
     StackPanel::class_vtable(),                 // 12
     TextBlock::class_vtable(),                  // 13
@@ -136,6 +141,8 @@ pub static VTABLES: &[&ClassVTable] = &[
     ColumnDefinitionCollection::class_vtable(), // 235
     ContentPresenter::class_vtable(),           // 259
     ControlTemplate::class_vtable(),            // 262
+    DataTemplateSelector::class_vtable(),       // 263
+    GroupStyle::class_vtable(),                 // 286
     ItemCollection::class_vtable(),             // 319
     ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322
@@ -144,6 +151,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RowDefinition::class_vtable(),              // 422
     RowDefinitionCollection::class_vtable(),    // 423
     ScrollContentPresenter::class_vtable(),     // 425
+    StyleSelector::class_vtable(),              // 445
     VariableSizedWrapGrid::class_vtable(),      // 470
     Viewbox::class_vtable(),                    // 471
     DataTemplate::class_vtable(),               // 506
