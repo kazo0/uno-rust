@@ -2,9 +2,10 @@
 phase: "03"
 slug: "layout-composition-text-and-first-pixels"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-16"
 ---
 
@@ -38,23 +39,23 @@ created: "2026-12-16"
 
 ## Per-Task Verification Map
 
-Filled in by the planner/executor per task. Requirement-level map from research:
+Requirement-level map verified at phase completion (all 29 plans summarized; full suite green 2026-12-17):
 
-| Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
-|-------------|----------|-----------|-------------------|-------------|--------|
-| LAYT-01 | Measure/Arrange, margin/alignment/min/max, rounding at 4 scales | unit (ported Uno + oracle JSON) | `cargo test -p uno-element layout::` | ❌ W0 | ⬜ pending |
-| LAYT-01 | Cycle guard stops at 250 iterations | unit | `cargo test -p uno-element layout_cycle` | ❌ | ⬜ pending |
-| LAYT-02 | Core panels | unit (ported Uno tests) | `cargo test -p uno-element panels::` | ❌ | ⬜ pending |
-| LAYT-06/10 | Transforms, clip, opacity, CornerRadius clip, FlowDirection, scale/XamlRoot | unit + golden | `cargo test -p uno-element transforms::` + `cargo xtask image-diff --all` | ❌ | ⬜ pending |
-| LAYT-07 | Shapes, stroke styles, path parser | unit + golden | `cargo test -p uno-element shapes::` | ❌ | ⬜ pending |
-| LAYT-08 | Brushes + live repaint without rebuild | unit + golden + re-record count | `cargo test -p uno-composition brush_` | ❌ | ⬜ pending |
-| LAYT-09 | Image/BitmapImage/Stretch/codecs/ms-appx/DPI qualifier | unit + golden | `cargo test -p uno-imaging` | ❌ | ⬜ pending |
-| REND-01 | Visuals, damage | unit | `cargo test -p uno-composition` | ❌ | ⬜ pending |
-| REND-02 | One Skia, no Skia types above trait, one shaper | static gate | `cargo xtask skia-gate` | ❌ W0 | ⬜ pending |
-| REND-03 | TextBlock metrics vs Uno on SPIKE-05 corpus at 2 DPIs | oracle compare | `cargo test -p uno-text corpus_metrics` | ❌ W0 | ⬜ pending |
-| APP-04 | Deterministic headless frames | integration | `cargo test -p uno-host-headless deterministic` + `cargo xtask image-diff --all` | ❌ | ⬜ pending |
-| APP-03 | Win32 software path matches headless; snapshot `Send` | compile-time test + local capture | `cargo test -p uno-host-win32 snapshot_is_send` | ❌ | ⬜ pending |
-| Core rules | No thread/clock/blocking in core | grep gate | `cargo xtask core-purity` | ❌ W0 | ⬜ pending |
+| Requirement | Behavior | Plans | Test Type | Automated Command | File Exists | Status |
+|-------------|----------|-------|-----------|-------------------|-------------|--------|
+| LAYT-01 | Measure/Arrange, margin/alignment/min/max, rounding at 4 scales | 03-02, 03-04, 03-06 | unit + oracle JSON | `cargo test -p uno-element --test layout` + `cargo test -p uno-element --test layout_manager` | ✅ | ✅ green |
+| LAYT-01 | Cycle guard stops at 250 iterations | 03-06 | unit | `cargo test -p uno-element --test layout_manager` | ✅ | ✅ green |
+| LAYT-02 | Core panels (Border, StackPanel, Canvas, Grid, RelativePanel, VariableSizedWrapGrid, presenters) | 03-09, 03-12, 03-15, 03-17, 03-18, 03-25 | unit + oracle JSON + golden | `cargo test -p uno-element --test panels_border --test panels_stack --test panels_canvas --test panels_grid --test panels_relative --test panels_vswg --test panels_presenters` + `cargo test -p uno-host-headless --test goldens_panels` | ✅ | ✅ green |
+| LAYT-06/10 | Transforms, clip, opacity, CornerRadius clip, FlowDirection, scale/XamlRoot | 03-04, 03-06, 03-19 | unit + golden | `cargo test -p uno-element --test transforms` + `cargo test -p uno-element --test xaml_root` + `cargo test -p uno-host-headless --test goldens_transforms` | ✅ | ✅ green |
+| LAYT-07 | Shapes, stroke styles, path parser | 03-21 | unit + golden | `cargo test -p uno-element --test shapes` + `cargo test -p uno-host-headless --test goldens_shapes` | ✅ | ✅ green |
+| LAYT-08 | Brushes + live repaint without rebuild | 03-20, 03-22 | unit + golden + re-record count | `cargo test -p uno-element --test brushes` + `cargo test -p uno-host-headless --test goldens_brushes` + `cargo test -p hello --test combined recolor_no_rebuild` | ✅ | ✅ green |
+| LAYT-09 | Image/BitmapImage/Stretch/codecs/ms-appx/DPI qualifier + live GIF animation | 03-05, 03-10, 03-22, 03-28 | unit + golden | `cargo test -p uno-imaging --test bitmap_image --test ms_appx` + `cargo test -p uno-element --test image` + `cargo test -p uno-host-headless --test goldens_images` + `cargo test -p hello --test combined animated_gif_animates_outside_the_golden_scene` | ✅ | ✅ green |
+| REND-01 | Visuals, damage | 03-07, 03-08, 03-12, 03-26 | unit | `cargo test -p uno-composition --test commit --test visuals --test damage` + `cargo test -p uno-capi --test composition` + `cargo test -p uno-element --test visual_sync` | ✅ | ✅ green |
+| REND-02 | One Skia, no Skia types above trait, one shaper | 03-01, 03-03, 03-05 | static gate | `cargo xtask skia-gate` | ✅ | ✅ green |
+| REND-03 | TextBlock metrics vs Uno on SPIKE-05 corpus at 2 DPIs | 03-02, 03-13, 03-14, 03-16, 03-24 | oracle compare + golden | `cargo test -p uno-text --test corpus_metrics --test layout_rules --test shaping_corpus --test segmentation_corpus --test fonts` + `cargo test -p uno-element --test text_block` + `cargo test -p uno-host-headless --test goldens_text` | ✅ | ✅ green |
+| APP-04 | Deterministic headless frames | 03-12, 03-23 | integration + golden | `cargo test -p uno-host-headless --test deterministic` + `cargo xtask image-diff --all` | ✅ | ✅ green |
+| APP-03 | Win32 software path matches headless; snapshot `Send`; GL sample clamp + non-MSAA config; frame pacing | 03-11, 03-23, 03-27, 03-28, 03-29 | unit + integration + local capture | `cargo test -p uno-host-win32` + `cargo test -p uno-gfx-skia --lib skia_gl_target` + `cargo test -p hello --test combined` + `cargo run -p hello -- --frames 3 --committed-fonts --capture …` + `cargo xtask image-diff` | ✅ | ✅ green (GPU/RDP UAT re-runs manual) |
+| Core rules | No thread/clock/blocking in core | 03-01 | grep gate | `cargo xtask core-purity` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -62,14 +63,14 @@ Filled in by the planner/executor per task. Requirement-level map from research:
 
 ## Wave 0 Requirements
 
-- [ ] Skia fetch step reusable by tests and CI (generalize `spikes/s01-skia-capi/run.ps1`; win-x64 and linux-x64; sets `UNO_SKIA_LIB`)
-- [ ] Layout oracle: Uno-side tree builder per ported layout test at scales 1/1.25/1.5/1.75 → committed JSON
-- [ ] TextBlock metrics oracle over `spikes/s05-text/corpus` at DPIs 1.0 and 1.5 → committed JSON
-- [ ] `uno-capture` scene registry with `--scene` / `--scale`
-- [ ] Rust test helper equivalent to Uno's `UITestHelper.Load`/`WaitForIdle`
-- [ ] Upstream test inventories captured (`cargo xtask port-status --capture`) with dispositions
-- [ ] `skia-gate` and `core-purity` checks in xtask + CI
-- [ ] CI image-diff job switched to "build headless candidates, then `image-diff --all`"
+- [x] Skia fetch step reusable by tests and CI (`tools/fetch-skia.ps1`; win-x64 and linux-x64; sets `UNO_SKIA_LIB`)
+- [x] Layout oracle: Uno-side tree builder per ported layout test at scales 1/1.25/1.5/1.75 → committed JSON (`tools/oracles/layout-oracle`, `tests/oracle/layout/`)
+- [x] TextBlock metrics oracle over `spikes/s05-text/corpus` at DPIs 1.0 and 1.5 → committed JSON (`tests/oracle/layout/text-corpus@*.json`, `text-wrap-trim@*.json`)
+- [x] `uno-capture` scene registry with `--scene` / `--scale`
+- [x] Rust test helper equivalent to Uno's `UITestHelper.Load`/`WaitForIdle` (`crates/uno-element/tests/support/mod.rs`, `uno-host-headless` support)
+- [x] Upstream test inventories captured (`tracking/upstream-tests/…`) with dispositions
+- [x] `skia-gate` and `core-purity` checks in xtask + CI
+- [x] CI image-diff job switched to "build headless candidates, then `image-diff --all`"
 
 ---
 
@@ -77,18 +78,27 @@ Filled in by the planner/executor per task. Requirement-level map from research:
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Win32 GL context presents the scene matching headless within tolerance | APP-03 | GitHub Windows runners likely cannot create a GL context Skia accepts | `cargo run -p uno-host-win32 --example scene -- --capture out.png` locally, then `cargo xtask image-diff` against the headless golden |
-| Win32 frame pacing from the display | APP-03 | Needs a real display | Run the example, observe frame timestamps log (SPIKE-04 style) |
+| Win32 GL context presents the scene matching headless within tolerance on real GPU hardware | APP-03 | Dev box is RDP/GDI Generic GL 1.1 (software fallback); a real GPU is needed | `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png` then `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png` (UAT test 1 re-run) |
+| Live hello window shows the animated GIF | APP-03, LAYT-09 | Needs a visible window and human eyes | `cargo run -p hello` (no flags); confirm the bottom-left 56x40 GIF animates, including while dragging/resizing (UAT test 2 — approved 2026-12-17) |
+| Win32 frame pacing from a local console display | APP-03 | RDP caps DWM composition at ~32 Hz / 31.25 ms | From a local console session: `cargo run --release -p uno-host-win32 --example scene -- --frames 300`; intervals should track ~16.7 ms at 60 Hz (UAT test 3 re-run) |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 180s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 180s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-17 — all 12 requirements covered by automated tests; 3 behaviors remain manual-only (GPU capture, live GIF UAT test 2 approved, console pacing)
+
+## Validation Audit 2026-12-17
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
