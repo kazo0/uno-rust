@@ -34,8 +34,9 @@ use uno_base::Strong;
 use uno_gfx::{ClipOp, DrawingFactory, DrawingSession, RoundRect};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BORDERBRUSH,
-    PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD, PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BACKGROUNDTRANSITION,
+    PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD,
+    PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING,
     PROP_CONTENTPRESENTER_BORDERTHICKNESS, PROP_CONTENTPRESENTER_PADDING,
     PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_ITEMSPRESENTER_PADDING,
     PROP_RELATIVEPANEL_BORDERTHICKNESS, PROP_RELATIVEPANEL_PADDING,
@@ -99,6 +100,13 @@ fn border_property_changed(object: &DependencyObject, change: &PropertyChange) {
     {
         UIElement::invalidate_render(object);
     }
+    // Uno `Border.OnBackgroundChanged` -> `BorderHelper.SetUpBrushTransitionIfAllowed`.
+    crate::simple_transitions::on_background_changed(
+        object,
+        change,
+        PROP_BORDER_BACKGROUND,
+        PROP_BORDER_BACKGROUNDTRANSITION,
+    );
     // BorderHelper.UpdateBorderThickness runs from OnBorderThicknessChanged and
     // OnUseLayoutRoundingChanged; it captures the layout-rounded thickness at the scale in
     // effect now (1.0 while detached).

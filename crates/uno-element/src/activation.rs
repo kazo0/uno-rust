@@ -62,7 +62,13 @@ use crate::path_segments::{
 };
 use crate::point_collection::PointCollection;
 use crate::shapes::{Ellipse, Line, Path, Polygon, Polyline, Rectangle};
+use crate::simple_transitions::{
+    BrushTransition, ContentThemeTransition, EdgeUIThemeTransition, NavigationTransitionInfo,
+    PaneThemeTransition, PopupThemeTransition, ScalarTransition, Vector3Transition,
+};
 use crate::span::{Bold, Italic, Span, Underline};
+use crate::transition::Transition;
+use crate::transition_collection::TransitionCollection;
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
 use crate::theme_animations::{
@@ -117,6 +123,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     &DEPENDENCY_OBJECT_VTABLE,                  // 15
     FrameworkElement::class_vtable(),           // 16
     Rectangle::class_vtable(),                  // 19
+    BrushTransition::class_vtable(),            // 200
     Canvas::class_vtable(),                     // 227
     ColumnDefinition::class_vtable(),           // 234
     ColumnDefinitionCollection::class_vtable(), // 235
@@ -137,22 +144,29 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    ContentThemeTransition::class_vtable(),     // 692
     DragItemThemeAnimation::class_vtable(),     // 703
     DragOverThemeAnimation::class_vtable(),     // 704
     DrillInThemeAnimation::class_vtable(),      // 705
     DrillOutThemeAnimation::class_vtable(),     // 706
     DropTargetItemThemeAnimation::class_vtable(), // 707
+    EdgeUIThemeTransition::class_vtable(),      // 713
     FadeInThemeAnimation::class_vtable(),       // 717
     FadeOutThemeAnimation::class_vtable(),      // 718
+    NavigationTransitionInfo::class_vtable(),   // 726
+    PaneThemeTransition::class_vtable(),        // 731
     PointerDownThemeAnimation::class_vtable(),  // 736
     PointerUpThemeAnimation::class_vtable(),    // 737
     PopInThemeAnimation::class_vtable(),        // 738
     PopOutThemeAnimation::class_vtable(),       // 739
+    PopupThemeTransition::class_vtable(),       // 740
     RepositionThemeAnimation::class_vtable(),   // 748
     SplitCloseThemeAnimation::class_vtable(),   // 754
     SplitOpenThemeAnimation::class_vtable(),    // 755
     SwipeBackThemeAnimation::class_vtable(),    // 757
     SwipeHintThemeAnimation::class_vtable(),    // 758
+    Transition::class_vtable(),                 // 762
+    TransitionCollection::class_vtable(),       // 763
     &ARC_SEGMENT_VTABLE,                        // 764
     &BEZIER_SEGMENT_VTABLE,                     // 765
     CompositeTransform::class_vtable(),         // 772
@@ -188,11 +202,13 @@ pub static VTABLES: &[&ClassVTable] = &[
     TransformGroup::class_vtable(),             // 849
     TranslateTransform::class_vtable(),         // 850
     XamlCompositionBrushBase::class_vtable(),   // 852
+    ScalarTransition::class_vtable(),           // 879
     Ellipse::class_vtable(),                    // 881
     Line::class_vtable(),                       // 882
     Path::class_vtable(),                       // 883
     Polygon::class_vtable(),                    // 884
     Polyline::class_vtable(),                   // 885
+    Vector3Transition::class_vtable(),          // 906
     RadialGradientBrush::class_vtable(),        // 974
 ];
 

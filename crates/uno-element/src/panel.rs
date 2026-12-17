@@ -18,8 +18,10 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_gfx::{DrawingFactory, DrawingSession, PointF, RectF, RoundRect};
-use uno_meta::tables::{PROP_PANEL_BACKGROUND, PROP_PANEL_CHILDREN, TYPE_PANEL};
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_meta::tables::{
+    PROP_PANEL_BACKGROUND, PROP_PANEL_BACKGROUNDTRANSITION, PROP_PANEL_CHILDREN, TYPE_PANEL,
+};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 
 use crate::brush_paint::{fill_round_rect, property_paint};
 use crate::ui_element::UIElement;
@@ -41,10 +43,27 @@ pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_panel),
     default_value: Some(panel_default_value),
     drain_class_data: Some(drain_panel_class_data),
+    on_property_changed: Some(panel_property_changed),
     for_each_child: Some(panel_for_each_child),
     record: Some(panel_record),
     ..ClassVTable::EMPTY
 };
+
+fn panel_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = PANEL_VTABLE
+        .base
+        .and_then(|base| base.find_property_changed())
+    {
+        base(object, change);
+    }
+    // Uno `Panel.OnBackgroundChanged` -> `BorderHelper.SetUpBrushTransitionIfAllowed`.
+    crate::simple_transitions::on_background_changed(
+        object,
+        change,
+        PROP_PANEL_BACKGROUND,
+        PROP_PANEL_BACKGROUNDTRANSITION,
+    );
+}
 
 /// The panel's `BorderVisual` background (`BorderVisual.Paint` with no border or corner radius):
 /// `Background` fills the render size.

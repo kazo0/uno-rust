@@ -66,6 +66,7 @@ pub mod rp_node;
 pub mod run;
 pub mod scroll_content_presenter;
 pub mod shapes;
+pub mod simple_transitions;
 pub mod span;
 pub mod stack_panel;
 pub mod text_block;
@@ -73,6 +74,8 @@ pub mod theme_animation_base;
 pub mod theme_animations;
 pub mod theme_generator;
 pub mod transform;
+pub mod transition;
+pub mod transition_collection;
 pub mod transform_group;
 pub mod ui_element;
 pub mod ui_element_collection;
@@ -169,6 +172,12 @@ pub use theme_generator::{
     ThemeAnimationTransform,
 };
 pub use transform::{RotateTransform, ScaleTransform, SkewTransform, Transform, TranslateTransform};
+pub use transition::Transition;
+pub use transition_collection::TransitionCollection;
+pub use simple_transitions::{
+    BrushTransition, ContentThemeTransition, EdgeUIThemeTransition, NavigationTransitionInfo,
+    PaneThemeTransition, PopupThemeTransition, ScalarTransition, Vector3Transition,
+};
 pub use ui_element::UIElement;
 pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;

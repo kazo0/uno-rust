@@ -135,12 +135,12 @@ impl Storyboard {
     /// the timing tree runs.
     pub fn set_target(
         timeline: &Strong<DependencyObject>,
-        target: &Strong<DependencyObject>,
+        target: &DependencyObject,
     ) -> Result<(), StoryboardError> {
         if !timeline::can_be_modified(timeline) {
             return Err(StoryboardError::ModifyActiveAnimation);
         }
-        with_state(timeline, |s| s.manual_target = Some(target.downgrade()));
+        with_state(timeline, |s| s.manual_target = Some(Weak::from_ref(target)));
         Ok(())
     }
 

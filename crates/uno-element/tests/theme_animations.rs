@@ -22,19 +22,26 @@ use uno_element::theme_generator::{
     TA_FADEIN_SHOWN, TA_FADEOUT_HIDDEN, TAS_DRAGBETWEENENTER, TAS_DRAGSOURCESTART, TAS_FADEIN,
     TAS_FADEOUT, ThemeGenerator, ThemeGeneratorHelper, TimingFunction,
 };
+use uno_element::simple_transitions::{
+    TRIGGER_LAYOUT, TRIGGER_LOAD, TRIGGER_UNLOAD, VECTOR3_COMPONENT_X, VECTOR3_COMPONENT_Y,
+};
 use uno_element::{
-    Border, CompositeTransform, DragItemThemeAnimation, DragOverThemeAnimation,
-    DrillInThemeAnimation, DrillOutThemeAnimation, DropTargetItemThemeAnimation,
-    FadeInThemeAnimation, FadeOutThemeAnimation, PointerDownThemeAnimation,
-    PointerUpThemeAnimation, PopInThemeAnimation, PopOutThemeAnimation,
-    RepositionThemeAnimation, SplitCloseThemeAnimation, SplitOpenThemeAnimation,
-    SwipeBackThemeAnimation, SwipeHintThemeAnimation, ThemeAnimationBase, composition_target,
+    Border, BrushTransition, CompositeTransform, ContentPresenter, ContentThemeTransition,
+    DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
+    DrillOutThemeAnimation, DropTargetItemThemeAnimation, EdgeUIThemeTransition,
+    FadeInThemeAnimation, FadeOutThemeAnimation, Grid, NavigationTransitionInfo,
+    PaneThemeTransition, PointerDownThemeAnimation, PointerUpThemeAnimation,
+    PopInThemeAnimation, PopOutThemeAnimation, PopupThemeTransition,
+    RepositionThemeAnimation, ScalarTransition, SplitCloseThemeAnimation,
+    SplitOpenThemeAnimation, StackPanel, SwipeBackThemeAnimation, SwipeHintThemeAnimation,
+    ThemeAnimationBase, Transition, TransitionCollection, Vector3Transition, activate,
+    composition_target,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::*;
-use uno_props::{DependencyObject, StructValue, Value};
-use uno_types::{Duration, Point, SizeF};
+use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_types::{Color, Duration, Point, SizeF};
 
 /// A headless test root on the fake clock plus the Skia factory the frame pipeline needs.
 struct Scene {
@@ -1374,4 +1381,502 @@ fn when_superseded_while_running_old_stops_writing() {
     Storyboard::stop(&b).expect("stop b");
     scene.frame(602);
     assert!((opacity(&border) - 1.0).abs() < 0.001);
+}
+
+// ---- Transition types (ANIM-03, D-07) ------------------------------------------------------
+
+fn solid_brush(color: Color) -> Strong<DependencyObject> {
+    let brush = SolidColorBrush::create();
+    brush
+        .set_value(
+            PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+            Value::Struct(StructValue::Color(color)),
+        )
+        .expect("brush color");
+    brush
+}
+
+fn background_of(element: &DependencyObject, property: u32) -> Strong<DependencyObject> {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Object(brush) => brush,
+        _ => panic!("element has no background brush"),
+    }
+}
+
+fn set_brush_transition(
+    element: &DependencyObject,
+    transition_property: u32,
+    duration_ticks: i64,
+) {
+    let transition = BrushTransition::create();
+    BrushTransition::set_duration_ticks(&transition, duration_ticks).expect("duration");
+    element
+        .set_value(
+            PropertyIndex(transition_property),
+            Value::Object(transition),
+        )
+        .expect("background transition");
+}
+
+/// `Given_BackgroundTransition.When_Has_Brush_Transition` (DataRow Grid, StackPanel, Border,
+/// ContentPresenter): a background colour change animates over the transition Duration
+/// instead of snapping.
+#[test]
+fn when_has_brush_transition() {
+    let scene = Scene::new();
+    let red = Color {
+        a: 255,
+        r: 255,
+        g: 0,
+        b: 0,
+    };
+    let blue = Color {
+        a: 255,
+        r: 0,
+        g: 0,
+        b: 255,
+    };
+    let cases: [(&str, Strong<DependencyObject>, u32, u32); 4] = [
+        (
+            "Grid",
+            Grid::create(),
+            PROP_PANEL_BACKGROUND,
+            PROP_PANEL_BACKGROUNDTRANSITION,
+        ),
+        (
+            "StackPanel",
+            StackPanel::create(),
+            PROP_PANEL_BACKGROUND,
+            PROP_PANEL_BACKGROUNDTRANSITION,
+        ),
+        (
+            "Border",
+            Border::create(),
+            PROP_BORDER_BACKGROUND,
+            PROP_BORDER_BACKGROUNDTRANSITION,
+        ),
+        (
+            "ContentPresenter",
+            ContentPresenter::create(),
+            PROP_CONTENTPRESENTER_BACKGROUND,
+            PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION,
+        ),
+    ];
+    for (index, (name, control, background_property, transition_property)) in
+        cases.into_iter().enumerate()
+    {
+        support::set_f64(&control, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+        support::set_f64(&control, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+        let red_brush = solid_brush(red);
+        control
+            .set_value(
+                PropertyIndex(background_property),
+                Value::Object(red_brush),
+            )
+            .expect("red background");
+        set_brush_transition(&control, transition_property, 2_000 * 10_000);
+        scene.host(&control);
+        let base = index as u64 * 10_000;
+        scene.frame(base);
+
+        let blue_brush = solid_brush(blue);
+        control
+            .set_value(
+                PropertyIndex(background_property),
+                Value::Object(blue_brush.clone()),
+            )
+            .expect("blue background");
+
+        scene.frame(base);
+        let start = SolidColorBrush::color(&blue_brush).expect("color");
+        assert_eq!((start.r, start.g, start.b), (255, 0, 0), "{name} starts at red");
+
+        scene.frame(base + 950);
+        let mid = SolidColorBrush::color(&blue_brush).expect("color");
+        assert!(
+            (i32::from(mid.r) - 134).abs() <= 3 && (i32::from(mid.b) - 121).abs() <= 3,
+            "{name}: expected mid purple around (134, 0, 121), got ({}, {}, {})",
+            mid.r,
+            mid.g,
+            mid.b
+        );
+
+        scene.frame(base + 2_000);
+        let end = SolidColorBrush::color(&blue_brush).expect("color");
+        assert_eq!(
+            (end.r, end.g, end.b, end.a),
+            (0, 0, 255, 255),
+            "{name} settles on blue"
+        );
+    }
+}
+
+/// `Given_BackgroundTransition.When_Animation_With_Brush_Transition`: a storyboard write to
+/// `Background` applies immediately (skipping the transition); leaving the animation
+/// reactivates the transition and it animates back gradually.
+#[test]
+fn when_animation_with_brush_transition() {
+    let scene = Scene::new();
+    let red = Color {
+        a: 255,
+        r: 255,
+        g: 0,
+        b: 0,
+    };
+    let blue = Color {
+        a: 255,
+        r: 0,
+        g: 0,
+        b: 255,
+    };
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    let blue_brush = solid_brush(blue);
+    border
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(blue_brush.clone()),
+        )
+        .expect("blue background");
+    set_brush_transition(&border, PROP_BORDER_BACKGROUNDTRANSITION, 8_000 * 10_000);
+    scene.host(&border);
+    scene.frame(0);
+
+    // A storyboard animation sets Background to red (the XAML row's
+    // ObjectAnimationUsingKeyFrames in the PointerOver visual state).
+    let red_brush = solid_brush(red);
+    let animation = ObjectAnimationUsingKeyFrames::create();
+    let collection = ObjectAnimationUsingKeyFrames::key_frames(&animation).expect("collection");
+    let frame = uno_anim::DiscreteObjectKeyFrame::create();
+    frame
+        .set_value(
+            PropertyIndex(PROP_OBJECTKEYFRAME_KEYTIME),
+            Value::Struct(StructValue::KeyTime(uno_types::KeyTime {
+                time_span_ticks: 0,
+            })),
+        )
+        .expect("key time");
+    frame
+        .set_value(
+            PropertyIndex(PROP_OBJECTKEYFRAME_VALUE),
+            Value::Object(red_brush.clone()),
+        )
+        .expect("value");
+    uno_anim::key_frame_collection::add(&collection, &frame).expect("add frame");
+    Storyboard::set_target(&animation, &border).expect("target");
+    Storyboard::set_target_property_index(&animation, PropertyIndex(PROP_BORDER_BACKGROUND));
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+
+    Storyboard::begin(&storyboard).expect("begin");
+    scene.frame(1_000);
+    let active = background_of(&border, PROP_BORDER_BACKGROUND);
+    assert!(active.ptr_eq(&red_brush));
+    assert_eq!(
+        SolidColorBrush::color(&active).expect("color"),
+        red,
+        "the animation write is red instantly (the 8s transition is skipped)"
+    );
+
+    // Leaving the animation restores the local blue brush and reactivates the transition,
+    // which animates the blue brush back from red.
+    Storyboard::stop(&storyboard).expect("stop");
+    let restored = background_of(&border, PROP_BORDER_BACKGROUND);
+    assert!(restored.ptr_eq(&blue_brush));
+    scene.frame(2_000);
+    let in_flight_start = SolidColorBrush::color(&blue_brush).expect("color");
+    assert_eq!(in_flight_start.r, 255, "transition starts from red");
+    scene.frame(3_000);
+    let in_flight = SolidColorBrush::color(&blue_brush).expect("color");
+    assert!(
+        in_flight.b > 0 && in_flight.b < 200 && in_flight.r > 50 && in_flight.r < 255,
+        "expected an in-flight red->blue colour, got ({}, {}, {})",
+        in_flight.r,
+        in_flight.g,
+        in_flight.b
+    );
+    scene.frame(10_000);
+    assert_eq!(
+        SolidColorBrush::color(&blue_brush).expect("color"),
+        blue,
+        "the transition settles on blue"
+    );
+}
+
+#[test]
+fn when_scalar_transition_animates_opacity() {
+    let scene = Scene::new();
+    let border = border();
+    scene.host(&border);
+    scene.frame(0);
+    support::set_f64(&border, PROP_UIELEMENT_OPACITY, 0.0);
+    let transition = ScalarTransition::create();
+    ScalarTransition::set_duration_ticks(&transition, 1_000 * 10_000).expect("duration");
+    border
+        .set_value(
+            PropertyIndex(PROP_UIELEMENT_OPACITYTRANSITION),
+            Value::Object(transition),
+        )
+        .expect("opacity transition");
+    support::set_f64(&border, PROP_UIELEMENT_OPACITY, 1.0);
+
+    scene.frame(100);
+    assert_eq!(opacity(&border), 0.0);
+    scene.frame(600);
+    let mid = opacity(&border);
+    assert!((mid - 0.5).abs() < 0.05, "expected ~0.5 at half duration, got {mid}");
+    scene.frame(1_100);
+    assert!((opacity(&border) - 1.0).abs() < 0.001);
+}
+
+#[test]
+fn when_vector3_transition_samples_components() {
+    let transition = Vector3Transition::create();
+    Vector3Transition::set_duration_ticks(&transition, 1_000 * 10_000).expect("duration");
+    Vector3Transition::set_components(
+        &transition,
+        VECTOR3_COMPONENT_X | VECTOR3_COMPONENT_Y,
+    )
+    .expect("components");
+    assert_eq!(Vector3Transition::components(&transition), 3);
+
+    let at_half = Vector3Transition::sample(
+        &transition,
+        500_000_000,
+        [0.0, 0.0, 0.0],
+        [10.0, 20.0, 30.0],
+    );
+    assert!((at_half[0] - 5.0).abs() < 1e-4);
+    assert!((at_half[1] - 10.0).abs() < 1e-4);
+    assert_eq!(at_half[2], 30.0, "an unselected component snaps to its target");
+
+    let at_end = Vector3Transition::sample(
+        &transition,
+        1_000_000_000,
+        [0.0, 0.0, 0.0],
+        [10.0, 20.0, 30.0],
+    );
+    assert_eq!(at_end, [10.0, 20.0, 30.0]);
+}
+
+#[test]
+fn when_popup_theme_transition_stores_offsets_and_generates_storyboard() {
+    let scene = Scene::new();
+    let transition = PopupThemeTransition::create();
+    assert_eq!(PopupThemeTransition::from_vertical_offset(&transition), 40.0);
+    support::set_f64(
+        &transition,
+        PROP_POPUPTHEMETRANSITION_FROMHORIZONTALOFFSET,
+        10.0,
+    );
+    assert_eq!(PopupThemeTransition::from_horizontal_offset(&transition), 10.0);
+
+    let border = border();
+    let storyboard = PopupThemeTransition::create_storyboard(&transition, &border, TRIGGER_LOAD);
+    assert_eq!(Storyboard::children(&storyboard).len(), 3);
+    let transform = render_transform(&border);
+    Storyboard::begin(&storyboard).expect("begin");
+    scene.frame(0);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
+        10.0
+    );
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        40.0
+    );
+    assert_eq!(opacity(&border), 0.0);
+    scene.frame(167);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
+        0.0
+    );
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        0.0
+    );
+    assert!((opacity(&border) - 1.0).abs() < 0.001);
+}
+
+#[test]
+fn when_edge_ui_theme_transition_slides_from_edge() {
+    let scene = Scene::new();
+    let transition = EdgeUIThemeTransition::create();
+    assert_eq!(EdgeUIThemeTransition::edge(&transition), 1, "default Edge is Top");
+    let border = border();
+    scene.host(&border);
+    scene.frame(0); // layout so the element has a 50x50 render size
+
+    let load = uno_element::simple_transitions::edge_ui_theme_transition_storyboard(
+        &transition,
+        &border,
+        TRIGGER_LOAD,
+    );
+    let transform = render_transform(&border);
+    Storyboard::begin(&load).expect("begin load");
+    scene.frame(0);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        -50.0
+    );
+    scene.frame(200);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        0.0
+    );
+
+    let unload = uno_element::simple_transitions::edge_ui_theme_transition_storyboard(
+        &transition,
+        &border,
+        TRIGGER_UNLOAD,
+    );
+    Storyboard::begin(&unload).expect("begin unload");
+    scene.frame(300);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        0.0
+    );
+    scene.frame(500);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        -50.0
+    );
+}
+
+#[test]
+fn when_pane_theme_transition_slides_from_edge() {
+    let scene = Scene::new();
+    let transition = PaneThemeTransition::create();
+    assert_eq!(PaneThemeTransition::edge(&transition), 2, "default Edge is Right");
+    let border = border();
+    scene.host(&border);
+    scene.frame(0);
+
+    let load = uno_element::simple_transitions::pane_theme_transition_storyboard(
+        &transition,
+        &border,
+        TRIGGER_LOAD,
+    );
+    let transform = render_transform(&border);
+    Storyboard::begin(&load).expect("begin load");
+    scene.frame(0);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
+        50.0
+    );
+    scene.frame(200);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX),
+        0.0
+    );
+}
+
+#[test]
+fn when_content_theme_transition_slides_and_fades() {
+    let scene = Scene::new();
+    let transition = ContentThemeTransition::create();
+    assert_eq!(ContentThemeTransition::horizontal_offset(&transition), 0.0);
+    assert_eq!(ContentThemeTransition::vertical_offset(&transition), 28.0);
+
+    let incoming_border = border();
+    let incoming =
+        ContentThemeTransition::storyboards(&transition, &incoming_border, TRIGGER_LOAD);
+    assert_eq!(incoming.len(), 1);
+    let transform = render_transform(&incoming_border);
+    Storyboard::begin(&incoming[0]).expect("begin incoming");
+    scene.frame(0);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        28.0
+    );
+    assert_eq!(opacity(&incoming_border), 0.0);
+    scene.frame(200);
+    assert_eq!(
+        f64_property(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEY),
+        0.0
+    );
+    assert!((opacity(&incoming_border) - 1.0).abs() < 0.001);
+
+    let outgoing_border = border();
+    let outgoing =
+        ContentThemeTransition::storyboards(&transition, &outgoing_border, TRIGGER_UNLOAD);
+    assert_eq!(outgoing.len(), 1);
+    Storyboard::begin(&outgoing[0]).expect("begin outgoing");
+    scene.frame(300);
+    assert!((opacity(&outgoing_border) - 1.0).abs() < 0.001);
+    scene.frame(467);
+    assert!(opacity(&outgoing_border).abs() < 0.001);
+
+    assert_eq!(
+        ContentThemeTransition::storyboards(&transition, &incoming_border, TRIGGER_LAYOUT).len(),
+        2
+    );
+}
+
+#[test]
+fn when_transition_collection_adds_and_removes() {
+    let collection = TransitionCollection::create();
+    let content = ContentThemeTransition::create();
+    let edge = EdgeUIThemeTransition::create();
+    TransitionCollection::add(&collection, &content).expect("add content");
+    TransitionCollection::add(&collection, &edge).expect("add edge");
+    assert_eq!(TransitionCollection::len(&collection), 2);
+    assert!(TransitionCollection::get(&collection, 0).expect("first").ptr_eq(&content));
+    assert_eq!(TransitionCollection::items(&collection).len(), 2);
+    TransitionCollection::remove(&collection, &content).expect("remove");
+    assert_eq!(TransitionCollection::len(&collection), 1);
+    assert!(TransitionCollection::get(&collection, 0).expect("first").ptr_eq(&edge));
+
+    let border = Border::create();
+    assert_eq!(
+        TransitionCollection::add(&collection, &border),
+        Err(StoryboardError::InvalidArgument)
+    );
+    TransitionCollection::clear(&collection);
+    assert_eq!(TransitionCollection::len(&collection), 0);
+    let _ = Transition::create();
+}
+
+#[test]
+fn when_navigation_transition_info_stores_state() {
+    let info = NavigationTransitionInfo::create();
+    assert_eq!(NavigationTransitionInfo::navigation_state(&info), "");
+    NavigationTransitionInfo::set_navigation_state(&info, "state");
+    assert_eq!(NavigationTransitionInfo::navigation_state(&info), "state");
+}
+
+#[test]
+fn all_theme_animation_and_transition_types_activate_by_name() {
+    let names = [
+        "Microsoft.UI.Xaml.Media.Animation.FadeInThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.FadeOutThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.PopInThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.PopOutThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.PointerUpThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.PointerDownThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.RepositionThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.DragItemThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.DragOverThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.DrillInThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.DrillOutThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.DropTargetItemThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.SplitOpenThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.SplitCloseThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.SwipeBackThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.SwipeHintThemeAnimation",
+        "Microsoft.UI.Xaml.Media.Animation.Transition",
+        "Microsoft.UI.Xaml.Media.Animation.TransitionCollection",
+        "Microsoft.UI.Xaml.Media.Animation.ContentThemeTransition",
+        "Microsoft.UI.Xaml.Media.Animation.EdgeUIThemeTransition",
+        "Microsoft.UI.Xaml.Media.Animation.PopupThemeTransition",
+        "Microsoft.UI.Xaml.Media.Animation.PaneThemeTransition",
+        "Microsoft.UI.Xaml.BrushTransition",
+        "Microsoft.UI.Xaml.ScalarTransition",
+        "Microsoft.UI.Xaml.Vector3Transition",
+    ];
+    for name in names {
+        let object = activate(name).unwrap_or_else(|error| panic!("activate {name}: {error}"));
+        assert!(object.type_index().0 != 0, "{name} has a type index");
+    }
 }
