@@ -73,9 +73,9 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Templating and Visual States (TMPL)
 
-- [ ] **TMPL-01**: `Control` + `ControlTemplate` + `TemplateBinding` + `ContentPresenter` + `ItemsPresenter`, lazy application with `OnApplyTemplate` timing.
-- [ ] **TMPL-02**: `GetTemplateChild` and WinUI's exact template part names per control, degrading as WinUI does when a part is missing.
-- [ ] **TMPL-03**: `TemplateSettings` read-only DPs on the controls whose templates bind to them.
+- [x] **TMPL-01**: `Control` + `ControlTemplate` + `TemplateBinding` + `ContentPresenter` + `ItemsPresenter`, lazy application with `OnApplyTemplate` timing.
+- [x] **TMPL-02**: `GetTemplateChild` and WinUI's exact template part names per control, degrading as WinUI does when a part is missing.
+- [x] **TMPL-03**: `TemplateSettings` read-only DPs on the controls whose templates bind to them.
 - [ ] **TMPL-04**: `VisualStateManager` — groups, states, storyboards, setters (incl. `Target="Name.Property"`), `StateTriggers`, `VisualTransition`s, `GoToState`, `CurrentStateChanging/Changed`, `CustomVisualStateManager`.
 - [ ] **TMPL-05**: `DataTemplate`, `DataTemplateSelector`, `ItemsPanelTemplate`, `ItemTemplate`, `ItemContainerStyle`, `ContentTemplate`, `GroupStyle`.
 - [ ] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
@@ -246,9 +246,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RES-05 | Phase 4 | Pending |
 | RES-06 | Phase 6 | Pending |
 | RES-07 | Phase 6 | Pending |
-| TMPL-01 | Phase 4 | Pending |
-| TMPL-02 | Phase 4 | Pending |
-| TMPL-03 | Phase 4 | Pending |
+| TMPL-01 | Phase 4 | Complete |
+| TMPL-02 | Phase 4 | Complete |
+| TMPL-03 | Phase 4 | Complete |
 | TMPL-04 | Phase 4 | Pending |
 | TMPL-05 | Phase 4 | Pending |
 | TMPL-06 | Phase 6 | Pending |
