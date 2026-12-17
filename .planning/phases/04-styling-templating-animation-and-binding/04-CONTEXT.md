@@ -37,6 +37,11 @@ Scope is fixed by ROADMAP.md §Phase 4: RES-01..RES-05, TMPL-01..TMPL-05, BIND-0
 - **D-11 [informational]:** The animation precedence level, the theme walk (`uno-props/src/theming.rs`), template namescopes and the pump/fake-clock dispatcher already exist from Phases 2-3. The core never reads the clock; storyboard time comes from the pump.
 - **D-12 [informational]:** Dependencies are approved as a set per phase (Phase 1 D-13/D-15). No new crate is anticipated for this phase (easing is pure arithmetic); anything unanticipated is asked about before adding.
 
+### Amendments after research (2026-12-17, owner-confirmed)
+- **D-01a (supersedes D-01's member list):** `Application` matches the WinUI IDL public surface exactly (`Current`, `Resources`, `RequestedTheme`, `DebugSettings`, …). It has **no** public `ActualTheme`, `ActualThemeChanged` or `HighContrast`; app-level actual theme and high-contrast state are internal and drive element-level `ActualTheme` / `ActualThemeChanged`. Phase 6 still extends the same type.
+- **D-04a (supersedes D-04's event location):** `BindingFailed` lives on `DebugSettings` (reached through `Application.DebugSettings`), as in WinUI. The structured diagnostic record is unchanged.
+- **D-13:** Setting `Application.RequestedTheme` at runtime is allowed (Uno behaviour, WinUI returns `E_NOT_SUPPORTED` after load). Record it in `tracking/deviations` with citations; success criterion 2's app-level flip test uses this runtime set. Element-level `RequestedTheme` follows WinUI.
+
 ### Claude's Discretion
 - Crate split for the new subsystems within ARCHITECTURE.md's structure (`uno-styling`, `uno-anim`, `uno-binding`).
 - Exact trait signatures for `BindableObject`, `TemplateFactory`/`TemplateContext` and the diagnostics sink; the shape of the diagnostic record.
