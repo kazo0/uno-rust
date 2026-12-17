@@ -3,7 +3,7 @@ status: diagnosed
 phase: 03-layout-composition-text-and-first-pixels
 source: [03-VERIFICATION.md]
 started: 2026-12-16T00:00:00Z
-2026-12-17T16:31:04.584Z
+updated: 2026-12-17T17:35:00Z
 ---
 
 ## Current Test
@@ -46,12 +46,17 @@ context: "Physical GPU machine. No sk_surface_new_backend_render_target null err
 expected: Present intervals of about 1000/refresh ms (16.7 ms at 60 Hz)
 result: pass
 
+### 6. GL capture passes with the GL policy (UAT test 4 re-run)
+run: On the GPU machine, at 100% and 150% display scale: `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-<pct>.png`, then `cargo xtask image-diff target/w32-gl-<pct>.png tests/golden/combined-basic-<pct>.png --policy image-diff-policy-gl.toml`
+expected: No software-fallback message, hello exits 0, and both diffs print T=6 F=0.0007 RESULT=PASS
+result: [pending]
+
 ## Summary
 
-total: 5
+total: 6
 passed: 1
 issues: 4
-pending: 0
+pending: 1
 skipped: 0
 blocked: 0
 
