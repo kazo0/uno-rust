@@ -16,7 +16,7 @@ use uno_base::Strong;
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, PROP_DOUBLEANIMATION_FROM,
+    PROP_DOUBLEANIMATION_BY, PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, PROP_DOUBLEANIMATION_FROM,
     PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_AUTOREVERSE, PROP_TIMELINE_BEGINTIME,
     PROP_TIMELINE_DURATION, PROP_TIMELINE_FILLBEHAVIOR, PROP_TIMELINE_REPEATBEHAVIOR,
     PROP_TIMELINE_SPEEDRATIO, TYPE_DEPENDENCYOBJECT, VALUE_KIND_F64,
@@ -692,4 +692,22 @@ fn when_empty_storyboard_paused() {
     );
     tick(0);
     assert_eq!(completed_count(), 1);
+}
+
+#[test]
+fn double_animation_from_to_by_precedence_to_wins() {
+    // Edge-probe flag for ANIM-02: when From, To and By are all set, WinUI's
+    // `ReadBaseValuesFromTargetOrHandoff` checks To first, so To wins and By is ignored.
+    let (object, property) = target();
+    let animation = animation_for(&object, 0.0, 10.0, 1000);
+    set(&animation, PROP_DOUBLEANIMATION_BY, Value::F64(5.0));
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).unwrap();
+    Storyboard::begin(&storyboard).unwrap();
+    tick(0);
+    assert_eq!(value(&object, property), 0.0);
+    tick(500 * MS);
+    assert_eq!(value(&object, property), 5.0);
+    tick(1000 * MS);
+    assert_eq!(value(&object, property), 10.0);
 }
