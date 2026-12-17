@@ -117,7 +117,7 @@
       "name": "When_Opaque_Background_Is_Clipped_Short_Of_Target"
     },
     {
-      "disposition": "awaiting:03-23:scale-parity",
+      "disposition": "ported",
       "name": "When_Rendered_At_Another_Scale_Then_Edges_Stay_Sharp"
     },
     {
