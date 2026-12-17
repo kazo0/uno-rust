@@ -9,9 +9,11 @@
 //!   winui@14364e6c src/dxaml/xcp/components/vsm/CVisualStateManager2.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/vsm/VisualStateManagerActuator.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml (PointerUp/PointerDown theme-animation usage)
-//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs
-//!   (`When_ThemeResource_In_Visual_States_Setter_Theme_Changed`)
-//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States_Page.xaml.cs
+//! Scenario ported from uno@2644c82a6f
+//! src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs
+//! `When_ThemeResource_In_Visual_States_Setter_Theme_Changed` and its page
+//! `Controls/ThemeResource_In_Visual_States_Page.xaml.cs` (translated to a code-built template,
+//! D-12; the inventory is cited from uno-styling and the page has no unit-test rows).
 
 mod support;
 

@@ -63,3 +63,28 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   the same as the 04-07 binding-host note above.
 - **`Given_StyleHelper.cs` rows are not applicable in Phase 4.** Both rows toggle Fluent/UWP
   style dictionaries (`XamlControlsResources`); Fluent `Generic.xaml` data is Phase 6 (RES-06).
+
+## From plan 04-14 (phase close: awaiting:04-14 rows resolved)
+
+- **Structural citation rows (`Given_DependencyProperty*.cs`, 46 rows).** The 38 `binding-host`,
+  7 `style-host-uno-props-citation` and 1 `template-host-uno-props-citation` rows cannot be
+  `ported` where the inventory is cited (uno-props sits below uno-binding/uno-styling/uno-element).
+  Re-dispositioned to `n/a:` with the citation-boundary reason: the 7 style rows are ported in
+  `crates/uno-element/tests/default_style.rs` under the same test names; the template-host row is
+  covered by `crates/uno-element/tests/state_change.rs` and `visual_state_manager.rs`; the binding
+  rows' behaviours are covered across `crates/uno-binding/tests/*`. A future re-homing of the
+  `Tests:` citation (or a uno-props dev-dependency on uno-binding) can make them `ported` again.
+- **`cargo xtask size` is over the Phase 1 budget after Phase 4.** `hello` dist binary is
+  4,011,008 bytes against `max_bytes = 3,801,088` (`delta +209,920`; Phase 3 D-20 measured
+  3,735,552). The growth comes from the Phase 4 styling/templating/animation/binding crates
+  linked through uno-element, not from the 04-14 test suites. Per the plan's prohibition the
+  budget was NOT re-baselined; the owner should decide whether to record a justified
+  `size-budget.toml` update (D-xx) or a size-trimming follow-up.
+- **`Given_ElementTheme.cs` (95 rows queued for the 04-14 theme suite).** 17 rows were ported in
+  `crates/uno-element/tests/theme_flip.rs` (pure theme propagation, app/element flips, the
+  ActualThemeChanged ordering row, and the handler-time ThemeResource resolution row); the rest
+  are re-dispositioned with body-grounded reasons: `awaiting:phase6:xaml` (XamlReader trees),
+  `awaiting:phase6:fluent-theme-resources` (Fluent default foreground styles),
+  `awaiting:phase5:popups` (Popup/Flyout/MenuFlyout hosts), `awaiting:phase7:controls`
+  (Button/ComboBox/CheckBox/Slider/NumberBox/TextBox/ToolTip) and two `n/a:` (Uno-only
+  `IsThemeSetExplicitly` / `ActualElementTheme` APIs).

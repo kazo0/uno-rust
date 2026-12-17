@@ -332,15 +332,13 @@ fn next_animated_token() -> u64 {
 pub fn clear_theme_resource_animated(object: &DependencyObject, property: PropertyIndex) -> bool {
     let removed = ANIMATED_BINDINGS.with(|bindings| {
         let mut bindings = bindings.borrow_mut();
-        let Some(index) = bindings.iter().position(|binding| {
+        let index = bindings.iter().position(|binding| {
             binding.property == property
                 && binding
                     .target
                     .upgrade()
                     .is_some_and(|target| std::ptr::from_ref(&*target) == std::ptr::from_ref(object))
-        }) else {
-            return None;
-        };
+        })?;
         Some(bindings.remove(index))
     });
     let Some(binding) = removed else {

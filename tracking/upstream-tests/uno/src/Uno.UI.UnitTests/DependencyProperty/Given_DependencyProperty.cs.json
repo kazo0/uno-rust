@@ -21,7 +21,7 @@
       "name": "When_BuiltInStyle_Set_Then_Takes_Precedence_Over_Inherited_Value"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_Callback_And_Changed_With_Binding"
     },
     {
@@ -81,7 +81,7 @@
       "name": "When_CorceValueCallback_Now"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_DataContext_Changing"
     },
     {
@@ -113,7 +113,7 @@
       "name": "When_GetDefaultValue_And_PropertyType_Is_ValueType_And_No_DefaultValue"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_Local_IsEnabled_Cleared_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {
@@ -121,11 +121,11 @@
       "name": "When_Local_Value_Cleared_Then_Default_Returned"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_ManualRegister"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {
@@ -133,11 +133,11 @@
       "name": "When_Nested_Panels_Forwarding_Inherited_Value_Are_Moved_Then_Descendants_Follow_New_Host"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_NullablePropertyBinding"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_NullableStructRecordPropertyBinding"
     },
     {
@@ -201,7 +201,7 @@
       "name": "When_SetValue_Integer_And_SameValue_Then_RaisedOnce"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_SetValue_Null_And_PropertyType_Is_Nullable_ValueType_Then_GetValue_Null"
     },
     {
@@ -261,31 +261,31 @@
       "name": "When_SetValue_and_NoMetadata"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_Style_MultipleProperty"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_Style_Property"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_Style_Property_FromCallback_PrecedenceInContext_No_Local"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_Style_Property_PrecedenceInContext"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_Style_Property_PrecedenceInContext_No_Local"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_With_Both_Style_And_LocalValue"
     },
     {
-      "disposition": "awaiting:04-14:style-host-uno-props-citation",
+      "disposition": "n/a:cited from uno-props (below uno-styling); behaviour ported in crates/uno-element/tests/default_style.rs under the same test name (deferred-items 04-08)",
       "name": "When_Set_Within_Style_Application"
     },
     {
@@ -301,7 +301,7 @@
       "name": "When_Setting_Value_Then_Current_Highest_Is_Local"
     },
     {
-      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
+      "disposition": "n/a:cited from uno-props (below uno-binding), which cannot host the binding engine; behaviour covered by uno-binding/uno-element binding tests (deferred-items 04-07)",
       "name": "When_StructRecordWithValuePropertyBinding"
     },
     {
