@@ -1,0 +1,52 @@
+{
+  "blob": "a66dcd3c7a9ac2be9abbf2e9ccc23c2bc723c34d",
+  "path": "src/Uno.UI.UnitTests/BinderTests/Given_BindingPath.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-trims-whitespace-winui-parser-does-not",
+      "name": "When_Parse_TrimItemPath"
+    },
+    {
+      "disposition": "n/a:uno-colon-attached-syntax-not-in-winui-grammar",
+      "name": "When_Parse_AttachedProperties"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parse_AttachedProperty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parse_ComplexPath"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parse_Indexer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parse_Indexers"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parse_SimpleProperties"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parse_SimpleProperty"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_SetValue_Then_TargetUpdated"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_WithHigherPrecedence_SetValueAndClear_SetTargetValue_Then_ValueUpdated"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_WithHigherPrecedence_SetValue_Then_ValueUpdated"
+    }
+  ]
+}

@@ -20,7 +20,7 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::gradient_stop::GradientStop;
-use crate::observable_vector::{CollectionError, ObservableVector};
+use crate::observable_vector::{CollectionError, ObservableVector, as_collection_source};
 
 struct GradientStopCollectionData {
     /// The brush using this collection (weak: a collection never keeps its brush alive).
@@ -35,8 +35,13 @@ pub(crate) static GRADIENT_STOP_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_gradient_stop_collection),
     drain_class_data: Some(drain_gradient_stop_collection),
+    collection: Some(collection_source),
     ..ClassVTable::EMPTY
 };
+
+fn collection_source(object: &DependencyObject) -> Option<Rc<dyn uno_props::CollectionSource>> {
+    object.class_data::<GradientStopCollectionData, _>(|data| as_collection_source(&data.vector))
+}
 
 fn create_gradient_stop_collection(type_index: TypeIndex) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, &GRADIENT_STOP_COLLECTION_VTABLE);

@@ -1,0 +1,104 @@
+{
+  "blob": "d5902b2bc0624f711bf6383bb63f1fb2f32c919d",
+  "path": "src/Uno.UI.UnitTests/BinderTests/Given_Binder.Indexer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Binding_DataTable_With_Integer_Indexer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_DataTable_With_Integer_Indexer_And_TwoWay"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_DataTable_With_String_Indexer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_DataTable_With_String_Indexer_And_TwoWay"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_IntegerOnly_Indexer_And_Invalid"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_IntegerOnly_Indexer_Readonly"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_IntegerOnly_Indexer_Readonly_And_Invalid"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_IntegerOnly_Indexer_TwoWay"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_StringOnly_Indexer_And_Integer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_StringOnly_Indexer_And_String"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_StringOnly_Indexer_Readonly_And_Integer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_StringOnly_Indexer_Readonly_And_String"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestIntObject_Indexer_And_Integer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestIntObject_Indexer_And_String"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestIntObject_Indexer_Readonly_And_Integer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestIntObject_Indexer_Readonly_And_String"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestIntString_Indexer_And_Integer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestIntString_Indexer_And_String"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_TestIntString_Indexer_Readonly_And_Integer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_TestIntString_Indexer_Readonly_And_String"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestObject_Indexer_And_Integer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestObject_Indexer_And_String"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestObject_Indexer_Readonly_And_Integer"
+    },
+    {
+      "disposition": "awaiting:04-07:binding",
+      "name": "When_Binding_TestObject_Indexer_Readonly_And_String"
+    }
+  ]
+}

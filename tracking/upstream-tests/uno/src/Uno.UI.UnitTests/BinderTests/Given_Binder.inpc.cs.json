@@ -1,0 +1,20 @@
+{
+  "blob": "533abec4f8c4005f7601dc8e2c867064570008fb",
+  "path": "src/Uno.UI.UnitTests/BinderTests/Given_Binder.inpc.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_INPC_Raise_All_Updated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_INPC_Update_SameReference"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_INPC_Update_SameReference_Converter"
+    }
+  ]
+}

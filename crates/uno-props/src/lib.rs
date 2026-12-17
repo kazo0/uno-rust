@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod class_vtable;
+pub mod collection;
 pub mod dependency_object;
 pub mod dependency_property;
 pub mod diagnostics;
@@ -25,7 +26,8 @@ pub mod text_formatting;
 pub mod theming;
 pub mod value;
 
-pub use class_vtable::{ClassVTable, ConnectionFn};
+pub use class_vtable::{ClassVTable, CollectionFn, ConnectionFn};
+pub use collection::{CollectionChange, CollectionSource, VectorChangedFn};
 pub use dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, PropertyChangedCallbackFn};
 pub use diagnostics::{DiagnosticKind, DiagnosticRecord};
 pub use events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs, RoutedEventHandlerFn};

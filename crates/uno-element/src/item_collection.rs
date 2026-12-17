@@ -23,7 +23,8 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::observable_vector::{
-    CollectionError, ObservableVector, VectorChangedFn, class_data_vector, drain_vector_class_data,
+    CollectionError, ObservableVector, VectorChangedFn, class_data_collection, class_data_vector,
+    drain_vector_class_data,
 };
 
 static ITEM_COLLECTION_VTABLE: ClassVTable = ClassVTable {
@@ -31,6 +32,7 @@ static ITEM_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_item_collection),
     drain_class_data: Some(drain_vector_class_data),
+    collection: Some(class_data_collection),
     ..ClassVTable::EMPTY
 };
 

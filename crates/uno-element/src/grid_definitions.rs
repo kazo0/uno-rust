@@ -43,7 +43,7 @@ use uno_props::{
 use uno_types::{GridLength, GridUnitType};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
-use crate::observable_vector::{CollectionError, ObservableVector};
+use crate::observable_vector::{CollectionError, ObservableVector, as_collection_source};
 
 /// Which kind of definition a `CDefinitionBase` is: selects the property ids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -350,6 +350,7 @@ pub(crate) static ROW_DEFINITION_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_row_definition_collection),
     drain_class_data: Some(drain_definition_collection),
+    collection: Some(collection_source),
     ..ClassVTable::EMPTY
 };
 
@@ -358,8 +359,13 @@ pub(crate) static COLUMN_DEFINITION_COLLECTION_VTABLE: ClassVTable = ClassVTable
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_column_definition_collection),
     drain_class_data: Some(drain_definition_collection),
+    collection: Some(collection_source),
     ..ClassVTable::EMPTY
 };
+
+fn collection_source(object: &DependencyObject) -> Option<Rc<dyn uno_props::CollectionSource>> {
+    object.class_data::<DefinitionCollectionData, _>(|data| as_collection_source(&data.vector))
+}
 
 fn create_definition_collection(
     type_index: TypeIndex,

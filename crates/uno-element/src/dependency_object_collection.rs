@@ -24,7 +24,8 @@ use uno_meta::tables::{TYPE_DEPENDENCYOBJECT, TYPE_DEPENDENCYOBJECTCOLLECTION};
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::observable_vector::{
-    CollectionError, ObservableVector, VectorChangedFn, class_data_vector, drain_vector_class_data,
+    CollectionError, ObservableVector, VectorChangedFn, class_data_collection, class_data_vector,
+    drain_vector_class_data,
 };
 
 pub(crate) static DEPENDENCY_OBJECT_VTABLE: ClassVTable = ClassVTable {
@@ -37,6 +38,7 @@ static DEPENDENCY_OBJECT_COLLECTION_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     create: Some(create_dependency_object_collection),
     drain_class_data: Some(drain_vector_class_data),
+    collection: Some(class_data_collection),
     ..ClassVTable::EMPTY
 };
 

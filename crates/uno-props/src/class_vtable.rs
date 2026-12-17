@@ -12,11 +12,14 @@
 //! (D-08): a `ClassVTable` holds the override slots a class supplies, `base` names the
 //! parent class's vtable, and a hook that wants the base behaviour calls it explicitly.
 
+use std::rc::Rc;
+
 use uno_base::Strong;
 use uno_gfx::{DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_types::{RectF, SizeF};
 
+use crate::collection::CollectionSource;
 use crate::dependency_object::DependencyObject;
 use crate::dependency_property::{PropertyChange, PropertyError};
 use crate::value::Value;
@@ -49,6 +52,9 @@ pub type ConnectionFn = fn(&DependencyObject);
 /// Live-tree enter hook (`EnterImpl` subclass work, e.g. `Control` applying its built-in style
 /// and template): runs after the element's theme is applied and its expressions refresh.
 pub type OnEnterTreeFn = fn(&Strong<DependencyObject>);
+/// Collection-access hook (binding indexers): returns the object's observable collection
+/// interface when the class carries one (WinUI's `IObservableVector` QI), else `None`.
+pub type CollectionFn = fn(&DependencyObject) -> Option<Rc<dyn CollectionSource>>;
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -102,6 +108,10 @@ pub struct ClassVTable {
     /// theme is applied and its expressions refresh. [`ClassVTable::find_on_enter_tree`] finds
     /// the nearest override on the base chain.
     pub on_enter_tree: Option<OnEnterTreeFn>,
+    /// Collection-access hook: exposes the object's observable collection to binding indexers.
+    /// Not chained automatically; [`ClassVTable::find_collection`] finds the nearest override
+    /// on the base chain.
+    pub collection: Option<CollectionFn>,
 }
 
 impl ClassVTable {
@@ -123,6 +133,7 @@ impl ClassVTable {
         on_connected: None,
         on_disconnected: None,
         on_enter_tree: None,
+        collection: None,
     };
 
     /// The first non-`None` measure override on this class or its base chain.
@@ -185,6 +196,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.on_enter_tree {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` collection hook on this class or its base chain.
+    pub fn find_collection(&self) -> Option<CollectionFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.collection {
                 return Some(hook);
             }
             class = class.base?;
