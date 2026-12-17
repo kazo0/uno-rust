@@ -269,32 +269,65 @@ Plans:
 **Plans**: 26 plans
 
 Plans:
+**Wave 1**
 - [ ] 05-01: Wave 1 - Hit testing: IsHitTestVisible, clip- and transform-aware walk, shape geometry, `FindElementsInHostCoordinates` (TREE-07)
 - [ ] 05-02: Wave 1 - Host contract types (`UnoInputEvent`, `UnoHostServices`), routed-event payload slot, API-model input types (ABI-05, TREE-04)
 - [ ] 05-03: Wave 1 - `uno-input` crate and the gesture recogniser engine: Tapped, DoubleTapped, RightTapped, Holding (TREE-05)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-04: Wave 2 - Pointer routing through `window_input`: enter/exit/move/pressed/released/wheel/cancel in WinUI order (TREE-04)
 - [ ] 05-05: Wave 2 - Manipulation engine with inertia, the hidden dependency of every scrolling control (TREE-05)
+- [ ] 05-24: Wave 2 - `awaiting:phase5` tracker triage to plans and owning phases (TREE-04, TREE-08)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 05-06: Wave 3 - Pointer capture, cursor resolution, headless `Finger`/`Mouse`/`Pen`/keyboard injection helper (TREE-04)
 - [ ] 05-07: Wave 3 - C# gesture oracle and the Rust replay within a recorded tolerance (TREE-05)
 - [ ] 05-08: Wave 3 - C ABI pump-driven host contract: `uno_next_wake`, `uno_post`, `uno_window_*`, `uno_host_services_install`, header and C harness (ABI-05)
 - [ ] 05-09: Wave 3 - Win32 `WM_POINTER` window hook, cursor, OS-injection test (TREE-04)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 05-10: Wave 4 - Gesture and manipulation routed events on `UIElement` (TREE-05)
 - [ ] 05-11: Wave 4 - Win32 keyboard mapping and window metric/activation events (TREE-06)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 05-12: Wave 5 - FocusManager core: Focus, FocusState, GettingFocus/LosingFocus/GotFocus/LostFocus (TREE-06)
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 05-13: Wave 6 - Keyboard routing: PreviewKeyDown/KeyDown/KeyUp, CharacterReceived, key state (TREE-06)
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 05-14: Wave 7 - Text-input client seam and the sample edit element with composition rendering (TREE-09)
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 05-15: Wave 8 - Tab navigation and focus visuals (TREE-06)
 - [ ] 05-16: Wave 8 - Win32 IME through IMM32 in the window hook (TREE-09)
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 05-17: Wave 9 - XY focus navigation (TREE-06)
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 05-18: Wave 10 - KeyboardAccelerator: matching, scope, ProcessKeyboardAccelerators (TREE-06)
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 05-19: Wave 11 - Popup, PopupRoot and light dismiss (TREE-08)
-- [ ] 05-20: Wave 13 - FlyoutBase and Flyout: lifecycle, placement, edge flipping (TREE-08)
-- [ ] 05-21: Wave 15 - ToolTip and ToolTipService (TREE-08)
-- [ ] 05-22: Wave 16 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
-- [ ] 05-23: Wave 17 - KeyTip visuals for access keys with WinUI placement (TREE-06)
-- [ ] 05-24: Wave 2 - `awaiting:phase5` tracker triage to plans and owning phases (TREE-04, TREE-08)
+
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 05-25: Wave 12 - Popup target placement, in-window constraint, GetOpenPopups and remaining popup tests (TREE-08)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 05-20: Wave 13 - FlyoutBase and Flyout: lifecycle, placement, edge flipping (TREE-08)
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 05-26: Wave 14 - MenuFlyout open/close/placement, D-09 record and Uno flyout tests (TREE-08)
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 05-21: Wave 15 - ToolTip and ToolTipService (TREE-08)
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 05-22: Wave 16 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 05-23: Wave 17 - KeyTip visuals for access keys with WinUI placement (TREE-06)
 
 ### Phase 6: XAML Loader, Fluent Theme and Readiness Gate
 **Goal**: Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
