@@ -221,6 +221,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     crate::visual_state::VisualState::class_vtable(), // 910
     crate::visual_state_group::VisualStateGroup::class_vtable(), // 912
     crate::visual_state_manager::VisualStateManager::class_vtable(), // 913
+    crate::visual_transition::VisualTransition::class_vtable(), // 914
     RadialGradientBrush::class_vtable(),        // 974
     TemplateBinding::class_vtable(),            // 977
 ];

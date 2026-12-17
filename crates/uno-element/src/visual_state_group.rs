@@ -50,8 +50,9 @@ impl ResolvedSetter {
 
 /// A non-zero-duration transition in flight: the destination's setters and storyboard wait
 /// for the transition's storyboards to complete (`VisualTransitionCompletedData`).
-#[expect(dead_code, reason = "VisualTransitions (plan 04-11 task 2) fill and read it")]
 pub(crate) struct PendingTransition {
+    /// The completion-link token the Completed handlers carry.
+    pub(crate) token: u64,
     pub(crate) state: Strong<DependencyObject>,
     pub(crate) setters: Vec<ResolvedSetter>,
     pub(crate) storyboard: Option<Strong<DependencyObject>>,
@@ -59,7 +60,10 @@ pub(crate) struct PendingTransition {
     pub(crate) remaining: u32,
     /// `(storyboard, token)` of every Completed subscription, removed when the transition ends.
     pub(crate) subscriptions: Vec<(Strong<DependencyObject>, HandlerToken)>,
-    pub(crate) control: Option<Weak<DependencyObject>>,
+    /// The template root the destination storyboard resolves its targets from.
+    pub(crate) root: Weak<DependencyObject>,
+    /// The event arguments `CurrentStateChanged` carries when the transition completes.
+    pub(crate) change: VisualStateChangedEventArgs,
 }
 
 /// `VisualStateGroupContext` plus the group's collections.
@@ -114,6 +118,9 @@ fn drain_visual_state_group(group: &DependencyObject, out: &mut Vec<Strong<Depen
             out.push(pending.state);
             out.extend(pending.storyboard);
             out.extend(pending.subscriptions.into_iter().map(|(storyboard, _)| storyboard));
+            out.extend(pending.change.old_state);
+            out.extend(pending.change.new_state);
+            out.extend(pending.change.control);
         }
         if let Some(change) = data.last_change.take() {
             out.extend(change.old_state);

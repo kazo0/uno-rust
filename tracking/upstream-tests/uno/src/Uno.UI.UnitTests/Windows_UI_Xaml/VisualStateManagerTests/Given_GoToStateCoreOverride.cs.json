@@ -1,0 +1,12 @@
+{
+  "blob": "064d30da541f674d38eaaae3b797e8596ef808d6",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/VisualStateManagerTests/Given_GoToStateCoreOverride.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Inner_GoToState"
+    }
+  ]
+}

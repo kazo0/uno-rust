@@ -55,6 +55,24 @@ pub type OnEnterTreeFn = fn(&Strong<DependencyObject>);
 /// `OnApplyTemplate` hook (`Control.OnApplyTemplate`, plan 04-10): called once after a control's
 /// template child is wired and its template bindings are refreshed (framework.cpp:1199-1237).
 pub type OnApplyTemplateFn = fn(&Strong<DependencyObject>);
+/// `VisualStateManager.GoToStateCore` (plan 04-11): a custom VSM (`CustomVisualStateManager`
+/// attached on a template root) intercepts every state change of that root. Arguments:
+/// `(vsm, control, template_root, state_name, group, state, use_transitions)`; `group`/`state`
+/// are `None` when the name matched no state. Returns whether the state change happened.
+pub type GoToStateCoreFn = fn(
+    &Strong<DependencyObject>,
+    &Strong<DependencyObject>,
+    &Strong<DependencyObject>,
+    &str,
+    Option<&Strong<DependencyObject>>,
+    Option<&Strong<DependencyObject>>,
+    bool,
+) -> bool;
+/// `FrameworkElement.GoToElementStateCore` (plan 04-11): the template root's override of a state
+/// change requested on `control` (`InvokeGoToElementStateWithControl`). Arguments:
+/// `(template_root, control, state_name, use_transitions)`.
+pub type GoToElementStateCoreFn =
+    fn(&Strong<DependencyObject>, &Strong<DependencyObject>, &str, bool) -> bool;
 /// Per-object construction hook (called once by `DependencyObject::with_type` after the
 /// object is allocated, e.g. a `FrameworkElement` registering its theme listener). Not
 /// chained automatically; [`ClassVTable::find_on_created`] finds the nearest override.
@@ -119,6 +137,12 @@ pub struct ClassVTable {
     /// automatically; [`ClassVTable::find_on_apply_template`] finds the nearest override, and a
     /// derived hook that wants the base behaviour calls it explicitly.
     pub on_apply_template: Option<OnApplyTemplateFn>,
+    /// `VisualStateManager.GoToStateCore` (a `VisualStateManager` class or subclass). Not
+    /// chained automatically; [`ClassVTable::find_go_to_state_core`] finds the nearest override.
+    pub go_to_state_core: Option<GoToStateCoreFn>,
+    /// `FrameworkElement.GoToElementStateCore` (an element class). Not chained automatically;
+    /// [`ClassVTable::find_go_to_element_state_core`] finds the nearest override.
+    pub go_to_element_state_core: Option<GoToElementStateCoreFn>,
     /// Per-object construction hook: runs once when an instance of this class (or a subclass
     /// whose vtable chains here) is allocated.
     pub on_created: Option<CreatedFn>,
@@ -148,6 +172,8 @@ impl ClassVTable {
         on_disconnected: None,
         on_enter_tree: None,
         on_apply_template: None,
+        go_to_state_core: None,
+        go_to_element_state_core: None,
         on_created: None,
         collection: None,
     };
@@ -234,6 +260,28 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.on_apply_template {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `go_to_state_core` hook on this class or its base chain.
+    pub fn find_go_to_state_core(&self) -> Option<GoToStateCoreFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.go_to_state_core {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `go_to_element_state_core` hook on this class or its base chain.
+    pub fn find_go_to_element_state_core(&self) -> Option<GoToElementStateCoreFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.go_to_element_state_core {
                 return Some(hook);
             }
             class = class.base?;

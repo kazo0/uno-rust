@@ -1,0 +1,72 @@
+{
+  "blob": "2c56e323f0171479c4cd56a27c02b3526db42740",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:controls",
+      "name": "SelectorItem_MultiSelectState_GV"
+    },
+    {
+      "disposition": "awaiting:phase7:controls",
+      "name": "SelectorItem_MultiSelectState_LV"
+    },
+    {
+      "disposition": "awaiting:phase7:controls",
+      "name": "SelectorItem_SelectedState"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Custom_StateTriggers_Initial_State"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GoToState_Current_State_Forever_Storyboard"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GoToState_Current_State_Without_Transitions_Animation_Keeps_Precedence_Over_Setter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GoToState_Current_State_Without_Transitions_Completes_Transition_Into_Another_State"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GoToState_Current_State_Without_Transitions_During_Transition"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml-binding-in-visual-state-setter",
+      "name": "When_GoToState_Current_State_Without_Transitions_Setter_Binding_Is_Reevaluated"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml-binding-in-animation-to",
+      "name": "When_GoToState_Current_State_Without_Transitions_Storyboard_Completes_With_New_Values"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins"
+    },
+    {
+      "disposition": "awaiting:04-13:content-template-realisation",
+      "name": "When_StateTriggers_Evaluated_Before_First_Layout"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_Transition_Modifies_SubProperty_Of_Property_Set_By_Previous_State"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_VisualState_In_UserControl_No_Trigger"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_VisualState_In_UserControl_With_Trigger_Max"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml",
+      "name": "When_VisualState_In_UserControl_With_Trigger_Min"
+    }
+  ]
+}
