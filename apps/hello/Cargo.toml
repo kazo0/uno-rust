@@ -22,3 +22,4 @@ uno-host-headless.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 uno-host-win32.workspace = true
+uno-composition.workspace = true

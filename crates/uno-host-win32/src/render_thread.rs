@@ -74,6 +74,8 @@ pub struct RenderThread {
 
 struct Slot {
     pending: Option<RenderJob>,
+    /// One-shot PNG capture of the next job taken (`--capture-before`).
+    capture_next: Option<PathBuf>,
     in_flight: bool,
     stop: bool,
 }
@@ -90,6 +92,7 @@ impl RenderThread {
         let slot = Arc::new((
             Mutex::new(Slot {
                 pending: None,
+                capture_next: None,
                 in_flight: false,
                 stop: false,
             }),
@@ -134,6 +137,13 @@ impl RenderThread {
         }
     }
 
+    /// Writes the frame of the next job taken from the slot as PNG to `path`, in addition to the
+    /// spawn-time capture path.
+    pub fn capture_next(&self, path: PathBuf) {
+        let (lock, _) = &*self.slot;
+        lock.lock().unwrap_or_else(|e| e.into_inner()).capture_next = Some(path);
+    }
+
     /// Takes the pixels of the most recently replayed frame, when the target produced any.
     pub fn take_pixels(&self) -> Option<FramePixels> {
         self.pixels.lock().unwrap_or_else(|e| e.into_inner()).take()
@@ -170,7 +180,7 @@ fn render_loop(
         }
     };
     loop {
-        let job = {
+        let (job, capture_once) = {
             let (lock, condvar) = &*slot;
             let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
             while state.pending.is_none() && !state.stop {
@@ -180,11 +190,17 @@ fn render_loop(
                 return;
             }
             state.in_flight = true;
-            state.pending.take().expect("pending job")
+            let job = state.pending.take().expect("pending job");
+            (job, state.capture_next.take())
         };
         // T-03-24: a replay panic is caught per frame and reported; nothing unwinds the thread.
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            run_job(target.as_mut(), &job, capture_path.as_deref(), &pixels)
+            run_job(
+                target.as_mut(),
+                &job,
+                [capture_once.as_deref(), capture_path.as_deref()],
+                &pixels,
+            )
         }));
         let event = match outcome {
             Ok(Ok(())) => RenderEvent::Presented {
@@ -207,13 +223,13 @@ fn render_loop(
 fn run_job(
     target: &mut dyn RenderTarget,
     job: &RenderJob,
-    capture_path: Option<&Path>,
+    captures: [Option<&Path>; 2],
     pixels: &Mutex<Option<FramePixels>>,
 ) -> Result<(), String> {
     let (width, height) = job.snapshot.size_px;
     target.resize(width, height)?;
     target.replay(&job.snapshot)?;
-    if let Some(path) = capture_path {
+    for path in captures.into_iter().flatten() {
         let png = target.encode_png()?;
         std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display()))?;
     }

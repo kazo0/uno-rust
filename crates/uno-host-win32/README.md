@@ -69,6 +69,44 @@ cargo run -p uno-host-win32 --example scene -- --gl --frames 5 --capture target/
 last replayed frame as PNG, and `--gl` selects the GL context (falling back to software when the
 driver cannot provide OpenGL 2.0). Per-frame present timestamps are logged to stdout.
 
+## Element trees (`ElementHost`, plan 03-23)
+
+`ElementHost` embeds a `ContentRoot` on the UI thread. Build it inside `run`'s app factory (the
+thread's `DispatcherQueue` exists by then) and call `ElementHost::frame(info)` from the frame
+callback. Each frame forwards the window's physical size and scale to the root
+(`set_rasterization_scale` / `set_size`, raising `XamlRoot.Changed` once per change; a NaN or
+non-positive scale is ignored), pumps posted work (asset-load completions) until the tree settles
+(at most 8 passes) and commits through `composition_target::frame`. Fonts are the system's
+through `fontique` (D-09), or the committed set with `committed_fonts` (D-08, for captures that
+are diffed). `ms-appx:///` assets load from the executable's directory, or from `package_root`,
+through the headless host's loader (canonical-root containment, T-03-50). `HostConfig::continuous`
+requests the next frame on every present (the render target paces it). `apps/hello` is the
+embedder:
+
+```bash
+cargo run -p hello -- --frames 3 --committed-fonts --capture target/w32-combined-100.png
+cargo run -p hello -- --frames 4 --recolor-at 2 --committed-fonts --capture-before target/w32-before.png --capture target/w32-after.png
+```
+
+## Software vs headless
+
+Measured on 2026-12-17 on the dev machine:
+
+- `target/w32-combined-100.png` (software context, live window) vs the headless candidate
+  `target/golden-candidates/combined-basic-100.png`: 0 of 76,800 pixels differ. It is the same
+  Skia raster replay of the same snapshot.
+- The same capture vs the Uno golden `tests/golden/combined-basic-100.png`: 1 of 70,236 compared
+  pixels differs (the sidecar's two exclusions apply), which passes.
+
+## GL vs headless
+
+Not yet measured (no GL display): this machine's session exposes only Microsoft GDI Generic
+OpenGL 1.1, so `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png`
+declines GL and falls back to the software context. Its capture equals the software one (1 of
+70,236 pixels differs from the golden). On a machine with an OpenGL 2.0+ driver, run that command
+and `cargo xtask image-diff target/w32-gl-100.png tests/golden/combined-basic-100.png --measure`,
+then record the differing-pixel figure here. CI runners lack GL too (RESEARCH Pitfall 7).
+
 ## Deferred
 
 - **Vulkan: not implemented in Phase 3 (D-05); APP-03 remainder.** Surface contexts in Phase 3

@@ -9,7 +9,6 @@ mod app {
 
     use uno_composition::{Compositor, ContainerVisual, FrameSnapshot, SpriteVisual};
     use uno_gfx_skia::SkiaDrawingFactory;
-    use uno_host::Dispatcher;
     use uno_host_win32::{FrameInfo, HostConfig, run};
 
     struct Scene {
@@ -57,19 +56,11 @@ mod app {
         )
     }
 
-    extern "C" fn on_tick(_: *mut std::ffi::c_void, ctx: &mut uno_host::TimerCtx) {
-        ctx.request_frame();
-    }
-
-    fn setup(disp: &mut Dispatcher) {
-        disp.add_timer(16_000_000, on_tick, std::ptr::null_mut());
-    }
-
     pub fn main() -> Result<(), String> {
         let mut config = HostConfig {
             title: "uno-host-win32 scene".to_string(),
             log_presents: true,
-            setup: Some(setup),
+            continuous: true,
             ..HostConfig::default()
         };
         let mut args = std::env::args().skip(1);
@@ -91,8 +82,7 @@ mod app {
                 other => return Err(format!("unknown flag {other}")),
             }
         }
-        let scene = Scene::new()?;
-        run(scene, scene_frame, config)
+        run(Scene::new, scene_frame, config)
     }
 }
 

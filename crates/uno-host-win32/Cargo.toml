@@ -8,7 +8,10 @@ publish = false
 workspace = true
 
 [dependencies]
+uno-base.workspace = true
 uno-host.workspace = true
+uno-dispatch.workspace = true
+uno-host-headless.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
 uno-gfx.workspace = true

@@ -7,11 +7,13 @@
 
 #![cfg(windows)]
 
+mod element_host;
 mod host;
 mod render_pacer;
 mod render_thread;
 mod surfaces;
 
+pub use element_host::{ElementHost, ElementHostOptions};
 pub use host::{FrameCallback, FrameInfo, HostConfig, run};
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use render_thread::{
