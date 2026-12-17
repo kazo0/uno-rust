@@ -85,8 +85,9 @@ pub(crate) struct PendingRequest {
 pub(crate) enum PendingAsset {
     /// A `BitmapImage` source with a scale-candidate walk.
     Image(PendingRequest),
-    /// A raw-byte request from [`request_asset`], whose outcome lands in `COMPLETED`.
-    Bytes,
+    /// A raw-byte request from [`request_asset`] for this path, whose outcome lands in
+    /// `COMPLETED`.
+    Bytes(PackagePath),
 }
 
 /// The outcome of a generic asset request.
@@ -161,7 +162,9 @@ pub fn request_asset(path: &PackagePath) -> Option<u64> {
     let loader = request_loader()?;
     let request_id = next_request_id();
     PENDING.with(|pending| {
-        pending.borrow_mut().insert(request_id, PendingAsset::Bytes);
+        pending
+            .borrow_mut()
+            .insert(request_id, PendingAsset::Bytes(path.clone()));
     });
     issue_load(loader, request_id, path);
     Some(request_id)
@@ -172,6 +175,20 @@ pub fn request_asset(path: &PackagePath) -> Option<u64> {
 /// Returns `None` while the request is still pending (or when the id is unknown).
 pub fn take_asset_result(request_id: u64) -> Option<AssetResult> {
     COMPLETED.with(|completed| completed.borrow_mut().remove(&request_id))
+}
+
+/// The package path an in-flight request asks for, or `None` when `request_id` is not pending.
+///
+/// The same path the loader callback receives as `path_ptr`/`path_len`; a host that forbids
+/// `unsafe` (the headless host) reads it here instead of from the raw pointer. Only
+/// [`ms_appx::resolve`](crate::ms_appx::resolve) output reaches it (T-03-48).
+pub fn request_path(request_id: u64) -> Option<PackagePath> {
+    PENDING.with(|pending| {
+        pending.borrow().get(&request_id).map(|asset| match asset {
+            PendingAsset::Image(request) => request.candidates[request.current].clone(),
+            PendingAsset::Bytes(path) => path.clone(),
+        })
+    })
 }
 
 /// Calls the host loader for `path` with no borrow held, so a synchronous host may re-enter
@@ -196,7 +213,7 @@ pub fn complete_load(request_id: u64, result: Result<Arc<[u8]>, LoadError>) -> b
     };
     match pending {
         PendingAsset::Image(pending) => crate::bitmap_image::handle_load_result(pending, result),
-        PendingAsset::Bytes => {
+        PendingAsset::Bytes(_) => {
             COMPLETED.with(|completed| {
                 completed.borrow_mut().insert(request_id, result);
             });

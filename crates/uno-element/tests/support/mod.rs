@@ -148,6 +148,16 @@ impl TestRoot {
     pub fn pump(&self) {
         self._queue.pump(0).expect("pump on the UI thread");
     }
+
+    /// Pumps the test `DispatcherQueue` once at host time `now_ns` (runs due timers).
+    pub fn pump_at(&self, now_ns: u64) {
+        self._queue.pump(now_ns).expect("pump on the UI thread");
+    }
+
+    /// Whether the test `DispatcherQueue` has posted work waiting (`next_wake == Some(0)`).
+    pub fn has_posted_work(&self) -> bool {
+        self._queue.next_wake() == Some(0)
+    }
 }
 
 /// Sets a `f64` dependency property on `element`.
@@ -425,6 +435,9 @@ pub mod slot_panel {
         type_index: TypeIndex(TYPE_PANEL),
         base: Some(Panel::class_vtable()),
         create: Some(create_slot_panel),
+        // `for_each_child` is read from the object's own class only: without it the children
+        // never enter the live tree and a dirty child is never re-measured through the panel.
+        for_each_child: Some(slot_panel_for_each_child),
         measure_override: Some(slot_panel_measure),
         arrange_override: Some(slot_panel_arrange),
         ..ClassVTable::EMPTY
@@ -465,6 +478,20 @@ pub mod slot_panel {
     fn slots_for(element: &DependencyObject) -> Vec<(SizeF, RectF)> {
         let ptr = address(element);
         SLOTS.with(|slots| slots.borrow().get(&ptr).cloned().unwrap_or_default())
+    }
+
+    fn slot_panel_for_each_child(
+        element: &DependencyObject,
+        f: &mut dyn FnMut(&Strong<DependencyObject>),
+    ) {
+        let Some(children) = Panel::children(element) else {
+            return;
+        };
+        for index in 0..UIElementCollection::size(&children) {
+            if let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) {
+                f(&child);
+            }
+        }
     }
 
     fn slot_panel_measure(element: &DependencyObject, _available: SizeF) -> SizeF {

@@ -35,6 +35,7 @@ pub mod gradient_brush;
 pub mod gradient_stop;
 pub mod gradient_stop_collection;
 pub mod grid;
+pub mod image;
 pub mod grid_definitions;
 pub mod inline;
 pub mod inline_collection;
@@ -116,6 +117,7 @@ pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
 pub use grid::Grid;
+pub use image::Image;
 pub use grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
