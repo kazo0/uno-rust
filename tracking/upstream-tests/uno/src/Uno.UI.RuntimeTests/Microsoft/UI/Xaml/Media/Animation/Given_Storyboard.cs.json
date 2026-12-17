@@ -1,0 +1,36 @@
+{
+  "blob": "8c99b40a5b0f71f44701c5e0063880a244ccc7f8",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_Storyboard.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:04-06:object-key-frames",
+      "name": "When_Begin_Again_After_Local_Value_Animated_Value_Wins"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_Storyboard_Completed_Attached_After"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_Storyboard_Completes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_Storyboard_Paused"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Empty_Storyboard_Stopped"
+    },
+    {
+      "disposition": "awaiting:04-06:object-key-frames",
+      "name": "When_SkipToFill_Running_Object_Animation_Completes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_UsingCompletedCallback"
+    }
+  ]
+}
