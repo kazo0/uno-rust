@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "1319ffe3c7481b72",
+  "fingerprint": "2fcb4a55d32308ce",
   "types": [
     {
       "id": 22,
@@ -50680,7 +50680,7 @@
         {
           "id": 4397,
           "name": "VisualStateGroups",
-          "value_type": "Microsoft.UI.Xaml.Internal.VisualStateGroupCollection",
+          "value_type": "object",
           "flags": [
             "attached"
           ],

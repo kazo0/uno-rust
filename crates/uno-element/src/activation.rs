@@ -218,6 +218,9 @@ pub static VTABLES: &[&ClassVTable] = &[
     Polygon::class_vtable(),                    // 884
     Polyline::class_vtable(),                   // 885
     Vector3Transition::class_vtable(),          // 906
+    crate::visual_state::VisualState::class_vtable(), // 910
+    crate::visual_state_group::VisualStateGroup::class_vtable(), // 912
+    crate::visual_state_manager::VisualStateManager::class_vtable(), // 913
     RadialGradientBrush::class_vtable(),        // 974
     TemplateBinding::class_vtable(),            // 977
 ];

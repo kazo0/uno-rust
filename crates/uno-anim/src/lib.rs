@@ -47,6 +47,7 @@ pub use key_spline::KeySpline;
 pub use object_animation_using_key_frames::ObjectAnimationUsingKeyFrames;
 pub use point_animation::{PointAnimation, PointAnimationUsingKeyFrames};
 pub use storyboard::{Storyboard, StoryboardError};
+pub use animation::{has_animation_on_property, lookup_target, release_animation_on_property};
 pub use timeline::{ClockState, register_completed_callback, unregister_completed_callback};
 
 /// The abstract `Timeline` base every timeline class chains to.

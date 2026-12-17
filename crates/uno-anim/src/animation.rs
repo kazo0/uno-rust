@@ -115,6 +115,35 @@ pub(crate) fn target(
     })
 }
 
+/// The animation's target object and property for a lookup outside a Begin (the VSM transition
+/// generator's `TimelineLookupList`): the resolved target of a running animation, else the
+/// manual target or `TargetName`/`TargetProperty` resolved now. `None` when it does not resolve.
+pub fn lookup_target(
+    animation: &Strong<DependencyObject>,
+) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
+    if let Some(found) = target(animation) {
+        return Some(found);
+    }
+    resolve_local_target(animation).ok()?;
+    target(animation)
+}
+
+/// `CTimeManager::ClearAnimationOnProperty` + `CAnimation::ReleaseControlOfTarget`: the
+/// animation registered on `(object, property)` keeps ticking but stops writing, and the
+/// registration is dropped (a VSM setter takes the property, VisualStateSetterHelper.cpp:134-143).
+pub fn release_animation_on_property(object: &DependencyObject, property: PropertyIndex) {
+    if let Some(animation) = time_manager::animation_on_property(object, property) {
+        time_manager::clear_animation_on_property(object, property);
+        with_state(&animation, |s| s.animation.has_control_of_target = false);
+    }
+}
+
+/// Whether a live animation is registered on `(object, property)`
+/// (`CTimeManager::GetAnimationOnProperty`).
+pub fn has_animation_on_property(object: &DependencyObject, property: PropertyIndex) -> bool {
+    time_manager::animation_on_property(object, property).is_some()
+}
+
 fn string_property(object: &DependencyObject, property: u32) -> Option<String> {
     match object.get_value(PropertyIndex(property)) {
         Value::Str(text) if !text.is_empty() => Some(text.to_string()),

@@ -279,6 +279,42 @@ impl Storyboard {
         Ok(())
     }
 
+    /// `StoryboardHelpers::ZeroSeekAlignedToLastTick` after `BeginPrivate`
+    /// (`VisualStateManagerActuator::AttemptStartStoryboard`): begins the storyboard and applies
+    /// its first-frame values synchronously, as the VSM does for every storyboard it starts.
+    pub fn begin_with_first_frame(
+        storyboard: &Strong<DependencyObject>,
+    ) -> Result<(), StoryboardError> {
+        Self::begin(storyboard)?;
+        seek_aligned_to_last_tick(storyboard, 0.0);
+        Ok(())
+    }
+
+    /// `CStoryboard::CompleteInternal(stopInfiniteTimelines, isSynchronous = true)`: a finite
+    /// storyboard jumps to its fill synchronously; an infinite one stops when
+    /// `stop_infinite_timelines` (the VSM's `SnapToEnd`).
+    pub fn complete(
+        storyboard: &Strong<DependencyObject>,
+        stop_infinite_timelines: bool,
+    ) -> Result<(), StoryboardError> {
+        if !is_top_level(storyboard) {
+            return Err(StoryboardError::MustBeRoot);
+        }
+        if !with_state(storyboard, |s| s.storyboard.is_stopped) {
+            complete_internal(storyboard, stop_infinite_timelines, true);
+        }
+        Ok(())
+    }
+
+    /// `CTimeline::GetDuration` with BeginTime, AutoReverse, RepeatBehavior and SpeedRatio
+    /// applied, in seconds; `None` for a storyboard that never ends.
+    pub fn duration_seconds(storyboard: &Strong<DependencyObject>) -> Option<f64> {
+        match timeline::duration_with_properties(storyboard) {
+            (DurationType::Forever, _) => None,
+            (_, seconds) => Some(f64::from(seconds)),
+        }
+    }
+
     /// `Storyboard.GetCurrentState` (`Timeline_GetClockState`).
     pub fn get_current_state(storyboard: &DependencyObject) -> ClockState {
         timeline::clock_state(storyboard).public()
