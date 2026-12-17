@@ -1,7 +1,8 @@
 //! Data binding (BIND-01/02/04): `BindableObject`, property-path parsing, binding expressions and
 //! diagnostics. Plan 04-04 lands the source seam (`BindableObject`, `ExternalObjectReference`),
 //! the WinUI `PropertyPathParser` port and the per-step re-subscribing path listener; plan
-//! 04-07 adds the binding expression pipeline.
+//! 04-07 adds the binding expression pipeline (`Binding`, `BindingExpression`, converters,
+//! `RelativeSource`, `BindingOperations`) and binding failure diagnostics.
 
 #![forbid(unsafe_code)]
 
@@ -23,7 +24,9 @@ pub use bindable_object::{
     BindableObject, BindingSource, IndexKey, PropertyChangeFn, SourceError,
 };
 pub use binding::{Binding, BindingMode, UpdateSourceTrigger, ValueConverter, ValueConverterObject};
-pub use binding_expression::{BindingExpression, get_binding_expression, set_binding};
+pub use binding_expression::{
+    BindingExpression, binding_failed_message, get_binding_expression, set_binding,
+};
 pub use binding_operations::BindingOperations;
 pub use relative_source::{RelativeSource, RelativeSourceMode};
 pub use external_object_reference::ExternalObjectReference;

@@ -38,9 +38,16 @@ use std::ffi::c_void;
 use std::rc::{Rc, Weak as RcWeak};
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
+use uno_meta::metadata_api::{
+    PropertyIndex, TypeIndex, is_assignable_from, property_info, type_info,
+};
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT, VALUE_KIND_OBJECT};
-use uno_props::{DependencyObject, PropertyChange, PropertyExpression, Value, namescope};
+use uno_props::diagnostics::{self, DiagnosticKind};
+use uno_props::{
+    DependencyObject, PropertyChange, PropertyExpression, RoutedEventArgs, Value, events,
+    namescope,
+};
+use uno_styling::{Application, DebugSettings};
 
 use crate::bindable_object::BindingSource;
 use crate::binding::{Binding, BindingMode, UpdateSourceTrigger};
@@ -68,6 +75,8 @@ enum EffectiveSourceType {
 }
 
 thread_local! {
+    /// `BindingFailedEventArgs.Message` of the `BindingFailed` raise in progress.
+    static BINDING_FAILED_MESSAGE: RefCell<Option<Rc<str>>> = const { RefCell::new(None) };
     static EXPRESSIONS: RefCell<BTreeMap<u64, RcWeak<BindingExpression>>> =
         const { RefCell::new(BTreeMap::new()) };
     static NEXT_EXPRESSION: Cell<u64> = const { Cell::new(1) };
@@ -200,8 +209,9 @@ impl BindingExpression {
             self.id as usize as *mut c_void,
         ) {
             Ok(listener) => *self.listener.borrow_mut() = Some(listener),
-            Err(_) => {
+            Err(error) => {
                 // A malformed path never resolves: the target takes the fallback/default.
+                self.trace(&target, DiagnosticKind::BindingPathBroken, &error.to_string());
                 let value = self.converted_fallback_or_default(&target);
                 self.write_target(&target, value);
                 return;
@@ -239,6 +249,13 @@ impl BindingExpression {
         if let Some(name) = Binding::element_name(&self.binding) {
             self.source_type.set(EffectiveSourceType::ElementName);
             let element = namescope::find_name(target, &name);
+            if element.is_none() {
+                self.trace(
+                    target,
+                    DiagnosticKind::BindingPathBroken,
+                    &format!("cannot find source element with ElementName '{name}'"),
+                );
+            }
             self.set_source(element.map(Value::Object));
             return;
         }
@@ -360,7 +377,13 @@ impl BindingExpression {
         };
         let converted = match value {
             Some(value) => self.convert_to_target(&target, value, true),
-            None => self.converted_fallback_or_default(&target),
+            None => {
+                let broken = self.listener().and_then(|listener| listener.broken_reason());
+                if let Some(reason) = broken {
+                    self.trace(&target, DiagnosticKind::BindingPathBroken, &reason);
+                }
+                self.converted_fallback_or_default(&target)
+            }
         };
         // A re-entrant converter may have detached the binding (a local set of the target).
         if self.attached.get() {
@@ -396,7 +419,10 @@ impl BindingExpression {
                 Ok(Some(value)) => converted = value,
                 // UnsetValue: the fallback or the target default.
                 Ok(None) => converted = self.converted_fallback_or_default(target),
-                Err(_) => return self.converted_fallback_or_default(target),
+                Err(reason) => {
+                    self.trace(target, DiagnosticKind::BindingConvertFailed, &reason);
+                    return self.converted_fallback_or_default(target);
+                }
             }
         }
         if matches!(converted, Value::Null) {
@@ -408,15 +434,28 @@ impl BindingExpression {
         }
         match dynamic_value_converter::convert(&converted, kind, value_type) {
             Ok(value) => value,
-            Err(_) => self.converted_fallback_or_default(target),
+            Err(_) => {
+                self.trace(
+                    target,
+                    DiagnosticKind::BindingConvertFailed,
+                    &format!(
+                        "cannot convert value '{converted:?}' to target type '{}'",
+                        type_name(value_type)
+                    ),
+                );
+                self.converted_fallback_or_default(target)
+            }
         }
     }
 
     /// Writes the target at Local with the own-write guard held (`RefreshExpression`).
     fn write_target(&self, target: &DependencyObject, value: Value) {
         self.state.set(BeState::SettingTarget);
-        let _ = target.set_value(self.property, value);
+        let result = target.set_value(self.property, value);
         self.state.set(BeState::Normal);
+        if let Err(error) = result {
+            self.trace(target, DiagnosticKind::BindingSetterFailed, &format!("cannot set target: {error}"));
+        }
     }
 
     /// The target property changed (`BindingExpressionDPChangedHandler`).
@@ -451,20 +490,77 @@ impl BindingExpression {
                 Ok(Some(converted)) => value = converted,
                 // UnsetValue stops the transfer silently.
                 Ok(None) => return,
-                Err(_) => return,
+                Err(reason) => {
+                    self.trace(&target, DiagnosticKind::BindingConvertFailed, &reason);
+                    return;
+                }
             }
         }
 
         if let Some(info) = leaf {
             match dynamic_value_converter::convert_back(&value, info.value_kind(), info.value_type()) {
                 Ok(converted) => value = converted,
-                Err(_) => return,
+                Err(_) => {
+                    self.trace(
+                        &target,
+                        DiagnosticKind::BindingConvertFailed,
+                        &format!(
+                            "cannot convert value '{value:?}' back to source type '{}'",
+                            type_name(info.value_type())
+                        ),
+                    );
+                    return;
+                }
             }
         }
 
         self.state.set(BeState::SettingSource);
-        let _ = listener.set_value(value);
+        let result = listener.set_value(value);
         self.state.set(BeState::Normal);
+        if let Err(error) = result {
+            self.trace(
+                &target,
+                DiagnosticKind::BindingSetterFailed,
+                &format!("cannot save value from target back to source: {error}"),
+            );
+        }
+    }
+
+    /// `TraceSetterFailed` / `TraceConvertFailed` / path errors: always records a structured
+    /// diagnostic (BIND-04), and when an application exists with
+    /// `DebugSettings.IsBindingTracingEnabled` raises `DebugSettings.BindingFailed`
+    /// (`DebugOutput::LogBindingErrorMessage`, D-04a). The core cannot see a debugger, so the
+    /// tracing flag alone is the policy (research Pattern 8).
+    fn trace(&self, target: &DependencyObject, kind: DiagnosticKind, reason: &str) {
+        let path = Binding::path(&self.binding);
+        diagnostics::record_always(kind, target, Some(self.property), &path, reason);
+        if Application::existing().is_none() {
+            return;
+        }
+        let settings = Application::debug_settings();
+        if !DebugSettings::is_binding_tracing_enabled(&settings)
+            || !events::has_handler(&settings, DebugSettings::BINDING_FAILED)
+        {
+            return;
+        }
+        let message = format!(
+            "Error: {prefix}: {reason}. BindingExpression: Path='{path}' DataItem='{item}'; target \
+             element is '{element}'; target property is '{property}'",
+            prefix = match kind {
+                DiagnosticKind::BindingPathBroken => "BindingExpression path error",
+                DiagnosticKind::BindingConvertFailed => "Converter failed to convert value",
+                _ => "Cannot set value",
+            },
+            item = self
+                .data_item()
+                .map_or_else(|| "null".to_string(), |item| value_type_name(&item)),
+            element = type_info(target.type_index()).map_or_else(String::new, |t| t.name().to_string()),
+            property = property_info(self.property).map_or_else(String::new, |p| p.name().to_string()),
+        );
+        BINDING_FAILED_MESSAGE.with(|cell| *cell.borrow_mut() = Some(Rc::from(message)));
+        let mut args = RoutedEventArgs::new();
+        events::raise_direct_event(&settings, DebugSettings::BINDING_FAILED, &mut args);
+        BINDING_FAILED_MESSAGE.with(|cell| *cell.borrow_mut() = None);
     }
 
     /// `OnDetach`: disconnect the listener and every observer.
@@ -543,6 +639,25 @@ impl Drop for BindingExpression {
         EXPRESSIONS.with(|map| {
             map.borrow_mut().remove(&self.id);
         });
+    }
+}
+
+/// `BindingFailedEventArgs.Message` for the `DebugSettings.BindingFailed` handler currently
+/// running, or `None` outside a raise. Handlers receive the shared `RoutedEventArgs`; the
+/// message travels beside it, valid for the duration of the handler call.
+pub fn binding_failed_message() -> Option<Rc<str>> {
+    BINDING_FAILED_MESSAGE.with(|cell| cell.borrow().clone())
+}
+
+fn type_name(value_type: u32) -> String {
+    type_info(TypeIndex(value_type)).map_or_else(|| "Object".to_string(), |t| t.name().to_string())
+}
+
+fn value_type_name(value: &Value) -> String {
+    match value {
+        Value::Object(object) => type_info(object.type_index())
+            .map_or_else(|| "Object".to_string(), |t| t.name().to_string()),
+        other => format!("{other:?}"),
     }
 }
 

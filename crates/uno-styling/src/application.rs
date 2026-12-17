@@ -102,6 +102,12 @@ impl Application {
         })
     }
 
+    /// The thread's application when one already exists (`FrameworkApplication::GetCurrentNoRef`);
+    /// never creates one.
+    pub fn existing() -> Option<Strong<DependencyObject>> {
+        CURRENT.with(|cell| cell.borrow().clone())
+    }
+
     /// `Application.Resources`: the application resource dictionary, created on first access.
     /// This is the application-level seam `resource_resolver` reads.
     pub fn resources() -> Strong<DependencyObject> {
@@ -171,7 +177,9 @@ impl Application {
             Value::Object(settings) if DebugSettings::is_debug_settings(&settings) => settings,
             _ => {
                 let settings = DebugSettings::create();
-                let _ = application.set_value(
+                // `DebugSettings` is read-only in the model: store it through the internal
+                // setter (F-6) so later reads return the same instance.
+                let _ = application.set_value_internal(
                     PropertyIndex(PROP_APPLICATION_DEBUGSETTINGS),
                     Value::Object(settings.clone()),
                 );

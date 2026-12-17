@@ -49,7 +49,7 @@ struct Anonymous {
 }
 
 impl Anonymous {
-    fn new(fields: &[(&'static str, Value)]) -> Value {
+    fn value(fields: &[(&'static str, Value)]) -> Value {
         let object = Rc::new(Anonymous {
             fields: RefCell::new(fields.iter().cloned().collect()),
         });
@@ -91,7 +91,7 @@ fn check_data_context_propagation() {
     Border::set_child(&sut, Some(&tb)).unwrap();
 
     let root = Grid::create();
-    root.set_value(data_context(), Anonymous::new(&[("TestText", Value::Str(Rc::from("Vampire squid")))]))
+    root.set_value(data_context(), Anonymous::value(&[("TestText", Value::Str(Rc::from("Vampire squid")))]))
         .unwrap();
     let children = Panel::children(&root).expect("grid children");
     UIElementCollection::append(&children, Value::Object(sut.clone())).unwrap();
@@ -105,7 +105,7 @@ fn check_data_context_propagation() {
 fn when_data_context_binding() {
     let nodes = chain(3);
     let (sut, level1, level2) = (&nodes[0], &nodes[1], &nodes[2]);
-    let dc = Anonymous::new(&[("a", Value::I32(42))]);
+    let dc = Anonymous::value(&[("a", Value::I32(42))]);
     sut.set_value(data_context(), dc.clone()).unwrap();
     assert_eq!(level1.get_value(data_context()), dc);
     assert_eq!(level2.get_value(data_context()), dc);
@@ -123,8 +123,8 @@ fn when_data_context_binding() {
 fn when_data_context_binding_two_levels() {
     let nodes = chain(4);
     let (sut, level1, level2, level3) = (&nodes[0], &nodes[1], &nodes[2], &nodes[3]);
-    let dca = Anonymous::new(&[("b", Value::I32(42))]);
-    let dc = Anonymous::new(&[("a", dca.clone())]);
+    let dca = Anonymous::value(&[("b", Value::I32(42))]);
+    let dc = Anonymous::value(&[("a", dca.clone())]);
     sut.set_value(data_context(), dc.clone()).unwrap();
     for level in [level1, level2, level3] {
         assert_eq!(level.get_value(data_context()), dc);

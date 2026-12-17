@@ -98,6 +98,19 @@ pub fn record(
     if !strict() {
         return;
     }
+    record_always(kind, target, property, key_or_path, reason);
+}
+
+/// Records a diagnostic regardless of the strict flag. Binding failures use this: WinUI
+/// always traces a failed binding (BIND-04, research Pattern 8), so the structured record is
+/// written in permissive mode too; behaviour is otherwise unchanged.
+pub fn record_always(
+    kind: DiagnosticKind,
+    target: &DependencyObject,
+    property: Option<PropertyIndex>,
+    key_or_path: &str,
+    reason: &str,
+) {
     RECORDS.with(|records| {
         records.borrow_mut().push(DiagnosticRecord {
             kind,
