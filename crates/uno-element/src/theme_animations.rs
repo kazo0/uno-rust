@@ -9,9 +9,18 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitOpenThemeAnimation_Partial.h
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitCloseThemeAnimation_Partial.h
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/SwipeHintThemeAnimation_Partial.h
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/EntranceThemeTransition_Partial.h
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AddDeleteThemeTransition_Partial.h
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/RepositionThemeTransition_Partial.h
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ReorderThemeTransition_Partial.h
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/LayoutTransition_partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Animation/FadeInThemeAnimation.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Animation/FadeOutThemeAnimation.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Animation/RepositionThemeAnimation.cs
+//! Implements: Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition
+//! Implements: Microsoft.UI.Xaml.Media.Animation.AddDeleteThemeTransition
+//! Implements: Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition
+//! Implements: Microsoft.UI.Xaml.Media.Animation.ReorderThemeTransition
 //! Implements: Microsoft.UI.Xaml.Media.Animation.FadeInThemeAnimation
 //! Implements: Microsoft.UI.Xaml.Media.Animation.FadeOutThemeAnimation
 //! Implements: Microsoft.UI.Xaml.Media.Animation.PopInThemeAnimation
@@ -1350,4 +1359,216 @@ fn swipe_hint_timelines(
     helper.register_key_frame(tx, 0.0, 300, 300, Some(EASING_SWIPE_HINT));
     helper.register_key_frame(ty, 0.0, 300, 300, Some(EASING_SWIPE_HINT));
     Ok(storyboard)
+}
+
+// ---- Layout-pass theme transitions (plan 04-12, ANIM-03 part 2) -----------------------------
+
+/// `Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition`: a transition on an entering
+/// element (or its container's `ChildrenTransitions`/`ContentTransitions`) that fades and
+/// slides it in from `FromHorizontalOffset`/`FromVerticalOffset` when it enters the live tree.
+///
+/// Port of `winui@14364e6c src/dxaml/xcp/dxaml/lib/EntranceThemeTransition_Partial.h` and the
+/// `EntranceThemeTransition::CreateStoryboardImpl` flow in `LayoutTransition_partial.cpp`. The
+/// layout pass drives it (`layout_transition.rs`, Pitfall 7). Defaults are WinUI's
+/// (`DependencyProperty.cpp:685-705`): FromHorizontalOffset 0, FromVerticalOffset 28,
+/// IsStaggeringEnabled false.
+pub struct EntranceThemeTransition;
+
+pub(crate) static ENTRANCE_THEME_TRANSITION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_ENTRANCETHEMETRANSITION),
+    base: Some(&crate::transition::TRANSITION_VTABLE),
+    create: Some(create_entrance_theme_transition),
+    default_value: Some(entrance_theme_transition_default),
+    ..ClassVTable::EMPTY
+};
+
+fn create_entrance_theme_transition(type_index: TypeIndex) -> Strong<DependencyObject> {
+    DependencyObject::with_type(type_index, &ENTRANCE_THEME_TRANSITION_VTABLE)
+}
+
+fn entrance_theme_transition_default(
+    _transition: &DependencyObject,
+    property: PropertyIndex,
+) -> Option<Value> {
+    match property.0 {
+        PROP_ENTRANCETHEMETRANSITION_FROMHORIZONTALOFFSET => Some(Value::F64(0.0)),
+        PROP_ENTRANCETHEMETRANSITION_FROMVERTICALOFFSET => Some(Value::F64(28.0)),
+        PROP_ENTRANCETHEMETRANSITION_ISSTAGGERINGENABLED => Some(Value::Bool(false)),
+        _ => None,
+    }
+}
+
+impl EntranceThemeTransition {
+    /// The class vtable, for activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &ENTRANCE_THEME_TRANSITION_VTABLE
+    }
+
+    /// `new EntranceThemeTransition()`.
+    pub fn create() -> Strong<DependencyObject> {
+        create_entrance_theme_transition(TypeIndex(TYPE_ENTRANCETHEMETRANSITION))
+    }
+
+    /// `EntranceThemeTransition.FromHorizontalOffset`.
+    pub fn from_horizontal_offset(transition: &DependencyObject) -> f64 {
+        f64_property(transition, PROP_ENTRANCETHEMETRANSITION_FROMHORIZONTALOFFSET)
+    }
+
+    /// `EntranceThemeTransition.FromVerticalOffset`.
+    pub fn from_vertical_offset(transition: &DependencyObject) -> f64 {
+        f64_property(transition, PROP_ENTRANCETHEMETRANSITION_FROMVERTICALOFFSET)
+    }
+
+    /// `EntranceThemeTransition.IsStaggeringEnabled`.
+    pub fn is_staggering_enabled(transition: &DependencyObject) -> bool {
+        matches!(
+            transition.get_value(PropertyIndex(PROP_ENTRANCETHEMETRANSITION_ISSTAGGERINGENABLED)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `EntranceThemeTransition.FromHorizontalOffset`.
+    pub fn set_from_horizontal_offset(
+        transition: &DependencyObject,
+        value: f64,
+    ) -> Result<(), uno_props::PropertyError> {
+        transition.set_value(
+            PropertyIndex(PROP_ENTRANCETHEMETRANSITION_FROMHORIZONTALOFFSET),
+            Value::F64(value),
+        )
+    }
+
+    /// Sets `EntranceThemeTransition.FromVerticalOffset`.
+    pub fn set_from_vertical_offset(
+        transition: &DependencyObject,
+        value: f64,
+    ) -> Result<(), uno_props::PropertyError> {
+        transition.set_value(
+            PropertyIndex(PROP_ENTRANCETHEMETRANSITION_FROMVERTICALOFFSET),
+            Value::F64(value),
+        )
+    }
+
+    /// Sets `EntranceThemeTransition.IsStaggeringEnabled`.
+    pub fn set_is_staggering_enabled(
+        transition: &DependencyObject,
+        value: bool,
+    ) -> Result<(), uno_props::PropertyError> {
+        transition.set_value(
+            PropertyIndex(PROP_ENTRANCETHEMETRANSITION_ISSTAGGERINGENABLED),
+            Value::Bool(value),
+        )
+    }
+}
+
+/// `Microsoft.UI.Xaml.Media.Animation.AddDeleteThemeTransition`: animates children added to or
+/// deleted from a panel (the layout pass routes adds and deletes through it; a leaving child
+/// animates out through a `TransitionTarget`).
+pub struct AddDeleteThemeTransition;
+
+pub(crate) static ADD_DELETE_THEME_TRANSITION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_ADDDELETETHEMETRANSITION),
+    base: Some(&crate::transition::TRANSITION_VTABLE),
+    create: Some(create_add_delete_theme_transition),
+    ..ClassVTable::EMPTY
+};
+
+fn create_add_delete_theme_transition(type_index: TypeIndex) -> Strong<DependencyObject> {
+    DependencyObject::with_type(type_index, &ADD_DELETE_THEME_TRANSITION_VTABLE)
+}
+
+impl AddDeleteThemeTransition {
+    /// The class vtable, for activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &ADD_DELETE_THEME_TRANSITION_VTABLE
+    }
+
+    /// `new AddDeleteThemeTransition()`.
+    pub fn create() -> Strong<DependencyObject> {
+        create_add_delete_theme_transition(TypeIndex(TYPE_ADDDELETETHEMETRANSITION))
+    }
+}
+
+/// `Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition`: animates an element whose
+/// layout slot moved between passes from its old slot to its new one.
+///
+/// Default `IsStaggeringEnabled` is true (WinUI `DependencyProperty.cpp:331-334`).
+pub struct RepositionThemeTransition;
+
+pub(crate) static REPOSITION_THEME_TRANSITION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_REPOSITIONTHEMETRANSITION),
+    base: Some(&crate::transition::TRANSITION_VTABLE),
+    create: Some(create_reposition_theme_transition),
+    default_value: Some(reposition_theme_transition_default),
+    ..ClassVTable::EMPTY
+};
+
+fn create_reposition_theme_transition(type_index: TypeIndex) -> Strong<DependencyObject> {
+    DependencyObject::with_type(type_index, &REPOSITION_THEME_TRANSITION_VTABLE)
+}
+
+fn reposition_theme_transition_default(
+    _transition: &DependencyObject,
+    property: PropertyIndex,
+) -> Option<Value> {
+    (property.0 == PROP_REPOSITIONTHEMETRANSITION_ISSTAGGERINGENABLED)
+        .then_some(Value::Bool(true))
+}
+
+impl RepositionThemeTransition {
+    /// The class vtable, for activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &REPOSITION_THEME_TRANSITION_VTABLE
+    }
+
+    /// `new RepositionThemeTransition()`.
+    pub fn create() -> Strong<DependencyObject> {
+        create_reposition_theme_transition(TypeIndex(TYPE_REPOSITIONTHEMETRANSITION))
+    }
+
+    /// `RepositionThemeTransition.IsStaggeringEnabled` (default true).
+    pub fn is_staggering_enabled(transition: &DependencyObject) -> bool {
+        matches!(
+            transition.get_value(PropertyIndex(PROP_REPOSITIONTHEMETRANSITION_ISSTAGGERINGENABLED)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `RepositionThemeTransition.IsStaggeringEnabled`.
+    pub fn set_is_staggering_enabled(
+        transition: &DependencyObject,
+        value: bool,
+    ) -> Result<(), uno_props::PropertyError> {
+        transition.set_value(
+            PropertyIndex(PROP_REPOSITIONTHEMETRANSITION_ISSTAGGERINGENABLED),
+            Value::Bool(value),
+        )
+    }
+}
+
+/// `Microsoft.UI.Xaml.Media.Animation.ReorderThemeTransition`: animates the siblings displaced
+/// around a reordered item from their old slots to their new ones, staggered.
+pub struct ReorderThemeTransition;
+
+pub(crate) static REORDER_THEME_TRANSITION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_REORDERTHEMETRANSITION),
+    base: Some(&crate::transition::TRANSITION_VTABLE),
+    create: Some(create_reorder_theme_transition),
+    ..ClassVTable::EMPTY
+};
+
+fn create_reorder_theme_transition(type_index: TypeIndex) -> Strong<DependencyObject> {
+    DependencyObject::with_type(type_index, &REORDER_THEME_TRANSITION_VTABLE)
+}
+
+impl ReorderThemeTransition {
+    /// The class vtable, for activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &REORDER_THEME_TRANSITION_VTABLE
+    }
+
+    /// `new ReorderThemeTransition()`.
+    pub fn create() -> Strong<DependencyObject> {
+        create_reorder_theme_transition(TypeIndex(TYPE_REORDERTHEMETRANSITION))
+    }
 }

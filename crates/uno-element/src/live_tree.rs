@@ -156,4 +156,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         let children = children_of(&element);
         stack.extend(children.into_iter().rev());
     }
+    // A subtree leaving the live tree releases any transition targets inside it (T-04-33: a
+    // root teardown must never strand a leaving element) and drops layout-transition
+    // bookkeeping so a later re-enter is treated as a new element.
+    crate::transition_target::TransitionTarget::release_within(root);
+    crate::layout_transition::on_subtree_left(root);
 }
