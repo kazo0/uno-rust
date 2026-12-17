@@ -181,14 +181,11 @@ pub fn create_gl_window(
     let (window, config) = DisplayBuilder::new()
         .with_window_attributes(Some(attrs))
         .build(el, template, |configs| {
+            // Uno's legacy ChoosePixelFormat never returns a multisample format
+            // (Win32GraphicsContext.cs:91-131), so pick the fewest samples; Skia rejects a
+            // GL_SAMPLES above its RGBA8 max (G-03-1).
             configs
-                .reduce(|best, candidate| {
-                    if candidate.num_samples() > best.num_samples() {
-                        candidate
-                    } else {
-                        best
-                    }
-                })
+                .min_by_key(|config| config.num_samples())
                 .expect("a GL config exists")
         })
         .map_err(|e| format!("GL display: {e}"))?;
