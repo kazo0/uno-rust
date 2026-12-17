@@ -380,7 +380,10 @@ impl DependencyObject {
 
     /// The property's own default, with no inheritance walk. Used as the inherited fallback
     /// and when a descendant reads its own value.
-    pub(crate) fn default_value_for(&self, property: PropertyIndex) -> Value {
+    ///
+    /// Public for the binding engine's `GetDefaultValueInternal` use (a broken binding writes
+    /// the target property's default, `BindingExpression_Partial.cpp:1167`).
+    pub fn default_value_for(&self, property: PropertyIndex) -> Value {
         match self.resolve(property) {
             Ok(info) => self.default_or_zero(property, &info),
             Err(_) => Value::Null,
@@ -470,10 +473,16 @@ impl DependencyObject {
         template_bound: bool,
     ) -> Result<(), PropertyError> {
         self.check_writable(property, &value)?;
-        if !template_bound {
+        if !template_bound
+            && !self
+                .expression(property)
+                .is_some_and(|expression| expression.can_set_value())
+        {
             // WinUI `UpdateEffectiveValue` calls `ClearThemeResource` on a local write
             // (PropertySystem.cpp:1893-1894): the expression's `on_detach` runs before the
             // store mutates, with no borrow held. An expression's own write stays attached.
+            // An expression that accepts sets (a TwoWay binding, `GetCanSetValue`,
+            // DependencyObject.cpp:1575-1581) stays attached and observes the new value.
             self.detach_expression(property);
         }
         self.update(property, |entry| {

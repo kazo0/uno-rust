@@ -301,6 +301,16 @@ impl BindingSource {
         self.bindable().get(name)
     }
 
+    /// Writes property `name` on the current source (TwoWay source update).
+    pub fn set(&self, name: &str, value: Value) -> Result<(), SourceError> {
+        self.bindable().set(name, value)
+    }
+
+    /// Writes the item at `key` (TwoWay indexer source update).
+    pub fn set_index(&self, key: &IndexKey, value: Value) -> Result<(), SourceError> {
+        self.bindable().set_index(key, value)
+    }
+
     /// Subscribes to changes of property `name` on the current source.
     pub fn subscribe(&self, name: &str, callback: PropertyChangeFn, ctx: *mut c_void) -> u64 {
         self.bindable().subscribe(name, callback, ctx)

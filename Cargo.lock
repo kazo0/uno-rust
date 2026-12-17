@@ -2034,6 +2034,7 @@ dependencies = [
  "uno-base",
  "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-types",
 ]
 

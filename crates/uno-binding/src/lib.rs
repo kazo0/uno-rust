@@ -6,6 +6,9 @@
 #![forbid(unsafe_code)]
 
 pub mod bindable_object;
+pub mod binding;
+pub mod binding_expression;
+pub mod dynamic_value_converter;
 pub mod external_object_reference;
 pub mod property_path_listener;
 pub mod property_path_parser;
@@ -16,6 +19,8 @@ use uno_props::ClassVTable;
 pub use bindable_object::{
     BindableObject, BindingSource, IndexKey, PropertyChangeFn, SourceError,
 };
+pub use binding::{Binding, BindingMode, UpdateSourceTrigger, ValueConverter, ValueConverterObject};
+pub use binding_expression::{BindingExpression, get_binding_expression, set_binding};
 pub use external_object_reference::ExternalObjectReference;
 pub use property_path_listener::{ListenerCallbackFn, PropertyPathListener};
 pub use property_path_parser::{PathParseError, PathParseErrorKind, PathStep, parse};
@@ -24,5 +29,11 @@ pub use property_path_parser::{PathParseError, PathParseErrorKind, PathStep, par
 /// registration at startup, PROJECT.md binary-size rule). `uno-element` activation falls through
 /// to this slice after its own `VTABLES`.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    external_object_reference::vtables()
+    &VTABLES
 }
+
+static VTABLES: [&ClassVTable; 3] = [
+    &binding::BINDING_VTABLE,
+    &binding::VALUE_CONVERTER_VTABLE,
+    &external_object_reference::EXTERNAL_OBJECT_REFERENCE_VTABLE,
+];

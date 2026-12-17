@@ -20,11 +20,11 @@
 use std::ffi::c_void;
 use std::rc::Rc;
 
-use uno_meta::metadata_api::property_by_name;
+use uno_meta::metadata_api::{PropertyIndex, property_by_name};
 use uno_props::{Value, VectorChangedFn};
 
 use crate::bindable_object::{
-    BindingSource, IndexKey, PropertyChangeFn, subscribe_property_observer,
+    BindingSource, IndexKey, PropertyChangeFn, SourceError, subscribe_property_observer,
     unsubscribe_property_observer,
 };
 use crate::property_path_parser::PathStep;
@@ -56,7 +56,9 @@ impl Subscription {
 }
 
 /// Evaluates `steps` starting at `root`, recording one subscription per reached step into
-/// `subscriptions`. Returns the leaf value, or `None` when the path is unset.
+/// `subscriptions`. Returns the leaf value, or `None` when the path is unset. `broken` is set
+/// when a step names a property its (non-null) source does not have: WinUI's path error
+/// (`PropertyAccessPathStep` trace), as opposed to a null intermediate, which is not an error.
 pub(crate) fn evaluate_path(
     root: &BindingSource,
     steps: &[PathStep],
@@ -64,6 +66,7 @@ pub(crate) fn evaluate_path(
     property_callback: PropertyChangeFn,
     collection_callback: VectorChangedFn,
     subscriptions: &mut Vec<Subscription>,
+    broken: &mut Option<String>,
 ) -> Option<Value> {
     let mut source = root.clone();
     let mut value: Option<Value> = None;
@@ -71,7 +74,17 @@ pub(crate) fn evaluate_path(
     for (index, step) in steps.iter().enumerate() {
         let step_value = match step {
             PathStep::Property { name } => {
-                let result = source.get(name).ok().flatten();
+                let result = match source.get(name) {
+                    Ok(Some(value)) => Some(value),
+                    Ok(None) => {
+                        *broken = Some(format!("'{name}' property not found"));
+                        None
+                    }
+                    Err(error) => {
+                        *broken = Some(format!("'{name}' property could not be read: {error}"));
+                        None
+                    }
+                };
                 let token = source.subscribe(name, property_callback, listener_ctx);
                 if token != 0 {
                     subscriptions.push(Subscription::Property {
@@ -95,10 +108,16 @@ pub(crate) fn evaluate_path(
                         subscriptions.push(Subscription::Attached { token });
                         result
                     }
-                    None => None,
+                    None => {
+                        *broken = Some(format!("attached property '{name}' not found"));
+                        None
+                    }
                 },
                 // A view-model has no dependency properties to attach to.
-                BindingSource::Bindable(_) => None,
+                BindingSource::Bindable(_) => {
+                    *broken = Some(format!("attached property '{name}' not found"));
+                    None
+                }
             },
             PathStep::IntIndexer(position) => {
                 let result = source.get_index(&IndexKey::Int(*position)).ok().flatten();
@@ -160,5 +179,70 @@ fn subscribe_collection_once(
             source: source.clone(),
             token,
         });
+    }
+}
+
+/// The source holding the leaf step (the path walked without subscribing), or `None` when an
+/// intermediate is null or missing.
+fn leaf_source<'a>(
+    root: &BindingSource,
+    steps: &'a [PathStep],
+) -> Option<(BindingSource, &'a PathStep)> {
+    let (leaf, parents) = steps.split_last()?;
+    let mut source = root.clone();
+    for step in parents {
+        let value = match step {
+            PathStep::Property { name } => source.get(name).ok().flatten(),
+            PathStep::AttachedProperty { owner, name } => match &source {
+                BindingSource::Object(object) => {
+                    property_by_name(*owner, name).map(|property| object.get_value(property))
+                }
+                BindingSource::Bindable(_) => None,
+            },
+            PathStep::IntIndexer(position) => {
+                source.get_index(&IndexKey::Int(*position)).ok().flatten()
+            }
+            PathStep::StringIndexer(key) => {
+                source.get_index(&IndexKey::String(key.clone())).ok().flatten()
+            }
+        };
+        source = value.as_ref().and_then(BindingSource::from_value)?;
+    }
+    Some((source, leaf))
+}
+
+/// Writes `value` to the path's leaf (WinUI `PropertyPathListener::SetValue`, the TwoWay
+/// source update). `Unsupported` when an intermediate is missing.
+pub(crate) fn set_leaf(
+    root: &BindingSource,
+    steps: &[PathStep],
+    value: Value,
+) -> Result<(), SourceError> {
+    let (source, leaf) = leaf_source(root, steps).ok_or(SourceError::Unsupported)?;
+    match leaf {
+        PathStep::Property { name } => source.set(name, value),
+        PathStep::AttachedProperty { owner, name } => match &source {
+            BindingSource::Object(object) => {
+                let property = property_by_name(*owner, name).ok_or(SourceError::Unsupported)?;
+                object.set_value(property, value).map_err(SourceError::Property)
+            }
+            BindingSource::Bindable(_) => Err(SourceError::Unsupported),
+        },
+        PathStep::IntIndexer(position) => source.set_index(&IndexKey::Int(*position), value),
+        PathStep::StringIndexer(key) => source.set_index(&IndexKey::String(key.clone()), value),
+    }
+}
+
+/// The leaf's declared dependency property, when the leaf source is a dependency object
+/// (WinUI `GetLeafType`); `None` for view-model and indexer leaves (type unknown).
+pub(crate) fn leaf_property(root: &BindingSource, steps: &[PathStep]) -> Option<PropertyIndex> {
+    let (source, leaf) = leaf_source(root, steps)?;
+    let BindingSource::Object(object) = &source else {
+        return None;
+    };
+    match leaf {
+        PathStep::Property { name } => property_by_name(object.type_index(), name),
+        PathStep::AttachedProperty { owner, name } => property_by_name(*owner, name),
+        PathStep::IntIndexer(_) | PathStep::StringIndexer(_) => None,
     }
 }

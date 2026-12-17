@@ -13,3 +13,4 @@ uno-base.workspace = true
 uno-types.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
+uno-styling.workspace = true

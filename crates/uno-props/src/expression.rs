@@ -37,6 +37,12 @@ pub trait PropertyExpression {
     fn is_own_write(&self) -> bool {
         false
     }
+    /// True when a local `set_value` on the property goes through this expression instead of
+    /// detaching it (WinUI `BindingExpressionBase::GetCanSetValue`: a TwoWay binding). A
+    /// `clear_value` still detaches.
+    fn can_set_value(&self) -> bool {
+        false
+    }
 }
 
 impl DependencyObject {
