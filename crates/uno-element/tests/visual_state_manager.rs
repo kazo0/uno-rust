@@ -8,13 +8,18 @@
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.UnitTests.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs
 
+mod support;
+
 use std::cell::RefCell;
 use std::ffi::c_void;
+
+use support::TestRoot;
 
 use uno_base::Strong;
 use uno_element::{
     Border, ContentControl, Control, ControlTemplate, TemplateContext, TemplateFactory,
-    Rectangle, VisualState, VisualStateGroup, VisualStateManager, VisualTransition,
+    AdaptiveTrigger, Rectangle, StateTrigger, VisualState, VisualStateGroup, VisualStateManager,
+    VisualTransition,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_anim::{
@@ -34,7 +39,7 @@ use uno_props::{
     ClassVTable, DependencyObject, LocalValue, RoutedEventArgs, SolidColorBrush, StructValue, Value,
 };
 use uno_styling::{Setter, SetterBaseCollection};
-use uno_types::{Duration, KeyTime, RepeatBehavior};
+use uno_types::{Duration, KeyTime, RepeatBehavior, SizeF};
 
 thread_local! {
     static EVENTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -977,7 +982,8 @@ fn when_go_to_state_current_state_without_transitions_completes_transition_into_
     );
 }
 
-fn forever_storyboard(use_transitions: bool) {
+/// Returns the bar width after the second GoToState settled.
+fn forever_storyboard(use_transitions: bool) -> f64 {
     let (control, bar) = load_states_control();
     assert!(VisualStateManager::go_to_state(&control, "Forever", false));
     tick_ms(0);
@@ -994,15 +1000,16 @@ fn forever_storyboard(use_transitions: bool) {
         // Like WinUI, completing a storyboard that never ends stops it.
         assert_eq!(f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH), 5.0);
         tick_ms(600);
-        assert_eq!(f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH), 5.0);
     }
+    f64_of(&bar, PROP_FRAMEWORKELEMENT_WIDTH)
 }
 
 #[test]
 fn when_go_to_state_current_state_forever_storyboard() {
-    // DataRow(false), DataRow(true).
-    forever_storyboard(false);
-    forever_storyboard(true);
+    // DataRow(false): the never-ending storyboard is stopped and stays stopped.
+    assert_eq!(forever_storyboard(false), 5.0);
+    // DataRow(true): the animation keeps running (checked inside), so the width is animated.
+    assert!(forever_storyboard(true) > 5.0);
 }
 
 // ---- Dynamic transition storyboards -------------------------------------------------------
@@ -1066,4 +1073,292 @@ fn transition_without_storyboard_generates_one_from_the_setters() {
     tick_ms(2532);
     assert_eq!(f64_of(&root, PROP_UIELEMENT_OPACITY), 1.0);
     assert!(!root.is_animated(PropertyIndex(PROP_UIELEMENT_OPACITY)));
+}
+
+// ---- State triggers -------------------------------------------------------------------------
+
+fn window(width: f32, height: f32) -> SizeF {
+    SizeF { width, height }
+}
+
+fn state_with_trigger(name: Option<&str>, trigger: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let state = name.map_or_else(VisualState::create, VisualState::create_named);
+    VisualState::add_state_trigger(&state, trigger);
+    state
+}
+
+fn adaptive(width: Option<f64>, height: Option<f64>) -> Strong<DependencyObject> {
+    let trigger = AdaptiveTrigger::create();
+    if let Some(width) = width {
+        AdaptiveTrigger::set_min_window_width(&trigger, width).expect("MinWindowWidth");
+    }
+    if let Some(height) = height {
+        AdaptiveTrigger::set_min_window_height(&trigger, height).expect("MinWindowHeight");
+    }
+    trigger
+}
+
+/// A templated control whose template root carries `groups`, entered into a live tree of size
+/// `size` (Uno's `border.ForceLoaded()` + `Window.SetWindowSize`). Adapted: WinUI initialises
+/// state triggers for a control's template-root groups (`InitializeStateTriggers` takes a
+/// Control), so Uno's bare-Border hosts become a control's template root.
+fn live_host(size: SizeF, groups: &[Strong<DependencyObject>]) -> (TestRoot, Strong<DependencyObject>) {
+    let control = templated_control(named_root);
+    VisualStateManager::set_visual_state_groups(&root_of(&control), groups).expect("groups");
+    let test_root = TestRoot::new(size, 1.0);
+    test_root.set_content(&control);
+    (test_root, control)
+}
+
+fn current_is(group: &DependencyObject, expected: Option<&Strong<DependencyObject>>) -> bool {
+    match (VisualStateGroup::current_state(group), expected) {
+        (Some(current), Some(expected)) => current.ptr_eq(expected),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+// Given_AdaptiveTrigger (uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_AdaptiveTrigger.cs).
+
+#[test]
+fn when_single_active_state() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(10.0), Some(10.0)));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (test_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, Some(&state)));
+
+    test_root.content_root().set_size(window(1.0, 1.0));
+    assert!(current_is(&group, None));
+}
+
+#[test]
+fn when_single_active_state_exact_value() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(100.0), Some(100.0)));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, Some(&state)));
+}
+
+#[test]
+fn when_single_inactive_state() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(10.0), Some(10.0)));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (test_root, _control) = live_host(window(5.0, 5.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, None));
+
+    test_root.content_root().set_size(window(15.0, 15.0));
+    assert!(current_is(&group, Some(&state)));
+}
+
+#[test]
+fn when_single_active_state_default_value() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(0.0), None));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, Some(&state)));
+}
+
+#[test]
+fn when_single_with_two_constraints_failing_width() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(101.0), Some(42.0)));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, None));
+}
+
+#[test]
+fn when_single_with_two_constraints_failing_height() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(42.0), Some(101.0)));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, None));
+}
+
+#[test]
+fn when_single_no_constraints() {
+    let state = state_with_trigger(Some("activeState"), &adaptive(Some(0.0), Some(0.0)));
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, Some(&state)));
+}
+
+#[test]
+fn when_multiple_adaptive_triggers() {
+    // (expected index, window, "{w,h}|{w,h}") DataRows.
+    let rows: [(usize, &str); 7] = [
+        // When the widths differ, the widest wins.
+        (1, "{10,10}|{20,0}"),
+        (1, "{10,10}|{20,20}"),
+        // When the widths are the same and the heights differ, the tallest wins.
+        (0, "{10,10}|{10,0}"),
+        (1, "{10,10}|{10,20}"),
+        // When widths and heights are all the same, the first in declaration order wins.
+        (0, "{10,}|{10,}"),
+        (0, "{,10}|{,10}"),
+        (0, "{10,10}|{10,10}"),
+    ];
+    for (expected, context) in rows {
+        let group = VisualStateGroup::create();
+        let mut states = Vec::new();
+        for item in context.split('|') {
+            let mut args = item.trim_matches(['{', '}']).split(',');
+            let parse = |arg: Option<&str>| arg.filter(|a| !a.is_empty()).map(|a| a.parse::<f64>().unwrap());
+            let width = parse(args.next());
+            let height = parse(args.next());
+            let state = state_with_trigger(None, &adaptive(width, height));
+            VisualStateGroup::add_state(&group, &state).expect("state");
+            states.push(state);
+        }
+        let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+        assert!(current_is(&group, Some(&states[expected])), "row {context}");
+    }
+}
+
+#[test]
+fn adaptive_trigger_minimums_start_unset_and_never_qualify_unset() {
+    let trigger = AdaptiveTrigger::create();
+    assert_eq!(AdaptiveTrigger::min_window_width(&trigger), -1.0);
+    assert_eq!(AdaptiveTrigger::min_window_height(&trigger), -1.0);
+    // An AdaptiveTrigger with no attribute is an empty MultiQualifier: never qualified.
+    let state = state_with_trigger(Some("Never"), &trigger);
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, None));
+}
+
+#[test]
+fn adaptive_trigger_reevaluates_on_minimum_change_without_ping_pong() {
+    let narrow = state_with_trigger(Some("Narrow"), &adaptive(Some(0.0), None));
+    let wide_trigger = adaptive(Some(500.0), None);
+    let wide = state_with_trigger(Some("Wide"), &wide_trigger);
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &narrow).expect("state");
+    VisualStateGroup::add_state(&group, &wide).expect("state");
+    listen(&group);
+    let (test_root, _control) = live_host(window(300.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, Some(&narrow)));
+    take_events();
+
+    AdaptiveTrigger::set_min_window_width(&wide_trigger, 200.0).expect("MinWindowWidth");
+    assert!(current_is(&group, Some(&wide)));
+    assert_eq!(take_events(), vec!["Changing Narrow->Wide", "Changed Narrow->Wide"]);
+
+    // Same-size and same-selection re-evaluations are no-ops (T-04-31).
+    test_root.content_root().set_size(window(301.0, 100.0));
+    test_root.content_root().set_size(window(302.0, 100.0));
+    assert!(take_events().is_empty());
+}
+
+#[test]
+fn state_trigger_is_active_selects_state_on_enter_and_outranks_adaptive_triggers() {
+    let state_trigger = StateTrigger::create(false);
+    assert!(!StateTrigger::is_active(&state_trigger));
+    let adaptive_state = state_with_trigger(Some("Adaptive"), &adaptive(Some(0.0), None));
+    let triggered = state_with_trigger(Some("Triggered"), &state_trigger);
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &adaptive_state).expect("state");
+    VisualStateGroup::add_state(&group, &triggered).expect("state");
+    let (_root, _control) = live_host(window(100.0, 100.0), std::slice::from_ref(&group));
+    assert!(current_is(&group, Some(&adaptive_state)), "initial evaluation on enter");
+
+    StateTrigger::set_is_active(&state_trigger, true).expect("IsActive");
+    assert!(StateTrigger::is_active(&state_trigger));
+    assert!(current_is(&group, Some(&triggered)), "the extensible qualifier wins");
+    StateTrigger::set_is_active(&state_trigger, false).expect("IsActive");
+    assert!(current_is(&group, Some(&adaptive_state)));
+}
+
+// Given_VisualStateManager.UnitTests trigger rows (adapted: the groups live on the template
+// root, the setters target it as "control", and Uno's CustomStateTrigger subclass of the sealed
+// StateTrigger is a plain StateTrigger).
+
+#[test]
+fn when_using_state_trigger() {
+    let trigger1 = StateTrigger::create(true);
+    let trigger2 = StateTrigger::create(false);
+    let control = templated_control(tag_root);
+    let root = root_of(&control);
+    let tag = PropertyIndex(PROP_FRAMEWORKELEMENT_TAG);
+    root.clear_value(tag).expect("no initial tag");
+    let state1 = state_with_trigger(Some("state1"), &trigger1);
+    VisualState::add_setter(&state1, &target_setter("control.Tag", Value::I32(1))).expect("setter");
+    let state2 = state_with_trigger(Some("state2"), &trigger2);
+    VisualState::add_setter(&state2, &target_setter("control.Tag", Value::I32(2))).expect("setter");
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state1).expect("state1");
+    VisualStateGroup::add_state(&group, &state2).expect("state2");
+    VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+    let test_root = TestRoot::new(window(100.0, 100.0), 1.0);
+    test_root.set_content(&control);
+
+    StateTrigger::set_is_active(&trigger1, true).expect("Set");
+    assert_eq!(root.get_value(tag), Value::I32(1));
+    StateTrigger::set_is_active(&trigger2, true).expect("Set");
+    assert_eq!(root.get_value(tag), Value::I32(1), "the first declared active state wins");
+    StateTrigger::set_is_active(&trigger1, false).expect("Unset");
+    assert_eq!(root.get_value(tag), Value::I32(2));
+    StateTrigger::set_is_active(&trigger2, false).expect("Unset");
+    assert_eq!(root.get_value(tag), Value::Null, "no active trigger: back to no state");
+}
+
+thread_local! {
+    static COMPLETED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn count_completed(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let id = ctx as usize as u32;
+    COMPLETED.with(|completed| completed.borrow_mut().push(id));
+}
+
+fn completed_count(id: u32) -> usize {
+    COMPLETED.with(|completed| completed.borrow().iter().filter(|&&c| c == id).count())
+}
+
+#[test]
+fn when_using_state_trigger_and_storyboard() {
+    let trigger1 = StateTrigger::create(true);
+    let trigger2 = StateTrigger::create(false);
+    let storyboard1 = Storyboard::create();
+    let storyboard2 = Storyboard::create();
+    uno_anim::register_completed_callback(&storyboard1, count_completed, std::ptr::without_provenance_mut(1), None);
+    uno_anim::register_completed_callback(&storyboard2, count_completed, std::ptr::without_provenance_mut(2), None);
+    let state1 = state_with_trigger(Some("state1"), &trigger1);
+    VisualState::set_storyboard(&state1, Some(&storyboard1)).expect("Storyboard");
+    let state2 = state_with_trigger(Some("state2"), &trigger2);
+    VisualState::set_storyboard(&state2, Some(&storyboard2)).expect("Storyboard");
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state1).expect("state1");
+    VisualStateGroup::add_state(&group, &state2).expect("state2");
+    let control = templated_control(named_root);
+    VisualStateManager::set_visual_state_groups(&root_of(&control), &[group]).expect("groups");
+    assert_eq!((completed_count(1), completed_count(2)), (0, 0));
+
+    let test_root = TestRoot::new(window(100.0, 100.0), 1.0);
+    test_root.set_content(&control);
+    tick_ms(0);
+    tick_ms(16);
+    StateTrigger::set_is_active(&trigger1, true).expect("Set");
+    tick_ms(32);
+    assert_eq!((completed_count(1), completed_count(2)), (1, 0));
+
+    StateTrigger::set_is_active(&trigger2, true).expect("Set");
+    tick_ms(48);
+    // Documented precedence: state2 is set only after trigger1 is unset.
+    assert_eq!((completed_count(1), completed_count(2)), (1, 0));
+
+    StateTrigger::set_is_active(&trigger1, false).expect("Unset");
+    tick_ms(64);
+    assert_eq!((completed_count(1), completed_count(2)), (1, 1));
+
+    StateTrigger::set_is_active(&trigger2, false).expect("Unset");
+    tick_ms(80);
+    assert_eq!((completed_count(1), completed_count(2)), (1, 1));
 }

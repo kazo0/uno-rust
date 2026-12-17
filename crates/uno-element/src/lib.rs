@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod activation;
+pub mod adaptive_trigger;
 pub mod border;
 pub mod brush_paint;
 pub mod canvas;
@@ -74,6 +75,8 @@ pub mod shapes;
 pub mod simple_transitions;
 pub mod span;
 pub mod stack_panel;
+pub mod state_trigger;
+pub mod state_trigger_base;
 pub mod template_binding_expression;
 pub mod text_block;
 pub mod theme_animation_base;
@@ -137,6 +140,9 @@ pub use event_manager::{raise_direct_event, raise_routed_event};
 pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
 pub use framework_template::{FrameworkTemplate, TemplateContext, TemplateFactory};
+pub use adaptive_trigger::AdaptiveTrigger;
+pub use state_trigger::StateTrigger;
+pub use state_trigger_base::StateTriggerBase;
 pub use visual_state::VisualState;
 pub use visual_state_group::{VisualStateChangedEventArgs, VisualStateGroup};
 pub use visual_state_manager::VisualStateManager;

@@ -1,0 +1,60 @@
+{
+  "blob": "de1580cf0c81592ad48ae06ef769e4ab6c7f592d",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_AdaptiveTrigger.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Multiple_AdaptiveTriggers"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleActiveState"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleActiveState_DefaultValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleActiveState_ExactValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleInactiveState"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleNoConstraints"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleWithTwoConstraints_FailingHeight"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SingleWithTwoConstraints_FailingWidth"
+    },
+    {
+      "disposition": "n/a:uno-internal-api: AdaptiveTrigger.SetWindowSizeOverride is an Uno-internal test hook, not WinUI API",
+      "name": "When_SizeOverride_Cleared_RevertsToWindow"
+    },
+    {
+      "disposition": "n/a:uno-internal-api: AdaptiveTrigger.SetWindowSizeOverride is an Uno-internal test hook, not WinUI API",
+      "name": "When_SizeOverride_FailsMinWindowHeightOnly"
+    },
+    {
+      "disposition": "n/a:uno-internal-api: AdaptiveTrigger.SetWindowSizeOverride is an Uno-internal test hook, not WinUI API",
+      "name": "When_SizeOverride_ReevaluatesOnChange"
+    },
+    {
+      "disposition": "n/a:uno-internal-api: AdaptiveTrigger.SetWindowSizeOverride is an Uno-internal test hook, not WinUI API",
+      "name": "When_SizeOverride_SetBeforeAttach_AppliesOnAttach"
+    },
+    {
+      "disposition": "n/a:uno-internal-api: AdaptiveTrigger.SetWindowSizeOverride is an Uno-internal test hook, not WinUI API",
+      "name": "When_SizeOverride_WinsOverWindow"
+    }
+  ]
+}

@@ -164,6 +164,8 @@ impl ContentRoot {
             UIElement::invalidate_measure(&root);
         }
         self.xaml_root().raise_changed();
+        // The qualifier context's window size changed: adaptive triggers re-evaluate.
+        crate::visual_state_manager::on_window_size_changed();
     }
 
     /// The `XamlRoot` for this content root (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64).
@@ -281,6 +283,24 @@ pub(crate) fn rasterization_scale_for(element: &DependencyObject) -> f32 {
     } else {
         1.0
     }
+}
+
+/// The window size the state triggers of `element` evaluate against (the visual tree's
+/// qualifier context). An element outside every live tree uses the most recently registered
+/// content root, like WinUI's CoreWindow content-root fallback
+/// (`VisualStateManagerActuator::InitializeStateTriggers`).
+pub(crate) fn window_size_for(element: &DependencyObject) -> SizeF {
+    if let Some(state) = root_state_for(element) {
+        return state.size();
+    }
+    ROOT_REGISTRY.with(|roots| {
+        roots
+            .borrow()
+            .iter()
+            .rev()
+            .find_map(|(_, weak)| weak.upgrade())
+            .map_or(SizeF::default(), |state| state.size())
+    })
 }
 
 /// The `XamlRoot` of the content root whose live tree contains `element`

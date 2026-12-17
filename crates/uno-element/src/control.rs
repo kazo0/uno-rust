@@ -12,8 +12,9 @@
 //! FrameworkElement step (implicit style), a live control that supports built-in styles
 //! (`!UserControl`) resolves its `DefaultStyleKey` through the generic-dictionary registry and
 //! applies the style at `BaseSource::BuiltInStyle`, once per object (`m_fIsBuiltInStyleApplied`).
-//! The StateTriggers initialisation (`CVisualStateManager2::InitializeStateTriggers`) sits at
-//! the end of the same hook; plan 04-11 adds the trigger engine there.
+//! The StateTriggers initialisation (`CVisualStateManager2::InitializeStateTriggers`, forced)
+//! ends the same hook (plan 04-11); a template applied while live initialises them too
+//! (framework.cpp:1211-1217), before its TemplateBindings refresh and `OnApplyTemplate`.
 //!
 //! Plan 04-10 lands template application. `apply_template` (`CFrameworkElement::ApplyTemplate`)
 //! is a no-op once the control has a template child; otherwise it takes the effective
@@ -146,8 +147,8 @@ fn control_enter_tree(element: &Strong<DependencyObject>) {
         crate::framework_element::attach_style_bindings(element, application);
     }
 
-    // `CVisualStateManager2::InitializeStateTriggers(this, true /*forceUpdate*/)` runs here in
-    // WinUI; the trigger engine lands in plan 04-11, which extends this hook.
+    // `CVisualStateManager2::InitializeStateTriggers(this, true /*forceUpdate*/)` (Control.cpp:357).
+    crate::visual_state_manager::initialize_state_triggers(element, true);
 }
 
 /// `CControl::OnPropertyChanged` for `Template`: drop the old template child (the next
@@ -283,6 +284,8 @@ pub(crate) fn apply_template(control: &Strong<DependencyObject>) -> Result<bool,
     if is_live(control) {
         live_tree::enter(&root);
         let _ = request_raise_loaded_on_next_tick();
+        // framework.cpp:1211-1217: in the visual tree, the state triggers initialise now.
+        crate::visual_state_manager::initialize_state_triggers(control, false);
     }
 
     // `RefreshTemplateBindings(All)`: the recorded TemplateBindings attach and push their

@@ -12,6 +12,7 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/VisualStateManagerTests/Given_VisualStateGroup_FindTransition.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/VisualStateManagerTests/Given_GoToStateCoreOverride.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.UnitTests.cs
 //!
 //! `go_to_state(control, name, use_transitions)` follows `CVisualStateManager2::GoToStateOptimizedImpl`:
 //! the groups come from the control's template root (its first visual child,
@@ -37,6 +38,15 @@
 //! `GoToState` through its class's `go_to_state_core` slot; without one the template root's
 //! `go_to_element_state_core` slot (`FrameworkElement.GoToElementStateCore`) runs, whose default
 //! is the standard flow above.
+//!
+//! State triggers (`CVisualStateManager2::InitializeStateTriggers` + `VariantMap`) are set up
+//! when a control enters the live tree (after its built-in style) and when its template is
+//! applied while live. Each group selects the first qualified state by precedence (a
+//! `StateTrigger` before any `AdaptiveTrigger`, then the larger `MinWindowWidth`, then the larger
+//! `MinWindowHeight`, ties in declaration order; a state with several triggers is selected when
+//! any of them qualifies). A trigger change or a window-size change re-evaluates; a new selection
+//! goes to that state through the same path as `GoToState` (no transitions on the initial
+//! evaluation), and no qualified state resets the group to no state.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -52,10 +62,15 @@ use uno_props::diagnostics::{DiagnosticKind, record};
 use uno_props::{ClassVTable, DependencyObject, PropertyError, Value, namescope};
 use uno_styling::{Setter, SetterBaseCollection};
 
+use uno_types::SizeF;
+
+use crate::adaptive_trigger::{AdaptiveTrigger, Qualifier};
+use crate::content_root;
 use crate::control::Control;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::visual_state::VisualState;
 use crate::dynamic_transition_storyboard_generator;
+use crate::state_trigger::StateTrigger;
 use crate::visual_state_group::{
     PendingTransition, ResolvedSetter, VisualStateChangedEventArgs, VisualStateGroup, raise,
     set_current_state_property, with_data,
@@ -133,16 +148,38 @@ impl VisualStateManager {
         };
         if let Some(vsm) = Self::custom_visual_state_manager(&root) {
             let (group, state) = find_state(&root, state_name).unzip();
-            let core = vsm
-                .class()
-                .find_go_to_state_core()
-                .unwrap_or(Self::go_to_state_core_default);
-            return core(&vsm, control, &root, state_name, group.as_ref(), state.as_ref(), use_transitions);
+            return Self::go_to_state_core(
+                &vsm,
+                control,
+                &root,
+                state_name,
+                group.as_ref(),
+                state.as_ref(),
+                use_transitions,
+            );
         }
         match root.class().find_go_to_element_state_core() {
             Some(core) => core(&root, control, state_name, use_transitions),
             None => Self::go_to_element_state_core_default(&root, control, state_name, use_transitions),
         }
+    }
+
+    /// `VisualStateManager.GoToStateCore` (protected virtual): dispatches to `vsm`'s class
+    /// override, or the base behaviour.
+    pub fn go_to_state_core(
+        vsm: &Strong<DependencyObject>,
+        control: &Strong<DependencyObject>,
+        template_root: &Strong<DependencyObject>,
+        state_name: &str,
+        group: Option<&Strong<DependencyObject>>,
+        state: Option<&Strong<DependencyObject>>,
+        use_transitions: bool,
+    ) -> bool {
+        let core = vsm
+            .class()
+            .find_go_to_state_core()
+            .unwrap_or(Self::go_to_state_core_default);
+        core(vsm, control, template_root, state_name, group, state, use_transitions)
     }
 
     /// The base `VisualStateManager.GoToStateCore` (`GoToStateCoreImpl` -> `GoToStatePrivate`):
@@ -580,4 +617,186 @@ pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Str
         }
     }
     let _ = Storyboard::begin_with_first_frame(storyboard);
+}
+
+// ---- State triggers -------------------------------------------------------------------------
+
+thread_local! {
+    /// Controls whose template-root groups carry state triggers (WinUI keeps the variant maps on
+    /// the group collection and registers them with the visual tree's qualifier context).
+    static TRIGGER_HOSTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn has_triggers(groups: &[Strong<DependencyObject>]) -> bool {
+    groups.iter().any(|group| {
+        VisualStateGroup::states(group)
+            .iter()
+            .any(|state| !VisualState::state_triggers(state).is_empty())
+    })
+}
+
+/// `CVisualStateManager2::InitializeStateTriggers(control, forceUpdate)`: builds the trigger
+/// selection of every group of `control`'s template root and performs the initial evaluation
+/// (no transitions). Without `force`, a control whose triggers are initialized is left alone.
+pub(crate) fn initialize_state_triggers(control: &Strong<DependencyObject>, force: bool) {
+    let Some(root) = Control::template_root(control) else {
+        return;
+    };
+    let groups = VisualStateManager::visual_state_groups(&root);
+    if !has_triggers(&groups) {
+        return;
+    }
+    let initialized = groups
+        .iter()
+        .any(|group| with_data(group, |data| data.trigger_selection.is_some()).unwrap_or(false));
+    if initialized && !force {
+        return;
+    }
+    for group in &groups {
+        with_data(group, |data| data.trigger_selection = None);
+    }
+    TRIGGER_HOSTS.with(|hosts| {
+        let mut hosts = hosts.borrow_mut();
+        hosts.retain(|host| host.upgrade().is_some());
+        if !hosts
+            .iter()
+            .any(|host| host.upgrade().is_some_and(|host| host.ptr_eq(control)))
+        {
+            hosts.push(control.downgrade());
+        }
+    });
+    evaluate_state_triggers(control, &root);
+}
+
+/// `VariantMap::OnQualifierContextChanged` / a trigger's owning variant maps: re-evaluates every
+/// trigger host. Same-state selections are no-ops, so re-evaluation is idempotent (T-04-31).
+fn reevaluate_all_hosts() {
+    let hosts: Vec<_> = TRIGGER_HOSTS.with(|hosts| {
+        let mut hosts = hosts.borrow_mut();
+        hosts.retain(|host| host.upgrade().is_some());
+        hosts.iter().filter_map(Weak::upgrade).collect()
+    });
+    for control in hosts {
+        if let Some(root) = Control::template_root(&control) {
+            evaluate_state_triggers(&control, &root);
+        }
+    }
+}
+
+/// A `StateTrigger.IsActive` or `AdaptiveTrigger.MinWindow*` change.
+pub(crate) fn on_trigger_changed() {
+    reevaluate_all_hosts();
+}
+
+/// The content root's window size changed (the qualifier context's width/height).
+pub(crate) fn on_window_size_changed() {
+    reevaluate_all_hosts();
+}
+
+/// A trigger's qualifier against `window` (`QualifierFactory`): a `StateTrigger` is an
+/// extensible qualifier, an `AdaptiveTrigger` a width/height qualifier.
+fn qualifier_of(trigger: &DependencyObject, window: SizeF) -> Option<Qualifier> {
+    if StateTrigger::is_state_trigger(trigger) {
+        Some(Qualifier {
+            extensible: 1,
+            width: -1,
+            height: -1,
+            qualified: StateTrigger::is_active(trigger),
+        })
+    } else if AdaptiveTrigger::is_adaptive_trigger(trigger) {
+        Some(AdaptiveTrigger::qualifier(trigger, window))
+    } else {
+        None
+    }
+}
+
+/// `VariantMap::Evaluate` for every group of `root`: items sort by precedence (extensible, then
+/// width, then height, highest first; declaration order breaks ties) and the first qualified
+/// item's state is selected. A changed selection goes through the custom VSM when there is one,
+/// else to the state (transitions after the initial evaluation), or resets the group to the
+/// null state when nothing qualifies (`AssignStateTriggerChangedCallback`).
+fn evaluate_state_triggers(control: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+    let window = content_root::window_size_for(control);
+    for group in VisualStateManager::visual_state_groups(root) {
+        let mut items: Vec<(Strong<DependencyObject>, Qualifier)> = Vec::new();
+        for state in VisualStateGroup::states(&group) {
+            for trigger in VisualState::state_triggers(&state) {
+                if let Some(qualifier) = qualifier_of(&trigger, window) {
+                    items.push((state.clone(), qualifier));
+                }
+            }
+        }
+        if items.is_empty() {
+            continue;
+        }
+        items.sort_by_key(|(_, q)| {
+            (
+                std::cmp::Reverse(q.extensible),
+                std::cmp::Reverse(q.width),
+                std::cmp::Reverse(q.height),
+            )
+        });
+        let selected = items
+            .iter()
+            .find(|(_, qualifier)| qualifier.qualified)
+            .map(|(state, _)| state.clone());
+        let previous = with_data(&group, |data| {
+            data.trigger_selection.replace(selected.clone())
+        })
+        .flatten();
+        let initial = previous.is_none();
+        let changed = match (&selected, previous.flatten()) {
+            (Some(selected), Some(previous)) => !selected.ptr_eq(&previous),
+            (None, None) => false,
+            _ => true,
+        };
+        if changed {
+            apply_trigger_selection(control, root, &group, selected, !initial);
+        }
+    }
+}
+
+fn apply_trigger_selection(
+    control: &Strong<DependencyObject>,
+    root: &Strong<DependencyObject>,
+    group: &Strong<DependencyObject>,
+    selected: Option<Strong<DependencyObject>>,
+    use_transitions: bool,
+) {
+    let name = selected.as_deref().and_then(VisualState::name).unwrap_or_default();
+    if let Some(vsm) = VisualStateManager::custom_visual_state_manager(root) {
+        VisualStateManager::go_to_state_core(
+            &vsm,
+            control,
+            root,
+            &name,
+            Some(group),
+            selected.as_ref(),
+            use_transitions,
+        );
+        return;
+    }
+    match selected {
+        Some(state) => {
+            go_to_state_private(Some(control), root, &name, Some((group.clone(), state)), use_transitions);
+        }
+        None => reset_to_null_state(group),
+    }
+}
+
+/// `CVisualStateManager2::ResetVisualStateGroupToNullState`: stops the group's storyboards,
+/// removes its setters and leaves it in no state (no events).
+fn reset_to_null_state(group: &DependencyObject) {
+    cancel_pending(group);
+    let (storyboards, setters) = with_data(group, |data| {
+        data.current = None;
+        (
+            std::mem::take(&mut data.active_storyboards),
+            std::mem::take(&mut data.active_setters),
+        )
+    })
+    .unwrap_or_default();
+    stop_storyboards(&storyboards, &[]);
+    clear_setters(&setters, &[]);
+    set_current_state_property(group, None);
 }

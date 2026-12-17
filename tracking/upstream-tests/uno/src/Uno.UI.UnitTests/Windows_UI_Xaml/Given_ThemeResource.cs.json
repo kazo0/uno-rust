@@ -33,19 +33,19 @@
       "name": "When_Element_Theme_Changed"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_Visual_States_Keyframe_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_Visual_States_DoubleAnimation_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed_Reapplied"
     },
     {
@@ -93,19 +93,19 @@
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "ThemeResource_When_Setter_Override_From_Visual_Parent"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "ThemeResource_When_Setter_Override_State_From_Visual_Parent"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_TemplateBinding_And_VisualState_Setter_ClearValue"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_StaticResource_And_VisualState_Setter_ClearValue"
     },
     {
@@ -117,11 +117,11 @@
       "name": "When_Theme_Bound_Overwritten_By_Local"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_VisualState_Setter_Value"
     },
     {
-      "disposition": "awaiting:04-11:vsm",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_VisualState_Setter_Value_Complex_Path"
     }
   ]
