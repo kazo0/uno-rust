@@ -99,6 +99,12 @@ pub fn scope_count() -> usize {
     with_root(|root| root.scope_count())
 }
 
+/// The templated parent of `element` when it is a template namescope member
+/// (`CDependencyObject::GetTemplatedParent`), else `None`.
+pub fn templated_parent(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_root(|root| root.templated_parent(element))
+}
+
 /// `CCoreServices::TryGetElementByName`: resolves `name` from `element`.
 pub fn find_name(
     element: &DependencyObject,

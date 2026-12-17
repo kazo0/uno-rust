@@ -8,11 +8,13 @@
 
 pub mod resource_dictionary;
 pub mod resource_resolver;
+pub mod scoped_resources;
 
 pub use resource_dictionary::{
     LazyContext, LazyFactory, ResourceDictionary, ResourceDictionaryError, ResourceKey,
 };
-pub use resource_resolver::{application_resources, lookup};
+pub use resource_resolver::{application_resources, find_by_type, lookup, lookup_with_scope};
+pub use scoped_resources::ResourceScope;
 
 use uno_props::ClassVTable;
 
