@@ -219,7 +219,7 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 6/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
+**Plans**: 8/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
 
 Plans:
 **Wave 1**
@@ -235,8 +235,8 @@ Plans:
 - [x] 04-06-PLAN.md — Animation types: Double/Color/Point/Object animations, every key-frame family, 11 easing functions, KeySpline (ANIM-02)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-07-PLAN.md — Binding expressions: modes, converters, Fallback/TargetNull, UpdateSourceTrigger, RelativeSource/ElementName, DataContext activation; binding diagnostics + `DebugSettings.BindingFailed` (D-04a) (BIND-01, BIND-04)
-- [ ] 04-09-PLAN.md — Theme animations and generator transitions: the full API-model `*ThemeAnimation` set, ThemeGenerator, TransitionCollection, Content/EdgeUI/Popup/Pane/Brush/Scalar/Vector3 transitions (ANIM-03, D-07)
+- [x] 04-07-PLAN.md — Binding expressions: modes, converters, Fallback/TargetNull, UpdateSourceTrigger, RelativeSource/ElementName, DataContext activation; binding diagnostics + `DebugSettings.BindingFailed` (D-04a) (BIND-01, BIND-04)
+- [x] 04-09-PLAN.md — Theme animations and generator transitions: the full API-model `*ThemeAnimation` set, ThemeGenerator, TransitionCollection, Content/EdgeUI/Popup/Pane/Brush/Scalar/Vector3 transitions (ANIM-03, D-07)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 04-08-PLAN.md — Style: TargetType/BasedOn/sealing, implicit styles, `DefaultStyleKey` generic-dictionary registry, built-in styles on Control enter (RES-03, RES-04)
@@ -266,18 +266,30 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 9 plans
+**Plans**: 21 plans
 
 Plans:
-- [ ] 05-01: Hit testing - IsHitTestVisible, clip- and transform-aware, shape geometry (TREE-07)
-- [ ] 05-02: Pointer pipeline - mouse, touch, pen, capture, enter/exit/move/pressed/released/wheel, cursor (TREE-04)
-- [ ] 05-03: Host input contract - `window_input` event types, Win32 mapping, headless synthetic input, completing `HostServices` and the pump contract (ABI-05)
-- [ ] 05-04: Gesture recognizer - Tapped, DoubleTapped, RightTapped, Holding (TREE-05)
-- [ ] 05-05: Manipulation engine with inertia, the hidden dependency of every scrolling control (TREE-05)
-- [ ] 05-06: Keyboard input, KeyboardAccelerator, access keys (TREE-06)
-- [ ] 05-07: FocusManager - tab and XY navigation, FocusState, GettingFocus and LosingFocus, focus visuals (TREE-06)
-- [ ] 05-08: Popup layer - popup root, XamlRoot, light dismiss, ToolTip service, Flyout and MenuFlyout placement (TREE-08)
-- [ ] 05-09: Win32 text input and IME through TSF (TREE-09)
+- [ ] 05-01: Wave 1 - Hit testing: IsHitTestVisible, clip- and transform-aware walk, shape geometry, `FindElementsInHostCoordinates` (TREE-07)
+- [ ] 05-02: Wave 1 - Host contract types (`UnoInputEvent`, `UnoHostServices`), routed-event payload slot, API-model input types, `awaiting:phase5` tracker triage (ABI-05, TREE-04)
+- [ ] 05-03: Wave 1 - `uno-input` crate and the gesture recogniser engine: Tapped, DoubleTapped, RightTapped, Holding (TREE-05)
+- [ ] 05-04: Wave 2 - Pointer routing through `window_input`: enter/exit/move/pressed/released/wheel/cancel in WinUI order (TREE-04)
+- [ ] 05-05: Wave 2 - Manipulation engine with inertia, the hidden dependency of every scrolling control (TREE-05)
+- [ ] 05-06: Wave 3 - Pointer capture, cursor resolution, headless `Finger`/`Mouse`/`Pen`/keyboard injection helper (TREE-04)
+- [ ] 05-07: Wave 3 - C# gesture oracle and the Rust replay within a recorded tolerance (TREE-05)
+- [ ] 05-08: Wave 3 - C ABI pump-driven host contract: `uno_next_wake`, `uno_post`, `uno_window_*`, `uno_host_services_install`, header and C harness (ABI-05)
+- [ ] 05-09: Wave 3 - Win32 `WM_POINTER` window hook, cursor, OS-injection test (TREE-04)
+- [ ] 05-10: Wave 4 - Gesture and manipulation routed events on `UIElement` (TREE-05)
+- [ ] 05-11: Wave 4 - Win32 keyboard mapping and window metric/activation events (TREE-06)
+- [ ] 05-12: Wave 5 - Keyboard routing: PreviewKeyDown/KeyDown/KeyUp, CharacterReceived, key state (TREE-06)
+- [ ] 05-13: Wave 6 - FocusManager core: Focus, FocusState, GettingFocus/LosingFocus/GotFocus/LostFocus (TREE-06)
+- [ ] 05-14: Wave 7 - Text-input client seam and the sample edit element with composition rendering (TREE-09)
+- [ ] 05-15: Wave 8 - Tab navigation and focus visuals (TREE-06)
+- [ ] 05-16: Wave 8 - Win32 IME through IMM32 in the window hook (TREE-09)
+- [ ] 05-17: Wave 9 - XY focus navigation (TREE-06)
+- [ ] 05-18: Wave 10 - KeyboardAccelerator and access keys (TREE-06)
+- [ ] 05-19: Wave 11 - Popup, PopupRoot and light dismiss (TREE-08)
+- [ ] 05-20: Wave 12 - FlyoutBase, Flyout and MenuFlyout: lifecycle, placement, edge flipping (TREE-08)
+- [ ] 05-21: Wave 13 - ToolTip and ToolTipService (TREE-08)
 
 ### Phase 6: XAML Loader, Fluent Theme and Readiness Gate
 **Goal**: Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
@@ -401,7 +413,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
-| 4. Styling, Templating, Animation and Binding | 6/14 | In Progress | - |
+| 4. Styling, Templating, Animation and Binding | 8/14 | In Progress | - |
 | 5. Input, Focus, Gestures and Popups | 0/9 | Not started | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
