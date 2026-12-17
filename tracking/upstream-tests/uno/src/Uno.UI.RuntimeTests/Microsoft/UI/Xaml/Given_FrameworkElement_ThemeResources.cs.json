@@ -1,0 +1,24 @@
+{
+  "blob": "983745eca23050978a2498e4535817c073d077c1",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_ThemeResources.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Detached_From_Window_While_Theme_Changed"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_Styled_And_Not_Loaded_While_Theme_Changed"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_ComboBox_Theme_Changed"
+    },
+    {
+      "disposition": "awaiting:04-10:templates",
+      "name": "When_ComboBox_Theme_Changed_After_First_Open"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "blob": "307ff02f0d0986da952a84fa0e0f29d2f4388da2",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Theming/Given_Element_Theme.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "RequestedTheme_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "ActualTheme_Matching_App_Theme"
+    },
+    {
+      "disposition": "ported",
+      "name": "ActualTheme_With_Explicit_RequestedTheme"
+    },
+    {
+      "disposition": "ported",
+      "name": "ActualThemeChanged_Called_With_RequestedTheme"
+    }
+  ]
+}

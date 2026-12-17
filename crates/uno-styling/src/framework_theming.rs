@@ -115,11 +115,13 @@ thread_local! {
 /// OS state only through this seam (D-02).
 pub fn install_system_settings(provider: Arc<dyn SystemSettingsProvider>) {
     PROVIDER.with(|slot| *slot.borrow_mut() = Some(provider));
+    uno_props::theming::set_base_theme(effective_base_theme());
 }
 
 /// Uninstalls the thread's system-settings provider (tests, thread teardown).
 pub fn clear_system_settings() {
     PROVIDER.with(|slot| *slot.borrow_mut() = None);
+    uno_props::theming::set_base_theme(effective_base_theme());
 }
 
 fn with_provider<R>(f: impl FnOnce(&dyn SystemSettingsProvider) -> R) -> Option<R> {

@@ -1,0 +1,16 @@
+{
+  "blob": "a13f562595605b9606037b5c7a64acf8166108f8",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_MergedAppResources_ThemeResource.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:04-08:style",
+      "name": "When_MergedAppResource_ThemeResource_On_Direct_Property_And_Setter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MergedAppResource_ThemeResource_Tracks_Theme_Change"
+    }
+  ]
+}

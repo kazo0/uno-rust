@@ -1,0 +1,646 @@
+//! The element + brush theme-flip suite (RES-02, RES-05): `ActualTheme` / `ActualThemeChanged`,
+//! element- and app-level `RequestedTheme` flips, live `ThemeResource` re-resolution on element
+//! properties and property-held brushes, and `StaticResource` values staying put. All trees are
+//! built from code (D-08, D-12); Uno XAML-built rows are translated with citations.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/Theming.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/theming/ThemeResource.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/FrameworkElement.Theming.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Theming/Given_Element_Theme.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResolution.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_ElementTheme.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_ThemeResources.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_MergedAppResources_ThemeResource.cs
+
+mod support;
+
+use std::cell::RefCell;
+use std::ffi::c_void;
+
+use support::TestRoot;
+use uno_base::Strong;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_RESOURCES,
+    PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR,
+};
+use uno_props::events::{
+    add_handler_record, remove_handler_record, RoutedEventArgs, RoutedEventHandlerFn,
+};
+use uno_props::{BaseSource, DependencyObject, SolidColorBrush, StructValue, Theme, Value};
+use uno_styling::framework_theming::{
+    self, FixedSystemSettings, install_system_settings, notify_system_settings_changed,
+    register_theme_root,
+};
+use uno_styling::{
+    Application, ResourceDictionary, set_theme_resource, static_resource,
+};
+use uno_types::{Color, SizeF};
+
+use uno_element::{Border, Canvas, FrameworkElement};
+
+thread_local! {
+    static THEME_EVENTS: RefCell<Vec<(usize, i64)>> = const { RefCell::new(Vec::new()) };
+    static TAG_EVENTS: RefCell<Vec<(usize, Value)>> = const { RefCell::new(Vec::new()) };
+}
+
+const LIGHT: Color = Color {
+    a: 0xFF,
+    r: 0xAD,
+    g: 0xD8,
+    b: 0xE6,
+};
+const DARK: Color = Color {
+    a: 0xFF,
+    r: 0x00,
+    g: 0x00,
+    b: 0x8B,
+};
+const SUB_LIGHT: Color = Color {
+    a: 0xFF,
+    r: 0xFF,
+    g: 0x00,
+    b: 0x00,
+};
+const SUB_DARK: Color = Color {
+    a: 0xFF,
+    r: 0x00,
+    g: 0x80,
+    b: 0x00,
+};
+const STATIC_COLOR: Color = Color {
+    a: 0xFF,
+    r: 0x11,
+    g: 0x22,
+    b: 0x33,
+};
+
+fn color_value(color: Color) -> Value {
+    Value::Struct(StructValue::Color(color))
+}
+
+fn provider(theme: Theme) -> std::sync::Arc<dyn framework_theming::SystemSettingsProvider> {
+    std::sync::Arc::new(match theme {
+        Theme::Dark => FixedSystemSettings::dark(),
+        _ => FixedSystemSettings::light(),
+    })
+}
+
+fn install_theme(theme: Theme) {
+    install_system_settings(provider(theme));
+}
+
+fn themed_dictionary(light: Color, dark: Color) -> Strong<DependencyObject> {
+    let dictionary = ResourceDictionary::create();
+    let light_dictionary = ResourceDictionary::create();
+    let dark_dictionary = ResourceDictionary::create();
+    for (theme_dictionary, color) in [(&light_dictionary, light), (&dark_dictionary, dark)] {
+        ResourceDictionary::insert(theme_dictionary, "ThemedBrushColor".into(), color_value(color));
+        ResourceDictionary::insert(theme_dictionary, "ThemedColor".into(), color_value(color));
+    }
+    ResourceDictionary::insert(&dictionary, "StaticColor".into(), color_value(STATIC_COLOR));
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", light_dictionary).unwrap();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", dark_dictionary).unwrap();
+    dictionary
+}
+
+fn attach_resources(element: &Strong<DependencyObject>, dictionary: &Strong<DependencyObject>) {
+    element
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES),
+            Value::Object(dictionary.clone()),
+        )
+        .expect("FrameworkElement.Resources accepts a ResourceDictionary");
+}
+
+fn attach_brush(element: &Strong<DependencyObject>, brush: &Strong<DependencyObject>) {
+    element
+        .set_value(PropertyIndex(PROP_PANEL_BACKGROUND), Value::Object(brush.clone()))
+        .expect("Background accepts a Brush");
+}
+
+fn brush_color(brush: &DependencyObject) -> Color {
+    match brush.get_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR)) {
+        Value::Struct(StructValue::Color(color)) => color,
+        other => panic!("brush Color is not a Color: {other:?}"),
+    }
+}
+
+/// A `SolidColorBrush` whose `Color` is the live ThemeResource `key`, parented to `owner` so the
+/// lookup walks `owner`'s resources, attached as `owner`'s Background.
+fn themed_brush(owner: &Strong<DependencyObject>, key: &str) -> Strong<DependencyObject> {
+    let brush = SolidColorBrush::create();
+    brush.set_parent(Some(owner));
+    attach_brush(owner, &brush);
+    assert!(set_theme_resource(
+        &brush,
+        PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+        key,
+        BaseSource::Local,
+    ));
+    brush
+}
+
+fn set_requested(element: &DependencyObject, theme: i64) {
+    element
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), Value::Enum(theme))
+        .expect("RequestedTheme accepts ElementTheme");
+}
+
+fn address(element: &DependencyObject) -> usize {
+    element as *const DependencyObject as usize
+}
+
+extern "C" fn record_actual_theme(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let theme = FrameworkElement::actual_theme(sender);
+    THEME_EVENTS.with(|events| events.borrow_mut().push((address(sender), theme)));
+}
+
+extern "C" fn record_tag(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let value = sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG));
+    TAG_EVENTS.with(|events| events.borrow_mut().push((address(sender), value)));
+}
+
+fn on_actual_theme_changed(element: &Strong<DependencyObject>) -> uno_props::HandlerToken {
+    add_handler_record(
+        element,
+        FrameworkElement::ACTUAL_THEME_CHANGED,
+        record_actual_theme as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    )
+}
+
+fn theme_events() -> Vec<(usize, i64)> {
+    THEME_EVENTS.with(|events| events.borrow_mut().drain(..).collect())
+}
+
+fn clear_theme_events() {
+    THEME_EVENTS.with(|events| events.borrow_mut().clear());
+}
+
+// --- acceptance suite --------------------------------------------------------------------
+
+/// Element-level `RequestedTheme` flips recolor only the flipped subtree and fire
+/// `ActualThemeChanged` on its FrameworkElements.
+#[test]
+fn subtree_override_recolors_only_the_subtree() {
+    install_theme(Theme::Light);
+    let root = Canvas::create();
+    attach_resources(&root, &themed_dictionary(LIGHT, DARK));
+    let subtree = Canvas::create();
+    let sibling = Canvas::create();
+    support::append_child(&root, &subtree);
+    support::append_child(&root, &sibling);
+    let subtree_brush = themed_brush(&subtree, "ThemedBrushColor");
+    let sibling_brush = themed_brush(&sibling, "ThemedBrushColor");
+    register_theme_root(&root);
+    notify_system_settings_changed();
+
+    set_requested(&subtree, 2); // ElementTheme.Dark
+    assert_eq!(brush_color(&subtree_brush), DARK);
+    assert_eq!(brush_color(&sibling_brush), LIGHT, "the sibling subtree is untouched");
+
+    let _token = on_actual_theme_changed(&sibling);
+    clear_theme_events();
+    set_requested(&subtree, 1); // ElementTheme.Light
+    assert_eq!(brush_color(&subtree_brush), LIGHT);
+    assert_eq!(brush_color(&sibling_brush), LIGHT);
+    assert!(
+        theme_events().is_empty(),
+        "a sibling whose effective theme did not change raises nothing"
+    );
+}
+
+/// App-level flip through the provider with `Application.RequestedTheme` unset recolors every
+/// consumer, while a child with its own `RequestedTheme` override keeps it.
+#[test]
+fn app_level_flip_recolors_everything_and_keeps_element_override() {
+    install_theme(Theme::Light);
+    let root = Canvas::create();
+    attach_resources(&root, &themed_dictionary(LIGHT, DARK));
+    let plain_child = Canvas::create();
+    let overridden_child = Canvas::create();
+    support::append_child(&root, &plain_child);
+    support::append_child(&root, &overridden_child);
+    let root_brush = themed_brush(&root, "ThemedBrushColor");
+    let plain_brush = themed_brush(&plain_child, "ThemedBrushColor");
+    let overridden_brush = themed_brush(&overridden_child, "ThemedBrushColor");
+    register_theme_root(&root);
+    set_requested(&overridden_child, 1); // ElementTheme.Light override
+    notify_system_settings_changed();
+    assert_eq!(brush_color(&root_brush), LIGHT);
+    assert_eq!(brush_color(&plain_brush), LIGHT);
+    assert_eq!(brush_color(&overridden_brush), LIGHT);
+
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    assert_eq!(brush_color(&root_brush), DARK);
+    assert_eq!(brush_color(&plain_brush), DARK);
+    assert_eq!(
+        brush_color(&overridden_brush),
+        LIGHT,
+        "an element-level RequestedTheme override survives an app-level flip"
+    );
+    assert_eq!(FrameworkElement::actual_theme(&overridden_child), 1);
+}
+
+/// StaticResource values stay put across element- and app-level flips.
+#[test]
+fn static_resource_unchanged_on_element_and_app_flips() {
+    install_theme(Theme::Light);
+    let root = Canvas::create();
+    attach_resources(&root, &themed_dictionary(LIGHT, DARK));
+    let value = static_resource(&root, "StaticColor").expect("static resource");
+    root.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), value.clone())
+        .unwrap();
+    register_theme_root(&root);
+    notify_system_settings_changed();
+    set_requested(&root, 2);
+    assert_eq!(root.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), value);
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    assert_eq!(root.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), value);
+    set_requested(&root, 0);
+    assert_eq!(root.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), value);
+}
+
+// --- ported Given_Element_Theme rows -----------------------------------------------------
+
+#[test]
+fn requested_theme_default() {
+    let border = Border::create();
+    assert_eq!(
+        border.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)),
+        Value::Enum(0)
+    );
+}
+
+#[test]
+fn actual_theme_matching_app_theme() {
+    install_theme(Theme::Light);
+    let border = Border::create();
+    register_theme_root(&border);
+    assert_eq!(FrameworkElement::actual_theme(&border), 1); // Light
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    assert_eq!(FrameworkElement::actual_theme(&border), 2); // Dark
+}
+
+#[test]
+fn actual_theme_with_explicit_requested_theme() {
+    install_theme(Theme::Dark);
+    let border = Border::create();
+    register_theme_root(&border);
+    notify_system_settings_changed();
+    assert_eq!(FrameworkElement::actual_theme(&border), 2);
+    set_requested(&border, 1);
+    assert_eq!(FrameworkElement::actual_theme(&border), 1);
+    set_requested(&border, 0);
+    assert_eq!(FrameworkElement::actual_theme(&border), 2);
+}
+
+#[test]
+fn actual_theme_changed_called_with_requested_theme() {
+    install_theme(Theme::Dark);
+    let border = Border::create();
+    register_theme_root(&border);
+    notify_system_settings_changed();
+    let _token = on_actual_theme_changed(&border);
+    clear_theme_events();
+    set_requested(&border, 2);
+    assert!(theme_events().is_empty(), "setting the same theme fires nothing");
+    set_requested(&border, 1);
+    assert_eq!(theme_events().len(), 1);
+    set_requested(&border, 0);
+    assert_eq!(theme_events().len(), 1, "returning to Default fires once more");
+}
+
+// --- ported Given_ThemeResolution rows ---------------------------------------------------
+
+#[test]
+fn when_owner_theme_none_returns_ambient_not_ancestor() {
+    install_theme(Theme::Light);
+    let parent = Canvas::create();
+    attach_resources(&parent, &themed_dictionary(LIGHT, DARK));
+    let owner = Canvas::create();
+    owner.set_parent(Some(&parent));
+    // The parent has an established theme, the owner has none.
+    set_requested(&parent, 2);
+    assert_eq!(uno_props::theming::effective_theme(&owner), Theme::None);
+    // Resolution consults the owner's own theme (None -> ambient base Light), not the ancestor.
+    assert!(set_theme_resource(
+        &owner,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        "ThemedColor",
+        BaseSource::Local,
+    ));
+    assert_eq!(
+        owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        color_value(LIGHT)
+    );
+}
+
+#[test]
+fn when_no_theme_anywhere_returns_app_fallback() {
+    install_theme(Theme::Light);
+    let owner = Canvas::create();
+    assert_eq!(FrameworkElement::actual_theme(&owner), 1);
+    assert_ne!(FrameworkElement::actual_theme(&owner), 0);
+}
+
+// --- ported Given_ElementTheme rows ------------------------------------------------------
+
+#[test]
+fn when_parent_has_requested_theme_dark_child_gets_dark_actual_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 2);
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    assert_eq!(FrameworkElement::actual_theme(&child), 2);
+}
+
+#[test]
+fn when_parent_requested_theme_changes_children_update() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 1);
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    assert_eq!(FrameworkElement::actual_theme(&child), 1);
+    set_requested(&parent, 2);
+    assert_eq!(FrameworkElement::actual_theme(&child), 2);
+}
+
+#[test]
+fn when_explicit_child_theme_not_overridden_by_parent_change() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 1);
+    let child = Canvas::create();
+    set_requested(&child, 2);
+    let grandchild = Canvas::create();
+    support::append_child(&parent, &child);
+    support::append_child(&child, &grandchild);
+    root.set_content(&parent);
+    assert_eq!(FrameworkElement::actual_theme(&child), 2);
+    assert_eq!(FrameworkElement::actual_theme(&grandchild), 2);
+    set_requested(&parent, 2);
+    assert_eq!(FrameworkElement::actual_theme(&child), 2);
+    assert_eq!(FrameworkElement::actual_theme(&grandchild), 2);
+}
+
+#[test]
+fn when_child_clears_requested_theme_inherits_from_parent() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 1);
+    let child = Canvas::create();
+    set_requested(&child, 2);
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    assert_eq!(FrameworkElement::actual_theme(&child), 2);
+    set_requested(&child, 0); // Default
+    assert_eq!(FrameworkElement::actual_theme(&child), 1);
+}
+
+#[test]
+fn when_theme_changes_actual_theme_changed_fires() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 1);
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    let _token = on_actual_theme_changed(&child);
+    clear_theme_events();
+    set_requested(&parent, 2);
+    assert!(!theme_events().is_empty());
+}
+
+#[test]
+fn when_theme_same_actual_theme_changed_not_fired() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 2);
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    let _token = on_actual_theme_changed(&child);
+    clear_theme_events();
+    set_requested(&parent, 2);
+    assert!(theme_events().is_empty());
+}
+
+#[test]
+fn when_element_has_explicit_theme_actual_theme_changed_fires_on_direct_change() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let element = Canvas::create();
+    set_requested(&element, 1);
+    root.set_content(&element);
+    let _token = on_actual_theme_changed(&element);
+    clear_theme_events();
+    set_requested(&element, 2);
+    assert!(!theme_events().is_empty());
+}
+
+#[test]
+fn when_actual_theme_changed_fires_actual_theme_returns_new_value() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 1);
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    assert_eq!(FrameworkElement::actual_theme(&child), 1);
+    let _token = on_actual_theme_changed(&child);
+    clear_theme_events();
+    set_requested(&parent, 2);
+    let events = theme_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].1, 2, "ActualTheme already reflects the new theme when raised");
+}
+
+#[test]
+fn when_app_theme_changes_actual_theme_returns_new_value_in_handler() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    root.set_content(&parent);
+    let _token = on_actual_theme_changed(&child);
+    clear_theme_events();
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    let events = theme_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].1, 2);
+}
+
+#[test]
+fn when_theme_resource_resolved_during_actual_theme_changed_returns_new_value() {
+    install_theme(Theme::Light);
+    let element = Canvas::create();
+    attach_resources(&element, &themed_dictionary(LIGHT, DARK));
+    assert!(set_theme_resource(
+        &element,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        "ThemedColor",
+        BaseSource::Local,
+    ));
+    register_theme_root(&element);
+    notify_system_settings_changed();
+    assert_eq!(element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), color_value(LIGHT));
+    let token = add_handler_record(
+        &element,
+        FrameworkElement::ACTUAL_THEME_CHANGED,
+        record_tag as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    TAG_EVENTS.with(|events| events.borrow_mut().clear());
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    let observed = TAG_EVENTS.with(|events| events.borrow_mut().clone());
+    remove_handler_record(&element, token);
+    assert_eq!(observed.len(), 1);
+    assert_eq!(observed[0].1, color_value(DARK));
+}
+
+#[test]
+fn when_element_has_dark_theme_uses_dark_resources() {
+    install_theme(Theme::Light);
+    let element = Canvas::create();
+    attach_resources(&element, &themed_dictionary(LIGHT, DARK));
+    let brush = themed_brush(&element, "ThemedBrushColor");
+    set_requested(&element, 2);
+    assert_eq!(brush_color(&brush), DARK);
+}
+
+#[test]
+fn when_nested_themes_each_uses_own_resources() {
+    install_theme(Theme::Light);
+    let root = Canvas::create();
+    attach_resources(&root, &themed_dictionary(LIGHT, DARK));
+    let root_brush = themed_brush(&root, "ThemedBrushColor");
+    let child = Canvas::create();
+    support::append_child(&root, &child);
+    attach_resources(&child, &themed_dictionary(SUB_LIGHT, SUB_DARK));
+    let child_brush = themed_brush(&child, "ThemedBrushColor");
+    set_requested(&root, 1);
+    set_requested(&child, 2);
+    assert_eq!(brush_color(&root_brush), LIGHT);
+    assert_eq!(brush_color(&child_brush), SUB_DARK);
+    set_requested(&child, 1);
+    assert_eq!(brush_color(&root_brush), LIGHT);
+    assert_eq!(brush_color(&child_brush), SUB_LIGHT);
+}
+
+#[test]
+fn when_no_requested_theme_uses_app_theme() {
+    install_theme(Theme::Dark);
+    let element = Canvas::create();
+    register_theme_root(&element);
+    notify_system_settings_changed();
+    assert_eq!(FrameworkElement::actual_theme(&element), 2);
+}
+
+#[test]
+fn when_requested_theme_default_actual_theme_not_default() {
+    install_theme(Theme::Light);
+    let element = Canvas::create();
+    set_requested(&element, 0);
+    assert_ne!(FrameworkElement::actual_theme(&element), 0);
+    assert_eq!(FrameworkElement::actual_theme(&element), 1);
+}
+
+#[test]
+fn when_theme_changes_resources_update() {
+    install_theme(Theme::Light);
+    let root = Canvas::create();
+    attach_resources(&root, &themed_dictionary(LIGHT, DARK));
+    let brush = themed_brush(&root, "ThemedBrushColor");
+    register_theme_root(&root);
+    notify_system_settings_changed();
+    assert_eq!(brush_color(&brush), LIGHT);
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    assert_eq!(brush_color(&brush), DARK);
+}
+
+#[test]
+fn when_parent_theme_changes_child_resources_update() {
+    install_theme(Theme::Light);
+    let root = Canvas::create();
+    attach_resources(&root, &themed_dictionary(LIGHT, DARK));
+    let child = Canvas::create();
+    support::append_child(&root, &child);
+    let child_brush = themed_brush(&child, "ThemedBrushColor");
+    set_requested(&root, 1);
+    assert_eq!(brush_color(&child_brush), LIGHT);
+    set_requested(&root, 2);
+    assert_eq!(brush_color(&child_brush), DARK);
+}
+
+#[test]
+fn when_element_added_to_themed_parent_inherits_theme() {
+    install_theme(Theme::Light);
+    let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let parent = Canvas::create();
+    set_requested(&parent, 2);
+    root.set_content(&parent);
+    let child = Canvas::create();
+    support::append_child(&parent, &child);
+    assert_eq!(FrameworkElement::actual_theme(&child), 2);
+}
+
+// --- ported Given_MergedAppResources_ThemeResource row -----------------------------------
+
+#[test]
+fn when_merged_app_resource_theme_resource_tracks_theme_change() {
+    install_theme(Theme::Light);
+    let application_resources = Application::resources();
+    let merged = themed_dictionary(LIGHT, DARK);
+    ResourceDictionary::merge(&application_resources, &merged).expect("merge app resources");
+
+    let root = Canvas::create();
+    let brush = SolidColorBrush::create();
+    attach_brush(&root, &brush);
+    assert!(set_theme_resource(
+        &brush,
+        PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+        "ThemedBrushColor",
+        BaseSource::Local,
+    ));
+    register_theme_root(&root);
+    notify_system_settings_changed();
+    assert_eq!(brush_color(&brush), LIGHT);
+
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    assert_eq!(brush_color(&brush), DARK);
+}

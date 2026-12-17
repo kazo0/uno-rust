@@ -70,6 +70,7 @@ extern "C" fn application_requested_theme_changed(
     _sender: *const DependencyObject,
     _change: *const PropertyChange,
 ) {
+    uno_props::theming::set_base_theme(framework_theming::effective_base_theme());
     framework_theming::notify_theme_changed_roots();
 }
 

@@ -104,7 +104,7 @@ impl DependencyObject {
     /// Allocates an object of `type_index` using `class` for its overrides. `type_index` may
     /// be a runtime-registered dynamic type whose base chain ends in the class `class` models.
     pub fn with_type(type_index: TypeIndex, class: &'static ClassVTable) -> Strong<DependencyObject> {
-        Strong::new(DependencyObject {
+        let object = Strong::new(DependencyObject {
             type_index,
             class,
             store: RefCell::new(SmallVec::new()),
@@ -116,7 +116,12 @@ impl DependencyObject {
             expressions: RefCell::new(BTreeMap::new()),
             theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
-        })
+        });
+        // Per-object construction hook (e.g. FrameworkElement registering its theme listener).
+        if let Some(on_created) = class.find_on_created() {
+            on_created(&object);
+        }
+        object
     }
 
     /// The object's parent, upgraded from the weak link, or `None` when it has no parent or

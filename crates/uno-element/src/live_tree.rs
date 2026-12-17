@@ -103,8 +103,17 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         element.header().set_flag(ObjFlags::IN_LIVE_TREE);
         notify(&element, true);
         // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
-        // with an established theme takes that theme synchronously.
+        // with an established theme takes that theme synchronously. A root visual with no
+        // parent takes the application base theme (WinUI `RequestedThemeForSubTree`).
         uno_props::theming::apply_enter_theme(&element);
+        if element.parent().is_none()
+            && uno_props::theming::effective_theme(&element) == uno_props::Theme::None
+        {
+            uno_props::theming::notify_theme_changed(
+                &element,
+                uno_styling::framework_theming::effective_base_theme(),
+            );
+        }
         // Expression refresh (ThemeResource, TemplateBinding, Binding) and the class's
         // enter hook (built-in style/template application) run after the theme is applied.
         uno_props::expression::on_enter_all(&element);
