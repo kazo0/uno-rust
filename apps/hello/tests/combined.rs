@@ -68,3 +68,49 @@ fn recolor_no_rebuild() {
     let centre = (196 * width + 160) * 4;
     assert_eq!(&after[centre..centre + 4], &[r, g, b, 255], "owner shows the new color");
 }
+
+/// G-03-2: the live window's animated GIF is drawn in the free bottom-left corner, keeps work
+/// pending (its frame timer loops), and leaves every golden pixel outside that corner untouched.
+#[test]
+fn animated_gif_animates_outside_the_golden_scene() {
+    use uno_element::Image;
+    use uno_host_headless::HostError;
+
+    let (width, height) = scene::WINDOW;
+
+    // Host A is built, run and dropped before host B exists: host creation replaces the
+    // thread-local current host, so the two must never be alive together.
+    let before = {
+        let mut host = uno_host_headless::HeadlessHost::new(width, height, 1.0).expect("host A");
+        let (root, _shared) = scene::combined_scene();
+        host.set_content(root).expect("content A");
+        host.run_until_idle().expect("golden scene settles");
+        host.pixels()
+    };
+
+    let mut host = uno_host_headless::HeadlessHost::new(width, height, 1.0).expect("host B");
+    let (root, _shared) = scene::combined_scene();
+    let gif = scene::add_animated_gif(&root);
+    host.set_content(root).expect("content B");
+    assert!(
+        matches!(host.run_until_idle(), Err(HostError::NotIdle)),
+        "the looping GIF keeps dispatcher work pending"
+    );
+
+    let frames = Image::frames(&gif).expect("animated GIF decoded");
+    assert!(frames.frames().len() > 1, "animated.gif has more than one frame");
+
+    let after = host.pixels();
+    let width = width as usize;
+    assert_eq!(before.len(), after.len(), "same raster size");
+    let mut inside_changed = 0;
+    for (index, (a, b)) in before.as_chunks::<4>().0.iter().zip(after.as_chunks::<4>().0).enumerate() {
+        let (x, y) = (index % width, index / width);
+        let inside = x < 56 && y >= 200;
+        if a != b {
+            assert!(inside, "pixel ({x}, {y}) changed outside the animated GIF's corner");
+            inside_changed += 1;
+        }
+    }
+    assert!(inside_changed > 0, "the animated GIF is drawn in the bottom-left corner");
+}
