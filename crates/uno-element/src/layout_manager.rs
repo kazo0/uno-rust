@@ -353,6 +353,9 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
 
     clear_size_changed_queue();
     if completed {
+        // `CLayoutManager::UpdateLayout`'s transition phase: after the tree settles, start the
+        // layout-pass transitions for elements that entered or whose slots moved (Pitfall 7).
+        crate::layout_transition::finish_layout_pass(&content);
         Ok(())
     } else {
         Err(LayoutError::Cycle)

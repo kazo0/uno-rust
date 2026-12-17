@@ -132,6 +132,10 @@ fn framework_element_property_changed(object: &DependencyObject, change: &Proper
 pub(crate) fn framework_element_enter_tree(element: &Strong<DependencyObject>) {
     let application = uno_styling::Style::on_enter_tree(element);
     attach_style_bindings(element, application);
+    // `CTransition::ProcessLoadTrigger` (LayoutTransition.cpp): an element entering the live
+    // tree with a Load-participating transition (Entrance/AddDelete) is recorded for the next
+    // layout pass, where its first slot is known and the storyboard is generated.
+    crate::layout_transition::on_element_entered(element);
 }
 
 /// `ElementTheme` values (`Microsoft.UI.Xaml.ElementTheme`).
@@ -359,6 +363,12 @@ pub(crate) fn get_min_max(element: &DependencyObject, scale: f32) -> (f32, f32, 
 /// `measure_override`, then rounds, stores the unclipped desired size, clamps to Max and to the
 /// parent's available size, and rounds again.
 pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> SizeF {
+    // `CFrameworkElement::MeasureCore` (framework.cpp:1474-1480): while the element is the
+    // layout manager's transitioning element its measure is frozen at the transition target
+    // slot and its template is not applied (`bInLayoutTransition`).
+    if let Some(frozen) = crate::layout_transition::frozen_measure(element) {
+        return frozen;
+    }
     if let Some(strong) = Weak::from_ref(element).upgrade() {
         invoke_apply_template(&strong);
     }
@@ -459,7 +469,8 @@ pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> Size
 /// from an explicit `ApplyTemplate()` call, never from arrange or a property set.
 ///
 /// WinUI skips this while the element is the layout manager's transitioning element
-/// (`GetTransitioningElement() == this`); plan 04-12's layout transitions add that check here.
+/// (`GetTransitioningElement() == this`); `measure_core` returns early for a transitioning
+/// element (`layout_transition::frozen_measure`) before reaching this function.
 pub(crate) fn invoke_apply_template(element: &Strong<DependencyObject>) {
     if crate::content_presenter::is_content_presenter(element) {
         crate::content_presenter::apply_implicit_template_bindings(element);
@@ -475,6 +486,18 @@ pub(crate) fn invoke_apply_template(element: &Strong<DependencyObject>) {
 /// enforces the unclipped desired size and Max clamps, calls the class `arrange_override`,
 /// records the render size and alignment/margin offset, and sets the needs-clip flag.
 pub(crate) fn arrange_core(element: &DependencyObject, final_rect: RectF) -> SizeF {
+    // `CFrameworkElement::ArrangeCore` (framework.cpp:1728-1735): while the element is the
+    // layout manager's transitioning element its slot is frozen at the transition target slot.
+    if let Some((slot, render_size, offset)) =
+        crate::layout_transition::frozen_arrangement(element)
+    {
+        return crate::layout_transition::apply_frozen_arrangement(
+            element,
+            slot,
+            render_size,
+            offset,
+        );
+    }
     let use_rounding = use_layout_rounding(element);
     let scale = rasterization_scale_for(element);
     let (margin_left, margin_top, margin_right, margin_bottom) = margin(element);

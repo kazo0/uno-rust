@@ -54,6 +54,10 @@ pub const TAS_REPOSITION: u32 = 3;
 pub const TAS_FADEIN: u32 = 4;
 /// `TAS_FADEOUT`.
 pub const TAS_FADEOUT: u32 = 5;
+/// `TAS_ADDTOGRID` (AddDeleteThemeTransition / ReorderThemeTransition affected elements).
+pub const TAS_ADDTOGRID: u32 = 8;
+/// `TAS_DELETEFROMGRID` (AddDeleteThemeTransition leaving element).
+pub const TAS_DELETEFROMGRID: u32 = 9;
 /// `TAS_SHOWEDGEUI`.
 pub const TAS_SHOWEDGEUI: u32 = 14;
 /// `TAS_SHOWPANEL`.
@@ -76,6 +80,8 @@ pub const TAS_DRAGBETWEENENTER: u32 = 27;
 pub const TAS_DRAGBETWEENLEAVE: u32 = 28;
 /// `TAS_SWIPEDESELECT`.
 pub const TAS_SWIPEDESELECT: u32 = 30;
+/// `TAS_ENTERPAGE` (EntranceThemeTransition).
+pub const TAS_ENTERPAGE: u32 = 32;
 
 /// `TA_FADEIN_SHOWN`.
 pub const TA_FADEIN_SHOWN: u32 = 1;
@@ -109,6 +115,16 @@ pub const TA_DRAGBETWEENENTER_AFFECTED: u32 = 1;
 pub const TA_DRAGBETWEENLEAVE_AFFECTED: u32 = 1;
 /// `TA_SWIPEDESELECT_DESELECTED`.
 pub const TA_SWIPEDESELECT_DESELECTED: u32 = 1;
+/// `TA_ENTERPAGE_TARGET`.
+pub const TA_ENTERPAGE_TARGET: u32 = 1;
+/// `TA_ADDTOGRID_ADDED` (the added/reordered element).
+pub const TA_ADDTOGRID_ADDED: u32 = 1;
+/// `TA_ADDTOGRID_AFFECTED` (siblings displaced by an add or reorder).
+pub const TA_ADDTOGRID_AFFECTED: u32 = 2;
+/// `TA_DELETEFROMGRID_DELETED` (the deleted element).
+pub const TA_DELETEFROMGRID_DELETED: u32 = 1;
+/// `TA_DELETEFROMGRID_REMAINING` (siblings displaced by a delete).
+pub const TA_DELETEFROMGRID_REMAINING: u32 = 2;
 
 /// `TATF_LINEAR` (vsanimation.h timing function id 1).
 pub const TIMING_LINEAR: u32 = 1;
@@ -303,6 +319,19 @@ const PVL_CONTENT_IN: [ThemeAnimationTransform; 2] = [
 ];
 const PVL_CONTENT_OUT: [ThemeAnimationTransform; 1] =
     [opacity_from(1.0, 0.0, 167, TIMING_LINEAR)];
+// Layout-transition rows. The uxtheme PVL table is not in the pinned sources (D-09); these
+// encode the WinUI partials' flows with the durations Uno's EntranceThemeTransition and
+// RepositionThemeTransition document (entrance slide+fade, add/delete fade, reposition slide).
+const PVL_ENTERPAGE: [ThemeAnimationTransform; 2] = [
+    translate(300, TIMING_DECELERATE),
+    opacity_from(0.0, 1.0, 300, TIMING_LINEAR),
+];
+const PVL_ADD: [ThemeAnimationTransform; 2] = [
+    translate(200, TIMING_DECELERATE),
+    opacity_from(0.0, 1.0, 200, TIMING_LINEAR),
+];
+const PVL_DELETE: [ThemeAnimationTransform; 1] =
+    [opacity_from(1.0, 0.0, 167, TIMING_LINEAR)];
 
 /// The PVL transform table: `(storyboardID, targetID) -> transforms`. The FadeIn/FadeOut and
 /// drag/drop rows are Uno's dump of Windows build 29680 (`ThemeGenerator.uno.cs`); the other
@@ -330,6 +359,13 @@ fn pvl_transforms(storyboard_id: u32, target_id: u32) -> Option<&'static [ThemeA
         // ContentThemeTransition: incoming slides in and fades in; outgoing fades out.
         (TAS_TRANSITIONCONTENT, TA_TRANSITIONCONTENT_INCOMING) => Some(&PVL_CONTENT_IN),
         (TAS_TRANSITIONCONTENT, TA_TRANSITIONCONTENT_OUTGOING) => Some(&PVL_CONTENT_OUT),
+        // Layout-pass transitions (04-12): entrance fades+slides in; add/delete fade; the
+        // affected siblings of an add/reorder/delete slide from their old slot to the new one.
+        (TAS_ENTERPAGE, TA_ENTERPAGE_TARGET) => Some(&PVL_ENTERPAGE),
+        (TAS_ADDTOGRID, TA_ADDTOGRID_ADDED) => Some(&PVL_ADD),
+        (TAS_ADDTOGRID, TA_ADDTOGRID_AFFECTED) => Some(&PVL_TRANSLATE_200),
+        (TAS_DELETEFROMGRID, TA_DELETEFROMGRID_DELETED) => Some(&PVL_DELETE),
+        (TAS_DELETEFROMGRID, TA_DELETEFROMGRID_REMAINING) => Some(&PVL_TRANSLATE_200),
         _ => None,
     }
 }

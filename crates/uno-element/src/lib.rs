@@ -53,6 +53,7 @@ pub mod line_geometry;
 pub mod linear_gradient_brush;
 pub mod layout_manager;
 pub mod layout_storage;
+pub mod layout_transition;
 pub mod live_tree;
 pub mod matrix_transform;
 pub mod namescope;
@@ -166,6 +167,10 @@ pub use layout_manager::{
     take_layout_error, update_layout,
 };
 pub use layout_storage::LayoutStorage;
+pub use layout_transition::{
+    STAGGER_DELAY_MS, TRIGGER_REPARENT, TransitionKind, active_transition_count, is_transitioning,
+    pending_load_count, transition_kind,
+};
 pub use live_tree::{LiveTreeError, LiveTreeObserverFn, is_live, set_live_tree_observer};
 pub use namescope::{
     NameScopeError, NameScopeRoot, NameScopeTable, NameScopeTableEntry, NameScopeType,
@@ -186,12 +191,13 @@ pub use template_binding_expression::TemplateBinding;
 pub use text_block::TextBlock;
 pub use theme_animation_base::ThemeAnimationBase;
 pub use theme_animations::{
-    DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
-    DrillOutThemeAnimation, DropTargetItemThemeAnimation, FadeInThemeAnimation,
-    FadeOutThemeAnimation, PointerDownThemeAnimation, PointerUpThemeAnimation,
-    PopInThemeAnimation, PopOutThemeAnimation, RepositionThemeAnimation,
-    SplitCloseThemeAnimation, SplitOpenThemeAnimation, SwipeBackThemeAnimation,
-    SwipeHintThemeAnimation,
+    AddDeleteThemeTransition, DragItemThemeAnimation, DragOverThemeAnimation,
+    DrillInThemeAnimation, DrillOutThemeAnimation, DropTargetItemThemeAnimation,
+    EntranceThemeTransition, FadeInThemeAnimation, FadeOutThemeAnimation,
+    PointerDownThemeAnimation, PointerUpThemeAnimation, PopInThemeAnimation,
+    PopOutThemeAnimation, RepositionThemeAnimation, RepositionThemeTransition,
+    ReorderThemeTransition, SplitCloseThemeAnimation, SplitOpenThemeAnimation,
+    SwipeBackThemeAnimation, SwipeHintThemeAnimation,
 };
 pub use theme_generator::{
     ThemeGenerator, ThemeGeneratorHelper, TimingFunction, TransformType,

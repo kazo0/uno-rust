@@ -77,12 +77,13 @@ use crate::stack_panel::StackPanel;
 use crate::template_binding_expression::TemplateBinding;
 use crate::text_block::TextBlock;
 use crate::theme_animations::{
-    DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
-    DrillOutThemeAnimation, DropTargetItemThemeAnimation, FadeInThemeAnimation,
-    FadeOutThemeAnimation, PointerDownThemeAnimation, PointerUpThemeAnimation,
-    PopInThemeAnimation, PopOutThemeAnimation, RepositionThemeAnimation,
-    SplitCloseThemeAnimation, SplitOpenThemeAnimation, SwipeBackThemeAnimation,
-    SwipeHintThemeAnimation,
+    AddDeleteThemeTransition, DragItemThemeAnimation, DragOverThemeAnimation,
+    DrillInThemeAnimation, DrillOutThemeAnimation, DropTargetItemThemeAnimation,
+    EntranceThemeTransition, FadeInThemeAnimation, FadeOutThemeAnimation,
+    PointerDownThemeAnimation, PointerUpThemeAnimation, PopInThemeAnimation,
+    PopOutThemeAnimation, RepositionThemeAnimation, RepositionThemeTransition,
+    ReorderThemeTransition, SplitCloseThemeAnimation, SplitOpenThemeAnimation,
+    SwipeBackThemeAnimation, SwipeHintThemeAnimation,
 };
 use crate::transform::{RotateTransform, ScaleTransform, SkewTransform, TranslateTransform};
 use crate::transform_group::{TransformCollection, TransformGroup};
@@ -154,6 +155,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    AddDeleteThemeTransition::class_vtable(),   // 677
     ContentThemeTransition::class_vtable(),     // 692
     DragItemThemeAnimation::class_vtable(),     // 703
     DragOverThemeAnimation::class_vtable(),     // 704
@@ -161,6 +163,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     DrillOutThemeAnimation::class_vtable(),     // 706
     DropTargetItemThemeAnimation::class_vtable(), // 707
     EdgeUIThemeTransition::class_vtable(),      // 713
+    EntranceThemeTransition::class_vtable(),    // 715
     FadeInThemeAnimation::class_vtable(),       // 717
     FadeOutThemeAnimation::class_vtable(),      // 718
     NavigationTransitionInfo::class_vtable(),   // 726
@@ -170,7 +173,9 @@ pub static VTABLES: &[&ClassVTable] = &[
     PopInThemeAnimation::class_vtable(),        // 738
     PopOutThemeAnimation::class_vtable(),       // 739
     PopupThemeTransition::class_vtable(),       // 740
+    ReorderThemeTransition::class_vtable(),     // 745
     RepositionThemeAnimation::class_vtable(),   // 748
+    RepositionThemeTransition::class_vtable(),  // 749
     SplitCloseThemeAnimation::class_vtable(),   // 754
     SplitOpenThemeAnimation::class_vtable(),    // 755
     SwipeBackThemeAnimation::class_vtable(),    // 757
