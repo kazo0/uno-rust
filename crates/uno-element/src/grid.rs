@@ -188,18 +188,14 @@ fn grid_drain_class_data(
     drain_panel_class_data(object, out);
 }
 
-/// `CGrid::InvalidateDefinitions` (`Grid.h:215-218`, Uno `Grid.h.cs:278-284`): marks the
-/// definition structure stale and, when the flag was newly set, invalidates the Grid's measure.
+/// `CGrid::InvalidateDefinitions` (`Grid.h:215-218`): marks the definition structure stale and
+/// invalidates the Grid's measure. WinUI gets the measure invalidation from the property system on
+/// every definition/collection change (`GridDefinitionCollections.cpp:19-75`), so it never depends
+/// on the flag being newly set. Uno's `TrySetGridFlags` gate (`Grid.h.cs:278-284`) is not ported:
+/// it leaves the flag stuck after all definitions are removed (deviation 03-25).
 pub(crate) fn invalidate_definitions(grid: &DependencyObject) {
-    let newly_set = panel_extra_mut::<GridData, _>(grid, |data| {
-        let was_set = data.flags & DEFINITIONS_CHANGED != 0;
-        data.flags |= DEFINITIONS_CHANGED;
-        !was_set
-    })
-    .unwrap_or(false);
-    if newly_set {
-        UIElement::invalidate_measure(grid);
-    }
+    panel_extra_mut::<GridData, _>(grid, |data| data.flags |= DEFINITIONS_CHANGED);
+    UIElement::invalidate_measure(grid);
 }
 
 fn definitions_changed(grid: &DependencyObject) -> bool {
