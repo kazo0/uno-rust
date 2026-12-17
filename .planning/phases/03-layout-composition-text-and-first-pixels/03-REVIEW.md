@@ -1,105 +1,102 @@
 ---
 phase: 03-layout-composition-text-and-first-pixels
-reviewed: 2026-12-17T04:10:16Z
+reviewed: 2026-12-17T00:00:00Z
 depth: standard
-review_kind: incremental
-diff_base: eab8bb30240d00a99a38c2d5ba49558725fffb42
-files_reviewed: 12
+files_reviewed: 7
 files_reviewed_list:
-  - crates/uno-composition/src/composition_object.rs
-  - crates/uno-composition/src/shape_visual.rs
-  - crates/uno-composition/tests/damage.rs
-  - crates/uno-element/src/grid.rs
-  - crates/uno-element/tests/panels_grid.rs
-  - crates/uno-element/tests/text_block.rs
-  - crates/uno-text/src/unicode_text.rs
-  - crates/uno-text/src/unicode_text_icu.rs
-  - crates/uno-text/tests/layout_rules.rs
-  - tools/oracles/layout-oracle/Scenes/TextBlockScenes.cs
-  - tracking/deviations/03-24-bidi-breaks-fallback.md
-  - tracking/deviations/03-25-grid-invalidate-definitions.md
+  - Cargo.toml
+  - apps/hello/src/main.rs
+  - apps/hello/src/scene.rs
+  - apps/hello/tests/combined.rs
+  - crates/uno-gfx-skia/src/skia_gl_target.rs
+  - crates/uno-host-win32/README.md
+  - crates/uno-host-win32/src/surfaces.rs
 findings:
   critical: 0
-  warning: 1
-  info: 5
+  warning: 2
+  info: 4
   total: 6
-  necessity: 1
+  necessity: 0
 status: issues_found
 ---
 
-# Phase 03: Code Review Report (incremental)
+# Phase 03: Code Review Report
 
-**Reviewed:** 2026-12-17T04:10:16Z
+**Reviewed:** 2026-12-17T00:00:00Z
 **Depth:** standard
-**Files Reviewed:** 12
+**Files Reviewed:** 7
 **Status:** issues_found
-
-> **Incremental review.** Scope is `git diff eab8bb3..HEAD` for the 12 files above: gap-closure plans 03-24 (multi-paragraph bidi and the `bidi_breaks` fallback), 03-25 (Grid `invalidate_definitions` always invalidates measure), and 03-26 (ShapeCollection registers the visual as the shape's dependent; remove and clear unregister it). This report replaces the previous findings **only for these files**. The earlier full-phase review (177 files) is in git history at `eab8bb3`.
 
 ## Summary
 
-- **03-25 (Grid):** correct. The flag is set and measure is invalidated on every call. The callers (`grid.rs:158`, `grid_definitions.rs:177`, `grid_definitions.rs:417`) are property and collection change hooks. None of them runs inside measure, because `ensure_definition_structure` builds its default collections without an owning Grid. So the change cannot cause a re-measure loop. Both regression tests cover the stuck-flag path. No findings.
-- **03-26 (ShapeCollection):** correct. The dependency direction is now right (shape to visual). `remove_dependent` is identity-scoped, so a shape shared between two ShapeVisuals keeps its other registration. The removal test keeps `scene.shape` alive, so the weak-ref sweep cannot make it pass by accident. One related gap remains outside the diff (IN-01).
-- **03-24 (bidi):** the out-of-bounds panic is gone, and the fallback cannot be reached: the visual-first run of the last paragraph always ends at `text.len()`, which ends the walker. However, the run order across paragraphs is not what ICU produces for RTL paragraphs (WR-01). The new oracle scene only compares desired sizes, which do not depend on shaping direction, so the tests cannot catch this.
+This is an incremental review of the gap-closure plans 03-27 (GL sample clamp and non-MSAA WGL config), 03-28 (live animated GIF) and 03-29 (dev-profile opt-level for `uno-host-win32`, RDP pacing notes), covering `git diff 6116b1ea..HEAD` over the seven listed files.
+
+The changes are small and mostly correct:
+- `clamp_sample_count` matches Uno's `SkiaDrawingFactory` clamp.
+- The GIF placement (0..56 x 200..240) does not overlap any golden element. The nearest one, the clipped opacity panel, ends at y=190.
+- The `live` gate in `main.rs` keeps every deterministic run on the golden scene.
+- The README example (`--example scene -- --frames 300`) exists and accepts that flag.
+
+There are two problems:
+1. The new WGL config picker claims Uno parity, but it can choose a framebuffer with no stencil buffer.
+2. The new animated-GIF test does not check that the GIF animates, even though its name says it does.
+
+No necessity findings. The sample clamp is not an impossible-state guard: the config picker now prefers 0 samples, but a driver that only offers MSAA formats still reaches the clamp. It also mirrors Uno.
 
 ## Warnings
 
-### WR-01: Multi-paragraph visual runs keep paragraphs in logical order; ICU reorders the whole text as one line
+### WR-01: The non-MSAA config picker can choose a format with no stencil buffer, unlike Uno
 
-**File:** `crates/uno-text/src/unicode_text_icu.rs:182-198` (consumed at `crates/uno-text/src/unicode_text.rs:1602-1618`)
-**Issue:** The new loop reorders each paragraph separately and joins them in logical order ("paragraphs stay in logical order"). The doc comment says this ports `ubidi_countRuns`/`ubidi_getVisualRun`. ICU, however, reorders all paragraphs as a single line unless `ubidi_orderParagraphsLTR(true)` is set, and Uno does not set it (`UnicodeText.ShapedText.cs:620`, `UnicodeText.ICU.cs:294`). Rule L1 gives each paragraph separator its paragraph's level. For RTL paragraphs, L2 then reverses across the separators, so ICU's visual runs list the later paragraph first. ICU's documentation for `orderParagraphsLTR` describes this: without it, "successive paragraphs" do not progress left to right when the level is odd.
-
-This matters because `unicode_text.rs:1602-1604` deliberately consumes `bidi_breaks` "in visual order exactly", to stay bug-compatible with Uno's `ShapingRunEnumerator`. The direction for each shaping segment comes from whichever bidi entry is current. Example: `"ab\ncd"` with an RTL TextBlock.
-- ICU order: `[(5,L),(3,R),(2,L)]`. "ab" is shaped LTR.
-- Port order: `[(3,R),(2,L),(5,L)]`. "ab" is shaped RTL, so its glyph order is reversed compared with Uno.
-
-Advances still add up to the same width, so `textblock_multiparagraph_matches_uno` (desired sizes only) and `multi_paragraph_non_ascii_measures_and_draws` (glyph counts only) both pass either way. This is a fidelity defect against the project's core value, and no deviation file records it (03-24 covers only the fallback).
-
-This rests on ICU's documented semantics. It has not been run against ICU here, so confirm it against the oracle before fixing.
-**Fix:** Build the runs the way ICU does, from one line-level reorder over the whole text. The crate already has the helper:
+**File:** `crates/uno-host-win32/src/surfaces.rs:180-190`
+**Issue:** The comment presents `min_by_key(num_samples)` as matching Uno's `ChoosePixelFormat`. Uno's descriptor (`Win32GraphicsContext.cs:91-104`) asks for `cStencilBits = 1`, `cDepthBits = 16` and double buffering. The glutin template here asks only for `with_alpha_size(8)`, so stencil 0 is acceptable. `min_by_key` returns the first config among those with equal sample counts, and `wglChoosePixelFormatARB` sorts `WGL_STENCIL_BITS_ARB` smallest first. The first 0-sample config can therefore have 0 stencil bits. `query_gl_state` (line 390) would then pass `stencil_bits = 0` to `gr_backendrendertarget_new_gl`. Skia's Ganesh GL path then cannot use stencil-based clipping and path rendering, so complex clips and paths draw differently from Uno's GL output. That is a fidelity defect on the `--gl` path. The old `reduce` had the same blind spot, but this change is the one that claims parity with Uno.
+**Fix:** Request a stencil buffer in the template and rank configs on more than the sample count:
 ```rust
-// levels: per-UTF-16 unit, with L1 already applied by unicode-bidi (separators at para level)
-let order = visual_order(&levels);               // unicode_text_icu.rs:214
-// walk `order`, splitting where the level changes or the logical index stops being contiguous,
-// and emit a BidiRun { logical_start, length, level } for each maximal run
+let template = ConfigTemplateBuilder::new().with_alpha_size(8).with_stencil_size(8);
+// ...
+configs
+    .min_by_key(|c| (c.num_samples(), c.stencil_size() == 0, !c.hardware_accelerated()))
+    .expect("a GL config exists")
 ```
-Alternatively, keep the per-paragraph order but record it as a deviation, and add an oracle check that sees direction, such as glyph-run x positions for `inlines_rtl` or a `"ab\ncd"` RTL scene.
+
+### WR-02: The animated-GIF test passes even when the GIF never animates
+
+**File:** `apps/hello/tests/combined.rs:72-116`
+**Issue:** The test is named `animated_gif_animates_outside_the_golden_scene` and its doc says the frame timer loops. It checks three things:
+- `run_until_idle()` returns `NotIdle`.
+- The decoder produced more than one frame.
+- Some pixels in the corner differ from the golden render.
+
+All three still pass if frame advancing is broken. A static first frame would change the corner pixels. `NotIdle` only means that something stayed busy for 600 frames: any timer or layout loop that never settles gives the same result, a stuck GIF timer included. Nothing compares two rendered frames, so a regression that freezes the GIF on frame 0 would not fail this test. That regression is the user-visible defect G-03-2 was opened for.
+**Fix:** Compare the corner across two clock points. For example, add `HeadlessHost::run_frames(n)` (pump and render `n` frames) and assert that the 56x40 corner region differs between two captures separated by at least one GIF frame delay. Alternatively, assert that the Image's current frame index advances. Also match `NotIdle` only after checking that layout is clean, so a layout loop cannot pass as animation.
 
 ## Info
 
-### IN-01: Replacing a shape's brush or geometry (and a visual's brush or clip) never unregisters the old dependency
+### IN-01: Corner bounds in the test are magic numbers tied to `scene::image`'s size
 
-**File:** `crates/uno-composition/src/composition_shape.rs:718-727, 749-757, 780-788`; `crates/uno-composition/src/sprite_visual.rs:75`; `crates/uno-composition/src/visual.rs:324, 359`
-**Issue:** This code is outside the diff. 03-26 adds `remove_dependent` (uno `RemoveContext`) for shapes only. The setters still `drop(old)` without unregistering. If the replaced brush or geometry is shared and stays alive, each later change to it marks the shape and visual dirty again and re-records and damages them. That is the same class of over-invalidation that `when_shape_is_removed_then_its_changes_do_not_dirty_the_visual` now forbids for shapes. Uno's setters call `RemoveContext` on the old value.
-**Fix:** Before `drop(old)`, if `old` is `Some(Some(obj))` and the value changed, call `obj.remove_dependent(&self.shape.object)`. Do the same in the sprite-visual brush and visual clip setters.
+**File:** `apps/hello/tests/combined.rs:110`, `apps/hello/src/scene.rs:135`
+**Issue:** `x < 56 && y >= 200` duplicates the 56x40 size hard-coded in `image()` and the 240 window height. If either changes, the test silently checks the wrong region.
+**Fix:** Export `pub const GIF_SIZE: (f64, f64) = (56.0, 40.0);` from `scene.rs`, use it in `image()`, and derive the bounds as `y >= WINDOW.1 - GIF_SIZE.1`.
 
-### IN-02: Comment on `para_level` is misleading, and `bidi_paragraph` (`None` base) forces the first-strong level onto every paragraph
+### IN-02: The max sample count is queried through FFI on every frame
 
-**File:** `crates/uno-text/src/unicode_text_icu.rs:151-156, 201-202`
-**Issue:** The comment says "With an explicit base level every paragraph shares the first one's level". But `level` is always passed explicitly as `Some(level)`, including the `None` path, which computes P2-P3 over the whole text. ICU's `UBIDI_DEFAULT_*` resolves each paragraph's level on its own. So `bidi_paragraph(["a\nب"], LTR)` gives paragraph 2 level 0 here and level 1 in ICU. Only tests call this API (`segmentation_corpus.rs`, `layout_rules.rs:645`), so production is not affected. The new `bidi_runs_cover_every_paragraph` test checks coverage only, not levels.
-**Fix:** Pass `None` to `BidiInfo` when `base_level` is `None`, so each paragraph gets its own level. Or reword the comment to state that the whole-text level is forced.
+**File:** `crates/uno-gfx-skia/src/skia_gl_target.rs:141-150`
+**Issue:** `gr_recording_context_get_max_surface_sample_count_for_color_type` returns a constant for the lifetime of the context, but `begin` calls it every frame.
+**Fix:** Query it once in `SkiaGlTarget::new` and store it as `max_samples: i32`.
 
-### IN-03: Impossible-state guard — `paragraphs.first().map_or(level, …)`
+### IN-03: The test name `unrenderable_format_wraps_without_msaa` overstates what it checks
 
-**File:** `crates/uno-text/src/unicode_text_icu.rs:202`
-**Category:** necessity
-**Issue:** The empty-text case returns early at line 140, and unicode-bidi always produces at least one paragraph for non-empty input. So the `level` fallback never runs. This rests on a library invariant, so it is a judgment call.
-**Fix:** Use `info.paragraphs[0].level.number()`, or keep it and drop the misleading comment (IN-02).
+**File:** `crates/uno-gfx-skia/src/skia_gl_target.rs:231-234`
+**Issue:** When Skia reports a max of 0 (RGBA8 not renderable), `sk_surface_new_backend_render_target` returns null whatever the sample count, so `begin` still fails with a generic `NullHandle`. The test only checks the arithmetic; nothing wraps.
+**Fix:** Rename it (for example `zero_max_clamps_to_zero`). Optionally, return a specific `GfxError` from `begin` when `max_samples == 0`.
 
-### IN-04: Deviation 03-24 evidence overstates what panicked
+### IN-04: The `hello` size subject now carries app-only code
 
-**File:** `tracking/deviations/03-24-bidi-breaks-fallback.md:5`
-**Issue:** It says both `multi_paragraph_non_ascii_measures_and_draws` and `bidi_runs_cover_every_paragraph` "panicked at unicode_text.rs:1648". The second test calls only `bidi_paragraph`. It would have failed its coverage assertion, not panicked in `unicode_text.rs`.
-**Fix:** Separate the two pieces of evidence: one test panicked in the walker, the other failed the run-coverage assertion.
-
-### IN-05: Fourth copy of the oracle desired-size comparison loop
-
-**File:** `crates/uno-element/tests/text_block.rs:429-458` (same as `:290-310`, `:377-397`, `:547-567`)
-**Issue:** The new test copies the scale loop, the mismatch formatting and the final assertion verbatim. Changing the comparison, for example adding a tolerance or comparing arranged rects, now means editing four places.
-**Fix:** Extract `fn compare_desired(scene: &str, build: impl Fn() -> Vec<(&str, Strong<DependencyObject>)>, width: f32)` and call it from each test.
+**File:** `apps/hello/src/main.rs:205-212`, `apps/hello/src/scene.rs:252-258`
+**Issue:** The `main.rs` header says `hello` "grows only when the framework it links grows" (TOOL-05). The `live` branch and `add_animated_gif` are app code, and they are always compiled in. The growth is negligible, but the size baseline moves for a reason other than framework growth.
+**Fix:** Record the change at the next TOOL-05 measurement, or gate the GIF behind a non-default Cargo feature if the baseline must stay strict.
 
 ---
 
-_Reviewed: 2026-12-17T04:10:16Z_
+_Reviewed: 2026-12-17T00:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
-_Depth: standard (incremental, diff base eab8bb3)_
+_Depth: standard_
