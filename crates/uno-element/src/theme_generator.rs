@@ -35,7 +35,9 @@ use uno_meta::tables::{
     PROP_COMPOSITETRANSFORM_SCALEX, PROP_COMPOSITETRANSFORM_SCALEY,
     PROP_COMPOSITETRANSFORM_TRANSLATEX, PROP_COMPOSITETRANSFORM_TRANSLATEY,
     PROP_DOUBLEANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
-    PROP_DOUBLEKEYFRAME_KEYTIME, PROP_DOUBLEKEYFRAME_VALUE, PROP_OBJECTKEYFRAME_KEYTIME,
+    PROP_DOUBLEKEYFRAME_KEYTIME, PROP_DOUBLEKEYFRAME_VALUE,
+    PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION,
+    PROP_OBJECTKEYFRAME_KEYTIME,
     PROP_OBJECTKEYFRAME_VALUE, PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION,
     PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM,
     PROP_UIELEMENT_RENDERTRANSFORMORIGIN, TYPE_COMPOSITETRANSFORM,
@@ -554,6 +556,12 @@ impl ThemeGeneratorHelper {
             .clone()
     }
 
+    /// The clip-layer `CompositeTransform`, when this helper created one. The caller keeps it
+    /// alive for the lifetime of the generated storyboard (the timelines hold it weakly).
+    pub fn clip_transform(&self) -> Option<Strong<DependencyObject>> {
+        self.clip_transform.clone()
+    }
+
     /// `ThemeGeneratorHelper::RegisterKeyFrame`: one key frame on the property's timeline.
     pub fn register_key_frame(
         &mut self,
@@ -651,6 +659,10 @@ impl ThemeGeneratorHelper {
         }
         self.origin_values_set = true;
         let animation = ObjectAnimationUsingKeyFrames::create();
+        let _ = animation.set_value(
+            PropertyIndex(PROP_OBJECTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION),
+            Value::Bool(true),
+        );
         let _ = animation.set_value(
             PropertyIndex(PROP_TIMELINE_DURATION),
             Value::Struct(StructValue::Duration(Duration::TimeSpan(0))),

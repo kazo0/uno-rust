@@ -65,7 +65,14 @@ use crate::shapes::{Ellipse, Line, Path, Polygon, Polyline, Rectangle};
 use crate::span::{Bold, Italic, Span, Underline};
 use crate::stack_panel::StackPanel;
 use crate::text_block::TextBlock;
-use crate::theme_animations::{FadeInThemeAnimation, FadeOutThemeAnimation};
+use crate::theme_animations::{
+    DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
+    DrillOutThemeAnimation, DropTargetItemThemeAnimation, FadeInThemeAnimation,
+    FadeOutThemeAnimation, PointerDownThemeAnimation, PointerUpThemeAnimation,
+    PopInThemeAnimation, PopOutThemeAnimation, RepositionThemeAnimation,
+    SplitCloseThemeAnimation, SplitOpenThemeAnimation, SwipeBackThemeAnimation,
+    SwipeHintThemeAnimation,
+};
 use crate::transform::{RotateTransform, ScaleTransform, SkewTransform, TranslateTransform};
 use crate::transform_group::{TransformCollection, TransformGroup};
 use crate::ui_element::UIElement;
@@ -130,8 +137,22 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    DragItemThemeAnimation::class_vtable(),     // 703
+    DragOverThemeAnimation::class_vtable(),     // 704
+    DrillInThemeAnimation::class_vtable(),      // 705
+    DrillOutThemeAnimation::class_vtable(),     // 706
+    DropTargetItemThemeAnimation::class_vtable(), // 707
     FadeInThemeAnimation::class_vtable(),       // 717
     FadeOutThemeAnimation::class_vtable(),      // 718
+    PointerDownThemeAnimation::class_vtable(),  // 736
+    PointerUpThemeAnimation::class_vtable(),    // 737
+    PopInThemeAnimation::class_vtable(),        // 738
+    PopOutThemeAnimation::class_vtable(),       // 739
+    RepositionThemeAnimation::class_vtable(),   // 748
+    SplitCloseThemeAnimation::class_vtable(),   // 754
+    SplitOpenThemeAnimation::class_vtable(),    // 755
+    SwipeBackThemeAnimation::class_vtable(),    // 757
+    SwipeHintThemeAnimation::class_vtable(),    // 758
     &ARC_SEGMENT_VTABLE,                        // 764
     &BEZIER_SEGMENT_VTABLE,                     // 765
     CompositeTransform::class_vtable(),         // 772

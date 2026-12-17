@@ -156,7 +156,14 @@ pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangl
 pub use stack_panel::StackPanel;
 pub use text_block::TextBlock;
 pub use theme_animation_base::ThemeAnimationBase;
-pub use theme_animations::{FadeInThemeAnimation, FadeOutThemeAnimation};
+pub use theme_animations::{
+    DragItemThemeAnimation, DragOverThemeAnimation, DrillInThemeAnimation,
+    DrillOutThemeAnimation, DropTargetItemThemeAnimation, FadeInThemeAnimation,
+    FadeOutThemeAnimation, PointerDownThemeAnimation, PointerUpThemeAnimation,
+    PopInThemeAnimation, PopOutThemeAnimation, RepositionThemeAnimation,
+    SplitCloseThemeAnimation, SplitOpenThemeAnimation, SwipeBackThemeAnimation,
+    SwipeHintThemeAnimation,
+};
 pub use theme_generator::{
     ThemeGenerator, ThemeGeneratorHelper, TimingFunction, TransformType,
     ThemeAnimationTransform,

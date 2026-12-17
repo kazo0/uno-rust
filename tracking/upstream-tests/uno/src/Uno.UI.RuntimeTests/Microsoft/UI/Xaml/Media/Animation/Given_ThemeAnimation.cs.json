@@ -1,0 +1,24 @@
+{
+  "blob": "3d72812d56d422cf95d058654594c12fa34ee78b",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ThemeAnimation.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_FadeInThemeAnimation_Animates_Opacity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FadeInThemeAnimation_Reparented_To_Timeline"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FadeOutThemeAnimation_Animates_Opacity"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FadeOutThemeAnimation_Reparented_To_Timeline"
+    }
+  ]
+}
