@@ -10,6 +10,7 @@
 //! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12). The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
+//! In pair mode, a reference with a sibling sidecar (`<reference>.json`) keeps its exclusions.
 //! References come only from Uno's own rendering (`tools/oracles/uno-capture`); nothing here writes one.
 //!
 //! Exit codes: 0 pass, 1 fail (differences, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
@@ -108,11 +109,19 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
         .unwrap_or_else(|| default_diff_path(root, &reference));
     let c = decode(&cand)?;
     let r = decode(&reference)?;
-    if measure_flag && let Some(text) = measure(&c, &r, &[]) {
+    // A golden's documented exclusions apply whichever candidate it is compared with (a live-host
+    // capture as well as the headless one); a reference without a sidecar has none.
+    let exclude = std::fs::read_to_string(reference.with_extension("json"))
+        .ok()
+        .map(|text| check_sidecar(&text).map(|side| side.exclude))
+        .transpose()
+        .map_err(|e| format!("{}: {e}", reference.with_extension("json").display()))?
+        .unwrap_or_default();
+    if measure_flag && let Some(text) = measure(&c, &r, &exclude) {
         print!("{text}");
     }
     Ok(
-        if diff_pair(&cand, &c, &reference, &r, &[], policy, &out)? {
+        if diff_pair(&cand, &c, &reference, &r, &exclude, policy, &out)? {
             ExitCode::SUCCESS
         } else {
             ExitCode::from(1)

@@ -49,11 +49,11 @@
       "name": "When_FontSize_Changes_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "ported",
       "name": "When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "awaiting:phase4:templates:both data rows host the TextBlock in a ContentControl, which shows its Content only through its default template (ContentPresenter), and the inherited row needs Control.Foreground inheritance",
       "name": "When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn"
     },
     {

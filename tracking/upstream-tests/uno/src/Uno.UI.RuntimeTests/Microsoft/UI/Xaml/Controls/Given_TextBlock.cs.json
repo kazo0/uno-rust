@@ -61,7 +61,7 @@
       "name": "When_Empty_TextBlocks_Stacked"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "ported",
       "name": "When_FlowDirection_Changes_Then_Text_Moves_To_Start"
     },
     {
@@ -69,7 +69,7 @@
       "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "awaiting:phase5:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
       "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
@@ -129,7 +129,7 @@
       "name": "When_IsTextTrimmedChanged_NotRaisedDuringLayout"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "awaiting:phase5:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
       "name": "When_Justify_Then_Last_Line_Follows_Text_Direction"
     },
     {
@@ -169,7 +169,7 @@
       "name": "When_Other_Fallback_Fonts_Loaded_Then_Arabic_Stays_Joined"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "ported",
       "name": "When_Padding"
     },
     {
@@ -185,7 +185,7 @@
       "name": "When_RichEditBox_Paragraph_Alignments_Become_Mixed_Then_Side_Is_Unchanged"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "ported",
       "name": "When_SolidColorBrush_With_Opacity"
     },
     {

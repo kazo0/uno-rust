@@ -25,7 +25,7 @@
       "name": "When_ListViewItem_Selected_Then_Content_Drawn_Over_Backplate"
     },
     {
-      "disposition": "awaiting:03-23:combined-scene",
+      "disposition": "n/a:an element-level panel test in the composition inventory (cited by uno-composition, which cannot depend on elements); ported and passing as uno-element tests/render_parity.rs#when_panel_children_insert_then_z_order_follows_index",
       "name": "When_Panel_Children_Insert_Then_ZOrder_Follows_Index"
     },
     {

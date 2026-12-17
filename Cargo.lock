@@ -653,6 +653,17 @@ dependencies = [
 [[package]]
 name = "hello"
 version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-composition",
+ "uno-element",
+ "uno-host-headless",
+ "uno-host-win32",
+ "uno-imaging",
+ "uno-meta",
+ "uno-props",
+ "uno-types",
+]
 
 [[package]]
 name = "hermit-abi"
@@ -2102,11 +2113,14 @@ dependencies = [
  "glutin-winit",
  "raw-window-handle",
  "softbuffer",
+ "uno-base",
  "uno-composition",
+ "uno-dispatch",
  "uno-element",
  "uno-gfx",
  "uno-gfx-skia",
  "uno-host",
+ "uno-host-headless",
  "uno-imaging",
  "uno-props",
  "uno-text",

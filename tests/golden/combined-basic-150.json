@@ -1,0 +1,63 @@
+{
+  "scene": "combined-basic",
+  "candidate": "target/golden-candidates/combined-basic-150.png",
+  "host": "uno-headless",
+  "backend": "skia-software",
+  "scale": 1.5,
+  "dpi": 144,
+  "theme": "Light",
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "skiasharp": "4.158.1",
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "X64 AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "exclude": [
+    {
+      "rect": [
+        16,
+        9,
+        152,
+        108
+      ],
+      "reason": "Rotated rounded Border (gradient_card) edges: Uno clips a rounded Border's children twice, once with the pre-painting outer ClipRoundRect (BorderVisual.skia.cs ApplyPrePaintingClipping :153-161) and again with the post-painting corner clip (_childClipCausedByCornerRadius, :193-207), so the overflowing child's anti-aliased edge coverage is lower than the port's single children-only clip. Interior pixels match. Measured: doubling the port's children clip as an experiment cut the edge difference at 100% from ~184 to ~70 px, so the model is close but not exact; porting Uno's clip structure is tracked in deferred-items.md (03-23). Exclude the rotated card's bounding box."
+    },
+    {
+      "rect": [
+        66,
+        231,
+        102,
+        270
+      ],
+      "reason": "WinUI composition applies Visual.Opacity to the subtree as one layer (plan 03-19 one-layer opacity; WinUI UIElement PushOpacity/GetOpacityCombined, uielement.cpp:9258-9276); Uno as-written modulates opacity per paint call instead (Visual.skia.cs CreateLocalSession :1413-1430 -> PaintingSession.Opacity), so overlapping children of the clipped Opacity 0.6 panel blend sequentially. Exclude the panel_red/panel_blue overlap rect (D-02, same record as transforms-clips)."
+    }
+  ]
+}

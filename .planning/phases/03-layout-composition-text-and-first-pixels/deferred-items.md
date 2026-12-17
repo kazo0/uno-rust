@@ -39,3 +39,26 @@ Out-of-scope discoveries logged during plan execution; not fixed by the plan tha
   `viewbox.rs`, `wrap_grid.rs`, `unicode_text.rs`, `corpus_metrics.rs`, `fonts.rs`,
   `float_types.rs`); capture also rewrites `Given_ContentPresenter.cs.json` and the unit-test
   `Given_Grid.cs.json` for unrelated reasons (reverted, not committed).
+
+## Found during 03-23
+
+- **Uno clips a rounded Border's children twice.** `BorderVisual.skia.cs` applies a pre-painting
+  outer `ClipRoundRect` to the whole visual (`ApplyPrePaintingClipping`, :153-161) and then the
+  post-painting corner clip to the children (`_childClipCausedByCornerRadius`, :193-207). The port
+  applies only the children-only clip, so a rotated rounded Border's overflowing child has more
+  anti-aliased edge coverage than Uno's. Measured on `combined-basic-100`: doubling the children
+  clip as an experiment cut the edge difference from ~184 to ~70 px; clipping own paint plus
+  children with the outer rect made it worse (805 px). The golden excludes the rotated card;
+  porting Uno's exact clip structure needs a golden with a rotated rounded Border to measure.
+- **TextBlock paragraph direction for justified lines.** Uno's `Rtl` is ICU's paragraph level with
+  `UBIDI_DEFAULT_LTR/RTL` plus the runs' embedding levels; the port uses the flow direction. Using
+  P2-P3's first strong character passes `When_Justify_Then_Last_Line_Follows_Text_Direction` and the
+  RTL+Justify row of `When_FlowDirection_Then_TextAlignment_Is_Relative_To_It` but moves the RTL
+  line of the `text-basic` golden, so the ICU rule with explicit levels is still to be ported
+  (`awaiting:phase5:paragraph-direction`).
+- **`cargo xtask port-status`** binds a `ported` test to the crate of each citing file, so an
+  element-level test listed in a composition inventory (`Given_VisualCollection`
+  `When_Panel_Children_Insert_Then_ZOrder_Follows_Index`) cannot be `ported`; it is `n/a` with the
+  uno-element test named in the reason.
+- **Linux size budget** not re-measured (no Linux Rust toolchain here); the ubuntu `size` job's next
+  run gives the number.

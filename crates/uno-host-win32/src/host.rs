@@ -11,7 +11,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use uno_composition::FrameSnapshot;
-use uno_host::{Dispatcher, HostCallbacks, PumpResult};
+use uno_dispatch::DispatcherQueue;
+use uno_host::{HostCallbacks, PumpResult};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
 use winit::application::ApplicationHandler;
@@ -62,12 +63,15 @@ pub struct HostConfig {
     pub max_frames: Option<u64>,
     /// Write the last replayed frame as PNG from the render thread.
     pub capture_path: Option<PathBuf>,
+    /// Also write frame number `N` (1-based, counted in commit order) as PNG to the path.
+    pub capture_at: Option<(u64, PathBuf)>,
     /// Use the GL context instead of the software softbuffer context.
     pub gl: bool,
     /// Print per-frame present timestamps (host clock) like SPIKE-04's pump log.
     pub log_presents: bool,
-    /// Called once after the dispatcher is created (e.g. to add a frame timer).
-    pub setup: Option<fn(&mut Dispatcher)>,
+    /// Request the next frame as soon as one presents (the render target paces it), so the scene
+    /// redraws continuously.
+    pub continuous: bool,
 }
 
 impl Default for HostConfig {
@@ -78,9 +82,10 @@ impl Default for HostConfig {
             height: 400,
             max_frames: None,
             capture_path: None,
+            capture_at: None,
             gl: false,
             log_presents: false,
-            setup: None,
+            continuous: false,
         }
     }
 }
@@ -132,7 +137,7 @@ fn with_core<R>(f: impl FnOnce(&mut Core) -> R) -> Option<R> {
 }
 
 struct Core {
-    disp: Dispatcher,
+    disp: DispatcherQueue,
     app: Box<dyn FrameApp>,
     config: HostConfig,
     proxy_ctx: usize,
@@ -160,7 +165,10 @@ impl Core {
 
     fn pump(&mut self) -> (u64, PumpResult) {
         let now = self.now_ns();
-        let result = self.disp.pump(now);
+        let result = self.disp.pump(now).unwrap_or(PumpResult {
+            needs_frame: false,
+            next_wake_ns: None,
+        });
         if result.needs_frame
             && let Some(window) = &self.window
         {
@@ -226,9 +234,6 @@ impl Core {
         self.window = Some(window);
         self.surface = Some(surface);
         self.render = Some(render);
-        if let Some(setup) = self.config.setup {
-            setup(&mut self.disp);
-        }
         arm_timer(0, self.disp.next_wake());
         Ok(())
     }
@@ -260,12 +265,17 @@ impl Core {
             return;
         }
         self.next_frame_id += 1;
+        let Some(render) = &self.render else {
+            return;
+        };
+        if let Some((frame, path)) = &self.config.capture_at
+            && *frame == self.next_frame_id
+        {
+            render.capture_next(path.clone());
+        }
         let job = RenderJob {
             frame_id: self.next_frame_id,
             snapshot,
-        };
-        let Some(render) = &self.render else {
-            return;
         };
         let _ = render.submit(job);
         self.in_flight = true;
@@ -273,7 +283,7 @@ impl Core {
 
     fn on_presented(&mut self, frame_id: u64, el: &ActiveEventLoop) {
         self.in_flight = false;
-        if std::mem::take(&mut self.redraw_pending)
+        if (std::mem::take(&mut self.redraw_pending) || self.config.continuous)
             && let Some(window) = &self.window
         {
             window.request_redraw();
@@ -410,8 +420,10 @@ impl ApplicationHandler<HostEvent> for Handler {
 }
 
 /// Runs the Win32 host until the window closes or `config.max_frames` presented frames arrive.
+/// `make_app` runs on the UI thread once the thread's `DispatcherQueue` exists, so the app may
+/// build an element tree (which needs the queue) before the event loop starts.
 pub fn run<A: 'static>(
-    app: A,
+    make_app: impl FnOnce() -> Result<A, String>,
     frame: FrameCallback<A>,
     config: HostConfig,
 ) -> Result<(), String> {
@@ -421,11 +433,12 @@ pub fn run<A: 'static>(
     // Leaked: lives as long as the process, which is the dispatcher's and render thread's lifetime.
     let proxy: &'static EventLoopProxy<HostEvent> = Box::leak(Box::new(event_loop.create_proxy()));
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
-    let disp = Dispatcher::init(HostCallbacks {
+    let disp = DispatcherQueue::create_on_current_thread(HostCallbacks {
         ctx: proxy_ctx as *mut c_void,
         wake: on_wake,
         request_frame: on_request_frame,
     });
+    let app = make_app()?;
     let core = Core {
         disp,
         app: Box::new(AppAdapter { state: app, frame }),

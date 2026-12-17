@@ -1,4 +1,14 @@
-//! Size subject for TOOL-05. Grows only when the framework it links grows.
+//! `hello`: draws the combined criterion-3 scene (plan 03-23), and is the size subject for
+//! TOOL-05 (it grows only when the framework it links grows).
+//!
+//! - `hello --headless --out PATH [--scale S]`: render through the headless host, write a PNG.
+//! - `hello [--frames N] [--capture PATH] [--capture-before PATH] [--recolor-at N]
+//!   [--committed-fonts] [--gl] [--package-root DIR]` (Windows): open a Win32 window.
+//!   `--recolor-at N` changes the shared brush before frame N and exits non-zero unless that
+//!   frame re-records exactly the two owners with no layout pass and unchanged identities;
+//!   `--capture-before` writes frame N - 1.
+
+mod scene;
 
 #[cfg(feature = "size-canary")]
 #[allow(long_running_const_eval)] // bounded 256 Ki-iteration fill
@@ -13,13 +23,237 @@ static CANARY: [u8; 262144] = {
     t
 };
 
+/// Command-line options.
+#[derive(Default)]
+struct Options {
+    headless: bool,
+    out: Option<String>,
+    scale: Option<f32>,
+    frames: Option<u64>,
+    capture: Option<String>,
+    capture_before: Option<String>,
+    recolor_at: Option<u64>,
+    committed_fonts: bool,
+    gl: bool,
+    package_root: Option<String>,
+}
+
+fn parse(args: &[String]) -> Result<Options, String> {
+    fn value<'a>(args: &mut impl Iterator<Item = &'a String>, flag: &str) -> Result<&'a String, String> {
+        args.next().ok_or_else(|| format!("{flag} needs a value"))
+    }
+    fn number<T: std::str::FromStr>(text: &str, flag: &str) -> Result<T, String> {
+        text.parse().map_err(|_| format!("bad {flag} value {text}"))
+    }
+    let mut options = Options::default();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--headless" => options.headless = true,
+            "--out" => options.out = Some(value(&mut args, arg)?.clone()),
+            "--scale" => {
+                let scale: f32 = number(value(&mut args, arg)?, arg)?;
+                if !scale.is_finite() || scale <= 0.0 {
+                    return Err(format!("bad --scale value {scale}"));
+                }
+                options.scale = Some(scale);
+            }
+            "--frames" => options.frames = Some(number(value(&mut args, arg)?, arg)?),
+            "--capture" => options.capture = Some(value(&mut args, arg)?.clone()),
+            "--capture-before" => options.capture_before = Some(value(&mut args, arg)?.clone()),
+            "--recolor-at" => {
+                let frame: u64 = number(value(&mut args, arg)?, arg)?;
+                if frame < 2 {
+                    return Err("--recolor-at needs a frame >= 2 (frame 1 draws the scene)".to_string());
+                }
+                options.recolor_at = Some(frame);
+            }
+            "--committed-fonts" => options.committed_fonts = true,
+            "--gl" => options.gl = true,
+            "--package-root" => options.package_root = Some(value(&mut args, arg)?.clone()),
+            other => return Err(format!("unknown flag {other}")),
+        }
+    }
+    Ok(options)
+}
+
+/// Renders the combined scene headlessly and writes the PNG to `out`.
+fn run_headless(out: &str, scale: f32) -> Result<(), String> {
+    let (width, height) = scene::WINDOW;
+    let mut host = uno_host_headless::HeadlessHost::new(width, height, scale).map_err(|e| e.to_string())?;
+    host.set_content(scene::combined_scene().0).map_err(|e| e.to_string())?;
+    host.run_until_idle().map_err(|e| e.to_string())?;
+    host.write_png(out).map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+mod window {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    use uno_composition::FrameSnapshot;
+    use uno_element::{UIElement, composition_target};
+    use uno_host_win32::{ElementHost, ElementHostOptions, FrameInfo, HostConfig, run};
+
+    use crate::Options;
+    use crate::scene::{self, SharedBrush};
+
+    struct App {
+        host: ElementHost,
+        root: uno_base::Strong<uno_props::DependencyObject>,
+        shared: SharedBrush,
+        frame: u64,
+        recolor_at: Option<u64>,
+        failure: Rc<RefCell<Option<String>>>,
+    }
+
+    /// Visual identities and arranged sizes read before the recolor frame.
+    struct Before {
+        visuals: Vec<uno_composition::Visual>,
+        sizes: Vec<uno_types::SizeF>,
+    }
+
+    fn elements(app: &App) -> Vec<uno_base::Strong<uno_props::DependencyObject>> {
+        let mut elements = vec![app.root.clone()];
+        elements.extend(app.shared.owners.iter().cloned());
+        elements
+    }
+
+    /// The recolor frame's checks (criterion 3): exactly the two owners re-record, no layout pass
+    /// ran, and element visuals are the same objects.
+    fn check_recolor(app: &App, before: &Before, layout_clean: bool) -> Result<(), String> {
+        if !layout_clean {
+            return Err("the brush colour change invalidated layout".to_string());
+        }
+        let recorded = app.host.root().recorded_element_count();
+        if recorded != 2 {
+            return Err(format!("the recolor frame re-recorded {recorded} elements, expected 2"));
+        }
+        for (index, element) in elements(app).iter().enumerate() {
+            if !UIElement::visual(element).same_object(&before.visuals[index]) {
+                return Err(format!("element {index} got a new visual"));
+            }
+            if UIElement::render_size(element) != before.sizes[index] {
+                return Err(format!("element {index} was re-arranged"));
+            }
+        }
+        Ok(())
+    }
+
+    fn frame(app: &mut App, info: FrameInfo) -> Option<FrameSnapshot> {
+        app.frame += 1;
+        let recolor = app.recolor_at == Some(app.frame);
+        let before = recolor.then(|| {
+            let elements = elements(app);
+            Before {
+                visuals: elements.iter().map(|e| UIElement::visual(e)).collect(),
+                sizes: elements.iter().map(|e| UIElement::render_size(e)).collect(),
+            }
+        });
+        let mut layout_clean = true;
+        if recolor {
+            app.shared.recolor(scene::RECOLOR);
+            layout_clean = composition_target::layout_is_clean(app.host.root());
+        }
+        let snapshot = match app.host.frame(info) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                *app.failure.borrow_mut() = Some(error);
+                return None;
+            }
+        };
+        if let Some(before) = before
+            && let Err(error) = check_recolor(app, &before, layout_clean)
+        {
+            *app.failure.borrow_mut() = Some(error);
+        }
+        Some(snapshot)
+    }
+
+    pub fn run_window(options: &Options) -> Result<(), String> {
+        let element_options = ElementHostOptions {
+            committed_fonts: options.committed_fonts,
+            // The scene's assets live in the repository's test package.
+            package_root: Some(options.package_root.as_ref().map_or_else(
+                || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/assets/package")),
+                PathBuf::from,
+            )),
+        };
+        let (width, height) = scene::WINDOW;
+        let config = HostConfig {
+            title: "uno-rust hello".to_string(),
+            width: width as u32,
+            height: height as u32,
+            max_frames: options.frames,
+            capture_path: options.capture.as_ref().map(PathBuf::from),
+            capture_at: options
+                .recolor_at
+                .zip(options.capture_before.as_ref())
+                .map(|(frame, path)| (frame - 1, PathBuf::from(path))),
+            gl: options.gl,
+            log_presents: false,
+            // ponytail: redraws every presented frame (paced by the render target); switch to
+            // dirty-driven frame requests when the core reports render invalidation to the host.
+            continuous: true,
+        };
+        let failure = Rc::new(RefCell::new(None));
+        let app_failure = failure.clone();
+        let recolor_at = options.recolor_at;
+        run(
+            move || {
+                let host = ElementHost::new(&element_options)?;
+                let (root, shared) = scene::combined_scene();
+                host.set_content(root.clone())?;
+                Ok(App {
+                    host,
+                    root,
+                    shared,
+                    frame: 0,
+                    recolor_at,
+                    failure: app_failure,
+                })
+            },
+            frame,
+            config,
+        )?;
+        match failure.borrow_mut().take() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let options = parse(args)?;
+    if options.capture_before.is_some() && options.recolor_at.is_none() {
+        return Err("--capture-before needs --recolor-at".to_string());
+    }
+    if options.headless {
+        let out = options.out.as_deref().ok_or("--headless needs --out PATH")?;
+        return run_headless(out, options.scale.unwrap_or(1.0));
+    }
+    #[cfg(windows)]
+    {
+        window::run_window(&options)
+    }
+    #[cfg(not(windows))]
+    {
+        Err("the window host is Windows-only; use --headless --out PATH".to_string())
+    }
+}
+
 fn main() {
-    println!("hello from uno-rust");
+    let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(feature = "size-canary")]
     {
         // Runtime-derived index through black_box keeps the whole table alive past LTO and linker GC.
         let table = std::hint::black_box(&CANARY);
-        let i = std::hint::black_box(std::env::args().count()) % table.len();
+        let i = std::hint::black_box(args.len()) % table.len();
         println!("canary {}", table[i]);
+    }
+    if let Err(error) = run(&args) {
+        eprintln!("hello: {error}");
+        std::process::exit(1);
     }
 }

@@ -42,8 +42,9 @@ const COMMITTED_FONTS: [&str; 7] = [
 ];
 
 /// Installs the committed font collection and the Skia font provider on the current UI thread
-/// (D-08): the headless host's default font environment.
-fn install_committed_fonts() -> Result<(), HostError> {
+/// (D-08): the headless host's default font environment, shared with the Win32 host's
+/// `--committed-fonts` captures.
+pub fn install_committed_fonts() -> Result<(), HostError> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut fonts = Vec::with_capacity(COMMITTED_FONTS.len());
     for relative in COMMITTED_FONTS {
@@ -116,8 +117,9 @@ extern "C" fn complete_package_loads(_ctx: *mut std::ffi::c_void) {
     }
 }
 
-/// Installs the package-root asset loader on this thread, rooted at `root` (canonicalized).
-fn install_package_loader(root: &Path) -> Result<(), HostError> {
+/// Installs the package-root asset loader on this thread, rooted at `root` (canonicalized). Loads
+/// complete through the thread's `DispatcherQueue` on its next pump (shared with the Win32 host).
+pub fn install_package_loader(root: &Path) -> Result<(), HostError> {
     let canonical = root.canonicalize()?;
     PACKAGE_ROOT.with(|slot| *slot.borrow_mut() = Some(canonical));
     COMPLETIONS.with(|completions| completions.borrow_mut().clear());
@@ -248,6 +250,11 @@ impl HeadlessHost {
     pub fn with_package_root(self, root: impl AsRef<Path>) -> Result<HeadlessHost, HostError> {
         install_package_loader(root.as_ref())?;
         Ok(self)
+    }
+
+    /// The hosted content root (tests read its recorded-element counter).
+    pub fn content_root(&self) -> &ContentRoot {
+        &self.root
     }
 
     /// Sets the window content (the content root's root visual).
