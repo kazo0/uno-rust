@@ -3,7 +3,7 @@ status: diagnosed
 phase: 03-layout-composition-text-and-first-pixels
 source: [03-VERIFICATION.md]
 started: 2026-12-16T00:00:00Z
-updated: 2026-12-17T17:35:00Z
+updated: 2026-12-17T17:50:00Z
 ---
 
 ## Current Test
@@ -49,14 +49,15 @@ result: pass
 ### 6. GL capture passes with the GL policy (UAT test 4 re-run)
 run: On the GPU machine, at 100% and 150% display scale: `cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-<pct>.png`, then `cargo xtask image-diff target/w32-gl-<pct>.png tests/golden/combined-basic-<pct>.png --policy image-diff-policy-gl.toml`
 expected: No software-fallback message, hello exits 0, and both diffs print T=6 F=0.0007 RESULT=PASS
-result: [pending]
+result: pass
+reported: "150%: differing=28/157932 (0.0177%) T=6 F=0.0007 RESULT=PASS; 100%: differing=24/70236 (0.0342%) T=6 F=0.0007 RESULT=PASS (both on the GPU machine, 2026-12-17)"
 
 ## Summary
 
 total: 6
-passed: 1
+passed: 2
 issues: 4
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
