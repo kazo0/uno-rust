@@ -6,17 +6,17 @@
     {
       "number": "1",
       "name": "Spikes, Baseline and Tooling",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "2",
       "name": "Object Model and API Model",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "3",
       "name": "Layout, Composition, Text and First Pixels",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "4",
@@ -57,7 +57,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 1 of 10 · 0% · executing"
+    "reason": "Phase 3 of 10 · 20% · executing"
   },
-  "updated_at": "2026-12-15T21:03:10.356Z"
+  "updated_at": "2026-12-17T03:41:40.773Z"
 }
