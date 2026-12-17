@@ -1,0 +1,229 @@
+//! `PropertyPathListener`: evaluates a parsed path against a source and reports every change
+//! (BIND-02).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPathListener.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPathListener.h
+//!
+//! The listener walks the steps with [`crate::property_path_step::evaluate_path`], holding one
+//! subscription per reached step. Any notification (property, attached property or collection)
+//! drops the subscriptions and re-walks from the root, so a change to an intermediate source
+//! re-subscribes the child chain. Every notification is delivered in mutation order without
+//! coalescing; a change raised while the listener is dispatching (a re-entrant set from the
+//! consumer's callback) is queued and delivered after the current callback returns.
+//!
+//! No `RefCell` borrow is held across a source call or the consumer callback (ADR 0003): the
+//! root and subscriptions are moved out of the state cell before evaluation and the callback
+//! runs after the new state is stored.
+//!
+//! The listener's context is a small integer id looked up in a thread-local registry, so the
+//! C-ABI callbacks it hands to sources never dereference a raw pointer.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::ffi::c_void;
+use std::rc::{Rc, Weak};
+
+use smallvec::SmallVec;
+use uno_props::{CollectionChange, Value, VectorChangedFn};
+
+use crate::bindable_object::{BindingSource, PropertyChangeFn};
+use crate::property_path_parser::{PathParseError, PathStep, parse};
+use crate::property_path_step::{Subscription, evaluate_path};
+
+/// Consumer callback: `value` is the leaf value, or `None` when the path is unset (missing
+/// property, out-of-range index, null intermediate source). A plain function pointer (never a
+/// stored closure, PROJECT.md binary-size rule); the borrow is valid only for the call.
+pub type ListenerCallbackFn = fn(ctx: *mut c_void, value: Option<&Value>);
+
+struct ListenerState {
+    root: Option<BindingSource>,
+    subscriptions: Vec<Subscription>,
+    value: Option<Value>,
+    dispatching: bool,
+    pending: u32,
+}
+
+thread_local! {
+    static LISTENERS: RefCell<BTreeMap<u64, Weak<PropertyPathListener>>> =
+        const { RefCell::new(BTreeMap::new()) };
+    static NEXT_LISTENER: Cell<u64> = const { Cell::new(1) };
+}
+
+extern "C" fn property_changed(ctx: *mut c_void) {
+    notify_listener(ctx);
+}
+
+extern "C" fn collection_changed(ctx: *mut c_void, _change: CollectionChange, _index: u32) {
+    notify_listener(ctx);
+}
+
+fn notify_listener(ctx: *mut c_void) {
+    let id = ctx as usize as u64;
+    let listener = LISTENERS.with(|listeners| {
+        listeners
+            .borrow()
+            .get(&id)
+            .and_then(Weak::upgrade)
+    });
+    if let Some(listener) = listener {
+        listener.source_changed();
+    }
+}
+
+/// Evaluates a parsed binding path against a source and reports every change.
+pub struct PropertyPathListener {
+    id: u64,
+    steps: SmallVec<[PathStep; 4]>,
+    callback: ListenerCallbackFn,
+    ctx: *mut c_void,
+    state: RefCell<ListenerState>,
+}
+
+impl PropertyPathListener {
+    /// Creates a listener for `steps`. Call [`PropertyPathListener::start`] (or
+    /// [`PropertyPathListener::set_source`]) to subscribe it to a source.
+    pub fn new(
+        steps: SmallVec<[PathStep; 4]>,
+        callback: ListenerCallbackFn,
+        ctx: *mut c_void,
+    ) -> Rc<Self> {
+        let id = NEXT_LISTENER.with(|next| {
+            let id = next.get();
+            next.set(id.wrapping_add(1));
+            id
+        });
+        let listener = Rc::new(PropertyPathListener {
+            id,
+            steps,
+            callback,
+            ctx,
+            state: RefCell::new(ListenerState {
+                root: None,
+                subscriptions: Vec::new(),
+                value: None,
+                dispatching: false,
+                pending: 0,
+            }),
+        });
+        LISTENERS.with(|listeners| {
+            listeners.borrow_mut().insert(id, Rc::downgrade(&listener));
+        });
+        listener
+    }
+
+    /// Parses `path` and creates a listener for it (a malformed path is a typed error).
+    pub fn from_path(
+        path: &str,
+        callback: ListenerCallbackFn,
+        ctx: *mut c_void,
+    ) -> Result<Rc<Self>, PathParseError> {
+        Ok(Self::new(parse(path)?, callback, ctx))
+    }
+
+    /// The path's steps.
+    pub fn steps(&self) -> &[PathStep] {
+        &self.steps
+    }
+
+    /// The last value the listener delivered (`None` when the path was unset).
+    pub fn value(&self) -> Option<Value> {
+        self.state.borrow().value.clone()
+    }
+
+    /// Sets (or clears) the root source, re-subscribes and delivers the current value.
+    pub fn set_source(self: &Rc<Self>, source: Option<BindingSource>) {
+        self.state.borrow_mut().root = source;
+        self.source_changed();
+    }
+
+    /// Subscribes the listener to `source` and delivers the current value.
+    pub fn start(self: &Rc<Self>, source: BindingSource) {
+        self.set_source(Some(source));
+    }
+
+    /// Unsubscribes from the current source and clears the held value without delivering.
+    pub fn stop(&self) {
+        let subscriptions = {
+            let mut state = self.state.borrow_mut();
+            state.root = None;
+            state.value = None;
+            std::mem::take(&mut state.subscriptions)
+        };
+        for subscription in subscriptions {
+            subscription.unsubscribe();
+        }
+    }
+
+    fn source_changed(self: &Rc<Self>) {
+        {
+            let mut state = self.state.borrow_mut();
+            if state.dispatching {
+                // A source changed from inside our callback: queue it so notifications are
+                // delivered in mutation order without dropping or merging any of them.
+                state.pending += 1;
+                return;
+            }
+            state.dispatching = true;
+        }
+        loop {
+            self.reevaluate_and_deliver();
+            let more = {
+                let mut state = self.state.borrow_mut();
+                if state.pending > 0 {
+                    state.pending -= 1;
+                    true
+                } else {
+                    state.dispatching = false;
+                    false
+                }
+            };
+            if !more {
+                break;
+            }
+        }
+    }
+
+    fn reevaluate_and_deliver(self: &Rc<Self>) {
+        let (root, old_subscriptions) = {
+            let mut state = self.state.borrow_mut();
+            (state.root.clone(), std::mem::take(&mut state.subscriptions))
+        };
+        for subscription in old_subscriptions {
+            subscription.unsubscribe();
+        }
+
+        let mut subscriptions = Vec::new();
+        let value = match &root {
+            Some(root) => evaluate_path(
+                root,
+                &self.steps,
+                self.id as usize as *mut c_void,
+                property_changed as PropertyChangeFn,
+                collection_changed as VectorChangedFn,
+                &mut subscriptions,
+            ),
+            None => None,
+        };
+
+        {
+            let mut state = self.state.borrow_mut();
+            state.subscriptions = subscriptions;
+            state.value = value.clone();
+        }
+
+        (self.callback)(self.ctx, value.as_ref());
+    }
+}
+
+impl Drop for PropertyPathListener {
+    fn drop(&mut self) {
+        LISTENERS.with(|listeners| {
+            listeners.borrow_mut().remove(&self.id);
+        });
+        let subscriptions = std::mem::take(&mut self.state.get_mut().subscriptions);
+        for subscription in subscriptions {
+            subscription.unsubscribe();
+        }
+    }
+}

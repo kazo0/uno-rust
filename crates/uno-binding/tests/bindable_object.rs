@@ -21,7 +21,9 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_DEPENDENCYOBJECT, TYPE_FRAMEWORKELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{
+    ClassVTable, CollectionChange, CollectionSource, DependencyObject, Value, VectorChangedFn,
+};
 
 use uno_binding::bindable_object::{BindableObject, IndexKey, PropertyChangeFn, SourceError};
 use uno_binding::ExternalObjectReference;
@@ -37,6 +39,14 @@ thread_local! {
 }
 
 extern "C" fn count_callback(_ctx: *mut c_void) {
+    CALLS.with(|calls| calls.set(calls.get() + 1));
+}
+
+extern "C" fn count_collection_callback(
+    _ctx: *mut c_void,
+    _change: CollectionChange,
+    _index: u32,
+) {
     CALLS.with(|calls| calls.set(calls.get() + 1));
 }
 
@@ -328,4 +338,97 @@ fn dependency_object_blanket_impl_reads_writes_and_subscribes() {
         object.set("NotAProperty", Value::I32(1)),
         Err(SourceError::Property(uno_props::PropertyError::UnknownProperty))
     );
+}
+
+struct TestVector {
+    items: RefCell<Vec<Value>>,
+    observers: RefCell<Vec<(u64, VectorChangedFn, *mut c_void)>>,
+    next_token: Cell<u64>,
+}
+
+impl TestVector {
+    fn insert(&self, index: u32, value: Value) {
+        self.items.borrow_mut().insert(index as usize, value);
+        let snapshot = self.observers.borrow().clone();
+        for (_, callback, ctx) in snapshot {
+            callback(ctx, CollectionChange::ItemInserted, index);
+        }
+    }
+}
+
+impl CollectionSource for TestVector {
+    fn size(&self) -> u32 {
+        self.items.borrow().len() as u32
+    }
+
+    fn get_at(&self, index: u32) -> Option<Value> {
+        self.items.borrow().get(index as usize).cloned()
+    }
+
+    fn set_at(&self, index: u32, value: Value) -> bool {
+        let mut items = self.items.borrow_mut();
+        match items.get_mut(index as usize) {
+            Some(slot) => {
+                *slot = value;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn add_vector_changed(&self, callback: VectorChangedFn, ctx: *mut c_void) -> u64 {
+        let token = self.next_token.get();
+        self.next_token.set(token + 1);
+        self.observers.borrow_mut().push((token, callback, ctx));
+        token
+    }
+
+    fn remove_vector_changed(&self, token: u64) {
+        self.observers.borrow_mut().retain(|(existing, _, _)| *existing != token);
+    }
+}
+
+fn test_collection_hook(object: &DependencyObject) -> Option<Rc<dyn CollectionSource>> {
+    object.class_data::<Rc<TestVector>, _>(|vector| Rc::clone(vector) as Rc<dyn CollectionSource>)
+}
+
+static COLLECTION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
+    collection: Some(test_collection_hook),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn dependency_object_collection_hook_reads_and_observes() {
+    let ty = register_type(
+        "Uno.Binding.Tests.CollectionObject",
+        TypeIndex(TYPE_DEPENDENCYOBJECT),
+    )
+    .expect("type registered once");
+    let object = DependencyObject::with_type(ty, &COLLECTION_VTABLE);
+    let vector = Rc::new(TestVector {
+        items: RefCell::new(vec![Value::I32(3), Value::I32(4)]),
+        observers: RefCell::new(Vec::new()),
+        next_token: Cell::new(1),
+    });
+    object.set_class_data(vector.clone());
+
+    assert_eq!(object.get_index(&IndexKey::Int(1)).unwrap(), Some(Value::I32(4)));
+    assert_eq!(object.get_index(&IndexKey::String(Rc::from("x"))).unwrap(), None);
+    assert_eq!(
+        object.get_index(&IndexKey::Int(9)).unwrap(),
+        None,
+        "out-of-range index is unset, not an error"
+    );
+    object.set_index(&IndexKey::Int(1), Value::I32(9)).unwrap();
+    assert_eq!(object.get_index(&IndexKey::Int(1)).unwrap(), Some(Value::I32(9)));
+
+    CALLS.with(|calls| calls.set(0));
+    let token = object.subscribe_collection(count_collection_callback, ptr::null_mut());
+    assert_ne!(token, 0);
+    vector.insert(0, Value::I32(1));
+    assert_eq!(CALLS.with(Cell::get), 1);
+    object.unsubscribe_collection(token);
+    vector.insert(0, Value::I32(2));
+    assert_eq!(CALLS.with(Cell::get), 1);
 }
