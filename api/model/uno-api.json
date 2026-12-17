@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "7573b04cf1d47203",
+  "fingerprint": "2c5fb35615bb1131",
   "types": [
     {
       "id": 22,
@@ -1193,6 +1193,63 @@
           "flags": [
             "dp_handle_public"
           ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 975,
+      "name": "Microsoft.UI.Xaml.Application",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4720,
+          "name": "Current",
+          "value_type": "Microsoft.UI.Xaml.Application",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4721,
+          "name": "DebugSettings",
+          "value_type": "Microsoft.UI.Xaml.DebugSettings",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4722,
+          "name": "FocusVisualKind",
+          "value_type": "Microsoft.UI.Xaml.FocusVisualKind",
+          "flags": []
+        },
+        {
+          "id": 4723,
+          "name": "HighContrastAdjustment",
+          "value_type": "Microsoft.UI.Xaml.ApplicationHighContrastAdjustment",
+          "flags": []
+        },
+        {
+          "id": 4724,
+          "name": "RequestedTheme",
+          "value_type": "Microsoft.UI.Xaml.ApplicationTheme",
+          "flags": []
+        },
+        {
+          "id": 4725,
+          "name": "Resources",
+          "value_type": "Microsoft.UI.Xaml.ResourceDictionary",
+          "flags": []
         }
       ],
       "events": [],
@@ -12866,6 +12923,12 @@
           "flags": [
             "dp_handle_public"
           ]
+        },
+        {
+          "id": 4726,
+          "name": "DefaultStyleKey",
+          "value_type": "object",
+          "flags": []
         },
         {
           "id": 1275,
@@ -28755,6 +28818,30 @@
       "template_parts": []
     },
     {
+      "id": 976,
+      "name": "Microsoft.UI.Xaml.CustomResource",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4727,
+          "name": "ResourceKey",
+          "value_type": "string",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 478,
       "name": "Microsoft.UI.Xaml.Data.Binding",
       "kind": "class",
@@ -29863,6 +29950,30 @@
           "value": 1
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 977,
+      "name": "Microsoft.UI.Xaml.Data.TemplateBinding",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4728,
+          "name": "Property",
+          "value_type": "Microsoft.UI.Xaml.DependencyProperty",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },
@@ -39658,6 +39769,20 @@
       "template_parts": []
     },
     {
+      "id": 978,
+      "name": "Microsoft.UI.Xaml.MarkupExtensionBase",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 675,
       "name": "Microsoft.UI.Xaml.Media.AlignmentX",
       "kind": "enum",
@@ -48231,6 +48356,30 @@
       "template_parts": []
     },
     {
+      "id": 979,
+      "name": "Microsoft.UI.Xaml.StaticResource",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4729,
+          "name": "ResourceKey",
+          "value_type": "string",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 21,
       "name": "Microsoft.UI.Xaml.Style",
       "kind": "class",
@@ -48490,6 +48639,30 @@
           "value": 3
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 980,
+      "name": "Microsoft.UI.Xaml.ThemeResource",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.MarkupExtensionBase",
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4730,
+          "name": "ResourceKey",
+          "value_type": "string",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },

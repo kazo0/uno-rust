@@ -639,10 +639,21 @@ fn apply_overrides(src: &mut Sources, ov: Overrides) -> Result<(), String> {
                         format!("overrides.json: set_member {}.{member}: {e}", p.type_name)
                     })?;
                 } else {
-                    return Err(format!(
-                        "overrides.json: set_member: unknown member {}.{member}",
-                        p.type_name
-                    ));
+                    // A member the extractor omitted (e.g. a protected property): append it when
+                    // the value is a full PropertyDef named `member`.
+                    let prop: PropertyDef = serde_json::from_value(v.clone()).map_err(|_| {
+                        format!(
+                            "overrides.json: set_member: unknown member {}.{member}",
+                            p.type_name
+                        )
+                    })?;
+                    if prop.name != member {
+                        return Err(format!(
+                            "overrides.json: set_member {}.{member}: value name {:?} differs",
+                            p.type_name, prop.name
+                        ));
+                    }
+                    t.properties.push(prop);
                 }
             }
             PatchOp::RemoveMember => {
