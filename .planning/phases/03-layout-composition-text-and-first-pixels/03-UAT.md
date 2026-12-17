@@ -1,9 +1,9 @@
 ---
-status: complete
+status: diagnosed
 phase: 03-layout-composition-text-and-first-pixels
 source: [03-VERIFICATION.md]
 started: 2026-12-16T00:00:00Z
-updated: 2026-12-17T16:28:06.239Z
+2026-12-17T16:31:04.584Z
 ---
 
 ## Current Test
@@ -121,5 +121,14 @@ blocked: 0
   reason: "User reported: IMAGE-DIFF cand=X:\\src\\uno-rust\\target/w32-gl-150.png ref=X:\\src\\uno-rust\\tests/golden/combined-basic-150.png differing=64/157932 (0.0405%) T=4 F=0.0001 RESULT=FAIL"
   severity: minor
   test: 4
-  artifacts: []
-  missing: []
+  root_cause: "Not a rendering bug: the GL capture is drawn by Skia's GPU backend (Ganesh) and compared against a golden produced by Uno's CPU backend (backend: skia-software). image-diff-policy.toml's tolerance (T=4, F=0.01%) was frozen from a CPU-vs-CPU measurement (worst diff 2); GPU vs CPU anti-aliasing, texture sampling and gradient evaluation differ at edges, so 64/157932 pixels (0.04%) exceed T=4. CPU path at the same 1.5x scale differs by 4 pixels (0.0025%) and passes. The GPU-vs-CPU difference was never measured (README: 'GL vs headless: Not yet measured')."
+  artifacts:
+    - path: "image-diff-policy.toml"
+      issue: "one tolerance calibrated for CPU vs CPU is applied to GPU captures"
+    - path: "crates/uno-host-win32/README.md"
+      issue: "GL vs headless difference is still unrecorded"
+  missing:
+    - "Measure the GL-vs-golden difference on the GPU machine at 100% and 150% with cargo xtask image-diff --measure"
+    - "Add a separate GL tolerance (documented per the policy file's frozen-value rule) or compare the GL capture against the CPU capture with a GPU tolerance"
+    - "Record the GL-vs-headless figure in the README's GL vs headless section"
+  debug_session: ".planning/debug/gl-capture-diff-gpu.md"
