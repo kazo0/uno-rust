@@ -570,3 +570,75 @@ fn when_visual_with_content_path_moves_then_both_positions_are_damaged() {
         "damage is wider than the moved visual (got {bounds:?})"
     );
 }
+
+struct ShapeScene {
+    compositor: Compositor,
+    root: uno_composition::ContainerVisual,
+    shape_visual: uno_composition::ShapeVisual,
+    shape: uno_composition::CompositionSpriteShape,
+    geometry: uno_composition::CompositionRoundedRectangleGeometry,
+    brush: uno_composition::CompositionColorBrush,
+}
+
+/// Root 200x200 > ShapeVisual 160x60 holding one magenta rounded-rect sprite shape at (20,10) 60x30.
+fn shape_scene() -> ShapeScene {
+    let compositor = Compositor::new();
+    let root = compositor.create_container_visual();
+    root.set_size(200.0, 200.0);
+    let shape_visual = compositor.create_shape_visual();
+    shape_visual.set_size(160.0, 60.0);
+    let geometry = compositor.create_rounded_rectangle_geometry();
+    geometry.set_offset(20.0, 10.0);
+    geometry.set_size(60.0, 30.0);
+    let shape = compositor.create_sprite_shape();
+    shape.set_geometry(Some(&geometry.as_geometry()));
+    let brush = magenta(&compositor);
+    shape.set_fill_brush(Some(&brush.as_brush()));
+    shape_visual.shapes().add(&shape);
+    root.children().insert_at_top(&shape_visual);
+    ShapeScene {
+        compositor,
+        root,
+        shape_visual,
+        shape,
+        geometry,
+        brush,
+    }
+}
+
+/// C-CR-02: a shape's brush change must reach its ShapeVisual (uno CompositionShapeCollection
+/// registers the collection as the shape's context).
+#[test]
+fn when_shape_fill_color_changes_then_shape_visual_is_rerecorded_and_damaged() {
+    let factory = factory();
+    let scene = shape_scene();
+    let _first = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+    scene.compositor.reset_recorded_visual_count();
+
+    scene.brush.set_color(0xFF00_FF00);
+    let snapshot = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+    assert_eq!(scene.compositor.recorded_visual_count(), 1, "the ShapeVisual is re-recorded");
+    assert!(
+        damage_contains(&snapshot.damage, 50.0, 25.0),
+        "the shape is damaged (got {:?})",
+        snapshot.damage
+    );
+}
+
+/// C-CR-02: a shape's geometry change must reach its ShapeVisual.
+#[test]
+fn when_shape_geometry_changes_then_shape_visual_is_rerecorded_and_damaged() {
+    let factory = factory();
+    let scene = shape_scene();
+    let _first = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+    scene.compositor.reset_recorded_visual_count();
+
+    scene.geometry.set_size(120.0, 30.0);
+    let snapshot = scene.compositor.commit(&scene.root, &factory, (200, 200), 1.0);
+    assert_eq!(scene.compositor.recorded_visual_count(), 1, "the ShapeVisual is re-recorded");
+    assert!(
+        damage_contains(&snapshot.damage, 130.0, 25.0),
+        "the newly covered area is damaged (got {:?})",
+        snapshot.damage
+    );
+}
