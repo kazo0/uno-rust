@@ -63,7 +63,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Resources, Styling, Theming (RES)
 
-- [ ] **RES-01**: `ResourceDictionary` with `MergedDictionaries`, `ThemeDictionaries`, `Source="ms-appx:///…"`, lazy values, `x:Key`, `x:Shared`.
+- [x] **RES-01**: `ResourceDictionary` with `MergedDictionaries`, `ThemeDictionaries`, `Source="ms-appx:///…"`, lazy values, `x:Key`, `x:Shared`.
 - [ ] **RES-02**: `StaticResource` (parse-time) and live `ThemeResource` re-resolution on theme and `RequestedTheme` change.
 - [ ] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
 - [ ] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
@@ -83,7 +83,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Data Binding (BIND)
 
 - [ ] **BIND-01**: `{Binding}` — dotted paths, indexers, attached properties, modes, `Source`, `ElementName`, `RelativeSource` (Self, TemplatedParent), converters, `FallbackValue`, `TargetNullValue`, `UpdateSourceTrigger`, `DataContext` inheritance.
-- [ ] **BIND-02**: Property and collection change notification (`INotifyPropertyChanged`/`INotifyCollectionChanged` equivalents, observable collections).
+- [x] **BIND-02**: Property and collection change notification (`INotifyPropertyChanged`/`INotifyCollectionChanged` equivalents, observable collections).
 - [ ] **BIND-03**: `x:Bind` — compile-time bindings, `OneTime` default, function binding, event binding, `x:Phase`.
 - [ ] **BIND-04**: Binding failure diagnostics.
 
@@ -106,10 +106,10 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Animation (ANIM)
 
-- [ ] **ANIM-01**: `Storyboard` and `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`, Begin/Stop/Pause/Seek, `Completed`).
+- [x] **ANIM-01**: `Storyboard` and `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`, Begin/Stop/Pause/Seek, `Completed`).
 - [ ] **ANIM-02**: `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames`, easing functions.
 - [ ] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
-- [ ] **ANIM-04**: UI-thread animation everywhere, with the dependent/independent seam kept for a later compositor thread.
+- [x] **ANIM-04**: UI-thread animation everywhere, with the dependent/independent seam kept for a later compositor thread.
 
 ### Accessibility (A11Y)
 
@@ -239,7 +239,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REND-01 | Phase 3 | Complete |
 | REND-02 | Phase 3 | Complete |
 | REND-03 | Phase 3 | Complete |
-| RES-01 | Phase 4 | Pending |
+| RES-01 | Phase 4 | Complete |
 | RES-02 | Phase 4 | Pending |
 | RES-03 | Phase 4 | Pending |
 | RES-04 | Phase 4 | Pending |
@@ -253,7 +253,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TMPL-05 | Phase 4 | Pending |
 | TMPL-06 | Phase 6 | Pending |
 | BIND-01 | Phase 4 | Pending |
-| BIND-02 | Phase 4 | Pending |
+| BIND-02 | Phase 4 | Complete |
 | BIND-03 | Phase 9 | Pending |
 | BIND-04 | Phase 4 | Pending |
 | XAML-01 | Phase 6 | Pending |
@@ -267,10 +267,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CTRL-02 | Phase 8 | Pending |
 | CTRL-03 | Phase 8 | Pending |
 | CTRL-04 | Phase 7 | Pending |
-| ANIM-01 | Phase 4 | Pending |
+| ANIM-01 | Phase 4 | Complete |
 | ANIM-02 | Phase 4 | Pending |
 | ANIM-03 | Phase 4 | Pending |
-| ANIM-04 | Phase 4 | Pending |
+| ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Pending |
 | A11Y-02 | Phase 8 | Pending |
 | APP-01 | Phase 6 | Pending |
