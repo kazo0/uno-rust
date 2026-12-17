@@ -21,16 +21,21 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_CONTROL_FONTSIZE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED, PROP_CONTROL_PADDING,
-    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_UIELEMENT_ISHITTESTVISIBLE, TYPE_BINDING, TYPE_CONTROL, TYPE_FRAMEWORKELEMENT,
-    TYPE_TEMPLATEBINDING,
+    PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_RESOURCES,
+    PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_UIELEMENT_ISHITTESTVISIBLE, TYPE_BINDING, TYPE_CONTROL,
+    TYPE_FRAMEWORKELEMENT, TYPE_TEMPLATEBINDING,
 };
 use uno_props::{
     BaseSource, ClassVTable, DependencyObject, LocalValue, SolidColorBrush, StructValue, Theme,
     Value,
 };
+use uno_styling::framework_theming::{
+    self, FixedSystemSettings, install_system_settings, notify_system_settings_changed,
+    register_theme_root,
+};
 use uno_styling::{
-    ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style, StyleError,
+    Application, ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style, StyleError,
     theme_resource_value,
 };
 use uno_types::{Color, Thickness};
@@ -792,4 +797,431 @@ fn explicit_style_replace_keeps_theme_resource_expression_in_sync() {
         control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
         Value::Null
     );
+}
+
+// --- implicit type-keyed styles (Given_Implicit_Style: 13 tests) ----------
+
+fn implicit_style_for(type_index: TypeIndex, property: PropertyIndex, value: Value) -> Strong<DependencyObject> {
+    let style = Style::create_for_target(type_index);
+    add_setter(&style, property, value);
+    style
+}
+
+fn dictionary_with_style(type_index: TypeIndex, style: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let dictionary = ResourceDictionary::create();
+    ResourceDictionary::insert(
+        &dictionary,
+        ResourceKey::type_key(type_index),
+        Value::Object(style.clone()),
+    );
+    dictionary
+}
+
+fn brush_color(brush: &DependencyObject) -> Color {
+    match brush.get_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR)) {
+        Value::Struct(StructValue::Color(color)) => color,
+        other => panic!("brush Color is not a Color: {other:?}"),
+    }
+}
+
+#[test]
+fn when_implicit_style_in_application_merged() {
+    // The implicit style lives in a dictionary merged into Application.Resources.
+    let (element, type_index) = new_fe("AppMerged");
+    let style = implicit_style_for(
+        type_index,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        text("LightGoldenrodYellow"),
+    );
+    let merged = dictionary_with_style(type_index, &style);
+    let app_resources = Application::resources();
+    ResourceDictionary::merge(&app_resources, &merged).expect("merge");
+
+    Style::on_enter_tree(&element);
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("LightGoldenrodYellow")
+    );
+}
+
+#[test]
+fn when_implicit_style_in_visual_tree_local_type() {
+    let (parent, _) = new_fe("LocalTypeParent");
+    let (child, child_type) = new_fe("LocalTypeChild");
+    let style = implicit_style_for(
+        child_type,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        text("InnerTreeImplicit"),
+    );
+    let dictionary = dictionary_with_style(child_type, &style);
+    attach_resources(&parent, &dictionary);
+    child.set_parent(Some(&parent));
+
+    assert_eq!(
+        child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        Value::Null,
+        "before entering the tree the implicit style is not applied"
+    );
+    Style::on_enter_tree(&child);
+    assert_eq!(
+        child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("InnerTreeImplicit")
+    );
+}
+
+#[test]
+fn when_implicit_style_in_visual_tree_framework_type() {
+    let (parent, _) = new_fe("FrameworkTypeParent");
+    let (child, child_type) = new_fe("FrameworkTypeChild");
+    let style = implicit_style_for(
+        child_type,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH),
+        Value::F64(23.0),
+    );
+    let dictionary = dictionary_with_style(child_type, &style);
+    attach_resources(&parent, &dictionary);
+    child.set_parent(Some(&parent));
+
+    Style::on_enter_tree(&child);
+    assert_eq!(
+        child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)),
+        Value::F64(23.0)
+    );
+}
+
+#[test]
+fn when_newly_created_custom_type() {
+    let (parent, _) = new_fe("NewlyCreatedParent");
+    let (control, control_type) = new_control("NewlyCreatedControl");
+    let style = implicit_style_for(
+        control_type,
+        PropertyIndex(PROP_CONTROL_PADDING),
+        thickness(4.0),
+    );
+    let dictionary = dictionary_with_style(control_type, &style);
+    attach_resources(&parent, &dictionary);
+    control.set_parent(Some(&parent));
+
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        Value::Struct(StructValue::Thickness(Thickness::default())),
+        "a newly created element has its default value"
+    );
+    Style::on_enter_tree(&control);
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        thickness(4.0)
+    );
+}
+
+#[test]
+fn when_framework_type_default_style() {
+    // The built-in style is not assigned to the Style property; it applies at BuiltInStyle.
+    let (control, control_type) = new_control("FrameworkDefaultStyle");
+    let default_style = Style::create_for_target(control_type);
+    add_setter(
+        &default_style,
+        PropertyIndex(PROP_CONTROL_PADDING),
+        thickness(8.0),
+    );
+    Style::apply_built_in(&default_style, &control).expect("built-in apply");
+
+    assert_eq!(
+        control.read_local_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE)),
+        LocalValue::Unset,
+        "the default style is not set to the Style property"
+    );
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        thickness(8.0)
+    );
+    assert_eq!(
+        control.base_value_source(PropertyIndex(PROP_CONTROL_PADDING)),
+        BaseSource::BuiltInStyle
+    );
+}
+
+#[test]
+fn when_newly_created_framework_type_set_style() {
+    // Before entering the tree the default style is not applied; the explicit style applies
+    // immediately, but the built-in style has not run yet.
+    let (control, control_type) = new_control("NewlyCreatedSetStyle");
+    let explicit = Style::create_for_target(control_type);
+    add_setter(&explicit, PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false));
+    Style::on_style_property_changed(&control, &Value::Object(explicit), false);
+
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        Value::Struct(StructValue::Thickness(Thickness::default())),
+        "the default style has not been applied yet"
+    );
+}
+
+#[test]
+fn when_newly_created_framework_type_apply_template() {
+    // Before entering the tree (and so before ApplyTemplate, 04-10) no default style is
+    // applied: Padding keeps its default and no built-in style has been marked applied.
+    let (control, _) = new_control("NewlyCreatedApplyTemplate");
+    assert!(!Style::built_in_applied(&control));
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        Value::Struct(StructValue::Thickness(Thickness::default()))
+    );
+}
+
+#[test]
+fn when_implicit_style_and_programmatic_explicit_style() {
+    let (parent, _) = new_fe("ProgrammaticParent");
+    let (element, type_index) = new_fe("ProgrammaticChild");
+    let implicit = implicit_style_for(
+        type_index,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        text("AppLevelImplicit"),
+    );
+    add_setter(&implicit, PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(9.0));
+    let dictionary = dictionary_with_style(type_index, &implicit);
+    attach_resources(&parent, &dictionary);
+    element.set_parent(Some(&parent));
+
+    Style::on_enter_tree(&element);
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("AppLevelImplicit")
+    );
+
+    let explicit = Style::create_for_target(type_index);
+    add_setter(&explicit, PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), text("ExplicitRadioButtonStyle"));
+    Style::on_style_property_changed(&element, &Value::Object(explicit), true);
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("ExplicitRadioButtonStyle")
+    );
+    assert_eq!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)),
+        Value::F64(f64::NAN),
+        "the implicit-only setter is unapplied when the explicit style takes over"
+    );
+}
+
+#[test]
+fn when_inheriting_from_type_with_implicit_style() {
+    // An implicit style keyed by a base type is not applied to a derived type (exact key).
+    let (parent, _) = new_fe("InheritingParent");
+    let base_type = register_type(&unique_name("ImplicitBaseType"), TypeIndex(TYPE_FRAMEWORKELEMENT))
+        .expect("base type");
+    let derived_type = new_derived_type("ImplicitDerivedType", base_type);
+    let base_style = implicit_style_for(
+        base_type,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        text("BaseImplicit"),
+    );
+    let dictionary = dictionary_with_style(base_type, &base_style);
+    attach_resources(&parent, &dictionary);
+
+    let derived = DependencyObject::with_type(derived_type, &FRAMEWORK_ELEMENT_VTABLE);
+    derived.set_parent(Some(&parent));
+    Style::on_enter_tree(&derived);
+    assert_eq!(
+        derived.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        Value::Null,
+        "the derived type does not use the base type's implicit style"
+    );
+
+    let base = DependencyObject::with_type(base_type, &FRAMEWORK_ELEMENT_VTABLE);
+    base.set_parent(Some(&parent));
+    Style::on_enter_tree(&base);
+    assert_eq!(
+        base.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("BaseImplicit")
+    );
+}
+
+#[test]
+fn when_from_external_library_and_code_behind() {
+    // A library's generic dictionary registered through register_library_generic provides the
+    // built-in style for its controls.
+    let (control, type_index) = new_control("ExternalLibraryCodeBehind");
+    let default_style = implicit_style_for(
+        type_index,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        text("FromDefaultStyle"),
+    );
+    let library = dictionary_with_style(type_index, &default_style);
+    assert!(uno_styling::register_library_generic("ExternalTestLibrary", &library));
+
+    let found = uno_styling::get_built_in_style(type_index, Theme::Light, false)
+        .expect("library generic style resolves");
+    let Value::Object(style) = found else {
+        panic!("the registry holds the Style object");
+    };
+    assert!(Style::is_style(&style));
+    Style::apply_built_in(&style, &control).expect("built-in apply");
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("FromDefaultStyle")
+    );
+}
+
+#[test]
+fn when_from_external_library_and_xaml() {
+    // Library generic default style sets one property; a local implicit style in the page sets
+    // another. Both apply (implicit at Style precedence, built-in at BuiltInStyle).
+    let (page, _) = new_fe("ExternalLibraryPage");
+    let (control, type_index) = new_control("ExternalLibraryXamlControl");
+    let default_style = implicit_style_for(
+        type_index,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        text("FromDefaultStyle"),
+    );
+    let library = dictionary_with_style(type_index, &default_style);
+    assert!(uno_styling::register_library_generic("ExternalTestLibraryXaml", &library));
+
+    let local_implicit = implicit_style_for(
+        type_index,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH),
+        Value::F64(7.0),
+    );
+    let page_dictionary = dictionary_with_style(type_index, &local_implicit);
+    attach_resources(&page, &page_dictionary);
+    control.set_parent(Some(&page));
+
+    Style::on_enter_tree(&control);
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)),
+        Value::F64(7.0)
+    );
+    let built_in = uno_styling::get_built_in_style(type_index, Theme::Light, false)
+        .expect("library generic style resolves");
+    let Value::Object(style) = built_in else {
+        panic!("Style object")
+    };
+    Style::apply_built_in(&style, &control).expect("built-in apply");
+    assert_eq!(
+        control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+        text("FromDefaultStyle")
+    );
+}
+
+#[test]
+fn when_inherited_property() {
+    // An implicit style setter on an inherited property propagates to the element's children.
+    let (parent, parent_type) = new_control("InheritedPropertyParent");
+    let (child, _) = new_fe("InheritedPropertyChild");
+    let style = implicit_style_for(
+        parent_type,
+        PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION),
+        Value::Enum(1),
+    );
+    let dictionary = dictionary_with_style(parent_type, &style);
+    attach_resources(&parent, &dictionary);
+    child.set_parent(Some(&parent));
+
+    Style::on_enter_tree(&parent);
+    assert_eq!(
+        parent.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1)
+    );
+    assert_eq!(
+        child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1),
+        "the styled inherited property propagates to the child"
+    );
+}
+
+#[test]
+fn verify_framework_default_style_keys() {
+    // DefaultStyleKey defaults to the control's own type, including for subclasses of
+    // subclasses (Uno AssertDefaultStyleKey / AssertDefaultStyleKeyFactory).
+    let control_type = register_type(&unique_name("KeyControl"), TypeIndex(TYPE_CONTROL)).unwrap();
+    let sub_type = new_derived_type("KeySubControl", control_type);
+    let sub_sub_type = new_derived_type("KeySubSubControl", sub_type);
+    let other_type = register_type(&unique_name("KeyOtherControl"), TypeIndex(TYPE_CONTROL)).unwrap();
+    for type_index in [control_type, sub_type, sub_sub_type, other_type] {
+        let element = DependencyObject::with_type(type_index, &CONTROL_VTABLE);
+        assert_eq!(
+            uno_styling::default_style_key(&element),
+            ResourceKey::type_key(type_index),
+            "DefaultStyleKey defaults to the element's own type"
+        );
+    }
+}
+
+#[test]
+fn when_theme_changed_implicit_style() {
+    // Port of Given_ThemeResource.When_Theme_Changed_ImplicitStyle: an implicit style's
+    // ThemeResource setter re-resolves when the system theme flips.
+    const LIGHT: Color = Color {
+        a: 0xFF,
+        r: 0xAD,
+        g: 0xD8,
+        b: 0xE6,
+    };
+    const DARK: Color = Color {
+        a: 0xFF,
+        r: 0x00,
+        g: 0x00,
+        b: 0x8B,
+    };
+    install_system_settings(std::sync::Arc::new(FixedSystemSettings::light()));
+    let (control, type_index) = new_control("ThemeChangedImplicitStyle");
+    let light_brush = solid_brush_with_color(LIGHT);
+    let dark_brush = solid_brush_with_color(DARK);
+    let light_dictionary = ResourceDictionary::create();
+    let dark_dictionary = ResourceDictionary::create();
+    ResourceDictionary::insert(
+        &light_dictionary,
+        "ThemedBrush".into(),
+        Value::Object(light_brush.clone()),
+    );
+    ResourceDictionary::insert(
+        &dark_dictionary,
+        "ThemedBrush".into(),
+        Value::Object(dark_brush.clone()),
+    );
+    let dictionary = ResourceDictionary::create();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", light_dictionary).unwrap();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", dark_dictionary).unwrap();
+    let style = implicit_style_for(
+        type_index,
+        PropertyIndex(PROP_CONTROL_FOREGROUND),
+        theme_resource_value("ThemedBrush"),
+    );
+    ResourceDictionary::insert(
+        &dictionary,
+        ResourceKey::type_key(type_index),
+        Value::Object(style),
+    );
+    attach_resources(&control, &dictionary);
+    register_theme_root(&control);
+
+    Style::on_enter_tree(&control);
+    let foreground = PropertyIndex(PROP_CONTROL_FOREGROUND);
+    let Value::Object(brush) = control.get_value(foreground) else {
+        panic!("Foreground is a brush object");
+    };
+    assert_eq!(brush_color(&brush), LIGHT);
+
+    install_system_settings(std::sync::Arc::new(FixedSystemSettings::dark()));
+    notify_system_settings_changed();
+    let Value::Object(brush) = control.get_value(foreground) else {
+        panic!("Foreground is a brush object");
+    };
+    assert_eq!(
+        brush_color(&brush),
+        DARK,
+        "the implicit style's ThemeResource setter re-resolved on the theme flip"
+    );
+    let _ = framework_theming::clear_system_settings();
+}
+
+fn solid_brush_with_color(color: Color) -> Strong<DependencyObject> {
+    let brush = SolidColorBrush::create();
+    brush
+        .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(color))
+        .expect("brush color");
+    brush
 }

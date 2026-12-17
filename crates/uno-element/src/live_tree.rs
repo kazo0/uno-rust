@@ -139,6 +139,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         }
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
         uno_props::expression::on_leave_all(&element);
+        // `CFrameworkElement::LeaveImpl`: a leaving element unapplies the implicit style it
+        // picked up from its parent (the explicit and built-in styles stay applied).
+        uno_styling::Style::on_leave_tree(&element);
         event_manager::remove_requests(&element);
         // A leaving element stops owning its brushes (T-03-44).
         crate::brush_paint::release_owner(&element);
