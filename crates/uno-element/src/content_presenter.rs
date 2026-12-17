@@ -103,6 +103,7 @@ pub(crate) fn content_presenter_validate_set(
     property: PropertyIndex,
     value: &Value,
 ) -> Result<(), PropertyError> {
+    crate::framework_element::framework_element_validate_set(object, property, value)?;
     validate_content(
         object,
         property,

@@ -23,15 +23,56 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use uno_base::Weak;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{TYPE_DEPENDENCYOBJECT, TYPE_THEMERESOURCE};
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::expression::PropertyExpression;
-use uno_props::{BaseSource, DependencyObject, Theme, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, Theme, Value};
 
 use crate::framework_theming;
 use crate::resource_dictionary::ResourceKey;
 use crate::resource_resolver;
+
+/// Class data of a `{ThemeResource Key}` markup value (a code-built `ThemeResource` object
+/// used as a `Setter.Value`, plan 04-08).
+struct ThemeResourceKeyData {
+    key: ResourceKey,
+}
+
+static DEPENDENCY_OBJECT_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
+    ..ClassVTable::EMPTY
+};
+
+pub(crate) static THEME_RESOURCE_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_THEMERESOURCE),
+    base: Some(&DEPENDENCY_OBJECT_VTABLE),
+    create: Some(create_theme_resource),
+    ..ClassVTable::EMPTY
+};
+
+fn create_theme_resource(type_index: TypeIndex) -> Strong<DependencyObject> {
+    DependencyObject::with_type(type_index, &THEME_RESOURCE_VTABLE)
+}
+
+/// Builds a code-built `{ThemeResource Key}` markup value: a `ThemeResource` dependency object
+/// carrying `key`. A `Setter.Value` holding this object resolves through the live
+/// [`set_theme_resource`] machinery at the setter's base source (plan 04-08).
+pub fn theme_resource_value(key: impl Into<ResourceKey>) -> Value {
+    let object = create_theme_resource(TypeIndex(TYPE_THEMERESOURCE));
+    object.set_class_data(ThemeResourceKeyData { key: key.into() });
+    Value::Object(object)
+}
+
+/// The key of a `{ThemeResource Key}` markup value built by [`theme_resource_value`], or
+/// `None` for any other value.
+pub fn theme_resource_key(value: &Value) -> Option<ResourceKey> {
+    let Value::Object(object) = value else {
+        return None;
+    };
+    object.class_data::<ThemeResourceKeyData, _>(|data| data.key.clone())
+}
 
 /// The `ThemeResource` reference expression stored in the F-1 expression map.
 pub struct ThemeResourceRef {

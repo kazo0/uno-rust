@@ -1,0 +1,44 @@
+{
+  "blob": "0aed57406e15d98fb7fe42abad8eb889ba1c24ee",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_Explicit_Style.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Custom_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Framework_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Custom_From_Framework_Type"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Custom_Type_And_Custom_Key"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Explicit_Style_Unset"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Custom_Key_Local_And_Explicit"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiple_Styles_With_Nested_Templates"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inline_Style"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Style_BasedOn_Is_Null"
+    }
+  ]
+}

@@ -9,7 +9,7 @@
       "name": "When_Theme_Changed_ApplicationPageBackground"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_Theme_Changed_ResourceKey"
     },
     {
@@ -21,7 +21,7 @@
       "name": "When_Theme_Changed_LocalValue"
     },
     {
-      "disposition": "awaiting:04-08:style",
+      "disposition": "awaiting:phase6:xaml",
       "name": "When_Theme_Changed_Default_Style_Overridden"
     },
     {
