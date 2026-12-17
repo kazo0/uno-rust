@@ -65,3 +65,8 @@ lto = "fat"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# SoftwareSurface::present_rgba converts every pixel on the UI thread; unoptimised it takes
+# ~8 ms at 1120x700 and 44-130 ms under CPU load, missing vblanks (G-03-3).
+[profile.dev.package.uno-host-win32]
+opt-level = 3
