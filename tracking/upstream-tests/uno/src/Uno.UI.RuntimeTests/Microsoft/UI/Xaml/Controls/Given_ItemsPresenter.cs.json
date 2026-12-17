@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Big_Elements_Horizontal_Many_Margins"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Big_Elements_Vertical_Many_Margins"
     },
     {
-      "disposition": "awaiting:04-13:binding:Header/Footer bindings need the 04-13 ItemsControl/ItemsPresenter template path",
+      "disposition": "ported",
       "name": "When_Footer_Binding"
     },
     {
@@ -21,11 +21,11 @@
       "name": "When_Footer_Height_Changed"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "ported",
       "name": "When_Footer_Template"
     },
     {
-      "disposition": "awaiting:04-13:binding:Header/Footer bindings need the 04-13 ItemsControl/ItemsPresenter template path",
+      "disposition": "ported",
       "name": "When_Header_Binding"
     },
     {
@@ -33,7 +33,7 @@
       "name": "When_Header_Height_Changed"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "ported",
       "name": "When_Header_Template"
     },
     {
@@ -41,23 +41,23 @@
       "name": "When_Inside_ScrollContentPresenter"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Small_Elements_Horizontal_Many_Margins"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Small_Elements_Horizontal_Many_Margins_No_Footer"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Small_Elements_Horizontal_Many_Margins_No_Header"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Small_Elements_Horizontal_Many_Margins_No_Items"
     },
     {
-      "disposition": "awaiting:04-13:items-templates",
+      "disposition": "awaiting:phase7:snap-points:asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
       "name": "When_Small_Elements_Vertical_Many_Margins"
     },
     {

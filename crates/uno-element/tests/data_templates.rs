@@ -24,23 +24,31 @@ use support::TestRoot;
 use uno_base::Strong;
 use uno_binding::{BindableObject, ExternalObjectReference, PropertyChangeFn, SourceError};
 use uno_element::{
-    AdaptiveTrigger, Border, ContentPresenter, Control, ControlTemplate, DataTemplate,
-    DataTemplateSelector, DataTemplateSelectorOverrides, ItemCollection, ItemsControl,
-    ItemsPresenter, Panel, TemplateContext, TemplateFactory, TextBlock, UIElement,
-    UIElementCollection, UserControl, VisualState, VisualStateGroup, VisualStateManager,
+    AdaptiveTrigger, Border, CollectionChange, ContentPresenter, Control, ControlTemplate,
+    DataTemplate, DataTemplateSelector, DataTemplateSelectorOverrides, DependencyObjectCollection,
+    GroupStyle, ItemCollection, ItemsControl, ItemsControlOverrides, ItemsPanelTemplate,
+    ItemsPresenter, Panel, StackPanel, StyleSelector, StyleSelectorOverrides, TemplateContext,
+    TemplateFactory, TextBlock, UIElement, UIElementCollection, UserControl, VisualState,
+    VisualStateGroup, VisualStateManager,
 };
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
-    PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR, PROP_FRAMEWORKELEMENT_DATACONTEXT,
-    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_TEXTBLOCK_TEXT, TYPE_BORDER, TYPE_CONTENTCONTROL,
-    TYPE_CONTENTPRESENTER, TYPE_DATATEMPLATESELECTOR, TYPE_DEPENDENCYOBJECT, TYPE_TEXTBLOCK,
-    TYPE_USERCONTROL,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_PADDING, PROP_CONTENTCONTROL_CONTENT,
+    PROP_CONTENTCONTROL_CONTENTTEMPLATE, PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR,
+    PROP_CONTENTPRESENTER_CONTENT, PROP_CONTENTPRESENTER_CONTENTTEMPLATE,
+    PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR, PROP_CONTROL_FOREGROUND, PROP_CONTROL_TEMPLATE,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_ITEMSCONTROL_ITEMSSOURCE, PROP_ITEMSPRESENTER_FOOTER, PROP_ITEMSPRESENTER_FOOTERTEMPLATE,
+    PROP_ITEMSPRESENTER_HEADER, PROP_ITEMSPRESENTER_HEADERTEMPLATE, PROP_STACKPANEL_ORIENTATION,
+    PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_OPACITY, TYPE_BORDER,
+    TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_DATATEMPLATESELECTOR, TYPE_DEPENDENCYOBJECT,
+    TYPE_ITEMSCONTROL, TYPE_STACKPANEL, TYPE_STYLESELECTOR, TYPE_TEXTBLOCK, TYPE_USERCONTROL,
 };
-use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, Value};
-use uno_styling::{ResourceDictionary, ResourceKey};
-use uno_types::SizeF;
+use uno_props::{BaseSource, ClassVTable, DependencyObject, SolidColorBrush, Value};
+use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
+use uno_types::{SizeF, Thickness};
 
 fn window() -> SizeF {
     SizeF {
@@ -739,8 +747,8 @@ fn when_on_apply_template_called_once_across_measure_and_load() {
     PRESENTER_APPLY_COUNT.with(|count| count.set(0));
     let sut = ContentPresenter::create_derived(TypeIndex(TYPE_CONTENTPRESENTER), &COUNTING_PRESENTER_VTABLE);
     let content = Border::create();
-    support::set_f64(&content, uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH, 10.0);
-    support::set_f64(&content, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_WIDTH, 10.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
     ContentPresenter::set_content(&sut, Value::Object(content)).expect("Content");
     UIElement::measure(&sut, SizeF { width: 200.0, height: 200.0 });
     assert_eq!(PRESENTER_APPLY_COUNT.with(Cell::get), 1, "WinUI runs OnApplyTemplate from measure");
@@ -825,4 +833,983 @@ fn when_state_triggers_evaluated_before_first_layout() {
         STATE_ON_FIRST_MEASURE.with(|first| first.borrow().clone()),
         Some(Some("MyVisualState2".to_string()))
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// ItemsPanel, ItemContainerStyle and GroupStyle.
+// ---------------------------------------------------------------------------------------------
+
+fn realised(control: &Strong<DependencyObject>) -> TestRoot {
+    let root = TestRoot::new(window(), 1.0);
+    root.set_content(control);
+    root.layout().expect("layout");
+    root
+}
+
+/// Uno's internal `ItemsPanelRoot = panel` setup: one measure realises the default presenter's
+/// panel without a window.
+fn measured(control: &Strong<DependencyObject>) {
+    UIElement::measure(control, SizeF { width: 300.0, height: 300.0 });
+}
+
+/// `<ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>`.
+fn horizontal_stack(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let panel = StackPanel::create();
+    support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, 1);
+    panel
+}
+
+fn sized_border(width: f64, height: f64) -> Strong<DependencyObject> {
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    border
+}
+
+#[test]
+fn items_panel_template_hosts_the_containers() {
+    let control = ItemsControl::create();
+    ItemsControl::set_items_panel(
+        &control,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::new(horizontal_stack))),
+    )
+    .expect("ItemsPanel");
+    let items = ItemsControl::items(&control);
+    let (a, b) = (sized_border(40.0, 30.0), sized_border(40.0, 30.0));
+    ItemCollection::append(&items, Value::Object(a.clone()));
+    ItemCollection::append(&items, Value::Object(b.clone()));
+    let _root = realised(&control);
+
+    let panel = panel_of(&control);
+    assert_eq!(panel.type_index(), TypeIndex(TYPE_STACKPANEL));
+    assert_eq!(
+        panel.get_value(PropertyIndex(PROP_STACKPANEL_ORIENTATION)),
+        Value::Enum(1),
+        "the ItemsPanelTemplate's panel, not the default"
+    );
+    assert!(uno_props::namescope::templated_parent(&panel).is_some_and(|p| p.ptr_eq(&control)));
+    assert_eq!(children_of(&panel).len(), 2);
+    assert_eq!(support::arranged_rect(&b).x, 40.0, "laid out horizontally");
+    assert!(panel.parent().is_some_and(|parent| {
+        ItemsControl::items_presenter(&control).is_some_and(|presenter| presenter.ptr_eq(&parent))
+    }));
+}
+
+#[test]
+fn items_panel_default_is_a_vertical_stack_panel() {
+    let control = ItemsControl::create();
+    let _root = realised(&control);
+    let panel = panel_of(&control);
+    assert_eq!(panel.type_index(), TypeIndex(TYPE_STACKPANEL));
+    assert_eq!(panel.get_value(PropertyIndex(PROP_STACKPANEL_ORIENTATION)), Value::Enum(0));
+}
+
+#[test]
+fn items_panel_change_moves_the_containers_to_the_new_panel() {
+    let control = ItemsControl::create();
+    ItemsControl::set_items_source(&control, Value::Object(source(&[text("a"), text("b")])))
+        .expect("ItemsSource");
+    let root = realised(&control);
+    let old_panel = panel_of(&control);
+    let containers = children_of(&old_panel);
+
+    ItemsControl::set_items_panel(
+        &control,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::new(horizontal_stack))),
+    )
+    .expect("ItemsPanel");
+    root.layout().expect("layout");
+    let new_panel = panel_of(&control);
+    assert!(!new_panel.ptr_eq(&old_panel));
+    assert!(children_of(&old_panel).is_empty());
+    let moved = children_of(&new_panel);
+    assert_eq!(moved.len(), 2);
+    for (old, new) in containers.iter().zip(&moved) {
+        assert!(old.ptr_eq(new), "the same containers, now in the new panel");
+    }
+}
+
+fn opacity_style(target: u32, opacity: f64) -> Strong<DependencyObject> {
+    let style = Style::create_for_target(TypeIndex(target));
+    let setter = Setter::create_with(PropertyIndex(PROP_UIELEMENT_OPACITY), Value::F64(opacity));
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    style
+}
+
+#[test]
+fn item_container_style_applies_at_style_precedence() {
+    let control = ItemsControl::create();
+    let style = opacity_style(TYPE_CONTENTPRESENTER, 0.5);
+    ItemsControl::set_item_container_style(&control, Some(&style)).expect("ItemContainerStyle");
+    ItemsControl::set_items_source(&control, Value::Object(source(&[text("a")]))).expect("ItemsSource");
+    let _root = realised(&control);
+
+    let container = ItemsControl::container_from_index(&control, 0).expect("container");
+    let opacity = PropertyIndex(PROP_UIELEMENT_OPACITY);
+    assert_eq!(container.get_value(opacity), Value::F64(0.5));
+    assert_eq!(container.base_value_source(opacity), BaseSource::Style);
+    container.set_value(opacity, Value::F64(0.75)).expect("local");
+    assert_eq!(container.get_value(opacity), Value::F64(0.75), "a local value beats the style");
+}
+
+#[test]
+fn group_style_is_stored_and_unused_while_not_grouping() {
+    let control = ItemsControl::create();
+    let header = labelled_template("header");
+    let level0 = GroupStyle::create();
+    GroupStyle::set_header_template(&level0, Some(&header)).expect("HeaderTemplate");
+    let header_style = opacity_style(TYPE_CONTENTCONTROL, 0.5);
+    GroupStyle::set_header_container_style(&level0, Some(&header_style)).expect("style");
+    let level1 = GroupStyle::create();
+    GroupStyle::set_hides_if_empty(&level1, true).expect("HidesIfEmpty");
+    let styles = ItemsControl::group_style(&control);
+    assert!(ItemsControl::group_style_for_level(&control, 0).is_none(), "no styles yet");
+    DependencyObjectCollection::append(&styles, Value::Object(level0.clone())).expect("append");
+    DependencyObjectCollection::append(&styles, Value::Object(level1.clone())).expect("append");
+
+    assert!(GroupStyle::header_template(&level0).is_some_and(|t| t.ptr_eq(&header)));
+    assert!(GroupStyle::header_container_style(&level0).is_some_and(|s| s.ptr_eq(&header_style)));
+    assert!(GroupStyle::hides_if_empty(&level1));
+    assert!(ItemsControl::group_style_for_level(&control, 0).is_some_and(|g| g.ptr_eq(&level0)));
+    assert!(
+        ItemsControl::group_style_for_level(&control, 5).is_some_and(|g| g.ptr_eq(&level1)),
+        "deeper levels use the last GroupStyle"
+    );
+
+    ItemsControl::set_items_source(&control, Value::Object(source(&[text("a"), text("b")])))
+        .expect("ItemsSource");
+    let _root = realised(&control);
+    assert!(!ItemsControl::is_grouping(&control), "grouping data is Phase 7");
+    assert_eq!(
+        children_of(&panel_of(&control)).len(),
+        2,
+        "no group header container without IsGrouping"
+    );
+}
+
+// Given_ItemsControl (RuntimeTests) ------------------------------------------------------------
+
+/// `TextBlockItemTemplate`: `<DataTemplate><TextBlock Text="{Binding}"/></DataTemplate>`.
+fn bound_text(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let text_block = TextBlock::create();
+    uno_binding::set_binding(
+        &text_block,
+        PropertyIndex(PROP_TEXTBLOCK_TEXT),
+        &uno_binding::Binding::create(),
+    );
+    text_block
+}
+
+fn child_text(container: &DependencyObject) -> Value {
+    TextBlock::text(&ContentPresenter::child(container).expect("TextBlock"))
+}
+
+#[test]
+fn when_container_set_then_content_should_be_set() {
+    let sut = ItemsControl::create();
+    ItemsControl::set_item_template(&sut, Some(&DataTemplate::create(TemplateFactory::new(bound_text))))
+        .expect("ItemTemplate");
+    let root = realised(&sut);
+    ItemsControl::set_items_source(&sut, Value::Object(source(&[text("item 0")]))).expect("ItemsSource");
+    root.layout().expect("layout");
+
+    let cp = ItemsControl::container_from_item(&sut, &text("item 0")).expect("container");
+    assert_eq!(ContentPresenter::content(&cp), text("item 0"));
+    assert_eq!(child_text(&cp), text("item 0"));
+}
+
+#[test]
+fn when_specifying_display_member_path_then_content_should_be_set() {
+    let sut = ItemsControl::create();
+    ItemsControl::set_display_member_path(&sut, "DisplayName").expect("DisplayMemberPath");
+    let root = realised(&sut);
+    let items: Vec<Value> = (0..3)
+        .map(|i| Model::value(&[("DisplayName", text(&format!("item {i}")))]))
+        .collect();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&items))).expect("ItemsSource");
+    root.layout().expect("layout");
+
+    // Uno's `cp.Content == DisplayName` assertion is an Uno detail (excluded on WinUI); WinUI's
+    // container keeps the item as Content and shows the member through its TextBlock.
+    for (i, item) in items.iter().enumerate() {
+        let cp = ItemsControl::container_from_item(&sut, item).expect("container");
+        assert_eq!(child_text(&cp), text(&format!("item {i}")), "TextBlock.Text at index {i}");
+    }
+}
+
+#[test]
+fn when_is_its_own_item_container_from_source() {
+    let sut = ItemsControl::create();
+    let root = realised(&sut);
+    let tb = TextBlock::create();
+    TextBlock::set_text(&tb, text("item 1")).expect("Text");
+    let cc = uno_element::ContentControl::create();
+    uno_element::ContentControl::set_content(&cc, text("item 2")).expect("Content");
+    let ellipse = uno_element::Ellipse::create();
+    let items = [Value::Object(tb.clone()), Value::Object(cc.clone()), Value::Object(ellipse.clone())];
+    let source = source(&items);
+    ItemsControl::set_items_source(&sut, Value::Object(source.clone())).expect("ItemsSource");
+    root.layout().expect("layout");
+    assert!(ItemsControl::container_from_item(&sut, &items[0]).is_some_and(|c| c.ptr_eq(&tb)));
+    assert_eq!(TextBlock::text(&tb), text("item 1"));
+
+    ItemsControl::set_items_source(&sut, Value::Object(source)).expect("same ItemsSource");
+    root.layout().expect("layout");
+    assert!(ItemsControl::container_from_item(&sut, &items[1]).is_some_and(|c| c.ptr_eq(&cc)));
+    assert_eq!(uno_element::ContentControl::content(&cc), text("item 2"));
+    assert!(ItemsControl::container_from_item(&sut, &items[2]).is_some_and(|c| c.ptr_eq(&ellipse)));
+}
+
+#[test]
+fn when_no_item_template() {
+    let sut = ItemsControl::create();
+    ItemsControl::set_item_template(&sut, None).expect("ItemTemplate");
+    ItemsControl::set_item_template_selector(&sut, None).expect("selector");
+    let root = realised(&sut);
+    ItemsControl::set_items_source(&sut, Value::Object(source(&[text("Item 1")]))).expect("ItemsSource");
+    root.layout().expect("layout");
+
+    let cp = ItemsControl::container_from_item(&sut, &text("Item 1")).expect("container");
+    assert_eq!(ContentPresenter::content(&cp), text("Item 1"));
+    assert_eq!(child_text(&cp), text("Item 1"));
+}
+
+fn foreground_style(target: u32, property: u32, color: &str) -> Strong<DependencyObject> {
+    let style = Style::create_for_target(TypeIndex(target));
+    let setter = Setter::create_with(
+        PropertyIndex(property),
+        Value::Object(SolidColorBrush::from_string(color).expect("brush")),
+    );
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    style
+}
+
+fn style_of(element: &DependencyObject) -> Value {
+    element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE))
+}
+
+#[test]
+fn check_item_container_style_text_block() {
+    let container_style = foreground_style(TYPE_TEXTBLOCK, PROP_TEXTBLOCK_FOREGROUND, "Green");
+    let item_style = foreground_style(TYPE_TEXTBLOCK, PROP_TEXTBLOCK_FOREGROUND, "Red");
+    let blocks: Vec<_> = ["First", "Second", "Third"]
+        .iter()
+        .map(|label| {
+            let tb = TextBlock::create();
+            TextBlock::set_text(&tb, text(label)).expect("Text");
+            tb
+        })
+        .collect();
+    blocks[1]
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(item_style.clone()))
+        .expect("Style");
+    let sut = ItemsControl::create();
+    ItemsControl::set_item_container_style(&sut, Some(&container_style)).expect("ItemContainerStyle");
+    let items: Vec<Value> = blocks.iter().map(|tb| Value::Object(tb.clone())).collect();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&items))).expect("ItemsSource");
+    let _root = realised(&sut);
+
+    assert_eq!(style_of(&blocks[0]), Value::Object(container_style.clone()));
+    assert_eq!(style_of(&blocks[1]), Value::Object(item_style));
+    assert_eq!(style_of(&blocks[2]), Value::Object(container_style));
+}
+
+#[test]
+fn check_item_container_style_content_control() {
+    // The XAML styles also re-template the ContentControl; the assertions are on Style only.
+    let container_style = foreground_style(TYPE_CONTENTCONTROL, PROP_CONTROL_FOREGROUND, "Red");
+    let item_style = foreground_style(TYPE_CONTENTCONTROL, PROP_CONTROL_FOREGROUND, "Green");
+    let controls: Vec<_> = ["First", "Second", "Third"]
+        .iter()
+        .map(|label| {
+            let cc = uno_element::ContentControl::create();
+            uno_element::ContentControl::set_content(&cc, text(label)).expect("Content");
+            cc
+        })
+        .collect();
+    controls[1]
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(item_style.clone()))
+        .expect("Style");
+    let sut = ItemsControl::create();
+    ItemsControl::set_item_container_style(&sut, Some(&container_style)).expect("ItemContainerStyle");
+    let items: Vec<Value> = controls.iter().map(|cc| Value::Object(cc.clone())).collect();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&items))).expect("ItemsSource");
+    let _root = realised(&sut);
+
+    assert_eq!(style_of(&controls[0]), Value::Object(container_style.clone()));
+    assert_eq!(style_of(&controls[1]), Value::Object(item_style));
+    assert_eq!(style_of(&controls[2]), Value::Object(container_style));
+}
+
+/// `TestTemplateSelector` with no template set (selects null).
+fn test_template_selector() -> Strong<DependencyObject> {
+    DataTemplateSelector::create_derived(TypeIndex(TYPE_DATATEMPLATESELECTOR), &CUSTOM_VTABLE, None)
+}
+
+fn explicit_items_test(make: fn() -> Strong<DependencyObject>, content: u32, template: u32, selector: u32) -> bool {
+    let data_template = DataTemplate::create(TemplateFactory::new(bound_text));
+    let test_selector = test_template_selector();
+    let containers: Vec<_> = ["First", "Second", "Third"]
+        .iter()
+        .map(|label| {
+            let container = make();
+            container.set_value(PropertyIndex(content), text(label)).expect("Content");
+            container
+                .set_value(PropertyIndex(template), Value::Object(data_template.clone()))
+                .expect("ContentTemplate");
+            container
+                .set_value(PropertyIndex(selector), Value::Object(test_selector.clone()))
+                .expect("ContentTemplateSelector");
+            container
+        })
+        .collect();
+    let sut = ItemsControl::create();
+    let items: Vec<Value> = containers.iter().map(|c| Value::Object(c.clone())).collect();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&items))).expect("ItemsSource");
+    let root = realised(&sut);
+    let assert_kept = |containers: &[Strong<DependencyObject>]| {
+        for (container, label) in containers.iter().zip(["First", "Second", "Third"]) {
+            assert_eq!(container.get_value(PropertyIndex(content)), text(label));
+            assert_ne!(container.get_value(PropertyIndex(template)), Value::Null);
+            assert_ne!(container.get_value(PropertyIndex(selector)), Value::Null);
+        }
+    };
+    for item in &items {
+        assert!(ItemsControl::container_from_item(&sut, item).is_some_and(|c| Value::Object(c) == *item));
+    }
+    assert_kept(&containers);
+
+    ItemsControl::set_items_source(&sut, Value::Null).expect("clear ItemsSource");
+    root.layout().expect("layout");
+    assert_kept(&containers);
+    true
+}
+
+#[test]
+fn when_content_control_container_recycled_and_explicit_item() {
+    assert!(explicit_items_test(
+        uno_element::ContentControl::create,
+        PROP_CONTENTCONTROL_CONTENT,
+        PROP_CONTENTCONTROL_CONTENTTEMPLATE,
+        PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR,
+    ));
+}
+
+#[test]
+fn when_content_presenter_container_recycled_and_explicit_item() {
+    assert!(explicit_items_test(
+        ContentPresenter::create,
+        PROP_CONTENTPRESENTER_CONTENT,
+        PROP_CONTENTPRESENTER_CONTENTTEMPLATE,
+        PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR,
+    ));
+}
+
+/// `<DataTemplate><ContentControl Content="{Binding}"/></DataTemplate>`.
+fn bound_content_control(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let cc = uno_element::ContentControl::create();
+    uno_binding::set_binding(&cc, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), &uno_binding::Binding::create());
+    cc
+}
+
+#[test]
+fn when_content_presenter_container_recycled_and_content_control_template() {
+    let items = [text("First"), text("Second")];
+    let source = source(&items);
+    let sut = ItemsControl::create();
+    ItemsControl::set_items_source(&sut, Value::Object(source.clone())).expect("ItemsSource");
+    ItemsControl::set_item_template(&sut, Some(&DataTemplate::create(TemplateFactory::new(bound_content_control))))
+        .expect("ItemTemplate");
+    let root = realised(&sut);
+    let check = || {
+        for item in &items {
+            let cp = ItemsControl::container_from_item(&sut, item).expect("container");
+            assert_ne!(ContentPresenter::content(&cp), Value::Null);
+            // `VisualTreeHelper.GetChild(cp, 0)`: the presenter's one visual child.
+            let inner = ContentPresenter::child(&cp).expect("inner ContentControl");
+            assert_eq!(uno_element::ContentControl::content(&inner), *item);
+            assert!(
+                uno_binding::get_binding_expression(&inner, PropertyIndex(PROP_CONTENTCONTROL_CONTENT))
+                    .is_some()
+            );
+        }
+    };
+    check();
+
+    ItemsControl::set_items_source(&sut, Value::Null).expect("clear");
+    root.layout().expect("layout");
+    ItemsControl::set_items_source(&sut, Value::Object(source)).expect("again");
+    root.layout().expect("layout");
+    check();
+}
+
+/// The nested template: `<ItemsControl ItemsSource="{Binding NestedSource}">` with a 50x50
+/// `Rectangle` item template.
+fn fifty_square(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let rectangle = uno_element::Rectangle::create();
+    support::set_f64(&rectangle, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&rectangle, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    rectangle
+}
+
+fn nested_items_control(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let inner = ItemsControl::create();
+    ItemsControl::set_item_template(&inner, Some(&DataTemplate::create(TemplateFactory::new(fifty_square))))
+        .expect("ItemTemplate");
+    uno_binding::set_binding(
+        &inner,
+        PropertyIndex(PROP_ITEMSCONTROL_ITEMSSOURCE),
+        &uno_binding::Binding::with_path("NestedSource"),
+    );
+    inner
+}
+
+#[test]
+fn when_nested_items_control_recycle_template() {
+    let initial = [Model::value(&[("NestedSource", Value::Object(source(&[Value::Null])))])];
+    let reset = [Model::value(&[("NestedSource", Value::Object(source(&[])))])];
+    let sut = ItemsControl::create();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&initial))).expect("ItemsSource");
+    ItemsControl::set_item_template(&sut, Some(&DataTemplate::create(TemplateFactory::new(nested_items_control))))
+        .expect("ItemTemplate");
+    let root = realised(&sut);
+    let item = ItemsControl::container_from_item(&sut, &initial[0]).expect("initial item");
+    assert_eq!(UIElement::render_size(&item).height, 50.0, "initial height of 50");
+
+    ItemsControl::set_items_source(&sut, Value::Object(source(&reset))).expect("reset");
+    root.layout().expect("layout");
+    let item = ItemsControl::container_from_item(&sut, &reset[0]).expect("reset item");
+    assert_eq!(UIElement::render_size(&item).height, 0.0, "re-measured to 0");
+}
+
+fn containers_opacity(sut: &DependencyObject) -> [Value; 2] {
+    let opacity = PropertyIndex(PROP_UIELEMENT_OPACITY);
+    [0, 1].map(|i| {
+        ItemsControl::container_from_index(sut, i)
+            .expect("container")
+            .get_value(opacity)
+    })
+}
+
+#[test]
+fn when_item_container_style_set_after_containers_realized() {
+    let sut = ItemsControl::create();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&[text("a"), text("b")]))).expect("ItemsSource");
+    let root = realised(&sut);
+    assert!(ItemsControl::container_from_index(&sut, 1).is_some());
+
+    ItemsControl::set_item_container_style(&sut, Some(&opacity_style(TYPE_CONTENTPRESENTER, 0.5)))
+        .expect("style");
+    root.layout().expect("layout");
+    assert_eq!(containers_opacity(&sut), [Value::F64(0.5), Value::F64(0.5)]);
+
+    ItemsControl::set_item_container_style(&sut, None).expect("clear");
+    root.layout().expect("layout");
+    assert_eq!(containers_opacity(&sut), [Value::F64(1.0), Value::F64(1.0)]);
+}
+
+fn select_ctx_style(
+    selector: &DependencyObject,
+    _item: &Value,
+    _container: Option<&DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    StyleSelector::ctx(selector)?
+        .downcast_ref::<Strong<DependencyObject>>()
+        .cloned()
+}
+
+static TEST_STYLE_SELECTOR_OVERRIDES: StyleSelectorOverrides = StyleSelectorOverrides {
+    select_style_core: Some(select_ctx_style),
+};
+
+static TEST_STYLE_SELECTOR_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_STYLESELECTOR),
+    base: Some(StyleSelector::class_vtable()),
+    overrides: Some(&TEST_STYLE_SELECTOR_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+/// `TestStyleSelector { Style = style }`.
+fn test_style_selector(style: Strong<DependencyObject>) -> Strong<DependencyObject> {
+    StyleSelector::create_derived(TypeIndex(TYPE_STYLESELECTOR), &TEST_STYLE_SELECTOR_VTABLE, Some(Rc::new(style)))
+}
+
+#[test]
+fn when_item_container_style_selector_set_after_containers_realized() {
+    let sut = ItemsControl::create();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&[text("a"), text("b")]))).expect("ItemsSource");
+    let root = realised(&sut);
+    assert!(ItemsControl::container_from_index(&sut, 1).is_some());
+
+    let selector = test_style_selector(opacity_style(TYPE_CONTENTPRESENTER, 0.5));
+    ItemsControl::set_item_container_style_selector(&sut, Some(&selector)).expect("selector");
+    root.layout().expect("layout");
+    assert_eq!(containers_opacity(&sut), [Value::F64(0.5), Value::F64(0.5)]);
+}
+
+#[test]
+fn when_item_container_style_selector_set_while_item_container_style_set() {
+    let sut = ItemsControl::create();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&[text("a"), text("b")]))).expect("ItemsSource");
+    let root = realised(&sut);
+    ItemsControl::set_item_container_style(&sut, Some(&opacity_style(TYPE_CONTENTPRESENTER, 0.5)))
+        .expect("style");
+    root.layout().expect("layout");
+    assert_eq!(containers_opacity(&sut), [Value::F64(0.5), Value::F64(0.5)]);
+
+    let selector = test_style_selector(opacity_style(TYPE_CONTENTPRESENTER, 0.25));
+    ItemsControl::set_item_container_style_selector(&sut, Some(&selector)).expect("selector");
+    root.layout().expect("layout");
+    assert_eq!(containers_opacity(&sut), [Value::F64(0.5), Value::F64(0.5)], "the selector is ignored");
+
+    ItemsControl::set_item_container_style(&sut, None).expect("clear");
+    root.layout().expect("layout");
+    assert_eq!(containers_opacity(&sut), [Value::F64(0.25), Value::F64(0.25)], "the selector takes over");
+}
+
+// Given_ItemsControl (UnitTests) ---------------------------------------------------------------
+
+fn counting_border(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    TEMPLATE_COUNT.with(|count| count.set(count.get() + 1));
+    Border::create()
+}
+
+/// An ItemsControl with the counting template, its panel realised.
+fn counting_items_control() -> Strong<DependencyObject> {
+    TEMPLATE_COUNT.with(|count| count.set(0));
+    let sut = ItemsControl::create();
+    ItemsControl::set_item_template(&sut, Some(&DataTemplate::create(TemplateFactory::new(counting_border))))
+        .expect("ItemTemplate");
+    measured(&sut);
+    sut
+}
+
+thread_local! {
+    static ITEMS_CHANGED: RefCell<Vec<(CollectionChange, u32)>> = const { RefCell::new(Vec::new()) };
+    static VECTOR_CHANGED: Cell<u32> = const { Cell::new(0) };
+}
+
+fn record_items_changed(_control: &Strong<DependencyObject>, change: CollectionChange, index: u32) {
+    ITEMS_CHANGED.with(|changes| changes.borrow_mut().push((change, index)));
+}
+
+static MY_ITEMS_CONTROL_OVERRIDES: ItemsControlOverrides = ItemsControlOverrides {
+    on_items_changed: Some(record_items_changed),
+    ..ItemsControlOverrides::NONE
+};
+
+static MY_ITEMS_CONTROL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_ITEMSCONTROL),
+    base: Some(ItemsControl::class_vtable()),
+    overrides: Some(&MY_ITEMS_CONTROL_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+extern "C" fn count_vector_changed(_ctx: *mut c_void, _change: CollectionChange, _index: u32) {
+    VECTOR_CHANGED.with(|count| count.set(count.get() + 1));
+}
+
+#[test]
+fn when_items_changed() {
+    ITEMS_CHANGED.with(|changes| changes.borrow_mut().clear());
+    VECTOR_CHANGED.with(|count| count.set(0));
+    let sut = ItemsControl::create_derived(TypeIndex(TYPE_ITEMSCONTROL), &MY_ITEMS_CONTROL_VTABLE);
+    let items = ItemsControl::items(&sut);
+    ItemCollection::add_vector_changed(&items, count_vector_changed, std::ptr::null_mut());
+    assert_eq!(ITEMS_CHANGED.with(|c| c.borrow().len()), 0);
+    assert_eq!(VECTOR_CHANGED.with(Cell::get), 0);
+
+    ItemCollection::append(&items, Value::Object(Border::create()));
+    assert_eq!(ITEMS_CHANGED.with(|c| c.borrow().clone()), vec![(CollectionChange::ItemInserted, 0)]);
+    assert_eq!(VECTOR_CHANGED.with(Cell::get), 1);
+
+    ItemCollection::remove_at(&items, 0).expect("RemoveAt");
+    assert_eq!(ITEMS_CHANGED.with(|c| c.borrow().len()), 2);
+    assert_eq!(VECTOR_CHANGED.with(Cell::get), 2);
+    assert_eq!(ItemCollection::size(&items), 0);
+}
+
+/// `new ControlTemplate(null, (_, _) => itemsPresenter)` / `new ItemsPanelTemplate(null,
+/// (_, _) => panel)`: the recipe returns the prepared element in its context.
+fn the_prepared(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    cx.ctx()
+        .and_then(|ctx| ctx.downcast_ref::<Strong<DependencyObject>>())
+        .cloned()
+        .expect("the prepared element")
+}
+
+#[test]
+fn when_templated_parent_before_loading() {
+    let items_presenter = ItemsPresenter::create();
+    let style = Style::create_for_target(TypeIndex(TYPE_ITEMSCONTROL));
+    let template =
+        ControlTemplate::create(TemplateFactory::with_context(the_prepared, Rc::new(items_presenter.clone())));
+    let setter = Setter::create_with(PropertyIndex(PROP_CONTROL_TEMPLATE), Value::Object(template));
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    let panel = StackPanel::create();
+    let sut = ItemsControl::create();
+    ItemsControl::set_items_panel(
+        &sut,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::with_context(the_prepared, Rc::new(panel.clone())))),
+    )
+    .expect("ItemsPanel");
+    ItemCollection::append(&ItemsControl::items(&sut), Value::Object(Border::create()));
+    sut.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style)).expect("Style");
+
+    assert!(ItemsControl::items_presenter(&sut).is_none());
+    Control::apply_template(&sut).expect("ApplyTemplate");
+    measured(&sut);
+    assert!(ItemsControl::items_presenter(&sut).is_some_and(|p| p.ptr_eq(&items_presenter)));
+    assert!(ItemsControl::items_panel_root(&sut).is_some_and(|p| p.ptr_eq(&panel)));
+    assert_eq!(children_of(&panel).len(), 1);
+}
+
+#[test]
+fn when_on_items_source_changed() {
+    let sut = counting_items_control();
+    ItemsControl::set_items_source(&sut, Value::Object(source(&[text("Item1")]))).expect("ItemsSource");
+    assert_eq!(template_count(), 1);
+}
+
+/// `CheckItemsSourceChanged`: the panel's children follow the source, each at its index (Uno's
+/// internal `IndexForItemContainer` is `IndexFromContainer` here).
+fn check_items_source_changed(operation: fn(&DependencyObject)) -> bool {
+    let source = source(&(0..5).map(|i| text(&format!("item {i}"))).collect::<Vec<_>>());
+    let sut = counting_items_control();
+    ItemsControl::set_items_source(&sut, Value::Object(source.clone())).expect("ItemsSource");
+    let check = || {
+        let children = children_of(&panel_of(&sut));
+        assert_eq!(children.len() as u32, ItemCollection::size(&source));
+        for (i, child) in children.iter().enumerate() {
+            assert_eq!(ItemsControl::index_from_container(&sut, child), i as i32);
+            assert_eq!(
+                ItemsControl::item_from_container(&sut, child),
+                ItemCollection::get_at(&source, i as u32).expect("item")
+            );
+        }
+    };
+    check();
+    operation(&source);
+    check();
+    true
+}
+
+#[test]
+fn when_on_items_source_changed_after_remove_then_indexes_are_recalculated() {
+    assert!(check_items_source_changed(|list| ItemCollection::remove_at(list, 1).expect("RemoveAt")));
+}
+
+#[test]
+fn when_on_items_source_changed_after_insert_then_indexes_are_recalculated() {
+    assert!(check_items_source_changed(|list| ItemCollection::insert_at(list, 2, text("new item")).expect("Insert")));
+}
+
+#[test]
+fn when_on_items_source_changed_after_add_then_indexes_are_recalculated() {
+    assert!(check_items_source_changed(|list| {
+        ItemCollection::append(list, text("new item at the end"));
+    }));
+}
+
+#[test]
+fn when_on_items_source_changed_after_clear_then_indexes_are_recalculated() {
+    assert!(check_items_source_changed(ItemCollection::clear));
+}
+
+#[test]
+fn when_on_items_source_changed_after_move_then_indexes_are_recalculated() {
+    // `ObservableCollection.Move(1, 3)`: the vector has no Move, so remove then insert.
+    assert!(check_items_source_changed(|list| {
+        let item = ItemCollection::get_at(list, 1).expect("item");
+        ItemCollection::remove_at(list, 1).expect("RemoveAt");
+        ItemCollection::insert_at(list, 3, item).expect("Insert");
+    }));
+}
+
+#[test]
+fn when_on_items_source_changed_after_replace_then_indexes_are_recalculated() {
+    assert!(check_items_source_changed(|list| ItemCollection::set_at(list, 1, text("new index 1")).expect("SetAt")));
+}
+
+/// `When_ObservableVector*Changed`/`When_ObservableCollectionChanged`: templates realise per
+/// item; a replaced item realises a new template (no template pooling here).
+fn observable_source_changes(items: [Value; 3], added: Value, replacement: Value) -> u32 {
+    let source = source(&items);
+    let sut = counting_items_control();
+    assert_eq!(template_count(), 0);
+    ItemsControl::set_items_source(&sut, Value::Object(source.clone())).expect("ItemsSource");
+    assert_eq!(template_count(), 3);
+    assert_eq!(ItemCollection::size(&ItemsControl::items(&sut)), 3);
+    assert_eq!(children_of(&panel_of(&sut)).len(), 3);
+
+    ItemCollection::append(&source, added);
+    assert_eq!(template_count(), 4);
+    assert_eq!(children_of(&panel_of(&sut)).len(), 4);
+
+    assert!(ItemCollection::remove(&source, &items[0]));
+    assert_eq!(template_count(), 4);
+    assert_eq!(ItemCollection::size(&ItemsControl::items(&sut)), 3);
+    assert_eq!(children_of(&panel_of(&sut)).len(), 3);
+
+    ItemCollection::set_at(&source, 0, replacement).expect("SetAt");
+    assert_eq!(template_count(), 5, "FrameworkTemplatePool is not ported: a new template");
+    assert_eq!(children_of(&panel_of(&sut)).len(), 3);
+    template_count()
+}
+
+#[test]
+fn when_observable_vector_int_changed() {
+    assert_eq!(
+        observable_source_changes([Value::I32(1), Value::I32(2), Value::I32(3)], Value::I32(4), Value::I32(5)),
+        5
+    );
+}
+
+#[test]
+fn when_observable_vector_string_changed() {
+    assert_eq!(
+        observable_source_changes([text("1"), text("2"), text("3")], text("4"), text("5")),
+        5
+    );
+}
+
+#[test]
+fn when_observable_collection_changed() {
+    assert_eq!(
+        observable_source_changes([Value::I32(1), Value::I32(2), Value::I32(3)], Value::I32(4), Value::I32(5)),
+        5
+    );
+}
+
+/// `BuildBasicContainerStyle`: an empty container style.
+fn basic_container_style() -> Strong<DependencyObject> {
+    Style::create_for_target(TypeIndex(TYPE_CONTENTPRESENTER))
+}
+
+#[test]
+fn when_container_style_set() {
+    let source = source(&[Value::I32(1), Value::I32(2), Value::I32(3)]);
+    let sut = counting_items_control();
+    ItemsControl::set_item_container_style(&sut, Some(&basic_container_style())).expect("style");
+    Control::apply_template(&sut).expect("ApplyTemplate");
+    assert_eq!(template_count(), 0);
+    ItemsControl::set_items_source(&sut, Value::Object(source.clone())).expect("ItemsSource");
+    assert_eq!(template_count(), 3);
+    ItemCollection::append(&source, Value::I32(4));
+    assert_eq!(template_count(), 4);
+    assert!(ItemCollection::remove(&source, &Value::I32(1)));
+    assert_eq!(template_count(), 4);
+}
+
+#[test]
+fn when_items_source_changes_items_vector_changed_triggered() {
+    VECTOR_CHANGED.with(|count| count.set(0));
+    let list_view = ItemsControl::create();
+    let items = ItemsControl::items(&list_view);
+    ItemCollection::add_vector_changed(&items, count_vector_changed, std::ptr::null_mut());
+
+    ItemsControl::set_items_source(&list_view, Value::Object(source(&[Value::I32(1), Value::I32(2)])))
+        .expect("ItemsSource");
+    assert_eq!(VECTOR_CHANGED.with(Cell::get), 1);
+    assert_eq!(ItemCollection::size(&items), 2);
+
+    ItemsControl::set_items_source(&list_view, Value::Object(source(&[Value::I32(3), Value::I32(4)])))
+        .expect("ItemsSource");
+    assert_eq!(VECTOR_CHANGED.with(Cell::get), 2);
+    assert_eq!(ItemCollection::size(&items), 2);
+
+    ItemsControl::set_items_source(&list_view, Value::Null).expect("ItemsSource");
+    assert_eq!(VECTOR_CHANGED.with(Cell::get), 3);
+    assert_eq!(ItemCollection::size(&items), 0);
+}
+
+#[test]
+fn when_collection_reset() {
+    let sut = counting_items_control();
+    ItemsControl::set_item_container_style(&sut, Some(&basic_container_style())).expect("style");
+    Control::apply_template(&sut).expect("ApplyTemplate");
+    let c = source(&[text("One"), text("Two"), text("Three")]);
+    ItemsControl::set_items_source(&sut, Value::Object(c.clone())).expect("ItemsSource");
+    assert_eq!(template_count(), 3);
+    assert_eq!(ItemCollection::size(&ItemsControl::items(&sut)), 3);
+
+    // `BatchUpdate` raises one Reset: every container is regenerated (WinUI; no pooling).
+    ItemCollection::replace_all(
+        &c,
+        ["One", "Two", "Three", "Four", "Five"].iter().map(|s| text(s)).collect(),
+    );
+    assert_eq!(ItemCollection::size(&ItemsControl::items(&sut)), 5);
+    assert_eq!(template_count(), 8);
+    for item in ["One", "Four", "Five"] {
+        assert!(ItemsControl::container_from_item(&sut, &text(item)).is_some());
+    }
+}
+
+#[test]
+fn when_collection_append() {
+    let sut = counting_items_control();
+    ItemsControl::set_item_container_style(&sut, Some(&basic_container_style())).expect("style");
+    Control::apply_template(&sut).expect("ApplyTemplate");
+    let c = source(&[]);
+    ItemsControl::set_items_source(&sut, Value::Object(c.clone())).expect("ItemsSource");
+    for (expected, item) in ["One", "Two", "Three"].iter().enumerate() {
+        ItemCollection::append(&c, text(item));
+        assert_eq!(template_count(), expected as u32 + 1);
+    }
+    assert_eq!(ItemCollection::size(&ItemsControl::items(&sut)), 3);
+    ItemCollection::append(&c, text("Four"));
+    assert_eq!(ItemCollection::size(&ItemsControl::items(&sut)), 4);
+    assert_eq!(template_count(), 4);
+}
+
+#[test]
+fn items_source_refuses_a_non_collection() {
+    let sut = ItemsControl::create();
+    assert_eq!(
+        ItemsControl::set_items_source(&sut, text("not a collection")),
+        Err(uno_props::PropertyError::InvalidValue),
+        "OnItemsSourceChanged's E_INVALIDARG"
+    );
+}
+
+// Given_ItemsPresenter ------------------------------------------------------------------------
+
+/// The ItemsControl template: one ItemsPresenter set up by the `configure` in its context.
+fn configured_presenter(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let presenter = ItemsPresenter::create();
+    if let Some(configure) = cx.ctx().and_then(|ctx| ctx.downcast_ref::<fn(&Strong<DependencyObject>)>()) {
+        configure(&presenter);
+    }
+    presenter
+}
+
+fn items_control_with_presenter(configure: fn(&Strong<DependencyObject>)) -> Strong<DependencyObject> {
+    let ic = ItemsControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_ITEMSCONTROL),
+        TemplateFactory::with_context(configured_presenter, Rc::new(configure)),
+    );
+    Control::set_template(&ic, Some(&template)).expect("Template");
+    ic
+}
+
+/// `<DataTemplate><Border Padding="10"><TextBlock Text="{Binding}"/></Border></DataTemplate>`.
+fn padded_bound_text(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let border = Border::create();
+    support::set_thickness(
+        &border,
+        PROP_BORDER_PADDING,
+        Thickness { left: 10.0, top: 10.0, right: 10.0, bottom: 10.0 },
+    );
+    Border::set_child(&border, Some(&bound_text(cx))).expect("Child");
+    border
+}
+
+fn host_text(host: &DependencyObject) -> Value {
+    let border = ContentPresenter::child(host).expect("Border");
+    TextBlock::text(&Border::child(&border).expect("TextBlock"))
+}
+
+fn header_template_setup(presenter: &Strong<DependencyObject>) {
+    presenter
+        .set_value(PropertyIndex(PROP_ITEMSPRESENTER_HEADER), text("initial header value"))
+        .expect("Header");
+    presenter
+        .set_value(
+            PropertyIndex(PROP_ITEMSPRESENTER_HEADERTEMPLATE),
+            Value::Object(DataTemplate::create(TemplateFactory::new(padded_bound_text))),
+        )
+        .expect("HeaderTemplate");
+}
+
+#[test]
+fn when_header_template() {
+    let ic = items_control_with_presenter(header_template_setup);
+    let root = realised(&ic);
+    let sut = Control::template_root(&ic).expect("ItemsPresenter");
+    let header = ItemsPresenter::header_host(&sut).expect("header host");
+    assert_eq!(host_text(&header), text("initial header value"));
+
+    sut.set_value(PropertyIndex(PROP_ITEMSPRESENTER_HEADER), text("updated header value"))
+        .expect("Header");
+    root.layout().expect("layout");
+    assert_eq!(host_text(&header), text("updated header value"));
+}
+
+fn footer_template_setup(presenter: &Strong<DependencyObject>) {
+    presenter
+        .set_value(PropertyIndex(PROP_ITEMSPRESENTER_FOOTER), text("initial footer value"))
+        .expect("Footer");
+    presenter
+        .set_value(
+            PropertyIndex(PROP_ITEMSPRESENTER_FOOTERTEMPLATE),
+            Value::Object(DataTemplate::create(TemplateFactory::new(padded_bound_text))),
+        )
+        .expect("FooterTemplate");
+}
+
+#[test]
+fn when_footer_template() {
+    let ic = items_control_with_presenter(footer_template_setup);
+    let root = realised(&ic);
+    let sut = Control::template_root(&ic).expect("ItemsPresenter");
+    let footer = ItemsPresenter::footer_host(&sut).expect("footer host");
+    assert_eq!(host_text(&footer), text("initial footer value"));
+
+    sut.set_value(PropertyIndex(PROP_ITEMSPRESENTER_FOOTER), text("updated footer value"))
+        .expect("Footer");
+    root.layout().expect("layout");
+    assert_eq!(host_text(&footer), text("updated footer value"));
+}
+
+fn empty_text_block() -> Value {
+    let text_block = TextBlock::create();
+    TextBlock::set_text(&text_block, text("empty")).expect("Text");
+    Value::Object(text_block)
+}
+
+fn footer_text_block_setup(presenter: &Strong<DependencyObject>) {
+    presenter
+        .set_value(PropertyIndex(PROP_ITEMSPRESENTER_FOOTER), empty_text_block())
+        .expect("Footer");
+}
+
+fn header_text_block_setup(presenter: &Strong<DependencyObject>) {
+    presenter
+        .set_value(PropertyIndex(PROP_ITEMSPRESENTER_HEADER), empty_text_block())
+        .expect("Header");
+}
+
+/// `When_Header_Binding`/`When_Footer_Binding`: a UIElement header/footer inherits the
+/// ItemsControl's DataContext.
+fn header_footer_binding(configure: fn(&Strong<DependencyObject>), header: bool) -> bool {
+    let ic = items_control_with_presenter(configure);
+    let root = realised(&ic);
+    let presenter = Control::template_root(&ic).expect("ItemsPresenter");
+    let host = if header {
+        ItemsPresenter::header_host(&presenter)
+    } else {
+        ItemsPresenter::footer_host(&presenter)
+    }
+    .expect("host");
+    let tb = ContentPresenter::child(&host).expect("TextBlock");
+    assert_eq!(tb.get_value(data_context()), Value::Null);
+
+    uno_binding::set_binding(&tb, PropertyIndex(PROP_TEXTBLOCK_TEXT), &uno_binding::Binding::with_path("MyText"));
+    let model = Model::value(&[("MyText", text("test value"))]);
+    ic.set_value(data_context(), model.clone()).expect("DataContext");
+    root.layout().expect("layout");
+    assert_eq!(tb.get_value(data_context()), model);
+    assert_eq!(TextBlock::text(&tb), text("test value"));
+    true
+}
+
+#[test]
+fn when_footer_binding() {
+    assert!(header_footer_binding(footer_text_block_setup, false));
+}
+
+#[test]
+fn when_header_binding() {
+    assert!(header_footer_binding(header_text_block_setup, true));
 }

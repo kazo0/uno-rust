@@ -5,6 +5,8 @@
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/ItemsControl.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ItemsControl/ItemsControl.cs
 //! Implements: Microsoft.UI.Xaml.Controls.ItemsControl
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ItemsControl.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/ItemsControlTests/Given_ItemsControl.cs
 //!
 //! This is the Phase 4 boundary of research Open Question 6: every item gets a container, there
 //! is no virtualization, recycling or `ItemContainerGenerator`, and grouping data is Phase 7
@@ -130,6 +132,7 @@ pub(crate) static ITEMS_CONTROL_VTABLE: ClassVTable = ClassVTable {
     validate_set: Some(items_control_validate_set),
     on_property_changed: Some(items_control_property_changed),
     drain_class_data: Some(items_control_drain_class_data),
+    for_each_child: Some(items_control_for_each_child),
     overrides: Some(&DEFAULT_OVERRIDES),
     ..ClassVTable::EMPTY
 };
@@ -246,6 +249,14 @@ fn items_control_drain_class_data(
     out.push(data.group_style);
     if let Some((_, template)) = data.display_member_template {
         out.push(template);
+    }
+}
+
+/// The template child (the items presenter): the inherited-property walk follows it into the
+/// header, footer and containers.
+fn items_control_for_each_child(object: &DependencyObject, f: &mut dyn FnMut(&Strong<DependencyObject>)) {
+    if let Some(child) = crate::control::template_child(object) {
+        f(&child);
     }
 }
 

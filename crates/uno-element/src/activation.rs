@@ -37,6 +37,7 @@ use crate::gradient_brush::GradientBrush;
 use crate::gradient_stop::GradientStop;
 use crate::gradient_stop_collection::GradientStopCollection;
 use crate::grid::Grid;
+use crate::group_style::GroupStyle;
 use crate::image::Image;
 use crate::image_brush::ImageBrush;
 use crate::grid_definitions::{
@@ -141,6 +142,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     ContentPresenter::class_vtable(),           // 259
     ControlTemplate::class_vtable(),            // 262
     DataTemplateSelector::class_vtable(),       // 263
+    GroupStyle::class_vtable(),                 // 286
     ItemCollection::class_vtable(),             // 319
     ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322

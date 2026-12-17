@@ -41,6 +41,7 @@ pub mod gradient_brush;
 pub mod gradient_stop;
 pub mod gradient_stop_collection;
 pub mod grid;
+pub mod group_style;
 pub mod image;
 pub mod image_brush;
 pub mod grid_definitions;
@@ -154,6 +155,7 @@ pub use visual_state_group::{VisualStateChangedEventArgs, VisualStateGroup};
 pub use visual_state_manager::VisualStateManager;
 pub use visual_transition::VisualTransition;
 pub use grid::Grid;
+pub use group_style::GroupStyle;
 pub use image::Image;
 pub use image_brush::ImageBrush;
 pub use grid_definitions::{
