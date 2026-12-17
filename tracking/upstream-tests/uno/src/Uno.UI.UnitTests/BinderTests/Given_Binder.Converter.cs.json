@@ -1,0 +1,24 @@
+{
+  "blob": "13435796ccda3fd8de5c50e6e90bb0b1f87771f4",
+  "path": "src/Uno.UI.UnitTests/BinderTests/Given_Binder.Converter.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ConverterLanguage_Is_Not_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ConverterLanguage_Is_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Converter_Returns_UnsetValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TwoWay_With_Enum"
+    }
+  ]
+}

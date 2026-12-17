@@ -1,0 +1,36 @@
+{
+  "blob": "ebb737e69c3061f0720192853b5bd832ff87bb7e",
+  "path": "src/Uno.UI.UnitTests/BinderTests/Given_Binder.TwoWay.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Modified_From_Callback"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Modified_From_Callback_And_TwoWay"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Modified_From_Callback_Repeated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TwoWay_And_ConvertBack"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TwoWay_And_ConvertBack_Normal_Binding"
+    },
+    {
+      "disposition": "awaiting:phase9:xbind",
+      "name": "When_TwoWay_And_ConvertBack_Normal_xBind"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TwoWay_Binding_Overwritten"
+    }
+  ]
+}

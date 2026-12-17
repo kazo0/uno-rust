@@ -31,3 +31,16 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   are skipped. The ported Rust tests for the other six rows (`when_animate`, `when_stop`,
   `when_pause_resume`, `when_repeat_count`, `when_repeat_duration`, `when_repeat_forever`)
   exist in `crates/uno-anim/tests/key_frames.rs` but have no inventory row to mark `ported`.
+
+## From plan 04-07 (binding expressions and diagnostics)
+
+- **38 binding rows in uno-props-cited inventories cannot be ported where they are cited.**
+  `Given_DependencyProperty{,.ManualPropagation,.Propagation,.TypeDefaultValue,.Weak}.cs` are
+  cited by `crates/uno-props/src/*.rs`, and `port-status` looks for a ported row's Rust test in
+  the citing file's crate. uno-props sits below uno-binding, so those tests cannot use the
+  binding engine there. They are dispositioned `awaiting:04-14:binding-host:...`. Fix options:
+  a `[dev-dependencies] uno-binding` on uno-props (a dev-dependency cycle, which cargo allows)
+  with the ports in `crates/uno-props/tests/`, or a citation in a uno-binding/uno-element test
+  file plus removing these inventories from the uno-props headers.
+- **BindingFailed message text is not WinUI's string table** (research A2): messages follow
+  the `TEXT_BINDINGTRACE_*` shape but the resource strings were not located.

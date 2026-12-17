@@ -29,18 +29,11 @@ use crate::bindable_object::BindableObject;
 /// range, below `DYNAMIC_BASE`; no metadata entry exists for it).
 pub const EXTERNAL_OBJECT_REFERENCE_TYPE: TypeIndex = TypeIndex(0x3FFF_FFFF);
 
-static EXTERNAL_OBJECT_REFERENCE_VTABLE: ClassVTable = ClassVTable {
+pub(crate) static EXTERNAL_OBJECT_REFERENCE_VTABLE: ClassVTable = ClassVTable {
     type_index: EXTERNAL_OBJECT_REFERENCE_TYPE,
     create: Some(create_external_object_reference),
     ..ClassVTable::EMPTY
 };
-
-static VTABLES: [&ClassVTable; 1] = [&EXTERNAL_OBJECT_REFERENCE_VTABLE];
-
-/// Every class vtable owned by `uno-binding`, sorted by `TypeIndex` for binary search.
-pub(crate) fn vtables() -> &'static [&'static ClassVTable] {
-    &VTABLES
-}
 
 fn create_external_object_reference(type_index: TypeIndex) -> Strong<DependencyObject> {
     DependencyObject::with_type(type_index, &EXTERNAL_OBJECT_REFERENCE_VTABLE)

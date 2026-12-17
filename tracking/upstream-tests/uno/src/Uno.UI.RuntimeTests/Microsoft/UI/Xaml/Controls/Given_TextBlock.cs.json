@@ -29,7 +29,7 @@
       "name": "Check_Single_Character_Run_With_Wrapping_Constrained"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:phase6:xaml:XAML page TextDecorationsBinding",
       "name": "Check_TextDecorations_Binding"
     },
     {

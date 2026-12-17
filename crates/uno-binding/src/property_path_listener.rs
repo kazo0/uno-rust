@@ -25,11 +25,12 @@ use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 
 use smallvec::SmallVec;
+use uno_meta::metadata_api::PropertyIndex;
 use uno_props::{CollectionChange, Value, VectorChangedFn};
 
-use crate::bindable_object::{BindingSource, PropertyChangeFn};
+use crate::bindable_object::{BindingSource, PropertyChangeFn, SourceError};
 use crate::property_path_parser::{PathParseError, PathStep, parse};
-use crate::property_path_step::{Subscription, evaluate_path};
+use crate::property_path_step::{Subscription, evaluate_path, leaf_property, set_leaf};
 
 /// Consumer callback: `value` is the leaf value, or `None` when the path is unset (missing
 /// property, out-of-range index, null intermediate source). A plain function pointer (never a
@@ -40,6 +41,7 @@ struct ListenerState {
     root: Option<BindingSource>,
     subscriptions: Vec<Subscription>,
     value: Option<Value>,
+    broken: Option<String>,
     dispatching: bool,
     pending: u32,
 }
@@ -102,6 +104,7 @@ impl PropertyPathListener {
                 root: None,
                 subscriptions: Vec::new(),
                 value: None,
+                broken: None,
                 dispatching: false,
                 pending: 0,
             }),
@@ -131,6 +134,31 @@ impl PropertyPathListener {
         self.state.borrow().value.clone()
     }
 
+    /// Why the last evaluation did not reach the leaf, when a step named a property its source
+    /// does not have (WinUI path error); `None` for a full path or a null intermediate.
+    pub fn broken_reason(&self) -> Option<String> {
+        self.state.borrow().broken.clone()
+    }
+
+    /// The current root source.
+    pub fn source(&self) -> Option<BindingSource> {
+        self.state.borrow().root.clone()
+    }
+
+    /// Writes `value` to the path's leaf on the current source (`PropertyPathListener::SetValue`).
+    /// The source's change notification re-evaluates the listener as usual.
+    pub fn set_value(&self, value: Value) -> Result<(), SourceError> {
+        let root = self.source().ok_or(SourceError::Unsupported)?;
+        set_leaf(&root, &self.steps, value)
+    }
+
+    /// The leaf's dependency property when the leaf source is a dependency object
+    /// (`GetLeafType`).
+    pub fn leaf_property(&self) -> Option<PropertyIndex> {
+        let root = self.source()?;
+        leaf_property(&root, &self.steps)
+    }
+
     /// Sets (or clears) the root source, re-subscribes and delivers the current value.
     pub fn set_source(self: &Rc<Self>, source: Option<BindingSource>) {
         self.state.borrow_mut().root = source;
@@ -148,6 +176,7 @@ impl PropertyPathListener {
             let mut state = self.state.borrow_mut();
             state.root = None;
             state.value = None;
+            state.broken = None;
             std::mem::take(&mut state.subscriptions)
         };
         for subscription in subscriptions {
@@ -194,6 +223,7 @@ impl PropertyPathListener {
         }
 
         let mut subscriptions = Vec::new();
+        let mut broken = None;
         let value = match &root {
             Some(root) => evaluate_path(
                 root,
@@ -202,6 +232,7 @@ impl PropertyPathListener {
                 property_changed as PropertyChangeFn,
                 collection_changed as VectorChangedFn,
                 &mut subscriptions,
+                &mut broken,
             ),
             None => None,
         };
@@ -210,6 +241,7 @@ impl PropertyPathListener {
             let mut state = self.state.borrow_mut();
             state.subscriptions = subscriptions;
             state.value = value.clone();
+            state.broken = broken;
         }
 
         (self.callback)(self.ctx, value.as_ref());

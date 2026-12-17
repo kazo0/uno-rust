@@ -5,23 +5,23 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Grid_DataBound_Setters"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Grid_NonFE_Child_PreBound_Added_After_DataContext"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_IsAutoPropertyInheritance_Disabled"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Bottom"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_IsAutoPropertyInheritance_Multi_DataContext_Read_Top"
     },
     {
@@ -29,15 +29,15 @@
       "name": "When_PropertyReset_Then_Parent_removed"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_SolidColorBrush_DataBound_Setters"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_StateTrigger_DataBound"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_StateTrigger_DataBound_Late"
     }
   ]

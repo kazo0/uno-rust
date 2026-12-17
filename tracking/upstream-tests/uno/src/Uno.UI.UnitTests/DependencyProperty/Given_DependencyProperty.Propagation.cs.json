@@ -9,75 +9,75 @@
       "name": "When_ControlTemplate_And_Animation"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_DataContext_And_SelfReference"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_DataContext_Set_After"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_DataContext_Set_Before"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_DependencyObject_Bindable_Removed"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Path_Invalid"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Path_Invalid_And_Fallback_Value"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Path_Invalid_And_Fallback_Value_And_Converter"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Path_Invalid_And_NotifyPropertyChanged"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Path_Invalid_And_NotifyPropertyChanged_With_FallbackValue"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_PrecedenceChanged_And_Back_Then_Restored"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_PrecedenceChanged_Then_Released"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_PrecedenceChanged_To_Null_And_Back_Then_Restored"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Store_Populated_Then_Owner_Collected"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_Updating_Collected"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited_Different_Binding"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited_Partial_Different_Binding"
     },
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:04-14:binding-host:the inventory is cited from uno-props (below uno-binding), so a ported row must have its Rust test in uno-props, which cannot use the binding engine; needs a uno-props dev-dependency on uno-binding or a re-homed citation (04-07 SUMMARY)",
       "name": "When_ValidBinding_And_Then_InvalidBinding_Inherited_Partial_Different_Binding_And_Fallback"
     }
   ]

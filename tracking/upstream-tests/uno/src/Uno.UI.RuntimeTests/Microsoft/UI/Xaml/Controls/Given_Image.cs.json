@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:04-07:binding",
+      "disposition": "awaiting:phase6:xaml:XAML page ImageSource_TargetNullValue (TargetNullValue on Image.Source with a BitmapImage URI)",
       "name": "TargetNullValue_Is_Correctly_Applied"
     },
     {
