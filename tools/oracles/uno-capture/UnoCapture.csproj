@@ -19,6 +19,11 @@
     <IsUnoHead>true</IsUnoHead>
   </PropertyGroup>
 
+  <!-- The test app package (plan 03-22): ms-appx:/// assets resolve under the app's install folder. -->
+  <ItemGroup>
+    <Content Include="..\..\..\tests\assets\package\**\*" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="$(UnoSrc)\Uno.UI.Runtime.Headless\Uno.UI.Runtime.Headless.csproj" />
     <ProjectReference Include="$(UnoSrc)\Uno.UI.Composition.Skia\Uno.UI.Composition.Skia.csproj" />

@@ -30,3 +30,15 @@ files: crates/uno-element/src/image.rs
 upstream: uno@2644c82a6f src/Uno.UI/Generated/3.0.0.0/Microsoft.UI.Xaml.Controls/Image.cs:10-31
 reason: Image.NineGrid is [NotImplemented("__SKIA__")] in Uno; the port draws WinUI's nine-slice (DrawImageNineSlice with the NineGrid insets in image pixels). A golden region with a NineGrid image is excluded from the Uno comparison.
 evidence: `image_nine_grid_keeps_corners` and the images-basic golden exclusion.
+
+kind: behaviour
+files: crates/uno-element/src/image.rs, tests/golden/images-basic-100.json, tests/golden/images-basic-150.json
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp:1838-1880
+reason: An Image whose Stretch overflows its slot (UniformToFill, None) is clipped to the slot by the FrameworkElement layout clip in WinUI and Uno. The port computes the clip flag (LayoutStorage.needs_clip) but no visual applies it yet (awaiting:phase7:layout-clip, shared with Given_ContainerVisual and Given_FlowDirection). The images-basic golden excludes the 5 DIP overflow strip of its UniformToFill WebP image.
+evidence: images-basic-{100,150}.json `exclude` entries; `cargo xtask image-diff --all` PASS.
+
+kind: environment
+files: tests/golden/images-basic-100.json, tests/golden/images-basic-150.json
+upstream: n/a
+reason: 4 (100%) and 8 (150%) pixels inside the lossy WebP image differ by 5-14 per channel between the Uno capture (SkiaSharp 4.158.1) and the port (libSkiaSharp 4.159.0); the JPEG, GIF and PNG images decoded and sampled the same way match exactly, so the residual is attributed to the libwebp decoder in the two Skia builds. Within the frozen policy (T=4, F=0.0001): 0.0094% and 0.0084%.
+evidence: `cargo xtask image-diff --all` (images-basic-100 differing=4/42440, images-basic-150 differing=8/95490).
