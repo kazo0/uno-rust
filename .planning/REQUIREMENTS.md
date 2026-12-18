@@ -40,7 +40,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
 - [ ] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
 - [ ] **TREE-08**: Popup layer — `Popup`, `XamlRoot`, light dismiss, `ToolTip`, `Flyout`/`MenuFlyout` placement.
-- [ ] **TREE-09**: Text input / IME on Win32 (TSF).
+- [ ] **TREE-09**: Text input / IME on Win32 (IMM32).
 
 ### Layout (LAYT)
 
@@ -151,6 +151,7 @@ Deferred to a later release. Tracked but not in the current roadmap.
 - **CTRL-05**: Tier 3 remainder — TreeView, CalendarView, DatePicker, TimePicker, ColorPicker, TeachingTip, BreadcrumbBar, SelectorBar, PipsPager, SplitButton, DropDownButton, RadioButtons, RatingControl, PersonPicture, TwoPaneView, MenuBar, CommandBarFlyout, TitleBar.
 - **TREE-10**: Drag and drop (`CanDrag`, `AllowDrop`, `DataPackage`).
 - **TREE-11**: IME beyond Win32/browser (Linux, Android, iOS).
+- **TREE-12**: TSF text store on Win32 (reconversion, surrounding-text queries).
 
 ### Rendering and Animation
 

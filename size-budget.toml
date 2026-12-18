@@ -11,7 +11,9 @@
 # measured 4013056 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after Phase 4 gap fixes + quick task 261217-vot; 04-VERIFICATION re-run)
 # Reason (owner decision G-01 extension, 04-CONTEXT): Phase 4 styling, templating, animation and binding crates link through uno-element (+209,920 bytes); raised to the measured size, not trimmed.
 # Reason (second G-01 extension, 04-CONTEXT): the quick-task fixes for 04-REVIEW-GAP.md WR-01/WR-02 added 512 bytes; raised to the measured Phase 4 size, not trimmed.
-max_bytes = 4013056
+# measured 4261888 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after Phase 5)
+# Reason (G-01 extension, Phase 5): the Phase 5 input/focus/popup code and the sample-edit feature in apps/hello link through uno-element (+248,832 bytes over the Phase 4 size); raised to the measured size, not trimmed; the size-canary feature stays.
+max_bytes = 4261888
 allow_growth_bytes = 65536
 
 [targets.x86_64-unknown-linux-gnu]

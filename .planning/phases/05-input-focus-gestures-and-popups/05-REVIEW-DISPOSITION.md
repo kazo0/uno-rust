@@ -5,23 +5,23 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`uno_host_services_install` reads the whole table before checking its `size`"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`uno_window_destroy` never leaves the window's live tree"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Negative `Resize` dimensions are accepted, then panic `f32::clamp` in `ShowAt`"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "ToolTipService wipes every root's registrations when a second content root registers"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`FlyoutBase::on_pointer_moved` dismisses flyouts in other windows"
   - id: IN-01
     severity: info
@@ -47,7 +47,7 @@ findings:
     severity: info
     disposition: open
     title: "`element_root_bounds` duplicated in four element modules"
-open: 11
+open: 6
 total: 11
 recorded: 2026-12-18T07:24:44.591Z
 ---
@@ -56,11 +56,11 @@ recorded: 2026-12-18T07:24:44.591Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
+| WR-01 | warning | fixed | 05-27-SUMMARY.md (4a6ec2e; 6bca5ad) |
+| WR-02 | warning | fixed | 05-27-SUMMARY.md (4a6ec2e; 6bca5ad) Win32 host shutdown path (host.rs:804-806) intentionally out of scope (process teardown) |
+| WR-03 | warning | fixed | 05-27-SUMMARY.md (4a6ec2e; 6bca5ad) |
+| WR-04 | warning | fixed | 05-27-SUMMARY.md (6bca5ad; 4a6ec2e) |
+| WR-05 | warning | fixed | 05-27-SUMMARY.md (6bca5ad; 4a6ec2e) |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
