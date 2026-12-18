@@ -181,6 +181,17 @@ impl TransitionTarget {
         true
     }
 
+    /// Whether a transition target currently owns `child`'s leave sequence. Read-only: the
+    /// registry is only inspected, never mutated.
+    pub(crate) fn is_leaving(child: &DependencyObject) -> bool {
+        TARGETS.with(|targets| {
+            targets
+                .borrow()
+                .iter()
+                .any(|entry| std::ptr::eq(&*entry.element, child))
+        })
+    }
+
     /// Cancels the in-flight leave of `child` (it is being re-added): stops its fade-out and
     /// runs the leave sequence now, so the child is a clean detached element the add path can
     /// enter again. Returns whether a target owned the child.
