@@ -322,6 +322,16 @@ pub fn character_for_key(key: u32, text: &str) -> Option<&str> {
     Some(text)
 }
 
+/// The `Character` event text for a key press: `None` when the key was not pressed, when an
+/// IME composition is open (characters produced during a composition are discarded;
+/// `Win32WindowWrapper.Keyboard.cs:37-43`), or when [`character_for_key`] rejects the text.
+pub fn character_for_press(pressed: bool, composing: bool, key: u32, text: &str) -> Option<&str> {
+    if !pressed || composing {
+        return None;
+    }
+    character_for_key(key, text)
+}
+
 /// One key currently reported down, kept so a focus loss can release it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PressedKey {
@@ -541,6 +551,14 @@ mod tests {
         assert_eq!(character_for_key(65, ""), None);
         // A dead-key sequence yields two characters and is kept whole.
         assert_eq!(character_for_key(65, "´a"), Some("´a"));
+    }
+
+    #[test]
+    fn character_for_press_suppressed_while_composing() {
+        assert_eq!(character_for_press(true, false, 65, "a"), Some("a"));
+        assert_eq!(character_for_press(true, true, 65, "a"), None);
+        assert_eq!(character_for_press(false, false, 65, "a"), None);
+        assert_eq!(character_for_press(true, false, 9, "\t"), None);
     }
 
     #[test]

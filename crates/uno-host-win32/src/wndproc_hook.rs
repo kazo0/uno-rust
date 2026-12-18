@@ -1,11 +1,15 @@
-//! The `WM_POINTER` window hook (D-01, TREE-04): subclasses the winit `HWND` with
-//! `SetWindowLongPtrW`, reads the pointer structures for each `WM_POINTER*` message and feeds
-//! an [`InputEvent`] to a plain function-pointer sink. Messages the hook does not handle, and
-//! any message whose handling panics (T-05-21), go to the previous window procedure through
-//! `CallWindowProcW`; the hook is removed on `WM_NCDESTROY` (T-05-23).
+//! The `WM_POINTER` + `WM_IME_*` window hook (D-01, D-05, TREE-04, TREE-09): subclasses the
+//! winit `HWND` with `SetWindowLongPtrW`, reads the pointer structures for each `WM_POINTER*`
+//! message and the IMM32 composition buffers for each `WM_IME_*` message, and feeds an
+//! [`InputEvent`] to a plain function-pointer sink. A `WM_IME_COMPOSITION` whose result string
+//! was consumed is not forwarded, so no duplicate `WM_CHAR` characters follow; other IME
+//! messages are forwarded. Messages the hook does not handle, and any message whose handling
+//! panics (T-05-21), go to the previous window procedure through `CallWindowProcW`; the hook is
+//! removed on `WM_NCDESTROY` (T-05-23).
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Devices/Input/Win32WindowWrapper.Pointers.cs
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/UI/Xaml/Window/Win32WindowWrapper.cs (WM_IME_*)
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,11 +31,13 @@ use windows_sys::Win32::UI::Input::Pointer::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetMessageTime, LoadCursorW,
-    POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, SetCursor, SetWindowLongPtrW, WM_NCDESTROY,
+    POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, SetCursor, SetWindowLongPtrW, WM_IME_COMPOSITION,
+    WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_NCDESTROY,
     WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERHWHEEL,
     WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR, WNDPROC,
 };
 
+use crate::ime::{self, ImeMessageKind};
 use crate::pointer_map::{self, PointerMessage};
 
 /// A plain sink callback: function pointer plus context, never a boxed closure (binary-size rules).
@@ -114,6 +120,7 @@ pub unsafe fn remove(hwnd: HWND) {
         unsafe {
             SetWindowLongPtrW(hwnd, GWLP_WNDPROC, state.previous);
         }
+        ime::remove_window(hwnd);
     }
 }
 
@@ -125,6 +132,13 @@ pub fn is_installed(hwnd: HWND) -> bool {
 fn as_wndproc(raw: isize) -> WNDPROC {
     // SAFETY: the value came from SetWindowLongPtrW(GWLP_WNDPROC) on the same window.
     unsafe { std::mem::transmute::<isize, WNDPROC>(raw) }
+}
+
+fn is_ime_message(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_IME_STARTCOMPOSITION | WM_IME_COMPOSITION | WM_IME_ENDCOMPOSITION
+    )
 }
 
 fn is_pointer_message(msg: u32) -> bool {
@@ -175,6 +189,25 @@ unsafe extern "system" fn hook_proc(
         return unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) };
     }
 
+    if msg == WM_IME_SETCONTEXT {
+        // D-05: the app draws its own composition text; keep the candidate window.
+        let lparam = ime::setcontext_lparam(lparam);
+        // SAFETY: forwarding the adjusted message to the window procedure this hook replaced.
+        return unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) };
+    }
+
+    if is_ime_message(msg) {
+        // T-05-37: the hook body stays inside `catch_unwind`; a panic forwards the message.
+        let consumed = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: hwnd, wparam and lparam come from the message the window received.
+            unsafe { handle_ime_message(hwnd, msg, lparam, sink, ctx) }
+        }))
+        .unwrap_or(false);
+        if consumed {
+            return 0;
+        }
+    }
+
     if is_pointer_message(msg) {
         // T-05-21: a panic must never unwind out of the window procedure into Win32. On a panic
         // (or when the pointer structures cannot be read, T-05-22) the message is forwarded.
@@ -191,6 +224,35 @@ unsafe extern "system" fn hook_proc(
 
     // SAFETY: forwarding to the window procedure this hook replaced.
     unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) }
+}
+
+/// Reads one IMM32 message, runs it through the window's [`ime::ImeState`] and sends each
+/// output to `sink` as a composition [`InputEvent`]. Returns `true` when a result string was
+/// consumed: the message must then not be forwarded, so the previous procedure generates no
+/// duplicate `WM_CHAR` characters.
+///
+/// # Safety
+/// `hwnd` must be a live window handle on the calling thread.
+unsafe fn handle_ime_message(
+    hwnd: HWND,
+    msg: u32,
+    lparam: LPARAM,
+    sink: PointerSinkFn,
+    ctx: *mut c_void,
+) -> bool {
+    // SAFETY: hwnd is a live window handle owned by this thread.
+    let Some(message) = (unsafe { ime::read_message(hwnd, msg, lparam) }) else {
+        return false;
+    };
+    let consumed = message.kind == ImeMessageKind::Composition && message.result.is_some();
+    let outputs = ime::run_message(hwnd, &message);
+    // SAFETY: GetMessageTime takes no arguments.
+    let timestamp_ns = pointer_map::to_timestamp_microseconds(unsafe { GetMessageTime() }) * 1000;
+    for output in &outputs {
+        let event = ime::output_to_event(output, timestamp_ns);
+        sink(ctx, &event);
+    }
+    consumed
 }
 
 /// Reads the pointer structures for one message and sends the mapped event to `sink`.

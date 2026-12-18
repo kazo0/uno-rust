@@ -14,7 +14,7 @@ size-canary = []
 [dependencies]
 uno-base.workspace = true
 uno-meta.workspace = true
-uno-element.workspace = true
+uno-element = { workspace = true, features = ["sample-edit"] }
 uno-imaging.workspace = true
 uno-props.workspace = true
 uno-types.workspace = true
