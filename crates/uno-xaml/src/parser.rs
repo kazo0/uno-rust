@@ -23,8 +23,7 @@ use uno_meta::metadata_api::TypeIndex;
 use crate::context::ParseOptions;
 use crate::error::XamlParseError;
 use crate::namespace::{
-    self, ConditionalScope, Inclusion, MARKUP_COMPATIBILITY_NAMESPACE, PlatformProfile,
-    XamlNamespace,
+    self, ConditionalScope, Inclusion, MARKUP_COMPATIBILITY_NAMESPACE, XamlNamespace,
 };
 use crate::node::{DirectiveKind, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode};
 use crate::scanner::{self, Token};
@@ -43,7 +42,7 @@ pub fn parse_with_options(
     opts: &ParseOptions,
 ) -> Result<XamlDocument, XamlParseError> {
     let tokens = scanner::scan(text, file, opts)?;
-    let mut scope = ConditionalScope::new(PlatformProfile::current());
+    let mut scope = ConditionalScope::new(opts.profile);
     root_ignorable(&tokens, &mut scope);
     let mut parser = Parser {
         doc: XamlDocument {

@@ -1,5 +1,7 @@
 //! Parse options: plain data passed to the parser, no global registration.
 
+use crate::namespace::PlatformProfile;
+
 /// Options for one parse. Use [`ParseOptions::untrusted`] for app files and strings,
 /// [`ParseOptions::trusted_embedded`] only for repo-controlled embedded data.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +16,8 @@ pub struct ParseOptions {
     pub max_document_bytes: usize,
     /// Elements nested deeper than this are rejected.
     pub max_depth: usize,
+    /// Platform conditional XAML is evaluated for (`PlatformProfile::current()`).
+    pub profile: PlatformProfile,
 }
 
 impl ParseOptions {
@@ -25,6 +29,7 @@ impl ParseOptions {
             namespaces: Vec::new(),
             max_document_bytes: 1024 * 1024,
             max_depth: 128,
+            profile: PlatformProfile::current(),
         }
     }
 

@@ -23,12 +23,16 @@ fn objects(doc: &XamlDocument) -> Vec<&str> {
         .collect()
 }
 
-/// Every member's written name, in document order.
+/// Every explicit member's written name (attributes and property elements), in document order.
 fn members(doc: &XamlDocument) -> Vec<&str> {
     doc.nodes
         .iter()
         .filter_map(|n| match n {
-            XamlNode::StartProperty { name, .. } => Some(name.as_str()),
+            XamlNode::StartProperty {
+                name,
+                implicit: false,
+                ..
+            } => Some(name.as_str()),
             _ => None,
         })
         .collect()
@@ -118,7 +122,9 @@ fn is_property_present_follows_the_api_model() {
   <np:TextBlock/>
 </Grid>"#,
         a = conditional("IsPropertyPresent(Microsoft.UI.Xaml.Controls.TextBlock,Text)"),
-        b = conditional("IsPropertyNotPresent(Microsoft.UI.Xaml.Controls.TextBlock,NoSuchProperty)"),
+        b = conditional(
+            "IsPropertyNotPresent(Microsoft.UI.Xaml.Controls.TextBlock,NoSuchProperty)"
+        ),
     );
     let doc = parse(&xaml, "t.xaml").unwrap();
     assert_eq!(objects(&doc), ["Grid", "p:Border", "np:TextBlock"]);
@@ -129,7 +135,9 @@ fn contract_levels_follow_the_universal_api_contract_constant() {
     use uno_xaml::namespace::{UNIVERSAL_API_CONTRACT_LEVEL, evaluate_conditional_predicate};
     let ok = |p: &str| evaluate_conditional_predicate(p).unwrap();
     let level = UNIVERSAL_API_CONTRACT_LEVEL;
-    assert!(ok("IsApiContractPresent(Windows.Foundation.UniversalApiContract,7)"));
+    assert!(ok(
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract,7)"
+    ));
     assert!(ok(&format!(
         "IsApiContractPresent(Windows.Foundation.UniversalApiContract, {level})"
     )));
@@ -141,12 +149,20 @@ fn contract_levels_follow_the_universal_api_contract_constant() {
         "IsApiContractNotPresent(Windows.Foundation.UniversalApiContract,{})",
         level + 1
     )));
-    assert!(!ok("IsApiContractNotPresent(Windows.Foundation.UniversalApiContract,12)"));
+    assert!(!ok(
+        "IsApiContractNotPresent(Windows.Foundation.UniversalApiContract,12)"
+    ));
     // Major and minor form; Uno's table compares the major version only.
-    assert!(ok("IsApiContractPresent(Windows.Foundation.UniversalApiContract,7,1)"));
+    assert!(ok(
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract,7,1)"
+    ));
     // Uno's ApiInformation table, not just UniversalApiContract.
-    assert!(ok("IsApiContractPresent(Windows.Foundation.FoundationContract,4)"));
-    assert!(!ok("IsApiContractPresent(Windows.Foundation.FoundationContract,5)"));
+    assert!(ok(
+        "IsApiContractPresent(Windows.Foundation.FoundationContract,4)"
+    ));
+    assert!(!ok(
+        "IsApiContractPresent(Windows.Foundation.FoundationContract,5)"
+    ));
     // An unknown contract is absent, not an error.
     assert!(!ok("IsApiContractPresent(Contoso.MadeUpContract,1)"));
 }
@@ -182,7 +198,11 @@ fn ignorable_plain_prefixes_are_skipped_without_unknowns() {
     );
     let doc = parse(&xaml, "t.xaml").unwrap();
     assert_eq!(objects(&doc), ["Grid", "Border"]);
-    assert!(members(&doc).iter().all(|m| !m.contains(':')), "{:?}", members(&doc));
+    assert!(
+        members(&doc).iter().all(|m| !m.contains(':')),
+        "{:?}",
+        members(&doc)
+    );
     assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
 }
 
@@ -201,7 +221,10 @@ fn ignorable_on_root_covers_descendants_and_a_redeclared_prefix_shadows_it() {
 </Grid>"#
     );
     let doc = parse(&xaml, "t.xaml").unwrap();
-    assert_eq!(objects(&doc), ["Grid", "Border", "TextBlock", "Grid", "d:Button"]);
+    assert_eq!(
+        objects(&doc),
+        ["Grid", "Border", "TextBlock", "Grid", "d:Button"]
+    );
     assert!(!members(&doc).contains(&"d:Text"));
     assert!(doc.nodes.iter().any(|n| matches!(
         n,
@@ -227,7 +250,10 @@ fn nested_skip_inside_a_kept_element_removes_only_its_own_subtree() {
         s = contract("IsApiContractNotPresent", 7),
     );
     let doc = parse(&xaml, "t.xaml").unwrap();
-    assert_eq!(objects(&doc), ["Grid", "keep:Border", "Grid", "TextBlock", "Border"]);
+    assert_eq!(
+        objects(&doc),
+        ["Grid", "keep:Border", "Grid", "TextBlock", "Border"]
+    );
     // The node stream stays balanced.
     let opens = doc
         .nodes

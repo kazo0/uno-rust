@@ -9,6 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use uno_meta::metadata_api;
+
 use crate::node::NamespaceDecl;
 
 /// The WinUI presentation namespace (default `xmlns`).
@@ -81,6 +83,55 @@ impl PlatformProfile {
     pub const fn current() -> PlatformProfile {
         PlatformProfile::SkiaDesktop
     }
+
+    /// Uno's `IncludeXamlNamespaces` for the target: prefixes always kept, resolved in the
+    /// presentation namespace unless they alias a `using:` namespace.
+    pub const fn included_prefixes(self) -> &'static [&'static str] {
+        match self {
+            PlatformProfile::SkiaDesktop => &[
+                "not_android",
+                "not_ios",
+                "not_tvos",
+                "desktop",
+                "not_wasm",
+                "not_winappsdk",
+                "not_win",
+            ],
+            PlatformProfile::WebAssembly => &[
+                "not_android",
+                "not_ios",
+                "not_tvos",
+                "not_desktop",
+                "wasm",
+                "not_winappsdk",
+                "not_win",
+            ],
+        }
+    }
+
+    /// Uno's `ExcludeXamlNamespaces` for the target: prefixes always skipped.
+    pub const fn excluded_prefixes(self) -> &'static [&'static str] {
+        match self {
+            PlatformProfile::SkiaDesktop => &[
+                "android",
+                "ios",
+                "tvos",
+                "not_desktop",
+                "wasm",
+                "winappsdk",
+                "win",
+            ],
+            PlatformProfile::WebAssembly => &[
+                "android",
+                "ios",
+                "tvos",
+                "desktop",
+                "not_wasm",
+                "winappsdk",
+                "win",
+            ],
+        }
+    }
 }
 
 /// `<uri>?<predicate>` split at the first `?` (`CrackConditionalXmlns`).
@@ -96,6 +147,10 @@ pub fn crack_conditional_xmlns(uri: &str) -> (&str, Option<&str>) {
 pub enum Predicate {
     IsApiContractPresent,
     IsApiContractNotPresent,
+    IsPropertyPresent,
+    IsPropertyNotPresent,
+    IsTypePresent,
+    IsTypeNotPresent,
 }
 
 impl Predicate {
@@ -103,12 +158,21 @@ impl Predicate {
         Some(match name {
             "IsApiContractPresent" => Predicate::IsApiContractPresent,
             "IsApiContractNotPresent" => Predicate::IsApiContractNotPresent,
+            "IsPropertyPresent" => Predicate::IsPropertyPresent,
+            "IsPropertyNotPresent" => Predicate::IsPropertyNotPresent,
+            "IsTypePresent" => Predicate::IsTypePresent,
+            "IsTypeNotPresent" => Predicate::IsTypeNotPresent,
             _ => return None,
         })
     }
 
     fn negated(self) -> bool {
-        matches!(self, Predicate::IsApiContractNotPresent)
+        matches!(
+            self,
+            Predicate::IsApiContractNotPresent
+                | Predicate::IsPropertyNotPresent
+                | Predicate::IsTypeNotPresent
+        )
     }
 
     /// Evaluates the predicate over its comma-separated arguments.
@@ -117,6 +181,27 @@ impl Predicate {
             Predicate::IsApiContractPresent | Predicate::IsApiContractNotPresent => {
                 is_api_contract_present(args)?
             }
+            Predicate::IsPropertyPresent | Predicate::IsPropertyNotPresent => match args {
+                [ty, prop] if !ty.is_empty() && !prop.is_empty() => metadata_api::type_by_name(ty)
+                    .and_then(|t| metadata_api::property_by_name(t, prop))
+                    .is_some(),
+                _ => {
+                    return Err(format!(
+                        "IsPropertyPresent takes a type name and a property name, got '{}'",
+                        args.join(",")
+                    ));
+                }
+            },
+            // Present iff the API model declares the type (Uno's generator: the type exists).
+            Predicate::IsTypePresent | Predicate::IsTypeNotPresent => match args {
+                [ty] if !ty.is_empty() => metadata_api::type_by_name(ty).is_some(),
+                _ => {
+                    return Err(format!(
+                        "IsTypePresent takes one type name, got '{}'",
+                        args.join(",")
+                    ));
+                }
+            },
         };
         Ok(present != self.negated())
     }
@@ -141,9 +226,24 @@ fn is_api_contract_present(args: &[&str]) -> Result<bool, String> {
     if let [_, _, minor] = args {
         parse(minor)?;
     }
-    Ok(match name {
-        "Windows.Foundation.UniversalApiContract" => major <= UNIVERSAL_API_CONTRACT_LEVEL,
-        _ => false,
+    Ok(api_contract_major(name).is_some_and(|max| major <= max))
+}
+
+/// Highest major version of each known contract (Uno `ApiInformation.shared.cs`, SDK
+/// 10.0.22000.0 / WinAppSDK 1.6). An unknown contract is absent.
+fn api_contract_major(name: &str) -> Option<u16> {
+    Some(match name {
+        "Windows.Foundation.FoundationContract" => 4,
+        "Windows.Foundation.UniversalApiContract" => UNIVERSAL_API_CONTRACT_LEVEL,
+        "Windows.Phone.PhoneContract" => 1,
+        "Windows.Networking.Connectivity.WwanContract" => 2,
+        "Windows.ApplicationModel.Calls.CallsPhoneContract" => 6,
+        "Windows.Services.Store.StoreContract" => 4,
+        "Microsoft.UI.Xaml.Hosting.HostingContract" => 5,
+        "Microsoft.Windows.ApplicationModel.Resources.MrtCoreContract" => 1,
+        "Microsoft.Windows.AppLifecycle.AppLifecycleContract" => 1,
+        "Uno.WinUI" => u16::MAX,
+        _ => return None,
     })
 }
 
@@ -212,16 +312,28 @@ impl ConditionalScope {
         Ok(Some(present))
     }
 
-    /// Decides whether a node in `uri` (written with `prefix`) is kept. Precedence: a
+    /// Decides whether a node in `uri` (written with `prefix`) is kept. Precedence: the
+    /// profile's platform prefixes (`not_win`, `wasm`, ...) as in Uno's `IsIncluded`; then a
     /// conditional namespace is decided by its predicate; then a `mc:Ignorable` namespace is
     /// skipped, unless XAML resolves it (presentation, `x:`, `using:` are never ignored, as in
     /// WinUI's `SkipNodesIfNamespaceIsIgnored`); anything else is kept, so an unknown prefix
     /// still reaches the unknown report.
     pub fn decide<'a>(
         &mut self,
-        _prefix: Option<&str>,
+        prefix: Option<&str>,
         uri: Option<&'a str>,
     ) -> Result<Inclusion<'a>, String> {
+        if let Some(prefix) = prefix {
+            if self.profile.included_prefixes().contains(&prefix) {
+                return Ok(Inclusion::Keep(match uri {
+                    Some(u) if u.starts_with("using:") => Some(u),
+                    _ => Some(PRESENTATION_NAMESPACE),
+                }));
+            }
+            if self.profile.excluded_prefixes().contains(&prefix) {
+                return Ok(Inclusion::Skip);
+            }
+        }
         let Some(uri) = uri else {
             return Ok(Inclusion::Keep(None));
         };
