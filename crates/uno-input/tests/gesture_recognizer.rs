@@ -111,6 +111,16 @@ fn drain(sut: &mut GestureRecognizer) -> Vec<GestureEvent> {
     events
 }
 
+/// Drain events, dropping the internal `ManipulationStarting` notification: the drag tests
+/// assert the Dragging stream; drag is carried by Uno's Manipulation, which also raises
+/// ManipulationStarting for the drag manipulation as upstream does.
+fn drain_dragging(sut: &mut GestureRecognizer) -> Vec<GestureEvent> {
+    drain(sut)
+        .into_iter()
+        .filter(|e| !matches!(e, GestureEvent::ManipulationStarting { .. }))
+        .collect()
+}
+
 #[test]
 fn gesture_tracer_tap_inside_slop_raises_one_tapped() {
     let _queue = test_dispatcher();
@@ -316,11 +326,11 @@ fn gesture_drag_touch_starts_after_delay() {
 
     sut.process_down_event(touch(25.0, 25.0, 0));
     sut.process_move_events(&[touch(26.0, 26.0, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 1)]);
-    assert!(drain(&mut sut).is_empty());
+    assert!(drain_dragging(&mut sut).is_empty());
 
     sut.process_move_events(&[touch(50.0, 50.0, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2)]);
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(DeviceType::Touch, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -337,7 +347,7 @@ fn gesture_drag_touch_immediate_move_does_not_start() {
     sut.process_move_events(&[touch(25.0, 25.0, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 1)]);
     sut.process_move_events(&[touch(50.0, 50.0, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2)]);
 
-    assert!(drain(&mut sut).is_empty());
+    assert!(drain_dragging(&mut sut).is_empty());
 }
 
 #[test]
@@ -350,7 +360,7 @@ fn gesture_drag_mouse_starts_immediately() {
     sut.process_move_events(&[mouse_left(50.0, 50.0, 1)]);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(DeviceType::Mouse, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -787,7 +797,7 @@ fn drag_started_mouse_immediate() {
     mv(&mut sut, 50.0, 50.0, Mouse, LEFT, 1);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(Mouse, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -803,7 +813,7 @@ fn drag_started_mouse_hold() {
     mv(&mut sut, 50.0, 50.0, Mouse, LEFT, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(Mouse, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -818,7 +828,7 @@ fn drag_started_pen_immediate() {
     mv(&mut sut, 50.0, 50.0, Pen, LEFT, 1);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(Pen, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -834,7 +844,7 @@ fn drag_started_pen_hold() {
     mv(&mut sut, 50.0, 50.0, Pen, LEFT, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(Pen, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -848,7 +858,7 @@ fn drag_started_touch_immediate() {
     down(&mut sut, 25.0, 25.0, Touch, LEFT, 0);
     mv(&mut sut, 50.0, 50.0, Touch, LEFT, 1);
 
-    assert!(drain(&mut sut).is_empty());
+    assert!(drain_dragging(&mut sut).is_empty());
 }
 
 #[test]
@@ -862,7 +872,7 @@ fn drag_started_touch_hold() {
     mv(&mut sut, 50.0, 50.0, Touch, LEFT, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![dragging(Touch, 50.0, 50.0, DraggingState::Started)]
     );
 }
@@ -879,7 +889,7 @@ fn drag_started_touch_moved_too_far() {
     mv(&mut sut, 25.0, 25.0, Touch, LEFT, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 1);
     mv(&mut sut, 50.0, 50.0, Touch, LEFT, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2);
 
-    assert!(drain(&mut sut).is_empty());
+    assert!(drain_dragging(&mut sut).is_empty());
 }
 
 #[test]
@@ -895,7 +905,7 @@ fn drag_complete_gesture() {
     up(&mut sut, 52.0, 52.0, Touch, LEFT, DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS + 2);
 
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![
             dragging(Touch, 50.0, 50.0, DraggingState::Started),
             dragging(Touch, 51.0, 51.0, DraggingState::Continuing),
@@ -913,11 +923,11 @@ fn drag_and_holding_touch() {
 
     down(&mut sut, 25.0, 25.0, Touch, LEFT, 0);
     mv(&mut sut, 26.0, 26.0, Touch, LEFT, delay + 1);
-    assert_eq!(drain(&mut sut), vec![holding(25.0, 25.0, HoldingState::Started)]);
+    assert_eq!(drain_dragging(&mut sut), vec![holding(25.0, 25.0, HoldingState::Started)]);
 
     mv(&mut sut, 50.0, 50.0, Touch, LEFT, delay + 2);
     assert_eq!(
-        drain(&mut sut),
+        drain_dragging(&mut sut),
         vec![
             holding(25.0, 25.0, HoldingState::Canceled),
             dragging(Touch, 50.0, 50.0, DraggingState::Started),
