@@ -946,3 +946,37 @@ fn when_shapes_hit_testing() {
         assert!(matched, "point ({x}, {y}) expected {expected}, got {actual}");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// 06-06: ElementStub (TMPL-06) is pass-through for hit testing (Pitfall 3).
+// ---------------------------------------------------------------------------------------------
+
+fn build_hit_border(_cx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+    border_with_background()
+}
+
+#[test]
+fn element_stub_is_never_a_hit_test_result() {
+    use uno_element::element_stub::ElementStub;
+
+    let root = window(100.0, 100.0);
+    let grid = Grid::create();
+    let stub = ElementStub::create_with_builder(uno_element::TemplateFactory::new(build_hit_border));
+    support::set_f64(&stub, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&stub, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    support::append_child(&grid, &stub);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let point = Point { x: 50.0, y: 50.0 };
+    assert!(!contains(&hits_at(&root, 50.0, 50.0), &stub), "a stub has no content to hit");
+    let all = VisualTreeHelper::find_elements_in_host_coordinates_point(point, &grid, true);
+    assert!(!contains(&all, &stub), "a stub is skipped even when every element tests its bounds");
+
+    ElementStub::set_load(&stub, true);
+    root.layout().expect("layout");
+    let content = ElementStub::content(&stub).expect("materialized");
+    let hits = hits_at(&root, 50.0, 50.0);
+    assert!(contains(&hits, &content), "the real element is hit");
+    assert!(!contains(&hits, &stub), "the materialized stub is not");
+}
