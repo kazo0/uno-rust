@@ -237,6 +237,10 @@ fn tracer_alt_shows_access_keys_and_typing_b_invokes_the_second_control() {
 
 // ---- Task 2 helpers ----
 
+thread_local! {
+    static CHANGED_HANDLER_REGISTERED: Cell<bool> = const { Cell::new(false) };
+}
+
 fn new_root() -> support::TestRoot {
     let root = support::TestRoot::new(
         SizeF {
@@ -245,7 +249,15 @@ fn new_root() -> support::TestRoot {
         },
         1.0,
     );
-    let _token = access_key_manager::add_is_display_mode_enabled_changed(record_changed, std::ptr::null_mut());
+    CHANGED_HANDLER_REGISTERED.with(|registered| {
+        if !registered.get() {
+            registered.set(true);
+            let _token = access_key_manager::add_is_display_mode_enabled_changed(
+                record_changed,
+                std::ptr::null_mut(),
+            );
+        }
+    });
     root
 }
 
@@ -982,4 +994,154 @@ fn typing_without_display_mode_reaches_character_received() {
         ],
         "without display mode a character reaches CharacterReceived on the focused element"
     );
+}
+
+// ---- Task 3 behaviours ----
+
+fn xaml_root_of(root: &support::TestRoot) -> uno_element::XamlRoot {
+    root.content_root().xaml_root()
+}
+
+#[test]
+fn enter_display_mode_api_enters_and_second_call_is_noop() {
+    let (root, _grid, control_a, control_b) = two_controls_tree();
+    let (a, b) = (addr(&control_a), addr(&control_b));
+    let xaml_root = xaml_root_of(&root);
+
+    access_key_manager::enter_display_mode(&xaml_root);
+    assert!(access_key_manager::is_display_mode_enabled());
+    assert_eq!(changed_count(), 1, "IsDisplayModeEnabledChanged fires once on entry");
+    assert_eq!(
+        sorted_requests(&take_log()),
+        sorted_pairs(&[(a, ""), (b, "")])
+    );
+
+    // Calling it again while display mode is on changes nothing and raises no second event.
+    access_key_manager::enter_display_mode(&xaml_root);
+    assert_eq!(changed_count(), 1, "no second changed event");
+    assert!(take_log().is_empty(), "no second DisplayRequested");
+}
+
+#[test]
+fn exit_display_mode_api_dismisses_once_and_noop_when_off() {
+    let (root, _grid, control_a, control_b) = two_controls_tree();
+    let (a, b) = (addr(&control_a), addr(&control_b));
+    let xaml_root = xaml_root_of(&root);
+
+    // Calling ExitDisplayMode while off does nothing.
+    access_key_manager::exit_display_mode();
+    assert_eq!(changed_count(), 0);
+    assert!(take_log().is_empty());
+
+    access_key_manager::enter_display_mode(&xaml_root);
+    take_log();
+    access_key_manager::exit_display_mode();
+    assert!(!access_key_manager::is_display_mode_enabled());
+    assert_eq!(changed_count(), 2);
+    assert_eq!(sorted_dismissed(&take_log()), sorted_ids(&[a, b]));
+
+    // Calling it again while off changes nothing and raises nothing.
+    access_key_manager::exit_display_mode();
+    assert_eq!(changed_count(), 2);
+    assert!(take_log().is_empty());
+}
+
+#[test]
+fn two_content_roots_are_independent_and_display_mode_reports_any() {
+    let (root_one, _grid_one, a_one, b_one) = two_controls_tree();
+    let (root_two, _grid_two, a_two, b_two) = two_controls_tree();
+    let (a1, b1) = (addr(&a_one), addr(&b_one));
+    let (a2, b2) = (addr(&a_two), addr(&b_two));
+    let xaml_root_one = xaml_root_of(&root_one);
+    let xaml_root_two = xaml_root_of(&root_two);
+
+    // Entering on one root leaves the other untouched.
+    access_key_manager::enter_display_mode(&xaml_root_one);
+    assert!(access_key_manager::is_display_mode_enabled());
+    assert_eq!(changed_count(), 1);
+    let events = take_log();
+    assert_eq!(sorted_requests(&events), sorted_pairs(&[(a1, ""), (b1, "")]));
+    assert!(
+        !events.iter().any(|event| matches!(
+            event,
+            Event::Requested { element, .. } | Event::Dismissed { element } if *element == a2 || *element == b2
+        )),
+        "the second root receives no event"
+    );
+
+    // Entering on the second root keeps the thread-wide value true: no changed event.
+    access_key_manager::enter_display_mode(&xaml_root_two);
+    assert!(access_key_manager::is_display_mode_enabled());
+    assert_eq!(changed_count(), 1);
+    assert_eq!(
+        sorted_requests(&take_log()),
+        sorted_pairs(&[(a2, ""), (b2, "")])
+    );
+
+    // ExitDisplayMode exits every content root on the thread.
+    access_key_manager::exit_display_mode();
+    assert!(!access_key_manager::is_display_mode_enabled());
+    assert_eq!(changed_count(), 2);
+    assert_eq!(
+        sorted_dismissed(&take_log()),
+        sorted_ids(&[a1, b1, a2, b2])
+    );
+}
+
+#[test]
+fn are_key_tips_enabled_defaults_true_and_stores_false() {
+    assert!(
+        access_key_manager::are_key_tips_enabled(),
+        "AreKeyTipsEnabled defaults to true"
+    );
+    access_key_manager::set_are_key_tips_enabled(false);
+    assert!(!access_key_manager::are_key_tips_enabled());
+    access_key_manager::set_are_key_tips_enabled(true);
+    assert!(access_key_manager::are_key_tips_enabled());
+}
+
+#[test]
+fn handled_invoked_stops_further_default_processing() {
+    let (root, _grid, control_a, control_b) = two_controls_tree();
+    let (a, b) = (addr(&control_a), addr(&control_b));
+    // Start with focus on B so an unhandled invoke of A would visibly move focus to A.
+    assert!(UIElement::focus(&control_b, FocusState::Programmatic));
+    HANDLE_INVOKE.with(|handle| handle.set(true));
+
+    enter_display_mode_with_alt(&root);
+    take_log();
+    send(&root, &character("a"));
+
+    let events = take_log();
+    assert_eq!(sorted_invoked(&events), vec![a]);
+    assert_eq!(
+        UIElement::focus_state(&control_a),
+        FocusState::Unfocused,
+        "a handled AccessKeyInvoked does not focus the element"
+    );
+    assert_eq!(UIElement::focus_state(&control_b), FocusState::Programmatic);
+    assert_eq!(sorted_dismissed(&events), sorted_ids(&[a, b]));
+    assert!(!access_key_manager::is_display_mode_enabled());
+}
+
+#[test]
+fn unhandled_invoked_focuses_focusable_element_without_peer() {
+    let (root, _grid, control_a, control_b) = two_controls_tree();
+    let (a, b) = (addr(&control_a), addr(&control_b));
+    assert!(UIElement::focus(&control_b, FocusState::Programmatic));
+
+    enter_display_mode_with_alt(&root);
+    take_log();
+    send(&root, &character("a"));
+
+    let events = take_log();
+    assert_eq!(sorted_invoked(&events), vec![a]);
+    assert_eq!(
+        UIElement::focus_state(&control_a),
+        FocusState::Keyboard,
+        "an unhandled invoke falls back to focusing the element (no peer consulted)"
+    );
+    assert_eq!(UIElement::focus_state(&control_b), FocusState::Unfocused);
+    assert_eq!(sorted_dismissed(&events), sorted_ids(&[a, b]));
+    assert!(!access_key_manager::is_display_mode_enabled());
 }
