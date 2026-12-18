@@ -35,14 +35,16 @@ use uno_meta::tables::{
     PROP_RELATIVEPANEL_ALIGNRIGHTWITHPANEL, PROP_RELATIVEPANEL_ALIGNTOPWITH,
     PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL, PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH,
     PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL, PROP_RELATIVEPANEL_BELOW,
-    PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_CLIP,
-    PROP_UIELEMENT_KEYBOARDACCELERATORS, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM,
+    PROP_CONTROL_ISENABLED, PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF,
+    PROP_UIELEMENT_ACCESSKEY, PROP_UIELEMENT_ACCESSKEYSCOPEOWNER, PROP_UIELEMENT_CLIP,
+    PROP_UIELEMENT_ISACCESSKEYSCOPE, PROP_UIELEMENT_KEYBOARDACCELERATORS, PROP_UIELEMENT_OPACITY,
+    PROP_UIELEMENT_RENDERTRANSFORM,
     PROP_UIELEMENT_RENDERTRANSFORMORIGIN, PROP_UIELEMENT_USELAYOUTROUNDING,
     PROP_UIELEMENT_VISIBILITY, PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN,
     PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_BORDER, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
     TYPE_UIELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
 use uno_types::{Matrix, PointF, RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
@@ -56,9 +58,33 @@ use crate::transform::{IDENTITY_3X2, Transform, mat3x2_mul};
 pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_UIELEMENT),
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
+    validate_set: Some(ui_element_validate_set),
     on_property_changed: Some(ui_element_property_changed),
     ..ClassVTable::EMPTY
 };
+
+/// `UIElement::put_AccessKeyScopeOwnerImpl` (UIElement_Partial.cpp:3099-3124): the scope owner
+/// must be a `FlyoutBase`, `UIElement` or `TextElement`, and a `UIElement` owner must have
+/// `IsAccessKeyScope` set; otherwise the write fails with `E_INVALIDARG` and nothing changes.
+fn ui_element_validate_set(
+    _object: &DependencyObject,
+    property: PropertyIndex,
+    value: &Value,
+) -> Result<(), PropertyError> {
+    if property != PropertyIndex(PROP_UIELEMENT_ACCESSKEYSCOPEOWNER) {
+        return Ok(());
+    }
+    let Value::Object(owner) = value else {
+        return Ok(());
+    };
+    if !crate::access_keys::is_valid_ak_owner_type(owner) {
+        return Err(PropertyError::InvalidValue);
+    }
+    if is_ui_element(owner) && !crate::access_keys::is_access_key_scope(owner) {
+        return Err(PropertyError::InvalidValue);
+    }
+    Ok(())
+}
 
 /// `CUIElement::OnPropertySet` (uielement.cpp:763-1060): a property whose metadata carries
 /// `AffectsMeasure`/`AffectsArrange` propagates layout dirty to the element and its ancestors
@@ -78,6 +104,30 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
         && matches!(change.new_value, Value::Bool(false))
     {
         crate::pointer_capture::release_all_for(object);
+    }
+    // Access-key property hooks, each at the site upstream calls the export from:
+    // `uielement.cpp:799` (Visibility), `:1014` (AccessKey), `:6230` (IsEnabled).
+    if change.property == PropertyIndex(PROP_UIELEMENT_VISIBILITY)
+        && change.old_value != change.new_value
+    {
+        crate::access_keys::on_visibility_property_changed(
+            object,
+            !matches!(change.new_value, Value::Enum(1)),
+        );
+    }
+    if change.property == PropertyIndex(PROP_UIELEMENT_ACCESSKEY) {
+        crate::access_keys::on_access_key_property_changed(object);
+    }
+    if change.property == PropertyIndex(PROP_UIELEMENT_ISACCESSKEYSCOPE)
+        || change.property == PropertyIndex(PROP_UIELEMENT_ACCESSKEYSCOPEOWNER)
+    {
+        crate::access_keys::on_scope_property_changed(object);
+    }
+    if change.property == PropertyIndex(PROP_CONTROL_ISENABLED) {
+        crate::access_keys::on_is_enabled_property_changed(
+            object,
+            matches!(change.new_value, Value::Bool(true)),
+        );
     }
     // A focused element (or focused descendant) that is collapsed or disabled hands focus to
     // the next focusable element (TREE-06; uielement.cpp:6481, Control.cpp:1503).

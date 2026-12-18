@@ -243,6 +243,9 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             InputResult::default()
         }
         InputKind::Deactivated => {
+            // Window deactivation exits access-key display mode (plan 05-22 must-have; the
+            // pinned upstream has no deactivation call site, the nearest is ProcessWindowMove).
+            crate::access_keys::exit_access_key_mode(root);
             // `Popup::OnWindowActivated` -> `OnXamlLostFocus` (Popup_Partial.cpp:424-469):
             // window deactivation closes open light-dismiss-enabled popups with a child.
             crate::popup_root::on_window_deactivated(root.state());

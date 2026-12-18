@@ -272,6 +272,14 @@ fn keyboard_target(root: &ContentRoot) -> Option<Strong<DependencyObject>> {
 /// then the default-processing steps in WinUI's order. Only routing is implemented in plan
 /// 05-13; each later step is listed at the point it will run.
 pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
+    // KeyboardInputProcessor.cpp:146: access keys see key down before XAML routes it; when the
+    // access-key layer consumes the key, routing is skipped.
+    if crate::access_keys::try_process_input_for_access_key(
+        root,
+        &crate::access_keys::message_from_key_event(event, false),
+    ) {
+        return true;
+    }
     let Some(target) = keyboard_target(root) else {
         return false;
     };
@@ -406,6 +414,13 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
 /// `ProcessXCPKeyup` (KeyboardInputProcessor.cpp:298-404): resolve target, raise `PreviewKeyUp`
 /// tunnelling, raise `KeyUp` bubbling.
 pub(crate) fn process_key_up(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
+    // KeyboardInputProcessor.cpp:146: access keys see key up before XAML routes it.
+    if crate::access_keys::try_process_input_for_access_key(
+        root,
+        &crate::access_keys::message_from_key_event(event, true),
+    ) {
+        return true;
+    }
     let Some(target) = keyboard_target(root) else {
         return false;
     };
@@ -439,6 +454,15 @@ pub(crate) fn process_character(root: &ContentRoot, event: &InputEvent<'_>) -> b
     let key_status = key_status_from_input(event, false);
     let mut handled = false;
     for unit in event.text.encode_utf16() {
+        // KeyboardInputProcessor.cpp:674-681: a character goes to the access-key layer first;
+        // when it is consumed, or while display mode is active, CharacterReceived is skipped.
+        let message = crate::access_keys::message_from_character(event, unit);
+        if crate::access_keys::try_process_input_for_access_key(root, &message)
+            || crate::access_keys::is_display_mode_active(root)
+        {
+            handled = true;
+            continue;
+        }
         let mut routed_args = RoutedEventArgs::new();
         routed_args.set_payload(CharacterReceivedRoutedEventArgs::new(unit, key_status));
         // KeyboardInputProcessor.cpp:725-733: CharacterReceived is raised bubbling from the

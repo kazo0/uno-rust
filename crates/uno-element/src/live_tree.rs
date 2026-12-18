@@ -109,6 +109,9 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
     while let Some((element, children_done)) = stack.pop() {
         if children_done {
             event_manager::add_requests_in_order(&element);
+            // `CUIElement::EnterImpl` (uielement.cpp:1485-1490): an entering element joins the
+            // access-key scope while display mode is on.
+            crate::access_keys::on_element_entering(&element);
             continue;
         }
         if is_live(&element) {
@@ -151,6 +154,10 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         if is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index()) {
             event_manager::queue_unloaded(&element);
         }
+        // `CDependencyObject::LeaveImpl` (depends.cpp:1300-1307): a leaving element leaves the
+        // access-key scope while display mode is on. Runs while the live flag is still set so
+        // the scope-owner validity check (`IsValidAKElement`) sees the leaving element.
+        crate::access_keys::on_element_leaving(&element);
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
         // A focused element that leaves the tree hands focus to the next focusable element
         // (`CControl::LeaveImpl`, Control.cpp:367); it is no longer live, so no event is
