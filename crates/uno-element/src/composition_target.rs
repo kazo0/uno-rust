@@ -47,6 +47,8 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
     update_layout(root)?;
+    // KeyTip popups are created and positioned after layout (plan 05-23).
+    let key_tips_changed = crate::key_tip_manager::update_key_tips(root);
     // The focus-visual overlay is rebuilt from the focused element after layout (plan 05-15)
     // and attached above the content visual.
     let focus_overlay = crate::focus_rect::update_overlay(root);
@@ -70,7 +72,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     } else {
         container.children().remove_all();
     }
-    Ok(uno_anim::time_manager::has_active_timelines() || !layout_is_clean(root))
+    Ok(uno_anim::time_manager::has_active_timelines() || !layout_is_clean(root) || key_tips_changed)
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
