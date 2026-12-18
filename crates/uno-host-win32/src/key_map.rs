@@ -378,6 +378,61 @@ impl PressedKeys {
     }
 }
 
+/// Builds a `Resize` event in DIPs from a physical pixel size and scale. A zero (minimised) or
+/// non-finite size, or a non-finite/non-positive scale, produces no event.
+pub fn resize_event(
+    width_px: u32,
+    height_px: u32,
+    scale: f64,
+    timestamp_ns: u64,
+) -> Option<InputEvent<'static>> {
+    if width_px == 0 || height_px == 0 || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    Some(
+        InputEvent::new(InputKind::Resize, timestamp_ns)
+            .with_size(width_px as f64 / scale, height_px as f64 / scale)
+            .with_scale(scale),
+    )
+}
+
+/// Builds a `ScaleChanged` event; a non-finite or non-positive scale produces no event.
+pub fn scale_event(scale: f64, timestamp_ns: u64) -> Option<InputEvent<'static>> {
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    Some(InputEvent::new(InputKind::ScaleChanged, timestamp_ns).with_scale(scale))
+}
+
+/// Builds an `Activated` (`active`) or `Deactivated` event.
+pub fn activation_event(active: bool, timestamp_ns: u64) -> InputEvent<'static> {
+    let kind = if active {
+        InputKind::Activated
+    } else {
+        InputKind::Deactivated
+    };
+    InputEvent::new(kind, timestamp_ns)
+}
+
+/// Drains the pressed-key set into `KeyUp` events so a focus loss cannot leave keys stuck in the
+/// core (T-05-26).
+pub fn release_all(keys: &mut PressedKeys, timestamp_ns: u64) -> Vec<InputEvent<'static>> {
+    keys.keys
+        .drain(..)
+        .map(|key| {
+            key_event_raw(
+                key.key,
+                false,
+                false,
+                key.scan_code,
+                key.extended,
+                0,
+                timestamp_ns,
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -502,5 +557,68 @@ mod tests {
         assert!(keys.is_empty());
         keys.press(0, 0, false); // VirtualKey.None is not tracked
         assert!(keys.is_empty());
+    }
+
+    #[test]
+    fn resize_converts_pixels_to_dips_at_scale() {
+        let event = resize_event(1200, 800, 1.5, 10).expect("resize event");
+        assert_eq!(event.kind, InputKind::Resize);
+        assert!((event.width - 800.0).abs() < 0.01, "width was {}", event.width);
+        assert!((event.height - 533.3333).abs() < 0.01, "height was {}", event.height);
+        assert!((event.scale - 1.5).abs() < 1e-9, "scale was {}", event.scale);
+        assert_eq!(event.timestamp_ns, 10);
+        assert_eq!(event.validate(), Ok(()));
+    }
+
+    #[test]
+    fn zero_size_or_invalid_scale_resize_produces_no_event() {
+        assert!(resize_event(0, 0, 1.5, 10).is_none());
+        assert!(resize_event(0, 800, 1.5, 10).is_none());
+        assert!(resize_event(1200, 800, f64::NAN, 10).is_none());
+        assert!(resize_event(1200, 800, 0.0, 10).is_none());
+        assert!(resize_event(1200, 800, -1.0, 10).is_none());
+    }
+
+    #[test]
+    fn scale_event_carries_scale_and_rejects_invalid() {
+        let event = scale_event(2.0, 20).expect("scale event");
+        assert_eq!(event.kind, InputKind::ScaleChanged);
+        assert!((event.scale - 2.0).abs() < 1e-9, "scale was {}", event.scale);
+        assert_eq!(event.timestamp_ns, 20);
+        assert_eq!(event.validate(), Ok(()));
+        assert!(scale_event(0.0, 20).is_none());
+        assert!(scale_event(-1.0, 20).is_none());
+        assert!(scale_event(f64::INFINITY, 20).is_none());
+        assert!(scale_event(f64::NAN, 20).is_none());
+    }
+
+    #[test]
+    fn activation_event_maps_to_activated_and_deactivated() {
+        let gained = activation_event(true, 30);
+        assert_eq!(gained.kind, InputKind::Activated);
+        assert_eq!(gained.timestamp_ns, 30);
+        let lost = activation_event(false, 31);
+        assert_eq!(lost.kind, InputKind::Deactivated);
+        assert_eq!(lost.timestamp_ns, 31);
+    }
+
+    #[test]
+    fn release_all_emits_key_up_for_every_pressed_key_and_clears() {
+        let mut keys = PressedKeys::new();
+        keys.press(65, 0x1E, false);
+        keys.press(160, 0x2A, false);
+        let events = release_all(&mut keys, 40);
+        assert_eq!(events.len(), 2);
+        assert!(keys.is_empty());
+        for event in &events {
+            assert_eq!(event.kind, InputKind::KeyUp);
+            assert_eq!(event.timestamp_ns, 40);
+            assert_eq!(event.flags & UNO_INPUT_FLAG_KEY_WAS_DOWN, 0);
+        }
+        assert_eq!(events[0].key, 65);
+        assert_eq!(events[0].scan_code, 0x1E);
+        assert_eq!(events[1].key, 160);
+        assert_eq!(events[1].scan_code, 0x2A);
+        assert!(release_all(&mut keys, 41).is_empty());
     }
 }

@@ -66,3 +66,52 @@ fn scale_factor_change_relayouts_at_the_new_scale() {
     host.apply_window_metrics((480, 360), 0.0);
     assert_eq!(host.root().rasterization_scale(), 1.5);
 }
+
+/// Resize and ScaleChanged through `ElementHost::input` (the `window_input` entry) set the root's
+/// DIP size and rasterization scale, and the next frame commits at the new metrics.
+#[test]
+fn resize_and_scale_events_through_input_update_the_root() {
+    let _queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    let host = ElementHost::new(&ElementHostOptions {
+        committed_fonts: true,
+        package_root: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/assets/package").into()),
+    })
+    .expect("element host");
+    host.set_content(Border::create()).expect("content");
+    host.frame(FrameInfo {
+        now_ns: 0,
+        size_px: (320, 240),
+        scale: 1.0,
+    })
+    .expect("frame at 1.0");
+
+    let resize = uno_host_win32::key_map::resize_event(1200, 800, 1.5, 1).expect("resize event");
+    host.input(&resize).expect("resize input");
+    assert!((host.root().size().width - 800.0).abs() < 0.01, "width {}", host.root().size().width);
+    assert!((host.root().size().height - 533.3333).abs() < 0.01);
+    // A Resize carries the DIP size; the scale change itself is the ScaleChanged event.
+    assert_eq!(host.root().rasterization_scale(), 1.0);
+    assert_eq!(uno_imaging::display_scale(), 1.5);
+
+    let scale = uno_host_win32::key_map::scale_event(2.0, 2).expect("scale event");
+    host.input(&scale).expect("scale input");
+    assert_eq!(host.root().rasterization_scale(), 2.0);
+    assert_eq!(uno_imaging::display_scale(), 2.0);
+
+    let resize_at_2 = uno_host_win32::key_map::resize_event(1200, 800, 2.0, 3).expect("resize at 2");
+    host.input(&resize_at_2).expect("resize input at 2");
+    assert!((host.root().size().width - 600.0).abs() < 0.01);
+
+    let snapshot = host
+        .frame(FrameInfo {
+            now_ns: 16_666_667,
+            size_px: (1200, 800),
+            scale: 2.0,
+        })
+        .expect("frame at 2.0");
+    assert_eq!(snapshot.size_px, (1200, 800));
+}

@@ -517,9 +517,37 @@ impl ApplicationHandler<HostEvent> for Handler {
                     if let Some(SurfaceState::Software(soft)) = &mut core.surface {
                         let _ = soft.resize(size.width, size.height);
                     }
+                    let scale = core.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                    let now = core.now_ns();
+                    if let Some(event) = key_map::resize_event(size.width, size.height, scale, now) {
+                        core.deliver_input(&event);
+                    }
                     if let Some(window) = &core.window {
                         window.request_redraw();
                     }
+                });
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                with_core(|core| {
+                    let now = core.now_ns();
+                    if let Some(event) = key_map::scale_event(scale_factor, now) {
+                        core.deliver_input(&event);
+                    }
+                    if let Some(window) = &core.window {
+                        window.request_redraw();
+                    }
+                });
+            }
+            WindowEvent::Focused(focused) => {
+                with_core(|core| {
+                    let now = core.now_ns();
+                    if !focused {
+                        for event in key_map::release_all(&mut core.pressed_keys, now) {
+                            core.deliver_input(&event);
+                        }
+                    }
+                    let event = key_map::activation_event(focused, now);
+                    core.deliver_input(&event);
                 });
             }
             WindowEvent::ModifiersChanged(modifiers) => {
