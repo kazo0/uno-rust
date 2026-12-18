@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "331accc07a430a24",
+  "fingerprint": "ae787ada6891e57e",
   "types": [
     {
       "id": 22,
@@ -10191,7 +10191,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Child"
     },
     {
       "id": 3,
@@ -11683,7 +11684,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Width"
     },
     {
       "id": 235,
@@ -12504,7 +12506,8 @@
       ],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Content"
     },
     {
       "id": 249,
@@ -13344,7 +13347,8 @@
       ],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Content"
     },
     {
       "id": 260,
@@ -14255,7 +14259,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Header"
     },
     {
       "id": 265,
@@ -14572,7 +14577,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Content"
     },
     {
       "id": 276,
@@ -17218,7 +17224,8 @@
       ],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Items"
     },
     {
       "id": 321,
@@ -19117,7 +19124,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Children"
     },
     {
       "id": 350,
@@ -22228,7 +22236,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Child"
     },
     {
       "id": 393,
@@ -24312,7 +24321,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Blocks"
     },
     {
       "id": 421,
@@ -24480,7 +24490,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Height"
     },
     {
       "id": 423,
@@ -25570,7 +25581,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "ZoomedInView"
     },
     {
       "id": 436,
@@ -27667,7 +27679,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Inlines"
     },
     {
       "id": 451,
@@ -28473,7 +28486,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Header"
     },
     {
       "id": 463,
@@ -28714,7 +28728,8 @@
       ],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Header"
     },
     {
       "id": 467,
@@ -28914,7 +28929,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Content"
     },
     {
       "id": 470,
@@ -29054,7 +29070,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Child"
     },
     {
       "id": 472,
@@ -31493,7 +31510,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Child"
     },
     {
       "id": 523,
@@ -31588,7 +31606,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Inlines"
     },
     {
       "id": 527,
@@ -31622,7 +31641,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Text"
     },
     {
       "id": 528,
@@ -31647,7 +31667,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Inlines"
     },
     {
       "id": 529,
@@ -33510,7 +33531,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Actions"
     },
     {
       "id": 557,
@@ -36453,7 +36475,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "NameValue"
     },
     {
       "id": 987,
@@ -40497,7 +40520,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Storyboard"
     },
     {
       "id": 681,
@@ -40675,7 +40699,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "KeyFrames"
     },
     {
       "id": 686,
@@ -41152,7 +41177,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "KeyFrames"
     },
     {
       "id": 701,
@@ -41978,7 +42004,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "KeyFrames"
     },
     {
       "id": 729,
@@ -42148,7 +42175,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "KeyFrames"
     },
     {
       "id": 734,
@@ -43011,7 +43039,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Children"
     },
     {
       "id": 757,
@@ -44120,7 +44149,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Children"
     },
     {
       "id": 784,
@@ -44172,7 +44202,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "GradientStops"
     },
     {
       "id": 785,
@@ -44236,7 +44267,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Color"
     },
     {
       "id": 787,
@@ -45297,7 +45329,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "ProjectionMatrix"
     },
     {
       "id": 813,
@@ -45664,7 +45697,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Segments"
     },
     {
       "id": 820,
@@ -45716,7 +45750,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Figures"
     },
     {
       "id": 822,
@@ -45983,7 +46018,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Points"
     },
     {
       "id": 829,
@@ -46010,7 +46046,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Points"
     },
     {
       "id": 830,
@@ -46037,7 +46074,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Points"
     },
     {
       "id": 831,
@@ -46441,7 +46479,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Color"
     },
     {
       "id": 841,
@@ -46748,7 +46787,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Children"
     },
     {
       "id": 850,
@@ -49004,7 +49044,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Setters"
     },
     {
       "id": 891,
@@ -51133,7 +51174,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Storyboard"
     },
     {
       "id": 911,
@@ -51230,7 +51272,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "States"
     },
     {
       "id": 913,
@@ -51366,7 +51409,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Storyboard"
     },
     {
       "id": 915,
@@ -51520,7 +51564,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Content"
     },
     {
       "id": 916,

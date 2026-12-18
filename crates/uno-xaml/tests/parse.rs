@@ -78,7 +78,12 @@ fn tracer_positions_follow_lines_and_columns() {
         .nodes
         .iter()
         .filter_map(|n| match n {
-            XamlNode::StartObject { pos, .. } | XamlNode::StartProperty { pos, .. } => Some(*pos),
+            XamlNode::StartObject { pos, .. }
+            | XamlNode::StartProperty {
+                pos,
+                implicit: false,
+                ..
+            } => Some(*pos),
             _ => None,
         })
         .collect();
@@ -311,7 +316,7 @@ fn directive_nodes_for_every_x_directive() {
         XamlNode::Directive { pos, .. } => Some(*pos),
         _ => None,
     });
-    assert_eq!(first, Some(at(1, 69)));
+    assert_eq!(first, Some(at(1, 67)));
     assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
 }
 

@@ -42,3 +42,28 @@ pub fn resolve_type(ns: XamlNamespace<'_>, local: &str) -> Option<TypeIndex> {
 pub fn resolve_property(owner: TypeIndex, name: &str) -> Option<PropertyIndex> {
     metadata_api::property_by_name(owner, name)
 }
+
+/// The content property of a type, declared on it or inherited (`[ContentProperty]`).
+pub fn content_property(ty: TypeIndex) -> Option<PropertyIndex> {
+    std::iter::once(ty)
+        .chain(metadata_api::bases(ty))
+        .find_map(|t| uno_meta::tables::content_property(t).map(|name| (t, name)))
+        .and_then(|(t, name)| metadata_api::property_by_name(t, name))
+}
+
+/// Whether a property's value is a collection (or dictionary): objects inside it are adds.
+pub fn is_collection_property(prop: PropertyIndex) -> bool {
+    metadata_api::property_info(prop)
+        .is_some_and(|p| p.flags() & uno_meta::tables::PROP_FLAG_COLLECTION != 0)
+}
+
+/// Whether a type is itself a collection or dictionary, so bare children are its items.
+pub fn is_collection_type(ty: TypeIndex) -> bool {
+    std::iter::once(ty)
+        .chain(metadata_api::bases(ty))
+        .filter_map(metadata_api::type_info)
+        .any(|t| {
+            let short = t.name().rsplit('.').next().unwrap_or_default();
+            short.ends_with("Collection") || short == "ResourceDictionary"
+        })
+}
