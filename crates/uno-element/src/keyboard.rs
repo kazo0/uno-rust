@@ -28,9 +28,11 @@ use uno_base::Strong;
 use uno_host::input_event::{
     InputEvent, UNO_INPUT_FLAG_KEY_EXTENDED, UNO_INPUT_FLAG_KEY_MENU, UNO_INPUT_FLAG_KEY_WAS_DOWN,
 };
+use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
     EVENT_UIELEMENT_PREVIEWKEYDOWN, EVENT_UIELEMENT_PREVIEWKEYUP,
+    PROP_UIELEMENT_XYFOCUSKEYBOARDNAVIGATION,
 };
 use uno_props::DependencyObject;
 use uno_props::events::{EventIndex, RoutedEventArgs};
@@ -40,9 +42,21 @@ use crate::event_manager::{raise_routed_event, raise_tunneling_event};
 use crate::focus_events::{FocusNavigationDirection, FocusState};
 use crate::focus_manager::FocusManager;
 use crate::live_tree::is_live;
+use crate::ui_element::is_ui_element;
+use crate::xy_focus::{
+    XY_FOCUS_KEYBOARD_NAVIGATION_DISABLED, XY_FOCUS_KEYBOARD_NAVIGATION_ENABLED,
+};
 
 /// `Windows.System.VirtualKey::Tab`.
 const VIRTUAL_KEY_TAB: u32 = 9;
+/// `Windows.System.VirtualKey::Left`.
+const VIRTUAL_KEY_LEFT: u32 = 37;
+/// `Windows.System.VirtualKey::Up`.
+const VIRTUAL_KEY_UP: u32 = 38;
+/// `Windows.System.VirtualKey::Right`.
+const VIRTUAL_KEY_RIGHT: u32 = 39;
+/// `Windows.System.VirtualKey::Down`.
+const VIRTUAL_KEY_DOWN: u32 = 40;
 
 /// `Windows.System.VirtualKeyModifiers::Control` bit.
 pub const VIRTUAL_KEY_MODIFIER_CONTROL: u32 = 1;
@@ -200,6 +214,40 @@ fn key_status_from_input(event: &InputEvent<'_>, is_key_released: bool) -> CoreP
     }
 }
 
+/// `FocusSelection::GetNavigationDirectionForKeyboardArrow` (FocusSelection.cpp:40-50): the XY
+/// direction of an arrow key, or `None` for every other key.
+fn arrow_direction(key: u32) -> Option<FocusNavigationDirection> {
+    match key {
+        VIRTUAL_KEY_LEFT => Some(FocusNavigationDirection::Left),
+        VIRTUAL_KEY_UP => Some(FocusNavigationDirection::Up),
+        VIRTUAL_KEY_RIGHT => Some(FocusNavigationDirection::Right),
+        VIRTUAL_KEY_DOWN => Some(FocusNavigationDirection::Down),
+        _ => None,
+    }
+}
+
+/// Resolves the `XYFocusKeyboardNavigation` scope for a focused element by walking up the tree
+/// (`FocusSelection::TryDirectionalFocus`, FocusSelection.h:61-90; `UnoFocusInputHandler`
+/// `TryHandleDirectionalFocus`): the first `Enabled` element is the search root, a `Disabled`
+/// element stops the walk (no directional focus), and `Auto` keeps walking. `None` means
+/// directional focus is not enabled anywhere on the chain.
+fn directional_focus_scope(focused: &uno_base::Strong<DependencyObject>) -> Option<uno_base::Strong<DependencyObject>> {
+    let mut current = Some(focused.clone());
+    while let Some(element) = current {
+        if is_ui_element(&element) {
+            match element.get_value(PropertyIndex(PROP_UIELEMENT_XYFOCUSKEYBOARDNAVIGATION)) {
+                uno_props::Value::Enum(XY_FOCUS_KEYBOARD_NAVIGATION_ENABLED) => {
+                    return Some(element);
+                }
+                uno_props::Value::Enum(XY_FOCUS_KEYBOARD_NAVIGATION_DISABLED) => return None,
+                _ => {}
+            }
+        }
+        current = element.parent();
+    }
+    None
+}
+
 /// `GetKeyRoutedSource` (KeyboardInputProcessor.cpp:752-773): the focused element of the root
 /// when it is still live in the tree, else the root visual. Returns `None` when the root has no
 /// visual at all.
@@ -259,6 +307,20 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
         if crate::focus_manager::try_move_focus_in_root(root, direction, FocusState::Keyboard) {
             routed_args.set_handled(true);
         }
+    }
+
+    // 05-17: arrow keys drive XY focus when an ancestor (or the focused element) has
+    // `XYFocusKeyboardNavigation` enabled (`FocusSelection.h:61-90`, `eventmgr.cpp:1389-1396`).
+    // The key is reported handled when focus moved; a `Disabled` scope or no enabled ancestor
+    // leaves the key alone.
+    if !routed_args.handled()
+        && let Some(direction) = arrow_direction(event.key)
+        && let Some(focused) = FocusManager::get_focused_element(&root.xaml_root())
+        && is_live(&focused)
+        && let Some(scope) = directional_focus_scope(&focused)
+        && crate::focus_manager::try_directional_focus_in_root(root, direction, &scope)
+    {
+        routed_args.set_handled(true);
     }
 
     routed_args.handled()

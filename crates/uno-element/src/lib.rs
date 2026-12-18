@@ -116,6 +116,7 @@ pub mod visual_tree_helper;
 pub mod wrap_grid;
 pub mod xaml_composition_brush_base;
 pub mod xaml_root;
+pub mod xy_focus;
 
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use border::Border;

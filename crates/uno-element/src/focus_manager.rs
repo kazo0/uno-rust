@@ -76,6 +76,7 @@ use uno_meta::tables::{
 };
 use uno_props::events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs};
 use uno_props::{DependencyObject, PropertyChange, Value};
+use uno_types::Rect;
 
 use crate::content_root::{ContentRoot, ContentRootState, root_state_for_element};
 use crate::event_manager::raise_routed_event;
@@ -88,6 +89,7 @@ use crate::focus_properties;
 use crate::live_tree::{children_of, is_live_object};
 use crate::ui_element::{is_self_or_ancestor, is_ui_element};
 use crate::xaml_root::XamlRoot;
+use crate::xy_focus::{XyFocus, XyFocusOptions, XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NONE};
 
 const LOST_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_LOSTFOCUS);
 const GOT_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_GOTFOCUS);
@@ -114,6 +116,9 @@ pub(crate) struct FocusRootState {
     /// `m_currentFocusOperationCancellable`: false once a non-cancellable change (window
     /// activation) starts.
     current_operation_cancellable: bool,
+    /// `m_xyFocus` (`focusmgr.h`): the XY heuristic and remembered travel band of this root's
+    /// focus manager (plan 05-17).
+    xy_focus: XyFocus,
 }
 
 impl Default for FocusRootState {
@@ -124,6 +129,7 @@ impl Default for FocusRootState {
             focus_locked: false,
             ignore_focus_lock: false,
             current_operation_cancellable: true,
+            xy_focus: XyFocus::default(),
         }
     }
 }
@@ -185,13 +191,16 @@ impl FocusMovement {
 }
 
 /// `Microsoft.UI.Xaml.Input.FindNextElementOptions`: options for `FindNextElement` and
-/// `TryMoveFocus` (`FocusManager.cpp:990-1077`). Plan 05-15 handles `SearchRoot`; the XY-focus
-/// fields (`ExclusionRect`, `HintRect`, `XYFocusNavigationStrategyOverride`, `IgnoreOcclusivity`)
-/// are plan 05-17.
+/// `TryMoveFocus` (`FocusManager.cpp:990-1077`). `SearchRoot` was added in plan 05-15; the
+/// XY-focus fields (`ExclusionRect`, `HintRect`, `XYFocusNavigationStrategyOverride`) are plan
+/// 05-17.
 #[derive(Clone, Default)]
 pub struct FindNextElementOptions {
     /// `SearchRoot`: the element whose subtree is searched; `None` searches the root.
     pub search_root: Option<Strong<DependencyObject>>,
+    /// `XYFocusNavigationStrategyOverride`: an `XYFocusNavigationStrategyOverride` value
+    /// (0 = `None`, the default).
+    pub xy_focus_navigation_strategy_override: i64,
 }
 
 impl FindNextElementOptions {
@@ -204,7 +213,15 @@ impl FindNextElementOptions {
     pub fn with_search_root(search_root: Strong<DependencyObject>) -> Self {
         FindNextElementOptions {
             search_root: Some(search_root),
+            ..FindNextElementOptions::default()
         }
+    }
+
+    /// Options with an `XYFocusNavigationStrategyOverride` (an
+    /// `XYFocusNavigationStrategyOverride` value).
+    pub fn with_strategy_override(mut self, strategy_override: i64) -> Self {
+        self.xy_focus_navigation_strategy_override = strategy_override;
+        self
     }
 }
 
@@ -305,9 +322,10 @@ impl FocusManager {
         focus_properties::last_focusable_element(search_root)
     }
 
-    /// `FocusManager.TryMoveFocus(direction)` for `Next` and `Previous` (FocusManager.cpp:192,
-    /// focusmgr.cpp:2522): moves focus to the next/previous tab stop with `focus_state` and
-    /// returns whether focus moved. Directional (Up/Down/Left/Right) navigation is plan 05-17.
+    /// `FocusManager.TryMoveFocus(direction)` (FocusManager.cpp:192, focusmgr.cpp:2522): moves
+    /// focus in `direction` with `focus_state` and returns whether focus moved. `Next` and
+    /// `Previous` move to the next/previous tab stop; `Up`, `Down`, `Left` and `Right` run the
+    /// XY focus search (plan 05-17).
     pub fn try_move_focus(direction: FocusNavigationDirection, focus_state: FocusState) -> bool {
         try_move_focus_for_direction(direction, focus_state, None)
     }
@@ -323,27 +341,39 @@ impl FocusManager {
     }
 
     /// `FocusManager.FindNextElement(direction[, options])` (`FocusManager.cpp:968-1077`,
-    /// focusmgr.cpp:2580): the element Tab / Shift+Tab would focus, without moving focus.
+    /// focusmgr.cpp:2580): the element navigation in `direction` would focus, without moving
+    /// focus.
     pub fn find_next_element(
         direction: FocusNavigationDirection,
         options: Option<&FindNextElementOptions>,
     ) -> Option<Strong<DependencyObject>> {
-        if direction != FocusNavigationDirection::Next
-            && direction != FocusNavigationDirection::Previous
+        if direction == FocusNavigationDirection::Next
+            || direction == FocusNavigationDirection::Previous
         {
-            // Up/Down/Left/Right are XY focus, plan 05-17.
+            let (root_state, scope) = navigation_root_state(options)?;
+            let root_visual = root_state.root_visual()?;
+            let focused = root_state.focus_state().borrow().focused_element();
+            return get_tab_stop_candidate_element(
+                &root_visual,
+                scope.as_ref(),
+                focused.as_ref(),
+                direction == FocusNavigationDirection::Previous,
+                true,
+            );
+        }
+        if !is_directional(direction) {
             return None;
         }
         let (root_state, scope) = navigation_root_state(options)?;
         let root_visual = root_state.root_visual()?;
-        let focused = root_state.focus_state().borrow().focused_element();
-        get_tab_stop_candidate_element(
-            &root_visual,
-            scope.as_ref(),
-            focused.as_ref(),
-            direction == FocusNavigationDirection::Previous,
-            true,
-        )
+        let focused = root_state.focus_state().borrow().focused_element()?;
+        let focused_bounds = crate::xy_focus::tree_walker::get_bounds_for_ranking(&focused);
+        let mut xy_options = xy_focus_options(options, focused_bounds, false);
+        xy_options.search_root = scope;
+        let mut state = root_state.focus_state().borrow_mut();
+        state
+            .xy_focus
+            .get_next_focusable_element(direction, Some(&focused), &root_visual, false, &xy_options)
     }
 
     /// `FocusManager.FindFirstFocusableElement(searchScope)`; `None` searches the root
@@ -1770,21 +1800,138 @@ fn navigation_root_state(
 
 /// `FocusManager.TryMoveFocus(direction)` for `Next` and `Previous` (FocusManager.cpp:192,
 /// focusmgr.cpp:2522): find the tab stop candidate and move focus to it with `focus_state`.
+/// `Up`/`Down`/`Left`/`Right` run the XY focus search (`focusmgr.cpp:2522-2568`).
 fn try_move_focus_for_direction(
     direction: FocusNavigationDirection,
     focus_state: FocusState,
     options: Option<&FindNextElementOptions>,
 ) -> bool {
-    if direction != FocusNavigationDirection::Next
-        && direction != FocusNavigationDirection::Previous
+    if direction == FocusNavigationDirection::Next
+        || direction == FocusNavigationDirection::Previous
     {
-        // Up/Down/Left/Right are XY focus, plan 05-17.
+        let Some((root_state, scope)) = navigation_root_state(options) else {
+            return false;
+        };
+        return try_move_focus_for_root_state(&root_state, scope.as_ref(), direction, focus_state);
+    }
+    if !is_directional(direction) {
         return false;
     }
     let Some((root_state, scope)) = navigation_root_state(options) else {
         return false;
     };
-    try_move_focus_for_root_state(&root_state, scope.as_ref(), direction, focus_state)
+    let Some(focused) = root_state.focus_state().borrow().focused_element() else {
+        raise_no_focus_candidate_found(&root_state, direction);
+        return false;
+    };
+    let focused_bounds = crate::xy_focus::tree_walker::get_bounds_for_ranking(&focused);
+    let mut xy_options = xy_focus_options(options, focused_bounds, false);
+    xy_options.search_root = scope;
+    try_move_focus_directional(&root_state, direction, focus_state, &xy_options)
+}
+
+/// Whether `direction` is one of the XY focus directions.
+fn is_directional(direction: FocusNavigationDirection) -> bool {
+    matches!(
+        direction,
+        FocusNavigationDirection::Up
+            | FocusNavigationDirection::Down
+            | FocusNavigationDirection::Left
+            | FocusNavigationDirection::Right
+    )
+}
+
+/// Builds the XY options for one navigation call from the public options and the focused
+/// element's bounds (`FocusManager.cpp:1002-1071`, `focusmgr.cpp:2655-2660`).
+fn xy_focus_options(
+    options: Option<&FindNextElementOptions>,
+    focused_element_bounds: Rect,
+    should_consider_xy_focus_keyboard_navigation: bool,
+) -> XyFocusOptions {
+    XyFocusOptions {
+        search_root: options.and_then(|options| options.search_root.clone()),
+        focused_element_bounds,
+        should_consider_xy_focus_keyboard_navigation,
+        update_manifold: true,
+        navigation_strategy_override: options.map_or(
+            XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NONE,
+            |options| options.xy_focus_navigation_strategy_override,
+        ),
+    }
+}
+
+/// `CFocusManager::FindNextFocus` directional branch (`focusmgr.cpp:2629-2678`): finds the XY
+/// candidate for `direction` without moving focus.
+fn find_directional_candidate(
+    root_state: &Rc<ContentRootState>,
+    direction: FocusNavigationDirection,
+    options: &XyFocusOptions,
+    update_manifolds: bool,
+) -> Option<Strong<DependencyObject>> {
+    let root_visual = root_state.root_visual()?;
+    let focused = root_state.focus_state().borrow().focused_element()?;
+    let mut state = root_state.focus_state().borrow_mut();
+    state.xy_focus.get_next_focusable_element(
+        direction,
+        Some(&focused),
+        &root_visual,
+        update_manifolds,
+        options,
+    )
+}
+
+/// `CFocusManager::FindAndSetNextFocus` (`focusmgr.cpp:2522-2568`) for a directional move:
+/// find the XY candidate, focus it, update the root's manifolds on success, and raise
+/// `NoFocusCandidateFound` when there is none.
+fn try_move_focus_directional(
+    root_state: &Rc<ContentRootState>,
+    direction: FocusNavigationDirection,
+    focus_state: FocusState,
+    options: &XyFocusOptions,
+) -> bool {
+    {
+        let state = root_state.focus_state().borrow();
+        if state.focus_locked && !state.ignore_focus_lock {
+            // `E_FOCUS_CHANGE_NOT_ALLOWED_DURING_FOCUS_CHANGING` (focusmgr.cpp:2537).
+            return false;
+        }
+    }
+    if let Some(candidate) = find_directional_candidate(root_state, direction, options, false) {
+        let movement = FocusMovement::new(Some(candidate.clone()), direction, focus_state);
+        let result = set_focused_element(root_state, movement);
+        if result.was_moved && !result.was_canceled {
+            let bounds = options.focused_element_bounds;
+            let mut state = root_state.focus_state().borrow_mut();
+            state.xy_focus.update_manifolds(direction, bounds, &candidate);
+        }
+        return result.was_moved;
+    }
+    raise_no_focus_candidate_found(root_state, direction);
+    false
+}
+
+/// Arrow-key directional focus (`FocusSelection.h:61-90`, `eventmgr.cpp:1389-1396`,
+/// `UnoFocusInputHandler.TryHandleDirectionalFocus`): searches inside `search_root` (the
+/// `XYFocusKeyboardNavigation == Enabled` scope) for a candidate in `direction` and moves focus
+/// with `FocusState::Keyboard`.
+pub(crate) fn try_directional_focus_in_root(
+    root: &ContentRoot,
+    direction: FocusNavigationDirection,
+    search_root: &Strong<DependencyObject>,
+) -> bool {
+    let root_state = root.state();
+    let Some(focused) = root_state.focus_state().borrow().focused_element() else {
+        return false;
+    };
+    let focused_bounds = crate::xy_focus::tree_walker::get_bounds_for_ranking(&focused);
+    let options = XyFocusOptions {
+        search_root: Some(search_root.clone()),
+        focused_element_bounds: focused_bounds,
+        should_consider_xy_focus_keyboard_navigation: true,
+        update_manifold: true,
+        navigation_strategy_override: XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NONE,
+    };
+    try_move_focus_directional(&root_state, direction, FocusState::Keyboard, &options)
 }
 
 /// [`FocusManager::try_move_focus`] against `root` (keyboard Tab processing, plan 05-15).
