@@ -323,14 +323,7 @@ fn apply_control_template(control: &Strong<DependencyObject>) -> Result<bool, Pr
     // `RefreshTemplateBindings(All)`: the recorded TemplateBindings attach and push their
     // values only now that the tree is wired (T-04-28), then `OnApplyTemplate` runs.
     for binding in instance.bindings {
-        if let Some(target) = binding.target.upgrade() {
-            template_binding_expression::attach(
-                control,
-                &target,
-                binding.target_property,
-                binding.source_property,
-            );
-        }
+        binding.attach(control);
     }
     if let Some(hook) = control.class().find_on_apply_template() {
         hook(control);

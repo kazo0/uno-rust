@@ -27,7 +27,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_FRAMEWORKTEMPLATE};
-use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record};
+use uno_props::diagnostics::{DiagnosticKind, XamlPosition};
 use uno_props::namescope::{self, NameScopeError, TemplateNamescope};
 use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme, Value};
 use uno_styling::{ResourceKey, ResourceScope};
@@ -68,6 +68,25 @@ pub(crate) struct PendingTemplateBinding {
     pub(crate) target: Weak<DependencyObject>,
     pub(crate) target_property: PropertyIndex,
     pub(crate) source_property: PropertyIndex,
+    /// The diagnostics position current when the recipe recorded it (XAML-07); the attach,
+    /// which runs after the recipe returns, records under it.
+    pub(crate) position: Option<XamlPosition>,
+}
+
+impl PendingTemplateBinding {
+    /// `template_binding_expression::attach` under the recorded position.
+    pub(crate) fn attach(self, templated_parent: &DependencyObject) {
+        if let Some(target) = self.target.upgrade() {
+            uno_props::diagnostics::with_position(self.position, || {
+                crate::template_binding_expression::attach(
+                    templated_parent,
+                    &target,
+                    self.target_property,
+                    self.source_property,
+                )
+            });
+        }
+    }
 }
 
 /// What a recipe sees while it builds one template instance.
@@ -148,6 +167,7 @@ impl TemplateContext {
             target: target.downgrade(),
             target_property,
             source_property,
+            position: uno_props::diagnostics::current_position(),
         });
     }
 
@@ -317,12 +337,13 @@ pub(crate) fn instantiate(
             }
             for binding in &cx.bindings {
                 if let Some(target) = binding.target.upgrade() {
-                    record(
+                    uno_props::diagnostics::record_positioned(
                         DiagnosticKind::TemplateBindingUnresolved,
                         &target,
                         Some(binding.target_property),
                         "TemplatedParent",
                         "a TemplateBinding outside a control template has no templated parent",
+                        binding.position.clone(),
                     );
                 }
             }

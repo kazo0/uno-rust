@@ -98,14 +98,7 @@ impl ItemsPanelTemplate {
             return Err(ItemsPanelTemplateError::PanelHasChildren);
         }
         for binding in bindings {
-            if let Some(target) = binding.target.upgrade() {
-                crate::template_binding_expression::attach(
-                    templated_parent,
-                    &target,
-                    binding.target_property,
-                    binding.source_property,
-                );
-            }
+            binding.attach(templated_parent);
         }
         Ok(panel)
     }

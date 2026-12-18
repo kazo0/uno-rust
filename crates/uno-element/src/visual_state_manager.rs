@@ -260,7 +260,36 @@ fn find_state(
 
 /// `CVisualStateManager::GoToState` / `GoToStateOptimizedImpl` on `root`'s groups. `target`
 /// supplies an already-resolved `(group, state)` (state triggers select states by object).
+///
+/// Every GoToState path (`go_to_state`, the `*_core_default` entry points, state triggers)
+/// lands here. The state name comes from code, not XAML, so in strict mode the state change runs
+/// under the position of the template the root came from (XAML-07): `VisualStateMissing` and the
+/// `StoryboardTargetUnresolved` a beginning storyboard records report that `file:line:column`.
 pub(crate) fn go_to_state_private(
+    control: Option<&Strong<DependencyObject>>,
+    root: &Strong<DependencyObject>,
+    state_name: &str,
+    target: Option<(Strong<DependencyObject>, Strong<DependencyObject>)>,
+    use_transitions: bool,
+) -> bool {
+    let origin = if uno_props::diagnostics::strict() {
+        control
+            .cloned()
+            .or_else(|| namescope::templated_parent(root))
+            .and_then(|control| Control::template(&control))
+            .and_then(|template| crate::framework_template::FrameworkTemplate::origin(&template))
+    } else {
+        None
+    };
+    match origin {
+        Some(origin) => uno_props::diagnostics::with_position(Some(origin), || {
+            go_to_state_at(control, root, state_name, target, use_transitions)
+        }),
+        None => go_to_state_at(control, root, state_name, target, use_transitions),
+    }
+}
+
+fn go_to_state_at(
     control: Option<&Strong<DependencyObject>>,
     root: &Strong<DependencyObject>,
     state_name: &str,

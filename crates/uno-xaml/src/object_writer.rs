@@ -44,6 +44,7 @@ use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
     PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE, PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN, PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS, PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES, PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FONTFAMILY, TYPE_GRADIENTSTOPCOLLECTION, TYPE_INLINECOLLECTION, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE, TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE, TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM, VALUE_KIND_STRUCT,
 };
+use uno_props::diagnostics::{self, XamlPosition};
 use uno_props::namescope;
 use uno_props::{BaseSource, DependencyObject, Value};
 use uno_styling::{
@@ -469,7 +470,8 @@ fn apply_members(
     let mut members: Vec<&MemberNode> = node.members.iter().collect();
     members.sort_by_key(|m| member_rank(m));
     for member in members {
-        match apply_member(object, node, member, env) {
+        let doc = env.doc.clone();
+        match at_position(&doc, member.pos, || apply_member(object, node, member, env)) {
             // A template instance is built from a validated recipe; a member that still fails
             // (an unresolved resource) is reported and the rest of the tree is built.
             Err(error) if env.template_mode() => record_deferred_error(error),
@@ -628,9 +630,38 @@ fn setter_property(text: &str, env: &Env<'_>) -> Option<PropertyIndex> {
     })
 }
 
+/// Runs `f` with `pos` as the diagnostics position (XAML-07), so a strict-mode record made while
+/// a node applies (an unresolved `ThemeResource`, a `TemplateBinding` recorded during template
+/// replay) carries the node's `file:line:column`. Permissive mode records nothing positioned,
+/// so it skips building the position.
+fn at_position<R>(doc: &DocumentInfo, pos: SourcePos, f: impl FnOnce() -> R) -> R {
+    if !diagnostics::strict() {
+        return f();
+    }
+    diagnostics::with_position(Some(xaml_position(doc, pos)), f)
+}
+
+fn xaml_position(doc: &DocumentInfo, pos: SourcePos) -> XamlPosition {
+    XamlPosition {
+        file: doc.file.to_string(),
+        line: pos.line,
+        column: pos.column,
+    }
+}
+
 /// The value one member value provides: a converted string, a markup extension's value (or
 /// `None` when it applied itself), or a built element.
 fn member_value(
+    object: &Strong<DependencyObject>,
+    prop: Option<PropertyIndex>,
+    value: &ValueNode,
+    env: &mut Env<'_>,
+) -> Result<Option<Value>, XamlError> {
+    let doc = env.doc.clone();
+    at_position(&doc, value_pos(value), || member_value_at(object, prop, value, env))
+}
+
+fn member_value_at(
     object: &Strong<DependencyObject>,
     prop: Option<PropertyIndex>,
     value: &ValueNode,
@@ -1164,6 +1195,7 @@ fn build_template(node: &ObjectNode, ty: TypeIndex, env: &mut Env<'_>) -> Result
             template
         }
     };
+    FrameworkTemplate::set_origin(&template, Some(xaml_position(&env.doc, node.pos)));
     if let Some(name) = node.directive(DirectiveKind::Name) {
         register_name(&template, name, node, env)?;
     }
