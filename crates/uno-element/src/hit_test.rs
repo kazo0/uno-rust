@@ -397,6 +397,14 @@ fn popup_hit_test(
             }
         }
         if crate::popup::is_light_dismiss(&popup) {
+            // `HitTestWithLightDismissAwareness` (PointerInputProcessor.cpp:1076-1143): input
+            // over the popup's `OverlayInputPassThroughElement` passes through the dismiss
+            // layer to the content beneath.
+            if let HitTarget::Point(point) = target
+                && crate::popup_root::pass_through_at(&popup, state, point)
+            {
+                return false;
+            }
             // `CPopupRoot::HitTestLocalInternalImpl` (Popup.cpp:4958-4985): while a light-dismiss
             // popup is open the popup root itself is hit across the root (the dismiss layer).
             if let Some(popup_root) = state.popup_root() {

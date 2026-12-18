@@ -1,0 +1,854 @@
+//! Flyout tests (TREE-08): code-built trees driven through the public API and `window_input`
+//! (D-02, D-17).
+//!
+//! Written from WinUI `FlyoutBase_partial.cpp` (`ShowAtImpl` :925, `ShowAtCore` :1125, `Open`
+//! :1240, `HideImpl` :1193, `PerformPlacement` :1754, `CalculatePlacementPrivate` :2495) and
+//! Uno `Given_Flyout.cs` first; the Task 2 behaviour tests follow the tracer.
+
+mod support;
+
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+
+use uno_base::Strong;
+use uno_element::{
+    Border, ContentControl, EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs,
+    FlyoutShowOptions, FocusManager, FocusState, Grid, KeyboardAccelerator,
+    KeyboardAcceleratorCollection, Panel, Popup, ProcessKeyboardAcceleratorEventArgs,
+    RoutedEventArgs, StackPanel, UIElement, UIElementCollection, VisualTreeHelper, window_input,
+};
+use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+};
+use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_types::{PointF, RectF, SizeF, Thickness};
+
+const VK_ESCAPE: u32 = 27;
+const VK_F1: u32 = 112;
+const TS: u64 = 1_000_000;
+
+const OPENING: u32 = 1;
+const OPENED: u32 = 2;
+const CLOSING: u32 = 3;
+const CLOSED: u32 = 4;
+
+thread_local! {
+    static EVENT_LOG: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    static PRESSED_LOG: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    static ACCEL_LOG: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    static FLYOUT_SLOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static TARGET_SLOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static REENTRANT_ACTION: Cell<u32> = const { Cell::new(0) };
+}
+
+fn label(n: usize) -> *mut c_void {
+    n as *mut c_void
+}
+
+fn reset_log() {
+    EVENT_LOG.with(|log| log.borrow_mut().clear());
+    PRESSED_LOG.with(|log| log.borrow_mut().clear());
+    ACCEL_LOG.with(|log| log.borrow_mut().clear());
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = None);
+    TARGET_SLOT.with(|slot| *slot.borrow_mut() = None);
+    REENTRANT_ACTION.with(|action| action.set(0));
+}
+
+fn event_log() -> Vec<u32> {
+    EVENT_LOG.with(|log| log.borrow().clone())
+}
+
+extern "C" fn on_event(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    EVENT_LOG.with(|log| log.borrow_mut().push(ctx as u32));
+}
+
+fn attach_events(flyout: &Strong<DependencyObject>) {
+    FlyoutBase::add_opening_handler(flyout, on_event, label(OPENING as usize), None);
+    FlyoutBase::add_opened_handler(flyout, on_event, label(OPENED as usize), None);
+    FlyoutBase::add_closing_handler(flyout, on_event, label(CLOSING as usize), None);
+    FlyoutBase::add_closed_handler(flyout, on_event, label(CLOSED as usize), None);
+}
+
+fn window(width: f32, height: f32) -> support::TestRoot {
+    support::TestRoot::new(SizeF { width, height }, 1.0)
+}
+
+fn sized_border(width: f64, height: f64) -> Strong<DependencyObject> {
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(&border, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    border
+}
+
+fn fixed_border(x: f64, y: f64, width: f64, height: f64) -> Strong<DependencyObject> {
+    let border = sized_border(width, height);
+    support::set_enum(&border, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&border, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(
+        &border,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness {
+            left: x,
+            top: y,
+            right: 0.0,
+            bottom: 0.0,
+        },
+    );
+    border
+}
+
+/// The element's root-space rectangle `(x, y, width, height)`.
+fn root_rect(element: &Strong<DependencyObject>) -> (f32, f32, f32, f32) {
+    let matrix = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    (
+        matrix.offset_x as f32,
+        matrix.offset_y as f32,
+        size.width,
+        size.height,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 1: the tracer — Flyout.ShowAt(target) opens a presenter above the target and Hide closes
+// it.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn tracer_show_at_opens_presenter_above_target_and_hide_closes_it() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = Flyout::create();
+    let content = sized_border(80.0, 40.0);
+    Flyout::set_content(&flyout, Value::Object(content)).expect("Content");
+    attach_events(&flyout);
+
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+
+    assert_eq!(event_log(), vec![OPENING, OPENED]);
+    assert!(FlyoutBase::is_open(&flyout));
+    assert!(FlyoutBase::target(&flyout).is_some_and(|current| current.ptr_eq(&target)));
+    let popups = VisualTreeHelper::get_open_popups(&root.content_root());
+    assert_eq!(popups.len(), 1, "one open popup on the root");
+    let presenter = Popup::child(&popups[0]).expect("the presenter is the popup's child");
+    let (px, py, pw, ph) = root_rect(&presenter);
+    let (tx, ty, tw, _th) = root_rect(&target);
+    assert!(
+        py + ph <= ty + 0.01,
+        "the presenter ({py}..{}) sits above the target (top {ty})",
+        py + ph
+    );
+    assert!(
+        (py + ph - (ty - 4.0)).abs() < 0.01,
+        "FlyoutMargin (4px) between the presenter bottom {} and target top {ty}",
+        py + ph
+    );
+    assert!(
+        (px + pw / 2.0 - (tx + tw / 2.0)).abs() < 0.01,
+        "the presenter is horizontally centred on the target"
+    );
+    assert!(
+        px >= 0.0 && py >= 0.0 && px + pw <= 400.0 && py + ph <= 300.0,
+        "the presenter is inside the root bounds"
+    );
+
+    FlyoutBase::hide(&flyout);
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert!(VisualTreeHelper::get_open_popups(&root.content_root()).is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 2 helpers
+// ---------------------------------------------------------------------------------------------
+
+fn pointer_down(root: &support::TestRoot, x: f64, y: f64) -> bool {
+    let event = support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, x, y, TS);
+    window_input(&root.content_root(), &event)
+        .expect("valid pointer event")
+        .handled
+}
+
+fn pointer_up(root: &support::TestRoot, x: f64, y: f64) -> bool {
+    let event = support::pointer_event(InputKind::PointerUp, 1, PointerDeviceKind::Mouse, x, y, TS);
+    window_input(&root.content_root(), &event)
+        .expect("valid pointer event")
+        .handled
+}
+
+fn pointer_move(root: &support::TestRoot, x: f64, y: f64) -> bool {
+    let event = support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, x, y, TS);
+    window_input(&root.content_root(), &event)
+        .expect("valid pointer event")
+        .handled
+}
+
+fn send_key(root: &support::TestRoot, key: u32, modifiers: u32) -> bool {
+    let event = InputEvent::new(InputKind::KeyDown, TS)
+        .with_key(key, 0x01, 1)
+        .with_modifiers(modifiers);
+    window_input(&root.content_root(), &event)
+        .expect("valid key event")
+        .handled
+}
+
+fn focused(root: &support::TestRoot) -> Option<Strong<DependencyObject>> {
+    FocusManager::get_focused_element(&root.content_root().xaml_root())
+}
+
+fn focusable_at(x: f64, y: f64, width: f64, height: f64) -> Strong<DependencyObject> {
+    let control = ContentControl::create();
+    support::set_f64(&control, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(&control, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    support::set_enum(&control, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&control, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(
+        &control,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness {
+            left: x,
+            top: y,
+            right: 0.0,
+            bottom: 0.0,
+        },
+    );
+    control
+}
+
+fn flyout_with(content: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(content.clone())).expect("Content");
+    flyout
+}
+
+fn open_popups(root: &support::TestRoot) -> Vec<Strong<DependencyObject>> {
+    VisualTreeHelper::get_open_popups(&root.content_root())
+}
+
+fn presenter_of(root: &support::TestRoot) -> Strong<DependencyObject> {
+    let popups = open_popups(root);
+    assert_eq!(popups.len(), 1, "one open popup on the root");
+    Popup::child(&popups[0]).expect("the presenter is the popup's child")
+}
+
+fn assert_root_rect(root: &support::TestRoot, expected: RectF, label: &str) {
+    let presenter = presenter_of(root);
+    let (x, y, width, height) = root_rect(&presenter);
+    let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+    assert!(
+        close(x, expected.x)
+            && close(y, expected.y)
+            && close(width, expected.width)
+            && close(height, expected.height),
+        "{label}: got ({x}, {y}, {width}, {height}), expected ({}, {}, {}, {})",
+        expected.x,
+        expected.y,
+        expected.width,
+        expected.height
+    );
+}
+
+fn rect(x: f32, y: f32, width: f32, height: f32) -> RectF {
+    RectF {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+fn target_tree(target: &Strong<DependencyObject>) -> support::TestRoot {
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    root
+}
+
+extern "C" fn on_pressed(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    PRESSED_LOG.with(|log| log.borrow_mut().push(ctx as u32));
+}
+
+fn attach_pressed(element: &Strong<DependencyObject>, tag: usize) {
+    UIElement::add_handler(
+        element,
+        EventIndex(EVENT_UIELEMENT_POINTERPRESSED),
+        on_pressed,
+        label(tag),
+        None,
+        false,
+    );
+}
+
+extern "C" fn on_closing_cancel(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if let Some(closing) = args.payload_mut::<FlyoutBaseClosingEventArgs>() {
+        closing.set_cancel(true);
+    }
+}
+
+extern "C" fn on_accelerator_invoked(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    ACCEL_LOG.with(|log| log.borrow_mut().push(ctx as u32));
+    if let Some(invoked) = args.payload_mut::<uno_element::KeyboardAcceleratorInvokedEventArgs>() {
+        invoked.set_handled(true);
+    }
+}
+
+extern "C" fn on_opening_hide(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if REENTRANT_ACTION.with(Cell::get) == 1
+        && let Some(flyout) = FLYOUT_SLOT.with(|slot| slot.borrow().clone())
+    {
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+extern "C" fn on_closed_reopen(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if REENTRANT_ACTION.with(Cell::get) == 2
+        && let Some(flyout) = FLYOUT_SLOT.with(|slot| slot.borrow().clone())
+        && let Some(target) = TARGET_SLOT.with(|slot| slot.borrow().clone())
+    {
+        let _ = FlyoutBase::show_at(&flyout, &target);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 2: placement modes, show options, show modes, focus hand-off, cancel, attached flyouts
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn placement_flips_to_opposite_side_near_edge() {
+    reset_log();
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+
+    // Near the top edge: Top does not fit, the presenter flips to Bottom.
+    let top_target = fixed_border(150.0, 5.0, 100.0, 30.0);
+    let root = target_tree(&top_target);
+    FlyoutBase::set_placement(&flyout, 0).expect("Placement Top");
+    FlyoutBase::show_at(&flyout, &top_target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 39.0, 80.0, 40.0), "Top flips to Bottom");
+    FlyoutBase::hide(&flyout);
+
+    // Near the bottom edge: Bottom does not fit, the presenter flips to Top.
+    let bottom_target = fixed_border(150.0, 270.0, 100.0, 30.0);
+    let root = target_tree(&bottom_target);
+    FlyoutBase::set_placement(&flyout, 1).expect("Placement Bottom");
+    FlyoutBase::show_at(&flyout, &bottom_target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 226.0, 80.0, 40.0), "Bottom flips to Top");
+}
+
+#[test]
+fn placement_modes_place_around_the_target() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let cases = [
+        (0, rect(160.0, 156.0, 80.0, 40.0)),
+        (1, rect(160.0, 234.0, 80.0, 40.0)),
+        (2, rect(66.0, 195.0, 80.0, 40.0)),
+        (3, rect(254.0, 195.0, 80.0, 40.0)),
+        (5, rect(150.0, 156.0, 80.0, 40.0)),
+        (6, rect(170.0, 156.0, 80.0, 40.0)),
+        (7, rect(150.0, 234.0, 80.0, 40.0)),
+        (8, rect(170.0, 234.0, 80.0, 40.0)),
+        (9, rect(66.0, 200.0, 80.0, 40.0)),
+        (10, rect(66.0, 190.0, 80.0, 40.0)),
+        (11, rect(254.0, 200.0, 80.0, 40.0)),
+        (12, rect(254.0, 190.0, 80.0, 40.0)),
+    ];
+    for (mode, expected) in cases {
+        let flyout = flyout_with(&sized_border(80.0, 40.0));
+        FlyoutBase::set_placement(&flyout, mode).expect("Placement");
+        FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+        root.layout().expect("layout");
+        assert_root_rect(&root, expected, &format!("placement mode {mode}"));
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+#[test]
+fn full_placement_fills_the_root_bounds() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_placement(&flyout, 4).expect("Placement Full");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(0.0, 0.0, 400.0, 300.0), "Full fills the root");
+}
+
+#[test]
+fn options_position_places_at_point_relative_to_target() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 10.0, y: 10.0 })).expect("Position");
+    FlyoutShowOptions::set_placement(&options, 1).expect("Placement Bottom");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+    root.layout().expect("layout");
+    // Point (10, 10) relative to the target at (150, 200) is root (160, 210); Bottom centres
+    // the 80px presenter horizontally on the point.
+    assert_root_rect(&root, rect(120.0, 210.0, 80.0, 40.0), "Position Bottom");
+}
+
+#[test]
+fn options_placement_and_show_mode_take_precedence() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::set_placement(&flyout, 0).expect("Placement Top");
+    FlyoutBase::set_show_mode(&flyout, 2).expect("ShowMode Transient");
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_placement(&options, 1).expect("Placement Bottom");
+    FlyoutShowOptions::set_show_mode(&options, 1).expect("ShowMode Standard");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 234.0, 80.0, 40.0), "options Placement Bottom");
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&content)),
+        "options ShowMode Standard moves focus into the presenter"
+    );
+}
+
+#[test]
+fn options_exclusion_rect_moves_presenter_out_of_the_rect() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 0.0, y: 0.0 })).expect("Position");
+    FlyoutShowOptions::set_placement(&options, 1).expect("Placement Bottom");
+    FlyoutShowOptions::set_exclusion_rect(&options, Some(rect(0.0, 0.0, 100.0, 30.0)))
+        .expect("ExclusionRect");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+    root.layout().expect("layout");
+    // The exclusion rect relative to the target is root (150, 200, 100, 30); the Bottom
+    // placement is shifted below it.
+    assert_root_rect(&root, rect(110.0, 230.0, 80.0, 40.0), "ExclusionRect shifts Bottom");
+}
+
+#[test]
+fn non_finite_position_is_rejected_and_flyout_stays_closed() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    for position in [
+        PointF { x: f32::NAN, y: 10.0 },
+        PointF { x: 10.0, y: f32::NAN },
+        PointF { x: f32::INFINITY, y: 10.0 },
+        PointF { x: 10.0, y: f32::NEG_INFINITY },
+    ] {
+        let options = FlyoutShowOptions::create();
+        FlyoutShowOptions::set_position(&options, Some(position)).expect("Position");
+        let result = FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options));
+        assert_eq!(
+            result,
+            Err(uno_props::PropertyError::InvalidValue),
+            "non-finite position {position:?} is rejected"
+        );
+        assert!(!FlyoutBase::is_open(&flyout));
+        assert!(open_popups(&root).is_empty());
+        assert!(event_log().is_empty());
+    }
+}
+
+#[test]
+fn standard_show_mode_focus_hand_off_and_focus_restore() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let before = focusable_at(10.0, 10.0, 100.0, 30.0);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    support::append_child(&grid, &before);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(uno_element::focus_manager::focus_element(
+        &before,
+        FocusState::Programmatic
+    ));
+
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&content)),
+        "Standard mode moves focus into the presenter's first focusable element"
+    );
+    FlyoutBase::hide(&flyout);
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&before)),
+        "closing restores focus to the element focused before"
+    );
+}
+
+#[test]
+fn transient_show_mode_keeps_focus_where_it_was() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let before = focusable_at(10.0, 10.0, 100.0, 30.0);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    support::append_child(&grid, &before);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(uno_element::focus_manager::focus_element(
+        &before,
+        FocusState::Programmatic
+    ));
+
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::set_show_mode(&flyout, 2).expect("ShowMode Transient");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&before)),
+        "Transient mode leaves focus where it was"
+    );
+}
+
+#[test]
+fn transient_with_dismiss_on_pointer_move_away_closes_beyond_distance() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::set_show_mode(&flyout, 3).expect("TransientWithDismissOnPointerMoveAway");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+
+    // Inside the presenter (160..240, 156..196): stays open.
+    pointer_move(&root, 170.0, 170.0);
+    assert!(FlyoutBase::is_open(&flyout), "a pointer over the presenter keeps it open");
+
+    // More than 80px away from the presenter bounds: closes.
+    pointer_move(&root, 10.0, 10.0);
+    assert!(!FlyoutBase::is_open(&flyout), "a pointer 80px away closes the flyout");
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+}
+
+#[test]
+fn closing_handler_cancel_keeps_flyout_open() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+
+    let token = FlyoutBase::add_closing_handler(&flyout, on_closing_cancel, std::ptr::null_mut(), None);
+    FlyoutBase::hide(&flyout);
+    assert!(FlyoutBase::is_open(&flyout), "a cancelled hide leaves the flyout open");
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING]);
+
+    // An outside press also raises Closing and is cancelled.
+    let handled = pointer_down(&root, 350.0, 50.0);
+    assert!(!handled);
+    assert!(FlyoutBase::is_open(&flyout), "a cancelled light dismiss leaves it open");
+
+    // Without the cancel handler a later hide closes it.
+    assert!(FlyoutBase::remove_handler(&flyout, token));
+    FlyoutBase::hide(&flyout);
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert_eq!(
+        event_log(),
+        vec![OPENING, OPENED, CLOSING, CLOSING, CLOSING, CLOSED]
+    );
+}
+
+#[test]
+fn outside_press_and_escape_dismiss_standard_flyout() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let before = focusable_at(10.0, 10.0, 100.0, 30.0);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    support::append_child(&grid, &before);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(uno_element::focus_manager::focus_element(
+        &before,
+        FocusState::Programmatic
+    ));
+
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    attach_events(&flyout);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(pointer_down(&root, 350.0, 50.0), "the outside press is handled by the dismiss layer");
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+    assert!(focused(&root).is_some_and(|current| current.ptr_eq(&before)));
+
+    reset_log();
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(send_key(&root, VK_ESCAPE, 0), "Escape is handled");
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+}
+
+#[test]
+fn show_at_while_open_on_another_target_closes_and_reopens() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let first = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let second = fixed_border(20.0, 20.0, 80.0, 20.0);
+    support::append_child(&grid, &first);
+    support::append_child(&grid, &second);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::show_at(&flyout, &first).expect("ShowAt first");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 156.0, 80.0, 40.0), "first target");
+
+    FlyoutBase::show_at(&flyout, &second).expect("ShowAt second");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(20.0, 44.0, 80.0, 40.0), "second target");
+    assert_eq!(
+        event_log(),
+        vec![OPENING, OPENED, CLOSING, CLOSED, OPENING, OPENED]
+    );
+
+    // Showing on the same target while open is ignored.
+    FlyoutBase::show_at(&flyout, &second).expect("ShowAt same target");
+    assert_eq!(event_log().len(), 6);
+}
+
+#[test]
+fn show_at_with_target_not_in_live_tree_does_not_open_and_removed_target_closes() {
+    reset_log();
+    let detached = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::show_at(&flyout, &detached).expect("ShowAt detached");
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert!(event_log().is_empty());
+
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt live");
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+    let grid = root.content_root().root_visual().expect("root visual");
+    let children = Panel::children(&grid).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(target.clone())));
+    assert!(!FlyoutBase::is_open(&flyout), "removing the target closes the flyout");
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+}
+
+#[test]
+fn hide_inside_opening_and_show_at_inside_closed_are_reentrant() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    TARGET_SLOT.with(|slot| *slot.borrow_mut() = Some(target.clone()));
+
+    // Hide inside Opening cancels the open: Closing raised, no Opened, no popup.
+    REENTRANT_ACTION.with(|action| action.set(1));
+    FlyoutBase::add_opening_handler(&flyout, on_opening_hide, std::ptr::null_mut(), None);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert!(open_popups(&root).is_empty());
+    assert_eq!(event_log(), vec![OPENING, CLOSING]);
+
+    // ShowAt inside Closed reopens the flyout.
+    reset_log();
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    TARGET_SLOT.with(|slot| *slot.borrow_mut() = Some(target.clone()));
+    REENTRANT_ACTION.with(|action| action.set(2));
+    FlyoutBase::add_closed_handler(&flyout, on_closed_reopen, std::ptr::null_mut(), None);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    FlyoutBase::hide(&flyout);
+    assert!(FlyoutBase::is_open(&flyout), "ShowAt inside Closed leaves the flyout open");
+    assert_eq!(
+        event_log(),
+        vec![OPENING, OPENED, CLOSING, CLOSED, OPENING, OPENED]
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn attached_flyout_opens_on_element_and_missing_is_noop() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let owner = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let other = fixed_border(10.0, 10.0, 40.0, 20.0);
+    support::append_child(&grid, &owner);
+    support::append_child(&grid, &other);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::set_attached_flyout(&owner, Some(&flyout)).expect("SetAttachedFlyout");
+    assert!(FlyoutBase::get_attached_flyout(&owner).is_some_and(|current| current.ptr_eq(&flyout)));
+
+    FlyoutBase::show_attached_flyout(&owner);
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+    assert_root_rect(&root, rect(160.0, 156.0, 80.0, 40.0), "attached flyout placement");
+    FlyoutBase::hide(&flyout);
+
+    // An element with no attached flyout is a no-op.
+    reset_log();
+    FlyoutBase::show_attached_flyout(&other);
+    assert!(event_log().is_empty());
+    assert!(open_popups(&root).is_empty());
+}
+
+#[test]
+fn overlay_input_pass_through_element_receives_press() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let pass_through = fixed_border(10.0, 10.0, 50.0, 50.0);
+    pass_through
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(SolidColorBrush::create()),
+        )
+        .expect("background");
+    attach_pressed(&pass_through, 7);
+    support::append_child(&grid, &target);
+    support::append_child(&grid, &pass_through);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::set_overlay_input_pass_through_element(&flyout, Some(&pass_through))
+        .expect("OverlayInputPassThroughElement");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+
+    // A press on the pass-through element reaches it and closes the flyout.
+    pointer_down(&root, 20.0, 20.0);
+    pointer_up(&root, 20.0, 20.0);
+    assert_eq!(PRESSED_LOG.with(|log| log.borrow().clone()), vec![7]);
+    assert!(!FlyoutBase::is_open(&flyout));
+
+    // A press elsewhere is consumed by the dismiss layer and never reaches content.
+    reset_log();
+    attach_pressed(&pass_through, 7);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(pointer_down(&root, 350.0, 50.0));
+    assert!(PRESSED_LOG.with(|log| log.borrow().is_empty()));
+    assert!(!FlyoutBase::is_open(&flyout));
+}
+
+#[test]
+fn should_constrain_to_root_bounds_false_is_accepted_and_placement_unchanged() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    let default_rect = rect(160.0, 156.0, 80.0, 40.0);
+    assert_root_rect(&root, default_rect, "default placement");
+    FlyoutBase::hide(&flyout);
+
+    FlyoutBase::set_should_constrain_to_root_bounds(&flyout, false).expect("ShouldConstrain");
+    assert!(!FlyoutBase::should_constrain_to_root_bounds(&flyout));
+    assert!(FlyoutBase::is_constrained_to_root_bounds(&flyout));
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, default_rect, "placement with ShouldConstrainToRootBounds=false");
+}
+
+#[test]
+fn presenter_larger_than_root_is_resized_and_clamped_inside() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 500.0));
+    FlyoutBase::set_placement(&flyout, 0).expect("Placement Top");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 0.0, 80.0, 200.0), "presenter shrinks inside the root");
+}
+
+#[test]
+fn try_invoke_keyboard_accelerator_searches_presenter_subtree() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let panel = StackPanel::create();
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    support::append_child(&panel, &content);
+    let accelerator = KeyboardAccelerator::create();
+    KeyboardAccelerator::set_key(&accelerator, VK_F1).expect("key");
+    KeyboardAccelerator::set_modifiers(&accelerator, 0).expect("modifiers");
+    let collection = UIElement::keyboard_accelerators(&content);
+    KeyboardAcceleratorCollection::add(&collection, &accelerator).expect("add");
+    KeyboardAccelerator::add_invoked_handler(
+        &accelerator,
+        on_accelerator_invoked,
+        label(3),
+        None,
+    );
+
+    let flyout = flyout_with(&panel);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    let mut args = ProcessKeyboardAcceleratorEventArgs::new(VK_F1, 0);
+    FlyoutBase::try_invoke_keyboard_accelerator(&flyout, &mut args);
+    assert!(args.handled(), "the presenter subtree accelerator is invoked");
+    assert_eq!(ACCEL_LOG.with(|log| log.borrow().clone()), vec![3]);
+}

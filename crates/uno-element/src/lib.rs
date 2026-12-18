@@ -36,6 +36,11 @@ pub mod focus_events;
 pub mod focus_manager;
 pub mod focus_rect;
 pub mod focus_properties;
+pub mod flyout;
+pub mod flyout_base;
+pub mod flyout_base_placement;
+pub mod flyout_presenter;
+pub mod flyout_show_options;
 pub mod font_family;
 pub mod framework_element;
 pub mod framework_template;
@@ -174,6 +179,10 @@ pub use focus_properties::{
     has_focusable_child, is_focusable, is_potential_tab_stop, is_visible, last_focusable_element,
     tab_navigation,
 };
+pub use flyout::Flyout;
+pub use flyout_base::{FlyoutBase, FlyoutBaseClosingEventArgs};
+pub use flyout_presenter::FlyoutPresenter;
+pub use flyout_show_options::FlyoutShowOptions;
 pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
 pub use framework_template::{FrameworkTemplate, TemplateContext, TemplateFactory};

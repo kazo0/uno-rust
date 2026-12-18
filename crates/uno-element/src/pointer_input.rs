@@ -533,6 +533,7 @@ fn process_move(
             event,
             &point,
         );
+        notify_pointer_moved(root, event);
         return InputResult { handled };
     }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
@@ -545,7 +546,22 @@ fn process_move(
     };
     update_cursor(root, state, event, None, hit.as_ref());
     feed_and_raise(root, &new_chain, crate::gesture_input::FeedKind::Move, event, &point);
+    notify_pointer_moved(root, event);
     InputResult { handled }
+}
+
+/// `FlyoutBase::OnRootVisualPointerMoved` (FlyoutBase_partial.cpp:2428-2492): a flyout in
+/// `TransientWithDismissOnPointerMoveAway` mode closes when the pointer is more than 80px from
+/// its presenter.
+fn notify_pointer_moved(root: &ContentRoot, event: &InputEvent<'_>) {
+    let point = event_point(event);
+    crate::flyout_base::on_pointer_moved(
+        root.state(),
+        uno_types::PointF {
+            x: point.x as f32,
+            y: point.y as f32,
+        },
+    );
 }
 
 fn process_down(
@@ -589,6 +605,19 @@ fn process_down(
         let handled = crate::popup_root::handle_pointer_pressed(root.state());
         update_cursor(root, state, event, None, hit.as_ref());
         return InputResult { handled };
+    }
+    // A press that passed through a flyout's light-dismiss layer closes the flyout and reaches
+    // the content beneath (`ShouldEventCloseFlyout`, PointerInputProcessor.cpp:1153-1174).
+    if let Some(hit_element) = &hit {
+        let point = event_point(event);
+        crate::popup_root::close_pass_through_on_pointer_down(
+            root.state(),
+            uno_types::PointF {
+                x: point.x as f32,
+                y: point.y as f32,
+            },
+            hit_element,
+        );
     }
     let handled = match &hit {
         Some(hit) => raise_bubbling(hit, PRESSED, event, point),

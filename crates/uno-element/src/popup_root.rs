@@ -146,11 +146,9 @@ pub(crate) fn topmost_light_dismiss(state: &ContentRootState) -> Option<Strong<D
         .find(|popup| popup::is_light_dismiss(popup) && popup::is_open(popup))
 }
 
-/// `CPopupRoot::CloseTopmostPopup` (Popup.cpp:5112-5138): closes the topmost light-dismiss popup
-/// with the focus state to apply after closing. Returns whether a popup was closed.
-///
-/// `CPopup::OnClosing` (Popup.cpp:3579-3595) gives an associated flyout a chance to cancel;
-/// flyouts arrive in plan 05-20, so there is no cancel hook yet.
+/// `CPopupRoot::CloseTopmostPopup` (Popup.cpp:5106-5137): closes the topmost light-dismiss popup
+/// with the focus state to apply after closing. Returns whether a popup was closed; a cancelled
+/// close (`CPopup::OnClosing`, Popup.cpp:3579-3591) leaves the popup open and returns false.
 pub(crate) fn close_topmost_light_dismiss(
     state: &ContentRootState,
     focus_state_after_closing: FocusState,
@@ -158,6 +156,9 @@ pub(crate) fn close_topmost_light_dismiss(
     let Some(popup) = topmost_light_dismiss(state) else {
         return false;
     };
+    if popup::on_closing(&popup) {
+        return false;
+    }
     popup::set_focus_state_after_closing(&popup, focus_state_after_closing);
     popup::set_open(&popup, false);
     true
@@ -186,7 +187,13 @@ pub(crate) fn on_window_deactivated(state: &ContentRootState) {
             && popup::is_light_dismiss_enabled(&popup)
             && popup::popup_child(&popup).is_some()
         {
-            popup::set_open(&popup, false);
+            // `Popup::OnXamlLostFocus` (Popup_Partial.cpp:442-469): an associated flyout is
+            // hidden through `Hide` so its Closing handler can cancel.
+            if let Some(flyout) = popup::associated_flyout(&popup) {
+                crate::flyout_base::hide(&flyout);
+            } else {
+                popup::set_open(&popup, false);
+            }
         }
     }
 }
@@ -336,4 +343,96 @@ pub(crate) fn is_overlay_visible(popup: &DependencyObject) -> bool {
     mode == uno_meta::tables::ENUM_LIGHTDISMISSOVERLAYMODE_ON as i64
         && popup::popup_child(popup).is_some()
         && popup::is_light_dismiss_enabled(popup)
+}
+
+/// The element's root-space bounds (`CFrameworkElement::GetGlobalBoundsLogical` with
+/// `ignoreClipping = TRUE`).
+fn element_root_bounds(element: &Strong<DependencyObject>) -> RectF {
+    let render = UIElement::render_size(element);
+    let desired = UIElement::desired_size(element);
+    let width = if render.width > 0.0 {
+        render.width
+    } else {
+        desired.width
+    };
+    let height = if render.height > 0.0 {
+        render.height
+    } else {
+        desired.height
+    };
+    let matrix = UIElement::transform_to_visual(element, None);
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for (px, py) in [
+        (0.0, 0.0),
+        (f64::from(width), 0.0),
+        (0.0, f64::from(height)),
+        (f64::from(width), f64::from(height)),
+    ] {
+        let x = matrix.m11 * px + matrix.m21 * py + matrix.offset_x;
+        let y = matrix.m12 * px + matrix.m22 * py + matrix.offset_y;
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x);
+        max_y = max_y.max(y);
+    }
+    RectF {
+        x: min_x as f32,
+        y: min_y as f32,
+        width: (max_x - min_x) as f32,
+        height: (max_y - min_y) as f32,
+    }
+}
+
+/// Whether a pointer at `point` is over the popup's `OverlayInputPassThroughElement`
+/// (`PointerInputProcessor::HitTestWithLightDismissAwareness`, PointerInputProcessor.cpp:
+/// 1076-1143): input over that element (or any input when the element is the root visual)
+/// passes through the light-dismiss layer.
+pub(crate) fn pass_through_at(
+    popup: &Strong<DependencyObject>,
+    state: &ContentRootState,
+    point: PointF,
+) -> bool {
+    if !point.x.is_finite() || !point.y.is_finite() {
+        return false;
+    }
+    let Some(element) = popup::overlay_input_pass_through_element(popup) else {
+        return false;
+    };
+    if state.root_visual().is_some_and(|root| root.ptr_eq(&element)) {
+        return true;
+    }
+    let bounds = element_root_bounds(&element);
+    point.x >= bounds.x
+        && point.x <= bounds.x + bounds.width
+        && point.y >= bounds.y
+        && point.y <= bounds.y + bounds.height
+}
+
+/// A pointer-down that passes through the light-dismiss layer closes the topmost light-dismiss
+/// popup and is delivered to the content beneath (`ShouldEventCloseFlyout`, PointerInputProcessor.cpp:
+/// 1029-1034, 1153-1174). A press inside the popup's own child does not dismiss.
+pub(crate) fn close_pass_through_on_pointer_down(
+    state: &ContentRootState,
+    point: PointF,
+    hit: &Strong<DependencyObject>,
+) {
+    let Some(popup) = topmost_light_dismiss(state) else {
+        return;
+    };
+    if let Some(child) = popup::popup_child(&popup)
+        && crate::ui_element::is_self_or_ancestor(&child, hit)
+    {
+        return;
+    }
+    if !pass_through_at(&popup, state, point) {
+        return;
+    }
+    if popup::on_closing(&popup) {
+        return;
+    }
+    popup::set_focus_state_after_closing(&popup, FocusState::Pointer);
+    popup::set_open(&popup, false);
 }
