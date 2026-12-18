@@ -125,6 +125,12 @@ None yet.
 - [Follow-up from Phase 1]: CR-01 in `baseline/run.ps1` (deferred by owner override) — the interrupted-traced-run path can mix two builds in one cell; fix before the next baseline measurement (01-VERIFICATION.md override 2, 01-REVIEW.md).
 - [Follow-up from Phase 1]: Uno 7 trimmed publishes stall in ILLink (dotnet/runtime #136766, fix PR #136767 open) — re-measure Gallery trimmed via `-p:BaselineILLinkPackVersion` once a fixed pack ships.
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261217-vot | Fix Phase 4 gap-review warnings WR-01 (check_child side effect) and WR-02 (require Storyboard) | 2026-12-17 | 1a089a8 | [261217-vot-fix-two-warnings-from-the-phase-4-increm](./quick/261217-vot-fix-two-warnings-from-the-phase-4-increm/) |
+
 ## Deferred Items
 
 Items acknowledged and deferred at milestone close, most recent first:
