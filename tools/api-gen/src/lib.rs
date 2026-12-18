@@ -49,7 +49,24 @@ pub const PROP_FLAG_BITS: &[(&str, u32)] = &[
     ("DP_HANDLE_PUBLIC", 8),
     ("AFFECTS_MEASURE", 16),
     ("AFFECTS_ARRANGE", 32),
+    ("COLLECTION", PROP_FLAG_COLLECTION),
 ];
+/// Computed at emit time, not read from sources: the value type is a XAML collection
+/// (`*Collection`, `ResourceDictionary` or `IVector`), so objects inside it are implicit adds.
+/// Taken from the value type's name because many collection types sit outside the model.
+pub const PROP_FLAG_COLLECTION: u32 = 64;
+
+fn collection_flag(value_type: &str) -> u32 {
+    let short = value_type.rsplit('.').next().unwrap_or(value_type);
+    if short.ends_with("Collection")
+        || short == "ResourceDictionary"
+        || value_type == "Windows.Foundation.Collections.IVector"
+    {
+        PROP_FLAG_COLLECTION
+    } else {
+        0
+    }
+}
 pub const TYPE_FLAG_BITS: &[(&str, u32)] = &[
     ("ABSTRACT", 1),
     ("SEALED", 2),
@@ -162,6 +179,9 @@ pub struct TypeDef {
     pub fields: Vec<FieldDef>,
     #[serde(default)]
     pub template_parts: Vec<TemplatePartDef>,
+    /// XAML content property (`[ContentProperty]`), declared on this type or a base.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_property: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -291,6 +311,8 @@ pub enum PatchOp {
     RemoveType,
     SetMember,
     RemoveMember,
+    /// Sets `TypeDef::content_property` to `member`.
+    SetContentProperty,
 }
 
 /// Property defaults extracted from WinUI's `GetDefaultValue` switch (D-04).
@@ -529,6 +551,22 @@ fn validate(src: &mut Sources) -> Result<(), String> {
             return Err(format!("{}: base {b} is not in the model", t.name));
         }
     }
+    let by_name: BTreeMap<&str, &TypeDef> = src.types.iter().map(|t| (t.name.as_str(), t)).collect();
+    for t in &src.types {
+        let Some(cp) = &t.content_property else { continue };
+        let mut cur = Some(t);
+        let mut found = false;
+        while let Some(c) = cur {
+            if c.properties.iter().any(|p| &p.name == cp) {
+                found = true;
+                break;
+            }
+            cur = c.base.as_deref().and_then(|b| by_name.get(b).copied());
+        }
+        if !found {
+            return Err(format!("{}: content property {cp} is not declared on it or a base", t.name));
+        }
+    }
     Ok(())
 }
 
@@ -655,6 +693,17 @@ fn apply_overrides(src: &mut Sources, ov: Overrides) -> Result<(), String> {
                     }
                     t.properties.push(prop);
                 }
+            }
+            PatchOp::SetContentProperty => {
+                let member = p.member.as_deref().ok_or_else(|| {
+                    format!("overrides.json: set_content_property on {} needs a member", p.type_name)
+                })?;
+                let t = src
+                    .types
+                    .iter_mut()
+                    .find(|t| t.name == p.type_name)
+                    .ok_or_else(|| format!("overrides.json: set_content_property: unknown type {}", p.type_name))?;
+                t.content_property = Some(member.to_string());
             }
             PatchOp::RemoveMember => {
                 let member = p
@@ -1070,7 +1119,7 @@ pub fn emit_rust(model: &Model) -> Result<String, String> {
         for p in &t.properties {
             let vk = value_kind(&p.value_type, &types_by_name);
             let vt = ids.get(p.value_type.as_str()).copied().unwrap_or(0);
-            let pf = p.flags.iter().fold(0u32, |a, f| a | prop_flag_bit(*f));
+            let pf = p.flags.iter().fold(collection_flag(&p.value_type), |a, f| a | prop_flag_bit(*f));
             let tt = p.target_type.as_deref().and_then(|n| ids.get(n).copied()).unwrap_or(0);
             let d = default_expr(&parse_default(p, &types_by_name, &t.name)?);
             let _ = writeln!(
@@ -1131,6 +1180,18 @@ pub fn emit_rust(model: &Model) -> Result<String, String> {
         let _ = writeln!(s, "    ({pid}, {tid}),");
     }
     s.push_str("];\n");
+    s.push_str("\n/// XAML content property name per type ID (declared on the type itself, not inherited).\npub static CONTENT_PROPERTIES: &[(u32, &str)] = &[\n");
+    for t in by_id(model) {
+        if let Some(cp) = &t.content_property {
+            let _ = writeln!(s, "    ({}, {cp:?}),", t.id);
+        }
+    }
+    s.push_str(
+        "];\n\n/// The content property a type declares itself (`[ContentProperty]`); callers walk the\n\
+         /// base chain for inherited ones.\n\
+         pub fn content_property(ty: crate::metadata_api::TypeIndex) -> Option<&'static str> {\n    \
+         CONTENT_PROPERTIES\n        .binary_search_by(|&(id, _)| id.cmp(&ty.0))\n        .ok()\n        .map(|i| CONTENT_PROPERTIES[i].1)\n}\n",
+    );
     Ok(s)
 }
 

@@ -1557,6 +1557,276 @@
         "flags": []
       },
       "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes.idl:2339 declares `protected Microsoft.UI.Input.InputCursor ProtectedCursor;` and XamlOM declares it at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:1161; the extractor omits protected members. Added as a property following the Control.DefaultStyleKey precedent so cursor resolution has a model entry (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Popup",
+      "op": "set_content_property",
+      "member": "Child",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Child\")] on Popup (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.Primitives.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.DatePicker",
+      "op": "set_content_property",
+      "member": "Header",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Header\")] on DatePicker (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TimePicker",
+      "op": "set_content_property",
+      "member": "Header",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Header\")] on TimePicker (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ToggleSwitch",
+      "op": "set_content_property",
+      "member": "Header",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Header\")] on ToggleSwitch (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Flyout",
+      "op": "set_content_property",
+      "member": "Content",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Content\")] on Flyout (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Panel",
+      "op": "set_content_property",
+      "member": "Children",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Children\")] on Panel (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.RowDefinition",
+      "op": "set_content_property",
+      "member": "Height",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Height\")] on RowDefinition (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ColumnDefinition",
+      "op": "set_content_property",
+      "member": "Width",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Width\")] on ColumnDefinition (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.UserControl",
+      "op": "set_content_property",
+      "member": "Content",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Content\")] on UserControl (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsControl",
+      "op": "set_content_property",
+      "member": "Items",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Items\")] on ItemsControl (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Viewbox",
+      "op": "set_content_property",
+      "member": "Child",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Child\")] on Viewbox (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "op": "set_content_property",
+      "member": "Child",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Child\")] on Border (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "op": "set_content_property",
+      "member": "Content",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Content\")] on ContentControl (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "op": "set_content_property",
+      "member": "Content",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Content\")] on ContentPresenter (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.SemanticZoom",
+      "op": "set_content_property",
+      "member": "ZoomedInView",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"ZoomedInView\")] on SemanticZoom (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Documents.Run",
+      "op": "set_content_property",
+      "member": "Text",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Text\")] on Run (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Documents.Paragraph",
+      "op": "set_content_property",
+      "member": "Inlines",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Inlines\")] on Paragraph (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Documents.Span",
+      "op": "set_content_property",
+      "member": "Inlines",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Inlines\")] on Span (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Documents.InlineUIContainer",
+      "op": "set_content_property",
+      "member": "Child",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Child\")] on InlineUIContainer (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Input.InputScopeName",
+      "op": "set_content_property",
+      "member": "NameValue",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"NameValue\")] on InputScopeName (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Input.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Animation.BeginStoryboard",
+      "op": "set_content_property",
+      "member": "Storyboard",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Storyboard\")] on BeginStoryboard (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Animation.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Animation.Storyboard",
+      "op": "set_content_property",
+      "member": "Children",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Children\")] on Storyboard (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Animation.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames",
+      "op": "set_content_property",
+      "member": "KeyFrames",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"KeyFrames\")] on DoubleAnimationUsingKeyFrames (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Animation.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Animation.ColorAnimationUsingKeyFrames",
+      "op": "set_content_property",
+      "member": "KeyFrames",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"KeyFrames\")] on ColorAnimationUsingKeyFrames (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Animation.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Animation.PointAnimationUsingKeyFrames",
+      "op": "set_content_property",
+      "member": "KeyFrames",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"KeyFrames\")] on PointAnimationUsingKeyFrames (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Animation.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames",
+      "op": "set_content_property",
+      "member": "KeyFrames",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"KeyFrames\")] on ObjectAnimationUsingKeyFrames (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Animation.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.TransformGroup",
+      "op": "set_content_property",
+      "member": "Children",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Children\")] on TransformGroup (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.PolyLineSegment",
+      "op": "set_content_property",
+      "member": "Points",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Points\")] on PolyLineSegment (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.PolyBezierSegment",
+      "op": "set_content_property",
+      "member": "Points",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Points\")] on PolyBezierSegment (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.PolyQuadraticBezierSegment",
+      "op": "set_content_property",
+      "member": "Points",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Points\")] on PolyQuadraticBezierSegment (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.PathFigure",
+      "op": "set_content_property",
+      "member": "Segments",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Segments\")] on PathFigure (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.PathGeometry",
+      "op": "set_content_property",
+      "member": "Figures",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Figures\")] on PathGeometry (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.GeometryGroup",
+      "op": "set_content_property",
+      "member": "Children",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Children\")] on GeometryGroup (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
+      "op": "set_content_property",
+      "member": "Color",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Color\")] on SolidColorBrush (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.GradientStop",
+      "op": "set_content_property",
+      "member": "Color",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Color\")] on GradientStop (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.GradientBrush",
+      "op": "set_content_property",
+      "member": "GradientStops",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"GradientStops\")] on GradientBrush (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.Matrix3DProjection",
+      "op": "set_content_property",
+      "member": "ProjectionMatrix",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"ProjectionMatrix\")] on Matrix3DProjection (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.EventTrigger",
+      "op": "set_content_property",
+      "member": "Actions",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Actions\")] on EventTrigger (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Window",
+      "op": "set_content_property",
+      "member": "Content",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Content\")] on Window (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Style",
+      "op": "set_content_property",
+      "member": "Setters",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Setters\")] on Style (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.VisualState",
+      "op": "set_content_property",
+      "member": "Storyboard",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Storyboard\")] on VisualState (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.VisualStateGroup",
+      "op": "set_content_property",
+      "member": "States",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"States\")] on VisualStateGroup (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.VisualTransition",
+      "op": "set_content_property",
+      "member": "Storyboard",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Storyboard\")] on VisualTransition (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "op": "set_content_property",
+      "member": "Inlines",
+      "reason": "WinUI treats TextBlock.Inlines as the content property but XamlOM at 14364e6c has no [ContentProperty] on it; uno@2644c82a6f declares [ContentProperty(Name = nameof(Inlines))] on TextBlock. Needed by the XAML parser (plan 06-01, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.RichTextBlock",
+      "op": "set_content_property",
+      "member": "Blocks",
+      "reason": "WinUI treats RichTextBlock.Blocks as the content property but XamlOM at 14364e6c has no [ContentProperty] on it; uno@2644c82a6f declares [ContentProperty(Name = nameof(Blocks))] on RichTextBlock. Needed by the XAML parser (plan 06-01, XAML-01)."
     }
   ]
 }

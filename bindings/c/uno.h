@@ -2,7 +2,7 @@
 #ifndef UNO_H
 #define UNO_H
 
-#define UNO_API_FINGERPRINT 0x331accc07a430a24ULL
+#define UNO_API_FINGERPRINT 0xae787ada6891e57eULL
 #define UNO_ABI_VERSION 1u
 
 #define UNO_VALUE_KIND_F64 1

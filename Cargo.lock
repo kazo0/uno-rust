@@ -2238,6 +2238,15 @@ name = "uno-types"
 version = "0.0.0"
 
 [[package]]
+name = "uno-xaml"
+version = "0.0.0"
+dependencies = [
+ "roxmltree",
+ "uno-meta",
+ "uno-props",
+]
+
+[[package]]
 name = "utf8_iter"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

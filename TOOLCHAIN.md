@@ -52,3 +52,7 @@ Recorded from the owner's answer to plan 01-01 Task 1 (checkpoint:decision):
 - Nightly: **the newest nightly that reports `1.101.0-nightly`** and has `rust-src` (resolve the concrete date at install; record it in TOOLCHAIN.md).
 
 Resolved nightly date: `nightly-2026-11-07`.
+
+Recorded from the owner's answer to plan 06-01 Task 1 (checkpoint:decision, D-15), 2026-12-18:
+
+- Option: **approve-roxmltree** — `roxmltree = "=0.21.3"` added to `[workspace.dependencies]` (exact pin) as the XML tokenizer for `crates/uno-xaml`. It supplies elements, attributes, text and byte ranges only; XAML semantics (`using:`, property elements, content properties, conditional namespaces, `x:` directives) live in `uno-xaml`.

@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x331accc07a430a24;
+pub const API_FINGERPRINT: u64 = 0xae787ada6891e57e;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -98,6 +98,7 @@ pub const PROP_FLAG_INHERITS: u32 = 4;
 pub const PROP_FLAG_DP_HANDLE_PUBLIC: u32 = 8;
 pub const PROP_FLAG_AFFECTS_MEASURE: u32 = 16;
 pub const PROP_FLAG_AFFECTS_ARRANGE: u32 = 32;
+pub const PROP_FLAG_COLLECTION: u32 = 64;
 
 pub const TYPE_FLAG_ABSTRACT: u32 = 1;
 pub const TYPE_FLAG_SEALED: u32 = 2;
@@ -5920,7 +5921,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4235, name: "GettingFocusEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4236, name: "HighContrastAdjustment", value_kind: 9, value_type: 549, flags: 12, target_type: 0, default: DefaultValue::Enum(-2147483648) },
             PropInfo { id: 4237, name: "HoldingEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4238, name: "Interactions", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4238, name: "Interactions", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4239, name: "IsAccessKeyScope", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4240, name: "IsDoubleTapEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 165, name: "IsHitTestVisible", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
@@ -5936,8 +5937,8 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4249, name: "KeyUpEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4250, name: "KeyboardAcceleratorPlacementMode", value_kind: 9, value_type: 620, flags: 12, target_type: 0, default: DefaultValue::Enum(0) },
             PropInfo { id: 4251, name: "KeyboardAcceleratorPlacementTarget", value_kind: 7, value_type: 15, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4252, name: "KeyboardAccelerators", value_kind: 7, value_type: 988, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4253, name: "Lights", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4252, name: "KeyboardAccelerators", value_kind: 7, value_type: 988, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4253, name: "Lights", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4254, name: "LosingFocusEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4255, name: "ManipulationCompletedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4256, name: "ManipulationDeltaEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -5950,7 +5951,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4262, name: "OpacityTransition", value_kind: 7, value_type: 879, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4263, name: "PointerCanceledEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4264, name: "PointerCaptureLostEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4265, name: "PointerCaptures", value_kind: 7, value_type: 989, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4265, name: "PointerCaptures", value_kind: 7, value_type: 989, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4266, name: "PointerEnteredEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4267, name: "PointerExitedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4268, name: "PointerMovedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -5977,7 +5978,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4285, name: "TappedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4286, name: "Transform3D", value_kind: 7, value_type: 817, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4287, name: "TransformMatrix", value_kind: 10, value_type: 930, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4288, name: "Transitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4288, name: "Transitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4289, name: "Translation", value_kind: 10, value_type: 932, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4290, name: "TranslationTransition", value_kind: 7, value_type: 906, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 170, name: "UseLayoutRounding", value_kind: 5, value_type: 0, flags: 56, target_type: 0, default: DefaultValue::Bool(true) },
@@ -6069,7 +6070,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4, name: "BorderBrush", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 5, name: "BorderThickness", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 6, name: "Child", value_kind: 7, value_type: 1, flags: 16, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 985, name: "ChildTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 985, name: "ChildTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 7, name: "CornerRadius", value_kind: 10, value_type: 477, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 8, name: "Padding", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
         ],
@@ -6111,7 +6112,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 11, name: "ContentTemplate", value_kind: 7, value_type: 506, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 12, name: "ContentTemplateRoot", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 13, name: "ContentTemplateSelector", value_kind: 7, value_type: 263, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1194, name: "ContentTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1194, name: "ContentTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -6180,13 +6181,13 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1388, name: "BorderBrush", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1389, name: "BorderThickness", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 42, name: "Column", value_kind: 3, value_type: 0, flags: 25, target_type: 16, default: DefaultValue::Zero },
-            PropInfo { id: 43, name: "ColumnDefinitions", value_kind: 7, value_type: 235, flags: 18, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 43, name: "ColumnDefinitions", value_kind: 7, value_type: 235, flags: 82, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 44, name: "ColumnSpacing", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 45, name: "ColumnSpan", value_kind: 3, value_type: 0, flags: 25, target_type: 16, default: DefaultValue::I32(1) },
             PropInfo { id: 1390, name: "CornerRadius", value_kind: 10, value_type: 477, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 46, name: "Padding", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 47, name: "Row", value_kind: 3, value_type: 0, flags: 25, target_type: 16, default: DefaultValue::Zero },
-            PropInfo { id: 48, name: "RowDefinitions", value_kind: 7, value_type: 423, flags: 18, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 48, name: "RowDefinitions", value_kind: 7, value_type: 423, flags: 82, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 49, name: "RowSpacing", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 50, name: "RowSpan", value_kind: 3, value_type: 0, flags: 25, target_type: 16, default: DefaultValue::I32(1) },
         ],
@@ -6235,10 +6236,10 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1517, name: "ItemContainerGenerator", value_kind: 7, value_type: 320, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 59, name: "ItemContainerStyle", value_kind: 7, value_type: 21, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1518, name: "ItemContainerStyleSelector", value_kind: 7, value_type: 445, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1519, name: "ItemContainerTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1519, name: "ItemContainerTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 60, name: "ItemTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1520, name: "ItemTemplateSelector", value_kind: 7, value_type: 263, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 61, name: "Items", value_kind: 7, value_type: 319, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 61, name: "Items", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 62, name: "ItemsPanel", value_kind: 7, value_type: 321, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1521, name: "ItemsPanelRoot", value_kind: 7, value_type: 10, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 63, name: "ItemsSource", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
@@ -6282,8 +6283,8 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 75, name: "Background", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1685, name: "BackgroundTransition", value_kind: 7, value_type: 200, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 76, name: "Children", value_kind: 7, value_type: 469, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 77, name: "ChildrenTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 76, name: "Children", value_kind: 7, value_type: 469, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 77, name: "ChildrenTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 78, name: "IsItemsHost", value_kind: 5, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -6361,7 +6362,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 2594, name: "FontWeight", value_kind: 10, value_type: 946, flags: 28, target_type: 0, default: DefaultValue::Struct(&[400.0]) },
             PropInfo { id: 92, name: "Foreground", value_kind: 7, value_type: 767, flags: 12, target_type: 0, default: DefaultValue::Computed },
             PropInfo { id: 2595, name: "HorizontalTextAlignment", value_kind: 9, value_type: 892, flags: 40, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2596, name: "Inlines", value_kind: 7, value_type: 521, flags: 16, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2596, name: "Inlines", value_kind: 7, value_type: 521, flags: 80, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2597, name: "IsColorFontEnabled", value_kind: 5, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 2598, name: "IsTextScaleFactorEnabled", value_kind: 5, value_type: 0, flags: 28, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 93, name: "IsTextSelectionEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
@@ -6379,7 +6380,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 98, name: "Text", value_kind: 6, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 99, name: "TextAlignment", value_kind: 9, value_type: 892, flags: 40, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 2606, name: "TextDecorations", value_kind: 9, value_type: 947, flags: 28, target_type: 0, default: DefaultValue::Enum(0) },
-            PropInfo { id: 2607, name: "TextHighlighters", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2607, name: "TextHighlighters", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2608, name: "TextLineBounds", value_kind: 9, value_type: 893, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2609, name: "TextReadingOrder", value_kind: 9, value_type: 894, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 100, name: "TextTrimming", value_kind: 9, value_type: 895, flags: 24, target_type: 0, default: DefaultValue::Zero },
@@ -6466,10 +6467,10 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 127, name: "Name", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3129, name: "Parent", value_kind: 7, value_type: 15, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 128, name: "RequestedTheme", value_kind: 9, value_type: 555, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3130, name: "Resources", value_kind: 7, value_type: 874, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3130, name: "Resources", value_kind: 7, value_type: 874, flags: 64, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 129, name: "Style", value_kind: 7, value_type: 21, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 130, name: "Tag", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3131, name: "Triggers", value_kind: 7, value_type: 903, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3131, name: "Triggers", value_kind: 7, value_type: 903, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 131, name: "VerticalAlignment", value_kind: 9, value_type: 908, flags: 40, target_type: 0, default: DefaultValue::Enum(3) },
             PropInfo { id: 132, name: "Width", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::F64(f64::NAN) },
         ],
@@ -6558,7 +6559,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4168, name: "GeometryTransform", value_kind: 7, value_type: 847, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 152, name: "Stretch", value_kind: 9, value_type: 841, flags: 24, target_type: 0, default: DefaultValue::Computed },
             PropInfo { id: 153, name: "Stroke", value_kind: 7, value_type: 767, flags: 24, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4169, name: "StrokeDashArray", value_kind: 7, value_type: 774, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4169, name: "StrokeDashArray", value_kind: 7, value_type: 774, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4170, name: "StrokeDashCap", value_kind: 9, value_type: 824, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 154, name: "StrokeDashOffset", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4171, name: "StrokeEndLineCap", value_kind: 9, value_type: 824, flags: 8, target_type: 0, default: DefaultValue::Zero },
@@ -6585,7 +6586,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 158, name: "BasedOn", value_kind: 7, value_type: 21, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 159, name: "IsSealed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 160, name: "Setters", value_kind: 7, value_type: 880, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 160, name: "Setters", value_kind: 7, value_type: 880, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 161, name: "TargetType", value_kind: 10, value_type: 949, flags: 0, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -7147,14 +7148,14 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 304, name: "AcceleratorKey", value_kind: 6, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 305, name: "AccessKey", value_kind: 6, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 306, name: "AccessibilityView", value_kind: 9, value_type: 61, flags: 9, target_type: 15, default: DefaultValue::Enum(2) },
-            PropInfo { id: 307, name: "Annotations", value_kind: 8, value_type: 0, flags: 11, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 307, name: "Annotations", value_kind: 8, value_type: 0, flags: 75, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 308, name: "AutomationControlType", value_kind: 9, value_type: 66, flags: 9, target_type: 1, default: DefaultValue::Zero },
             PropInfo { id: 309, name: "AutomationId", value_kind: 6, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Zero },
-            PropInfo { id: 310, name: "ControlledPeers", value_kind: 7, value_type: 469, flags: 11, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 310, name: "ControlledPeers", value_kind: 7, value_type: 469, flags: 75, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 311, name: "Culture", value_kind: 3, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Computed },
-            PropInfo { id: 312, name: "DescribedBy", value_kind: 7, value_type: 509, flags: 11, target_type: 15, default: DefaultValue::Zero },
-            PropInfo { id: 313, name: "FlowsFrom", value_kind: 7, value_type: 509, flags: 11, target_type: 15, default: DefaultValue::Zero },
-            PropInfo { id: 314, name: "FlowsTo", value_kind: 7, value_type: 509, flags: 11, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 312, name: "DescribedBy", value_kind: 7, value_type: 509, flags: 75, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 313, name: "FlowsFrom", value_kind: 7, value_type: 509, flags: 75, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 314, name: "FlowsTo", value_kind: 7, value_type: 509, flags: 75, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 315, name: "FullDescription", value_kind: 6, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 316, name: "HeadingLevel", value_kind: 9, value_type: 68, flags: 9, target_type: 15, default: DefaultValue::Zero },
             PropInfo { id: 317, name: "HelpText", value_kind: 6, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Zero },
@@ -10272,7 +10273,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 926, name: "Anchor", value_kind: 7, value_type: 1, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 927, name: "AnchorCandidates", value_kind: 7, value_type: 469, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 927, name: "AnchorCandidates", value_kind: 7, value_type: 469, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -10692,7 +10693,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1064, name: "PressedBorderBrush", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1065, name: "PressedForeground", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1066, name: "SelectedBorderBrush", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1067, name: "SelectedDates", value_kind: 8, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1067, name: "SelectedDates", value_kind: 8, value_type: 0, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1068, name: "SelectedDisabledBorderBrush", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1069, name: "SelectedDisabledForeground", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1070, name: "SelectedForeground", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
@@ -11142,8 +11143,8 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1164, name: "DefaultLabelPosition", value_kind: 9, value_type: 241, flags: 8, target_type: 0, default: DefaultValue::Enum(0) },
             PropInfo { id: 1165, name: "IsDynamicOverflowEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 1166, name: "OverflowButtonVisibility", value_kind: 9, value_type: 244, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1167, name: "PrimaryCommands", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1168, name: "SecondaryCommands", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1167, name: "PrimaryCommands", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1168, name: "SecondaryCommands", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
             EventInfo { id: 1169, name: "DynamicOverflowItemsChanging", handler: "Windows.Foundation.TypedEventHandler", args_type: 270, routed: false },
@@ -11536,7 +11537,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1247, name: "Content", value_kind: 7, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1248, name: "ContentTemplate", value_kind: 7, value_type: 506, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1249, name: "ContentTemplateSelector", value_kind: 7, value_type: 263, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1250, name: "ContentTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1250, name: "ContentTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1251, name: "CornerRadius", value_kind: 10, value_type: 477, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1252, name: "FontFamily", value_kind: 7, value_type: 779, flags: 28, target_type: 0, default: DefaultValue::Computed },
             PropInfo { id: 1253, name: "FontSize", value_kind: 1, value_type: 0, flags: 28, target_type: 0, default: DefaultValue::F64(11.0) },
@@ -11741,7 +11742,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 1338, name: "DropResult", value_kind: 9, value_type: 926, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1339, name: "Items", value_kind: 7, value_type: 319, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1339, name: "Items", value_kind: 7, value_type: 319, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -11761,7 +11762,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 1340, name: "Cancel", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1341, name: "Data", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1342, name: "Items", value_kind: 7, value_type: 319, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1342, name: "Items", value_kind: 7, value_type: 319, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -11991,13 +11992,13 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 1365, name: "BackStack", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1365, name: "BackStack", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1366, name: "BackStackDepth", value_kind: 3, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1367, name: "CacheSize", value_kind: 3, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::I32(10) },
             PropInfo { id: 1368, name: "CanGoBack", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1369, name: "CanGoForward", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1370, name: "CurrentSourcePageType", value_kind: 10, value_type: 949, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1371, name: "ForwardStack", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1371, name: "ForwardStack", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1372, name: "IsNavigationStackEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 1373, name: "SourcePageType", value_kind: 10, value_type: 949, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
@@ -12153,9 +12154,9 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1402, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1403, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1404, name: "Orientation", value_kind: 9, value_type: 349, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
-            PropInfo { id: 1405, name: "SectionHeaders", value_kind: 7, value_type: 319, flags: 2, target_type: 0, default: DefaultValue::Computed },
-            PropInfo { id: 1406, name: "Sections", value_kind: 7, value_type: 291, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1407, name: "SectionsInView", value_kind: 7, value_type: 291, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1405, name: "SectionHeaders", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Computed },
+            PropInfo { id: 1406, name: "Sections", value_kind: 7, value_type: 291, flags: 64, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1407, name: "SectionsInView", value_kind: 7, value_type: 291, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
             EventInfo { id: 1408, name: "SectionHeaderClick", handler: "Microsoft.UI.Xaml.Controls.HubSectionHeaderClickEventHandler", args_type: 292, routed: false },
@@ -12274,7 +12275,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1422, name: "InputValidationKind", value_kind: 9, value_type: 315, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1423, name: "InputValidationMode", value_kind: 9, value_type: 316, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1424, name: "ValidationContext", value_kind: 7, value_type: 311, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1425, name: "ValidationErrors", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1425, name: "ValidationErrors", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
             EventInfo { id: 1426, name: "HasValidationErrorsChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 288, routed: false },
@@ -12775,10 +12776,10 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 1529, name: "Footer", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1530, name: "FooterTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1531, name: "FooterTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1531, name: "FooterTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1532, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1533, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1534, name: "HeaderTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1534, name: "HeaderTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1535, name: "Padding", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -12941,7 +12942,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 1574, name: "SelectedItems", value_kind: 7, value_type: 319, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1574, name: "SelectedItems", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1575, name: "SelectionMode", value_kind: 9, value_type: 434, flags: 8, target_type: 0, default: DefaultValue::Enum(0) },
             PropInfo { id: 1576, name: "SingleSelectionFollowsFocus", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
@@ -13000,17 +13001,17 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1581, name: "DataFetchSize", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(3.0) },
             PropInfo { id: 1582, name: "Footer", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1583, name: "FooterTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1584, name: "FooterTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1584, name: "FooterTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1585, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1586, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1587, name: "HeaderTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1587, name: "HeaderTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1588, name: "IncrementalLoadingThreshold", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1589, name: "IncrementalLoadingTrigger", value_kind: 9, value_type: 308, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 1590, name: "IsItemClickEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1591, name: "IsMultiSelectCheckBoxEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 1592, name: "IsSwipeEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
             PropInfo { id: 1593, name: "ReorderMode", value_kind: 9, value_type: 337, flags: 8, target_type: 0, default: DefaultValue::Enum(0) },
-            PropInfo { id: 1594, name: "SelectedItems", value_kind: 7, value_type: 319, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1594, name: "SelectedItems", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1595, name: "SelectedRanges", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1596, name: "SelectionMode", value_kind: 9, value_type: 338, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 1597, name: "ShowsScrollingPlaceholders", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
@@ -13253,7 +13254,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 1665, name: "Items", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1665, name: "Items", value_kind: 8, value_type: 0, flags: 64, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1666, name: "MenuFlyoutPresenterStyle", value_kind: 7, value_type: 21, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -13351,7 +13352,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 1678, name: "Icon", value_kind: 7, value_type: 305, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1679, name: "Items", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1679, name: "Items", value_kind: 8, value_type: 0, flags: 64, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1680, name: "Text", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -14366,7 +14367,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 1989, name: "ActualPlacement", value_kind: 9, value_type: 393, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1990, name: "Child", value_kind: 7, value_type: 1, flags: 8, target_type: 0, default: DefaultValue::Null },
-            PropInfo { id: 1991, name: "ChildTransitions", value_kind: 7, value_type: 763, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1991, name: "ChildTransitions", value_kind: 7, value_type: 763, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1992, name: "DesiredPlacement", value_kind: 9, value_type: 393, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1993, name: "HorizontalOffset", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1994, name: "IsConstrainedToRootBounds", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -15014,7 +15015,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 2169, name: "BaselineOffset", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2170, name: "Blocks", value_kind: 7, value_type: 515, flags: 18, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2170, name: "Blocks", value_kind: 7, value_type: 515, flags: 82, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2171, name: "CharacterSpacing", value_kind: 3, value_type: 0, flags: 28, target_type: 0, default: DefaultValue::I32(0) },
             PropInfo { id: 2172, name: "ContentEnd", value_kind: 7, value_type: 532, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2173, name: "ContentStart", value_kind: 7, value_type: 532, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -15043,7 +15044,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 2196, name: "SelectionStart", value_kind: 7, value_type: 532, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2197, name: "TextAlignment", value_kind: 9, value_type: 892, flags: 40, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 2198, name: "TextDecorations", value_kind: 9, value_type: 947, flags: 28, target_type: 0, default: DefaultValue::Enum(0) },
-            PropInfo { id: 2199, name: "TextHighlighters", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2199, name: "TextHighlighters", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2200, name: "TextIndent", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2201, name: "TextLineBounds", value_kind: 9, value_type: 893, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2202, name: "TextReadingOrder", value_kind: 9, value_type: 894, flags: 24, target_type: 0, default: DefaultValue::Zero },
@@ -15260,7 +15261,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 2297, name: "ViewportWidth", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2298, name: "ZoomFactor", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(1.0) },
             PropInfo { id: 2299, name: "ZoomMode", value_kind: 9, value_type: 476, flags: 9, target_type: 15, default: DefaultValue::Enum(1) },
-            PropInfo { id: 2300, name: "ZoomSnapPoints", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2300, name: "ZoomSnapPoints", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2301, name: "ZoomSnapPointsType", value_kind: 9, value_type: 439, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
         ],
         events: &[
@@ -15342,8 +15343,8 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 2320, name: "AddedSections", value_kind: 7, value_type: 291, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2321, name: "RemovedSections", value_kind: 7, value_type: 291, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2320, name: "AddedSections", value_kind: 7, value_type: 291, flags: 64, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2321, name: "RemovedSections", value_kind: 7, value_type: 291, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -15361,8 +15362,8 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 2322, name: "AddedItems", value_kind: 7, value_type: 319, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2323, name: "RemovedItems", value_kind: 7, value_type: 319, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2322, name: "AddedItems", value_kind: 7, value_type: 319, flags: 64, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2323, name: "RemovedItems", value_kind: 7, value_type: 319, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -16715,7 +16716,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Interface,
         flags: 0,
         properties: &[
-            PropInfo { id: 2788, name: "CollectionGroups", value_kind: 7, value_type: 319, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2788, name: "CollectionGroups", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2789, name: "CurrentItem", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2790, name: "CurrentPosition", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2791, name: "HasMoreItems", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -16758,7 +16759,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 0,
         properties: &[
             PropInfo { id: 2804, name: "Group", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2805, name: "GroupItems", value_kind: 7, value_type: 319, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2805, name: "GroupItems", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -17450,7 +17451,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 2909, name: "Inlines", value_kind: 7, value_type: 521, flags: 18, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2909, name: "Inlines", value_kind: 7, value_type: 521, flags: 82, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2910, name: "TextIndent", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -17488,7 +17489,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 2913, name: "Inlines", value_kind: 7, value_type: 521, flags: 16, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2913, name: "Inlines", value_kind: 7, value_type: 521, flags: 80, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -17552,7 +17553,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 2944, name: "Background", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2945, name: "Foreground", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2946, name: "Ranges", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2946, name: "Ranges", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -18100,7 +18101,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 3068, name: "Actions", value_kind: 7, value_type: 901, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3068, name: "Actions", value_kind: 7, value_type: 901, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3069, name: "RoutedEvent", value_kind: 6, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -19232,7 +19233,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 3292, name: "Names", value_kind: 7, value_type: 987, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3292, name: "Names", value_kind: 7, value_type: 987, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -19911,7 +19912,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 3483, name: "Command", value_kind: 7, value_type: 609, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3484, name: "Description", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3485, name: "IconSource", value_kind: 7, value_type: 306, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3486, name: "KeyboardAccelerators", value_kind: 7, value_type: 988, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3486, name: "KeyboardAccelerators", value_kind: 7, value_type: 988, flags: 74, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3487, name: "Label", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -20725,7 +20726,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 3649, name: "EnableDependentAnimation", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3650, name: "KeyFrames", value_kind: 7, value_type: 687, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3650, name: "KeyFrames", value_kind: 7, value_type: 687, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -21000,7 +21001,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 3676, name: "EnableDependentAnimation", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3677, name: "KeyFrames", value_kind: 7, value_type: 702, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3677, name: "KeyFrames", value_kind: 7, value_type: 702, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -21519,7 +21520,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 3721, name: "EnableDependentAnimation", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3722, name: "KeyFrames", value_kind: 7, value_type: 730, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3722, name: "KeyFrames", value_kind: 7, value_type: 730, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -21614,7 +21615,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 3731, name: "EnableDependentAnimation", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3732, name: "KeyFrames", value_kind: 7, value_type: 735, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3732, name: "KeyFrames", value_kind: 7, value_type: 735, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -22052,7 +22053,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 3776, name: "Children", value_kind: 7, value_type: 761, flags: 2, target_type: 0, default: DefaultValue::Computed },
+            PropInfo { id: 3776, name: "Children", value_kind: 7, value_type: 761, flags: 66, target_type: 0, default: DefaultValue::Computed },
             PropInfo { id: 3777, name: "TargetName", value_kind: 6, value_type: 0, flags: 9, target_type: 760, default: DefaultValue::Zero },
             PropInfo { id: 3778, name: "TargetProperty", value_kind: 6, value_type: 0, flags: 9, target_type: 760, default: DefaultValue::Zero },
         ],
@@ -22592,7 +22593,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 3875, name: "Children", value_kind: 7, value_type: 782, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3875, name: "Children", value_kind: 7, value_type: 782, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3876, name: "FillRule", value_kind: 9, value_type: 778, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -22612,7 +22613,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 9,
         properties: &[
             PropInfo { id: 3877, name: "ColorInterpolationMode", value_kind: 9, value_type: 771, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
-            PropInfo { id: 3878, name: "GradientStops", value_kind: 7, value_type: 787, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3878, name: "GradientStops", value_kind: 7, value_type: 787, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3879, name: "MappingMode", value_kind: 9, value_type: 769, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 3880, name: "SpreadMethod", value_kind: 9, value_type: 785, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
@@ -23314,7 +23315,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 3978, name: "IsClosed", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3979, name: "IsFilled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
-            PropInfo { id: 3980, name: "Segments", value_kind: 7, value_type: 823, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3980, name: "Segments", value_kind: 7, value_type: 823, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3981, name: "StartPoint", value_kind: 10, value_type: 933, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -23350,7 +23351,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 3982, name: "Figures", value_kind: 7, value_type: 820, flags: 24, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3982, name: "Figures", value_kind: 7, value_type: 820, flags: 88, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3983, name: "FillRule", value_kind: 9, value_type: 778, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -23491,7 +23492,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 4004, name: "Points", value_kind: 7, value_type: 827, flags: 24, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4004, name: "Points", value_kind: 7, value_type: 827, flags: 88, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -23509,7 +23510,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 4005, name: "Points", value_kind: 7, value_type: 827, flags: 24, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4005, name: "Points", value_kind: 7, value_type: 827, flags: 88, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -23527,7 +23528,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 4006, name: "Points", value_kind: 7, value_type: 827, flags: 24, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4006, name: "Points", value_kind: 7, value_type: 827, flags: 88, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -23812,7 +23813,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 8,
         properties: &[
-            PropInfo { id: 4040, name: "Receivers", value_kind: 7, value_type: 904, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4040, name: "Receivers", value_kind: 7, value_type: 904, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -23884,7 +23885,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 4044, name: "Children", value_kind: 7, value_type: 848, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4044, name: "Children", value_kind: 7, value_type: 848, flags: 72, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4045, name: "Value", value_kind: 10, value_type: 811, flags: 2, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -24158,7 +24159,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 4097, name: "ActualHeight", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4098, name: "ActualWidth", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4099, name: "Children", value_kind: 7, value_type: 469, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4099, name: "Children", value_kind: 7, value_type: 469, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4100, name: "Height", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4101, name: "HorizontalAlignment", value_kind: 9, value_type: 574, flags: 40, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4102, name: "Margin", value_kind: 10, value_type: 897, flags: 24, target_type: 0, default: DefaultValue::Zero },
@@ -24373,9 +24374,9 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 8,
         properties: &[
             PropInfo { id: 4149, name: "ContentProperty", value_kind: 7, value_type: 15, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4150, name: "MergedDictionaries", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4150, name: "MergedDictionaries", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4151, name: "Source", value_kind: 7, value_type: 937, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4152, name: "ThemeDictionaries", value_kind: 7, value_type: 874, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4152, name: "ThemeDictionaries", value_kind: 7, value_type: 874, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -24557,7 +24558,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 4164, name: "FillRule", value_kind: 9, value_type: 778, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4165, name: "Points", value_kind: 7, value_type: 827, flags: 24, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4165, name: "Points", value_kind: 7, value_type: 827, flags: 88, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -24576,7 +24577,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 4166, name: "FillRule", value_kind: 9, value_type: 778, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4167, name: "Points", value_kind: 7, value_type: 827, flags: 24, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4167, name: "Points", value_kind: 7, value_type: 827, flags: 88, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -25058,8 +25059,8 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 4383, name: "Name", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4384, name: "Setters", value_kind: 7, value_type: 880, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4385, name: "StateTriggers", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4384, name: "Setters", value_kind: 7, value_type: 880, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4385, name: "StateTriggers", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4386, name: "Storyboard", value_kind: 7, value_type: 756, flags: 0, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -25100,8 +25101,8 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 4390, name: "CurrentState", value_kind: 7, value_type: 910, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4391, name: "Name", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4392, name: "States", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4393, name: "Transitions", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4392, name: "States", value_kind: 8, value_type: 0, flags: 64, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4393, name: "Transitions", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
             EventInfo { id: 4394, name: "CurrentStateChanged", handler: "Microsoft.UI.Xaml.VisualStateChangedEventHandler", args_type: 911, routed: false },
@@ -26047,7 +26048,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 0,
         properties: &[
-            PropInfo { id: 4629, name: "Children", value_kind: 7, value_type: 973, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4629, name: "Children", value_kind: 7, value_type: 973, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -26212,7 +26213,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 0,
         properties: &[
             PropInfo { id: 4657, name: "CenterPoint", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4658, name: "ColorStops", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4658, name: "ColorStops", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4659, name: "ExtendMode", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4660, name: "MappingMode", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4661, name: "Offset", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
@@ -26430,7 +26431,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 0,
         properties: &[
-            PropInfo { id: 4706, name: "Shapes", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4706, name: "Shapes", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -26494,7 +26495,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4722, name: "FocusVisualKind", value_kind: 9, value_type: 560, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4723, name: "HighContrastAdjustment", value_kind: 9, value_type: 32, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4724, name: "RequestedTheme", value_kind: 9, value_type: 35, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4725, name: "Resources", value_kind: 7, value_type: 874, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4725, name: "Resources", value_kind: 7, value_type: 874, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -30251,3 +30252,61 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4780, 985),
     (4792, 1),
 ];
+
+/// XAML content property name per type ID (declared on the type itself, not inherited).
+pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
+    (2, "Child"),
+    (4, "Content"),
+    (8, "Items"),
+    (10, "Children"),
+    (13, "Inlines"),
+    (14, "Content"),
+    (21, "Setters"),
+    (234, "Width"),
+    (259, "Content"),
+    (264, "Header"),
+    (275, "Content"),
+    (392, "Child"),
+    (420, "Blocks"),
+    (422, "Height"),
+    (435, "ZoomedInView"),
+    (462, "Header"),
+    (466, "Header"),
+    (471, "Child"),
+    (522, "Child"),
+    (526, "Inlines"),
+    (527, "Text"),
+    (528, "Inlines"),
+    (556, "Actions"),
+    (614, "NameValue"),
+    (680, "Storyboard"),
+    (685, "KeyFrames"),
+    (700, "KeyFrames"),
+    (728, "KeyFrames"),
+    (733, "KeyFrames"),
+    (756, "Children"),
+    (783, "Children"),
+    (784, "GradientStops"),
+    (786, "Color"),
+    (812, "ProjectionMatrix"),
+    (819, "Segments"),
+    (821, "Figures"),
+    (828, "Points"),
+    (829, "Points"),
+    (830, "Points"),
+    (840, "Color"),
+    (849, "Children"),
+    (910, "Storyboard"),
+    (912, "States"),
+    (914, "Storyboard"),
+    (915, "Content"),
+];
+
+/// The content property a type declares itself (`[ContentProperty]`); callers walk the
+/// base chain for inherited ones.
+pub fn content_property(ty: crate::metadata_api::TypeIndex) -> Option<&'static str> {
+    CONTENT_PROPERTIES
+        .binary_search_by(|&(id, _)| id.cmp(&ty.0))
+        .ok()
+        .map(|i| CONTENT_PROPERTIES[i].1)
+}

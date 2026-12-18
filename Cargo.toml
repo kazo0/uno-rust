@@ -53,6 +53,9 @@ uno-anim = { path = "crates/uno-anim" }
 uno-binding = { path = "crates/uno-binding" }
 # Phase 5 crate: pure gesture/manipulation engines, no uno-element dependency (D-14).
 uno-input = { path = "crates/uno-input" }
+# Phase 6 (D-15: roxmltree approved by the owner 2026-12-18, plan 06-01; see TOOLCHAIN.md).
+roxmltree = "=0.21.3"
+uno-xaml = { path = "crates/uno-xaml" }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check

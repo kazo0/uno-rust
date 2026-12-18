@@ -1,0 +1,13 @@
+[package]
+name = "uno-xaml"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+uno-meta.workspace = true
+uno-props.workspace = true

@@ -222,3 +222,18 @@ fn dynamic_ids_are_consecutive() {
     let p2 = register_property(owner, "SeqP2", VALUE_KIND_I32, 0, 0).expect("new property");
     assert_eq!(p1.0 + 1, p2.0);
 }
+
+#[test]
+fn content_property_is_declared_per_type_and_collections_are_flagged() {
+    use uno_meta::tables::{
+        PROP_CONTENTCONTROL_CONTENT, PROP_FLAG_COLLECTION, PROP_PANEL_CHILDREN, TYPE_BUTTON,
+        TYPE_CONTENTCONTROL, TYPE_PANEL, content_property,
+    };
+    assert_eq!(content_property(TypeIndex(TYPE_PANEL)), Some("Children"));
+    assert_eq!(content_property(TypeIndex(TYPE_CONTENTCONTROL)), Some("Content"));
+    // Declared, not inherited: Button inherits ContentControl's.
+    assert_eq!(content_property(TypeIndex(TYPE_BUTTON)), None);
+    let flags = |p| property_info(PropertyIndex(p)).unwrap().flags();
+    assert_ne!(flags(PROP_PANEL_CHILDREN) & PROP_FLAG_COLLECTION, 0);
+    assert_eq!(flags(PROP_CONTENTCONTROL_CONTENT) & PROP_FLAG_COLLECTION, 0);
+}
