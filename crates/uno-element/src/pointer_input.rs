@@ -7,9 +7,28 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/InputManager.Pointers.Managed.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.Pointers.cs
 //! Implements: Microsoft.UI.Xaml.Input.PointerRoutedEventArgs
+//!
+//! **Order (WinUI `ProcessPointerInput`, PointerInputProcessor.cpp:171).** PointerDown and
+//! PointerMove run `ProcessPointerEnterLeave` (:1286) before the routed event: exits are raised
+//! on the old over chain from the leaf up to the first element that is still over, then enters
+//! are raised on the new chain from the hit element up to the first element that was already
+//! over (pass 3 then pass 4). Each Entered/Exited is raised directly on its element
+//! (`EventManager::Raise` with `bReFire`), so a shared ancestor receives neither. PointerPressed,
+//! PointerMoved, PointerReleased, PointerWheelChanged and PointerCanceled bubble from the hit
+//! element with `OriginalSource` set to it (`RaiseRoutedEvent`). PointerUp raises Released on the
+//! hit element and then, for touch only, exits the old over chain leaf-first and drops the
+//! pointer state (Uno `InputManager.Pointers.Managed.cs` `OnPointerReleasedCore`; a mouse stays
+//! over the element). PointerLeave exits the whole over chain and drops the state; PointerCancel
+//! raises Canceled on the over chain and drops the state.
+//!
+//! **Safety (T-05-09, T-05-10, ADR 0003).** Every element list is snapshotted out of the state
+//! cell before any handler runs and every element is re-checked (`is_live`, `is_hit_test_visible`)
+//! before it receives an event: a handler may remove or collapse an element mid-route. The over
+//! chain is stored as weak references, so a removed element is never kept alive. No borrow of
+//! the root's input state is held while a routed-event handler runs; a handler that re-enters
+//! `window_input` is queued by the input manager and dispatched after the current event.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 use uno_base::{Strong, Weak};
 use uno_host::input_event::{
@@ -18,18 +37,32 @@ use uno_host::input_event::{
     UNO_INPUT_FLAG_MIDDLE_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
     UNO_INPUT_FLAG_X1_BUTTON, UNO_INPUT_FLAG_X2_BUTTON,
 };
-use uno_meta::tables::EVENT_UIELEMENT_POINTERPRESSED;
+use uno_meta::tables::{
+    EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERENTERED,
+    EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED,
+    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+    EVENT_UIELEMENT_POINTERWHEELCHANGED,
+};
 use uno_props::DependencyObject;
 use uno_props::events::{EventIndex, RoutedEventArgs};
 use uno_types::{Point, Rect};
 
 use crate::content_root::ContentRoot;
-use crate::event_manager::raise_routed_event;
-use crate::hit_test::top_most_element_at;
-use crate::input_manager::InputResult;
+use crate::event_manager::{raise_direct_event, raise_routed_event};
+use crate::hit_test::{is_hit_test_visible, top_most_element_at};
+use crate::input_manager::{InputResult, RootInputState};
+use crate::live_tree::is_live;
 use crate::pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };
+
+const ENTERED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERENTERED);
+const EXITED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTEREXITED);
+const MOVED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERMOVED);
+const PRESSED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERPRESSED);
+const RELEASED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERRELEASED);
+const WHEEL_CHANGED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERWHEELCHANGED);
+const CANCELED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERCANCELED);
 
 /// Per-pointer state on a content root (`CPointerState`, PointerInputProcessor.cpp:249).
 pub(crate) struct PointerState {
@@ -55,7 +88,7 @@ impl PointerState {
 }
 
 /// The pointer states of one content root.
-pub(crate) type PointerMap = HashMap<u32, PointerState>;
+pub(crate) type PointerMap = std::collections::HashMap<u32, PointerState>;
 
 /// Builds the `Pointer` for an event.
 fn pointer_from_event(event: &InputEvent<'_>) -> Pointer {
@@ -139,76 +172,305 @@ fn chain_at(root: &ContentRoot, point: Point) -> Vec<Strong<DependencyObject>> {
 }
 
 /// Upgrades the weak over chain stored for `pointer_id`, dropping dead references.
-fn stored_chain(pointers: &PointerMap, pointer_id: u32) -> Vec<Strong<DependencyObject>> {
-    pointers
+fn stored_chain(input: &RootInputState, pointer_id: u32) -> Vec<Strong<DependencyObject>> {
+    input
+        .pointers
         .get(&pointer_id)
-        .map(|state| {
-            state
-                .over_chain
-                .iter()
-                .filter_map(Weak::upgrade)
-                .collect()
-        })
+        .map(|state| state.over_chain.iter().filter_map(Weak::upgrade).collect())
         .unwrap_or_default()
 }
 
-/// Records the chain and last point for `pointer_id`, creating the state when absent.
-fn update_pointer(
-    pointers: &mut PointerMap,
+/// Records the over chain and last point for `pointer_id`, creating the state when absent.
+fn store_pointer(
+    input: &mut RootInputState,
     pointer_id: u32,
     device: PointerDeviceType,
     chain: &[Strong<DependencyObject>],
     point: PointerPoint,
 ) {
-    let state = pointers
+    let state = input
+        .pointers
         .entry(pointer_id)
         .or_insert_with(|| PointerState::new(device));
+    state.device = device;
     state.over_chain = chain.iter().map(Strong::downgrade).collect();
     state.last_point = Some(point);
 }
 
-/// Removes all state for `pointer_id`.
-fn remove_pointer(pointers: &mut PointerMap, pointer_id: u32) {
-    pointers.remove(&pointer_id);
+fn set_pressed(input: &mut RootInputState, pointer_id: u32, device: PointerDeviceType, pressed: bool) {
+    let state = input
+        .pointers
+        .entry(pointer_id)
+        .or_insert_with(|| PointerState::new(device));
+    state.pressed = pressed;
+}
+
+fn remove_pointer(input: &mut RootInputState, pointer_id: u32) {
+    input.pointers.remove(&pointer_id);
+}
+
+/// The diff of two over chains (leaf first): the elements leaving the chain (old leaf up to the
+/// first shared element) and the elements entering it (new leaf up to the first shared element).
+fn chain_diff(
+    old_chain: &[Strong<DependencyObject>],
+    new_chain: &[Strong<DependencyObject>],
+) -> (Vec<Strong<DependencyObject>>, Vec<Strong<DependencyObject>>) {
+    let in_new = |element: &Strong<DependencyObject>| new_chain.iter().any(|n| n.ptr_eq(element));
+    let in_old = |element: &Strong<DependencyObject>| old_chain.iter().any(|o| o.ptr_eq(element));
+    let mut exits = Vec::new();
+    for element in old_chain {
+        if in_new(element) {
+            break;
+        }
+        exits.push(element.clone());
+    }
+    let mut enters = Vec::new();
+    for element in new_chain {
+        if in_old(element) {
+            break;
+        }
+        enters.push(element.clone());
+    }
+    (exits, enters)
+}
+
+/// Raises a direct Entered/Exited on `element` (fresh args, `OriginalSource` = the element).
+/// Returns whether a handler marked it handled.
+fn raise_direct(
+    element: &Strong<DependencyObject>,
+    event: EventIndex,
+    input_event: &InputEvent<'_>,
+    point: PointerPoint,
+) -> bool {
+    let mut args = args_for(input_event, point);
+    args.set_original_source(Some(element.clone()));
+    raise_direct_event(element, event, &mut args)
+}
+
+/// Raises a bubbling pointer event from `source` with `OriginalSource` = `source`.
+fn raise_bubbling(
+    source: &Strong<DependencyObject>,
+    event: EventIndex,
+    input_event: &InputEvent<'_>,
+    point: PointerPoint,
+) -> bool {
+    let mut args = args_for(input_event, point);
+    raise_routed_event(source, event, &mut args)
+}
+
+/// Updates the over chain for `pointer_id` from `old_chain` to `new_chain`: raises exits then
+/// enters (leaf first), skips elements that are no longer live or hit-test visible, and stores
+/// the resulting chain. Returns whether any enter/exit handler marked the event handled.
+fn update_enter_exit(
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+    point: PointerPoint,
+    old_chain: &[Strong<DependencyObject>],
+    new_chain: &[Strong<DependencyObject>],
+) -> bool {
+    let (exits, enters) = chain_diff(old_chain, new_chain);
+    let mut handled = false;
+
+    for element in &exits {
+        if can_receive(element) {
+            handled |= raise_direct(element, EXITED, event, point);
+        }
+    }
+
+    let mut final_chain: Vec<Strong<DependencyObject>> = Vec::with_capacity(new_chain.len());
+    for element in &enters {
+        if can_receive(element) {
+            handled |= raise_direct(element, ENTERED, event, point);
+            final_chain.push(element.clone());
+        }
+    }
+    // The shared suffix (elements already over) stays in the chain.
+    final_chain.extend(new_chain[enters.len()..].iter().cloned());
+
+    let device = PointerDeviceType::from(event.device);
+    let mut input = state.borrow_mut();
+    store_pointer(&mut input, event.pointer_id, device, &final_chain, point);
+    handled
+}
+
+/// Whether `element` can still receive the pointer event being raised on it: it is live and
+/// it and every ancestor pass the hit-test gate (`IsEnabledAndVisibleForHitTest`; a disabled
+/// `Control` hides its subtree, WinUI `CUIElement::IsHitTestVisible`).
+fn can_receive(element: &Strong<DependencyObject>) -> bool {
+    if !is_live(element) {
+        return false;
+    }
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if !is_hit_test_visible(&node) {
+            return false;
+        }
+        current = node.parent();
+    }
+    true
 }
 
 /// Processes one pointer input event against `root`'s pointer state.
 pub(crate) fn process_pointer(
     root: &ContentRoot,
-    state: &RefCell<crate::input_manager::RootInputState>,
+    state: &RefCell<RootInputState>,
     event: &InputEvent<'_>,
 ) -> InputResult {
     match event.kind {
+        InputKind::PointerEnter => process_enter(root, state, event),
+        InputKind::PointerLeave => process_leave(state, event),
+        InputKind::PointerMove => process_move(root, state, event),
         InputKind::PointerDown => process_down(root, state, event),
+        InputKind::PointerUp => process_up(root, state, event),
+        InputKind::PointerWheel | InputKind::PointerHWheel => process_wheel(root, event),
+        InputKind::PointerCancel => process_cancel(state, event),
+        // Pointer capture arrives with plan 05-06.
+        InputKind::PointerCaptureLost => InputResult::default(),
         _ => InputResult::default(),
+    }
+}
+
+fn event_point(event: &InputEvent<'_>) -> Point {
+    Point {
+        x: event.x,
+        y: event.y,
+    }
+}
+
+fn process_enter(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let old_chain = stored_chain(&state.borrow(), event.pointer_id);
+    let new_chain = chain_at(root, event_point(event));
+    let handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
+    InputResult { handled }
+}
+
+fn process_leave(state: &RefCell<RootInputState>, event: &InputEvent<'_>) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let old_chain = {
+        let mut input = state.borrow_mut();
+        let chain = stored_chain(&input, event.pointer_id);
+        remove_pointer(&mut input, event.pointer_id);
+        chain
+    };
+    let mut handled = false;
+    for element in &old_chain {
+        if can_receive(element) {
+            handled |= raise_direct(element, EXITED, event, point);
+        }
+    }
+    InputResult { handled }
+}
+
+fn process_move(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let old_chain = stored_chain(&state.borrow(), event.pointer_id);
+    let new_chain = chain_at(root, event_point(event));
+    let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
+    match new_chain.first() {
+        Some(hit) if can_receive(hit) => {
+            let handled = raise_bubbling(hit, MOVED, event, point);
+            InputResult { handled }
+        }
+        _ => InputResult {
+            handled: enter_exit_handled,
+        },
     }
 }
 
 fn process_down(
     root: &ContentRoot,
-    state: &RefCell<crate::input_manager::RootInputState>,
+    state: &RefCell<RootInputState>,
     event: &InputEvent<'_>,
 ) -> InputResult {
     let point = pointer_point_from_event(event);
     let device = PointerDeviceType::from(event.device);
-    let chain = chain_at(
-        root,
-        Point {
-            x: event.x,
-            y: event.y,
+    let old_chain = stored_chain(&state.borrow(), event.pointer_id);
+    let new_chain = chain_at(root, event_point(event));
+    let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
+    set_pressed(&mut state.borrow_mut(), event.pointer_id, device, true);
+    match new_chain.first() {
+        Some(hit) if can_receive(hit) => {
+            let handled = raise_bubbling(hit, PRESSED, event, point);
+            InputResult { handled }
+        }
+        _ => InputResult {
+            handled: enter_exit_handled,
         },
-    );
-    let Some(hit) = chain.first().cloned() else {
-        return InputResult::default();
-    };
-    {
+    }
+}
+
+fn process_up(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let device = PointerDeviceType::from(event.device);
+    let old_chain = {
         let mut input = state.borrow_mut();
-        update_pointer(&mut input.pointers, event.pointer_id, device, &chain, point);
-        if let Some(pointer) = input.pointers.get_mut(&event.pointer_id) {
-            pointer.pressed = true;
+        let chain = stored_chain(&input, event.pointer_id);
+        set_pressed(&mut input, event.pointer_id, device, false);
+        chain
+    };
+
+    let hit = top_most_element_at(root, event_point(event));
+    let release_source = match hit {
+        Some(element) if can_receive(&element) => Some(element),
+        _ => old_chain.first().filter(|e| can_receive(e)).cloned(),
+    };
+
+    let mut handled = false;
+    if let Some(source) = &release_source {
+        handled = raise_bubbling(source, RELEASED, event, point);
+    }
+
+    if device == PointerDeviceType::Touch {
+        // A touch pointer leaves after its release: exit the old over chain leaf-first and
+        // drop the pointer state (Uno OnPointerReleasedCore; WinUI ProcessPointerLeave).
+        {
+            let mut input = state.borrow_mut();
+            remove_pointer(&mut input, event.pointer_id);
+        }
+        for element in &old_chain {
+            if can_receive(element) {
+                handled |= raise_direct(element, EXITED, event, point);
+            }
         }
     }
-    let mut args = args_for(event, point);
-    let handled = raise_routed_event(&hit, EventIndex(EVENT_UIELEMENT_POINTERPRESSED), &mut args);
+
+    InputResult { handled }
+}
+
+fn process_wheel(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let hit = top_most_element_at(root, event_point(event));
+    let Some(hit) = hit.filter(can_receive) else {
+        return InputResult::default();
+    };
+    let handled = raise_bubbling(&hit, WHEEL_CHANGED, event, point);
+    InputResult { handled }
+}
+
+fn process_cancel(state: &RefCell<RootInputState>, event: &InputEvent<'_>) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let old_chain = {
+        let mut input = state.borrow_mut();
+        let chain = stored_chain(&input, event.pointer_id);
+        remove_pointer(&mut input, event.pointer_id);
+        chain
+    };
+    let Some(leaf) = old_chain.first().filter(|element| can_receive(element)) else {
+        return InputResult::default();
+    };
+    let handled = raise_bubbling(leaf, CANCELED, event, point);
     InputResult { handled }
 }

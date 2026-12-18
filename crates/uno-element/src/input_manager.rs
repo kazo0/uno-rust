@@ -38,9 +38,9 @@ pub(crate) struct RootInputState {
     /// Per-pointer state, keyed by host pointer id.
     pub(crate) pointers: PointerMap,
     /// Events queued by handlers that re-entered `window_input` during a dispatch.
-    pub(crate) queue: VecDeque<OwnedInputEvent>,
+    queue: VecDeque<OwnedInputEvent>,
     /// Whether a dispatch is currently running for this root.
-    pub(crate) dispatching: bool,
+    dispatching: bool,
     /// Whether the host last reported the window as activated.
     pub(crate) activated: bool,
 }
