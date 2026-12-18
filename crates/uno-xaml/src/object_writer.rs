@@ -204,10 +204,12 @@ pub(crate) struct DocumentInfo {
     pub(crate) file: Rc<str>,
     /// `(prefix, uri)` in document order; an empty prefix is the default namespace.
     pub(crate) namespaces: Rc<[(String, String)]>,
+    /// The URI relative `Source` values resolve against.
+    pub(crate) base_uri: Option<Rc<str>>,
 }
 
 impl DocumentInfo {
-    pub(crate) fn new(doc: &XamlDocument) -> Rc<DocumentInfo> {
+    pub(crate) fn new(doc: &XamlDocument, base_uri: Option<&str>) -> Rc<DocumentInfo> {
         let namespaces: Vec<(String, String)> = doc
             .namespaces
             .iter()
@@ -216,6 +218,7 @@ impl DocumentInfo {
         Rc::new(DocumentInfo {
             file: Rc::from(doc.file.as_str()),
             namespaces: namespaces.into(),
+            base_uri: base_uri.map(Rc::from),
         })
     }
 
@@ -281,6 +284,7 @@ impl Env<'_> {
 pub(crate) fn write_document(
     doc: &XamlDocument,
     base_uri: Option<&str>,
+    into: Option<&Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
     let mut roots = fold(&doc.nodes, &doc.file)?;
     let root = match roots.len() {
@@ -288,8 +292,17 @@ pub(crate) fn write_document(
         0 => return Err(XamlError::at(&doc.file, SourcePos::default(), "the document has no root element")),
         _ => return Err(XamlError::at(&doc.file, roots[1].pos, "the document has more than one root element")),
     };
-    let _ = base_uri;
-    let mut env = Env::new(DocumentInfo::new(doc));
+    let mut env = Env::new(DocumentInfo::new(doc, base_uri));
+    if let Some(component) = into {
+        let Some(ty) = root.ty else {
+            return Err(env.doc.error(root.pos, format!("unknown type '{}'", root.name)));
+        };
+        if !metadata_api::is_assignable_from(ty, component.type_index()) {
+            return Err(env.doc.error(root.pos, format!("the component is not a '{}'", root.name)));
+        }
+        populate(component, &root, &mut env)?;
+        return Ok(component.clone());
+    }
     match build_value(&root, &mut env)? {
         Value::Object(object) => Ok(object),
         _ => Err(env.doc.error(root.pos, format!("'{}' is not an object", root.name))),
@@ -361,6 +374,19 @@ fn build_object(
     let object = uno_element::activate_type(ty).map_err(|error| {
         env.doc.error(node.pos, format!("cannot create '{}': {error}", node.name))
     })?;
+    populate(&object, node, env)?;
+    Ok(object)
+}
+
+/// Applies an element's directives and members to `object` (a fresh activation, or the
+/// existing component of `LoadComponent(component, uri)`).
+fn populate(
+    object: &Strong<DependencyObject>,
+    node: &ObjectNode,
+    env: &mut Env<'_>,
+) -> Result<(), XamlError> {
+    let object = object.clone();
+    let ty = node.ty.unwrap_or(object.type_index());
     if env.root.is_none() {
         if env.template.is_none() {
             namescope::ensure_name_scope(&object);
@@ -377,8 +403,7 @@ fn build_object(
     }
     let result = apply_members(&object, node, env);
     env.target_type = saved_target;
-    result?;
-    Ok(object)
+    result
 }
 
 /// `x:Name`: the runtime `Name` property (when the type has one) and the namescope entry.

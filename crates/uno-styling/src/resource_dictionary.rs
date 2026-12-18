@@ -18,11 +18,12 @@
 //! is an explicit stack with a visited guard, never recursion, and merge cycles are rejected
 //! before the link is made (Uno `Given_ResourceDictionary_MergeCycle`).
 //!
-//! `Source` stores and validates an `ms-appx:///` URI; loading its XAML payload is the Phase 6
-//! XAML loader (D-08), so [`ResourceDictionary::load_source`] reports
-//! [`ResourceDictionaryError::SourceLoadPhase6`] instead of loading.
+//! `Source` stores and validates an `ms-appx:///` URI; [`ResourceDictionary::load_source`]
+//! loads its XAML payload through the loader seam ([`install_xaml_loader`]). `uno-xaml`
+//! depends on this crate, so the loader is installed from above as a plain function pointer
+//! instead of being called directly (the dependency edge would cycle).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
@@ -212,6 +213,58 @@ impl fmt::Display for ResourceDictionaryError {
 }
 
 impl std::error::Error for ResourceDictionaryError {}
+
+/// A XAML load failure reported through the loader seam. `Display` is
+/// `file:line:column: message`, the XAML loader's positioned error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct XamlLoadError {
+    pub file: String,
+    pub line: u32,
+    pub column: u32,
+    pub message: String,
+}
+
+impl fmt::Display for XamlLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}:{}: {}", self.file, self.line, self.column, self.message)
+    }
+}
+
+impl std::error::Error for XamlLoadError {}
+
+/// Loads the XAML document at an `ms-appx:///` URI. With `into`, the document's root element
+/// populates that existing object (`LoadComponent(component, uri)`, a dictionary's `Source`)
+/// and it is returned; without, a new root object is built.
+pub type XamlUriLoader = fn(
+    uri: &str,
+    into: Option<&Strong<DependencyObject>>,
+) -> Result<Strong<DependencyObject>, XamlLoadError>;
+
+thread_local! {
+    static XAML_LOADER: Cell<Option<XamlUriLoader>> = const { Cell::new(None) };
+}
+
+/// Installs the XAML loader `load_source` and `Application::load_component` call. `uno-xaml`
+/// installs its entry point here (`uno_xaml::loader::install_styling_loader`).
+pub fn install_xaml_loader(loader: XamlUriLoader) {
+    XAML_LOADER.with(|slot| slot.set(Some(loader)));
+}
+
+/// Loads `uri` through the installed XAML loader.
+pub(crate) fn load_xaml_uri(
+    uri: &str,
+    into: Option<&Strong<DependencyObject>>,
+) -> Result<Strong<DependencyObject>, XamlLoadError> {
+    match XAML_LOADER.with(Cell::get) {
+        Some(loader) => loader(uri, into),
+        None => Err(XamlLoadError {
+            file: uri.to_owned(),
+            line: 0,
+            column: 0,
+            message: "no XAML loader installed".to_owned(),
+        }),
+    }
+}
 
 /// Entry points for `Microsoft.UI.Xaml.ResourceDictionary`; instances are
 /// `Strong<DependencyObject>` like every other object.

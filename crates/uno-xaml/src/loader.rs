@@ -14,6 +14,8 @@ use std::fmt;
 
 use uno_base::Strong;
 use uno_props::{DependencyObject, MarkupExtensionError};
+use uno_styling::ResourceDictionary;
+use uno_styling::resource_dictionary::{XamlLoadError, install_xaml_loader};
 
 use crate::context::ParseOptions;
 use crate::error::XamlParseError;
@@ -89,13 +91,96 @@ impl XamlReader {
     ) -> Result<Strong<DependencyObject>, XamlError> {
         let file = base_uri.unwrap_or(STRING_DOCUMENT);
         let doc = parser::parse_with_options(text, file, options)?;
-        object_writer::write_document(&doc, base_uri)
+        object_writer::write_document(&doc, base_uri, None)
     }
 
     /// Loads the XAML file at `uri` (`ms-appx:///...`) from the registered package provider.
     pub fn load_from_uri(uri: &str) -> Result<Strong<DependencyObject>, XamlError> {
-        let text = package_text(uri)?;
-        Self::load(text, Some(uri))
+        install_styling_loader();
+        load_uri_into(uri, None)
+    }
+}
+
+/// `ResourceDictionary` from XAML text: the root element must be a `ResourceDictionary`.
+pub fn load_dictionary_from_string(
+    text: &str,
+    base_uri: Option<&str>,
+) -> Result<Strong<DependencyObject>, XamlError> {
+    install_styling_loader();
+    let root = XamlReader::load(text, base_uri)?;
+    expect_dictionary(root, base_uri.unwrap_or(STRING_DOCUMENT))
+}
+
+/// `ResourceDictionary` from the package file at `uri`.
+pub fn load_dictionary_from_uri(uri: &str) -> Result<Strong<DependencyObject>, XamlError> {
+    install_styling_loader();
+    let root = load_uri_into(uri, None)?;
+    expect_dictionary(root, uri)
+}
+
+fn expect_dictionary(
+    root: Strong<DependencyObject>,
+    file: &str,
+) -> Result<Strong<DependencyObject>, XamlError> {
+    if ResourceDictionary::is_resource_dictionary(&root) {
+        Ok(root)
+    } else {
+        Err(XamlError::at(
+            file,
+            SourcePos { file: 0, line: 1, column: 1 },
+            "the document root is not a ResourceDictionary",
+        ))
+    }
+}
+
+/// Installs this crate's URI loader into `uno-styling` (`ResourceDictionary.Source`,
+/// `Application.LoadComponent`). The loader entry points call it; hosts call it once at
+/// startup so `Application::load_component` works before any other XAML load.
+pub fn install_styling_loader() {
+    install_xaml_loader(load_uri_entry);
+}
+
+/// The `uno-styling` seam entry point.
+fn load_uri_entry(
+    uri: &str,
+    into: Option<&Strong<DependencyObject>>,
+) -> Result<Strong<DependencyObject>, XamlLoadError> {
+    load_uri_into(uri, into).map_err(|error| {
+        let at = error.position();
+        XamlLoadError {
+            file: at.file.clone(),
+            line: at.line,
+            column: at.column,
+            message: at.message.clone(),
+        }
+    })
+}
+
+/// Parses the package file at `uri` and builds it (into `into` when given).
+pub(crate) fn load_uri_into(
+    uri: &str,
+    into: Option<&Strong<DependencyObject>>,
+) -> Result<Strong<DependencyObject>, XamlError> {
+    let text = package_text(uri)?;
+    let doc = parser::parse_with_options(text, uri, &ParseOptions::untrusted())?;
+    object_writer::write_document(&doc, Some(uri), into)
+}
+
+/// Resolves `uri` against `base` (the URI of the document it appears in): an absolute
+/// `scheme:` URI is returned as written, `/path` is package-rooted, anything else is relative
+/// to the base document's folder. The result still goes through `ms_appx::resolve` before
+/// any lookup, which refuses `..` and every other escape (T-06-06).
+pub fn resolve_uri(base: Option<&str>, uri: &str) -> String {
+    let uri = uri.trim();
+    if uri.contains(':') {
+        return uri.to_owned();
+    }
+    if let Some(rooted) = uri.strip_prefix('/') {
+        return format!("ms-appx:///{rooted}");
+    }
+    match base.and_then(|base| base.rsplit_once('/')) {
+        Some((folder, _)) => format!("{folder}/{uri}"),
+        None => format!("ms-appx:///{uri}"),
     }
 }
 
