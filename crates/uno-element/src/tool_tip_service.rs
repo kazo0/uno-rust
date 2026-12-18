@@ -88,8 +88,10 @@ enum TimerKind {
 /// Per-thread service state (`ToolTipServiceMetadata`, ToolTipService_Partial.h:36-100).
 #[derive(Default)]
 struct ServiceState {
-    /// The content root the current owner belongs to (reset when a new root registers).
-    root: Option<std::rc::Weak<ContentRootState>>,
+    /// Every content root that has registered a tooltip on this thread (weak: the service never
+    /// keeps a root alive). Pruned on each registration and used to reset thread-local state
+    /// only when no previously registered root is still alive (WR-04).
+    seen_roots: Vec<std::rc::Weak<ContentRootState>>,
     /// `m_tpOwner` (weak: the service never keeps an owner alive).
     owner: Option<Weak<DependencyObject>>,
     /// `m_tpContainer`.
@@ -316,20 +318,46 @@ fn close_automatic_tool_tip() {
     }
 }
 
-/// Closes the automatic tooltip and every other open tooltip (root-level dismiss triggers).
-fn close_all_tooltips() {
-    cancel_automatic_tool_tip();
+/// Whether `tooltip`'s open popup belongs to `state` (WR-04).
+fn tooltip_belongs_to_root(tooltip: &DependencyObject, state: &Rc<ContentRootState>) -> bool {
+    tool_tip::root_state(tooltip).is_some_and(|root| Rc::ptr_eq(&root, state))
+}
+
+/// Closes the automatic tooltip (and its timers) and every other open tooltip that belongs to
+/// `state`; input in one window never dismisses another window's tooltip (root-level dismiss
+/// triggers, WR-04).
+fn close_tooltips_for_root(state: &Rc<ContentRootState>) {
+    let current_belongs = SERVICE.with(|service| {
+        service
+            .borrow()
+            .current_tooltip
+            .as_ref()
+            .is_some_and(|tooltip| tooltip_belongs_to_root(tooltip, state))
+    });
+    let owner_belongs = SERVICE.with(|service| {
+        service
+            .borrow()
+            .owner
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|owner| {
+                root_state_for_element(&owner).is_some_and(|root| Rc::ptr_eq(&root, state))
+            })
+    });
+    if current_belongs || owner_belongs {
+        cancel_automatic_tool_tip();
+    }
     let others: Vec<Strong<DependencyObject>> = SERVICE.with(|service| {
-        let mut state = service.borrow_mut();
-        state.open_tooltips.retain(|entry| entry.upgrade().is_some());
-        state
+        let mut state_ref = service.borrow_mut();
+        state_ref.open_tooltips.retain(|entry| entry.upgrade().is_some());
+        state_ref
             .open_tooltips
             .iter()
             .filter_map(Weak::upgrade)
             .collect()
     });
     for tooltip in others {
-        if tool_tip::is_open(&tooltip) {
+        if tooltip_belongs_to_root(&tooltip, state) && tool_tip::is_open(&tooltip) {
             let _ = ToolTip::set_is_open(&tooltip, false);
         }
     }
@@ -695,18 +723,27 @@ fn ensure_root_handlers(root_state: &Rc<ContentRootState>) {
     });
 }
 
-/// A new content root is registering: drop state left by an earlier root (test threads reuse
-/// the thread-local service). The stale timers belong to the previous root's dispatcher and are
-/// dropped before this root creates any timer, so their ids cannot collide.
+/// A content root is registering: drop state left by an earlier root (test threads reuse the
+/// thread-local service) only when no previously registered content root is still alive. A
+/// second live root keeps its own registrations and open tooltips (WR-04); dead intermediate
+/// roots are pruned so they cannot discard a live root's state. The stale timers belong to the
+/// previous root's dispatcher and are dropped before a reset root creates any timer, so their
+/// ids cannot collide.
 fn reset_if_new_root(root_state: &Rc<ContentRootState>) {
-    let changed = SERVICE.with(|service| {
-        let state = service.borrow();
-        state
-            .root
-            .as_ref()
-            .is_some_and(|root| !root.upgrade().is_some_and(|current| Rc::ptr_eq(&current, root_state)))
+    let (is_new, other_live) = SERVICE.with(|service| {
+        let mut state = service.borrow_mut();
+        state.seen_roots.retain(|weak| weak.upgrade().is_some());
+        let is_new = !state
+            .seen_roots
+            .iter()
+            .any(|weak| weak.upgrade().is_some_and(|root| Rc::ptr_eq(&root, root_state)));
+        let other_live = state
+            .seen_roots
+            .iter()
+            .any(|weak| weak.upgrade().is_some_and(|root| !Rc::ptr_eq(&root, root_state)));
+        (is_new, other_live)
     });
-    if changed {
+    if is_new && !other_live {
         SERVICE.with(|service| {
             let mut state = service.borrow_mut();
             state.open_timer.take();
@@ -722,12 +759,22 @@ fn reset_if_new_root(root_state: &Rc<ContentRootState>) {
             state.root_elements_with_handlers.clear();
             state.opening_automatic = false;
             state.open_tooltips.clear();
+            state.seen_roots.clear();
         });
-        REGISTRATIONS.with(|registrations| registrations.borrow_mut().clear());
+        REGISTRATIONS.with(|registrations| {
+            registrations
+                .borrow_mut()
+                .retain(|registration| registration.owner.upgrade().is_some());
+        });
     }
-    SERVICE.with(|service| {
-        service.borrow_mut().root = Some(Rc::downgrade(root_state));
-    });
+    if is_new {
+        SERVICE.with(|service| {
+            service
+                .borrow_mut()
+                .seen_roots
+                .push(Rc::downgrade(root_state));
+        });
+    }
 }
 
 fn convert_to_tool_tip(value: &Value) -> Strong<DependencyObject> {
@@ -1010,21 +1057,21 @@ pub(crate) fn on_automatic_tool_tip_closed(tooltip: &Strong<DependencyObject>) {
     }
 }
 
-/// Root-level pointer press notification (`input_manager.rs`): closes an open tooltip and
-/// cancels a pending show timer.
-pub(crate) fn on_root_pointer_pressed(_state: &Rc<ContentRootState>) {
-    close_all_tooltips();
+/// Root-level pointer press notification (`input_manager.rs`): closes this root's open tooltip
+/// and cancels its pending show timer.
+pub(crate) fn on_root_pointer_pressed(state: &Rc<ContentRootState>) {
+    close_tooltips_for_root(state);
 }
 
-/// Root-level key down notification (`input_manager.rs`): closes an open tooltip and cancels a
-/// pending show timer.
-pub(crate) fn on_root_key_down(_state: &Rc<ContentRootState>) {
-    close_all_tooltips();
+/// Root-level key down notification (`input_manager.rs`): closes this root's open tooltip and
+/// cancels its pending show timer.
+pub(crate) fn on_root_key_down(state: &Rc<ContentRootState>) {
+    close_tooltips_for_root(state);
 }
 
-/// Window deactivated: closes an open tooltip and cancels a pending show timer.
-pub(crate) fn on_root_deactivated(_state: &Rc<ContentRootState>) {
-    close_all_tooltips();
+/// Window deactivated: closes this root's open tooltip and cancels its pending show timer.
+pub(crate) fn on_root_deactivated(state: &Rc<ContentRootState>) {
+    close_tooltips_for_root(state);
 }
 
 /// An element left the live tree (`live_tree::leave`): an owner in the leaving subtree stops

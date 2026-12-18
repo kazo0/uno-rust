@@ -12,12 +12,13 @@ mod support;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, ContentControl, EventIndex, FocusState, Grid, Panel, Popup, RoutedEventArgs,
-    TextBlock, ToolTip, UIElement, UIElementCollection, VisualTreeHelper, get_actual_tool_tip,
-    get_tool_tip, set_tool_tip, window_input,
+    Border, ContentControl, ContentRoot, EventIndex, FocusState, Grid, Panel, Popup,
+    RoutedEventArgs, TextBlock, ToolTip, UIElement, UIElementCollection, VisualTreeHelper,
+    get_actual_tool_tip, get_tool_tip, set_tool_tip, window_input,
 };
 use uno_props::events::EventList;
 use uno_host::input_event::{
@@ -1378,6 +1379,192 @@ fn when_pending_tool_tip_opened_by_app_then_show_duration_does_not_close_it() {
     assert!(
         ToolTip::is_open(&tooltip),
         "the service took over a tooltip the app opened during the show delay"
+    );
+    uninstall();
+}
+
+// ---- WR-04: multi-root ToolTipService state ----
+
+/// A second content root on the same thread dispatcher with its own root visual.
+fn second_root(content: &Strong<DependencyObject>, width: f32, height: f32) -> Rc<ContentRoot> {
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width, height });
+    root.set_rasterization_scale(1.0);
+    root.set_root_visual(Some(content.clone())).expect("set root visual");
+    root
+}
+
+fn send_root(root: &ContentRoot, event: &InputEvent<'_>) {
+    window_input(root, event).expect("valid input event");
+}
+
+#[test]
+fn tooltips_in_first_root_survive_second_root_registration() {
+    install_hover(hover_400);
+    reset_events();
+    let root_a = window(400.0, 300.0);
+    let owner_a = fixed_border(50.0, 50.0, 100.0, 50.0);
+    root_a.set_content(&owner_a);
+    root_a.layout().expect("layout");
+    set_tool_tip(&owner_a, Value::Str("tip A".into())).expect("set A");
+    let tooltip_a = get_actual_tool_tip(&owner_a).expect("A tooltip");
+
+    let owner_b = fixed_border(50.0, 50.0, 100.0, 50.0);
+    let root_b = second_root(&owner_b, 400.0, 300.0);
+    uno_element::update_layout(&root_b).expect("layout B");
+    set_tool_tip(&owner_b, Value::Str("tip B".into())).expect("set B");
+
+    assert!(
+        get_actual_tool_tip(&owner_a).is_some_and(|tooltip| tooltip.ptr_eq(&tooltip_a)),
+        "root A's registration survives root B registering"
+    );
+    assert!(matches!(get_tool_tip(&owner_a), Value::Str(_)));
+
+    mouse_move(&root_a, 100.0, 75.0, 0);
+    root_a.pump_at(800 * TS);
+    assert!(
+        ToolTip::is_open(&tooltip_a),
+        "root A's tooltip still opens after root B registers"
+    );
+    uninstall();
+}
+
+#[test]
+fn tooltips_in_first_root_survive_intermediate_root_death() {
+    install_hover(hover_400);
+    reset_events();
+    let root_a = window(400.0, 300.0);
+    let owner_a = fixed_border(50.0, 50.0, 100.0, 50.0);
+    root_a.set_content(&owner_a);
+    root_a.layout().expect("layout");
+    set_tool_tip(&owner_a, Value::Str("tip A".into())).expect("set A");
+    let tooltip_a = get_actual_tool_tip(&owner_a).expect("A tooltip");
+
+    {
+        let owner_b = fixed_border(50.0, 50.0, 100.0, 50.0);
+        let root_b = second_root(&owner_b, 400.0, 300.0);
+        uno_element::update_layout(&root_b).expect("layout B");
+        set_tool_tip(&owner_b, Value::Str("tip B".into())).expect("set B");
+    } // root B (and its ContentRootState) dies here
+
+    let owner_c = fixed_border(50.0, 50.0, 100.0, 50.0);
+    let root_c = second_root(&owner_c, 400.0, 300.0);
+    uno_element::update_layout(&root_c).expect("layout C");
+    set_tool_tip(&owner_c, Value::Str("tip C".into())).expect("set C");
+
+    assert!(
+        get_actual_tool_tip(&owner_a).is_some_and(|tooltip| tooltip.ptr_eq(&tooltip_a)),
+        "root A's tooltip survives a dead intermediate root and root C registering"
+    );
+    mouse_move(&root_a, 100.0, 75.0, 0);
+    root_a.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip_a), "root A's tooltip still opens");
+    uninstall();
+}
+
+#[test]
+fn live_root_tooltip_survives_dead_intermediate_root_reregistration() {
+    install_hover(hover_400);
+    reset_events();
+    let root_a = window(400.0, 300.0);
+    let panel_a = Grid::create();
+    let owner_a = fixed_border(50.0, 50.0, 100.0, 50.0);
+    let owner_a2 = fixed_border(250.0, 50.0, 100.0, 50.0);
+    support::append_child(&panel_a, &owner_a);
+    support::append_child(&panel_a, &owner_a2);
+    root_a.set_content(&panel_a);
+    root_a.layout().expect("layout");
+    set_tool_tip(&owner_a, Value::Str("tip A".into())).expect("set A");
+    let tooltip_a = get_actual_tool_tip(&owner_a).expect("A tooltip");
+
+    mouse_move(&root_a, 100.0, 75.0, 0);
+    root_a.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip_a), "premise: root A's tooltip is open");
+
+    {
+        let owner_b = fixed_border(50.0, 50.0, 100.0, 50.0);
+        let root_b = second_root(&owner_b, 400.0, 300.0);
+        uno_element::update_layout(&root_b).expect("layout B");
+        set_tool_tip(&owner_b, Value::Str("tip B".into())).expect("set B");
+    } // root B dies
+
+    // Registering another tooltip in A calls reset_if_new_root(A) after B died.
+    set_tool_tip(&owner_a2, Value::Str("second".into())).expect("set A second");
+
+    assert!(
+        get_actual_tool_tip(&owner_a).is_some_and(|tooltip| tooltip.ptr_eq(&tooltip_a)),
+        "root A's first tooltip registration survives re-registration after a dead intermediate root"
+    );
+    assert!(ToolTip::is_open(&tooltip_a), "root A's open tooltip stays open");
+
+    mouse_down(&root_a, 100.0, 75.0, 800 * TS);
+    assert!(
+        !ToolTip::is_open(&tooltip_a),
+        "a press on root A closes A's tracked tooltip"
+    );
+    mouse_up(&root_a, 100.0, 75.0, 800 * TS);
+
+    // Reopen and verify a key down on root A closes it too.
+    mouse_move(&root_a, 380.0, 250.0, 800 * TS);
+    root_a.pump_at(1000 * TS);
+    mouse_move(&root_a, 100.0, 75.0, 1000 * TS);
+    root_a.pump_at(1800 * TS);
+    assert!(ToolTip::is_open(&tooltip_a), "premise: root A's tooltip reopened");
+    key_down(&root_a, 0x41, 1800 * TS);
+    assert!(
+        !ToolTip::is_open(&tooltip_a),
+        "a key down on root A closes A's tracked tooltip"
+    );
+    uninstall();
+}
+
+#[test]
+fn root_input_in_one_window_does_not_close_tooltip_in_another() {
+    install_hover(hover_400);
+    reset_events();
+    let root_a = window(400.0, 300.0);
+    let owner_a = fixed_border(50.0, 50.0, 100.0, 50.0);
+    root_a.set_content(&owner_a);
+    root_a.layout().expect("layout");
+
+    let owner_b = fixed_border(50.0, 50.0, 100.0, 50.0);
+    let root_b = second_root(&owner_b, 400.0, 300.0);
+    uno_element::update_layout(&root_b).expect("layout B");
+    set_tool_tip(&owner_b, Value::Str("tip B".into())).expect("set B");
+    let tooltip_b = get_actual_tool_tip(&owner_b).expect("B tooltip");
+
+    send_root(
+        &root_b,
+        &support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, 100.0, 75.0, 0),
+    );
+    root_a.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip_b), "premise: B's tooltip is open");
+
+    mouse_down(&root_a, 10.0, 10.0, 800 * TS);
+    assert!(
+        ToolTip::is_open(&tooltip_b),
+        "a press on root A leaves B's tooltip open"
+    );
+    mouse_up(&root_a, 10.0, 10.0, 800 * TS);
+    key_down(&root_a, 0x41, 800 * TS);
+    assert!(
+        ToolTip::is_open(&tooltip_b),
+        "a key down on root A leaves B's tooltip open"
+    );
+    send_window_event(&root_a, InputKind::Deactivated, 800 * TS);
+    assert!(
+        ToolTip::is_open(&tooltip_b),
+        "deactivating root A leaves B's tooltip open"
+    );
+
+    send_root(
+        &root_b,
+        &support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, 10.0, 10.0, 800 * TS)
+            .with_flags(UNO_INPUT_FLAG_LEFT_BUTTON),
+    );
+    assert!(
+        !ToolTip::is_open(&tooltip_b),
+        "a press on root B closes B's tooltip"
     );
     uninstall();
 }

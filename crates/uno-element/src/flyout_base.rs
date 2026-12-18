@@ -972,8 +972,9 @@ pub(crate) fn on_element_leaving(element: &DependencyObject) {
 
 /// `FlyoutBase::OnRootVisualPointerMoved` (FlyoutBase_partial.cpp:2428-2492): closes a flyout
 /// in `TransientWithDismissOnPointerMoveAway` mode when the pointer is more than 80px away
-/// from the presenter bounds.
-pub(crate) fn on_pointer_moved(_state: &Rc<ContentRootState>, point: PointF) {
+/// from the presenter bounds. Only flyouts whose popup belongs to `root_state` are evaluated,
+/// so a pointer move in one window does not dismiss a flyout in another (WR-05).
+pub(crate) fn on_pointer_moved(root_state: &Rc<ContentRootState>, point: PointF) {
     if !point.x.is_finite() || !point.y.is_finite() {
         return;
     }
@@ -987,6 +988,12 @@ pub(crate) fn on_pointer_moved(_state: &Rc<ContentRootState>, point: PointF) {
         let Some(presenter) = state(&flyout, |state| state.presenter.clone()).flatten() else {
             continue;
         };
+        let popup_root = popup_of(&flyout)
+            .and_then(|popup| popup::registered_root_state(&popup))
+            .or_else(|| root_state_for_element(&presenter));
+        if !popup_root.is_some_and(|root| Rc::ptr_eq(&root, root_state)) {
+            continue;
+        }
         let bounds = element_root_bounds(&presenter);
         let left = bounds.x;
         let top = bounds.y;
