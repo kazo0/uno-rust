@@ -90,8 +90,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### XAML Pipeline (XAML)
 
 - [x] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
-- [ ] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
-- [ ] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
+- [x] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
+- [x] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
 - [ ] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
 - [ ] **XAML-05**: Build-time XAML-to-Rust compiler honouring `Style`/`ControlTemplate`/`VisualStateManager`/`ThemeResource`/part names, emitting `x:Name` fields, `InitializeComponent`, event wiring and `x:Bind`.
 - [ ] **XAML-06**: One shared front end / intermediate form for the loader and the compiler.
@@ -258,8 +258,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BIND-03 | Phase 9 | Pending |
 | BIND-04 | Phase 4 | Complete |
 | XAML-01 | Phase 6 | Complete |
-| XAML-02 | Phase 6 | Pending |
-| XAML-03 | Phase 6 | Pending |
+| XAML-02 | Phase 6 | Complete |
+| XAML-03 | Phase 6 | Complete |
 | XAML-04 | Phase 6 | Pending |
 | XAML-05 | Phase 9 | Pending |
 | XAML-06 | Phase 9 | Pending |
