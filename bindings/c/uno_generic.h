@@ -836,12 +836,15 @@ int32_t uno_unsubscribe(uint64_t handle, uint64_t token);
  * Installs the calling thread's host services table; a null pointer clears it.
  *
  * UI thread only. The host keeps the table's `ctx` alive until it clears the table with a
- * null call or replaces it. A table smaller than the core's or with another `abi_version` is
- * rejected (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
+ * null call or replaces it. Only the leading `size` field is read before the size check, so
+ * a table smaller than the core's is rejected (`UNO_ERR_INVALID_ARGUMENT`) without reading
+ * past its declared size. A table with another `abi_version` is rejected
+ * (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
  *
  * # Safety
- * `services` must be null or valid for reads of its `size` bytes (at least
- * `sizeof(UnoHostServices)`) for the duration of the call.
+ * `services` must be null or valid for reads of at least its leading `size` field (4 bytes);
+ * when `size >= sizeof(UnoHostServices)`, it must be valid for reads of its `size` bytes for
+ * the duration of the call.
  */
 int32_t uno_host_services_install(const struct UnoHostServices *services);
 
@@ -881,7 +884,9 @@ int32_t uno_window_create(double width, double height, double scale, uint64_t *o
 /**
  * Destroys a window created with `uno_window_create`; its handle becomes stale.
  *
- * UI thread only. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
+ * UI thread only. The window's content root leaves its live tree (`set_root_visual(None)`)
+ * before the handle is released, so a surviving element is Unloaded and can enter a later
+ * window. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
  * `UNO_ERR_TYPE_MISMATCH`.
  */
 int32_t uno_window_destroy(uint64_t window);
