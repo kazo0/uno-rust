@@ -282,7 +282,13 @@ fn extract_csharp_tests(text: &str) -> Vec<String> {
         if t == "[TestMethod]" || t == "[DataTestMethod]" {
             for l in lines.iter().skip(i + 1) {
                 let lt = l.trim();
-                if lt.is_empty() || lt.starts_with('[') || lt.starts_with("//") {
+                // Preprocessor directives (`#if !__SKIA__`, `#endif`, ...) can sit between the
+                // attributes and the signature; skip them like attribute and comment lines.
+                if lt.is_empty()
+                    || lt.starts_with('[')
+                    || lt.starts_with("//")
+                    || lt.starts_with('#')
+                {
                     continue;
                 }
                 if let Some(n) = parse_method_name(lt) {
@@ -1274,6 +1280,34 @@ public class Given_Foo
         assert_eq!(
             extract_csharp_tests(text),
             vec!["When_ReplaceRange_Mutates_Then_Indexed_Walk_Is_Invalidated"]
+        );
+    }
+
+    #[test]
+    fn extracts_test_with_preprocessor_lines_between_attribute_and_method() {
+        let text = r#"
+public class Given_Foo
+{
+    [TestMethod]
+    [RunsOnUIThread]
+#if !UNO_HAS_MANAGED_POINTERS
+    [Ignore("managed only")]
+#endif
+    public async Task When_Guarded()
+    {
+    }
+
+    [TestMethod]
+#if HAS_UNO
+    public void When_OnlyUno()
+    {
+    }
+#endif
+}
+"#;
+        assert_eq!(
+            extract_csharp_tests(text),
+            vec!["When_Guarded", "When_OnlyUno"]
         );
     }
 

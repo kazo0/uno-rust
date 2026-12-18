@@ -307,7 +307,7 @@ fn f64_property(element: &DependencyObject, property: u32) -> f32 {
 
 /// `(left, top, right, bottom)` of `Margin`, converted from the f64 DP once at the boundary
 /// (D-01).
-fn margin(element: &DependencyObject) -> (f32, f32, f32, f32) {
+pub(crate) fn margin(element: &DependencyObject) -> (f32, f32, f32, f32) {
     match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)) {
         Value::Struct(StructValue::Thickness(thickness)) => (
             thickness.left as f32,

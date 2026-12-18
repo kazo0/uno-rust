@@ -1,0 +1,60 @@
+{
+  "blob": "6fbda81c1144f31ffb927cdb3bd8417300be39fc",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_VisualTreeHelper.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Nested_Setup_HitTest"
+    },
+    {
+      "disposition": "awaiting:05-19:needs GetOpenPopupsForXamlRoot and Flyout show/hide (popup layer, plan 05-19)",
+      "name": "OpenPopups_Flyouts_Unique"
+    },
+    {
+      "disposition": "awaiting:05-19:needs MenuFlyout, Button.ProgrammaticClick and GetOpenPopupsForXamlRoot (plans 05-19/05-20)",
+      "name": "OpenPopups_MenuFlyout_HitTest"
+    },
+    {
+      "disposition": "awaiting:05-19:needs GetOpenPopupsForXamlRoot and Popup.IsOpen (popup layer, plan 05-19)",
+      "name": "OpenPopups_Popups_Include_Instance"
+    },
+    {
+      "disposition": "awaiting:05-19:needs GetOpenPopupsForXamlRoot and Popup.IsOpen (popup layer, plan 05-19)",
+      "name": "OpenPopups_Popups_Unique"
+    },
+    {
+      "disposition": "n/a:asserts Uno's internal GetHitTestVisibility()/HitTestability cache; the port evaluates the gate per walk and covers ancestor collapse in crates/uno-element/tests/hit_test.rs",
+      "name": "When_Ancestor_Not_HitTestVisible_Then_Descendant_Collapsed"
+    },
+    {
+      "disposition": "n/a:asserts Uno's internal GetHitTestVisibility()/HitTestability cache; the port evaluates the gate per walk and covers ancestor collapse in crates/uno-element/tests/hit_test.rs",
+      "name": "When_Ancestor_Visibility_Changes_Then_Deep_Descendant_Follows"
+    },
+    {
+      "disposition": "awaiting:phase6:xaml:needs the x:Load ElementStub, a XAML-runtime feature (XAML loader is Phase 6)",
+      "name": "When_ElementStub_Not_Counted"
+    },
+    {
+      "disposition": "n/a:asserts Uno's internal GetHitTestVisibility()/HitTestability cache; the port evaluates the gate per walk and covers ancestor collapse in crates/uno-element/tests/hit_test.rs",
+      "name": "When_Element_Added_Under_Collapsed_Ancestor_Then_Collapsed_Until_Shown"
+    },
+    {
+      "disposition": "n/a:asserts Uno's internal GetHitTestVisibility()/HitTestability cache; the port evaluates the gate per walk and covers ancestor collapse in crates/uno-element/tests/hit_test.rs",
+      "name": "When_Element_Moved_From_Collapsed_Parent_Then_Follows_New_Parent"
+    },
+    {
+      "disposition": "n/a:behaviour ported in crates/uno-element/tests/tree.rs as visual_tree_helper_out_of_range_get_child_returns_none",
+      "name": "When_GetChild_Index_Out_Of_Range"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_HitTestScaledElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_HitTestTranslatedElement"
+    }
+  ]
+}

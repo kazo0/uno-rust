@@ -6,20 +6,28 @@ mod support;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, ContentControl, Ellipse, GeometryCollections, Grid, Image, Path, PathFigure,
-    PathGeometry, PathSegments, RectangleGeometry, RotateTransform, ScaleTransform, TextBlock,
-    VisualTreeHelper, hit_test_point, top_most_element_at,
+    Border, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Ellipse, EllipseGeometry,
+    GeometryCollections, GeometryGroup, Grid, Image, Line, Path, PathFigure, PathGeometry,
+    PathSegments, PointCollection, Polygon, Polyline, Rectangle, RectangleGeometry,
+    RotateTransform, RowDefinition, RowDefinitionCollection, ScaleTransform, StackPanel,
+    TextBlock, TranslateTransform, UIElement, VisualTreeHelper, hit_test_point,
+    top_most_element_at,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_CANVAS_ZINDEX, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_WIDTH, PROP_IMAGE_SOURCE,
-    PROP_PATHGEOMETRY_FILLRULE, PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_SHAPE_STROKETHICKNESS,
-    PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_CLIP, PROP_UIELEMENT_ISHITTESTVISIBLE,
-    PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN, TYPE_POLYLINESEGMENT,
+    PROP_BORDER_BACKGROUND, PROP_CANVAS_ZINDEX, PROP_COLUMNDEFINITION_WIDTH,
+    PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN, PROP_GRID_ROW, PROP_GRID_ROWSPACING,
+    PROP_IMAGE_SOURCE, PROP_LINE_X1, PROP_LINE_X2, PROP_LINE_Y1, PROP_LINE_Y2, PROP_PANEL_BACKGROUND,
+    PROP_PATHGEOMETRY_FILLRULE, PROP_POLYGON_POINTS, PROP_POLYLINE_POINTS,
+    PROP_ROWDEFINITION_HEIGHT, PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_SHAPE_STROKETHICKNESS,
+    PROP_STACKPANEL_PADDING, PROP_STACKPANEL_SPACING, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_CLIP,
+    PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_RENDERTRANSFORM,
+    PROP_UIELEMENT_RENDERTRANSFORMORIGIN, TYPE_POLYLINESEGMENT,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::{Point, Rect, SizeF, Thickness};
+use uno_types::{GridLength, GridUnitType, Point, Rect, SizeF, Thickness};
 
 fn brush() -> Strong<DependencyObject> {
     SolidColorBrush::create()
@@ -495,4 +503,446 @@ fn image_arranged_box_with_source_is_hit() {
     root.layout().expect("layout");
     let hits = hits_at(&root, 50.0, 50.0);
     assert!(contains(&hits, &image), "the Image box is hit once a Source is set");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ported upstream tests (D-17): trees built from XAML in Uno are built in code here.
+// ---------------------------------------------------------------------------------------------
+
+/// A point in `element`'s local coordinates mapped to host coordinates (`TransformToVisual(null)`).
+fn absolute_point(element: &Strong<DependencyObject>, x: f64, y: f64) -> Point {
+    let matrix = UIElement::transform_to_visual(element, None);
+    Point {
+        x: matrix.m11 * x + matrix.m21 * y + matrix.offset_x,
+        y: matrix.m12 * x + matrix.m22 * y + matrix.offset_y,
+    }
+}
+
+fn set_attached(child: &DependencyObject, property: u32, value: i32) {
+    child
+        .set_value(PropertyIndex(property), Value::I32(value))
+        .expect("attached property");
+}
+
+fn set_grid_length(element: &DependencyObject, property: u32, value: f64, unit: GridUnitType) {
+    element
+        .set_value(
+            PropertyIndex(property),
+            Value::Struct(StructValue::GridLength(GridLength { value, unit })),
+        )
+        .expect("GridLength property");
+}
+
+/// Given_VisualTreeHelper.cs `Nested_Setup_HitTest`: three nested Borders with right/bottom
+/// alignment; the point at the inner Border's centre finds it through
+/// `FindElementsInHostCoordinates(..., includeAllElements: true)`.
+#[test]
+fn nested_setup_hit_test() {
+    let root = window(300.0, 300.0);
+    let setup = border_with_background();
+    support::set_f64(&setup, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&setup, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    let wrapper = border_with_background();
+    support::set_f64(&wrapper, PROP_FRAMEWORKELEMENT_WIDTH, 10.0);
+    support::set_f64(&wrapper, PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
+    support::set_enum(&wrapper, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 2);
+    support::set_enum(&wrapper, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 2);
+    let sut = border_with_background();
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 10.0);
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
+    Border::set_child(&wrapper, Some(&sut)).expect("sut child");
+    Border::set_child(&setup, Some(&wrapper)).expect("wrapper child");
+    root.set_content(&setup);
+    root.layout().expect("layout");
+
+    let point = absolute_point(&sut, 5.0, 5.0);
+    let matches = VisualTreeHelper::find_elements_in_host_coordinates_point(point, &setup, true);
+    assert!(
+        contains(&matches, &sut),
+        "Expected to find the element in the FindElementsInHostCoordinates results"
+    );
+}
+
+/// Given_VisualTreeHelper.cs `When_HitTestTranslatedElement`: a RenderTransform translation
+/// moves the hit region of the transformed Border and its nested child.
+#[test]
+fn when_hit_test_translated_element() {
+    let root = window(512.0, 512.0);
+    let outer = border_with_background();
+    support::set_f64(&outer, PROP_FRAMEWORKELEMENT_WIDTH, 512.0);
+    support::set_f64(&outer, PROP_FRAMEWORKELEMENT_HEIGHT, 512.0);
+    support::set_enum(&outer, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&outer, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    let transformed = border_with_background();
+    support::set_f64(&transformed, PROP_FRAMEWORKELEMENT_WIDTH, 128.0);
+    support::set_f64(&transformed, PROP_FRAMEWORKELEMENT_HEIGHT, 128.0);
+    let translate = TranslateTransform::create();
+    TranslateTransform::set_x(&translate, 128.0).expect("X");
+    TranslateTransform::set_y(&translate, 128.0).expect("Y");
+    transformed
+        .set_value(
+            PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM),
+            Value::Object(translate),
+        )
+        .expect("RenderTransform");
+    let nested = border_with_background();
+    support::set_f64(&nested, PROP_FRAMEWORKELEMENT_WIDTH, 64.0);
+    support::set_f64(&nested, PROP_FRAMEWORKELEMENT_HEIGHT, 64.0);
+    Border::set_child(&transformed, Some(&nested)).expect("nested child");
+    Border::set_child(&outer, Some(&transformed)).expect("transformed child");
+    root.set_content(&outer);
+    root.layout().expect("layout");
+
+    let origin = absolute_point(&outer, 0.0, 0.0);
+    let hit = |dx: f64, dy: f64| {
+        top_most_element_at(
+            &root.content_root(),
+            Point {
+                x: origin.x + dx,
+                y: origin.y + dy,
+            },
+        )
+        .expect("a hit")
+    };
+    assert!(hit(256.0, 256.0).ptr_eq(&outer), "Root");
+    assert!(hit(256.0 + 65.0, 256.0 + 65.0).ptr_eq(&transformed), "Transformed");
+    assert!(hit(256.0 + 128.0, 256.0 + 128.0).ptr_eq(&nested), "Nested");
+}
+
+/// Given_VisualTreeHelper.cs `When_HitTestScaledElement`: a ScaleTransform 2x about the
+/// centre doubles the transformed Border's hit region.
+#[test]
+fn when_hit_test_scaled_element() {
+    let root = window(512.0, 512.0);
+    let outer = border_with_background();
+    support::set_f64(&outer, PROP_FRAMEWORKELEMENT_WIDTH, 512.0);
+    support::set_f64(&outer, PROP_FRAMEWORKELEMENT_HEIGHT, 512.0);
+    support::set_enum(&outer, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&outer, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    let transformed = border_with_background();
+    support::set_f64(&transformed, PROP_FRAMEWORKELEMENT_WIDTH, 128.0);
+    support::set_f64(&transformed, PROP_FRAMEWORKELEMENT_HEIGHT, 128.0);
+    let scale = ScaleTransform::create();
+    ScaleTransform::set_scale_x(&scale, 2.0).expect("ScaleX");
+    ScaleTransform::set_scale_y(&scale, 2.0).expect("ScaleY");
+    transformed
+        .set_value(
+            PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM),
+            Value::Object(scale),
+        )
+        .expect("RenderTransform");
+    transformed
+        .set_value(
+            PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+            Value::Struct(StructValue::Point(Point { x: 0.5, y: 0.5 })),
+        )
+        .expect("RenderTransformOrigin");
+    let nested = border_with_background();
+    support::set_f64(&nested, PROP_FRAMEWORKELEMENT_WIDTH, 64.0);
+    support::set_f64(&nested, PROP_FRAMEWORKELEMENT_HEIGHT, 64.0);
+    Border::set_child(&transformed, Some(&nested)).expect("nested child");
+    Border::set_child(&outer, Some(&transformed)).expect("transformed child");
+    root.set_content(&outer);
+    root.layout().expect("layout");
+
+    let origin = absolute_point(&outer, 0.0, 0.0);
+    let hit = |dx: f64, dy: f64| {
+        top_most_element_at(
+            &root.content_root(),
+            Point {
+                x: origin.x + dx,
+                y: origin.y + dy,
+            },
+        )
+        .expect("a hit")
+    };
+    assert!(hit(128.0 - 5.0, 128.0 - 5.0).ptr_eq(&outer), "Root");
+    assert!(hit(128.0 + 5.0, 128.0 + 5.0).ptr_eq(&transformed), "Transformed");
+    assert!(hit(256.0 - 60.0, 256.0 - 60.0).ptr_eq(&nested), "Nested");
+}
+
+/// When_Shape.cs `When_Fill_Null_Or_Transparent_HitTesting`: a null-Fill interior is not hit,
+/// a transparent Fill is hit, and a stroke-only shape is hit on its stroke.
+#[test]
+fn when_fill_null_or_transparent_hit_testing() {
+    let root = window(300.0, 300.0);
+    let stack = StackPanel::create();
+    set_background(&stack, PROP_PANEL_BACKGROUND);
+    support::set_f64(&stack, PROP_STACKPANEL_SPACING, 20.0);
+    support::set_thickness(
+        &stack,
+        PROP_STACKPANEL_PADDING,
+        Thickness {
+            left: 20.0,
+            top: 20.0,
+            right: 20.0,
+            bottom: 20.0,
+        },
+    );
+    let no_fill_no_stroke = Rectangle::create();
+    support::set_f64(&no_fill_no_stroke, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    support::set_f64(&no_fill_no_stroke, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    let transparent_fill = Rectangle::create();
+    support::set_f64(&transparent_fill, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    support::set_f64(&transparent_fill, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    set_brush(&transparent_fill, PROP_SHAPE_FILL, &brush());
+    let stroke_only = Rectangle::create();
+    support::set_f64(&stroke_only, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    support::set_f64(&stroke_only, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    set_brush(&stroke_only, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&stroke_only, PROP_SHAPE_STROKETHICKNESS, 2.0);
+    support::append_child(&stack, &no_fill_no_stroke);
+    support::append_child(&stack, &transparent_fill);
+    support::append_child(&stack, &stroke_only);
+    root.set_content(&stack);
+    root.layout().expect("layout");
+
+    let hit = |point: Point| top_most_element_at(&root.content_root(), point).expect("a hit");
+    let centre = |element: &Strong<DependencyObject>| absolute_point(element, 20.0, 20.0);
+    let top_edge = |element: &Strong<DependencyObject>| absolute_point(element, 20.0, 1.0);
+
+    assert!(
+        hit(centre(&no_fill_no_stroke)).ptr_eq(&stack),
+        "a null-Fill interior must not be hit"
+    );
+    assert!(hit(centre(&transparent_fill)).ptr_eq(&transparent_fill));
+    assert!(
+        hit(centre(&stroke_only)).ptr_eq(&stack),
+        "a null Fill interior must not be hit"
+    );
+    assert!(
+        hit(top_edge(&stroke_only)).ptr_eq(&stroke_only),
+        "the stroke itself must be hit"
+    );
+}
+
+/// When_Shape.cs `When_Shapes_HitTesting`: the point-to-target map for the 12-shape Grid
+/// (Rectangle, Ellipse, Line, Path, Polygon, Polyline: filled and unfilled).
+#[test]
+fn when_shapes_hit_testing() {
+    let root = window(400.0, 400.0);
+    let grid = Grid::create();
+    set_background(&grid, PROP_PANEL_BACKGROUND);
+    support::set_f64(&grid, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_enum(&grid, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&grid, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_f64(&grid, PROP_GRID_ROWSPACING, 10.0);
+    let columns = Grid::column_definitions(&grid);
+    for _ in 0..2 {
+        let definition = ColumnDefinition::create();
+        set_grid_length(&definition, PROP_COLUMNDEFINITION_WIDTH, 1.0, GridUnitType::Star);
+        ColumnDefinitionCollection::append(&columns, Value::Object(definition)).expect("column");
+    }
+    let rows = Grid::row_definitions(&grid);
+    for _ in 0..6 {
+        let definition = RowDefinition::create();
+        set_grid_length(&definition, PROP_ROWDEFINITION_HEIGHT, 1.0, GridUnitType::Auto);
+        RowDefinitionCollection::append(&rows, Value::Object(definition)).expect("row");
+    }
+
+    let mut shapes: Vec<(&str, Strong<DependencyObject>)> = Vec::new();
+    let mut place = |name: &'static str,
+                     shape: Strong<DependencyObject>,
+                     row: i32,
+                     column: i32| {
+        support::set_f64(&shape, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+        support::set_f64(&shape, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+        set_attached(&shape, PROP_GRID_ROW, row);
+        set_attached(&shape, PROP_GRID_COLUMN, column);
+        support::append_child(&grid, &shape);
+        shapes.push((name, shape));
+    };
+
+    let rectangle_filled = Rectangle::create();
+    set_brush(&rectangle_filled, PROP_SHAPE_FILL, &brush());
+    set_brush(&rectangle_filled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&rectangle_filled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    place("RectangleFilled", rectangle_filled, 0, 0);
+
+    let rectangle_unfilled = Rectangle::create();
+    set_brush(&rectangle_unfilled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&rectangle_unfilled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    place("RectangleUnfilled", rectangle_unfilled, 0, 1);
+
+    let ellipse_filled = Ellipse::create();
+    set_brush(&ellipse_filled, PROP_SHAPE_FILL, &brush());
+    set_brush(&ellipse_filled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&ellipse_filled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    place("EllipseFilled", ellipse_filled, 1, 0);
+
+    let ellipse_unfilled = Ellipse::create();
+    set_brush(&ellipse_unfilled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&ellipse_unfilled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    place("EllipseUnfilled", ellipse_unfilled, 1, 1);
+
+    let line_filled = Line::create();
+    set_brush(&line_filled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&line_filled, PROP_SHAPE_STROKETHICKNESS, 20.0);
+    support::set_f64(&line_filled, PROP_LINE_X1, 0.0);
+    support::set_f64(&line_filled, PROP_LINE_Y1, 0.0);
+    support::set_f64(&line_filled, PROP_LINE_X2, 50.0);
+    support::set_f64(&line_filled, PROP_LINE_Y2, 50.0);
+    place("LineFilled", line_filled, 2, 0);
+
+    let line_unfilled = Line::create();
+    support::set_f64(&line_unfilled, PROP_SHAPE_STROKETHICKNESS, 20.0);
+    support::set_f64(&line_unfilled, PROP_LINE_X1, 0.0);
+    support::set_f64(&line_unfilled, PROP_LINE_Y1, 0.0);
+    support::set_f64(&line_unfilled, PROP_LINE_X2, 50.0);
+    support::set_f64(&line_unfilled, PROP_LINE_Y2, 50.0);
+    place("LineUnfilled", line_unfilled, 2, 1);
+
+    let path_geometry = || {
+        let group = GeometryGroup::create();
+        let children = GeometryGroup::children(&group).expect("children");
+        let circle = EllipseGeometry::with(Point { x: 50.0, y: 50.0 }, 50.0, 50.0).expect("circle");
+        GeometryCollections::append(&children, Value::Object(circle)).expect("append circle");
+        group
+    };
+    let path_filled = Path::create();
+    set_brush(&path_filled, PROP_SHAPE_FILL, &brush());
+    set_brush(&path_filled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&path_filled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    Path::set_data(&path_filled, &path_geometry()).expect("Data");
+    place("PathFilled", path_filled, 3, 0);
+
+    let path_unfilled = Path::create();
+    set_brush(&path_unfilled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&path_unfilled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    Path::set_data(&path_unfilled, &path_geometry()).expect("Data");
+    place("PathUnfilled", path_unfilled, 3, 1);
+
+    let triangle = || {
+        PointCollection::from_points(&[(0.0, 0.0), (0.0, 50.0), (50.0, 50.0)])
+    };
+    let polygon_filled = Polygon::create();
+    set_brush(&polygon_filled, PROP_SHAPE_FILL, &brush());
+    set_brush(&polygon_filled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&polygon_filled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    polygon_filled
+        .set_value(PropertyIndex(PROP_POLYGON_POINTS), Value::Object(triangle()))
+        .expect("Points");
+    place("PolygonFilled", polygon_filled, 4, 0);
+
+    let polygon_unfilled = Polygon::create();
+    set_brush(&polygon_unfilled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&polygon_unfilled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    polygon_unfilled
+        .set_value(PropertyIndex(PROP_POLYGON_POINTS), Value::Object(triangle()))
+        .expect("Points");
+    place("PolygonUnfilled", polygon_unfilled, 4, 1);
+
+    let polyline_filled = Polyline::create();
+    set_brush(&polyline_filled, PROP_SHAPE_FILL, &brush());
+    set_brush(&polyline_filled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&polyline_filled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    polyline_filled
+        .set_value(PropertyIndex(PROP_POLYLINE_POINTS), Value::Object(triangle()))
+        .expect("Points");
+    place("PolylineFilled", polyline_filled, 5, 0);
+
+    let polyline_unfilled = Polyline::create();
+    set_brush(&polyline_unfilled, PROP_SHAPE_STROKE, &brush());
+    support::set_f64(&polyline_unfilled, PROP_SHAPE_STROKETHICKNESS, 6.0);
+    polyline_unfilled
+        .set_value(PropertyIndex(PROP_POLYLINE_POINTS), Value::Object(triangle()))
+        .expect("Points");
+    place("PolylineUnfilled", polyline_unfilled, 5, 1);
+
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    // Points are relative to the root Grid; the expected name is the top-most element.
+    let point_to_target: &[(f64, f64, &str)] = &[
+        (48.0, 32.0, "RectangleFilled"),
+        (31.0, 27.0, "RectangleFilled"),
+        (50.0, 3.0, "RectangleFilled"),
+        (74.0, 25.0, "RectangleFilled"),
+        (58.0, 45.0, "RectangleFilled"),
+        (77.0, 25.0, "Root"),
+        (130.0, 30.0, "RectangleUnfilled"),
+        (150.0, 3.0, "RectangleUnfilled"),
+        (172.0, 27.0, "RectangleUnfilled"),
+        (150.0, 47.0, "RectangleUnfilled"),
+        (150.0, 29.0, "Root"),
+        (50.0, 85.0, "EllipseFilled"),
+        (28.0, 91.0, "EllipseFilled"),
+        (59.0, 105.0, "EllipseFilled"),
+        (47.0, 90.0, "EllipseFilled"),
+        (65.0, 107.0, "Root"),
+        (30.0, 102.0, "Root"),
+        (128.0, 91.0, "EllipseUnfilled"),
+        (159.0, 105.0, "EllipseUnfilled"),
+        (150.0, 85.0, "Root"),
+        (147.0, 90.0, "Root"),
+        (165.0, 107.0, "Root"),
+        (130.0, 102.0, "Root"),
+        (51.0, 155.0, "LineFilled"),
+        (42.0, 130.0, "LineFilled"),
+        (35.0, 157.0, "Root"),
+        (60.0, 134.0, "Root"),
+        (151.0, 155.0, "Root"),
+        (142.0, 130.0, "Root"),
+        (135.0, 157.0, "Root"),
+        (160.0, 134.0, "Root"),
+        (31.0, 209.0, "PathFilled"),
+        (49.0, 186.0, "PathFilled"),
+        (49.0, 219.0, "PathFilled"),
+        (67.0, 210.0, "PathFilled"),
+        (65.0, 223.0, "PathFilled"),
+        (31.0, 189.0, "Root"),
+        (131.0, 209.0, "PathUnfilled"),
+        (149.0, 186.0, "PathUnfilled"),
+        (149.0, 219.0, "Root"),
+        (167.0, 210.0, "Root"),
+        (165.0, 223.0, "Root"),
+        (131.0, 189.0, "Root"),
+        (26.0, 271.0, "PolygonFilled"),
+        (45.0, 288.0, "PolygonFilled"),
+        (39.0, 256.0, "PolygonFilled"),
+        (62.0, 278.0, "PolygonFilled"),
+        (36.0, 270.0, "PolygonFilled"),
+        (50.0, 282.0, "PolygonFilled"),
+        (60.0, 258.0, "Root"),
+        (126.0, 271.0, "PolygonUnfilled"),
+        (145.0, 288.0, "PolygonUnfilled"),
+        (139.0, 256.0, "PolygonUnfilled"),
+        (162.0, 278.0, "PolygonUnfilled"),
+        (136.0, 270.0, "Root"),
+        (150.0, 282.0, "Root"),
+        (160.0, 258.0, "Root"),
+        (27.0, 326.0, "PolylineFilled"),
+        (51.0, 349.0, "PolylineFilled"),
+        (35.0, 326.0, "PolylineFilled"),
+        (49.0, 339.0, "PolylineFilled"),
+        (63.0, 327.0, "Root"),
+        (54.0, 315.0, "Root"),
+        (127.0, 326.0, "PolylineUnfilled"),
+        (151.0, 349.0, "PolylineUnfilled"),
+        (135.0, 326.0, "Root"),
+        (149.0, 339.0, "Root"),
+        (163.0, 327.0, "Root"),
+        (154.0, 315.0, "Root"),
+    ];
+
+    for &(x, y, expected) in point_to_target {
+        let host = absolute_point(&grid, x, y);
+        let top = top_most_element_at(&root.content_root(), host).expect("a hit");
+        let matched = if expected == "Root" {
+            top.ptr_eq(&grid)
+        } else {
+            shapes
+                .iter()
+                .find(|(name, _)| *name == expected)
+                .is_some_and(|(_, shape)| top.ptr_eq(shape))
+        };
+        let actual = if top.ptr_eq(&grid) {
+            "Root"
+        } else {
+            shapes
+                .iter()
+                .find(|(_, shape)| top.ptr_eq(shape))
+                .map_or("other", |(name, _)| *name)
+        };
+        assert!(matched, "point ({x}, {y}) expected {expected}, got {actual}");
+    }
 }

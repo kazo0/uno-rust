@@ -6,6 +6,8 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/VisualTreeHelper.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/VisualTreeHelper.cs
 //! Implements: Microsoft.UI.Xaml.Media.VisualTreeHelper
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_VisualTreeHelper.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/When_Shape.cs
 //!
 //! `CUIElement::BoundsTestInternal` (uielement.cpp:13182-13301) walks the tree front to back:
 //! an element is a candidate only when it is enabled, visible and hit-test visible
@@ -220,17 +222,10 @@ fn passes_clips(element: &DependencyObject, target: HitTarget) -> bool {
     {
         return false;
     }
-    if UIElement::needs_clip(element) {
-        let size = UIElement::render_size(element);
-        let bounds = RectF {
-            x: 0.0,
-            y: 0.0,
-            width: size.width,
-            height: size.height,
-        };
-        if !target_intersects_rect(target, bounds) {
-            return false;
-        }
+    if let Some(clip) = layout_clip_rect(element)
+        && !target_intersects_rect(target, clip)
+    {
+        return false;
     }
     if is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index())
         && crate::border::has_rounded_corner_clip(element)
@@ -241,6 +236,56 @@ fn passes_clips(element: &DependencyObject, target: HitTarget) -> bool {
             .any(|point| crate::border::rounded_bounds_contains(element, point));
     }
     true
+}
+
+/// The layout clip rect in element-local coordinates (`CFrameworkElement::UpdateLayoutClip`,
+/// framework.cpp:2126-2279; Uno `FrameworkElement.GetClipRect`): the arrange slot minus margins,
+/// shifted by the inverse alignment offset, intersected with the max-size box when
+/// `MaxWidth`/`MaxHeight`/`Width`/`Height` is finite. `None` when `needs_clip` is not set.
+fn layout_clip_rect(element: &DependencyObject) -> Option<RectF> {
+    if !UIElement::needs_clip(element) {
+        return None;
+    }
+    let size = UIElement::render_size(element);
+    let Some(slot) = UIElement::layout_slot(element) else {
+        return Some(RectF {
+            x: 0.0,
+            y: 0.0,
+            width: size.width,
+            height: size.height,
+        });
+    };
+    let offset = UIElement::layout_offset(element);
+    let (left, top, right, bottom) = crate::framework_element::margin(element);
+    let slot_clip = RectF {
+        x: slot.x + left - offset.x,
+        y: slot.y + top - offset.y,
+        width: (slot.width - left - right).max(0.0),
+        height: (slot.height - top - bottom).max(0.0),
+    };
+    let scale = crate::content_root::rasterization_scale_for(element);
+    let (_, max_width, _, max_height) = crate::framework_element::get_min_max(element, scale);
+    let max_width_clip = if max_width.is_finite() {
+        max_width
+    } else {
+        size.width
+    };
+    let max_height_clip = if max_height.is_finite() {
+        max_height
+    } else {
+        size.height
+    };
+    // `needToClipLocally`: intersect the slot clip with the local (0, 0, max) box.
+    let x0 = slot_clip.x.max(0.0);
+    let y0 = slot_clip.y.max(0.0);
+    let x1 = (slot_clip.x + slot_clip.width).min(max_width_clip);
+    let y1 = (slot_clip.y + slot_clip.height).min(max_height_clip);
+    Some(RectF {
+        x: x0,
+        y: y0,
+        width: (x1 - x0).max(0.0),
+        height: (y1 - y0).max(0.0),
+    })
 }
 
 /// The element's own content test: the class's `hit_test_local` slot, or (in WinUI's
