@@ -434,6 +434,18 @@ pub(crate) fn process_pointer(
     state: &RefCell<RootInputState>,
     event: &InputEvent<'_>,
 ) -> InputResult {
+    // `PointerInputProcessor.cpp:532, 603, 652`: pointer down, up and wheel exit access-key
+    // display mode (`AKInputInterceptor::ProcessPointerInput`, the same outcome as
+    // `AccessKeyExport::exit_access_key_mode`).
+    if matches!(
+        event.kind,
+        InputKind::PointerDown
+            | InputKind::PointerUp
+            | InputKind::PointerWheel
+            | InputKind::PointerHWheel
+    ) {
+        crate::access_keys::process_pointer_input(root);
+    }
     match event.kind {
         InputKind::PointerEnter => process_enter(root, state, event),
         InputKind::PointerLeave => process_leave(root, state, event),

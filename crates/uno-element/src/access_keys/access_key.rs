@@ -45,7 +45,7 @@ impl AccessKey {
     }
 
     /// `AKAccessKey(const std::wstring&)` from a UTF-8 string (the property value).
-    pub fn from_str(access_string: &str) -> Self {
+    pub fn from_string(access_string: &str) -> Self {
         let units: Vec<u16> = access_string.encode_utf16().collect();
         AccessKey::from_units(&units)
     }
@@ -110,32 +110,32 @@ mod tests {
 
     #[test]
     fn assignment_uppercases_and_truncates_to_six_units() {
-        assert_eq!(AccessKey::from_str("ab").as_string(), "AB");
-        assert_eq!(AccessKey::from_str("abcdefg").as_string(), "ABCDEF");
-        assert!(AccessKey::from_str("").is_empty());
+        assert_eq!(AccessKey::from_string("ab").as_string(), "AB");
+        assert_eq!(AccessKey::from_string("abcdefg").as_string(), "ABCDEF");
+        assert!(AccessKey::from_string("").is_empty());
     }
 
     #[test]
     fn equality_is_nul_padded() {
-        assert!(AccessKey::from_str("a").equals(&AccessKey::from_char(b'A' as u16)));
-        assert!(!AccessKey::from_str("ab").equals(&AccessKey::from_str("a")));
+        assert!(AccessKey::from_string("a").equals(&AccessKey::from_char(b'A' as u16)));
+        assert!(!AccessKey::from_string("ab").equals(&AccessKey::from_string("a")));
     }
 
     #[test]
     fn partial_match_treats_nul_as_wildcard_only_on_the_left() {
-        let a = AccessKey::from_str("a");
-        let ab = AccessKey::from_str("ab");
-        let ac = AccessKey::from_str("ac");
+        let a = AccessKey::from_string("a");
+        let ab = AccessKey::from_string("ab");
+        let ac = AccessKey::from_string("ac");
         assert!(a.is_partial_match(&ab), "A is a prefix of AB");
         assert!(a.is_partial_match(&ac));
         assert!(!ab.is_partial_match(&a), "AB is not a prefix of A");
         assert!(ab.is_partial_match(&ab), "equal keys partially match");
-        assert!(ab.is_partial_match(&AccessKey::from_str("abx")));
+        assert!(ab.is_partial_match(&AccessKey::from_string("abx")));
     }
 
     #[test]
     fn surrogate_pair_is_two_units() {
-        let key = AccessKey::from_str("\u{1F600}");
+        let key = AccessKey::from_string("\u{1F600}");
         assert_eq!(key.as_string(), "\u{1F600}");
         assert!(is_high_surrogate(0xD83D));
         assert!(is_low_surrogate(0xDE00));

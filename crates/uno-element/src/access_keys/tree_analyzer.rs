@@ -226,10 +226,7 @@ pub(crate) fn get_scope(element: &Strong<DependencyObject>) -> Option<Strong<Dep
 pub(crate) fn scope_owner_of(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
     let mut e = element.clone();
     if is_access_key_scope(&e) {
-        match e.parent() {
-            Some(parent) => e = parent,
-            None => return None,
-        }
+        e = e.parent()?;
     }
     get_scope(&e)
 }

@@ -59,6 +59,7 @@ pub(crate) use mode_container::{
     AkInputMessage, ModeContainer, message_from_character, message_from_key_event,
 };
 pub use parser::{is_valid_access_key, try_parse_access_key};
+pub(crate) use tree_analyzer::{is_access_key_scope, is_valid_ak_owner_type};
 
 /// The per-root access-key export (`AccessKeys::AccessKeyExport`, AKExport.h:227-253).
 #[derive(Default)]

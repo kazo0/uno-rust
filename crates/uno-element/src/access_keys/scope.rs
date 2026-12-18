@@ -154,7 +154,7 @@ impl Scope {
         element: &Strong<DependencyObject>,
     ) -> Vec<OwnerEvent> {
         let access_string = get_access_key(element);
-        let owner = Rc::new(AccessKeyOwner::new(element, AccessKey::from_str(&access_string)));
+        let owner = Rc::new(AccessKeyOwner::new(element, AccessKey::from_string(&access_string)));
 
         if !access_string.is_empty() && !self.contains_owner(owner.access_key()) {
             self.access_key_owners
@@ -178,7 +178,7 @@ impl Scope {
         element: &Strong<DependencyObject>,
     ) -> Vec<OwnerEvent> {
         let access_string = get_access_key(element);
-        let owner = Rc::new(AccessKeyOwner::new(element, AccessKey::from_str(&access_string)));
+        let owner = Rc::new(AccessKeyOwner::new(element, AccessKey::from_string(&access_string)));
         let key_to_match = AccessKey::from_units(&self.input_accumulator);
 
         if !access_string.is_empty() && self.contains_owner(owner.access_key()) {

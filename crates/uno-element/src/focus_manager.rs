@@ -716,6 +716,8 @@ fn update_focus_locked(
     // Plan 05-14: the completed focus change turns the IME on for the new element's text-input
     // client (with its caret rectangle and input scope) or off when there is none.
     crate::text_input::on_focus_changed(root_state, old_focused_element.as_ref(), new_focus.as_ref());
+    // `focusmgr.cpp:2138`: a focus change rebuilds the access-key scope while display mode is on.
+    crate::access_keys::update_scope(root_state);
     FocusMovementResult::moved()
 }
 

@@ -30,7 +30,7 @@ pub fn try_parse_access_key(access_string: &str, access_key: &mut AccessKey) -> 
     if !is_valid_access_key(access_string) {
         return false;
     }
-    *access_key = AccessKey::from_str(access_string);
+    *access_key = AccessKey::from_string(access_string);
     true
 }
 
@@ -79,7 +79,7 @@ mod tests {
         assert!(try_parse_access_key("ab", &mut key));
         assert_eq!(key.as_string(), "AB");
 
-        let mut untouched = AccessKey::from_str("X");
+        let mut untouched = AccessKey::from_string("X");
         assert!(!try_parse_access_key(" ", &mut untouched));
         assert_eq!(untouched.as_string(), "X");
     }

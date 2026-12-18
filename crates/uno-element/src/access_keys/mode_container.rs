@@ -254,7 +254,7 @@ impl ModeContainer {
         let mut is_valid =
             self.is_valid_access_key_message(is_alt_key, msg_id, key_code, is_menu_key, is_numpad_input);
         let is_alt_ak_message = self.is_alt_access_key_message(is_alt_key, msg_id, key_code, is_menu_key);
-        is_valid |= is_alt_ak_message;
+            is_valid |= is_alt_ak_message;
 
         self.ak_mode_changed = false;
         let mut active_changed = false;
