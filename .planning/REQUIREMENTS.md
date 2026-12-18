@@ -35,7 +35,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **TREE-01**: Logical and visual trees with `VisualTreeHelper`, `Parent`, and WinUI's Loaded/Unloaded/enter/leave ordering.
 - [x] **TREE-02**: Name scopes (`x:Name`, `FindName`, per-template and per-UserControl scopes).
 - [x] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
-- [ ] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
+- [x] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
 - [ ] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
 - [ ] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
 - [x] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
@@ -131,7 +131,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
 - [x] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
 - [ ] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
-- [ ] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
+- [x] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
 
 ### Fidelity Tooling and Method (TOOL)
 
@@ -220,7 +220,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TREE-01 | Phase 2 | Complete |
 | TREE-02 | Phase 2 | Complete |
 | TREE-03 | Phase 2 | Complete |
-| TREE-04 | Phase 5 | Pending |
+| TREE-04 | Phase 5 | Complete |
 | TREE-05 | Phase 5 | Pending |
 | TREE-06 | Phase 5 | Pending |
 | TREE-07 | Phase 5 | Complete |
@@ -283,7 +283,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ABI-02 | Phase 6 | Pending |
 | ABI-03 | Phase 2 | Complete |
 | ABI-04 | Phase 6 | Pending |
-| ABI-05 | Phase 5 | Pending |
+| ABI-05 | Phase 5 | Complete |
 | TOOL-01 | Phase 2 | Complete |
 | TOOL-02 | Phase 2 | Complete |
 | TOOL-03 | Phase 10 | Pending |
