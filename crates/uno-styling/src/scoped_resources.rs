@@ -39,6 +39,18 @@ impl ResourceScope {
         scope
     }
 
+    /// A scope over `dictionaries`, nearest first (the XAML loader's parser context: the
+    /// dictionaries of the elements being loaded around a template or entry). Anything that is
+    /// not a `ResourceDictionary` is skipped.
+    pub fn from_dictionaries(dictionaries: Vec<Strong<DependencyObject>>) -> Self {
+        Self {
+            dictionaries: dictionaries
+                .into_iter()
+                .filter(|dictionary| ResourceDictionary::is_resource_dictionary(dictionary))
+                .collect(),
+        }
+    }
+
     /// Captures the ambient `Resources` dictionaries of `element` and its parent chain at the
     /// template's definition site (element's own dictionary first).
     pub fn capture(element: &DependencyObject) -> Self {

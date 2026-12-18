@@ -2242,9 +2242,11 @@ name = "uno-xaml"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "uno-anim",
  "uno-base",
  "uno-binding",
  "uno-element",
+ "uno-imaging",
  "uno-meta",
  "uno-props",
  "uno-styling",
