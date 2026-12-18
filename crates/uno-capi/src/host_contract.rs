@@ -103,14 +103,14 @@ pub const UNO_INPUT_FLAG_KEY_MENU: u32 = 1 << 13;
 
 /// Wire event passed by pointer to `uno_window_input` (ABI-05).
 ///
-/// `size` is the first member and must be at least `UNO_INPUT_EVENT_V1_SIZE`; a larger host
+/// `size` is the first member and must be at least `sizeof(UnoInputEvent)`; a larger host
 /// struct is accepted and its tail ignored. `text`/`text_len` is UTF-8 (null is allowed only
 /// with `text_len == 0`, which is at most 65536 bytes). `clauses` is `clause_count` triples
 /// of `start, len, attribute` (UTF-16 code-unit offsets, `clause_count` at most 1024).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct UnoInputEvent {
-    /// Byte size of the host's event struct; at least [`UNO_INPUT_EVENT_V1_SIZE`].
+    /// Byte size of the host's event struct; at least `sizeof(UnoInputEvent)`.
     pub size: u32,
     /// `UNO_INPUT_*` event kind.
     pub kind: u32,
@@ -171,7 +171,7 @@ pub struct UnoInputEvent {
 }
 
 /// Size of the first-version [`UnoInputEvent`] in bytes; a smaller `size` is rejected.
-pub const UNO_INPUT_EVENT_V1_SIZE: usize = std::mem::size_of::<UnoInputEvent>();
+const INPUT_EVENT_V1_SIZE: usize = std::mem::size_of::<UnoInputEvent>();
 
 /// Maximum accepted `text_len` in bytes (T-05-16).
 const MAX_TEXT_LEN: usize = 65_536;
@@ -291,10 +291,10 @@ fn parse_event(event: *const UnoInputEvent) -> Result<ParsedEvent, i32> {
     // SAFETY: non-null; `size` is the first member of the wire struct (offset 0, checked in
     // tests/c/header_smoke.c), so reading the leading u32 is within any host struct.
     let size = unsafe { std::ptr::read_unaligned(event.cast::<u32>()) };
-    if (size as usize) < UNO_INPUT_EVENT_V1_SIZE {
+    if (size as usize) < INPUT_EVENT_V1_SIZE {
         return Err(fail(
             UNO_ERR_INVALID_ARGUMENT,
-            format!("UnoInputEvent size {size} is below the minimum {UNO_INPUT_EVENT_V1_SIZE}"),
+            format!("UnoInputEvent size {size} is below the minimum {INPUT_EVENT_V1_SIZE}"),
         ));
     }
     // SAFETY: `size` is at least the core's struct size, so the caller guarantees `event` is
@@ -684,7 +684,7 @@ mod tests {
 
     fn wire_event(kind: u32) -> UnoInputEvent {
         UnoInputEvent {
-            size: UNO_INPUT_EVENT_V1_SIZE as u32,
+            size: INPUT_EVENT_V1_SIZE as u32,
             kind,
             timestamp_ns: 0,
             pointer_id: 0,
