@@ -330,7 +330,11 @@ fn walk(
     include_all_elements: bool,
     results: &mut Vec<Strong<DependencyObject>>,
 ) -> bool {
-    if !is_enabled_and_visible_for_hit_test(element, include_all_elements) {
+    // An x:Load placeholder has no hit-test content and no children (TMPL-06, Pitfall 3); a
+    // materialized stub is already replaced by its real element.
+    if !is_enabled_and_visible_for_hit_test(element, include_all_elements)
+        || crate::element_stub::ElementStub::is_element_stub(element)
+    {
         return false;
     }
     let Some(inverse) = invert(&element_local_matrix(element)) else {

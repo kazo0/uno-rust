@@ -13,6 +13,10 @@
 //! content is reachable through `GetParent` but not `GetChild`; once a template is applied the
 //! template root is the control's one visual child (plan 04-10).
 //!
+//! `ElementStub` children (x:Load placeholders, TMPL-06) are skipped, as in Uno's `GetChild`
+//! and `GetChildrenCount`: a placeholder never shows up in a child walk, and a materialized stub
+//! is already replaced by its real element in the parent.
+//!
 //! Out-of-range indices: WinUI `GetChildStatic` (`VisualTreeHelper.cpp:352`) calls
 //! `IVector::GetAt`, which returns an error (`E_BOUNDS`) for an index outside the vector; Uno
 //! returns `null` (`ElementAtOrDefault`); here `get_child` returns `None`. Negative indices
@@ -22,6 +26,7 @@ use uno_base::Strong;
 use uno_props::{DependencyObject, Value};
 use uno_types::{Point, RectF};
 
+use crate::element_stub::ElementStub;
 use crate::panel::Panel;
 use crate::ui_element_collection::UIElementCollection;
 
@@ -41,7 +46,7 @@ impl VisualTreeHelper {
         if crate::control::template_child(reference).is_some() {
             return 1;
         }
-        Panel::children(reference).map_or(0, |children| UIElementCollection::size(&children))
+        visible_children(reference).count() as u32
     }
 
     /// The visual child at `child_index` (WinUI `GetChild`), or `None` when the index is
@@ -56,11 +61,7 @@ impl VisualTreeHelper {
         if let Some(root) = crate::control::template_child(reference) {
             return (child_index == 0).then_some(root);
         }
-        let children = Panel::children(reference)?;
-        match UIElementCollection::get_at(&children, child_index as u32) {
-            Ok(Value::Object(child)) => Some(child),
-            _ => None,
-        }
+        visible_children(reference).nth(child_index as usize)
     }
 
     /// `VisualTreeHelper.FindElementsInHostCoordinates(Point, UIElement)` and its
@@ -119,6 +120,18 @@ fn open_popups_topmost_first(
     let mut popups = crate::popup_root::open_popups(state);
     popups.reverse();
     popups
+}
+
+/// A Panel's `Children` without `ElementStub` placeholders.
+// ponytail: `get_child` scans from index 0 (O(n) per call); keep a per-panel stub count like
+// Uno's `_elementStubChildrenCount` fast path if wide-panel walks show up in a profile.
+fn visible_children(reference: &DependencyObject) -> impl Iterator<Item = Strong<DependencyObject>> {
+    let children = Panel::children(reference);
+    let size = children.as_ref().map_or(0, |children| UIElementCollection::size(children));
+    (0..size).filter_map(move |index| match UIElementCollection::get_at(children.as_ref()?, index) {
+        Ok(Value::Object(child)) if !ElementStub::is_element_stub(&child) => Some(child),
+        _ => None,
+    })
 }
 
 /// The top of `element`'s parent chain: the visual root the host coordinates are relative to.
