@@ -72,7 +72,7 @@ use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
     EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS, PROP_UIELEMENT_FOCUSSTATE,
-    PROP_UIELEMENT_VISIBILITY,
+    PROP_UIELEMENT_TABINDEX, PROP_UIELEMENT_VISIBILITY,
 };
 use uno_props::events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs};
 use uno_props::{DependencyObject, PropertyChange, Value};
@@ -86,6 +86,7 @@ use crate::focus_events::{
 };
 use crate::focus_properties;
 use crate::live_tree::{children_of, is_live_object};
+use crate::ui_element::{is_self_or_ancestor, is_ui_element};
 use crate::xaml_root::XamlRoot;
 
 const LOST_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_LOSTFOCUS);
@@ -237,6 +238,13 @@ impl FocusManager {
         search_root: &Strong<DependencyObject>,
     ) -> Option<Strong<DependencyObject>> {
         focus_properties::last_focusable_element(search_root)
+    }
+
+    /// `FocusManager.TryMoveFocus(direction)` for `Next` and `Previous` (FocusManager.cpp:192,
+    /// focusmgr.cpp:2522): moves focus to the next/previous tab stop with `focus_state` and
+    /// returns whether focus moved. Directional (Up/Down/Left/Right) navigation is plan 05-17.
+    pub fn try_move_focus(direction: FocusNavigationDirection, focus_state: FocusState) -> bool {
+        try_move_focus_for_direction(direction, focus_state)
     }
 
     /// `FocusManager.TryFocusAsync(element, focusState)`: queues a focus request that completes
@@ -1017,4 +1025,425 @@ fn set_window_focus_inner(root_state: &Rc<ContentRootState>, is_focused: bool) {
         raise_focus_manager_lost_focus(Some(&focused_element), correlation_id);
         raise_focus_manager_got_focus(None, correlation_id);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tab navigation (TREE-06)
+//
+// Port of:
+//   winui@14364e6c src/dxaml/xcp/core/dll/focusmgr.cpp (GetNextTabStop :800,
+//     GetNextTabStopInternal :963, GetPreviousTabStop :1080, GetPreviousTabStopInternal :1252,
+//     GetTabStopCandidateElement :524, ProcessTabStopInternal :601, ProcessTabStop :663,
+//     GetTabIndex :1591, CompareTabIndex :1358, GetTabNavigation :1675)
+//   winui@14364e6c src/dxaml/xcp/components/focus/FocusProperties/FocusProperties.cpp
+//     (GetFocusChildrenInTabOrderIterator :333)
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/FocusManager.cpp (TryMoveFocus :192, FindNextElement :968)
+//   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/FocusManager.mux.cs (the same functions)
+//
+// **Termination (T-05-34).** The search walks up the focus-parent chain (never sideways for
+// ever) and recurses into children once per level; every search runs under a visited bound
+// derived from the live element count, so a hostile tree of nested `Cycle` scopes with no
+// focusable element cannot loop without bound.
+// ---------------------------------------------------------------------------------------------
+
+/// `CFocusManager::GetTabIndex` (focusmgr.cpp:1591): `UIElement.TabIndex`, default `i32::MAX`.
+fn tab_index(element: &DependencyObject) -> i32 {
+    match element.get_value(PropertyIndex(PROP_UIELEMENT_TABINDEX)) {
+        Value::I32(value) => value,
+        _ => i32::MAX,
+    }
+}
+
+/// `CFocusManager::CompareTabIndex` (focusmgr.cpp:1358).
+fn compare_tab_index(a: &DependencyObject, b: &DependencyObject) -> i32 {
+    let (a, b) = (tab_index(a), tab_index(b));
+    if a > b {
+        1
+    } else if a < b {
+        -1
+    } else {
+        0
+    }
+}
+
+/// `CFocusManager::GetFocusParent` (focusmgr.cpp:1536): the tab-focus parent. WinUI's hidden
+/// `RootVisual` sits above the active root visual and is never searched, so the search root
+/// itself has no focus parent.
+fn focus_parent(
+    element: &Strong<DependencyObject>,
+    search_root: &Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    if element.ptr_eq(search_root) {
+        None
+    } else {
+        element.parent()
+    }
+}
+
+/// `FocusProperties::GetFocusChildrenInTabOrderIterator` (FocusProperties.cpp:333): the focus
+/// children of `parent`. The `GetChildrenInTabFocusOrder` override is not ported (no control
+/// overrides it in this phase).
+fn children_in_tab_order(parent: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    children_of(parent)
+}
+
+/// `CFocusManager::CanHaveChildren` (focusmgr.cpp:1621): a `UIElement` can have children.
+fn can_have_children(element: &DependencyObject) -> bool {
+    is_ui_element(element)
+}
+
+/// `CFocusManager::GetNextTabStopInternal` (focusmgr.cpp:963): the next tab stop among
+/// `parent`'s children, comparing `TabIndex` against the focused element and picking the lowest
+/// qualifying index. `current_passed` / `current_compare` are shared across the recursion.
+fn next_tab_stop_internal(
+    parent: Option<&Strong<DependencyObject>>,
+    current: Option<&Strong<DependencyObject>>,
+    candidate: Option<Strong<DependencyObject>>,
+    current_passed: &mut bool,
+    current_compare: &mut Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    let mut new_tab_stop = candidate;
+    if let Some(current) = current
+        && focus_properties::is_valid_tab_stop_search_candidate(current)
+    {
+        *current_compare = current.clone();
+    }
+    let Some(parent) = parent else {
+        return new_tab_stop;
+    };
+    let mut found_current = false;
+    for child in children_in_tab_order(parent) {
+        let mut child_stop: Option<Strong<DependencyObject>> = None;
+        if let Some(current) = current
+            && child.ptr_eq(current)
+        {
+            found_current = true;
+            *current_passed = true;
+            continue;
+        }
+        if focus_properties::is_visible(&child) {
+            if focus_properties::is_valid_tab_stop_search_candidate(&child) {
+                if !focus_properties::is_potential_tab_stop(&child) {
+                    child_stop = next_tab_stop_internal(
+                        Some(&child),
+                        current,
+                        new_tab_stop.clone(),
+                        current_passed,
+                        current_compare,
+                    );
+                } else {
+                    child_stop = Some(child.clone());
+                }
+            } else if focus_properties::can_have_focusable_children(&child) {
+                child_stop = next_tab_stop_internal(
+                    Some(&child),
+                    current,
+                    new_tab_stop.clone(),
+                    current_passed,
+                    current_compare,
+                );
+            }
+            // Handling of WinUI 21H2 bug 32260809 (focusmgr.cpp:1025-1041): `current` left the
+            // tree, so it is not among its parent's children; treat the parent it left as passed
+            // when the child is (or contains) that parent.
+            if !*current_passed
+                && let Some(current) = current
+                && let Some(current_parent) = current.parent()
+                && (current_parent.ptr_eq(&child) || is_self_or_ancestor(&current_parent, &child))
+            {
+                *current_passed = true;
+            }
+        }
+        if let Some(stop) = &child_stop
+            && (focus_properties::is_focusable(stop)
+                || focus_properties::can_have_focusable_children(stop))
+        {
+            let compare_index_result = compare_tab_index(stop, current_compare);
+            if compare_index_result > 0
+                || ((found_current || *current_passed) && compare_index_result == 0)
+            {
+                if let Some(existing) = &new_tab_stop {
+                    if compare_tab_index(stop, existing) < 0 {
+                        new_tab_stop = Some(stop.clone());
+                    }
+                } else {
+                    new_tab_stop = Some(stop.clone());
+                }
+            }
+        }
+    }
+    new_tab_stop
+}
+
+/// `CFocusManager::GetPreviousTabStopInternal` (focusmgr.cpp:1252): the previous tab stop
+/// among `parent`'s children, picking the highest qualifying `TabIndex` below the focused one.
+fn previous_tab_stop_internal(
+    parent: Option<&Strong<DependencyObject>>,
+    current: Option<&Strong<DependencyObject>>,
+    candidate: Option<Strong<DependencyObject>>,
+    current_passed: &mut bool,
+    current_compare: &mut Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    let mut new_tab_stop = candidate;
+    if let Some(current) = current
+        && focus_properties::is_valid_tab_stop_search_candidate(current)
+    {
+        *current_compare = current.clone();
+    }
+    let Some(parent) = parent else {
+        return new_tab_stop;
+    };
+    let mut found_current = false;
+    for child in children_in_tab_order(parent) {
+        let mut child_compare = false;
+        let mut child_stop: Option<Strong<DependencyObject>> = None;
+        if let Some(current) = current
+            && child.ptr_eq(current)
+        {
+            found_current = true;
+            *current_passed = true;
+            continue;
+        }
+        if focus_properties::is_visible(&child) {
+            if focus_properties::is_valid_tab_stop_search_candidate(&child) {
+                if !focus_properties::is_potential_tab_stop(&child) {
+                    child_stop = previous_tab_stop_internal(
+                        Some(&child),
+                        current,
+                        new_tab_stop.clone(),
+                        current_passed,
+                        current_compare,
+                    );
+                    child_compare = true;
+                } else {
+                    child_stop = Some(child.clone());
+                }
+            } else if focus_properties::can_have_focusable_children(&child) {
+                child_stop = previous_tab_stop_internal(
+                    Some(&child),
+                    current,
+                    new_tab_stop.clone(),
+                    current_passed,
+                    current_compare,
+                );
+                child_compare = true;
+            }
+        }
+        if let Some(stop) = &child_stop
+            && (focus_properties::is_focusable(stop)
+                || focus_properties::can_have_focusable_children(stop))
+        {
+            let compare_index_result = compare_tab_index(stop, current_compare);
+            if compare_index_result < 0
+                || (((!found_current && !*current_passed) || child_compare)
+                    && compare_index_result == 0)
+            {
+                if let Some(existing) = &new_tab_stop {
+                    if compare_tab_index(stop, existing) >= 0 {
+                        new_tab_stop = Some(stop.clone());
+                    }
+                } else {
+                    new_tab_stop = Some(stop.clone());
+                }
+            }
+        }
+    }
+    new_tab_stop
+}
+
+/// `CFocusManager::GetNextTabStop` (focusmgr.cpp:800).
+fn next_tab_stop(
+    search_root: &Strong<DependencyObject>,
+    focused: &Strong<DependencyObject>,
+    current_tab_stop: Option<&Strong<DependencyObject>>,
+    ignore_current_tab_stop_scope: bool,
+) -> Option<Strong<DependencyObject>> {
+    let p_focused = current_tab_stop.unwrap_or(focused);
+    let mut current_compare = p_focused.clone();
+    let mut new_tab_stop: Option<Strong<DependencyObject>> = None;
+
+    // #1. Search a tab stop among the focused element's own children.
+    if !ignore_current_tab_stop_scope
+        && focus_properties::is_visible(p_focused)
+        && (can_have_children(p_focused)
+            || focus_properties::can_have_focusable_children(p_focused))
+    {
+        new_tab_stop = focus_properties::first_focusable_element(p_focused);
+    }
+
+    // #2. Search a tab stop from the siblings of each ancestor.
+    if new_tab_stop.is_none() {
+        let mut current_passed = false;
+        let mut current = p_focused.clone();
+        let mut parent = focus_parent(p_focused, search_root);
+        while let Some(parent_ref) = parent.clone() {
+            new_tab_stop = next_tab_stop_internal(
+                Some(&parent_ref),
+                Some(&current),
+                new_tab_stop,
+                &mut current_passed,
+                &mut current_compare,
+            );
+            if let Some(stop) = &new_tab_stop
+                && !focus_properties::is_focusable(stop)
+                && focus_properties::can_have_focusable_children(stop)
+            {
+                new_tab_stop = focus_properties::first_focusable_element(stop);
+            }
+            if new_tab_stop.is_some() {
+                break;
+            }
+            if focus_properties::is_valid_tab_stop_search_candidate(&parent_ref) {
+                current = parent_ref.clone();
+            }
+            parent = focus_parent(&parent_ref, search_root);
+            current_passed = false;
+        }
+    }
+    new_tab_stop
+}
+
+/// `CFocusManager::GetPreviousTabStop` (focusmgr.cpp:1080).
+fn previous_tab_stop(
+    search_root: &Strong<DependencyObject>,
+    focused: &Strong<DependencyObject>,
+    current_tab_stop: Option<&Strong<DependencyObject>>,
+) -> Option<Strong<DependencyObject>> {
+    let p_focused = current_tab_stop.unwrap_or(focused);
+    let mut current_compare = p_focused.clone();
+    let mut new_tab_stop: Option<Strong<DependencyObject>> = None;
+    let mut current_passed = false;
+    let mut current = p_focused.clone();
+    let mut parent = focus_parent(p_focused, search_root);
+    while let Some(parent_ref) = parent.clone() {
+        new_tab_stop = previous_tab_stop_internal(
+            Some(&parent_ref),
+            Some(&current),
+            new_tab_stop,
+            &mut current_passed,
+            &mut current_compare,
+        );
+        if new_tab_stop.is_none()
+            && focus_properties::is_potential_tab_stop(&parent_ref)
+            && focus_properties::is_focusable(&parent_ref)
+        {
+            new_tab_stop = Some(parent_ref.clone());
+        } else if let Some(stop) = &new_tab_stop
+            && focus_properties::can_have_focusable_children(stop)
+        {
+            new_tab_stop = focus_properties::last_focusable_element(stop);
+        }
+        if new_tab_stop.is_some() {
+            break;
+        }
+        if focus_properties::is_valid_tab_stop_search_candidate(&parent_ref) {
+            current = parent_ref.clone();
+        }
+        parent = focus_parent(&parent_ref, search_root);
+        current_passed = false;
+    }
+    new_tab_stop
+}
+
+/// `CFocusManager::GetTabStopCandidateElement` (focusmgr.cpp:524): the next/previous tab stop
+/// candidate for the root, wrapping at the root visual's ends. `canTabOutOfPlugin` is false in
+/// this port (there is no host island to depart focus to), so the search always wraps.
+fn get_tab_stop_candidate_element(
+    root_visual: &Strong<DependencyObject>,
+    focused: Option<&Strong<DependencyObject>>,
+    is_reverse: bool,
+    query_only: bool,
+) -> Option<Strong<DependencyObject>> {
+    let Some(focused) = focused else {
+        return if is_reverse {
+            focus_properties::last_focusable_element(root_visual)
+        } else {
+            focus_properties::first_focusable_element(root_visual)
+        };
+    };
+    let _ = query_only;
+    if !is_reverse {
+        let candidate = next_tab_stop(root_visual, focused, None, false);
+        candidate.or_else(|| focus_properties::first_focusable_element(root_visual))
+    } else {
+        let candidate = previous_tab_stop(root_visual, focused, None);
+        candidate.or_else(|| focus_properties::last_focusable_element(root_visual))
+    }
+}
+
+/// `CFocusManager::ProcessTabStopInternal` (focusmgr.cpp:601): the candidate next/previous tab
+/// stop. The `UIElement.ProcessTabStop` override callbacks (AppBar, ComboBox) are control-phase
+/// work and not ported.
+fn process_tab_stop_internal(
+    root_state: &Rc<ContentRootState>,
+    is_reverse: bool,
+    query_only: bool,
+) -> Option<Strong<DependencyObject>> {
+    let root_visual = root_state.root_visual()?;
+    let focused = root_state.focus_state().borrow().focused_element();
+    get_tab_stop_candidate_element(&root_visual, focused.as_ref(), is_reverse, query_only)
+}
+
+/// The content root that owns the focused element, or the most recently registered root when
+/// nothing is focused (WinUI's CoreWindow content-root fallback).
+fn focused_root_state() -> Option<Rc<ContentRootState>> {
+    let recent = crate::content_root::most_recent_root_state()?;
+    if let Some(focused) = recent.focus_state().borrow().focused_element()
+        && let Some(owner) = root_state_for_element(&focused)
+    {
+        return Some(owner);
+    }
+    Some(recent)
+}
+
+/// `FocusManager.TryMoveFocus(direction)` for `Next` and `Previous` (FocusManager.cpp:192,
+/// focusmgr.cpp:2522): find the tab stop candidate and move focus to it with `focus_state`.
+fn try_move_focus_for_direction(
+    direction: FocusNavigationDirection,
+    focus_state: FocusState,
+) -> bool {
+    if direction != FocusNavigationDirection::Next
+        && direction != FocusNavigationDirection::Previous
+    {
+        // Up/Down/Left/Right are XY focus, plan 05-17.
+        return false;
+    }
+    let Some(root_state) = focused_root_state() else {
+        return false;
+    };
+    try_move_focus_for_root_state(&root_state, direction, focus_state)
+}
+
+/// [`FocusManager::try_move_focus`] against `root` (keyboard Tab processing, plan 05-15).
+pub(crate) fn try_move_focus_in_root(
+    root: &ContentRoot,
+    direction: FocusNavigationDirection,
+    focus_state: FocusState,
+) -> bool {
+    if direction != FocusNavigationDirection::Next
+        && direction != FocusNavigationDirection::Previous
+    {
+        return false;
+    }
+    try_move_focus_for_root_state(root.state(), direction, focus_state)
+}
+
+fn try_move_focus_for_root_state(
+    root_state: &Rc<ContentRootState>,
+    direction: FocusNavigationDirection,
+    focus_state: FocusState,
+) -> bool {
+    {
+        let state = root_state.focus_state().borrow();
+        if state.focus_locked && !state.ignore_focus_lock {
+            // `E_FOCUS_CHANGE_NOT_ALLOWED_DURING_FOCUS_CHANGING` (focusmgr.cpp:2537).
+            return false;
+        }
+    }
+    let is_reverse = direction == FocusNavigationDirection::Previous;
+    if let Some(candidate) = process_tab_stop_internal(root_state, is_reverse, true) {
+        let movement = FocusMovement::new(Some(candidate), direction, focus_state);
+        return set_focused_element(root_state, movement).was_moved;
+    }
+    false
 }

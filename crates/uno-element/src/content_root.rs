@@ -322,6 +322,18 @@ impl ContentRoot {
     }
 }
 
+/// The most recently registered live content root (WinUI's CoreWindow content-root fallback,
+/// used by the `FocusManager` static APIs when no search root or focused element names one).
+pub(crate) fn most_recent_root_state() -> Option<Rc<ContentRootState>> {
+    ROOT_REGISTRY.with(|roots| {
+        roots
+            .borrow()
+            .iter()
+            .rev()
+            .find_map(|(_, weak)| weak.upgrade())
+    })
+}
+
 /// The content root state that owns the tree containing `element`, found by walking parents to
 /// the root element and matching it against the registered roots
 /// (`VisualTree::GetContentRootForElement`).

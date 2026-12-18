@@ -37,8 +37,12 @@ use uno_props::events::{EventIndex, RoutedEventArgs};
 
 use crate::content_root::ContentRoot;
 use crate::event_manager::{raise_routed_event, raise_tunneling_event};
+use crate::focus_events::{FocusNavigationDirection, FocusState};
 use crate::focus_manager::FocusManager;
 use crate::live_tree::is_live;
+
+/// `Windows.System.VirtualKey::Tab`.
+const VIRTUAL_KEY_TAB: u32 = 9;
 
 /// `Windows.System.VirtualKeyModifiers::Control` bit.
 pub const VIRTUAL_KEY_MODIFIER_CONTROL: u32 = 1;
@@ -234,10 +238,28 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
     raise_routed_event(&target, KEY_DOWN, &mut routed_args);
 
     // Default processing, in KeyboardInputProcessor.cpp order (filled by later plans):
-    // - 05-15: Tab navigation (KeyboardInputProcessor.cpp:558-579, UIElement_TabProcessing).
+    // - 05-15: Tab navigation (KeyboardInputProcessor.cpp:558-579,
+    //   ContentRootEventListener::TabProcessingEventListener -> FocusManager::ProcessTabStop).
     // - 05-17: arrow and gamepad directional focus (KeyboardInputProcessor.cpp:596-630).
     // - 05-18: global keyboard accelerators (KeyboardInputProcessor.cpp:181-185).
     // - 05-19: Escape and light-dismiss handling for popups.
+    //
+    // Tab is processed only when the key down is unhandled and neither Ctrl nor Alt is held
+    // (KeyboardInputProcessor.cpp:558-565); the key is reported handled when focus moved.
+    if !routed_args.handled()
+        && event.key == VIRTUAL_KEY_TAB
+        && event.modifiers & (VIRTUAL_KEY_MODIFIER_CONTROL | VIRTUAL_KEY_MODIFIER_MENU) == 0
+    {
+        let shift = event.modifiers & VIRTUAL_KEY_MODIFIER_SHIFT != 0;
+        let direction = if shift {
+            FocusNavigationDirection::Previous
+        } else {
+            FocusNavigationDirection::Next
+        };
+        if crate::focus_manager::try_move_focus_in_root(root, direction, FocusState::Keyboard) {
+            routed_args.set_handled(true);
+        }
+    }
 
     routed_args.handled()
 }
