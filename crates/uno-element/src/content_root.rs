@@ -43,6 +43,12 @@ pub(crate) struct ContentRootState {
     recorded_element_count: Cell<u64>,
     /// Visuals the compositor recorded by the last `composition_target::frame` pass.
     recorded_visual_count: Cell<u64>,
+    /// The host window token this content root belongs to (the value the core passes back in
+    /// `HostServices` calls, ABI-05).
+    host_window: Cell<u64>,
+    /// Per-root input state: pointer states, the nested-event queue and activation
+    /// (`InputManager`, ABI-05/TREE-04).
+    input_state: RefCell<crate::input_manager::RootInputState>,
 }
 
 impl ContentRootState {
@@ -115,8 +121,31 @@ impl ContentRoot {
                 composition_root: RefCell::new(None),
                 recorded_element_count: Cell::new(0),
                 recorded_visual_count: Cell::new(0),
+                host_window: Cell::new(0),
+                input_state: RefCell::new(crate::input_manager::RootInputState::default()),
             }),
         }
+    }
+
+    /// The host window token this content root belongs to (`0` until a host sets one).
+    pub fn host_window(&self) -> u64 {
+        self.state.host_window.get()
+    }
+
+    /// Sets the host window token the core passes back in `HostServices` calls (ABI-05).
+    pub fn set_host_window(&self, window: u64) {
+        self.state.host_window.set(window);
+    }
+
+    /// Whether the host last reported this window as activated (`InputEvent::Activated` /
+    /// `Deactivated`).
+    pub fn is_activated(&self) -> bool {
+        self.state.input_state.borrow().activated
+    }
+
+    /// The per-root input state cell (pointer states, nested-event queue, activation).
+    pub(crate) fn input_state(&self) -> &RefCell<crate::input_manager::RootInputState> {
+        &self.state.input_state
     }
 
     /// The current root visual.

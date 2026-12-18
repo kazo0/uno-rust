@@ -1,0 +1,231 @@
+//! The per-window input entry (ABI-05, TREE-04): `window_input` validates a host event,
+//! queues re-entrant events and dispatches to the pointer state machine and window state.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/components/ContentRoot/InputManager.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/ContentRoot/PointerInputProcessor.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/InputManager.cs
+//!
+//! `window_input` is the one entry a host calls with a platform-neutral [`InputEvent`]
+//! (D-04). The event is validated first (`InputEvent::validate`, T-05-08): a malformed event
+//! returns `Err` and changes no state. A handler that re-enters `window_input` during a
+//! dispatch has its event copied (owned text and clauses) into the root's queue and returns
+//! immediately; the queue drains in order after the outer event finishes (T-05-09), so no
+//! borrow of the root's input state is held while handlers run (ADR 0003). The core never
+//! owns a loop, blocks, reads a clock or spawns a thread (ABI-05).
+
+use std::collections::VecDeque;
+
+use uno_host::input_event::{CompositionClause, InputEvent, InputKind, PointerDeviceKind};
+use uno_types::SizeF;
+
+use crate::content_root::ContentRoot;
+use crate::pointer_input::{self, PointerMap};
+
+pub use uno_host::input_event::InputError;
+
+/// The outcome of one `window_input` call.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputResult {
+    /// Whether a handler marked the event handled (`RoutedEventArgs::handled`).
+    pub handled: bool,
+}
+
+/// Per-root input state: pointer states, the nested-event queue and the activation flag.
+#[derive(Default)]
+pub(crate) struct RootInputState {
+    /// Per-pointer state, keyed by host pointer id.
+    pub(crate) pointers: PointerMap,
+    /// Events queued by handlers that re-entered `window_input` during a dispatch.
+    queue: VecDeque<OwnedInputEvent>,
+    /// Whether a dispatch is currently running for this root.
+    dispatching: bool,
+    /// Whether the host last reported the window as activated.
+    pub(crate) activated: bool,
+}
+
+/// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue
+/// past the borrow of the caller's text and clause slices.
+struct OwnedInputEvent {
+    kind: InputKind,
+    timestamp_ns: u64,
+    pointer_id: u32,
+    device: PointerDeviceKind,
+    x: f64,
+    y: f64,
+    flags: u32,
+    update_kind: u32,
+    modifiers: u32,
+    pressure: f32,
+    tilt_x: f32,
+    tilt_y: f32,
+    twist: f32,
+    contact_width: f64,
+    contact_height: f64,
+    wheel_delta: i32,
+    key: u32,
+    scan_code: u32,
+    repeat_count: u32,
+    text: String,
+    caret_start: u32,
+    caret_len: u32,
+    clauses: Vec<CompositionClause>,
+    width: f64,
+    height: f64,
+    scale: f64,
+}
+
+impl OwnedInputEvent {
+    fn from_event(event: &InputEvent<'_>) -> Self {
+        OwnedInputEvent {
+            kind: event.kind,
+            timestamp_ns: event.timestamp_ns,
+            pointer_id: event.pointer_id,
+            device: event.device,
+            x: event.x,
+            y: event.y,
+            flags: event.flags,
+            update_kind: event.update_kind,
+            modifiers: event.modifiers,
+            pressure: event.pressure,
+            tilt_x: event.tilt_x,
+            tilt_y: event.tilt_y,
+            twist: event.twist,
+            contact_width: event.contact_width,
+            contact_height: event.contact_height,
+            wheel_delta: event.wheel_delta,
+            key: event.key,
+            scan_code: event.scan_code,
+            repeat_count: event.repeat_count,
+            text: event.text.to_owned(),
+            caret_start: event.caret_start,
+            caret_len: event.caret_len,
+            clauses: event.clauses.to_vec(),
+            width: event.width,
+            height: event.height,
+            scale: event.scale,
+        }
+    }
+
+    fn as_event(&self) -> InputEvent<'_> {
+        InputEvent {
+            kind: self.kind,
+            timestamp_ns: self.timestamp_ns,
+            pointer_id: self.pointer_id,
+            device: self.device,
+            x: self.x,
+            y: self.y,
+            flags: self.flags,
+            update_kind: self.update_kind,
+            modifiers: self.modifiers,
+            pressure: self.pressure,
+            tilt_x: self.tilt_x,
+            tilt_y: self.tilt_y,
+            twist: self.twist,
+            contact_width: self.contact_width,
+            contact_height: self.contact_height,
+            wheel_delta: self.wheel_delta,
+            key: self.key,
+            scan_code: self.scan_code,
+            repeat_count: self.repeat_count,
+            text: &self.text,
+            caret_start: self.caret_start,
+            caret_len: self.caret_len,
+            clauses: &self.clauses,
+            width: self.width,
+            height: self.height,
+            scale: self.scale,
+        }
+    }
+}
+
+/// Sends one host event to a content root (ABI-05, `window_input`).
+///
+/// The event is validated first: a malformed event returns `Err` without changing any state
+/// (T-05-08). Pointer kinds go to the pointer state machine; `Resize` and `ScaleChanged`
+/// update the root's size and rasterization scale; `Activated`/`Deactivated` update the
+/// root's activation flag; key, character and composition kinds return unhandled until plans
+/// 05-13 and 05-14 claim them.
+///
+/// A handler that calls `window_input` again for the same root has its event queued and
+/// dispatched after the current event completes, in order (T-05-09).
+pub fn window_input(
+    root: &ContentRoot,
+    event: &InputEvent<'_>,
+) -> Result<InputResult, InputError> {
+    event.validate()?;
+    {
+        let mut state = root.input_state().borrow_mut();
+        if state.dispatching {
+            state.queue.push_back(OwnedInputEvent::from_event(event));
+            return Ok(InputResult::default());
+        }
+        state.dispatching = true;
+    }
+
+    let result = dispatch(root, event);
+
+    loop {
+        let next = {
+            let mut state = root.input_state().borrow_mut();
+            match state.queue.pop_front() {
+                Some(owned) => Some(owned),
+                None => {
+                    state.dispatching = false;
+                    None
+                }
+            }
+        };
+        let Some(owned) = next else {
+            break;
+        };
+        let nested = owned.as_event();
+        let _ = dispatch(root, &nested);
+    }
+
+    Ok(result)
+}
+
+fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
+    match event.kind {
+        InputKind::PointerEnter
+        | InputKind::PointerLeave
+        | InputKind::PointerMove
+        | InputKind::PointerDown
+        | InputKind::PointerUp
+        | InputKind::PointerWheel
+        | InputKind::PointerHWheel
+        | InputKind::PointerCancel
+        | InputKind::PointerCaptureLost => {
+            pointer_input::process_pointer(root, root.input_state(), event)
+        }
+        InputKind::Resize => {
+            root.set_size(SizeF {
+                width: event.width as f32,
+                height: event.height as f32,
+            });
+            InputResult::default()
+        }
+        InputKind::ScaleChanged => {
+            root.set_rasterization_scale(event.scale as f32);
+            InputResult::default()
+        }
+        InputKind::Activated => {
+            root.input_state().borrow_mut().activated = true;
+            InputResult::default()
+        }
+        InputKind::Deactivated => {
+            root.input_state().borrow_mut().activated = false;
+            InputResult::default()
+        }
+        // Plans 05-13 (keyboard) and 05-14 (text input/IME) claim these kinds.
+        InputKind::KeyDown
+        | InputKind::KeyUp
+        | InputKind::Character
+        | InputKind::CompositionStart
+        | InputKind::CompositionUpdate
+        | InputKind::CompositionCommit
+        | InputKind::CompositionCancel => InputResult::default(),
+    }
+}

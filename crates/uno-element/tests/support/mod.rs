@@ -281,6 +281,19 @@ pub fn arranged_rect(element: &DependencyObject) -> RectF {
     }
 }
 
+/// Builds a pointer `InputEvent` at window position `(x, y)` (D-02: tests feed the same
+/// `window_input` entry the Win32 host uses).
+pub fn pointer_event(
+    kind: uno_host::input_event::InputKind,
+    pointer_id: u32,
+    device: uno_host::input_event::PointerDeviceKind,
+    x: f64,
+    y: f64,
+    timestamp_ns: u64,
+) -> uno_host::input_event::InputEvent<'static> {
+    uno_host::input_event::InputEvent::new(kind, timestamp_ns).with_pointer(pointer_id, device, x, y)
+}
+
 /// Appends `child` to a panel's `Children` collection.
 pub fn append_child(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
     let children = uno_element::Panel::children(parent).expect("panel children");

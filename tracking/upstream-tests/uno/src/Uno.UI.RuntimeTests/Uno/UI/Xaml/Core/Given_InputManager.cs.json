@@ -1,0 +1,120 @@
+{
+  "blob": "63418f05a38fcbb4cd1b43e5b0a596560e684be0",
+  "path": "src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Core/Given_InputManager.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Verify_Initialized"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation modes and ScrollViewer scrolling (plan 05-10)",
+      "name": "When_DirectManipulationDisabled"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "name": "When_DirectManipulationInertial_Then_AllSubsequentEventsIgnored"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation, inertia and ScrollViewer scrolling (plan 05-10)",
+      "name": "When_DirectManipulationInertial_Then_ReverseScrollWorks"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "name": "When_DirectManipulationInertial_Then_SubsequentManipulationStillPassingThrough"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and UIElement manipulation (plan 05-10)",
+      "name": "When_DirectManipulationMixedWithUIElementManipulationInDifferentDirection_Then_TopMostWins"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and UIElement manipulation (plan 05-10)",
+      "name": "When_DirectManipulationMixedWithUIElementManipulation_Then_TopMostWins"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and UIElement manipulation (plan 05-10)",
+      "name": "When_DirectManipulationMixedWithUIElementManipulation_Then_TopMostWinsAndChainingWorks"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "name": "When_DirectManipulationMultipleWithInertia_Then_RunsIndependently"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "name": "When_DirectManipulationMultipleWithMultipleInertia_Then_RunsIndependently"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation (plan 05-10)",
+      "name": "When_DirectManipulationMultiple_Then_RunsIndependently"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation (plan 05-10)",
+      "name": "When_DirectManipulationMultiple_Then_RunsIndependently_2"
+    },
+    {
+      "disposition": "awaiting:05-10:needs direct manipulation engine (plan 05-10)",
+      "name": "When_DirectManipulation_Then_AllTreeSetOverAndPressedFalse"
+    },
+    {
+      "disposition": "awaiting:phase7:needs ComboBoxItem control and PointerOver visual states (control pass)",
+      "name": "When_Hover_No_Delay_For_VisualState_Update"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer capture and manipulation (plans 05-06/05-10)",
+      "name": "When_LeaveElementWhileManipulating_Then_CaptureNotLost"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer capture (plan 05-06)",
+      "name": "When_LeaveElementWithCapture_Then_PointerEnterLeaveOnlyOnCapturedElement_And_EnterRaisedOnCaptureLost"
+    },
+    {
+      "disposition": "awaiting:05-10:needs ManipulationStarting (manipulation engine) and weak-reference collection (plan 05-10)",
+      "name": "When_ManipulableElementReleasedAndRemoved_Then_Collected"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer cursor resolution (plan 05-06)",
+      "name": "When_ProtectedCursor_Basic"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer cursor resolution (plan 05-06)",
+      "name": "When_ProtectedCursor_Disposed"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer capture and cursor resolution (plan 05-06)",
+      "name": "When_ProtectedCursor_PointerCaptured"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer cursor resolution and ScrollViewer scrolling (plan 05-06)",
+      "name": "When_ProtectedCursor_Scrolled"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer capture, cursor resolution and ScrollViewer scrolling (plan 05-06)",
+      "name": "When_ProtectedCursor_Scrolled_PointerCaptured"
+    },
+    {
+      "disposition": "awaiting:05-06:needs pointer cursor resolution (plan 05-06)",
+      "name": "When_ProtectedCursor_Set_Reset"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ReleaseOnSibling_Then_GetLeave"
+    },
+    {
+      "disposition": "awaiting:phase7:needs ScrollViewer and Button controls and scroll animation (control pass)",
+      "name": "When_Scroll_No_Delay_For_VisualState_Update"
+    },
+    {
+      "disposition": "awaiting:phase7:needs SwipeControl, ListView and ScrollViewer controls (control pass)",
+      "name": "When_SwipeControlInListView_Then_VerticalScrollStillWorks"
+    },
+    {
+      "disposition": "awaiting:phase7:needs ToggleSwitch, ScrollViewer and scrolling controls (control pass)",
+      "name": "When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_VisibilityChangesWhileDispatching_Then_RecomputeOriginalSource"
+    }
+  ]
+}
