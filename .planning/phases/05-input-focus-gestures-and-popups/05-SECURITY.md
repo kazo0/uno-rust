@@ -111,6 +111,10 @@ created: "2026-12-18"
 | T-05-52 | Tampering | tracker disposition misstatement | low | mitigate | `port-status --check` rejects empty reason, unknown token, undecided row (`tools/xtask/src/port_status.rs:252-274,695-707`); tests `port_status.rs:1059,1088` | closed |
 | T-05-53 | Tampering | non-finite placement inputs | medium | mitigate | finite checks at `show_at_impl` (`flyout_base.rs:652-665`); result clamped to root/available bounds (`flyout_base_placement.rs:492-497,640-670`); placement edge tests `flyout_base_placement.rs:750-1072` | closed |
 | T-05-54 | Tampering | non-finite menu show point | medium | mitigate | menu `show_at_point` routes through base options finite validation (`menu_flyout.rs:113-121`, `flyout_base.rs:652-665`); root-bounds clamp (`flyout_base_placement.rs:640-670`); tests `tests/flyout.rs:916,940` | closed |
+| T-05-55 | Tampering | `uno_host_services_install` reads the full table before the size check | high | mitigate | size read at offset 0 with `read_unaligned::<u32>` and rejected with `UNO_ERR_INVALID_ARGUMENT` before the full struct (`crates/uno-capi/src/host_contract.rs:426`); 4-byte buffer test `host_services_install_rejects_small_size_without_reading_full_table` (`tests/host_contract.rs:592`) | closed |
+| T-05-56 | Tampering | negative `Resize` dimensions reach layout/placement and a `f32::clamp` panic | medium | mitigate | `InputEvent::validate` rejects negative width/height with `InvalidSize` (`crates/uno-host/src/input_event.rs:496,499`; tests `:630,632`); `ContentRoot::set_size` ignores negative/non-finite sizes (`content_root.rs:285-289`; test `:497`); non-panicking `max(0.0).min(root.max(0.0))` clamp (`flyout_base.rs:730-731`; test `tests/flyout.rs:435`) | closed |
+| T-05-57 | Integrity | `uno_window_destroy` releases the handle while a surviving element stays in the live tree | medium | mitigate | `set_root_visual(None)` called before handle release (`crates/uno-capi/src/host_contract.rs:574`); live-tree observer test `window_destroy_leaves_live_tree_so_element_reenters_next_window` (`tests/host_contract.rs:672`) | closed |
+| T-05-58 | Tampering | thread-local ToolTipService / FlyoutBase state shared across content roots | medium | mitigate | `seen_roots` prunes dead roots and resets only when no earlier root is alive; registrations kept while live; root-scoped close hooks (`crates/uno-element/src/tool_tip_service.rs:94,735-774,1062-1073`; tests `tests/tool_tip.rs:1402,1433,1466,1522`); `on_pointer_moved` filters by `popup::registered_root_state` (`flyout_base.rs:977,992`; test `tests/flyout.rs:609`) | closed |
 | T-05-SC | Tampering | supply chain | high | accept | no package installs (D-20); only workspace/pinned deps (`windows-sys` 0.101.0 features, existing locked `serde`/`serde_json`, existing `cbindgen`) — see Accepted Risks Log | closed |
 
 *Status: open · closed*
@@ -123,7 +127,7 @@ created: "2026-12-18"
 
 | Risk ID | Threat Ref | Rationale | Accepted By | Date |
 |---------|------------|-----------|-------------|------|
-| R-05-01 | T-05-SC | No package installs this phase (D-20). All 26 plans declare the same supply-chain threat; only workspace crates, features of the already-pinned `windows-sys` 0.101.0, already-locked `serde`/`serde_json`, and existing `cbindgen` are used — verified in the phase crates' `Cargo.toml` files | plan owner (D-20) | 2026-12-18 |
+| R-05-01 | T-05-SC | No package installs this phase (D-20). All 27 plans declare the same supply-chain threat; only workspace crates, features of the already-pinned `windows-sys` 0.101.0, already-locked `serde`/`serde_json`, and existing `cbindgen` are used — verified in the phase crates' `Cargo.toml` files | plan owner (D-20) | 2026-12-18 |
 
 ---
 
@@ -143,3 +147,11 @@ created: "2026-12-18"
 - [x] `status: secured` set in frontmatter
 
 **Approval:** verified 2026-12-18
+
+## Security Audit 2026-12-18
+
+| Metric | Count |
+|---|---|
+| Threats found | 59 |
+| Closed | 59 |
+| Open | 0 |
