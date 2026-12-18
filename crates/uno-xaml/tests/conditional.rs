@@ -1,9 +1,13 @@
 //! Conditional XAML suite (XAML-03): `mc:Ignorable` and conditional namespaces are decided
 //! before schema resolution.
 
-use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::{TYPE_BORDER, TYPE_GRID, TYPE_TEXTBLOCK};
-use uno_xaml::{XamlDocument, XamlNode, parse};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_TAG, TYPE_BORDER, TYPE_GRID, TYPE_SETTER,
+    TYPE_STATICRESOURCE, TYPE_TEXTBLOCK,
+};
+use uno_xaml::namespace::{PlatformProfile, UNIVERSAL_API_CONTRACT_LEVEL};
+use uno_xaml::{ParseOptions, XamlDocument, XamlNode, parse, parse_with_options};
 
 const PRESENTATION: &str = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -132,7 +136,7 @@ fn is_property_present_follows_the_api_model() {
 
 #[test]
 fn contract_levels_follow_the_universal_api_contract_constant() {
-    use uno_xaml::namespace::{UNIVERSAL_API_CONTRACT_LEVEL, evaluate_conditional_predicate};
+    use uno_xaml::namespace::evaluate_conditional_predicate;
     let ok = |p: &str| evaluate_conditional_predicate(p).unwrap();
     let level = UNIVERSAL_API_CONTRACT_LEVEL;
     assert!(ok(
@@ -316,4 +320,180 @@ fn unknown_predicate_malformed_and_missing_argument_forms_are_errors() {
         let err = parse(&xaml, "bad.xaml").expect_err(predicate);
         assert_eq!((err.line, err.column), (1, 1), "{predicate}");
     }
+}
+
+/// The conditional prefixes the Uno FluentTheme resources declare (CommandBar, CalendarView,
+/// MenuFlyout and RevealBrush theme resources at uno@2644c82a6f).
+fn fluent_dictionary() -> String {
+    let c = |name: &str, n: u16| contract(name, n);
+    format!(
+        r#"<ResourceDictionary xmlns="{PRESENTATION}"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:media="using:Microsoft.UI.Xaml.Media"
+  xmlns:contract4Present="{c4}"
+  xmlns:contract6Present="{c6}"
+  xmlns:contract7Present="{c7}"
+  xmlns:contract7NotPresent="{c7n}"
+  xmlns:contract8Present="{c8}"
+  xmlns:contract12Present="{c12}"
+  xmlns:contract12NotPresent="{c12n}"
+  xmlns:revealBrushPresent="{PRESENTATION}?IsTypePresent(Microsoft.UI.Xaml.Media.RevealBrush)">
+  <contract4Present:StaticResource x:Key="K4" ResourceKey="A"/>
+  <contract6Present:StaticResource x:Key="K6" ResourceKey="A"/>
+  <contract7NotPresent:StaticResource x:Key="CommandBarBackgroundOpen" ResourceKey="SolidBackgroundFillColorBaseBrush"/>
+  <contract7Present:StaticResource x:Key="CommandBarBackgroundOpen" ResourceKey="AcrylicInAppFillColorDefaultBrush"/>
+  <contract8Present:StaticResource x:Key="K8" ResourceKey="A"/>
+  <contract12NotPresent:StaticResource x:Key="K12" ResourceKey="Old"/>
+  <contract12Present:StaticResource x:Key="K12" ResourceKey="New"/>
+  <Style x:Key="RevealStyle" TargetType="Button">
+    <revealBrushPresent:Setter Target="RootGrid.(media:RevealBrush.State)" Value="PointerOver"/>
+    <Setter Property="Padding" Value="1"/>
+  </Style>
+</ResourceDictionary>"#,
+        c4 = c("IsApiContractPresent", 4),
+        c6 = c("IsApiContractPresent", 6),
+        c7 = c("IsApiContractPresent", 7),
+        c7n = c("IsApiContractNotPresent", 7),
+        c8 = c("IsApiContractPresent", 8),
+        c12 = c("IsApiContractPresent", 12),
+        c12n = c("IsApiContractNotPresent", 12),
+    )
+}
+
+/// The `x:Key` value of every kept `StaticResource`, with its `ResourceKey`.
+fn kept_static_resources(doc: &XamlDocument) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut in_static = false;
+    let mut key = String::new();
+    let mut last_member = String::new();
+    for n in &doc.nodes {
+        match n {
+            XamlNode::StartObject { name, .. } => in_static = name.ends_with(":StaticResource"),
+            XamlNode::Directive { value, .. } if in_static => key = value.clone(),
+            XamlNode::StartProperty { name, .. } => last_member = name.clone(),
+            XamlNode::Value { text, .. } if in_static && last_member == "ResourceKey" => {
+                out.push(format!("{key}={text}"));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn with_profile(xaml: &str, profile: PlatformProfile) -> XamlDocument {
+    let opts = ParseOptions {
+        profile,
+        ..ParseOptions::untrusted()
+    };
+    parse_with_options(xaml, "t.xaml", &opts).unwrap()
+}
+
+#[test]
+fn fluent_contract_prefixes_keep_the_present_branch_on_both_profiles() {
+    let xaml = fluent_dictionary();
+    for profile in [PlatformProfile::SkiaDesktop, PlatformProfile::WebAssembly] {
+        let doc = with_profile(&xaml, profile);
+        assert_eq!(
+            kept_static_resources(&doc),
+            [
+                "K4=A",
+                "K6=A",
+                "CommandBarBackgroundOpen=AcrylicInAppFillColorDefaultBrush",
+                "K8=A",
+                "K12=New",
+            ],
+            "{profile:?}"
+        );
+        assert!(
+            doc.nodes.iter().any(|n| matches!(
+                n,
+                XamlNode::StartObject { ty: Some(TypeIndex(t)), .. } if *t == TYPE_STATICRESOURCE
+            )),
+            "kept conditional elements resolve their type"
+        );
+        // RevealBrush is not in the API model (nor in WinUI 3), so its setter is skipped.
+        assert!(!objects(&doc).contains(&"revealBrushPresent:Setter"));
+        assert_eq!(objects(&doc).iter().filter(|o| **o == "Setter").count(), 1);
+        assert!(doc.unknowns.is_empty(), "{profile:?}: {:?}", doc.unknowns);
+    }
+}
+
+#[test]
+fn fluent_contract_level_is_the_platform_constant() {
+    assert_eq!(PlatformProfile::current(), PlatformProfile::SkiaDesktop);
+    assert_eq!(
+        ParseOptions::untrusted().profile,
+        PlatformProfile::current()
+    );
+    // The FluentTheme corpus never asks for more than level 12.
+    const { assert!(UNIVERSAL_API_CONTRACT_LEVEL >= 12) };
+}
+
+/// Uno.Themes style: `win`/`not_win` platform prefixes, Uno.Cupertino `CalendarView.xaml` and
+/// `ProgressRing.xaml` shapes at uno.themes@f4012e9c.
+fn uno_themes_document() -> String {
+    format!(
+        r#"<ResourceDictionary xmlns="{PRESENTATION}"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:mc="{MC}"
+  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+  xmlns:win="{PRESENTATION}"
+  xmlns:not_win="http://uno.ui/not_win"
+  xmlns:wasm="http://uno.ui/wasm"
+  xmlns:desktop="http://uno.ui/desktop"
+  mc:Ignorable="d not_win wasm desktop lottie_not_win">
+  <Style x:Key="CupertinoCalendarViewStyle" TargetType="CalendarView">
+    <win:Setter Property="SelectedForeground" Value="Red"/>
+    <not_win:Setter Property="SelectedForeground" Value="Blue"/>
+  </Style>
+  <Border x:Key="Sample" d:DesignWidth="10" win:Height="5" not_win:Margin="1" wasm:Visibility="Collapsed" desktop:Tag="desk"/>
+</ResourceDictionary>"#
+    )
+}
+
+#[test]
+fn uno_themes_platform_prefixes_on_skia_desktop() {
+    let doc = with_profile(&uno_themes_document(), PlatformProfile::SkiaDesktop);
+    assert_eq!(
+        objects(&doc),
+        ["ResourceDictionary", "Style", "not_win:Setter", "Border"]
+    );
+    assert!(doc.nodes.iter().any(|n| matches!(
+        n,
+        XamlNode::StartObject { ty: Some(TypeIndex(t)), name, .. }
+            if *t == TYPE_SETTER && name == "not_win:Setter"
+    )));
+    let margin = doc.nodes.iter().find_map(|n| match n {
+        XamlNode::StartProperty { prop, name, .. } if name == "not_win:Margin" => Some(*prop),
+        _ => None,
+    });
+    assert_eq!(
+        margin,
+        Some(Some(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)))
+    );
+    let tag = doc.nodes.iter().find_map(|n| match n {
+        XamlNode::StartProperty { prop, name, .. } if name == "desktop:Tag" => Some(*prop),
+        _ => None,
+    });
+    assert_eq!(tag, Some(Some(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG))));
+    let m = members(&doc);
+    assert!(!m.contains(&"win:Height"), "{m:?}");
+    assert!(!m.contains(&"wasm:Visibility"), "{m:?}");
+    assert!(!m.contains(&"d:DesignWidth"), "{m:?}");
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+#[test]
+fn uno_themes_platform_prefixes_on_webassembly() {
+    let doc = with_profile(&uno_themes_document(), PlatformProfile::WebAssembly);
+    assert_eq!(
+        objects(&doc),
+        ["ResourceDictionary", "Style", "not_win:Setter", "Border"]
+    );
+    let m = members(&doc);
+    assert!(m.contains(&"not_win:Margin"), "{m:?}");
+    assert!(m.contains(&"wasm:Visibility"), "{m:?}");
+    assert!(!m.contains(&"desktop:Tag"), "{m:?}");
+    assert!(!m.contains(&"win:Height"), "{m:?}");
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
 }

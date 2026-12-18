@@ -5,7 +5,18 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/XamlSchemaContext.cpp (GetXamlNamespace)
+//!   winui@14364e6c src/dxaml/xcp/core/Parser/XamlPredicateService.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/XamlPredicate.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlTypeResolver.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlNamespaceValidation.cs
+//!   uno@2644c82a6f src/Uno.Foundation/Metadata/ApiInformation.shared.cs
+//!   uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator/XamlFileParser.cs (IsIncluded)
+//!
+//! WinUI evaluates a conditional namespace's predicate (`XamlPredicateService`) and skips nodes
+//! in a root `mc:Ignorable` namespace that XAML does not resolve (`XamlScanner`). Uno's XAML
+//! generator (`XamlFileParser.IsIncluded`) adds the platform prefixes (`not_win`, `wasm`, ...)
+//! and answers predicates statically; WinUI's runtime `ApiInformation` query becomes Uno's fixed
+//! contract table (see `tracking/deviations/06-03-xaml-conditional-contract-level.md`).
 
 use std::collections::{HashMap, HashSet};
 
