@@ -478,20 +478,44 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 10 plans
+**Plans**: 21 plans (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective)
 **UI hint**: yes
 
 Plans:
-- [ ] 08-01: Buttons and toggles - Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch (CTRL-02)
-- [ ] 08-02: Range and progress - Slider, ProgressBar, ProgressRing (CTRL-02)
-- [ ] 08-03: Text input - TextBox, PasswordBox, NumberBox with caret, selection, UTF-16 index bridge, clipboard, IME seam (CTRL-02)
-- [ ] 08-04: Selectors and lists - ListBox, ListView, GridView, FlipView with selection, keyboard and grouping (CTRL-02)
-- [ ] 08-05: Drop-down controls - ComboBox, AutoSuggestBox (CTRL-02)
-- [ ] 08-06: Flyout, MenuFlyout, ContentDialog (CTRL-02)
-- [ ] 08-07: CommandBar, AppBarButton, SplitView, Expander, InfoBar (CTRL-02)
-- [ ] 08-08: NavigationView (CTRL-03)
-- [ ] 08-09: TabView (CTRL-03)
-- [ ] 08-10: Control catalog app on Skia Desktop, high-contrast and keyboard-only and text-scaling pass, catalog-wide theme-flip and golden images (A11Y-02; Desktop leg of TOOL-03, which closes in Phase 10)
+**Wave 1**
+- [ ] 08-01: Foundation - one API-model batch (40+ Tier 2 / NavigationView / TabView types), Phase 8 family registries, 74-row tracker re-disposition (CTRL-02, CTRL-03)
+- [ ] 08-18: A11Y-02 foundation - high-contrast system colors and in-place dictionary update, text-scale invalidation, Win32 WM_SETTINGCHANGE, A11Y-02/A11Y-03 scope decision (A11Y-02; ROADMAP 08-10)
+
+**Wave 2**
+- [ ] 08-02: Buttons and toggles - Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch (CTRL-02; ROADMAP 08-01)
+- [ ] 08-03: Range and progress - Slider, ProgressBar, ProgressRing (CTRL-02; ROADMAP 08-02)
+- [ ] 08-04: Text-editing core + TextBox - TextEditModel, UTF-16 index bridge, caret/selection/clipboard/IME (CTRL-02; ROADMAP 08-03a)
+- [ ] 08-07: Selectors and lists A - Selector, ListViewBase, ListBox, ListView, GridView (CTRL-02; ROADMAP 08-04a)
+- [ ] 08-11: MenuFlyout items and presenter - MenuFlyoutPresenter, MenuFlyoutItem family, Flyout retrofit (CTRL-02; ROADMAP 08-06a)
+- [ ] 08-14: Layout controls - SplitView, Expander, InfoBar (CTRL-02; ROADMAP 08-07b)
+- [ ] 08-15: NavigationView core - control, item, presenter, TemplateSettings, display modes (CTRL-03; ROADMAP 08-08a)
+- [ ] 08-17: TabView - TabView, TabViewItem, TabViewListView, peers (CTRL-03; ROADMAP 08-09)
+
+**Wave 3**
+- [ ] 08-05: PasswordBox and NumberBox (CTRL-02; ROADMAP 08-03b)
+- [ ] 08-08: FlipView and MCBP carry-over - FlipView, grouping, drag reorder, sticky headers (CTRL-02; ROADMAP 08-04b)
+- [ ] 08-09: ComboBox - dropdown, placement, keyboard, peers (CTRL-02; ROADMAP 08-05a)
+- [ ] 08-12: ContentDialog - in-window modal, buttons, events, peer (CTRL-02; ROADMAP 08-06b)
+- [ ] 08-13: CommandBar and AppBarButton family - overflow through MenuFlyout (CTRL-02; ROADMAP 08-07a)
+- [ ] 08-16: NavigationView completion - top mode, overflow, keyboard/focus, peers (CTRL-03; ROADMAP 08-08b)
+
+**Wave 4**
+- [ ] 08-06: TextBlock selection, ParsedText, inline Hyperlink and TextCommandBarFlyout (CTRL-02; ROADMAP 08-03c)
+- [ ] 08-10: AutoSuggestBox (CTRL-02; ROADMAP 08-05b)
+
+**Wave 5**
+- [ ] 08-19: Catalog app shell, settings and family XAML pages (A11Y-02; ROADMAP 08-10a)
+
+**Wave 6**
+- [ ] 08-20: Catalog golden pipeline - uno-capture catalog scenes, tiered matrix, candidates (A11Y-02; ROADMAP 08-10b)
+
+**Wave 7**
+- [ ] 08-21: Catalog accessibility pass, CI and Phase 8 tracker gate (A11Y-02, CTRL-02, CTRL-03; ROADMAP 08-10c; Desktop leg of TOOL-03, which closes in Phase 10)
 
 ### Phase 9: XAML Compiler and Theme Trimming
 **Goal**: The same markup compiles to Rust as a second backend over the loader's IR, the compiled catalog is image-identical to the loader catalog, and the theme links by use.
