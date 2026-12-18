@@ -19,6 +19,7 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_RESOURCES, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_FRAMEWORKELEMENT};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Theme, Value};
+use uno_styling::resource_dictionary::{XamlLoadError, install_xaml_loader};
 use uno_styling::{
     LazyContext, ResourceDictionary, ResourceDictionaryError, ResourceKey, lookup,
 };
@@ -745,11 +746,35 @@ fn lazy_factory_not_run_for_unlooked_key() {
     assert_eq!(UNLOOKED_BUILDS.with(Cell::get), 0, "unlooked lazy entry never materializes");
 }
 
-// --- Source (D-08 boundary) -----------------------------------------------
+// --- Source (loaded through the XAML loader seam) --------------------------
+
+/// A code-built stand-in for `uno-xaml`'s loader: `ms-appx:///Themes/Generic.xaml` holds one
+/// `Loaded` brush entry, written into the dictionary that declares the `Source`.
+fn test_xaml_loader(
+    uri: &str,
+    into: Option<&Strong<DependencyObject>>,
+) -> Result<Strong<DependencyObject>, XamlLoadError> {
+    if uri != "ms-appx:///Themes/Generic.xaml" {
+        return Err(XamlLoadError {
+            file: uri.to_owned(),
+            line: 1,
+            column: 1,
+            message: "not in the test package".to_owned(),
+        });
+    }
+    let dictionary = into.cloned().unwrap_or_else(ResourceDictionary::create);
+    ResourceDictionary::insert(&dictionary, "Loaded".into(), Value::Object(brush("Red")));
+    Ok(dictionary)
+}
 
 #[test]
-fn source_ms_appx_uri_is_validated_and_load_is_phase6() {
+fn source_ms_appx_uri_is_validated_and_loads_through_the_xaml_loader() {
     let dictionary = ResourceDictionary::create();
+    assert!(matches!(
+        ResourceDictionary::load_source(&dictionary),
+        Err(ResourceDictionaryError::InvalidSource(_))
+    ), "an unset Source is invalid");
+
     let parsed = ResourceDictionary::set_source(&dictionary, "ms-appx:///Themes/Generic.xaml")
         .expect("ms-appx:/// URI is valid");
     assert_eq!(parsed.scheme(), "ms-appx");
@@ -757,11 +782,23 @@ fn source_ms_appx_uri_is_validated_and_load_is_phase6() {
     let stored = ResourceDictionary::source(&dictionary).expect("Source stored");
     assert_eq!(stored.path(), "/Themes/Generic.xaml");
 
-    assert_eq!(
+    assert!(matches!(
         ResourceDictionary::load_source(&dictionary),
-        Err(ResourceDictionaryError::SourceLoadPhase6),
-        "the XAML payload loader is Phase 6 (D-08)"
-    );
+        Err(ResourceDictionaryError::InvalidSource(_))
+    ), "no XAML loader installed yet");
+    install_xaml_loader(test_xaml_loader);
+    let loaded = ResourceDictionary::load_source(&dictionary).expect("Source loads");
+    assert!(matches!(&loaded, Value::Object(object) if object.ptr_eq(&dictionary)));
+    let value = ResourceDictionary::lookup(&dictionary, &"Loaded".into(), Theme::Light, false)
+        .expect("the loaded entry is in the dictionary");
+    assert_eq_brush(&value, "Red");
+
+    let other = ResourceDictionary::create();
+    ResourceDictionary::set_source(&other, "ms-appx:///Themes/Missing.xaml").expect("valid URI");
+    assert!(matches!(
+        ResourceDictionary::load_source(&other),
+        Err(ResourceDictionaryError::InvalidSource(message)) if message.contains("Missing.xaml")
+    ));
 
     assert!(matches!(
         ResourceDictionary::set_source(&dictionary, "http://example.com/Themes.xaml"),

@@ -23,30 +23,38 @@
 //! extension runs: the tree is plain owned data and every object call goes through the
 //! object's own API (ADR 0003).
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_binding::default_value_converter;
+use uno_element::items_panel_template::ItemsPanelTemplate;
 use uno_element::{
-    ColumnDefinitionCollection, TemplateContext, DependencyObjectCollection, FontFamily, GradientStopCollection,
-    InlineCollection, ItemCollection, PathGeometry, RowDefinitionCollection, Run,
+    Border, ColumnDefinitionCollection, ControlTemplate, DataTemplate, DependencyObjectCollection,
+    FontFamily, FrameworkTemplate, GradientStopCollection, InlineCollection, ItemCollection,
+    PathGeometry, RowDefinitionCollection, Run, TemplateContext, TemplateFactory,
     TransformCollection, UIElementCollection, VisualState, VisualStateGroup, VisualStateManager,
 };
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
-    PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN,
+    PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE,
+    PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN,
     PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS,
     PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES,
     PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_BRUSH,
-    TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_DEPENDENCYOBJECT, TYPE_DEPENDENCYOBJECTCOLLECTION,
+    TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECT, TYPE_DEPENDENCYOBJECTCOLLECTION,
     TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_GRADIENTSTOPCOLLECTION, TYPE_INLINECOLLECTION,
-    TYPE_ITEMCOLLECTION, TYPE_ROWDEFINITIONCOLLECTION, TYPE_SETTERBASECOLLECTION, TYPE_STYLE,
+    TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE,
+    TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE,
     TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM,
     VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT, VALUE_KIND_STRING, VALUE_KIND_STRUCT,
 };
 use uno_props::namescope;
 use uno_props::{BaseSource, DependencyObject, Value};
-use uno_styling::{ResourceScope, Setter, SetterBaseCollection, Style};
+use uno_styling::{
+    LazyContext, ResourceDictionary, ResourceKey, ResourceScope, Setter, SetterBaseCollection, Style,
+};
 
 use crate::loader::XamlError;
 use crate::markup_extensions::{MarkupContext, parse_markup_extension, resolve_markup_extension};
@@ -255,7 +263,8 @@ pub(crate) struct Env<'a> {
     pub(crate) doc: Rc<DocumentInfo>,
     /// The namescope owner (the document root), set by the first object built.
     pub(crate) root: Option<Strong<DependencyObject>>,
-    /// Resource dictionaries of the objects being loaded around the current one, nearest first.
+    /// Resource dictionaries of the objects being loaded around the current one, nearest last
+    /// (WinUI's parser context).
     pub(crate) scope: Vec<Strong<DependencyObject>>,
     /// `Style.TargetType` / `ControlTemplate.TargetType` in effect.
     pub(crate) target_type: Option<TypeIndex>,
@@ -276,7 +285,15 @@ impl Env<'_> {
     }
 
     fn resource_scope(&self) -> Option<ResourceScope> {
-        (!self.scope.is_empty()).then(|| ResourceScope::from_dictionaries(self.scope.clone()))
+        (!self.scope.is_empty()).then(|| self.scope_nearest_first())
+    }
+
+    fn scope_nearest_first(&self) -> ResourceScope {
+        ResourceScope::from_dictionaries(self.scope.iter().rev().cloned().collect())
+    }
+
+    fn template_mode(&self) -> bool {
+        self.template.is_some()
     }
 }
 
@@ -362,6 +379,9 @@ pub(crate) fn build_value(node: &ObjectNode, env: &mut Env<'_>) -> Result<Value,
     {
         return Ok(Value::Object(FontFamily::create(text)));
     }
+    if matches!(ty.0, TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE) {
+        return build_template(node, ty, env).map(Value::Object);
+    }
     build_object(node, ty, env).map(Value::Object)
 }
 
@@ -401,7 +421,13 @@ fn populate(
         // Setters resolve their `Property` against the style's `TargetType`.
         env.target_type = None;
     }
-    let result = apply_members(&object, node, env);
+    let depth = env.scope.len();
+    let result = if ResourceDictionary::is_resource_dictionary(&object) {
+        populate_dictionary(&object, node, env)
+    } else {
+        apply_members(&object, node, env)
+    };
+    env.scope.truncate(depth);
     env.target_type = saved_target;
     result
 }
@@ -429,10 +455,16 @@ fn register_name(
 /// Members that must apply before the others: `Style.TargetType` and `Setter.Property` /
 /// `Setter.Target` give later values their type.
 fn member_rank(member: &MemberNode) -> u8 {
-    match member.prop.map(|p| p.0) {
-        Some(PROP_STYLE_TARGETTYPE | PROP_SETTER_PROPERTY | PROP_SETTER_TARGET) => 0,
+    match member.prop {
+        Some(p) if is_resources_property(p) => 0,
+        Some(PropertyIndex(PROP_STYLE_TARGETTYPE | PROP_SETTER_PROPERTY | PROP_SETTER_TARGET)) => 0,
         _ => 1,
     }
+}
+
+/// `FrameworkElement.Resources` and any other property whose value is a `ResourceDictionary`.
+fn is_resources_property(prop: PropertyIndex) -> bool {
+    metadata_api::property_info(prop).is_some_and(|info| info.value_type() == TYPE_RESOURCEDICTIONARY)
 }
 
 fn apply_members(
@@ -443,7 +475,12 @@ fn apply_members(
     let mut members: Vec<&MemberNode> = node.members.iter().collect();
     members.sort_by_key(|m| member_rank(m));
     for member in members {
-        apply_member(object, node, member, env)?;
+        match apply_member(object, node, member, env) {
+            // A template instance is built from a validated recipe; a member that still fails
+            // (an unresolved resource) is reported and the rest of the tree is built.
+            Err(error) if env.template_mode() => record_deferred_error(error),
+            result => result?,
+        }
     }
     Ok(())
 }
@@ -472,6 +509,14 @@ fn apply_member(
             env.doc.error(member.pos, format!("unknown member '{}' on '{}'", member.name, node.name))
         });
     };
+    if is_resources_property(prop) {
+        let dictionary = resources_dictionary(member, env)?;
+        assign(object, prop, Value::Object(dictionary.clone()))
+            .map_err(|m| env.doc.error(member.pos, format!("{}: {m}", member.name)))?;
+        // Later members and children resolve `{StaticResource}` here first.
+        env.scope.push(dictionary);
+        return Ok(());
+    }
     match prop.0 {
         PROP_STYLE_TARGETTYPE => {
             let ty = type_name_value(member, env)?;
@@ -794,4 +839,412 @@ fn add_to_collection(collection: &Strong<DependencyObject>, item: &Value) -> Res
         ));
     };
     result.map_err(|e| format!("{e:?}"))
+}
+
+// --- Resource dictionaries ---------------------------------------------------------------
+
+/// `<Border.Resources>`: one explicit `ResourceDictionary` element, or bare entries that make
+/// an implicit dictionary.
+fn resources_dictionary(
+    member: &MemberNode,
+    env: &mut Env<'_>,
+) -> Result<Strong<DependencyObject>, XamlError> {
+    if let [ValueNode::Object(child)] = member.values.as_slice()
+        && child.ty.is_some_and(|ty| ty.0 == TYPE_RESOURCEDICTIONARY)
+    {
+        return match build_value(child, env)? {
+            Value::Object(dictionary) => Ok(dictionary),
+            _ => Err(env.doc.error(child.pos, "expected a ResourceDictionary")),
+        };
+    }
+    let dictionary = ResourceDictionary::create();
+    let depth = env.scope.len();
+    env.scope.push(dictionary.clone());
+    let mut keys = HashSet::new();
+    let result = member.values.iter().try_for_each(|value| match value {
+        ValueNode::Object(entry) => add_entry(&dictionary, entry, &mut keys, env),
+        other => Err(env.doc.error(value_pos(other), "a resource dictionary takes elements, not text")),
+    });
+    env.scope.truncate(depth);
+    result.map(|()| dictionary)
+}
+
+/// A `ResourceDictionary` element: `Source`, `ThemeDictionaries`, `MergedDictionaries` and the
+/// keyed entries (`CResourceDictionary` population in WinUI's ObjectWriter).
+fn populate_dictionary(
+    dictionary: &Strong<DependencyObject>,
+    node: &ObjectNode,
+    env: &mut Env<'_>,
+) -> Result<(), XamlError> {
+    env.scope.push(dictionary.clone());
+    // `Source` loads first: inline entries then add to (or replace) what it brought.
+    let mut members: Vec<&MemberNode> = node.members.iter().collect();
+    members.sort_by_key(|m| u8::from(m.prop.map(|p| p.0) != Some(PROP_RESOURCEDICTIONARY_SOURCE)));
+    let mut keys = HashSet::new();
+    for member in members {
+        match member.prop.map(|p| p.0) {
+            Some(PROP_RESOURCEDICTIONARY_SOURCE) => {
+                let text = single_text(member, env)?;
+                let uri = crate::loader::resolve_uri(env.doc.base_uri.as_deref(), &text);
+                ResourceDictionary::set_source(dictionary, &uri)
+                    .and_then(|_| ResourceDictionary::load_source(dictionary))
+                    .map_err(|e| env.doc.error(member.pos, format!("ResourceDictionary.Source: {e}")))?;
+            }
+            Some(PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES) => {
+                for value in &member.values {
+                    let ValueNode::Object(child) = value else {
+                        return Err(env.doc.error(value_pos(value), "ThemeDictionaries takes dictionaries"));
+                    };
+                    let key = child
+                        .directive(DirectiveKind::Key)
+                        .ok_or_else(|| env.doc.error(child.pos, "a theme dictionary needs an x:Key"))?;
+                    let theme_dictionary = dictionary_value(child, env)?;
+                    ResourceDictionary::add_theme_dictionary(dictionary, key, theme_dictionary)
+                        .map_err(|e| env.doc.error(child.pos, format!("ThemeDictionaries: {e}")))?;
+                }
+            }
+            Some(PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES) => {
+                for value in &member.values {
+                    let ValueNode::Object(child) = value else {
+                        return Err(env.doc.error(value_pos(value), "MergedDictionaries takes dictionaries"));
+                    };
+                    let merged = dictionary_value(child, env)?;
+                    ResourceDictionary::merge(dictionary, &merged)
+                        .map_err(|e| env.doc.error(child.pos, format!("MergedDictionaries: {e}")))?;
+                }
+            }
+            _ if member.implicit => {
+                for value in &member.values {
+                    match value {
+                        ValueNode::Object(entry) => add_entry(dictionary, entry, &mut keys, env)?,
+                        other => {
+                            return Err(env.doc.error(value_pos(other), "a resource dictionary takes elements, not text"));
+                        }
+                    }
+                }
+            }
+            _ => {
+                return Err(env.doc.error(member.pos, format!("unknown member '{}' on '{}'", member.name, node.name)));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A nested `<ResourceDictionary>` (theme or merged dictionary).
+fn dictionary_value(node: &ObjectNode, env: &mut Env<'_>) -> Result<Strong<DependencyObject>, XamlError> {
+    if !node.ty.is_some_and(|ty| ty.0 == TYPE_RESOURCEDICTIONARY) {
+        return Err(env.doc.error(node.pos, format!("'{}' is not a ResourceDictionary", node.name)));
+    }
+    match build_value(node, env)? {
+        Value::Object(dictionary) => Ok(dictionary),
+        _ => Err(env.doc.error(node.pos, "expected a ResourceDictionary")),
+    }
+}
+
+/// What a lazy dictionary entry builds when it is first looked up.
+enum EntryKind {
+    /// `<StaticResource x:Key="A" ResourceKey="B"/>`: B in the enclosing dictionaries.
+    StaticAlias(ResourceKey),
+    /// `<ThemeResource x:Key="A" ResourceKey="B"/>`: B under the lookup's theme, every lookup.
+    ThemeAlias(ResourceKey),
+    /// Any other element.
+    Element(ObjectNode),
+}
+
+/// The context object of a XAML-built lazy entry.
+struct EntryRecipe {
+    doc: Rc<DocumentInfo>,
+    kind: EntryKind,
+    /// The dictionaries around the owning dictionary at load time, nearest last. Weak: an entry
+    /// must not keep its own enclosing dictionaries alive (they own the entry).
+    outer: Vec<Weak<DependencyObject>>,
+}
+
+fn is_alias_element(node: &ObjectNode, ty: u32, local: &str) -> bool {
+    node.ty.is_some_and(|t| t.0 == ty) || (node.ty.is_none() && node.local_name() == local && node.prefix().is_none())
+}
+
+/// The key an entry is stored under: `x:Key`, else the implicit key (`Style.TargetType`,
+/// `DataTemplate.DataType`, or the element's own type).
+fn entry_key(node: &ObjectNode, env: &Env<'_>) -> Result<ResourceKey, XamlError> {
+    if let Some(key) = node.directive(DirectiveKind::Key) {
+        return Ok(ResourceKey::string(key));
+    }
+    if node.ty.is_some_and(|ty| ty.0 == TYPE_STYLE)
+        && let Some(target) = node.attribute("TargetType")
+    {
+        return type_name_text(target, node.pos, env).map(ResourceKey::type_key);
+    }
+    if node.ty.is_some_and(|ty| ty.0 == TYPE_DATATEMPLATE)
+        && let Some(data_type) = node.attribute("DataType").or_else(|| node.attribute("x:DataType"))
+    {
+        return type_name_text(data_type, node.pos, env).map(ResourceKey::type_key);
+    }
+    match node.ty {
+        Some(ty) if !is_alias_element(node, TYPE_STATICRESOURCE, "StaticResource")
+            && !is_alias_element(node, TYPE_THEMERESOURCE, "ThemeResource") =>
+        {
+            Ok(ResourceKey::type_key(ty))
+        }
+        _ => Err(env.doc.error(node.pos, format!("'{}' in a resource dictionary needs an x:Key", node.name))),
+    }
+}
+
+/// Adds one entry as a lazy factory (`insert_lazy`): the element is built on first lookup,
+/// once the whole dictionary exists, so forward `{StaticResource}` references resolve.
+fn add_entry(
+    dictionary: &Strong<DependencyObject>,
+    node: &ObjectNode,
+    keys: &mut HashSet<ResourceKey>,
+    env: &mut Env<'_>,
+) -> Result<(), XamlError> {
+    let key = entry_key(node, env)?;
+    if !keys.insert(key.clone()) {
+        return Err(env.doc.error(node.pos, format!("the dictionary already has an entry with key {key:?}")));
+    }
+    let alias = |env: &Env<'_>| {
+        node.attribute("ResourceKey")
+            .filter(|k| !k.is_empty())
+            .map(ResourceKey::string)
+            .ok_or_else(|| env.doc.error(node.pos, format!("{} needs a ResourceKey", node.name)))
+    };
+    let kind = if is_alias_element(node, TYPE_STATICRESOURCE, "StaticResource") {
+        EntryKind::StaticAlias(alias(env)?)
+    } else if is_alias_element(node, TYPE_THEMERESOURCE, "ThemeResource") {
+        EntryKind::ThemeAlias(alias(env)?)
+    } else {
+        validate(node, &env.doc)?;
+        EntryKind::Element(node.clone())
+    };
+    // The owning dictionary is the last scope entry; the factory reaches it through
+    // `LazyContext::dictionary`, so only the dictionaries around it are captured.
+    let outer = env.scope[..env.scope.len().saturating_sub(1)].iter().map(Strong::downgrade).collect();
+    let not_shared = matches!(kind, EntryKind::ThemeAlias(_))
+        || node.directive(DirectiveKind::Shared).is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
+    let recipe: Rc<dyn std::any::Any> = Rc::new(EntryRecipe {
+        doc: env.doc.clone(),
+        kind,
+        outer,
+    });
+    if not_shared {
+        ResourceDictionary::insert_not_shared_with_context(dictionary, key, materialize_entry, recipe);
+    } else {
+        ResourceDictionary::insert_lazy_with_context(dictionary, key, materialize_entry, recipe);
+    }
+    Ok(())
+}
+
+thread_local! {
+    /// Entry recipes being materialized on this thread (a self-referencing entry would recurse).
+    static MATERIALIZING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    /// Errors from work the loader defers past `load` (lazy entries, template instances).
+    static DEFERRED_ERRORS: RefCell<Vec<XamlError>> = const { RefCell::new(Vec::new()) };
+}
+
+fn record_deferred_error(error: XamlError) {
+    DEFERRED_ERRORS.with(|errors| errors.borrow_mut().push(error));
+}
+
+/// Takes the errors raised by deferred work on this thread: a lazy dictionary entry that
+/// failed to build on first lookup (it materializes as `Null`), or a template member that
+/// failed while an instance was replayed.
+pub fn take_deferred_errors() -> Vec<XamlError> {
+    DEFERRED_ERRORS.with(|errors| std::mem::take(&mut *errors.borrow_mut()))
+}
+
+/// Resolves an alias key through the entry's dictionary (skipped when the alias names its own
+/// key: `<StaticResource x:Key="A" ResourceKey="A"/>` reaches an outer `A`), the captured outer
+/// dictionaries, then the application.
+fn resolve_alias(key: &ResourceKey, ctx: &LazyContext, outer: &[Strong<DependencyObject>]) -> Option<Value> {
+    if let ResourceKey::String(name) = key
+        && let Some(value) = uno_styling::framework_theming::system_resource(name)
+    {
+        return Some(value);
+    }
+    let (theme, high_contrast) = (ctx.theme(), ctx.high_contrast());
+    let own = (key != ctx.key()).then(|| ctx.dictionary().clone());
+    own.into_iter()
+        .chain(outer.iter().rev().cloned())
+        .find_map(|dictionary| ResourceDictionary::lookup(&dictionary, key, theme, high_contrast))
+        .or_else(|| {
+            let application = uno_styling::application_resources()?;
+            ResourceDictionary::lookup(&application, key, theme, high_contrast)
+        })
+}
+
+/// The lazy factory of every XAML-built entry.
+fn materialize_entry(ctx: &LazyContext) -> Value {
+    let Some(recipe) = ctx.ctx().and_then(|c| c.clone().downcast::<EntryRecipe>().ok()) else {
+        return Value::Null;
+    };
+    let id = Rc::as_ptr(&recipe) as usize;
+    let reentered = MATERIALIZING.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        let reentered = stack.contains(&id);
+        if !reentered {
+            stack.push(id);
+        }
+        reentered
+    });
+    let failure = |message: String| XamlError::at(&recipe.doc.file, SourcePos::default(), message);
+    if reentered {
+        record_deferred_error(failure(format!("resource {:?} refers to itself", ctx.key())));
+        return Value::Null;
+    }
+    let outer: Vec<Strong<DependencyObject>> = recipe.outer.iter().filter_map(Weak::upgrade).collect();
+    let result = match &recipe.kind {
+        EntryKind::StaticAlias(key) | EntryKind::ThemeAlias(key) => resolve_alias(key, ctx, &outer)
+            .ok_or_else(|| failure(format!("cannot find a resource with key {key:?}"))),
+        EntryKind::Element(node) => {
+            let mut scope = outer;
+            scope.push(ctx.dictionary().clone());
+            let mut env = Env {
+                doc: recipe.doc.clone(),
+                root: None,
+                scope,
+                target_type: None,
+                template: None,
+            };
+            build_value(node, &mut env)
+        }
+    };
+    MATERIALIZING.with(|stack| stack.borrow_mut().retain(|entry| *entry != id));
+    result.unwrap_or_else(|error| {
+        record_deferred_error(error);
+        Value::Null
+    })
+}
+
+// --- Templates ---------------------------------------------------------------------------
+
+/// What a template instance replays: the content element and the document it came from.
+struct TemplateRecipe {
+    doc: Rc<DocumentInfo>,
+    content: ObjectNode,
+    target_type: Option<TypeIndex>,
+}
+
+/// The template's content element: the one object of its implicit content.
+fn template_content<'n>(node: &'n ObjectNode, env: &Env<'_>) -> Result<Option<&'n ObjectNode>, XamlError> {
+    let mut content = None;
+    for member in &node.members {
+        if !member.implicit {
+            match member.name.as_str() {
+                "TargetType" | "DataType" | "x:DataType" => continue,
+                _ => {
+                    return Err(env.doc.error(member.pos, format!("unknown member '{}' on '{}'", member.name, node.name)));
+                }
+            }
+        }
+        for value in &member.values {
+            match value {
+                ValueNode::Object(child) if content.is_none() => content = Some(child),
+                other => return Err(env.doc.error(value_pos(other), format!("'{}' takes a single root element", node.name))),
+            }
+        }
+    }
+    Ok(content)
+}
+
+/// `<ControlTemplate>`, `<DataTemplate>`, `<ItemsPanelTemplate>`: the content is validated and
+/// kept as a recipe; nothing is instantiated at load time (D-10). The dictionaries around the
+/// template are captured as its definition `ResourceScope`.
+fn build_template(node: &ObjectNode, ty: TypeIndex, env: &mut Env<'_>) -> Result<Strong<DependencyObject>, XamlError> {
+    let target_type = match node.attribute("TargetType") {
+        Some(text) => Some(type_name_text(text, node.pos, env)?),
+        None => None,
+    };
+    let content = template_content(node, env)?;
+    if let Some(content) = content {
+        validate(content, &env.doc)?;
+    }
+    let factory = content.map(|content| {
+        let recipe: Rc<dyn std::any::Any> = Rc::new(TemplateRecipe {
+            doc: env.doc.clone(),
+            content: content.clone(),
+            target_type,
+        });
+        TemplateFactory::with_context(replay_template_ir, recipe)
+    });
+    let scope = env.scope_nearest_first();
+    let template = match (ty.0, factory) {
+        (TYPE_CONTROLTEMPLATE, Some(factory)) => ControlTemplate::create_with_scope(target_type, factory, scope),
+        (TYPE_DATATEMPLATE, Some(factory)) => DataTemplate::create_with_scope(factory, scope),
+        (_, Some(factory)) => {
+            let template = ItemsPanelTemplate::create(factory);
+            FrameworkTemplate::set_resource_scope(&template, scope);
+            template
+        }
+        (_, None) => {
+            // An empty template: no recipe (`HasContent` is false).
+            let template = uno_element::activate_type(ty)
+                .map_err(|e| env.doc.error(node.pos, format!("cannot create '{}': {e}", node.name)))?;
+            if ty.0 == TYPE_CONTROLTEMPLATE {
+                ControlTemplate::set_target_type(&template, target_type);
+            }
+            FrameworkTemplate::set_resource_scope(&template, scope);
+            template
+        }
+    };
+    if let Some(name) = node.directive(DirectiveKind::Name) {
+        register_name(&template, name, node, env)?;
+    }
+    Ok(template)
+}
+
+/// The recipe every XAML template runs (`TemplateFactory::instantiate`): replays the stored
+/// content against the instance's `TemplateContext` (template namescope, `TemplateBinding`s,
+/// definition resource scope). The recipe was validated at load; a member that still fails
+/// is reported through [`take_deferred_errors`].
+fn replay_template_ir(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let Some(recipe) = cx.ctx().cloned().and_then(|c| c.downcast::<TemplateRecipe>().ok()) else {
+        // Only `build_template` creates this factory, always with a `TemplateRecipe`.
+        return Border::create();
+    };
+    let scope = cx.resource_scope().dictionaries().iter().rev().cloned().collect();
+    let mut env = Env {
+        doc: recipe.doc.clone(),
+        root: None,
+        scope,
+        target_type: recipe.target_type,
+        template: Some(cx),
+    };
+    match build_value(&recipe.content, &mut env) {
+        Ok(Value::Object(root)) => root,
+        Ok(_) => {
+            record_deferred_error(env.doc.error(recipe.content.pos, "a template root must be an object"));
+            Border::create()
+        }
+        Err(error) => {
+            record_deferred_error(error);
+            Border::create()
+        }
+    }
+}
+
+/// Load-time check of a deferred subtree (template content, dictionary entry): every element
+/// names a known type that can be created, so a recipe never half-builds later (T-06-07).
+fn validate(root: &ObjectNode, doc: &DocumentInfo) -> Result<(), XamlError> {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        let intrinsic = doc.namespace(node.prefix()) == XamlNamespace::Xaml;
+        if !intrinsic {
+            let Some(ty) = node.ty else {
+                return Err(doc.error(node.pos, format!("unknown type '{}'", node.name)));
+            };
+            let flags = metadata_api::type_info(ty).map_or(0, |info| info.flags());
+            if type_kind(ty) == Some(TypeKind::Class) && flags & (TYPE_FLAG_ABSTRACT | TYPE_FLAG_STATIC) != 0 {
+                return Err(doc.error(node.pos, format!("cannot create '{}': type is not activatable", node.name)));
+            }
+        }
+        for member in &node.members {
+            for value in &member.values {
+                if let ValueNode::Object(child) = value {
+                    stack.push(child);
+                }
+            }
+        }
+    }
+    Ok(())
 }

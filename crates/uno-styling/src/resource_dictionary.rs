@@ -23,6 +23,7 @@
 //! depends on this crate, so the loader is installed from above as a plain function pointer
 //! instead of being called directly (the dependency edge would cycle).
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -85,15 +86,40 @@ impl From<TypeIndex> for ResourceKey {
 }
 
 /// Context handed to a lazy resource factory: the dictionary that owns the entry
-/// (`WeakResourceInitializer`'s owner in Uno).
+/// (`WeakResourceInitializer`'s owner in Uno), the entry's key, the theme the lookup runs
+/// under, and the entry's own context object when it was inserted with one.
 pub struct LazyContext {
     dictionary: Strong<DependencyObject>,
+    key: ResourceKey,
+    theme: Theme,
+    high_contrast: bool,
+    ctx: Option<Rc<dyn Any>>,
 }
 
 impl LazyContext {
     /// The dictionary whose entry is being materialized.
     pub fn dictionary(&self) -> &Strong<DependencyObject> {
         &self.dictionary
+    }
+
+    /// The key being looked up.
+    pub fn key(&self) -> &ResourceKey {
+        &self.key
+    }
+
+    /// The theme of the lookup that materializes the entry.
+    pub fn theme(&self) -> Theme {
+        self.theme
+    }
+
+    /// The high-contrast flag of the lookup.
+    pub fn high_contrast(&self) -> bool {
+        self.high_contrast
+    }
+
+    /// The context object passed to [`ResourceDictionary::insert_lazy_with_context`].
+    pub fn ctx(&self) -> Option<&Rc<dyn Any>> {
+        self.ctx.as_ref()
     }
 }
 
@@ -106,6 +132,7 @@ struct LazyEntry {
     /// value on every lookup.
     shared: bool,
     cache: Rc<RefCell<Option<Value>>>,
+    ctx: Option<Rc<dyn Any>>,
 }
 
 enum Entry {
@@ -186,8 +213,6 @@ pub enum ResourceDictionaryError {
     IndexOutOfRange,
     /// `Source` is not a valid `ms-appx:///` URI.
     InvalidSource(String),
-    /// Loading the XAML payload of `Source` is the Phase 6 XAML loader (D-08).
-    SourceLoadPhase6,
 }
 
 impl fmt::Display for ResourceDictionaryError {
@@ -204,9 +229,6 @@ impl fmt::Display for ResourceDictionaryError {
             }
             ResourceDictionaryError::InvalidSource(reason) => {
                 write!(f, "invalid ResourceDictionary.Source: {reason}")
-            }
-            ResourceDictionaryError::SourceLoadPhase6 => {
-                f.write_str("loading a ResourceDictionary Source is the Phase 6 XAML loader")
             }
         }
     }
@@ -309,7 +331,7 @@ impl ResourceDictionary {
         key: ResourceKey,
         factory: LazyFactory,
     ) -> bool {
-        Self::insert_lazy_entry(dictionary, key, factory, true)
+        Self::insert_lazy_entry(dictionary, key, factory, true, None)
     }
 
     /// Adds a lazy entry that builds a fresh value on every lookup (`x:Shared=false`).
@@ -318,7 +340,28 @@ impl ResourceDictionary {
         key: ResourceKey,
         factory: LazyFactory,
     ) -> bool {
-        Self::insert_lazy_entry(dictionary, key, factory, false)
+        Self::insert_lazy_entry(dictionary, key, factory, false, None)
+    }
+
+    /// [`ResourceDictionary::insert_lazy`] with a context object the factory reads back through
+    /// [`LazyContext::ctx`] (the XAML loader's entry recipe), like `TemplateFactory::with_context`.
+    pub fn insert_lazy_with_context(
+        dictionary: &DependencyObject,
+        key: ResourceKey,
+        factory: LazyFactory,
+        ctx: Rc<dyn Any>,
+    ) -> bool {
+        Self::insert_lazy_entry(dictionary, key, factory, true, Some(ctx))
+    }
+
+    /// [`ResourceDictionary::insert_not_shared`] with a context object.
+    pub fn insert_not_shared_with_context(
+        dictionary: &DependencyObject,
+        key: ResourceKey,
+        factory: LazyFactory,
+        ctx: Rc<dyn Any>,
+    ) -> bool {
+        Self::insert_lazy_entry(dictionary, key, factory, false, Some(ctx))
     }
 
     fn insert_lazy_entry(
@@ -326,11 +369,13 @@ impl ResourceDictionary {
         key: ResourceKey,
         factory: LazyFactory,
         shared: bool,
+        ctx: Option<Rc<dyn Any>>,
     ) -> bool {
         let entry = Entry::Lazy(LazyEntry {
             factory,
             shared,
             cache: Rc::new(RefCell::new(None)),
+            ctx,
         });
         Self::with_data(dictionary, |data| {
             data.entries.borrow_mut().insert(key, entry);
@@ -478,8 +523,8 @@ impl ResourceDictionary {
         .flatten()
     }
 
-    /// Sets `ResourceDictionary.Source` after validating the `ms-appx:///` URI. Loading the
-    /// XAML payload is Phase 6 (D-08); see [`ResourceDictionary::load_source`].
+    /// Sets `ResourceDictionary.Source` after validating the `ms-appx:///` URI; see
+    /// [`ResourceDictionary::load_source`] for loading its payload.
     pub fn set_source(
         dictionary: &DependencyObject,
         uri: &str,
@@ -506,18 +551,31 @@ impl ResourceDictionary {
         Self::with_data(dictionary, |data| data.source.borrow().clone()).flatten()
     }
 
-    /// Loads the XAML payload referenced by `Source`. The runtime XAML loader is Phase 6
-    /// (D-08), so a valid `Source` returns [`ResourceDictionaryError::SourceLoadPhase6`].
+    /// Loads the XAML payload referenced by `Source` into this dictionary through the installed
+    /// XAML loader ([`install_xaml_loader`]): the document's root `ResourceDictionary` element
+    /// populates `dictionary` (WinUI loads the file into the dictionary that declares it).
+    /// Returns the dictionary. A load failure, or a document whose root is not a
+    /// `ResourceDictionary`, is [`ResourceDictionaryError::InvalidSource`].
     pub fn load_source(dictionary: &DependencyObject) -> Result<Value, ResourceDictionaryError> {
         if !Self::is_resource_dictionary(dictionary) {
             return Err(ResourceDictionaryError::NotAResourceDictionary);
         }
-        if Self::source(dictionary).is_none() {
+        let Some(source) = Self::source(dictionary) else {
             return Err(ResourceDictionaryError::InvalidSource(
                 "Source is not set".into(),
             ));
+        };
+        let target = uno_base::Weak::from_ref(dictionary)
+            .upgrade()
+            .ok_or(ResourceDictionaryError::NotAResourceDictionary)?;
+        let loaded = load_xaml_uri(&source.to_string(), Some(&target))
+            .map_err(|error| ResourceDictionaryError::InvalidSource(error.to_string()))?;
+        if !Self::is_resource_dictionary(&loaded) {
+            return Err(ResourceDictionaryError::InvalidSource(format!(
+                "`{source}` is not a ResourceDictionary"
+            )));
         }
-        Err(ResourceDictionaryError::SourceLoadPhase6)
+        Ok(Value::Object(target))
     }
 }
 
@@ -527,6 +585,7 @@ enum Found {
         factory: LazyFactory,
         shared: bool,
         cache: Rc<RefCell<Option<Value>>>,
+        ctx: Option<Rc<dyn Any>>,
     },
 }
 
@@ -539,22 +598,34 @@ fn find_own(dictionary: &DependencyObject, key: &ResourceKey) -> Option<Found> {
                 factory: lazy.factory,
                 shared: lazy.shared,
                 cache: lazy.cache.clone(),
+                ctx: lazy.ctx.clone(),
             }),
         }
     })
     .flatten()
 }
 
-fn materialize(dictionary: &Strong<DependencyObject>, found: Found) -> Value {
+fn materialize(
+    dictionary: &Strong<DependencyObject>,
+    key: &ResourceKey,
+    found: Found,
+    theme: Theme,
+    high_contrast: bool,
+) -> Value {
     match found {
         Found::Value(value) => value,
         Found::Lazy {
             factory,
             shared,
             cache,
+            ctx,
         } => {
             let context = LazyContext {
                 dictionary: dictionary.clone(),
+                key: key.clone(),
+                theme,
+                high_contrast,
+                ctx,
             };
             if shared {
                 let cached = cache.borrow().clone();
@@ -625,7 +696,7 @@ fn lookup_local(
             continue;
         }
         if let Some(found) = find_own(&current, key) {
-            return Some(materialize(&current, found));
+            return Some(materialize(&current, key, found, theme, high_contrast));
         }
         // Push the active theme dictionary first so it is processed after every merged
         // dictionary; push merged dictionaries in insertion order so the last one is on top

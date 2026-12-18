@@ -2,7 +2,8 @@
 //! the runtime loader (06-04) and the Phase 9 compiler.
 //!
 //! Text goes through [`scanner`] (XML tokens with byte ranges and positions) and [`parser`]
-//! (typed, positioned [`XamlNode`]s resolved through [`type_registry`] over `uno-meta`).
+//! (typed, positioned [`XamlNode`]s resolved through [`type_registry`] over `uno-meta`);
+//! [`loader`] and [`object_writer`] build the live object graph (XAML-04).
 
 #![forbid(unsafe_code)]
 
@@ -19,7 +20,10 @@ pub mod type_registry;
 
 pub use context::ParseOptions;
 pub use error::XamlParseError;
-pub use loader::{XamlError, XamlReader};
+pub use loader::{
+    XamlError, XamlReader, install_styling_loader, load_dictionary_from_string,
+    load_dictionary_from_uri, resolve_uri,
+};
 pub use markup_extensions::{
     MarkupArgument, MarkupContext, MarkupExtensionValue, XamlServiceProvider, apply_markup_extension,
     parse_markup_extension, resolve_markup_extension, type_name_index,
@@ -27,4 +31,5 @@ pub use markup_extensions::{
 pub use node::{
     DirectiveKind, NamespaceDecl, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode,
 };
+pub use object_writer::take_deferred_errors;
 pub use parser::{parse, parse_with_options};

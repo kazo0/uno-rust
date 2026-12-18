@@ -10,6 +10,7 @@
 //! document's base URI) always pass through `uno_imaging::ms_appx::resolve` before the package
 //! provider sees them, so a lookup can never leave the package root (T-06-06).
 
+use std::cell::RefCell;
 use std::fmt;
 
 use uno_base::Strong;
@@ -89,6 +90,7 @@ impl XamlReader {
         base_uri: Option<&str>,
         options: &ParseOptions,
     ) -> Result<Strong<DependencyObject>, XamlError> {
+        install_styling_loader();
         let file = base_uri.unwrap_or(STRING_DOCUMENT);
         let doc = parser::parse_with_options(text, file, options)?;
         object_writer::write_document(&doc, base_uri, None)
@@ -163,7 +165,26 @@ pub(crate) fn load_uri_into(
 ) -> Result<Strong<DependencyObject>, XamlError> {
     let text = package_text(uri)?;
     let doc = parser::parse_with_options(text, uri, &ParseOptions::untrusted())?;
-    object_writer::write_document(&doc, Some(uri), into)
+    // A document that (transitively) loads itself through `Source` would never finish.
+    let reentered = LOADING.with(|loading| {
+        let mut loading = loading.borrow_mut();
+        let reentered = loading.iter().any(|open| open == uri);
+        if !reentered {
+            loading.push(uri.to_owned());
+        }
+        reentered
+    });
+    if reentered {
+        return Err(XamlError::at(uri, SourcePos::default(), format!("'{uri}' is already being loaded (Source cycle)")));
+    }
+    let result = object_writer::write_document(&doc, Some(uri), into);
+    LOADING.with(|loading| loading.borrow_mut().pop());
+    result
+}
+
+thread_local! {
+    /// URIs whose documents are being built on this thread, innermost last.
+    static LOADING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Resolves `uri` against `base` (the URI of the document it appears in): an absolute
