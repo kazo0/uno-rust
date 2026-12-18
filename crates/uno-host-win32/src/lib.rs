@@ -9,12 +9,14 @@
 
 mod element_host;
 mod host;
+pub mod pointer_map;
 mod render_pacer;
 mod render_thread;
 mod surfaces;
+pub mod wndproc_hook;
 
 pub use element_host::{ElementHost, ElementHostOptions};
-pub use host::{FrameCallback, FrameInfo, HostConfig, run};
+pub use host::{FrameCallback, FrameInfo, HostConfig, InputCallback, run, run_with_input};
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use render_thread::{
     FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread, SubmitOutcome,

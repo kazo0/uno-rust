@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 
 use uno_composition::FrameSnapshot;
 use uno_dispatch::DispatcherQueue;
+use uno_element::InputResult;
+use uno_host::input_event::InputEvent;
 use uno_host::{HostCallbacks, PumpResult};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
 use winit::application::ApplicationHandler;
@@ -24,6 +27,7 @@ use winit::window::{Window, WindowId};
 
 use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
+use crate::wndproc_hook;
 
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
@@ -39,18 +43,31 @@ pub struct FrameInfo {
 /// Embedder frame callback: build and commit a snapshot, or return `None` when nothing changed.
 pub type FrameCallback<A> = fn(&mut A, FrameInfo) -> Option<FrameSnapshot>;
 
+/// Embedder input callback: deliver one host input event to the app's element tree. `window` is
+/// the host window token (the `HWND` value).
+pub type InputCallback<A> = fn(&mut A, u64, &InputEvent<'_>) -> Result<InputResult, String>;
+
 trait FrameApp {
     fn frame(&mut self, info: FrameInfo) -> Option<FrameSnapshot>;
+    fn input(&mut self, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String>;
 }
 
 struct AppAdapter<A> {
     state: A,
     frame: FrameCallback<A>,
+    input: Option<InputCallback<A>>,
 }
 
 impl<A> FrameApp for AppAdapter<A> {
     fn frame(&mut self, info: FrameInfo) -> Option<FrameSnapshot> {
         (self.frame)(&mut self.state, info)
+    }
+
+    fn input(&mut self, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String> {
+        match self.input {
+            Some(input) => input(&mut self.state, window, event),
+            None => Ok(InputResult::default()),
+        }
     }
 }
 
@@ -112,6 +129,24 @@ extern "C" fn on_request_frame(_: *mut c_void) {
     });
 }
 
+/// Sink for the `WM_POINTER` hook (D-01): stamps the host clock, delivers the event to the app's
+/// element tree and requests a redraw.
+extern "C" fn on_pointer(ctx: *mut c_void, event: &InputEvent<'_>) {
+    let window = ctx as usize as u64;
+    let outcome = with_core(|core| {
+        let mut stamped = *event;
+        stamped.timestamp_ns = core.now_ns();
+        let result = core.app.input(window, &stamped);
+        if let Some(window) = &core.window {
+            window.request_redraw();
+        }
+        result
+    });
+    if let Some(Err(error)) = outcome {
+        eprintln!("input: {error}");
+    }
+}
+
 fn notify_render(ctx: usize, event: RenderEvent) {
     // SAFETY: ctx is the leaked EventLoopProxy created in `run`; it lives for the process.
     let proxy = unsafe { &*(ctx as *const EventLoopProxy<HostEvent>) };
@@ -144,6 +179,7 @@ struct Core {
     proxy_ctx: usize,
     start: Instant,
     window: Option<Rc<Window>>,
+    hwnd: Option<HWND>,
     surface: Option<SurfaceState>,
     render: Option<RenderThread>,
     in_flight: bool,
@@ -235,6 +271,17 @@ impl Core {
         self.window = Some(window);
         self.surface = Some(surface);
         self.render = Some(render);
+        if let Some(window) = &self.window
+            && let Ok(handle) = window.window_handle()
+            && let RawWindowHandle::Win32(win32) = handle.as_raw()
+        {
+            let hwnd = win32.hwnd.get() as HWND;
+            // SAFETY: hwnd is the live window winit created on this UI thread.
+            match unsafe { wndproc_hook::install(hwnd, on_pointer, hwnd) } {
+                Ok(()) => self.hwnd = Some(hwnd),
+                Err(error) => eprintln!("pointer hook: {error}"),
+            }
+        }
         arm_timer(0, self.disp.next_wake());
         Ok(())
     }
@@ -605,6 +652,17 @@ pub fn run<A: 'static>(
     frame: FrameCallback<A>,
     config: HostConfig,
 ) -> Result<(), String> {
+    run_with_input(make_app, frame, None, config)
+}
+
+/// Like [`run`], with an input callback that receives every pointer event from the `WM_POINTER`
+/// hook (D-01).
+pub fn run_with_input<A: 'static>(
+    make_app: impl FnOnce() -> Result<A, String>,
+    frame: FrameCallback<A>,
+    input: Option<InputCallback<A>>,
+    config: HostConfig,
+) -> Result<(), String> {
     let event_loop = EventLoop::<HostEvent>::with_user_event()
         .build()
         .map_err(|e| format!("event loop: {e}"))?;
@@ -620,11 +678,16 @@ pub fn run<A: 'static>(
     let app = make_app()?;
     let core = Core {
         disp,
-        app: Box::new(AppAdapter { state: app, frame }),
+        app: Box::new(AppAdapter {
+            state: app,
+            frame,
+            input,
+        }),
         config,
         proxy_ctx,
         start: Instant::now(),
         window: None,
+        hwnd: None,
         surface: None,
         render: None,
         in_flight: false,
@@ -642,6 +705,10 @@ pub fn run<A: 'static>(
     let core = CORE
         .with(|cell| cell.borrow_mut().take())
         .expect("host core");
+    if let Some(hwnd) = core.hwnd {
+        // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
+        unsafe { wndproc_hook::remove(hwnd) };
+    }
     run_result?;
     match core.failed {
         Some(error) => Err(error),

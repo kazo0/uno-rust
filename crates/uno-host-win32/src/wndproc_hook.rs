@@ -1,0 +1,256 @@
+//! The `WM_POINTER` window hook (D-01, TREE-04): subclasses the winit `HWND` with
+//! `SetWindowLongPtrW`, reads the pointer structures for each `WM_POINTER*` message and feeds
+//! an [`InputEvent`] to a plain function-pointer sink. Messages the hook does not handle, and
+//! any message whose handling panics (T-05-21), go to the previous window procedure through
+//! `CallWindowProcW`; the hook is removed on `WM_NCDESTROY` (T-05-23).
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Devices/Input/Win32WindowWrapper.Pointers.cs
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Once;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use uno_host::input_event::InputEvent;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::Input::Pointer::{
+    EnableMouseInPointer, GetPointerInfo, GetPointerPenInfo, GetPointerTouchInfo, GetPointerType,
+    POINTER_INFO, POINTER_PEN_INFO, POINTER_TOUCH_INFO,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetMessageTime, POINTER_INPUT_TYPE, PT_PEN,
+    PT_TOUCH, SetWindowLongPtrW, WM_NCDESTROY, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN,
+    WM_POINTERENTER, WM_POINTERHWHEEL, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE,
+    WM_POINTERWHEEL, WNDPROC,
+};
+
+use crate::pointer_map::{self, PointerMessage};
+
+/// A plain sink callback: function pointer plus context, never a boxed closure (binary-size rules).
+pub type PointerSinkFn = extern "C" fn(ctx: *mut c_void, event: &InputEvent<'_>);
+
+struct HookState {
+    previous: isize,
+    sink: PointerSinkFn,
+    ctx: *mut c_void,
+}
+
+thread_local! {
+    static HOOKS: RefCell<HashMap<isize, HookState>> = RefCell::new(HashMap::new());
+}
+
+static ENABLE_MOUSE: Once = Once::new();
+static ENABLE_RESULT: AtomicI32 = AtomicI32::new(0);
+
+fn enable_mouse_in_pointer() -> Result<(), String> {
+    ENABLE_MOUSE.call_once(|| {
+        // SAFETY: EnableMouseInPointer takes a BOOL and has no pointer arguments.
+        let ok = unsafe { EnableMouseInPointer(1) };
+        let code = if ok != 0 {
+            0
+        } else {
+            std::io::Error::last_os_error().raw_os_error().unwrap_or(-1)
+        };
+        ENABLE_RESULT.store(code, Ordering::Relaxed);
+    });
+    let code = ENABLE_RESULT.load(Ordering::Relaxed);
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(format!("EnableMouseInPointer failed (Win32 error {code})"))
+    }
+}
+
+/// Subclasses `hwnd` with the pointer hook and starts sending its pointer events to `sink(ctx, event)`.
+///
+/// `EnableMouseInPointer(TRUE)` is called once per process. Installing twice on the same window
+/// replaces the sink and keeps the original window procedure.
+///
+/// # Safety
+/// `hwnd` must be a live window handle owned by the calling thread.
+pub unsafe fn install(hwnd: HWND, sink: PointerSinkFn, ctx: *mut c_void) -> Result<(), String> {
+    enable_mouse_in_pointer()?;
+    let previous = HOOKS.with(|hooks| hooks.borrow().get(&(hwnd as isize)).map(|s| s.previous));
+    let previous = match previous {
+        Some(previous) => previous,
+        None => {
+            // SAFETY: hwnd is a live window created on this thread; the proc is a valid
+            // extern "system" function with the WNDPROC signature.
+            let previous =
+                unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hook_proc as *const () as isize) };
+            if previous == 0 {
+                return Err(format!(
+                    "SetWindowLongPtrW failed: {}",
+                    std::io::Error::last_os_error()
+                ));
+            }
+            previous
+        }
+    };
+    HOOKS.with(|hooks| {
+        hooks
+            .borrow_mut()
+            .insert(hwnd as isize, HookState { previous, sink, ctx });
+    });
+    Ok(())
+}
+
+/// Restores the previous window procedure and stops forwarding pointer events.
+///
+/// # Safety
+/// `hwnd` must be a window handle this thread owns (a destroyed window is a no-op).
+pub unsafe fn remove(hwnd: HWND) {
+    let state = HOOKS.with(|hooks| hooks.borrow_mut().remove(&(hwnd as isize)));
+    if let Some(state) = state {
+        // SAFETY: the window procedure was installed by `install` on this window.
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, state.previous);
+        }
+    }
+}
+
+/// `true` when `hwnd` currently has the hook installed.
+pub fn is_installed(hwnd: HWND) -> bool {
+    HOOKS.with(|hooks| hooks.borrow().contains_key(&(hwnd as isize)))
+}
+
+fn as_wndproc(raw: isize) -> WNDPROC {
+    // SAFETY: the value came from SetWindowLongPtrW(GWLP_WNDPROC) on the same window.
+    unsafe { std::mem::transmute::<isize, WNDPROC>(raw) }
+}
+
+fn is_pointer_message(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_POINTERUPDATE
+            | WM_POINTERDOWN
+            | WM_POINTERUP
+            | WM_POINTERENTER
+            | WM_POINTERLEAVE
+            | WM_POINTERWHEEL
+            | WM_POINTERHWHEEL
+            | WM_POINTERCAPTURECHANGED
+    )
+}
+
+unsafe extern "system" fn hook_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let state = HOOKS.with(|hooks| {
+        hooks
+            .borrow()
+            .get(&(hwnd as isize))
+            .map(|s| (s.previous, s.sink, s.ctx))
+    });
+    let Some((previous, sink, ctx)) = state else {
+        // SAFETY: no hook state (already removed); default handling is the only option.
+        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+    };
+
+    if msg == WM_NCDESTROY {
+        // SAFETY: forwarding the destruction message to the previous procedure.
+        let result = unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) };
+        // SAFETY: the hook is installed on this hwnd; restoring the previous procedure is valid
+        // while the window is being destroyed.
+        unsafe { remove(hwnd) };
+        return result;
+    }
+
+    if is_pointer_message(msg) {
+        // T-05-21: a panic must never unwind out of the window procedure into Win32. On a panic
+        // (or when the pointer structures cannot be read, T-05-22) the message is forwarded.
+        let handled = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: hwnd, wparam and the pointer structures are read under the same rules as
+            // the previous procedure's dispatch; all reads are null-checked by Win32.
+            unsafe { handle_pointer_message(hwnd, msg, wparam, sink, ctx) }
+        }))
+        .unwrap_or(false);
+        if handled {
+            return 0;
+        }
+    }
+
+    // SAFETY: forwarding to the window procedure this hook replaced.
+    unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) }
+}
+
+/// Reads the pointer structures for one message and sends the mapped event to `sink`.
+/// Returns `false` when the pointer structures cannot be read (T-05-22): the message is then
+/// forwarded untouched and no event is produced.
+unsafe fn handle_pointer_message(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    sink: PointerSinkFn,
+    ctx: *mut c_void,
+) -> bool {
+    let pointer_id = pointer_map::pointer_id_from_wparam(wparam);
+    let mut pointer_type: POINTER_INPUT_TYPE = 0;
+    // SAFETY: pointer_type is a valid out pointer for GetPointerType.
+    if unsafe { GetPointerType(pointer_id, &mut pointer_type) } == 0 {
+        return false;
+    }
+    let mut info = POINTER_INFO::default();
+    // SAFETY: info is a valid out pointer for GetPointerInfo.
+    if unsafe { GetPointerInfo(pointer_id, &mut info) } == 0 {
+        return false;
+    }
+    info.pointerType = pointer_type;
+
+    let mut pen = None;
+    let mut touch = None;
+    if pointer_type == PT_PEN {
+        let mut pen_info = POINTER_PEN_INFO::default();
+        // SAFETY: pen_info is a valid out pointer for GetPointerPenInfo.
+        if unsafe { GetPointerPenInfo(pointer_id, &mut pen_info) } != 0 {
+            pen = Some(pen_info);
+        }
+    } else if pointer_type == PT_TOUCH {
+        let mut touch_info = POINTER_TOUCH_INFO::default();
+        // SAFETY: touch_info is a valid out pointer for GetPointerTouchInfo.
+        if unsafe { GetPointerTouchInfo(pointer_id, &mut touch_info) } != 0 {
+            touch = Some(touch_info);
+        }
+    }
+
+    let screen = info.ptPixelLocation;
+    let mut client = POINT {
+        x: screen.x,
+        y: screen.y,
+    };
+    // SAFETY: hwnd is a live window; client is a valid in/out POINT.
+    unsafe { ScreenToClient(hwnd, &mut client) };
+    let client_origin = (screen.x - client.x, screen.y - client.y);
+
+    // SAFETY: GetDpiForWindow takes a live window handle and has no other requirements.
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
+
+    // SAFETY: GetMessageTime takes no arguments.
+    let timestamp_ns = pointer_map::to_timestamp_microseconds(unsafe { GetMessageTime() }) * 1000;
+
+    let message = PointerMessage {
+        message: msg,
+        wparam,
+        timestamp_ns,
+        scale,
+        screen_px: (screen.x, screen.y),
+        client_origin,
+        modifiers: 0,
+        info,
+        pen,
+        touch,
+        precise_screen_px: None,
+    };
+    let event = pointer_map::map_pointer(&message);
+    sink(ctx, &event);
+    true
+}
