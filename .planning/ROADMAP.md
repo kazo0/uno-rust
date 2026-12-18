@@ -219,7 +219,7 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 17/18 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files; gap closure 04-15..04-18 after verification and review)
+**Plans**: 18/18 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files; gap closure 04-15..04-18 after verification and review)
 
 Plans:
 **Wave 1**
@@ -259,7 +259,7 @@ Plans:
 **Gap closure** *(from 04-VERIFICATION.md and 04-REVIEW.md; owner decisions G-01, G-02; wave 1 = 04-15, 04-16, 04-18; wave 2 = 04-17)*
 - [x] 04-15-PLAN.md — Fix CR-01: animated ThemeResource setter unregisters by its own theme-listener token, with a token-sweeping regression test (RES-02, RES-05)
 - [x] 04-16-PLAN.md — Fix WR-01, WR-04, WR-05: Storyboard non-timeline guard and failed-Begin unenrolment; BindingExpression DataContext observer release on drop/unparent (BIND-01, ANIM-01)
-- [ ] 04-17-PLAN.md — Raise the windows size budget to the measured 4,011,008 bytes (G-01), re-run the full gate, flip review dispositions (RES-02, RES-05)
+- [x] 04-17-PLAN.md — Raise the windows size budget to the measured 4,011,008 bytes (G-01), re-run the full gate, flip review dispositions (RES-02, RES-05)
 - [x] 04-18-PLAN.md — Fix WR-02, WR-03: cancel an in-flight delete leave on re-add; prune dead PointerUp completion links (ANIM-03)
 
 ### Phase 5: Input, Focus, Gestures and Popups
@@ -474,7 +474,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 1. Spikes, Baseline and Tooling | 15/15 | Complete    | 2026-12-15 |
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
-| 4. Styling, Templating, Animation and Binding | 17/18 | In Progress | - |
+| 4. Styling, Templating, Animation and Binding | 18/18 | In Progress | - |
 | 5. Input, Focus, Gestures and Popups | 3/26 | In Progress | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
