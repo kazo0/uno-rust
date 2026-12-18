@@ -1,0 +1,48 @@
+{
+  "blob": "1f9d5aceb6d4b9b3f24116c98ee50ac6f339d49a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_FocusVisuals.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_Child_Inherits_Parent_RequestedTheme_Light_Primary_Brush_Is_Light"
+    },
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_Element_RequestedTheme_Dark_App_Light_Primary_Brush_Is_Dark"
+    },
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_Element_RequestedTheme_Dark_App_Light_Secondary_Brush_Is_Dark"
+    },
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_Element_RequestedTheme_Light_App_Dark_Primary_Brush_Is_Light"
+    },
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_Element_RequestedTheme_Light_App_Dark_Secondary_Brush_Is_Light"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Margin_Default"
+    },
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_PrimaryBrush_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PrimaryThickness_Default"
+    },
+    {
+      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "name": "When_SecondaryBrush_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SecondaryThickness_Default"
+    }
+  ]
+}

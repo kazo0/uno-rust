@@ -52,6 +52,9 @@ pub(crate) struct ContentRootState {
     /// Per-root focus state: the focused element, real focus state and focus lock
     /// (`CFocusManager`, TREE-06).
     focus: RefCell<crate::focus_manager::FocusRootState>,
+    /// The root-owned focus-visual overlay (plan 05-15): its composition container and the
+    /// options last applied.
+    focus_overlay: RefCell<crate::focus_rect::FocusOverlayState>,
 }
 
 impl ContentRootState {
@@ -84,6 +87,11 @@ impl ContentRootState {
     /// Per-root focus state (`CFocusManager`, TREE-06).
     pub(crate) fn focus_state(&self) -> &RefCell<crate::focus_manager::FocusRootState> {
         &self.focus
+    }
+
+    /// The root-owned focus-visual overlay state (plan 05-15).
+    pub(crate) fn focus_overlay_state(&self) -> &RefCell<crate::focus_rect::FocusOverlayState> {
+        &self.focus_overlay
     }
 }
 
@@ -142,6 +150,7 @@ impl ContentRoot {
                 host_window: Cell::new(0),
                 input_state: RefCell::new(crate::input_manager::RootInputState::default()),
                 focus: RefCell::new(crate::focus_manager::FocusRootState::default()),
+                focus_overlay: RefCell::new(crate::focus_rect::FocusOverlayState::default()),
             }),
         }
     }
@@ -177,6 +186,17 @@ impl ContentRoot {
     /// The per-root input state cell (pointer states, nested-event queue, activation).
     pub(crate) fn input_state(&self) -> &RefCell<crate::input_manager::RootInputState> {
         &self.state.input_state
+    }
+
+    /// The content root's focus-visual overlay container (plan 05-15): its children are the
+    /// outer and inner focus rectangles while a keyboard-focused element shows system focus
+    /// visuals, and empty otherwise.
+    pub fn focus_overlay(&self) -> ContainerVisual {
+        let mut overlay = self.state.focus_overlay.borrow_mut();
+        overlay
+            .container_mut()
+            .get_or_insert_with(|| crate::composition_target::shared_compositor().create_container_visual())
+            .clone()
     }
 
     /// The content root's shared state, for the gesture wiring (recogniser registry lookup).
@@ -320,6 +340,18 @@ impl ContentRoot {
         }
         request_raise_loaded_on_next_tick()
     }
+}
+
+/// The most recently registered live content root (WinUI's CoreWindow content-root fallback,
+/// used by the `FocusManager` static APIs when no search root or focused element names one).
+pub(crate) fn most_recent_root_state() -> Option<Rc<ContentRootState>> {
+    ROOT_REGISTRY.with(|roots| {
+        roots
+            .borrow()
+            .iter()
+            .rev()
+            .find_map(|(_, weak)| weak.upgrade())
+    })
 }
 
 /// The content root state that owns the tree containing `element`, found by walking parents to

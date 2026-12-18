@@ -9,7 +9,7 @@
       "name": "ElementMovesToCorrectElementWhenFocusedElementCollapsed"
     },
     {
-      "disposition": "awaiting:05-15:Shift+Tab navigation not ported",
+      "disposition": "ported",
       "name": "FocusMovesToNextCorrectElementWhenFocusCandidateElementCollapsed"
     },
     {
@@ -21,15 +21,15 @@
       "name": "VerifyAsyncTaskCompletesSynchronouslyOnSameThread"
     },
     {
-      "disposition": "awaiting:05-15:TabFocusNavigation not ported",
+      "disposition": "ported",
       "name": "VerifyClearValueWorksWithTabFocusNavigation"
     },
     {
-      "disposition": "awaiting:05-15:Tab navigation (TabFocusNavigation cycling) not ported",
+      "disposition": "ported",
       "name": "VerifyCyclingWhenTabFocusNavigationSet"
     },
     {
-      "disposition": "awaiting:05-15:Tab navigation and TabIndex ordering not ported",
+      "disposition": "ported",
       "name": "VerifyCyclingWithTabIndexWhenTabFocusNavigationSet"
     },
     {
@@ -53,7 +53,7 @@
       "name": "VerifyFocusBehaviorWithFocusDisabledUIElement"
     },
     {
-      "disposition": "awaiting:05-15:Tab navigation not ported",
+      "disposition": "ported",
       "name": "VerifyFocusBehaviorWithTabOnFocusDisabledUIElement"
     },
     {
@@ -81,11 +81,11 @@
       "name": "VerifyHyperlinkTabIndexWithTabNavigationOnce"
     },
     {
-      "disposition": "awaiting:05-15:Shift+Tab navigation not ported",
+      "disposition": "ported",
       "name": "VerifyShiftTabWhenOnceTabFocusNavigationSet"
     },
     {
-      "disposition": "awaiting:05-15:Tab navigation not ported",
+      "disposition": "ported",
       "name": "VerifyTabNavigationAndTabFocusNavigationIdentical"
     },
     {
@@ -117,27 +117,27 @@
       "name": "VerifyTryFocusAsyncUnsuccessfulForTextBlock"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
       "name": "VerifyTryMoveFocusAsync"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
       "name": "VerifyTryMoveFocusAsyncForStackPanel"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
       "name": "VerifyTryMoveFocusAsyncForTextBlock"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
       "name": "VerifyTryMoveFocusAsyncUnsuccessful"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForStackPanel"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForTextBlock"
     }
   ]

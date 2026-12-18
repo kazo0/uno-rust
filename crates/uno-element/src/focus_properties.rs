@@ -25,10 +25,10 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION,
+    PROP_CONTROL_ISENABLED, PROP_CONTROL_TABNAVIGATION, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION,
     PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED, PROP_UIELEMENT_ISTABSTOP,
-    PROP_UIELEMENT_TABINDEX, PROP_UIELEMENT_VISIBILITY, TYPE_CONTROL, TYPE_FRAMEWORKELEMENT,
-    TYPE_USERCONTROL,
+    PROP_UIELEMENT_TABFOCUSNAVIGATION, PROP_UIELEMENT_TABINDEX, PROP_UIELEMENT_VISIBILITY,
+    TYPE_CONTROL, TYPE_FRAMEWORKELEMENT, TYPE_USERCONTROL,
 };
 use uno_props::{BaseSource, DependencyObject, Value};
 
@@ -63,7 +63,7 @@ fn is_control(element: &DependencyObject) -> bool {
 
 /// `FocusProperties::IsEnabled`: a `Control` reads `Control.IsEnabled` (default true);
 /// everything else is enabled.
-fn is_enabled(element: &DependencyObject) -> bool {
+pub(crate) fn is_enabled(element: &DependencyObject) -> bool {
     if is_control(element) {
         matches!(
             element.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)),
@@ -143,11 +143,66 @@ pub fn has_focusable_child(element: &DependencyObject) -> bool {
 }
 
 /// `CFocusManager::GetTabIndex` (focusmgr.cpp:1591): `UIElement.TabIndex`, default `i32::MAX`.
-fn tab_index(element: &DependencyObject) -> i32 {
+pub(crate) fn tab_index(element: &DependencyObject) -> i32 {
     match element.get_value(PropertyIndex(PROP_UIELEMENT_TABINDEX)) {
         Value::I32(value) => value,
         _ => i32::MAX,
     }
+}
+
+/// `KeyboardNavigationMode.Local` (0).
+pub const KEYBOARD_NAVIGATION_LOCAL: i64 = 0;
+/// `KeyboardNavigationMode.Cycle` (1).
+pub const KEYBOARD_NAVIGATION_CYCLE: i64 = 1;
+/// `KeyboardNavigationMode.Once` (2).
+pub const KEYBOARD_NAVIGATION_ONCE: i64 = 2;
+
+/// `CFocusManager::GetTabNavigation` (focusmgr.cpp:1675): `UIElement.TabFocusNavigation`, with
+/// `Control.TabNavigation` as the same setting (Uno aliases `Control.TabNavigation` to
+/// `UIElement.TabFocusNavigation`, Control.cs:751-759). The API model's default for both is the
+/// unset sentinel `3`, which reads as `Local` (WinUI's default). A locally set
+/// `TabFocusNavigation` wins over a locally set `Control.TabNavigation`.
+pub fn tab_navigation(element: &DependencyObject) -> i64 {
+    if !is_ui_element(element) {
+        return KEYBOARD_NAVIGATION_LOCAL;
+    }
+    let focus_navigation = PropertyIndex(PROP_UIELEMENT_TABFOCUSNAVIGATION);
+    let value = if element.base_value_source(focus_navigation) != BaseSource::Default {
+        element.get_value(focus_navigation)
+    } else if is_control(element) {
+        let navigation = PropertyIndex(PROP_CONTROL_TABNAVIGATION);
+        if element.base_value_source(navigation) != BaseSource::Default {
+            element.get_value(navigation)
+        } else {
+            Value::Enum(KEYBOARD_NAVIGATION_LOCAL)
+        }
+    } else {
+        Value::Enum(KEYBOARD_NAVIGATION_LOCAL)
+    };
+    match value {
+        Value::Enum(mode) if mode == KEYBOARD_NAVIGATION_CYCLE || mode == KEYBOARD_NAVIGATION_ONCE => mode,
+        _ => KEYBOARD_NAVIGATION_LOCAL,
+    }
+}
+
+/// `CUIElement::IsTabNavigationSet` (focusmgr.cpp:3073): the element has a local
+/// `TabFocusNavigation` (or, on a `Control`, a local `TabNavigation`).
+pub(crate) fn is_tab_navigation_set(element: &DependencyObject) -> bool {
+    if !is_ui_element(element) {
+        return false;
+    }
+    if element.base_value_source(PropertyIndex(PROP_UIELEMENT_TABFOCUSNAVIGATION)) != BaseSource::Default {
+        return true;
+    }
+    is_control(element)
+        && element.base_value_source(PropertyIndex(PROP_CONTROL_TABNAVIGATION)) != BaseSource::Default
+}
+
+/// `CFocusManager::IsValidTabStopSearchCandidate` (focusmgr.cpp:3073): a potential tab stop,
+/// or a `UIElement` that has `TabFocusNavigation` set (so a non-focusable panel can still be a
+/// scope boundary).
+pub(crate) fn is_valid_tab_stop_search_candidate(element: &DependencyObject) -> bool {
+    is_potential_tab_stop(element) || is_tab_navigation_set(element)
 }
 
 /// `GetFirstFocusableElementInternal` (focusmgr.cpp:265): the lowest `TabIndex` candidate
@@ -180,15 +235,25 @@ fn first_focusable_element_internal(
     first
 }
 
-/// `CFocusManager::GetFirstFocusableElement(searchStart)` (focusmgr.cpp:236).
-pub fn first_focusable_element(
-    search_start: &Strong<DependencyObject>,
+/// `CFocusManager::GetFirstFocusableElement(searchStart, firstFocus)` (focusmgr.cpp:236): the
+/// first focusable element under `search_start`, comparing against an optional initial
+/// candidate `first` (`GetFirstFocusableElement(pCurrent, pCurrent)`).
+pub(crate) fn first_focusable_element_from(
+    search_start: &DependencyObject,
+    first: Option<Strong<DependencyObject>>,
 ) -> Option<Strong<DependencyObject>> {
-    let first = first_focusable_element_internal(search_start, None)?;
+    let first = first_focusable_element_internal(search_start, first)?;
     if !is_focusable(&first) && can_have_focusable_children(&first) {
         return first_focusable_element(&first);
     }
     Some(first)
+}
+
+/// `CFocusManager::GetFirstFocusableElement(searchStart)` (focusmgr.cpp:236).
+pub fn first_focusable_element(
+    search_start: &Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    first_focusable_element_from(search_start, None)
 }
 
 /// `GetLastFocusableElementInternal` (focusmgr.cpp:361).
@@ -220,13 +285,23 @@ fn last_focusable_element_internal(
     last
 }
 
-/// `CFocusManager::GetLastFocusableElement(searchStart)` (focusmgr.cpp:335).
-pub fn last_focusable_element(
-    search_start: &Strong<DependencyObject>,
+/// `CFocusManager::GetLastFocusableElement(searchStart, lastFocus)` (focusmgr.cpp:335): the
+/// last focusable element under `search_start`, comparing against an optional initial
+/// candidate `last` (`GetLastFocusableElement(pCurrent, pCurrent)`).
+pub(crate) fn last_focusable_element_from(
+    search_start: &DependencyObject,
+    last: Option<Strong<DependencyObject>>,
 ) -> Option<Strong<DependencyObject>> {
-    let last = last_focusable_element_internal(search_start, None)?;
+    let last = last_focusable_element_internal(search_start, last)?;
     if can_have_focusable_children(&last) {
         return last_focusable_element(&last);
     }
     Some(last)
+}
+
+/// `CFocusManager::GetLastFocusableElement(searchStart)` (focusmgr.cpp:335).
+pub fn last_focusable_element(
+    search_start: &Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    last_focusable_element_from(search_start, None)
 }

@@ -34,6 +34,7 @@ pub mod ellipse_geometry;
 pub mod event_manager;
 pub mod focus_events;
 pub mod focus_manager;
+pub mod focus_rect;
 pub mod focus_properties;
 pub mod font_family;
 pub mod framework_element;
@@ -158,11 +159,17 @@ pub use focus_events::{
     LosingFocusEventArgs,
 };
 pub use focus_manager::{
-    FocusAsyncCallbackFn, FocusManager, FocusManagerHandlerFn, FocusMovement, focus_state_of,
+    FindNextElementOptions, FocusAsyncCallbackFn, FocusManager, FocusManagerHandlerFn,
+    FocusMovement, NoFocusCandidateFoundEventArgs, focus_state_of, last_search_visit_count,
+};
+pub use focus_rect::{
+    FOCUS_VISUAL_DEFAULT_PRIMARY_COLOR, FOCUS_VISUAL_DEFAULT_SECONDARY_COLOR, FocusRectOptions,
+    default_options, options_for, should_show, update_overlay,
 };
 pub use focus_properties::{
     are_all_ancestors_visible, can_have_focusable_children, first_focusable_element,
     has_focusable_child, is_focusable, is_potential_tab_stop, is_visible, last_focusable_element,
+    tab_navigation,
 };
 pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
