@@ -6,6 +6,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/ElementStub.crossruntime.cs
 //!   winui@14364e6c src/dxaml/xcp/components/deferral/DeferredElementCustomWriter.cpp
 //! Implements: Microsoft.UI.Xaml.ElementStub
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_VisualTreeHelper_GetChild.cs
 //!
 //! WinUI's parser keeps a deferred element's node stream in a `DeferredElementCustomWriter`
 //! record and realizes it on `FindName`. Uno puts an `ElementStub` in the tree instead, and

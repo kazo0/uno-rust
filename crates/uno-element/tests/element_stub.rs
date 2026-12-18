@@ -153,3 +153,62 @@ fn a_materialized_stub_shows_its_real_element_to_visual_tree_helper() {
     assert!(!ElementStub::is_element_stub(&child));
     assert!(child.ptr_eq(&ElementStub::content(&stub).expect("content")));
 }
+
+// --- Ported: Uno Given_VisualTreeHelper_GetChild stub cases ---------------------------------
+
+/// Uno `AssertWalk`.
+fn assert_walk(panel: &DependencyObject, expected: &[&Strong<DependencyObject>]) {
+    assert_eq!(VisualTreeHelper::get_children_count(panel), expected.len() as u32);
+    for (index, child) in expected.iter().enumerate() {
+        let got = VisualTreeHelper::get_child(panel, index as i32).unwrap_or_else(|| panic!("child {index}"));
+        assert!(got.ptr_eq(child), "child {index} is the expected element");
+    }
+    assert!(VisualTreeHelper::get_child(panel, expected.len() as i32).is_none());
+    assert!(VisualTreeHelper::get_child(panel, -1).is_none());
+}
+
+/// Ported from Uno `Given_VisualTreeHelper_GetChild.When_StubsSkipped`.
+#[test]
+fn when_stubs_skipped() {
+    let panel = StackPanel::create();
+    let a = Border::create();
+    let b = Border::create();
+    let stub = new_stub();
+    add(&panel, &stub);
+    add(&panel, &a);
+    add(&panel, &new_stub());
+    add(&panel, &b);
+    assert_walk(&panel, &[&a, &b]);
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(stub)));
+    assert_walk(&panel, &[&a, &b]);
+}
+
+/// Ported from Uno `Given_VisualTreeHelper_GetChild.When_StubMaterialized`.
+#[test]
+fn when_stub_materialized() {
+    let panel = StackPanel::create();
+    let a = Border::create();
+    let stub = new_stub();
+    add(&panel, &a);
+    add(&panel, &stub);
+    assert_walk(&panel, &[&a]);
+
+    ElementStub::set_load(&stub, true);
+    assert_eq!(VisualTreeHelper::get_children_count(&panel), 2);
+    assert!(VisualTreeHelper::get_child(&panel, 0).expect("a").ptr_eq(&a));
+    let second = VisualTreeHelper::get_child(&panel, 1).expect("materialized child");
+    assert!(!ElementStub::is_element_stub(&second));
+}
+
+/// Ported from Uno `Given_VisualTreeHelper_GetChild.When_StubsCleared_ThenFastPath`.
+#[test]
+fn when_stubs_cleared_then_fast_path() {
+    let panel = StackPanel::create();
+    add(&panel, &new_stub());
+    UIElementCollection::clear(&Panel::children(&panel).expect("children")).expect("clear");
+    let a = Border::create();
+    add(&panel, &a);
+    assert_walk(&panel, &[&a]);
+}
