@@ -75,6 +75,8 @@ pub(crate) struct PointerState {
     pub(crate) pressed: bool,
     /// The last point delivered for this pointer.
     pub(crate) last_point: Option<PointerPoint>,
+    /// While captured: whether the pointer is publicly over the capture owner.
+    pub(crate) capture_over: Option<bool>,
 }
 
 impl PointerState {
@@ -84,6 +86,7 @@ impl PointerState {
             over_chain: Vec::new(),
             pressed: false,
             last_point: None,
+            capture_over: None,
         }
     }
 }
@@ -311,6 +314,65 @@ fn can_receive(element: &Strong<DependencyObject>) -> bool {
     true
 }
 
+/// The element currently holding capture of `pointer_id`, if any.
+fn capture_owner(state: &RefCell<RootInputState>, pointer_id: u32) -> Option<Strong<DependencyObject>> {
+    state.borrow().captures.captured_by(pointer_id)
+}
+
+/// Updates the public over state while `pointer_id` is captured by `owner` (Uno
+/// `RaiseLeaveEnter` capture branch): enter/exit are raised only on `owner` itself as the
+/// pointer crosses its bounds; the over chain is kept as the owner's chain while over and
+/// emptied while out, so the release reconciles against the real hit chain.
+fn update_captured_enter_exit(
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+    point: PointerPoint,
+    owner: &Strong<DependencyObject>,
+    hit_chain: &[Strong<DependencyObject>],
+) -> bool {
+    let over = hit_chain.iter().any(|element| element.ptr_eq(owner));
+    let was_over = state
+        .borrow()
+        .pointers
+        .get(&event.pointer_id)
+        .and_then(|pointer_state| pointer_state.capture_over)
+        .unwrap_or(over);
+    let mut handled = false;
+    if was_over && !over {
+        if can_receive(owner) {
+            handled |= raise_direct(owner, EXITED, event, point);
+        }
+    } else if !was_over && over && can_receive(owner) {
+        handled |= raise_direct(owner, ENTERED, event, point);
+    }
+    let device = PointerDeviceType::from(event.device);
+    let mut input = state.borrow_mut();
+    let pointer_state = input
+        .pointers
+        .entry(event.pointer_id)
+        .or_insert_with(|| PointerState::new(device));
+    pointer_state.device = device;
+    pointer_state.capture_over = Some(over);
+    pointer_state.over_chain = if over {
+        hit_chain.iter().map(Strong::downgrade).collect()
+    } else {
+        Vec::new()
+    };
+    pointer_state.last_point = Some(point);
+    handled
+}
+
+/// Releases the capture held for `event.pointer_id`, raising `PointerCaptureLost` once on the
+/// former owner and telling the host. Returns whether a capture was released.
+fn release_capture(
+    state: &RefCell<RootInputState>,
+    host_window: u64,
+    pointer_id: u32,
+    point: PointerPoint,
+) -> Option<bool> {
+    crate::pointer_capture::release_for_pointer(state, host_window, pointer_id, Some(point), true)
+}
+
 /// Processes one pointer input event against `root`'s pointer state.
 pub(crate) fn process_pointer(
     root: &ContentRoot,
@@ -319,14 +381,13 @@ pub(crate) fn process_pointer(
 ) -> InputResult {
     match event.kind {
         InputKind::PointerEnter => process_enter(root, state, event),
-        InputKind::PointerLeave => process_leave(state, event),
+        InputKind::PointerLeave => process_leave(root, state, event),
         InputKind::PointerMove => process_move(root, state, event),
         InputKind::PointerDown => process_down(root, state, event),
         InputKind::PointerUp => process_up(root, state, event),
-        InputKind::PointerWheel | InputKind::PointerHWheel => process_wheel(root, event),
-        InputKind::PointerCancel => process_cancel(state, event),
-        // Pointer capture arrives with plan 05-06.
-        InputKind::PointerCaptureLost => InputResult::default(),
+        InputKind::PointerWheel | InputKind::PointerHWheel => process_wheel(root, state, event),
+        InputKind::PointerCancel => process_cancel(root, state, event),
+        InputKind::PointerCaptureLost => process_host_capture_lost(root, state, event),
         _ => InputResult::default(),
     }
 }
@@ -350,8 +411,27 @@ fn process_enter(
     InputResult { handled }
 }
 
-fn process_leave(state: &RefCell<RootInputState>, event: &InputEvent<'_>) -> InputResult {
+fn process_leave(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+) -> InputResult {
     let point = pointer_point_from_event(event);
+    let owner = capture_owner(state, event.pointer_id);
+    if let Some(owner) = owner {
+        {
+            let mut input = state.borrow_mut();
+            remove_pointer(&mut input, event.pointer_id);
+        }
+        let mut handled = false;
+        if can_receive(&owner) {
+            handled |= raise_direct(&owner, EXITED, event, point);
+        }
+        if let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point) {
+            handled |= released;
+        }
+        return InputResult { handled };
+    }
     let old_chain = {
         let mut input = state.borrow_mut();
         let chain = stored_chain(&input, event.pointer_id);
@@ -373,6 +453,17 @@ fn process_move(
     event: &InputEvent<'_>,
 ) -> InputResult {
     let point = pointer_point_from_event(event);
+    if let Some(owner) = capture_owner(state, event.pointer_id) {
+        let hit_chain = chain_at(root, event_point(event));
+        let enter_exit_handled =
+            update_captured_enter_exit(state, event, point, &owner, &hit_chain);
+        let handled = if can_receive(&owner) {
+            raise_bubbling(&owner, MOVED, event, point)
+        } else {
+            enter_exit_handled
+        };
+        return InputResult { handled };
+    }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
     let new_chain = chain_at(root, event_point(event));
     let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
@@ -394,6 +485,18 @@ fn process_down(
 ) -> InputResult {
     let point = pointer_point_from_event(event);
     let device = PointerDeviceType::from(event.device);
+    if let Some(owner) = capture_owner(state, event.pointer_id) {
+        let hit_chain = chain_at(root, event_point(event));
+        let enter_exit_handled =
+            update_captured_enter_exit(state, event, point, &owner, &hit_chain);
+        set_pressed(&mut state.borrow_mut(), event.pointer_id, device, true);
+        let handled = if can_receive(&owner) {
+            raise_bubbling(&owner, PRESSED, event, point)
+        } else {
+            enter_exit_handled
+        };
+        return InputResult { handled };
+    }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
     let new_chain = chain_at(root, event_point(event));
     let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
@@ -416,6 +519,7 @@ fn process_up(
 ) -> InputResult {
     let point = pointer_point_from_event(event);
     let device = PointerDeviceType::from(event.device);
+    let owner = capture_owner(state, event.pointer_id);
     let old_chain = {
         let mut input = state.borrow_mut();
         let chain = stored_chain(&input, event.pointer_id);
@@ -424,14 +528,21 @@ fn process_up(
     };
 
     let hit = top_most_element_at(root, event_point(event));
-    let release_source = match hit {
+    let release_source = owner.clone().or_else(|| match hit {
         Some(element) if can_receive(&element) => Some(element),
         _ => old_chain.first().filter(|e| can_receive(e)).cloned(),
-    };
+    });
 
     let mut handled = false;
     if let Some(source) = &release_source {
         handled = raise_bubbling(source, RELEASED, event, point);
+    }
+
+    if owner.is_some() {
+        // The release ends the capture after PointerReleased (WinUI CleanPointerProcessingState).
+        if let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point) {
+            handled |= released;
+        }
     }
 
     if device == PointerDeviceType::Touch {
@@ -446,13 +557,27 @@ fn process_up(
                 handled |= raise_direct(element, EXITED, event, point);
             }
         }
+    } else if owner.is_some() {
+        // Recompute the over chain by hit test now that the capture is gone; an element under
+        // the pointer that was never publicly entered receives PointerEntered (Uno
+        // `RaiseLeaveEnter` after `ReleaseCaptures`).
+        let new_chain = chain_at(root, event_point(event));
+        handled |= update_enter_exit(state, event, point, &old_chain, &new_chain);
     }
 
     InputResult { handled }
 }
 
-fn process_wheel(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
+fn process_wheel(root: &ContentRoot, state: &RefCell<RootInputState>, event: &InputEvent<'_>) -> InputResult {
     let point = pointer_point_from_event(event);
+    if let Some(owner) = capture_owner(state, event.pointer_id) {
+        let handled = if can_receive(&owner) {
+            raise_bubbling(&owner, WHEEL_CHANGED, event, point)
+        } else {
+            false
+        };
+        return InputResult { handled };
+    }
     let hit = top_most_element_at(root, event_point(event));
     let Some(hit) = hit.filter(can_receive) else {
         return InputResult::default();
@@ -461,17 +586,45 @@ fn process_wheel(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
     InputResult { handled }
 }
 
-fn process_cancel(state: &RefCell<RootInputState>, event: &InputEvent<'_>) -> InputResult {
+fn process_cancel(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+) -> InputResult {
     let point = pointer_point_from_event(event);
+    let owner = capture_owner(state, event.pointer_id);
     let old_chain = {
         let mut input = state.borrow_mut();
         let chain = stored_chain(&input, event.pointer_id);
         remove_pointer(&mut input, event.pointer_id);
         chain
     };
-    let Some(leaf) = old_chain.first().filter(|element| can_receive(element)) else {
+    let source = owner
+        .clone()
+        .or_else(|| old_chain.first().cloned());
+    let Some(leaf) = source.filter(|element| can_receive(element)) else {
+        if owner.is_some() {
+            release_capture(state, root.host_window(), event.pointer_id, point);
+        }
         return InputResult::default();
     };
-    let handled = raise_bubbling(leaf, CANCELED, event, point);
+    let mut handled = raise_bubbling(&leaf, CANCELED, event, point);
+    if owner.is_some() {
+        if let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point) {
+            handled |= released;
+        }
+    }
+    InputResult { handled }
+}
+
+/// Host-reported capture loss (`WM_POINTERCAPTURECHANGED`): releases the core capture and
+/// raises `PointerCaptureLost` once on the former owner (WinUI `ProcessPointerInput` :442-470).
+fn process_host_capture_lost(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+) -> InputResult {
+    let point = pointer_point_from_event(event);
+    let handled = release_capture(state, root.host_window(), event.pointer_id, point).unwrap_or(false);
     InputResult { handled }
 }

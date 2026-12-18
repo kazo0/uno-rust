@@ -67,6 +67,16 @@ impl ContentRootState {
     pub(crate) fn changed_handlers(&self) -> &RefCell<XamlRootChangedHandlerList> {
         &self.changed_handlers
     }
+
+    /// The host window token this content root belongs to (ABI-05).
+    pub(crate) fn host_window(&self) -> u64 {
+        self.host_window.get()
+    }
+
+    /// Per-root input state: pointer states, captures, cursor and the nested-event queue.
+    pub(crate) fn input_state(&self) -> &RefCell<crate::input_manager::RootInputState> {
+        &self.input_state
+    }
 }
 
 thread_local! {
@@ -299,6 +309,12 @@ fn root_state_for(element: &DependencyObject) -> Option<Rc<ContentRootState>> {
             .find(|(ptr, _)| *ptr == root_ptr)
             .and_then(|(_, weak)| weak.upgrade())
     })
+}
+
+/// The content root state that owns the tree containing `element`, for crate-internal input
+/// bookkeeping (pointer capture and cursor resolution).
+pub(crate) fn root_state_for_element(element: &DependencyObject) -> Option<Rc<ContentRootState>> {
+    root_state_for(element)
 }
 
 /// The rasterization scale layout rounding uses for `element`
