@@ -68,6 +68,9 @@ pub(crate) fn set_container_active(root_state: &Rc<ContentRootState>, new_value:
         export.container.set_is_active(new_value)
     };
     if changed {
+        // `AKOnIsActiveChanged` (AccessKeyManager_partial.cpp:64-88): clear the KeyTips on a
+        // mode change, then update the thread-wide display-mode state.
+        crate::key_tip_manager::on_access_key_mode_changed(root_state);
         crate::access_key_manager::on_root_active_changed();
     }
 }

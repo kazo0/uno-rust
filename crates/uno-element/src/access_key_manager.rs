@@ -86,9 +86,18 @@ pub fn are_key_tips_enabled() -> bool {
     STATE.with(|state| state.borrow().are_key_tips_enabled)
 }
 
-/// `AccessKeyManager.AreKeyTipsEnabled = value` (:190-196).
+/// `AccessKeyManager.AreKeyTipsEnabled = value` (:190-196). Turning KeyTips off clears every
+/// shown KeyTip (`KeyTipManager::SetAreKeyTipsEnabled`, KeyTipManager.cpp:659-671).
 pub fn set_are_key_tips_enabled(value: bool) {
-    STATE.with(|state| state.borrow_mut().are_key_tips_enabled = value);
+    let changed = STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let changed = state.are_key_tips_enabled != value;
+        state.are_key_tips_enabled = value;
+        changed
+    });
+    if changed && !value {
+        crate::key_tip_manager::reset_all_live_roots();
+    }
 }
 
 /// Adds a handler for `AccessKeyManager.IsDisplayModeEnabledChanged`; returns its token for

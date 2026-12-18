@@ -75,6 +75,9 @@ fn try_process_key_impl(root_state: &Rc<ContentRootState>, message: &AkInputMess
         export.container.evaluate_access_key_mode(message)
     };
     if evaluation.active_changed {
+        // `AKOnIsActiveChanged` (AccessKeyManager_partial.cpp:64-88): clear the KeyTips on a
+        // mode change, then update the thread-wide display-mode state.
+        crate::key_tip_manager::on_access_key_mode_changed(root_state);
         crate::access_key_manager::on_root_active_changed();
     }
 

@@ -59,6 +59,8 @@ pub(crate) struct ContentRootState {
     popup_root: RefCell<Option<Strong<DependencyObject>>>,
     /// The root's access-key export (`CContentRoot::m_akExport`, ContentRoot.h:186; plan 05-22).
     ak_export: RefCell<crate::access_keys::AkExport>,
+    /// The root's KeyTip manager (plan 05-23): per-root KeyTip entries and popups.
+    key_tip_manager: RefCell<crate::key_tip_manager::KeyTipManager>,
 }
 
 impl Drop for ContentRootState {
@@ -116,6 +118,11 @@ impl ContentRootState {
     /// The root's access-key export (`CContentRoot::GetAKExport()`, plan 05-22).
     pub(crate) fn ak_export(&self) -> &RefCell<crate::access_keys::AkExport> {
         &self.ak_export
+    }
+
+    /// The root's KeyTip manager (plan 05-23).
+    pub(crate) fn key_tip_manager(&self) -> &RefCell<crate::key_tip_manager::KeyTipManager> {
+        &self.key_tip_manager
     }
 
     /// Stores the root's popup layer element.
@@ -182,6 +189,7 @@ impl ContentRoot {
                 focus_overlay: RefCell::new(crate::focus_rect::FocusOverlayState::default()),
                 popup_root: RefCell::new(None),
                 ak_export: RefCell::new(crate::access_keys::AkExport::default()),
+                key_tip_manager: RefCell::new(crate::key_tip_manager::KeyTipManager::default()),
             }),
         }
     }

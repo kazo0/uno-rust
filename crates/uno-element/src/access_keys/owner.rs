@@ -18,8 +18,9 @@
 //! with the pressed keys; `HideAccessKey` raises `AccessKeyDisplayDismissed` on a live element
 //! even after it has left the tree (its weak reference still upgrades while it is alive).
 //!
-//! KeyTip visuals (`KeyTipManager::ShowAutoKeyTipForElement` / `HideAutoKeyTipForElement`,
-//! uielement.cpp:15030/15051) are plan 05-23 and are not called here.
+//! KeyTip visuals: `RaiseAccessKeyShown` / `RaiseAccessKeyHidden` call the KeyTip manager
+//! (`KeyTipManager::ShowAutoKeyTipForElement` / `HideAutoKeyTipForElement`, uielement.cpp:15030
+//! / :15051) before raising the access-key event, as upstream does.
 
 use uno_base::{Strong, Weak};
 use uno_meta::tables::{
@@ -193,6 +194,7 @@ fn raise_access_key_invoked(element: &Strong<DependencyObject>) -> bool {
 
 /// `CUIElement::RaiseAccessKeyShown` (uielement.cpp:15028-15047).
 fn raise_access_key_shown(element: &Strong<DependencyObject>, pressed_keys: &str) {
+    crate::key_tip_manager::show_auto_key_tip_for_element(element, pressed_keys);
     let mut args = RoutedEventArgs::new();
     args.set_original_source(Some(element.clone()));
     args.set_payload(AccessKeyDisplayRequestedEventArgs::new(
@@ -203,6 +205,7 @@ fn raise_access_key_shown(element: &Strong<DependencyObject>, pressed_keys: &str
 
 /// `CUIElement::RaiseAccessKeyHidden` (uielement.cpp:15049-15068).
 fn raise_access_key_hidden(element: &Strong<DependencyObject>) {
+    crate::key_tip_manager::hide_auto_key_tip_for_element(element);
     let mut args = RoutedEventArgs::new();
     args.set_original_source(Some(element.clone()));
     args.set_payload(AccessKeyDisplayDismissedEventArgs);
