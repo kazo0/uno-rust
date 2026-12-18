@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:05-26:flyout: needs Button.Flyout MenuFlyout and name-scope lookup of MenuFlyoutItem children (plan 05-26 ports Uno's flyout tests)",
+      "disposition": "awaiting:08-06:needs Button.Flyout, MenuFlyoutItem and name-scope lookup of flyout items",
       "name": "When_ButtonFlyout"
     },
     {
-      "disposition": "awaiting:05-26:flyout: needs ContextFlyout MenuFlyout and name-scope lookup of MenuFlyoutItem children (plan 05-26 ports Uno's flyout tests)",
+      "disposition": "awaiting:08-06:needs FrameworkElement.ContextFlyout, MenuFlyoutItem and name-scope lookup of flyout items",
       "name": "When_ContextFlyout"
     },
     {

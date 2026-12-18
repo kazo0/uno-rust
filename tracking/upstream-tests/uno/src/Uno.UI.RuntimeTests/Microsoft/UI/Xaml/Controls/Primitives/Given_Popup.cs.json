@@ -49,7 +49,7 @@
       "name": "When_ConstrainedByVisibleBounds"
     },
     {
-      "disposition": "awaiting:05-26:needs MenuFlyout and its Closing cancel hook (plan 05-26)",
+      "disposition": "ported",
       "name": "When_Escape_Canceled"
     },
     {
@@ -81,7 +81,7 @@
       "name": "When_Window_Activated_Then_LightDismiss_Popup_Left_Open"
     },
     {
-      "disposition": "awaiting:05-20:Flyout not ported (plan 05-20)",
+      "disposition": "ported",
       "name": "When_Window_Deactivated_And_Flyout_Closing_Canceled"
     },
     {

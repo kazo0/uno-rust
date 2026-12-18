@@ -145,7 +145,7 @@
       "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
     },
     {
-      "disposition": "awaiting:05-26:MenuFlyoutItem and Button flyout not ported",
+      "disposition": "awaiting:08-06:needs XAML load, MenuFlyoutSubItem/MenuFlyoutItem and Button.Flyout",
       "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
     },
     {
@@ -161,23 +161,23 @@
       "name": "VerifyAllVirtualKeysAccountedForInKeyboardAcceleratorStringRepresentations"
     },
     {
-      "disposition": "awaiting:05-26:Button context flyout and FlyoutBase not ported",
+      "disposition": "awaiting:08-01:needs XAML load and Button.ContextFlyout",
       "name": "VerifyButtonContextFlyoutWithFlyoutCanInvokeAcceleratorDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:05-26:Button context flyout and MenuFlyout not ported",
+      "disposition": "awaiting:08-06:needs XAML load, Button.ContextFlyout and MenuFlyoutItem",
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
-      "disposition": "awaiting:05-26:Button flyout and FlyoutBase not ported",
+      "disposition": "awaiting:08-01:needs XAML load and Button.Flyout",
       "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:05-26:Button flyout and FlyoutBase not ported",
+      "disposition": "awaiting:08-01:needs XAML load and Button.ContextFlyout",
       "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
     },
     {
-      "disposition": "awaiting:05-26:MenuFlyoutItem and Button flyout not ported",
+      "disposition": "awaiting:08-06:needs XAML load, Button.Flyout and MenuFlyoutItem",
       "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
     },
     {
@@ -185,11 +185,11 @@
       "name": "VerifyKeyboardAcceleratorCanOverrideControlAccelerator"
     },
     {
-      "disposition": "awaiting:05-26:ListView ContextFlyout and MenuFlyoutItem not ported",
+      "disposition": "awaiting:08-04:needs ListView, ListViewItem and MenuFlyoutItem",
       "name": "VerifyListViewContextFlyoutCanInvokeHiddenAccelerator"
     },
     {
-      "disposition": "awaiting:05-26:ListView ContextFlyout and MenuFlyoutItem not ported",
+      "disposition": "awaiting:08-04:needs ListView, ListViewItem and MenuFlyoutItem",
       "name": "VerifyListViewContextFlyoutCanNotInvokeHiddenLocallyScopedAccelerator"
     },
     {

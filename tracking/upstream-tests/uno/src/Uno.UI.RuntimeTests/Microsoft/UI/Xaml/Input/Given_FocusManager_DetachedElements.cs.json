@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:05-20:Flyout not ported",
+      "disposition": "ported",
       "name": "When_Closed_Flyout_Content_Has_Active_Logical_Owner_Should_Not_Accept_Focus"
     },
     {
@@ -45,7 +45,7 @@
       "name": "When_Focused_TextBlock_Is_Removed_Should_Not_Remain_Focused"
     },
     {
-      "disposition": "awaiting:05-26:MenuFlyout not ported",
+      "disposition": "awaiting:08-06:needs MenuFlyoutItem and Button.Flyout",
       "name": "When_MenuFlyout_Item_Is_Closed_Should_Not_Accept_Focus"
     }
   ]

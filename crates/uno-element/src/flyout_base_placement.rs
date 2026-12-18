@@ -518,38 +518,44 @@ pub fn update_target_position(
     presenter_size: SizeF,
     exclusion_rect: RectF,
     available: RectF,
+    is_menu_flyout: bool,
 ) -> (PointF, RectF) {
     let mut h = f64::from(target_point.x);
     let mut v = f64::from(target_point.y);
     let w = f64::from(presenter_size.width);
     let height = f64::from(presenter_size.height);
-    match placement {
-        PLACEMENT_TOP => {
-            h -= w / 2.0;
-            v -= height;
+    // WinUI preserves MenuFlyout's behaviour of ignoring the placement property when positioned
+    // at a point: the point is the presenter's top-left corner (FlyoutBase_partial.cpp:3247-3283).
+    // The exclusion rect and root-bounds clamp below still apply.
+    if !is_menu_flyout {
+        match placement {
+            PLACEMENT_TOP => {
+                h -= w / 2.0;
+                v -= height;
+            }
+            PLACEMENT_BOTTOM => {
+                h -= w / 2.0;
+            }
+            PLACEMENT_LEFT => {
+                h -= w;
+                v -= height / 2.0;
+            }
+            PLACEMENT_RIGHT => {
+                v -= height / 2.0;
+            }
+            PLACEMENT_TOP_EDGE_ALIGNED_LEFT | PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM => {
+                v -= height;
+            }
+            PLACEMENT_TOP_EDGE_ALIGNED_RIGHT | PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM => {
+                h -= w;
+                v -= height;
+            }
+            PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT | PLACEMENT_RIGHT_EDGE_ALIGNED_TOP => {}
+            PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT | PLACEMENT_LEFT_EDGE_ALIGNED_TOP => {
+                h -= w;
+            }
+            _ => {}
         }
-        PLACEMENT_BOTTOM => {
-            h -= w / 2.0;
-        }
-        PLACEMENT_LEFT => {
-            h -= w;
-            v -= height / 2.0;
-        }
-        PLACEMENT_RIGHT => {
-            v -= height / 2.0;
-        }
-        PLACEMENT_TOP_EDGE_ALIGNED_LEFT | PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM => {
-            v -= height;
-        }
-        PLACEMENT_TOP_EDGE_ALIGNED_RIGHT | PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM => {
-            h -= w;
-            v -= height;
-        }
-        PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT | PLACEMENT_RIGHT_EDGE_ALIGNED_TOP => {}
-        PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT | PLACEMENT_LEFT_EDGE_ALIGNED_TOP => {
-            h -= w;
-        }
-        _ => {}
     }
     let mut major = effective_major_placement(major_placement_from(placement), flow_direction_rtl);
     let original_major = major;
@@ -976,6 +982,7 @@ mod tests {
             size(80.0, 40.0),
             RectF::default(),
             available,
+            false,
         );
         assert_eq!(offsets, PointF { x: 120.0, y: 210.0 });
         assert_rect(placed, rect(120.0, 210.0, 80.0, 40.0), "Bottom at a point");
@@ -988,6 +995,7 @@ mod tests {
             size(80.0, 40.0),
             rect(150.0, 200.0, 100.0, 30.0),
             available,
+            false,
         );
         assert_rect(placed, rect(110.0, 230.0, 80.0, 40.0), "Bottom avoids the exclusion rect");
 
@@ -999,9 +1007,47 @@ mod tests {
             size(80.0, 40.0),
             RectF::default(),
             available,
+            false,
         );
         assert_eq!(offsets.x, 270.0, "a point near the right edge is pulled inside");
         assert_rect(placed, rect(270.0, 60.0, 80.0, 40.0), "Top point nudged inside");
+    }
+
+    #[test]
+    fn update_target_position_for_menu_places_corner_at_point_and_clamps_inside() {
+        let available = rect(0.0, 0.0, 400.0, 300.0);
+        // MenuFlyout ignores Placement: the point is the presenter's top-left corner.
+        for placement in [PLACEMENT_TOP, PLACEMENT_BOTTOM, PLACEMENT_LEFT, PLACEMENT_RIGHT] {
+            let (offsets, placed) = update_target_position(
+                placement,
+                false,
+                true,
+                PointF { x: 200.0, y: 150.0 },
+                size(80.0, 40.0),
+                RectF::default(),
+                available,
+                true,
+            );
+            assert_eq!(offsets, PointF { x: 200.0, y: 150.0 });
+            assert_rect(placed, rect(200.0, 150.0, 80.0, 40.0), "menu corner at the point");
+        }
+        let (_, placed) = update_target_position(
+            PLACEMENT_TOP,
+            false,
+            true,
+            PointF { x: 390.0, y: 290.0 },
+            size(80.0, 40.0),
+            RectF::default(),
+            available,
+            true,
+        );
+        assert!(
+            placed.x >= 0.0
+                && placed.y >= 0.0
+                && placed.x + placed.width <= 400.0
+                && placed.y + placed.height <= 300.0,
+            "a menu at the bottom-right corner stays inside the root: {placed:?}"
+        );
     }
 
     #[test]

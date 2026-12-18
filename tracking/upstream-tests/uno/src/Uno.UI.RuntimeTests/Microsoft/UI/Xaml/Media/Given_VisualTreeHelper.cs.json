@@ -9,11 +9,11 @@
       "name": "Nested_Setup_HitTest"
     },
     {
-      "disposition": "awaiting:05-20:needs Flyout show/hide (plan 05-20)",
+      "disposition": "ported",
       "name": "OpenPopups_Flyouts_Unique"
     },
     {
-      "disposition": "awaiting:05-26:needs MenuFlyout, Button.ProgrammaticClick (plan 05-26)",
+      "disposition": "awaiting:08-06:needs MenuFlyoutItem, Button.ProgrammaticClick and FindElementsInHostCoordinates on the menu presenter",
       "name": "OpenPopups_MenuFlyout_HitTest"
     },
     {
