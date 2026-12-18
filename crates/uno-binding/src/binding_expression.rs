@@ -132,6 +132,9 @@ pub struct BindingExpression {
     source_access: Cell<bool>,
     /// Observer token on the `DataContext` owner (0 when not listening).
     data_context_token: Cell<u64>,
+    /// The owner the `DataContext` observer was registered on, so cleanup does not depend on
+    /// the current tree position (the owner may have been unparented or re-parented since).
+    data_context_owner_ref: RefCell<Option<Weak<DependencyObject>>>,
     /// Observer token on the target property for TwoWay updates (0 when not listening).
     target_token: Cell<u64>,
     /// True while the expression itself re-points the listener (activation and DataContext
@@ -242,7 +245,7 @@ impl BindingExpression {
     fn calculate_effective_source(&self, target: &Strong<DependencyObject>) {
         if let Some(source) = Binding::source(&self.binding) {
             self.source_type.set(EffectiveSourceType::BindingSource);
-            self.stop_listening_for_data_context(target);
+            self.stop_listening_for_data_context();
             self.set_source(Some(source));
             return;
         }
@@ -323,7 +326,7 @@ impl BindingExpression {
     }
 
     fn listen_for_data_context(&self, target: &Strong<DependencyObject>) {
-        self.stop_listening_for_data_context(target);
+        self.stop_listening_for_data_context();
         let Some(owner) = self.data_context_owner(target) else {
             return;
         };
@@ -333,14 +336,16 @@ impl BindingExpression {
             self.id as usize as *mut c_void,
         );
         self.data_context_token.set(token);
+        *self.data_context_owner_ref.borrow_mut() = Some(owner.downgrade());
     }
 
-    fn stop_listening_for_data_context(&self, target: &Strong<DependencyObject>) {
+    fn stop_listening_for_data_context(&self) {
         let token = self.data_context_token.replace(0);
+        let owner = self.data_context_owner_ref.borrow_mut().take();
         if token == 0 {
             return;
         }
-        if let Some(owner) = self.data_context_owner(target) {
+        if let Some(owner) = owner.and_then(|weak| weak.upgrade()) {
             owner.unregister_property_changed_callback(
                 PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
                 token,
@@ -566,8 +571,8 @@ impl BindingExpression {
     /// `OnDetach`: disconnect the listener and every observer.
     fn disconnect(&self) {
         self.attached.set(false);
+        self.stop_listening_for_data_context();
         if let Some(target) = self.target.upgrade() {
-            self.stop_listening_for_data_context(&target);
             let token = self.target_token.replace(0);
             if token != 0 {
                 target.unregister_property_changed_callback(self.property, token);
@@ -636,6 +641,8 @@ impl PropertyExpression for BindingExpression {
 
 impl Drop for BindingExpression {
     fn drop(&mut self) {
+        // borrow-safe: drain_owned drops expressions outside the store borrow
+        self.disconnect();
         EXPRESSIONS.with(|map| {
             map.borrow_mut().remove(&self.id);
         });
@@ -686,6 +693,7 @@ pub fn set_binding(
         source: RefCell::new(None),
         source_access: Cell::new(false),
         data_context_token: Cell::new(0),
+        data_context_owner_ref: RefCell::new(None),
         target_token: Cell::new(0),
         refreshing: Cell::new(false),
     });
