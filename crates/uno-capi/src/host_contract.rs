@@ -511,7 +511,8 @@ pub extern "C" fn uno_post(
 /// handle to `out_window` (the same value is set as the root's host-window token).
 ///
 /// UI thread only. `width`/`height` must be finite and non-negative and `scale` finite and
-/// positive (`UNO_ERR_INVALID_ARGUMENT`). Release the window with `uno_window_destroy`.
+/// positive, all representable as `f32` (`UNO_ERR_INVALID_ARGUMENT`). Release the window with
+/// `uno_window_destroy`.
 ///
 /// # Safety
 /// `out_window` must be valid for one `u64` write.
@@ -540,12 +541,19 @@ pub unsafe extern "C" fn uno_window_create(
                     "window scale must be finite and positive",
                 ));
             }
+            let (w, h, s) = (width as f32, height as f32, scale as f32);
+            if !w.is_finite() || !h.is_finite() || !s.is_finite() || s <= 0.0 {
+                return Err(fail(
+                    UNO_ERR_INVALID_ARGUMENT,
+                    "window size/scale out of f32 range",
+                ));
+            }
             let root = Rc::new(ContentRoot::new());
             root.set_size(SizeF {
-                width: width as f32,
-                height: height as f32,
+                width: w,
+                height: h,
             });
-            root.set_rasterization_scale(scale as f32);
+            root.set_rasterization_scale(s);
             let handle = handles::insert(HandleObject::Window(Rc::clone(&root)));
             root.set_host_window(handle);
             // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
@@ -561,8 +569,8 @@ pub unsafe extern "C" fn uno_window_create(
 ///
 /// UI thread only. The window's content root leaves its live tree (`set_root_visual(None)`)
 /// before the handle is released, so a surviving element is Unloaded and can enter a later
-/// window. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
-/// `UNO_ERR_TYPE_MISMATCH`.
+/// window. A leave failure is returned with `uno_last_error()` set and the handle stays valid.
+/// A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or `UNO_ERR_TYPE_MISMATCH`.
 #[unsafe(no_mangle)]
 pub extern "C" fn uno_window_destroy(window: u64) -> i32 {
     guard(|| {
@@ -571,8 +579,9 @@ pub extern "C" fn uno_window_destroy(window: u64) -> i32 {
             // Check the kind before removing so a wrong-kind handle is left untouched.
             let root = handles::get_window(window)?;
             // Leave the live tree normally (captures and focus released, IN_LIVE_TREE cleared,
-            // Unloaded queued) so a surviving element can re-enter a later window (WR-02).
-            let _ = root.set_root_visual(None);
+            // Unloaded queued) so a surviving element can re-enter a later window (WR-02). A
+            // failure is reported and the handle stays valid so the caller can retry (IN-04).
+            root.set_root_visual(None).map_err(map_live_tree_error)?;
             let entry = handles::remove(window)?;
             release_entry(entry);
             Ok(())

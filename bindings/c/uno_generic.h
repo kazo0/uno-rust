@@ -874,7 +874,8 @@ int32_t uno_post(void (*work)(void*), void *ctx);
  * handle to `out_window` (the same value is set as the root's host-window token).
  *
  * UI thread only. `width`/`height` must be finite and non-negative and `scale` finite and
- * positive (`UNO_ERR_INVALID_ARGUMENT`). Release the window with `uno_window_destroy`.
+ * positive, all representable as `f32` (`UNO_ERR_INVALID_ARGUMENT`). Release the window with
+ * `uno_window_destroy`.
  *
  * # Safety
  * `out_window` must be valid for one `u64` write.
@@ -886,8 +887,8 @@ int32_t uno_window_create(double width, double height, double scale, uint64_t *o
  *
  * UI thread only. The window's content root leaves its live tree (`set_root_visual(None)`)
  * before the handle is released, so a surviving element is Unloaded and can enter a later
- * window. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
- * `UNO_ERR_TYPE_MISMATCH`.
+ * window. A leave failure is returned with `uno_last_error()` set and the handle stays valid.
+ * A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or `UNO_ERR_TYPE_MISMATCH`.
  */
 int32_t uno_window_destroy(uint64_t window);
 
