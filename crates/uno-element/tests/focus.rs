@@ -14,8 +14,8 @@ use uno_base::Strong;
 use uno_element::{
     ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
     FocusManagerLostFocusEventArgs, FocusMovementResult, FocusState, GettingFocusEventArgs,
-    LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, UIElement, UIElementCollection,
-    window_input,
+    LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, TextBlock, UIElement,
+    UIElementCollection, window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::tables::{
@@ -23,7 +23,7 @@ use uno_meta::tables::{
     EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION, PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED,
-    PROP_UIELEMENT_ISTABSTOP,
+    PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_TABINDEX,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
@@ -923,4 +923,867 @@ fn try_focus_async_on_non_focusable_element_completes_failed() {
     assert!(!result.succeeded);
     assert!(!result.was_moved);
     assert!(is_focused(&root, &a), "focus is unchanged");
+}
+
+// ---- Task 3: ported Uno core focus tests (D-17: XAML trees rebuilt in code) ----
+
+thread_local! {
+    static ORDER: RefCell<String> = const { RefCell::new(String::new()) };
+    static ORDER_NAMES: RefCell<Vec<(usize, &'static str)>> = const { RefCell::new(Vec::new()) };
+    static ORDER_CIDS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    static ORDER_LAST_CID: Cell<u64> = const { Cell::new(0) };
+}
+
+fn reset_order() {
+    ORDER.with(|order| order.borrow_mut().clear());
+    ORDER_NAMES.with(|names| names.borrow_mut().clear());
+    ORDER_CIDS.with(|cids| cids.borrow_mut().clear());
+    ORDER_LAST_CID.with(|last| last.set(0));
+}
+
+fn set_name(id: usize, name: &'static str) {
+    ORDER_NAMES.with(|names| names.borrow_mut().push((id, name)));
+}
+
+fn name_for(id: usize) -> &'static str {
+    ORDER_NAMES.with(|names| {
+        names
+            .borrow()
+            .iter()
+            .find(|(key, _)| *key == id)
+            .map(|(_, name)| *name)
+            .unwrap_or("?")
+    })
+}
+
+fn order_append(text: &str) {
+    ORDER.with(|order| order.borrow_mut().push_str(text));
+}
+
+fn order() -> String {
+    ORDER.with(|order| order.borrow().clone())
+}
+
+/// `FocusEventOrderingTester.CorrelationIDToLoggedString`: the first time a correlation id is
+/// seen it is numbered; a repeat of the immediately-previous id logs nothing.
+fn order_cid_suffix(cid: u64) -> String {
+    ORDER_CIDS.with(|cids| {
+        let mut cids = cids.borrow_mut();
+        if let Some(index) = cids.iter().position(|existing| *existing == cid) {
+            if ORDER_LAST_CID.with(Cell::get) == cid {
+                return String::new();
+            }
+            ORDER_LAST_CID.with(|last| last.set(cid));
+            format!(":{}", index + 1)
+        } else {
+            cids.push(cid);
+            ORDER_LAST_CID.with(|last| last.set(cid));
+            format!(":{}", cids.len())
+        }
+    })
+}
+
+fn canceled_suffix(cancel: bool) -> &'static str {
+    if cancel { ":Canceled" } else { "" }
+}
+
+fn handled_suffix(handled: bool) -> &'static str {
+    if handled { ":Handled" } else { "" }
+}
+
+extern "C" fn order_losing(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let p = args.payload::<LosingFocusEventArgs>().expect("payload");
+    order_append(&format!(
+        "[{}LosingFocus{}{}{}]",
+        name_for(ctx as usize),
+        canceled_suffix(p.cancel()),
+        handled_suffix(p.handled()),
+        order_cid_suffix(p.correlation_id())
+    ));
+}
+
+extern "C" fn order_getting(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let p = args.payload::<GettingFocusEventArgs>().expect("payload");
+    order_append(&format!(
+        "[{}GettingFocus{}{}{}]",
+        name_for(ctx as usize),
+        canceled_suffix(p.cancel()),
+        handled_suffix(p.handled()),
+        order_cid_suffix(p.correlation_id())
+    ));
+}
+
+extern "C" fn order_lost(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    order_append(&format!("[{}LostFocus]", name_for(ctx as usize)));
+}
+
+extern "C" fn order_got(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    order_append(&format!("[{}GotFocus]", name_for(ctx as usize)));
+}
+
+extern "C" fn order_fm_losing(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args.payload::<LosingFocusEventArgs>().expect("payload");
+    order_append(&format!(
+        "[FocusManagerLosingFocus{}{}{}]",
+        canceled_suffix(p.cancel()),
+        handled_suffix(p.handled()),
+        order_cid_suffix(p.correlation_id())
+    ));
+}
+
+extern "C" fn order_fm_getting(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args.payload::<GettingFocusEventArgs>().expect("payload");
+    order_append(&format!(
+        "[FocusManagerGettingFocus{}{}{}]",
+        canceled_suffix(p.cancel()),
+        handled_suffix(p.handled()),
+        order_cid_suffix(p.correlation_id())
+    ));
+}
+
+extern "C" fn order_fm_lost(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args
+        .payload::<FocusManagerLostFocusEventArgs>()
+        .expect("payload");
+    order_append(&format!(
+        "[FocusManagerLostFocus{}]",
+        order_cid_suffix(p.correlation_id())
+    ));
+}
+
+extern "C" fn order_fm_got(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args
+        .payload::<FocusManagerGotFocusEventArgs>()
+        .expect("payload");
+    order_append(&format!(
+        "[FocusManagerGotFocus{}]",
+        order_cid_suffix(p.correlation_id())
+    ));
+}
+
+/// `FocusEventOrderingTester` for one element: LosingFocus/GettingFocus with handledEventsToo,
+/// LostFocus/GotFocus normal, name logged by `name`.
+fn watch_order(element: &Strong<DependencyObject>, id: usize, name: &'static str) {
+    set_name(id, name);
+    UIElement::add_handler(element, LOSING_FOCUS, order_losing, label(id), None, true);
+    UIElement::add_handler(element, GETTING_FOCUS, order_getting, label(id), None, true);
+    UIElement::add_handler(element, LOST_FOCUS, order_lost, label(id), None, false);
+    UIElement::add_handler(element, GOT_FOCUS, order_got, label(id), None, false);
+}
+
+/// `FocusEventOrderingTester.AddEventsToFocusManager`.
+fn watch_manager_order() {
+    FocusManager::add_handler(FM_LOSING_FOCUS, order_fm_losing, std::ptr::null_mut(), None);
+    FocusManager::add_handler(FM_GETTING_FOCUS, order_fm_getting, std::ptr::null_mut(), None);
+    FocusManager::add_handler(FM_LOST_FOCUS, order_fm_lost, std::ptr::null_mut(), None);
+    FocusManager::add_handler(FM_GOT_FOCUS, order_fm_got, std::ptr::null_mut(), None);
+}
+
+extern "C" fn set_cancel_on_getting(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let p = args
+        .payload_mut::<GettingFocusEventArgs>()
+        .expect("payload");
+    p.set_cancel(ctx as usize != 0);
+}
+
+extern "C" fn record_losing_called(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    CANCEL_RESULT.with(|called| called.set(true));
+}
+
+/// Given_FocusManager.IsTabStop_False_Check_Inner.
+#[test]
+fn is_tab_stop_false_check_inner() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let outer_control = ContentControl::create();
+    outer_control
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+            Value::Bool(false),
+        )
+        .expect("IsTabStop");
+    let content_root = StackPanel::create();
+    let text = TextBlock::create();
+    let inner_control = ContentControl::create();
+    support::append_child(&content_root, &text);
+    support::append_child(&content_root, &inner_control);
+    ContentControl::set_content(&outer_control, Value::Object(content_root)).expect("content");
+    root.set_content(&outer_control);
+
+    assert!(UIElement::focus(&outer_control, FocusState::Programmatic));
+    assert!(is_focused(&root, &inner_control));
+    assert_eq!(UIElement::focus_state(&outer_control), FocusState::Unfocused);
+}
+
+/// Given_FocusManager_DetachedElements.When_Focus_Detached_Element_Should_Fail.
+#[test]
+fn when_focus_detached_element_should_fail() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let attached = ContentControl::create();
+    let removed = ContentControl::create();
+    support::append_child(&panel, &attached);
+    support::append_child(&panel, &removed);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&attached, FocusState::Programmatic));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(removed.clone())));
+    let never_attached = ContentControl::create();
+
+    assert!(!UIElement::focus(&never_attached, FocusState::Programmatic));
+    assert!(!UIElement::focus(&removed, FocusState::Programmatic));
+    assert!(is_focused(&root, &attached));
+}
+
+/// Given_FocusManager_DetachedElements.When_FindFirstFocusableElement_On_Detached_Subtree_Should_Return_Null.
+#[test]
+fn when_find_first_focusable_element_on_detached_subtree_should_return_null() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let attached = ContentControl::create();
+    let removed_subtree = StackPanel::create();
+    support::append_child(&removed_subtree, &ContentControl::create());
+    support::append_child(&panel, &attached);
+    support::append_child(&panel, &removed_subtree);
+    root.set_content(&panel);
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(
+        &children,
+        &Value::Object(removed_subtree.clone())
+    ));
+    let never_attached_subtree = StackPanel::create();
+    support::append_child(&never_attached_subtree, &ContentControl::create());
+
+    assert!(FocusManager::find_first_focusable_element(&never_attached_subtree).is_none());
+    assert!(FocusManager::find_last_focusable_element(&never_attached_subtree).is_none());
+    assert!(FocusManager::find_first_focusable_element(&removed_subtree).is_none());
+    assert!(FocusManager::find_last_focusable_element(&removed_subtree).is_none());
+}
+
+/// Given_FocusManager_DetachedElements.When_Focused_Loaded_Control_Is_Removed_Should_Not_Remain_Focused.
+#[test]
+fn when_focused_loaded_control_is_removed_should_not_remain_focused() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let removed = ContentControl::create();
+    let next = ContentControl::create();
+    support::append_child(&panel, &removed);
+    support::append_child(&panel, &next);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&removed, FocusState::Programmatic));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(removed.clone())));
+    root.pump();
+
+    assert!(!is_focused(&root, &removed));
+    assert!(is_focused(&root, &next));
+}
+
+/// Given_FocusManager_DetachedElements.When_Focused_TextBlock_Is_Removed_Should_Not_Remain_Focused.
+#[test]
+fn when_focused_text_block_is_removed_should_not_remain_focused() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let removed = TextBlock::create();
+    removed
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+            Value::Bool(true),
+        )
+        .expect("IsTabStop");
+    support::append_child(&panel, &removed);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&removed, FocusState::Programmatic));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(removed.clone())));
+    root.pump();
+
+    assert!(!UIElement::focus(&removed, FocusState::Programmatic));
+    assert!(!is_focused(&root, &removed));
+}
+
+/// Given_FocusManager_DetachedElements.When_Focused_Element_Is_Removed_LosingFocus_Cannot_Cancel_Or_Redirect.
+///
+/// Ported to the parity outcome WinUI defines (the upstream test notes its cancel/redirect
+/// mechanics are Uno-only): removing the focused element releases focus without raising
+/// anything on the dead element (T-05-29).
+#[test]
+fn when_focused_element_is_removed_losing_focus_cannot_cancel_or_redirect() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let removed = TextBlock::create();
+    removed
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+            Value::Bool(true),
+        )
+        .expect("IsTabStop");
+    support::append_child(&panel, &removed);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&removed, FocusState::Programmatic));
+
+    CANCEL_RESULT.with(|called| called.set(false));
+    UIElement::add_handler(
+        &removed,
+        LOSING_FOCUS,
+        record_losing_called,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(removed.clone())));
+    root.pump();
+
+    assert!(
+        !CANCEL_RESULT.with(Cell::get),
+        "nothing is raised on the removed element"
+    );
+    assert!(!is_focused(&root, &removed));
+    assert!(!UIElement::focus(&removed, FocusState::Programmatic));
+}
+
+/// Given_FocusManager_DetachedElements.When_Focus_Target_Is_Removed_Should_Not_Steal_Focus.
+#[test]
+fn when_focus_target_is_removed_should_not_steal_focus() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let dialog = StackPanel::create();
+    let ok_button = ContentControl::create();
+    support::append_child(&dialog, &ok_button);
+    let stray_panel = StackPanel::create();
+    let stray_button = ContentControl::create();
+    support::append_child(&stray_panel, &stray_button);
+    support::append_child(&panel, &dialog);
+    support::append_child(&panel, &stray_panel);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&ok_button, FocusState::Programmatic));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(stray_panel.clone())));
+    root.pump();
+
+    assert!(!UIElement::focus(&stray_button, FocusState::Programmatic));
+    assert!(is_focused(&root, &ok_button));
+}
+
+/// Given_FocusManager_DetachedElements.When_Focused_Control_Is_Removed_Before_Loaded_Should_Not_Remain_Focused.
+#[test]
+fn when_focused_control_is_removed_before_loaded_should_not_remain_focused() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let attached = ContentControl::create();
+    support::append_child(&panel, &attached);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&attached, FocusState::Programmatic));
+
+    let removed = ContentControl::create();
+    support::append_child(&panel, &removed);
+    assert!(UIElement::focus(&removed, FocusState::Programmatic));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(removed.clone())));
+    root.pump();
+
+    assert!(!is_focused(&root, &removed));
+}
+
+/// FocusTests.VerifyFindFirstFocusableElement.
+#[test]
+fn verify_find_first_focusable_element() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let button = ContentControl::create();
+    let sp = StackPanel::create();
+    let button2 = ContentControl::create();
+    let button3 = ContentControl::create();
+    support::append_child(&sp, &button2);
+    support::append_child(&sp, &button3);
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &sp);
+    root.set_content(&panel);
+
+    assert_eq!(
+        FocusManager::find_first_focusable_element(&sp)
+            .map(|found| addr(&found)),
+        Some(addr(&button2))
+    );
+}
+
+/// FocusTests.VerifyFindLastFocusableElement.
+#[test]
+fn verify_find_last_focusable_element() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let button = ContentControl::create();
+    let sp = StackPanel::create();
+    let button2 = ContentControl::create();
+    let button3 = ContentControl::create();
+    let button4 = ContentControl::create();
+    support::append_child(&sp, &button2);
+    support::append_child(&sp, &button3);
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &sp);
+    support::append_child(&panel, &button4);
+    root.set_content(&panel);
+
+    assert_eq!(
+        FocusManager::find_last_focusable_element(&sp).map(|found| addr(&found)),
+        Some(addr(&button3))
+    );
+}
+
+fn set_tab_index(element: &DependencyObject, index: i32) {
+    element
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_TABINDEX),
+            Value::I32(index),
+        )
+        .expect("TabIndex");
+}
+
+/// FocusTests.VerifyFindAndLastFocusableElementWithTabIndex.
+#[test]
+fn verify_find_and_last_focusable_element_with_tab_index() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let button = ContentControl::create();
+    let sp = StackPanel::create();
+    let button2 = ContentControl::create();
+    let button3 = ContentControl::create();
+    let button4 = ContentControl::create();
+    let button5 = ContentControl::create();
+    set_tab_index(&button2, 3);
+    set_tab_index(&button3, 4);
+    set_tab_index(&button4, 1);
+    set_tab_index(&button5, 2);
+    for child in [&button2, &button3, &button4, &button5] {
+        support::append_child(&sp, child);
+    }
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &sp);
+    root.set_content(&panel);
+
+    assert_eq!(
+        FocusManager::find_first_focusable_element(&sp).map(|found| addr(&found)),
+        Some(addr(&button4))
+    );
+    assert_eq!(
+        FocusManager::find_last_focusable_element(&sp).map(|found| addr(&found)),
+        Some(addr(&button3))
+    );
+}
+
+/// FocusTests.VerifyFindAndLastFocusableElementWhenElementAdded.
+#[test]
+fn verify_find_and_last_focusable_element_when_element_added() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let button = ContentControl::create();
+    let button2 = ContentControl::create();
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &button2);
+    root.set_content(&panel);
+
+    assert_eq!(
+        FocusManager::find_first_focusable_element(&panel).map(|found| addr(&found)),
+        Some(addr(&button))
+    );
+    assert_eq!(
+        FocusManager::find_last_focusable_element(&panel).map(|found| addr(&found)),
+        Some(addr(&button2))
+    );
+
+    let button3 = ContentControl::create();
+    let button4 = ContentControl::create();
+    support::append_child(&panel, &button3);
+    let children = Panel::children(&panel).expect("children");
+    UIElementCollection::insert_at(&children, 0, Value::Object(button4.clone()))
+        .expect("insert at 0");
+
+    assert_eq!(
+        FocusManager::find_first_focusable_element(&panel).map(|found| addr(&found)),
+        Some(addr(&button4))
+    );
+    assert_eq!(
+        FocusManager::find_last_focusable_element(&panel).map(|found| addr(&found)),
+        Some(addr(&button3))
+    );
+}
+
+/// FocusTests.VerifyFocusEventOrderOnUIElement.
+#[test]
+fn verify_focus_event_order_on_uielement() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let inner1 = StackPanel::create();
+    let inner2 = StackPanel::create();
+    let inner3 = StackPanel::create();
+    for (element, is_tab_stop) in [(&inner1, true), (&inner2, false), (&inner3, true)] {
+        element
+            .set_value(
+                uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+                Value::Bool(is_tab_stop),
+            )
+            .expect("IsTabStop");
+        support::append_child(&panel, element);
+    }
+    root.set_content(&panel);
+    assert!(UIElement::focus(&inner1, FocusState::Keyboard));
+
+    reset_order();
+    watch_order(&inner1, 1, "innerSP1");
+    watch_order(&inner3, 3, "innerSP3");
+    watch_manager_order();
+
+    // innerSP2 is not focusable, so Focus does not move.
+    assert!(!UIElement::focus(&inner2, FocusState::Keyboard));
+    assert!(is_focused(&root, &inner1));
+
+    assert!(UIElement::focus(&inner3, FocusState::Keyboard));
+    assert!(is_focused(&root, &inner3));
+    assert_eq!(
+        order(),
+        "[innerSP1LosingFocus:1][FocusManagerLosingFocus][innerSP3GettingFocus][FocusManagerGettingFocus][innerSP1LostFocus][FocusManagerLostFocus][innerSP3GotFocus][FocusManagerGotFocus]"
+    );
+}
+
+#[derive(Clone, Copy)]
+enum AsyncTarget {
+    Control,
+    StackPanel,
+    TextBlock,
+}
+
+fn focus_async_validation(
+    target: AsyncTarget,
+    should_cancel: bool,
+    expected_order: &str,
+) -> bool {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let element1 = ContentControl::create();
+    let sp = StackPanel::create();
+    let element2 = match target {
+        AsyncTarget::Control => ContentControl::create(),
+        AsyncTarget::StackPanel => {
+            let element = StackPanel::create();
+            element
+                .set_value(
+                    uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+                    Value::Bool(true),
+                )
+                .expect("IsTabStop");
+            element
+        }
+        AsyncTarget::TextBlock => {
+            let element = TextBlock::create();
+            element
+                .set_value(
+                    uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+                    Value::Bool(true),
+                )
+                .expect("IsTabStop");
+            element
+        }
+    };
+    let third = ContentControl::create();
+    let fourth = ContentControl::create();
+    support::append_child(&sp, &element2);
+    support::append_child(&sp, &third);
+    support::append_child(&panel, &element1);
+    support::append_child(&panel, &sp);
+    support::append_child(&panel, &fourth);
+    root.set_content(&panel);
+
+    assert!(UIElement::focus(&element1, FocusState::Keyboard));
+    reset_order();
+    watch_order(&element1, 1, "element1");
+    watch_order(&element2, 2, "element2");
+    watch_manager_order();
+    UIElement::add_handler(
+        &element2,
+        GETTING_FOCUS,
+        set_cancel_on_getting,
+        label(should_cancel as usize),
+        None,
+        false,
+    );
+
+    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
+    assert!(FocusManager::try_focus_async(
+        &element2,
+        FocusState::Keyboard,
+        on_async_focus,
+        std::ptr::null_mut()
+    ));
+    root.pump();
+    let result = ASYNC_RESULT
+        .with(|slot| *slot.borrow())
+        .expect("the callback ran on the pump");
+
+    assert_eq!(result.succeeded, !should_cancel);
+    if should_cancel {
+        assert!(is_focused(&root, &element1));
+    } else {
+        assert!(is_focused(&root, &element2));
+    }
+    assert_eq!(order(), expected_order);
+    result.succeeded
+}
+
+const ASYNC_SUCCESS_ORDER: &str = "[element1LosingFocus:1][FocusManagerLosingFocus][element2GettingFocus][FocusManagerGettingFocus][element1LostFocus][FocusManagerLostFocus][element2GotFocus][FocusManagerGotFocus]";
+const ASYNC_CANCEL_ORDER: &str =
+    "[element1LosingFocus:1][FocusManagerLosingFocus][element2GettingFocus][FocusManagerGettingFocus:Canceled]";
+
+/// FocusTests.VerifyTryFocusAsync.
+#[test]
+fn verify_try_focus_async() {
+    assert!(focus_async_validation(AsyncTarget::Control, false, ASYNC_SUCCESS_ORDER));
+}
+
+/// FocusTests.VerifyTryFocusAsyncForStackPanel.
+#[test]
+fn verify_try_focus_async_for_stack_panel() {
+    assert!(focus_async_validation(AsyncTarget::StackPanel, false, ASYNC_SUCCESS_ORDER));
+}
+
+/// FocusTests.VerifyTryFocusAsyncForTextBlock.
+#[test]
+fn verify_try_focus_async_for_text_block() {
+    assert!(focus_async_validation(AsyncTarget::TextBlock, false, ASYNC_SUCCESS_ORDER));
+}
+
+/// FocusTests.VerifyTryFocusAsyncUnsuccessful.
+#[test]
+fn verify_try_focus_async_unsuccessful() {
+    assert!(!focus_async_validation(AsyncTarget::Control, true, ASYNC_CANCEL_ORDER));
+}
+
+/// FocusTests.VerifyTryFocusAsyncUnsuccessfulForStackPanel.
+#[test]
+fn verify_try_focus_async_unsuccessful_for_stack_panel() {
+    assert!(!focus_async_validation(AsyncTarget::StackPanel, true, ASYNC_CANCEL_ORDER));
+}
+
+/// FocusTests.VerifyTryFocusAsyncUnsuccessfulForTextBlock.
+#[test]
+fn verify_try_focus_async_unsuccessful_for_text_block() {
+    assert!(!focus_async_validation(AsyncTarget::TextBlock, true, ASYNC_CANCEL_ORDER));
+}
+
+/// FocusTests.VerifyTryFocusAsyncFailsOnNonFocusableElements.
+#[test]
+fn verify_try_focus_async_fails_on_non_focusable_elements() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let button = ContentControl::create();
+    let sp = StackPanel::create();
+    let button2 = ContentControl::create();
+    let button3 = ContentControl::create();
+    let button4 = ContentControl::create();
+    support::append_child(&sp, &button2);
+    support::append_child(&sp, &button3);
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &sp);
+    support::append_child(&panel, &button4);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&button2, FocusState::Keyboard));
+
+    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
+    assert!(FocusManager::try_focus_async(
+        &panel,
+        FocusState::Keyboard,
+        on_async_focus,
+        std::ptr::null_mut()
+    ));
+    root.pump();
+    let result = ASYNC_RESULT
+        .with(|slot| *slot.borrow())
+        .expect("the callback ran on the pump");
+    assert!(!result.succeeded);
+    assert!(is_focused(&root, &button2));
+}
+
+/// FocusTests.ElementMovesToCorrectElementWhenFocusedElementCollapsed.
+#[test]
+fn element_moves_to_correct_element_when_focused_element_collapsed() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let first = ContentControl::create();
+    let nested = StackPanel::create();
+    let collapsed_button = ContentControl::create();
+    let not_collapsed_button = ContentControl::create();
+    let last = ContentControl::create();
+    support::append_child(&nested, &collapsed_button);
+    support::append_child(&nested, &not_collapsed_button);
+    support::append_child(&panel, &first);
+    support::append_child(&panel, &nested);
+    support::append_child(&panel, &last);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&collapsed_button, FocusState::Keyboard));
+
+    support::set_visibility(&collapsed_button, false);
+    root.pump();
+
+    assert!(is_focused(&root, &not_collapsed_button));
+}
+
+/// FocusTests.VerifyFocusBehaviorWithFocusDisabledUIElement.
+#[test]
+fn verify_focus_behavior_with_focus_disabled_uielement() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let outer_sp_button = ContentControl::create();
+    let inner_sp = StackPanel::create();
+    let inner_sp_button = ContentControl::create();
+    support::append_child(&inner_sp, &inner_sp_button);
+    support::append_child(&panel, &outer_sp_button);
+    support::append_child(&panel, &inner_sp);
+    root.set_content(&panel);
+
+    assert!(UIElement::focus(&outer_sp_button, FocusState::Programmatic));
+    // Default IsTabStop is false for UIElements: focusing the inner StackPanel focuses its
+    // first focusable child.
+    assert!(UIElement::focus(&inner_sp, FocusState::Programmatic));
+    assert!(is_focused(&root, &inner_sp_button));
+
+    inner_sp
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+            Value::Bool(true),
+        )
+        .expect("IsTabStop");
+    assert!(UIElement::focus(&inner_sp, FocusState::Programmatic));
+    assert!(is_focused(&root, &inner_sp));
 }
