@@ -41,6 +41,10 @@ use crate::content_root::ContentRoot;
 use crate::event_manager::{raise_routed_event, raise_tunneling_event};
 use crate::focus_events::{FocusNavigationDirection, FocusState};
 use crate::focus_manager::FocusManager;
+use crate::keyboard_accelerator_utility::{
+    is_key_valid_for_accelerators, map_virtual_key_modifiers_to_integers_modifiers,
+    process_global_accelerators,
+};
 use crate::live_tree::is_live;
 use crate::ui_element::is_ui_element;
 use crate::xy_focus::{
@@ -285,11 +289,10 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
     // same args, so a handled preview leaves Handled set and ordinary KeyDown handlers skip.
     raise_routed_event(&target, KEY_DOWN, &mut routed_args);
 
-    // Default processing, in KeyboardInputProcessor.cpp order (filled by later plans):
+    // Default processing, in KeyboardInputProcessor.cpp order:
     // - 05-15: Tab navigation (KeyboardInputProcessor.cpp:558-579,
     //   ContentRootEventListener::TabProcessingEventListener -> FocusManager::ProcessTabStop).
     // - 05-17: arrow and gamepad directional focus (KeyboardInputProcessor.cpp:596-630).
-    // - 05-18: global keyboard accelerators (KeyboardInputProcessor.cpp:181-185).
     // - 05-19: Escape and light-dismiss handling for popups.
     //
     // Tab is processed only when the key down is unhandled and neither Ctrl nor Alt is held
@@ -319,6 +322,20 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
         && is_live(&focused)
         && let Some(scope) = directional_focus_scope(&focused)
         && crate::focus_manager::try_directional_focus_in_root(root, direction, &scope)
+    {
+        routed_args.set_handled(true);
+    }
+
+    // KeyboardInputProcessor.cpp:181-185: once ProcessXCPKeydown returns unhandled, a key valid
+    // for accelerators runs the global accelerator search over the root's live tree — the
+    // accelerators with no `ScopeOwner` (`ProcessGlobalAccelerators`). The per-element
+    // `ProcessKeyboardAccelerators` pass over the KeyDown route is plan 05-18 Task 2.
+    if !routed_args.handled()
+        && is_key_valid_for_accelerators(
+            event.key,
+            map_virtual_key_modifiers_to_integers_modifiers(event.modifiers),
+        )
+        && process_global_accelerators(root, event.key, event.modifiers)
     {
         routed_args.set_handled(true);
     }

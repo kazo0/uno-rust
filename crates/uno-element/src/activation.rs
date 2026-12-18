@@ -163,6 +163,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Run::class_vtable(),                        // 527
     Span::class_vtable(),                       // 528
     Underline::class_vtable(),                  // 535
+    crate::keyboard_accelerator::KeyboardAccelerator::class_vtable(), // 618
     AddDeleteThemeTransition::class_vtable(),   // 677
     ContentThemeTransition::class_vtable(),     // 692
     DragItemThemeAnimation::class_vtable(),     // 703
