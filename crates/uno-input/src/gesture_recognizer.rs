@@ -6,7 +6,7 @@
 //! thread and has no `uno-element` dependency; time arrives in sample timestamps and through
 //! `uno-dispatch` timers driven by the host pump.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -14,7 +14,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use uno_types::Point;
 
-use crate::gesture::{Gesture, is_multi_tap_gesture};
+use crate::gesture::{
+    DragTracker, Gesture, HOLD_MIN_DELAY_MICROSECONDS, is_multi_tap_gesture,
+};
 use crate::gesture_settings::GestureSettings;
 use crate::pointer_sample::{DeviceType, PointerSample};
 
@@ -97,6 +99,8 @@ static NEXT_RECOGNIZER_KEY: AtomicUsize = AtomicUsize::new(1);
 thread_local! {
     static RECOGNIZERS: RefCell<HashMap<usize, Rc<RefCell<RecognizerState>>>> =
         RefCell::new(HashMap::new());
+    // The press for which a recogniser last raised Holding (Uno's static `_lastHeldPress`).
+    static LAST_HELD_PRESS: Cell<Option<(u64, u64)>> = const { Cell::new(None) };
 }
 
 /// Uno's `_lastSingleTap`: the pointer identifier (with buttons), timestamp and position of
@@ -111,7 +115,10 @@ pub(crate) struct LastTap {
 pub(crate) struct RecognizerState {
     pub(crate) key: usize,
     pub(crate) gesture_settings: GestureSettings,
+    pub(crate) suppresses_tap_on_hold: bool,
+    pub(crate) is_manipulation_or_drag_enabled: bool,
     pub(crate) gestures: HashMap<u64, Gesture>,
+    pub(crate) drag: Option<DragTracker>,
     pub(crate) last_single_tap: LastTap,
     pub(crate) events: Vec<GestureEvent>,
     pub(crate) notify: Option<(NotifyFn, usize)>,
@@ -135,6 +142,65 @@ impl RecognizerState {
             None
         }
     }
+
+    pub(crate) fn try_recognize_multi_tap(&mut self, down: &PointerSample) -> bool {
+        if self.gesture_settings.has(GestureSettings::DOUBLE_TAP)
+            && is_multi_tap_gesture(self.last_single_tap, down)
+        {
+            // The recogniser supports only double tap, even on UWP.
+            self.last_single_tap = LastTap::default();
+            self.push_event(
+                GestureEvent::Tapped {
+                    pointer_id: down.pointer_id,
+                    device: down.device,
+                    position: down.position,
+                    tap_count: 2,
+                },
+                false,
+            );
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn drag_down(&mut self, pointer: PointerSample) {
+        if !self.is_manipulation_or_drag_enabled {
+            return;
+        }
+        if let Some(mut previous) = self.drag.take() {
+            previous.complete(self);
+        }
+        self.drag = Some(DragTracker::new(self.gesture_settings, pointer));
+    }
+
+    pub(crate) fn drag_update(&mut self, points: &[PointerSample]) {
+        if let Some(mut drag) = self.drag.take() {
+            drag.update(self, points);
+            if !drag.is_completed() {
+                self.drag = Some(drag);
+            }
+        }
+    }
+
+    pub(crate) fn drag_up(&mut self, point: &PointerSample) {
+        if let Some(mut drag) = self.drag.take() {
+            drag.remove(self, point);
+            if !drag.is_completed() {
+                self.drag = Some(drag);
+            }
+        }
+    }
+}
+
+/// The recogniser state behind `key`, for a holding timer tick.
+pub(crate) fn recognizer_state(key: usize) -> Option<Rc<RefCell<RecognizerState>>> {
+    RECOGNIZERS.with(|r| r.borrow().get(&key).cloned())
+}
+
+/// Record that this recogniser raised Holding for a press (Uno's `_lastHeldPress`).
+pub(crate) fn record_held_press(pointer_identifier: u64, timestamp_us: u64) {
+    LAST_HELD_PRESS.with(|c| c.set(Some((pointer_identifier, timestamp_us))));
 }
 
 /// The internal gesture recogniser.
@@ -149,7 +215,10 @@ impl GestureRecognizer {
         let inner = Rc::new(RefCell::new(RecognizerState {
             key,
             gesture_settings: GestureSettings::TAP,
+            suppresses_tap_on_hold: false,
+            is_manipulation_or_drag_enabled: false,
             gestures: HashMap::new(),
+            drag: None,
             last_single_tap: LastTap::default(),
             events: Vec::new(),
             notify: None,
@@ -164,7 +233,18 @@ impl GestureRecognizer {
     }
 
     pub fn set_gesture_settings(&mut self, settings: GestureSettings) {
-        self.inner.borrow_mut().gesture_settings = settings;
+        let mut state = self.inner.borrow_mut();
+        state.gesture_settings = settings;
+        state.is_manipulation_or_drag_enabled =
+            settings.intersects(GestureSettings::MANIPULATIONS | GestureSettings::DRAG_AND_DROP);
+    }
+
+    pub fn suppresses_tap_on_hold(&self) -> bool {
+        self.inner.borrow().suppresses_tap_on_hold
+    }
+
+    pub fn set_suppresses_tap_on_hold(&mut self, suppresses: bool) {
+        self.inner.borrow_mut().suppresses_tap_on_hold = suppresses;
     }
 
     /// True while any pointer gesture is active (`IsActive`).
@@ -185,6 +265,22 @@ impl GestureRecognizer {
             && is_multi_tap_gesture(state.last_single_tap, sample)
     }
 
+    /// Uno's `IsLongPress`: the press lasted longer than `HoldMinDelayMicroseconds`.
+    pub fn is_long_press(pressed_timestamp_us: u64, current_timestamp_us: u64) -> bool {
+        current_timestamp_us.saturating_sub(pressed_timestamp_us) > HOLD_MIN_DELAY_MICROSECONDS
+    }
+
+    /// Uno's `IsHold`: the press is a hold when it outlasted the delay or a recogniser
+    /// already raised Holding for it.
+    pub fn is_hold(
+        pointer_identifier: u64,
+        pressed_timestamp_us: u64,
+        current_timestamp_us: u64,
+    ) -> bool {
+        Self::is_long_press(pressed_timestamp_us, current_timestamp_us)
+            || LAST_HELD_PRESS.with(|c| c.get() == Some((pointer_identifier, pressed_timestamp_us)))
+    }
+
     /// Feed a pointer-down sample.
     pub fn process_down_event(&mut self, sample: PointerSample) {
         self.with_state(|state| {
@@ -198,6 +294,7 @@ impl GestureRecognizer {
                 return;
             }
             state.gestures.insert(pointer_key, gesture);
+            state.drag_down(sample);
         });
     }
 
@@ -213,6 +310,7 @@ impl GestureRecognizer {
                     }
                 }
             }
+            state.drag_update(samples);
         });
     }
 
@@ -223,6 +321,7 @@ impl GestureRecognizer {
             if let Some(mut gesture) = state.gestures.remove(&pointer_key) {
                 gesture.process_up(state, sample);
             }
+            state.drag_up(&sample);
         });
     }
 
@@ -241,6 +340,9 @@ impl GestureRecognizer {
                     gesture.process_complete(state);
                 }
             }
+            if state.drag.as_ref().is_some_and(|drag| drag.pointer_id() == pointer_id) {
+                state.drag = None;
+            }
         });
     }
 
@@ -250,6 +352,9 @@ impl GestureRecognizer {
             let gestures = std::mem::take(&mut state.gestures);
             for (_, mut gesture) in gestures {
                 gesture.process_complete(state);
+            }
+            if let Some(mut drag) = state.drag.take() {
+                drag.complete(state);
             }
         });
     }
