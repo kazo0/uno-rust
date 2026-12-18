@@ -1,0 +1,28 @@
+{
+  "blob": "ae146a6d9682cffb82429217bedf3909c5441339",
+  "path": "src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Controls/Given_SystemFocusVisual.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Focused_Element_In_Scaled_Viewbox"
+    },
+    {
+      "disposition": "awaiting:phase8:ScrollViewer not ported",
+      "name": "When_Focused_Element_Scrolled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Focused_Element_Transformed"
+    },
+    {
+      "disposition": "awaiting:phase7:rotated focus visual follows the element transform (axis-aligned bounds placement differs)",
+      "name": "When_Focused_Element_With_Multiple_Parent_Transforms"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Keyboard_Focus"
+    }
+  ]
+}

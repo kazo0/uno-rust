@@ -63,7 +63,7 @@ fn is_control(element: &DependencyObject) -> bool {
 
 /// `FocusProperties::IsEnabled`: a `Control` reads `Control.IsEnabled` (default true);
 /// everything else is enabled.
-fn is_enabled(element: &DependencyObject) -> bool {
+pub(crate) fn is_enabled(element: &DependencyObject) -> bool {
     if is_control(element) {
         matches!(
             element.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)),

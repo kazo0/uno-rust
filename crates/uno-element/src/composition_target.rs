@@ -47,12 +47,15 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
     update_layout(root)?;
+    // The focus-visual overlay is rebuilt from the focused element after layout (plan 05-15)
+    // and attached above the content visual.
+    let focus_overlay = crate::focus_rect::update_overlay(root);
     let container = root.composition_root();
     if let Some(content) = root.root_visual() {
         // Leaving elements held by transition targets render on top of the live tree (WinUI's
         // TransitionRoot, D-07).
         let transition_targets = crate::transition_target::TransitionTarget::active_elements();
-        sync_visual_tree(&content, &container, &transition_targets);
+        sync_visual_tree(&content, &container, &transition_targets, focus_overlay.as_ref());
     } else {
         container.children().remove_all();
     }
@@ -121,6 +124,7 @@ fn sync_visual_tree(
     root: &Strong<DependencyObject>,
     root_container: &ContainerVisual,
     transition_targets: &[Strong<DependencyObject>],
+    focus_overlay: Option<&ContainerVisual>,
 ) {
     let mut desired: Vec<Visual> = vec![UIElement::visual(root)];
     desired.extend(
@@ -128,6 +132,9 @@ fn sync_visual_tree(
             .iter()
             .map(|target| UIElement::visual(target)),
     );
+    if let Some(overlay) = focus_overlay {
+        desired.push(overlay.as_visual().clone());
+    }
     reconcile_children(root_container.as_visual(), &desired);
     sync_subtree(root);
     for target in transition_targets {
