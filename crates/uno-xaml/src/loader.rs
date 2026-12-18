@@ -22,7 +22,7 @@ use uno_styling::ResourceDictionary;
 use uno_styling::resource_dictionary::{XamlLoadError, install_xaml_loader};
 
 use crate::context::ParseOptions;
-use crate::error::XamlParseError;
+use crate::error::{XamlParseError, XamlParseException};
 use crate::node::SourcePos;
 use crate::object_writer;
 use crate::parser;
@@ -56,6 +56,23 @@ impl XamlError {
     /// The message, without the position.
     pub fn message(&self) -> &str {
         &self.position().message
+    }
+
+    /// The error as the `XamlParseException` WinUI raises, position preserved (a markup
+    /// extension failure is reported at the extension, its message already names the cause).
+    pub fn to_exception(&self) -> XamlParseException {
+        self.position().clone()
+    }
+
+    /// `file:line:column: message`, the string `uno_last_error` reports for a failed load.
+    pub fn last_error_string(&self) -> String {
+        self.to_exception().to_string()
+    }
+}
+
+impl From<XamlError> for XamlParseException {
+    fn from(error: XamlError) -> Self {
+        error.to_exception()
     }
 }
 

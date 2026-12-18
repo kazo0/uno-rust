@@ -19,7 +19,7 @@ pub mod scanner;
 pub mod type_registry;
 
 pub use context::ParseOptions;
-pub use error::XamlParseError;
+pub use error::{XamlParseError, XamlParseException};
 pub use loader::{
     XamlError, XamlReader, install_styling_loader, load_dictionary_from_string,
     load_dictionary_from_uri, resolve_uri,
