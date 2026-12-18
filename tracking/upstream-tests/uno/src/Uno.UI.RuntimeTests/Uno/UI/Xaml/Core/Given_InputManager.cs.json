@@ -9,51 +9,51 @@
       "name": "Verify_Initialized"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation modes and ScrollViewer scrolling (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationDisabled"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationInertial_Then_AllSubsequentEventsIgnored"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation, inertia and ScrollViewer scrolling (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationInertial_Then_ReverseScrollWorks"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationInertial_Then_SubsequentManipulationStillPassingThrough"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and UIElement manipulation (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMixedWithUIElementManipulationInDifferentDirection_Then_TopMostWins"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and UIElement manipulation (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMixedWithUIElementManipulation_Then_TopMostWins"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and UIElement manipulation (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMixedWithUIElementManipulation_Then_TopMostWinsAndChainingWorks"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMultipleWithInertia_Then_RunsIndependently"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation and inertia (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMultipleWithMultipleInertia_Then_RunsIndependently"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMultiple_Then_RunsIndependently"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulationMultiple_Then_RunsIndependently_2"
     },
     {
-      "disposition": "awaiting:05-10:needs direct manipulation engine (plan 05-10)",
+      "disposition": "n/a:no-system-direct-manipulation-in-this-port",
       "name": "When_DirectManipulation_Then_AllTreeSetOverAndPressedFalse"
     },
     {
@@ -61,7 +61,7 @@
       "name": "When_Hover_No_Delay_For_VisualState_Update"
     },
     {
-      "disposition": "awaiting:05-10:needs manipulation events and inertia (plan 05-10)",
+      "disposition": "ported",
       "name": "When_LeaveElementWhileManipulating_Then_CaptureNotLost"
     },
     {
@@ -69,7 +69,7 @@
       "name": "When_LeaveElementWithCapture_Then_PointerEnterLeaveOnlyOnCapturedElement_And_EnterRaisedOnCaptureLost"
     },
     {
-      "disposition": "awaiting:05-10:needs ManipulationStarting (manipulation engine) and weak-reference collection (plan 05-10)",
+      "disposition": "ported",
       "name": "When_ManipulableElementReleasedAndRemoved_Then_Collected"
     },
     {

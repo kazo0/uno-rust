@@ -41,6 +41,9 @@ pub(crate) struct RootInputState {
     pub(crate) captures: crate::pointer_capture::PointerCaptureRegistry,
     /// The cursor shape last sent to the host for this root (only a change is sent).
     pub(crate) cursor_shape: Option<u32>,
+    /// Gesture bookkeeping for this root: last hit source per pointer and the gestures already
+    /// raised in the current pointer sequence (plan 05-10).
+    pub(crate) gesture: crate::gesture_input::GestureRootState,
     /// Events queued by handlers that re-entered `window_input` during a dispatch.
     queue: VecDeque<OwnedInputEvent>,
     /// Whether a dispatch is currently running for this root.

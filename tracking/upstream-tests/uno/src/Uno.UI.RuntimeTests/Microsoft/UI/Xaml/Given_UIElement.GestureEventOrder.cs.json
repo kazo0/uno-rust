@@ -1,0 +1,40 @@
+{
+  "blob": "11a7ff1c41402ebe1cc5341690322b73aee1965e",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.GestureEventOrder.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Handler_Throws_Then_Release_Completes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RightTapped_Ancestor_Is_Not_RightTapped_Twice"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RightTapped_Then_Raised_After_PointerReleased_Bubbled_And_Before_ContextRequested"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tapped_Ancestor_Is_Not_Tapped_Twice"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tapped_Handler_Moves_Focus_Outside_ScrollViewer_ScrollViewer_Does_Not_Steal_It"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tapped_Then_Raised_After_PointerReleased_Bubbled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tapped_With_Capture_Then_Raised_Before_PointerCaptureLost"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Touch_Held_Then_RightTapped_Raised_After_PointerReleased_Bubbled"
+    }
+  ]
+}

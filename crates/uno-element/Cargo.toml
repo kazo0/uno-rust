@@ -13,6 +13,7 @@ uno-types.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
 uno-dispatch.workspace = true
+uno-input.workspace = true
 uno-composition.workspace = true
 uno-gfx.workspace = true
 uno-text.workspace = true

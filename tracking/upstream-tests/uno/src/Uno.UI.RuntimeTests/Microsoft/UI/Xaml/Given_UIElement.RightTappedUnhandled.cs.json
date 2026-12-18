@@ -1,0 +1,28 @@
+{
+  "blob": "269c8eb7245ed6c9926bdee3396c73f9563698d2",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.RightTappedUnhandled.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "name": "When_InvokeRightTappedUnhandled_Called_Virtual_Method_Executes"
+    },
+    {
+      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "name": "When_OnRightTappedUnhandled_Does_Not_Handle_Bubbles_To_Parent"
+    },
+    {
+      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "name": "When_OnRightTappedUnhandled_Sets_Handled_Bubbling_Stops"
+    },
+    {
+      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "name": "When_RightTapped_Handled_OnRightTappedUnhandled_Not_Called"
+    },
+    {
+      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "name": "When_RightTapped_Not_Handled_OnRightTappedUnhandled_Is_Called"
+    }
+  ]
+}

@@ -140,13 +140,17 @@ impl DispatcherQueue {
         DispatcherQueue { inner }
     }
 
-    /// The queue created on the current thread, or `None` when there is none.
+    /// The queue created on the current thread, or `None` when there is none (or when the
+    /// thread-local is already being destroyed at thread exit).
     pub fn get_for_current_thread() -> Option<DispatcherQueue> {
-        CURRENT.with(|c| {
-            let b = c.borrow();
-            let state = b.as_ref()?;
-            Some(DispatcherQueue { inner: state.weak.upgrade()? })
-        })
+        CURRENT
+            .try_with(|c| {
+                let b = c.borrow();
+                let state = b.as_ref()?;
+                Some(DispatcherQueue { inner: state.weak.upgrade()? })
+            })
+            .ok()
+            .flatten()
     }
 
     /// True only on the thread that created the queue.

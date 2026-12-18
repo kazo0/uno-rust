@@ -456,6 +456,10 @@ impl Default for GestureRecognizer {
 impl Drop for GestureRecognizer {
     fn drop(&mut self) {
         let key = self.inner.borrow().key;
-        RECOGNIZERS.with(|r| r.borrow_mut().remove(&key));
+        // The recogniser may be dropped from another thread-local's destructor at thread exit;
+        // the registry may already be gone then, and there is nothing left to unregister.
+        let _ = RECOGNIZERS.try_with(|r| {
+            r.borrow_mut().remove(&key);
+        });
     }
 }

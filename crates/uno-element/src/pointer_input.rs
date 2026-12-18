@@ -166,13 +166,34 @@ fn chain_at(root: &ContentRoot, point: Point) -> Vec<Strong<DependencyObject>> {
     let Some(hit) = top_most_element_at(root, point) else {
         return Vec::new();
     };
-    let mut chain = vec![hit.clone()];
-    let mut current = hit;
+    ancestor_chain(&hit)
+}
+
+/// `element` followed by its ancestors, leaf first.
+fn ancestor_chain(element: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+    let mut chain = vec![element.clone()];
+    let mut current = element.clone();
     while let Some(parent) = current.parent() {
         chain.push(parent.clone());
         current = parent;
     }
     chain
+}
+
+/// Feeds one routed pointer event into the route's gesture recognisers and raises whatever
+/// gesture or manipulation events they queued (TREE-05, D-12). Called after the pointer event
+/// has been routed, so a tap follows `PointerReleased` bubbling to the root.
+fn feed_and_raise(
+    root: &ContentRoot,
+    route: &[Strong<DependencyObject>],
+    kind: crate::gesture_input::FeedKind,
+    event: &InputEvent<'_>,
+    point: &PointerPoint,
+) {
+    let pointer = pointer_from_event(event);
+    let root_state = root.state();
+    crate::gesture_input::feed_route(root_state, route, kind, &pointer, point);
+    crate::gesture_input::raise_pending(root_state);
 }
 
 /// Upgrades the weak over chain stored for `pointer_id`, dropping dead references.
@@ -300,7 +321,7 @@ fn update_enter_exit(
 /// Whether `element` can still receive the pointer event being raised on it: it is live and
 /// it and every ancestor pass the hit-test gate (`IsEnabledAndVisibleForHitTest`; a disabled
 /// `Control` hides its subtree, WinUI `CUIElement::IsHitTestVisible`).
-fn can_receive(element: &Strong<DependencyObject>) -> bool {
+pub(crate) fn can_receive(element: &Strong<DependencyObject>) -> bool {
     if !is_live(element) {
         return false;
     }
@@ -505,6 +526,13 @@ fn process_move(
             enter_exit_handled
         };
         update_cursor(root, state, event, Some(&owner), None);
+        feed_and_raise(
+            root,
+            &ancestor_chain(&owner),
+            crate::gesture_input::FeedKind::Move,
+            event,
+            &point,
+        );
         return InputResult { handled };
     }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
@@ -516,6 +544,7 @@ fn process_move(
         None => enter_exit_handled,
     };
     update_cursor(root, state, event, None, hit.as_ref());
+    feed_and_raise(root, &new_chain, crate::gesture_input::FeedKind::Move, event, &point);
     InputResult { handled }
 }
 
@@ -537,6 +566,13 @@ fn process_down(
             enter_exit_handled
         };
         update_cursor(root, state, event, Some(&owner), None);
+        feed_and_raise(
+            root,
+            &ancestor_chain(&owner),
+            crate::gesture_input::FeedKind::Down,
+            event,
+            &point,
+        );
         return InputResult { handled };
     }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
@@ -549,6 +585,7 @@ fn process_down(
         None => enter_exit_handled,
     };
     update_cursor(root, state, event, None, hit.as_ref());
+    feed_and_raise(root, &new_chain, crate::gesture_input::FeedKind::Down, event, &point);
     InputResult { handled }
 }
 
@@ -574,9 +611,24 @@ fn process_up(
     });
 
     let mut handled = false;
+    let up_route: Vec<Strong<DependencyObject>> = release_source
+        .as_ref()
+        .map(ancestor_chain)
+        .unwrap_or_default();
     if let Some(source) = &release_source {
         handled = raise_bubbling(source, RELEASED, event, point);
     }
+    // Gestures recognised for the release are raised after PointerReleased has bubbled to the
+    // root, and before the capture is released and touch exits (Uno
+    // RaiseTappedAfterPointerReleased; WinUI InputServices.cpp). The route may be empty when
+    // the pointer was released outside the element; the pressed route is still fed.
+    feed_and_raise(
+        root,
+        &up_route,
+        crate::gesture_input::FeedKind::Up,
+        event,
+        &point,
+    );
 
     if owner.is_some() {
         // The release ends the capture after PointerReleased (WinUI CleanPointerProcessingState).
@@ -648,9 +700,17 @@ fn process_cancel(
         .or_else(|| old_chain.first().cloned());
     let leaf = source.filter(can_receive);
     let mut handled = false;
+    let cancel_route = leaf.as_ref().map(ancestor_chain).unwrap_or_default();
     if let Some(leaf) = &leaf {
         handled = raise_bubbling(leaf, CANCELED, event, point);
     }
+    feed_and_raise(
+        root,
+        &cancel_route,
+        crate::gesture_input::FeedKind::Cancel,
+        event,
+        &point,
+    );
     if owner.is_some()
         && let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point)
     {

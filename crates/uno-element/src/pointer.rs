@@ -224,12 +224,26 @@ impl PointerRoutedEventArgs {
 
 /// Maps a window point into `element`'s local space: the inverse of `transform_to_visual`
 /// (`element local -> tree root`). A singular or non-finite matrix leaves the point unchanged.
-fn window_to_element(element: &Strong<DependencyObject>, point: Point) -> Point {
+pub(crate) fn window_to_element(element: &Strong<DependencyObject>, point: Point) -> Point {
     let matrix = crate::ui_element::UIElement::transform_to_visual(element, None);
     let inverse = invert_matrix(&matrix);
     Point {
         x: point.x * inverse.m11 + point.y * inverse.m21 + inverse.offset_x,
         y: point.x * inverse.m12 + point.y * inverse.m22 + inverse.offset_y,
+    }
+}
+
+/// Maps a window-space vector (a delta or velocity) into `element`'s local space: the linear
+/// part of the inverse of `transform_to_visual`, with no translation applied.
+pub(crate) fn window_vector_to_element(
+    element: &Strong<DependencyObject>,
+    vector: Point,
+) -> Point {
+    let matrix = crate::ui_element::UIElement::transform_to_visual(element, None);
+    let inverse = invert_matrix(&matrix);
+    Point {
+        x: vector.x * inverse.m11 + vector.y * inverse.m21,
+        y: vector.x * inverse.m12 + vector.y * inverse.m22,
     }
 }
 
