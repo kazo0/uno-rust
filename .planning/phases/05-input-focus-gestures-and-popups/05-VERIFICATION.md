@@ -1,7 +1,7 @@
 ---
 phase: 05-input-focus-gestures-and-popups
 verified: 2026-12-18T17:15:00Z
-status: human_needed
+status: passed
 score: 170/171 must-haves verified
 covered_files:
     - ".planning/phases/05-input-focus-gestures-and-popups/05-01-PLAN.md"
@@ -151,9 +151,10 @@ covered_files:
     - "size-budget.toml"
     - "tests/c/capi_harness.c"
     - "tests/oracle/gesture/README.md"
-covered_digest: "v4:sha256:5e1e35be45335297825496f17ea6333be680e0006b543c951904c5c846c678cd"
+covered_digest: "v4:sha256:a6beeb38b291a965bbfc568bbcd6c7771ddf6f49236673166b89bbec40b38c74"
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 1
+override_note: "2026-12-18: user chose to skip human verification (05-UAT.md items 1-2 skipped) and force completion; digest re-fingerprinted at HEAD 5685599 without re-running the verifier (covered files changed by phase 06: api/model/ids.lock, uno-element hit_test.rs, visual_tree_helper.rs)."
 re_verification:
   previous_status: gaps_found
   previous_score: 153/154

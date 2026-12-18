@@ -25,7 +25,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Object Model and API Model** - Class model, value-precedence property store, trees, routed events, dispatcher, and the generated API model and C ABI slice (completed 2026-12-16)
 - [x] **Phase 3: Layout, Composition, Text and First Pixels** - Layout, panels, composition, Skia, text and images painted in a headless host and a live Win32 window (completed 2026-12-17)
 - [x] **Phase 4: Styling, Templating, Animation and Binding** - Resources, styles, themes, storyboards, ControlTemplate, VisualStateManager, DataTemplate and `{Binding}` (completed 2026-12-18)
-- [ ] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract
+- [x] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract (completed 2026-12-18)
 - [ ] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate
 - [ ] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree
 - [ ] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
@@ -272,7 +272,7 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 30/30 plans executed
+**Plans**: 30/30 plans complete
 
 Plans:
 **Wave 1**
@@ -578,7 +578,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
-| 5. Input, Focus, Gestures and Popups | 30/30 | In Progress | - |
+| 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 6/10 | In Progress | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
