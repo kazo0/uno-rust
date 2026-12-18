@@ -272,7 +272,7 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 24/26 plans executed
+**Plans**: 25/26 plans executed
 
 Plans:
 **Wave 1**
@@ -330,7 +330,7 @@ Plans:
 - [x] 05-21: Wave 15 - ToolTip and ToolTipService (TREE-08)
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 05-22: Wave 16 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
+- [x] 05-22: Wave 16 - Access keys: display mode, scopes, AccessKeyManager (TREE-06)
 
 **Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 05-23: Wave 17 - KeyTip visuals for access keys with WinUI placement (TREE-06)
@@ -475,7 +475,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
-| 5. Input, Focus, Gestures and Popups | 24/26 | In Progress | - |
+| 5. Input, Focus, Gestures and Popups | 25/26 | In Progress | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
