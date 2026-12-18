@@ -15,15 +15,20 @@
 //! `Ok(None)`; the loader never resolves a theme resource once and drops it (Pitfall 2).
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::PROP_SETTER_VALUE;
+use uno_binding::{
+    Binding, BindingMode, BindingOperations, RelativeSource, RelativeSourceMode,
+    UpdateSourceTrigger,
+};
+use uno_element::{TemplateBinding, TemplateContext};
+use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_BINDING_CONVERTER, PROP_BINDING_RELATIVESOURCE, PROP_SETTER_VALUE};
 use uno_props::{BaseSource, DependencyObject, MarkupExtensionError, Theme, Value};
 use uno_styling::{ResourceKey, ResourceScope, framework_theming};
-use uno_element::TemplateContext;
 
 use crate::error::XamlParseError;
 use crate::namespace::{self, XamlNamespace};
 use crate::node::SourcePos;
+use crate::type_registry;
 
 /// Deepest `{...}` nesting accepted in one attribute value (T-06-03).
 pub const MAX_MARKUP_NESTING: usize = 32;
@@ -385,20 +390,29 @@ impl<'a> MarkupContext<'a> {
 enum Builtin {
     StaticResource,
     ThemeResource,
+    Binding,
+    TemplateBinding,
+    RelativeSource,
     Null,
+    Type,
 }
 
 fn builtin(value: &MarkupExtensionValue, ctx: &MarkupContext<'_>) -> Option<Builtin> {
     match (ctx.namespace(value.prefix()), value.local_name()) {
         (XamlNamespace::Presentation, "StaticResource") => Some(Builtin::StaticResource),
         (XamlNamespace::Presentation, "ThemeResource") => Some(Builtin::ThemeResource),
+        (XamlNamespace::Presentation, "Binding") => Some(Builtin::Binding),
+        (XamlNamespace::Presentation, "TemplateBinding") => Some(Builtin::TemplateBinding),
+        (XamlNamespace::Presentation, "RelativeSource") => Some(Builtin::RelativeSource),
         (XamlNamespace::Xaml, "Null") => Some(Builtin::Null),
+        (XamlNamespace::Xaml, "Type") => Some(Builtin::Type),
         _ => None,
     }
 }
 
 /// Dispatches one markup extension. `Ok(Some(value))` is a value for the caller to assign;
-/// `Ok(None)` means the extension applied itself (a live `ThemeResource`) or provided no value.
+/// `Ok(None)` means the extension applied itself (a live `ThemeResource`, an attached `Binding`,
+/// a recorded `TemplateBinding`) or provided no value.
 pub fn resolve_markup_extension(
     value: &MarkupExtensionValue,
     ctx: &mut MarkupContext<'_>,
@@ -412,7 +426,11 @@ pub fn resolve_markup_extension(
             }
         }
         Some(Builtin::ThemeResource) => theme_resource(value, ctx),
+        Some(Builtin::Binding) => binding(value, ctx),
+        Some(Builtin::TemplateBinding) => template_binding(value, ctx),
+        Some(Builtin::RelativeSource) => relative_source(value),
         Some(Builtin::Null) => Ok(Some(Value::Null)),
+        Some(Builtin::Type) => x_type(value, ctx),
         None => Err(MarkupExtensionError::UnknownExtension(value.name.clone())),
     }
 }
@@ -491,4 +509,194 @@ fn theme_resource(
         return Err(MarkupExtensionError::UnresolvedResource(key));
     }
     Ok(None)
+}
+
+fn invalid(message: String) -> MarkupExtensionError {
+    MarkupExtensionError::InvalidArgument(message)
+}
+
+fn argument_text<'v>(
+    value: &MarkupExtensionValue,
+    key: &str,
+    argument: &'v MarkupArgument,
+) -> Result<&'v str, MarkupExtensionError> {
+    match argument {
+        MarkupArgument::Text(text) => Ok(text),
+        MarkupArgument::Extension(_) => Err(invalid(format!("{}: {key} must be text", value.name))),
+    }
+}
+
+/// The value of one argument: text as a string, a nested extension through its own dispatch.
+/// A nested extension provides a value; it never applies itself to the outer target.
+fn argument_value(
+    argument: &MarkupArgument,
+    ctx: &mut MarkupContext<'_>,
+) -> Result<Value, MarkupExtensionError> {
+    match argument {
+        MarkupArgument::Text(text) => Ok(Value::Str(text.as_str().into())),
+        MarkupArgument::Extension(nested) => {
+            let property = ctx.property.take();
+            let provided = resolve_markup_extension(nested, ctx);
+            ctx.property = property;
+            provided?.ok_or_else(|| invalid(format!("{} provides no value", nested.name)))
+        }
+    }
+}
+
+/// A `prefix:Name` or bare type name resolved in the namespaces in scope.
+fn resolve_type_name(name: &str, ctx: &MarkupContext<'_>) -> Option<TypeIndex> {
+    let (prefix, local) = match name.split_once(':') {
+        Some((prefix, local)) => (Some(prefix), local),
+        None => (None, name),
+    };
+    type_registry::resolve_type(ctx.namespace(prefix), local)
+}
+
+fn parse_enum<T: Copy>(
+    key: &str,
+    text: &str,
+    names: &[(&str, T)],
+) -> Result<T, MarkupExtensionError> {
+    names
+        .iter()
+        .find_map(|(name, item)| name.eq_ignore_ascii_case(text).then_some(*item))
+        .ok_or_else(|| invalid(format!("Binding.{key}: unknown value '{text}'")))
+}
+
+/// `{Binding ...}`: builds a `Binding` with every argument applied through its own setters,
+/// then attaches it through `BindingOperations` (never writes the value once). On a
+/// `Setter.Value` or with no target property the `Binding` object is the provided value.
+fn binding(
+    value: &MarkupExtensionValue,
+    ctx: &mut MarkupContext<'_>,
+) -> Result<Option<Value>, MarkupExtensionError> {
+    let binding = Binding::create();
+    let wrap = |key: &str, result: Result<(), uno_props::PropertyError>| {
+        result.map_err(|error| invalid(format!("Binding.{key}: {error:?}")))
+    };
+    match value.positional.as_slice() {
+        [] => {}
+        [path] => wrap("Path", Binding::set_path(&binding, argument_text(value, "Path", path)?))?,
+        _ => return Err(invalid("Binding takes at most one positional argument".to_owned())),
+    }
+    for (key, argument) in &value.named {
+        let result = match key.as_str() {
+            "Path" => Binding::set_path(&binding, argument_text(value, key, argument)?),
+            "Mode" => Binding::set_mode(
+                &binding,
+                parse_enum(key, argument_text(value, key, argument)?, &[
+                    ("OneWay", BindingMode::OneWay),
+                    ("OneTime", BindingMode::OneTime),
+                    ("TwoWay", BindingMode::TwoWay),
+                ])?,
+            ),
+            "UpdateSourceTrigger" => Binding::set_update_source_trigger(
+                &binding,
+                parse_enum(key, argument_text(value, key, argument)?, &[
+                    ("Default", UpdateSourceTrigger::Default),
+                    ("PropertyChanged", UpdateSourceTrigger::PropertyChanged),
+                    ("Explicit", UpdateSourceTrigger::Explicit),
+                    ("LostFocus", UpdateSourceTrigger::LostFocus),
+                ])?,
+            ),
+            "ElementName" => Binding::set_element_name(&binding, argument_text(value, key, argument)?),
+            "ConverterLanguage" => {
+                Binding::set_converter_language(&binding, argument_text(value, key, argument)?)
+            }
+            "Source" => Binding::set_source(&binding, argument_value(argument, ctx)?),
+            "RelativeSource" => binding.set_value(
+                PropertyIndex(PROP_BINDING_RELATIVESOURCE),
+                argument_value(argument, ctx)?,
+            ),
+            "Converter" => binding.set_value(
+                PropertyIndex(PROP_BINDING_CONVERTER),
+                argument_value(argument, ctx)?,
+            ),
+            "ConverterParameter" => {
+                Binding::set_converter_parameter(&binding, argument_value(argument, ctx)?)
+            }
+            "FallbackValue" => Binding::set_fallback_value(&binding, argument_value(argument, ctx)?),
+            "TargetNullValue" => {
+                Binding::set_target_null_value(&binding, argument_value(argument, ctx)?)
+            }
+            other => return Err(invalid(format!("Binding has no argument '{other}'"))),
+        };
+        wrap(key, result)?;
+    }
+    match ctx.property {
+        Some(property) if !ctx.is_setter_value() => {
+            BindingOperations::set_binding(&ctx.target, property, &binding);
+            Ok(None)
+        }
+        _ => Ok(Some(Value::Object(binding))),
+    }
+}
+
+/// `{RelativeSource Self}` / `{RelativeSource Mode=TemplatedParent}`. The mode resolves when
+/// the binding attaches: `TemplatedParent` finds a source only on a template member.
+fn relative_source(value: &MarkupExtensionValue) -> Result<Option<Value>, MarkupExtensionError> {
+    let mode = match text_argument(value, "Mode", 0)? {
+        Some("Self") => RelativeSourceMode::Self_,
+        Some("TemplatedParent") => RelativeSourceMode::TemplatedParent,
+        Some(other) => return Err(invalid(format!("RelativeSource: unknown mode '{other}'"))),
+        None => return Err(invalid("RelativeSource needs a mode".to_owned())),
+    };
+    Ok(Some(Value::Object(RelativeSource::create(mode))))
+}
+
+/// The templated-parent property a `{TemplateBinding}` follows: `Owner.Property`, or a name on
+/// the template's target type (or the templated parent's type).
+fn template_source_property(
+    name: &str,
+    ctx: &MarkupContext<'_>,
+) -> Result<PropertyIndex, MarkupExtensionError> {
+    let (owner, property) = match name.rsplit_once('.') {
+        Some((owner, property)) => (
+            resolve_type_name(owner, ctx)
+                .ok_or_else(|| invalid(format!("TemplateBinding: unknown type '{owner}'")))?,
+            property,
+        ),
+        None => (
+            ctx.target_type
+                .or_else(|| ctx.template.as_ref()?.templated_parent().map(|p| p.type_index()))
+                .ok_or(MarkupExtensionError::NotInTemplate)?,
+            name,
+        ),
+    };
+    type_registry::resolve_property(owner, property)
+        .ok_or_else(|| invalid(format!("TemplateBinding: unknown property '{name}'")))
+}
+
+/// `{TemplateBinding Property}`: recorded on the template instance (attached once the tree is
+/// wired), or a `TemplateBinding` markup object on a `Setter.Value`.
+fn template_binding(
+    value: &MarkupExtensionValue,
+    ctx: &mut MarkupContext<'_>,
+) -> Result<Option<Value>, MarkupExtensionError> {
+    let name = text_argument(value, "Property", 0)?
+        .ok_or_else(|| invalid("TemplateBinding needs a property".to_owned()))?;
+    let source = template_source_property(name, ctx)?;
+    let property = match ctx.property {
+        Some(property) if !ctx.is_setter_value() => property,
+        _ => return Ok(Some(Value::Object(TemplateBinding::create(source)))),
+    };
+    let Some(template) = ctx.template.as_mut() else {
+        return Err(MarkupExtensionError::NotInTemplate);
+    };
+    template.template_bind(&ctx.target, property, source);
+    Ok(None)
+}
+
+/// `{x:Type Name}`: the full type name (see [`type_name_index`]).
+fn x_type(
+    value: &MarkupExtensionValue,
+    ctx: &MarkupContext<'_>,
+) -> Result<Option<Value>, MarkupExtensionError> {
+    let name = text_argument(value, "TypeName", 0)?
+        .ok_or_else(|| invalid("x:Type needs a type name".to_owned()))?;
+    let ty = resolve_type_name(name, ctx)
+        .ok_or_else(|| MarkupExtensionError::UnknownType(name.to_owned()))?;
+    let info = metadata_api::type_info(ty)
+        .ok_or_else(|| MarkupExtensionError::UnknownType(name.to_owned()))?;
+    Ok(Some(Value::Str(info.name().into())))
 }
