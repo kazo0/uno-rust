@@ -6,8 +6,6 @@
 //!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp (gesture raise order)
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.GestureEventOrder.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.RightTappedUnhandled.cs
-//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_GestureRecognizer.cs
-//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.Manipulations.cs
 //!
 //! **Uno recognises, WinUI routes (D-12).** Recognition thresholds and inertia curves live only
 //! in `uno-input`; this module converts a `PointerPoint` into a `PointerSample`, feeds the

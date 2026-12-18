@@ -45,11 +45,11 @@
       "name": "Check_DataContext_Propagation"
     },
     {
-      "disposition": "awaiting:05-10:tapped/right-tapped gesture routing arrives with the gesture recognizer (plan 05-10)",
+      "disposition": "ported",
       "name": "Nested_Element_Tapped"
     },
     {
-      "disposition": "awaiting:05-10:double-tapped gesture routing arrives with the gesture recognizer (plan 05-10)",
+      "disposition": "ported",
       "name": "Parent_DoubleTapped_When_Child_Has_Tapped"
     },
     {
