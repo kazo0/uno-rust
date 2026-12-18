@@ -6,12 +6,13 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue, DispatcherQueuePriority};
-use uno_element::{ContentRoot, InputError, InputResult, composition_target, window_input};
+use uno_element::{ContentRoot, InputError, InputResult, Window, composition_target, window_input};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
@@ -218,7 +219,7 @@ impl From<InputError> for HostError {
 /// output (APP-04, D-07).
 pub struct HeadlessHost {
     dispatcher: DispatcherQueue,
-    root: ContentRoot,
+    root: Rc<ContentRoot>,
     factory: SkiaDrawingFactory,
     target: Option<Box<dyn SoftwareRenderTarget>>,
     size_px: (u32, u32),
@@ -241,7 +242,7 @@ impl HeadlessHost {
             wake: noop_wake,
             request_frame: record_frame_request,
         });
-        let root = ContentRoot::new();
+        let root = Rc::new(ContentRoot::new());
         root.set_size(SizeF {
             width: width_dip,
             height: height_dip,
@@ -249,6 +250,8 @@ impl HeadlessHost {
         root.set_rasterization_scale(scale);
         root.set_host_window(HOST_WINDOW_TOKEN);
         crate::input::install_recording_services();
+        // `Application::start` creates its window through this seam (D-06).
+        uno_element::window::install_window_factory();
         install_image_decoder(factory.create_image_decoder());
         uno_imaging::set_display_scale(f64::from(scale));
         install_package_loader(&default_package_root())?;
@@ -296,6 +299,14 @@ impl HeadlessHost {
         let timestamp = self.clock_ns;
         self.clock_ns += INPUT_STEP_NS;
         timestamp
+    }
+
+    /// Binds a core `Window` (APP-01, D-06) to this host's content root on the fake clock: the
+    /// root takes the window's content, and `Window::activate` asks for a frame that the next
+    /// [`HeadlessHost::run_until_idle`] renders.
+    pub fn bind_window(&mut self, window: &DependencyObject) -> Result<(), HostError> {
+        Window::bind_content_root(window, Rc::clone(&self.root))?;
+        Ok(())
     }
 
     /// Sets the window content (the content root's root visual).

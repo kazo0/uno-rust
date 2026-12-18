@@ -16,8 +16,14 @@
 //! returns `E_NOT_SUPPORTED` after app.xaml has loaded) and drives the theme walk. The
 //! deviation is recorded in `tracking/deviations/04-05-application-requested-theme-runtime-set.md`.
 //! `Application.Resources` is the application-level dictionary seam `resource_resolver` reads.
+//!
+//! Launch (APP-01, D-05/D-06): `Application::start_with_object` installs the app object as
+//! `Current`, creates the app's `Window` through the constructor seam `uno-element` installs
+//! (`install_window_factory`; this crate never depends on `uno-element`), then runs the app
+//! subclass's `on_launched` slot (Uno `Application.InvokeOnLaunched`).
+//! Every thread-local is copied out before a slot runs, so no borrow is held across it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_base::Strong;
@@ -26,7 +32,10 @@ use uno_meta::tables::{
     PROP_APPLICATION_DEBUGSETTINGS, PROP_APPLICATION_REQUESTEDTHEME, PROP_APPLICATION_RESOURCES,
     TYPE_APPLICATION, TYPE_DEPENDENCYOBJECT,
 };
-use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, Theme, Value};
+use uno_props::{
+    ClassVTable, DependencyObject, LaunchActivatedEventArgs, LocalValue, PropertyChange,
+    PropertyError, Theme, Value,
+};
 
 use crate::debug_settings::DebugSettings;
 use crate::framework_theming;
@@ -49,12 +58,60 @@ pub(crate) static APPLICATION_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
+/// The window constructor seam (D-06): `uno-element` owns `Window` and installs its
+/// constructor and close entry here, so `Application` owns its window without a crate cycle.
+#[derive(Clone, Copy)]
+pub struct WindowFactory {
+    /// Creates the app's `Window` (`Window()` constructor).
+    pub create: fn() -> Strong<DependencyObject>,
+    /// Closes a window created by `create` (`Window.Close`), used by `Application::exit`.
+    pub close: fn(&Strong<DependencyObject>),
+}
+
+/// Why `Application::start` did not launch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApplicationError {
+    /// No window constructor is installed: call `uno_element::window::install_window_factory`
+    /// (or [`install_window_factory`]) before starting the app.
+    NoWindowFactory,
+    /// The app object is not an `Application` (or a subclass of it).
+    NotApplication,
+}
+
+impl std::fmt::Display for ApplicationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ApplicationError::NoWindowFactory => f.write_str("no window factory is installed"),
+            ApplicationError::NotApplication => f.write_str("the app object is not an Application"),
+        }
+    }
+}
+
+impl std::error::Error for ApplicationError {}
+
 thread_local! {
     static CURRENT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// The installed window constructor seam (append-only: a later install replaces it).
+    static WINDOW_FACTORY: Cell<Option<WindowFactory>> = const { Cell::new(None) };
+    /// The window the running app owns (`Application::window`).
+    static WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+/// Installs the window constructor seam on this thread. `uno-element`'s
+/// `window::install_window_factory()` calls this; tests may install their own factory.
+pub fn install_window_factory(factory: WindowFactory) {
+    WINDOW_FACTORY.with(|slot| slot.set(Some(factory)));
 }
 
 fn create_application(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let application = DependencyObject::with_type(type_index, &APPLICATION_VTABLE);
+    create_application_with(type_index, &APPLICATION_VTABLE)
+}
+
+fn create_application_with(
+    type_index: TypeIndex,
+    class: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let application = DependencyObject::with_type(type_index, class);
     // A runtime `RequestedTheme` set drives the theme walk (D-13). The observer runs after the
     // store mutation with no borrow held.
     application.register_property_changed_callback(
@@ -88,6 +145,56 @@ impl Application {
     /// The class vtable, for base chaining and activation by name.
     pub const fn class_vtable() -> &'static ClassVTable {
         &APPLICATION_VTABLE
+    }
+
+    /// Creates an instance of an `Application` subclass whose vtable is `class` (its `base`
+    /// chain must reach [`Application::class_vtable`]); the subclass supplies `on_launched`.
+    pub fn create_subclass(class: &'static ClassVTable) -> Strong<DependencyObject> {
+        create_application_with(class.type_index, class)
+    }
+
+    /// `Application.Start(callback)` (D-05): creates the app object with `create` and launches
+    /// it through [`Application::start_with_object`], the single launch path.
+    pub fn start(create: fn() -> Strong<DependencyObject>) -> Result<(), ApplicationError> {
+        Self::start_with_object(create())
+    }
+
+    /// Launches `app` (an `Application` subclass instance): `app` becomes `Current`, the
+    /// framework creates and owns its `Window` through the installed factory, then the app's
+    /// `on_launched` slot runs once (`FrameworkApplication::StartOnCurrentThread`, Uno
+    /// `Application.InvokeOnLaunched`). No borrow is held across the factory or the slot.
+    pub fn start_with_object(app: Strong<DependencyObject>) -> Result<(), ApplicationError> {
+        let is_application = std::iter::successors(Some(app.class()), |class| class.base)
+            .any(|class| std::ptr::eq(class, &APPLICATION_VTABLE));
+        if !is_application {
+            return Err(ApplicationError::NotApplication);
+        }
+        let factory = WINDOW_FACTORY
+            .with(Cell::get)
+            .ok_or(ApplicationError::NoWindowFactory)?;
+        CURRENT.with(|cell| *cell.borrow_mut() = Some(app.clone()));
+        let window = (factory.create)();
+        WINDOW.with(|cell| *cell.borrow_mut() = Some(window));
+        if let Some(on_launched) = app.class().find_on_launched() {
+            let mut args = LaunchActivatedEventArgs { arguments: String::new(), kind: 0 };
+            on_launched(&app, &mut args);
+        }
+        Ok(())
+    }
+
+    /// The window the running app owns (created by `start`), if any.
+    pub fn window() -> Option<Strong<DependencyObject>> {
+        WINDOW.with(|cell| cell.borrow().clone())
+    }
+
+    /// `Application.Exit`: closes the app's window through the installed factory's `close`
+    /// entry and releases it. The window's `Closed` handlers run with no borrow held.
+    pub fn exit() {
+        let window = WINDOW.with(|cell| cell.borrow_mut().take());
+        let factory = WINDOW_FACTORY.with(Cell::get);
+        if let (Some(window), Some(factory)) = (window, factory) {
+            (factory.close)(&window);
+        }
     }
 
     /// `Application.Current`: the thread's application, created lazily on first access.

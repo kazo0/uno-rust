@@ -29,7 +29,8 @@ pub mod value;
 
 pub use class_vtable::{
     ClassVTable, CollectionFn, ConnectionFn, GoToElementStateCoreFn, GoToStateCoreFn,
-    OnApplyTemplateFn,
+    LaunchActivatedEventArgs, OnApplyTemplateFn, OnLaunchedFn, UnhandledExceptionEventArgs,
+    UnhandledExceptionFn,
 };
 pub use collection::{CollectionChange, CollectionSource, VectorChangedFn};
 pub use dependency_object::{ANY_PROPERTY, DependencyObject, LocalValue, PropertyChangedCallbackFn};

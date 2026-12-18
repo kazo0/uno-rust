@@ -87,6 +87,32 @@ pub type CollectionFn = fn(&DependencyObject) -> Option<Rc<dyn CollectionSource>
 /// bounds). `None` means the element passes through to its children (the WinUI base
 /// implementation returns false outside InvisibleHitTestMode).
 pub type HitTestLocalFn = fn(&DependencyObject, PointF) -> bool;
+/// `Application.OnLaunched(LaunchActivatedEventArgs)` (APP-01, D-05): the app subclass's launch
+/// override, called by `Application::start` after the framework created the app's `Window`.
+pub type OnLaunchedFn = fn(&DependencyObject, &mut LaunchActivatedEventArgs);
+/// `Application.UnhandledException` (APP-01): the app subclass's handler for a recoverable
+/// exception; setting `handled` stops it from propagating.
+pub type UnhandledExceptionFn = fn(&DependencyObject, &mut UnhandledExceptionEventArgs);
+
+/// `Microsoft.UI.Xaml.LaunchActivatedEventArgs` as the `on_launched` slot sees it. The model
+/// type is metadata-only (no Rust object), so the slot carries this plain value.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LaunchActivatedEventArgs {
+    /// `LaunchActivatedEventArgs.Arguments`: the launch command-line arguments.
+    pub arguments: String,
+    /// `Windows.ApplicationModel.Activation.ActivationKind` (`Launch` = 0).
+    pub kind: i32,
+}
+
+/// `Microsoft.UI.Xaml.UnhandledExceptionEventArgs` as the `unhandled_exception` slot sees it
+/// (`Message` and `Handled`; `Exception` is an HRESULT the core does not produce).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UnhandledExceptionEventArgs {
+    /// `UnhandledExceptionEventArgs.Message`.
+    pub message: String,
+    /// `UnhandledExceptionEventArgs.Handled`: `true` stops the exception from propagating.
+    pub handled: bool,
+}
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -171,6 +197,12 @@ pub struct ClassVTable {
     /// subclass provides its value from a minimal service provider. Not chained automatically;
     /// [`ClassVTable::find_provide_value`] finds the nearest override on the base chain.
     pub provide_value: Option<ProvideValueFn>,
+    /// `Application.OnLaunched` (APP-01): an `Application` subclass's launch override. Not
+    /// chained automatically; [`ClassVTable::find_on_launched`] finds the nearest override.
+    pub on_launched: Option<OnLaunchedFn>,
+    /// `Application.UnhandledException` (APP-01): an `Application` subclass's handler. Not
+    /// chained automatically; [`ClassVTable::find_unhandled_exception`] finds the nearest one.
+    pub unhandled_exception: Option<UnhandledExceptionFn>,
 }
 
 impl ClassVTable {
@@ -200,6 +232,8 @@ impl ClassVTable {
         overrides: None,
         hit_test_local: None,
         provide_value: None,
+        on_launched: None,
+        unhandled_exception: None,
     };
 
     /// Every `T` overrides table on this class and its base chain, most derived first. A
@@ -336,6 +370,28 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.provide_value {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_launched` slot on this class or its base chain.
+    pub fn find_on_launched(&self) -> Option<OnLaunchedFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_launched {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `unhandled_exception` slot on this class or its base chain.
+    pub fn find_unhandled_exception(&self) -> Option<UnhandledExceptionFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.unhandled_exception {
                 return Some(hook);
             }
             class = class.base?;
