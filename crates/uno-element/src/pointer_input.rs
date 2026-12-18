@@ -7,6 +7,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/InputManager.Pointers.Managed.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.Pointers.cs
 //! Implements: Microsoft.UI.Xaml.Input.PointerRoutedEventArgs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Core/Given_InputManager.cs
 //!
 //! **Order (WinUI `ProcessPointerInput`, PointerInputProcessor.cpp:171).** PointerDown and
 //! PointerMove run `ProcessPointerEnterLeave` (:1286) before the routed event: exits are raised

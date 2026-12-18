@@ -7,7 +7,7 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
@@ -30,7 +30,7 @@ use uno_meta::tables::{
     PROP_COLUMNDEFINITION_WIDTH, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN,
-    PROP_PANEL_BACKGROUND, PROP_UIELEMENT_ISHITTESTVISIBLE,
+    PROP_PANEL_BACKGROUND, PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_VISIBILITY,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{GridLength, GridUnitType, RectF, SizeF, Thickness};
@@ -114,6 +114,33 @@ thread_local! {
     static NESTED: RefCell<Option<(Rc<ContentRoot>, InputEvent<'static>)>> = const { RefCell::new(None) };
     static REMOVE_TARGET: RefCell<Option<(Strong<DependencyObject>, Strong<DependencyObject>)>> =
         const { RefCell::new(None) };
+    static FLAG: Cell<bool> = const { Cell::new(false) };
+    static COLLAPSE_ON_EXIT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static ENTERED_WHILE_COLLAPSING: Cell<bool> = const { Cell::new(false) };
+}
+
+extern "C" fn set_flag(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    FLAG.with(|flag| flag.set(true));
+}
+
+/// Given_InputManager `When_VisibilityChangesWhileDispatching_Then_RecomputeOriginalSource`:
+/// col1's PointerExited collapses col2; col2's PointerEntered must not fire.
+extern "C" fn collapse_other_on_exit(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(other) = COLLAPSE_ON_EXIT.with(|slot| slot.borrow().clone()) {
+        support::set_visibility(&other, false);
+    }
+}
+
+extern "C" fn mark_entered_while_collapsing(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    ENTERED_WHILE_COLLAPSING.with(|flag| flag.set(true));
 }
 
 fn record(event: &'static str, ctx: *mut c_void, sender: &DependencyObject, args: &RoutedEventArgs) {
@@ -982,4 +1009,72 @@ fn resize_scale_activation_and_host_window_update_root_state() {
     // Key kinds are unhandled until plans 05-13/05-14 claim them.
     let key = send(&root, &InputEvent::new(InputKind::KeyDown, 5).with_key(13, 0, 0));
     assert!(!key.handled);
+}
+
+// ---- Task 3: ported Uno Given_InputManager pointer tests ----
+
+/// Given_InputManager.cs `Verify_Initialized`: a content root's input manager is initialized
+/// and accepts a validated pointer event.
+#[test]
+fn verify_initialized() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 100.0,
+            height: 100.0,
+        },
+        1.0,
+    );
+    let event = support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, 10.0, 10.0, TS)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE);
+    let result = window_input(&root.content_root(), &event).expect("input manager initialized");
+    assert_eq!(result, InputResult::default());
+}
+
+/// Given_InputManager.cs `When_VisibilityChangesWhileDispatching_Then_RecomputeOriginalSource`:
+/// a finger drags from col1 to col2; col1's PointerExited collapses col2 before col2's
+/// PointerEntered would be raised, so col2 must not receive PointerEntered.
+#[test]
+fn when_visibility_changes_while_dispatching_then_recompute_original_source() {
+    let (root, _grid, col1, col2) = two_columns();
+    COLLAPSE_ON_EXIT.with(|slot| *slot.borrow_mut() = Some(col2.clone()));
+    ENTERED_WHILE_COLLAPSING.with(|flag| flag.set(false));
+    UIElement::add_handler(&col1, POINTER_EXITED, collapse_other_on_exit, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(&col2, POINTER_ENTERED, mark_entered_while_collapsing, std::ptr::null_mut(), None, false);
+
+    // Uno InputInjectorExtensions.Drag(press -> 10 intermediate steps + final -> release).
+    send(&root, &touch_event(InputKind::PointerDown, 42, 50.0, 100.0, true));
+    let steps = 11.0;
+    for step in 1..=11 {
+        let x = 50.0 + (step as f64) * ((150.0 - 50.0) / steps);
+        send(&root, &touch_event(InputKind::PointerMove, 42, x, 100.0, true));
+    }
+    send(&root, &touch_event(InputKind::PointerUp, 42, 150.0, 100.0, false));
+
+    assert_eq!(
+        col2.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+        Value::Enum(1),
+        "col2 was collapsed when the pointer left col1"
+    );
+    assert!(
+        !ENTERED_WHILE_COLLAPSING.with(Cell::get),
+        "the pointer must not be dispatched to col2 once it is collapsed"
+    );
+}
+
+/// Given_InputManager.cs `When_ReleaseOnSibling_Then_GetLeave`: a finger presses col1, moves
+/// slightly, then releases over col2; col1 must receive PointerExited as part of the release.
+#[test]
+fn when_release_on_sibling_then_get_leave() {
+    let (root, _grid, col1, _col2) = two_columns();
+    FLAG.with(|flag| flag.set(false));
+    UIElement::add_handler(&col1, POINTER_EXITED, set_flag, std::ptr::null_mut(), None, false);
+
+    send(&root, &touch_event(InputKind::PointerDown, 42, 50.0, 100.0, true));
+    send(&root, &touch_event(InputKind::PointerMove, 42, 51.0, 101.0, true));
+    send(&root, &touch_event(InputKind::PointerUp, 42, 150.0, 100.0, false));
+
+    assert!(
+        FLAG.with(Cell::get),
+        "PointerExited must be raised on col1 as part of the touch release"
+    );
 }
