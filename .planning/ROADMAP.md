@@ -272,10 +272,15 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 27/27 plans executed
+**Plans**: 27/30 plans executed
 
 Plans:
 - [x] 05-27-PLAN.md
+- [ ] 05-28-PLAN.md — CR-02: reject an already-live root visual end to end to the C ABI; WR-04, WR-05, IN-04 (TREE-08, ABI-05)
+- [ ] 05-29-PLAN.md — CR-01: hide a flyout only when its placement target or an ancestor leaves; WR-01, WR-02, IN-02, IN-03; WR-03 kept as WinUI does it (TREE-08)
+- [ ] 05-30-PLAN.md — Full gate and size budget on the integrated tree; record the 05-REVIEW triage (all phase requirements)
+
+**Gap closure (05-VERIFICATION CR-01/CR-02)** *(wave 1 = 05-28, 05-29, disjoint files; wave 2 = 05-30)*
 
 **Wave 1**
 - [x] 05-01: Wave 1 - Hit testing: IsHitTestVisible, clip- and transform-aware walk, shape geometry, `FindElementsInHostCoordinates` (TREE-07)
