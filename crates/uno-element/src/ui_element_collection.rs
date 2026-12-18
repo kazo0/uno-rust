@@ -139,8 +139,9 @@ impl UIElementCollection {
         collection.class_data::<UIElementCollectionData, _>(|d| d.owner.upgrade()).flatten()
     }
 
-    /// Validates `value` as a new child of `collection` before any mutation:
-    /// it must be a `UIElement`, must have no parent, and must not create a cycle.
+    /// Validates `value` as a new child of `collection` without side effects:
+    /// it must be a `UIElement`, must have no parent (a child held by a transition target
+    /// counts as unparented), and must not create a cycle.
     fn check_child(
         collection: &DependencyObject,
         value: &Value,
@@ -152,10 +153,8 @@ impl UIElementCollection {
         if !is_ui_element(child) {
             return Err(CollectionError::TypeMismatch);
         }
-        // WinUI drops a re-added element from the unloading storage (UIElementCollection.cpp
-        // RemoveUnloadedElement): cancel its delete transition so it can be parented again.
-        crate::transition_target::TransitionTarget::cancel_leave(child);
-        if child.parent().is_some() {
+        if child.parent().is_some() && !crate::transition_target::TransitionTarget::is_leaving(child)
+        {
             return Err(CollectionError::AlreadyParented);
         }
         // CDOCollection::CycleCheck: the new child must not be the owner or one of its
@@ -181,6 +180,9 @@ impl UIElementCollection {
     ) -> Result<u32, CollectionError> {
         let (owner, child) = Self::check_child(collection, &value)?;
         check_live_owner(Some(&owner))?;
+        // WinUI drops a re-added element from the unloading storage (UIElementCollection.cpp
+        // RemoveUnloadedElement): cancel its delete transition before parenting it again.
+        crate::transition_target::TransitionTarget::cancel_leave(&child);
         child.set_parent(Some(&owner));
         let index = Self::vector(collection).append(value);
         // `CUIElementCollection::Append` (UIElementCollection.cpp:451): the owner re-measures.
@@ -201,6 +203,7 @@ impl UIElementCollection {
         }
         let (owner, child) = Self::check_child(collection, &value)?;
         check_live_owner(Some(&owner))?;
+        crate::transition_target::TransitionTarget::cancel_leave(&child);
         child.set_parent(Some(&owner));
         if let Err(error) = vector.insert_at(index, value) {
             child.set_parent(None);
@@ -222,6 +225,7 @@ impl UIElementCollection {
         let old = vector.get_at(index)?;
         let (owner, child) = Self::check_child(collection, &value)?;
         check_live_owner(Some(&owner))?;
+        crate::transition_target::TransitionTarget::cancel_leave(&child);
         child.set_parent(Some(&owner));
         vector.set_at(index, value)?;
         if let Value::Object(old_child) = old
@@ -317,6 +321,11 @@ impl UIElementCollection {
                 return Err(CollectionError::AlreadyParented);
             }
             checked.push(child);
+        }
+        // Cancel leaves before detaching existing children, so a leave started by detaching
+        // is never confused with a re-added child.
+        for child in &checked {
+            crate::transition_target::TransitionTarget::cancel_leave(child);
         }
         let vector = Self::vector(collection);
         let size = vector.size();

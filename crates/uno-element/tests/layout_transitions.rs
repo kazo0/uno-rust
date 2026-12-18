@@ -14,10 +14,10 @@ mod support;
 
 use uno_base::{Strong, live_objects};
 use uno_element::{
-    AddDeleteThemeTransition, Border, CompositeTransform, EntranceThemeTransition, Grid, Panel,
-    ReorderThemeTransition, RepositionThemeTransition, StackPanel, TransitionCollection,
-    TransitionTarget, TransitionKind, UIElement, UIElementCollection, activate,
-    composition_target, is_live, is_transitioning, layout_transition,
+    AddDeleteThemeTransition, Border, CollectionError, CompositeTransform, EntranceThemeTransition,
+    Grid, Panel, ReorderThemeTransition, RepositionThemeTransition, StackPanel,
+    TransitionCollection, TransitionTarget, TransitionKind, UIElement, UIElementCollection,
+    activate, composition_target, is_live, is_transitioning, layout_transition,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -630,6 +630,137 @@ fn readd_to_other_panel_during_delete_transition() {
     append_child(&grid, &other);
     scene.layout();
     assert_readd_survives_old_leave(&scene, &panel, &child, &other);
+}
+
+/// A panel hosting `child` under an `AddDeleteThemeTransition`, laid out with the add
+/// animation finished. Returns `(host grid, panel)`.
+fn add_delete_fixture_with(
+    scene: &Scene,
+    child: &Strong<DependencyObject>,
+) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    let grid = Grid::create();
+    let panel = StackPanel::create();
+    let add_delete = AddDeleteThemeTransition::create();
+    set_object(
+        &panel,
+        PROP_PANEL_CHILDRENTRANSITIONS,
+        &transition_collection(&add_delete),
+    );
+    append_child(&grid, &panel);
+    scene.host(&grid);
+    scene.layout();
+    append_child(&panel, child);
+    scene.layout();
+    scene.frame(0);
+    scene.frame(200);
+    (grid, panel)
+}
+
+#[test]
+fn refused_add_keeps_leave_on_cycle() {
+    let scene = Scene::new();
+    let leaving = StackPanel::create();
+    let inner = StackPanel::create();
+    append_child(&leaving, &inner);
+    let (_grid, panel) = add_delete_fixture_with(&scene, &leaving);
+    remove_child_at(&panel, 0);
+    assert_eq!(
+        TransitionTarget::active_count(),
+        1,
+        "a transition target owns the leave"
+    );
+
+    let inner_children = Panel::children(&inner).expect("inner children");
+    assert_eq!(
+        UIElementCollection::append(&inner_children, Value::Object(leaving.clone())),
+        Err(CollectionError::Cycle)
+    );
+    assert_eq!(
+        TransitionTarget::active_count(),
+        1,
+        "a refused add keeps the leave"
+    );
+    assert!(
+        leaving.parent().is_some_and(|parent| parent.ptr_eq(&panel)),
+        "the refused child keeps its old parent link"
+    );
+}
+
+#[test]
+fn refused_add_keeps_leave_on_replace_all_duplicate() {
+    let scene = Scene::new();
+    let leaving = StackPanel::create();
+    let (_grid, panel) = add_delete_fixture_with(&scene, &leaving);
+    remove_child_at(&panel, 0);
+    assert_eq!(TransitionTarget::active_count(), 1);
+
+    let other = StackPanel::create();
+    let children = Panel::children(&other).expect("other children");
+    assert_eq!(
+        UIElementCollection::replace_all(
+            &children,
+            vec![
+                Value::Object(leaving.clone()),
+                Value::Object(leaving.clone()),
+            ],
+        ),
+        Err(CollectionError::AlreadyParented)
+    );
+    assert_eq!(
+        TransitionTarget::active_count(),
+        1,
+        "a refused replace_all keeps the leave"
+    );
+}
+
+#[test]
+fn refused_add_keeps_leave_on_replace_all_type_mismatch() {
+    let scene = Scene::new();
+    let leaving = StackPanel::create();
+    let (_grid, panel) = add_delete_fixture_with(&scene, &leaving);
+    remove_child_at(&panel, 0);
+    assert_eq!(TransitionTarget::active_count(), 1);
+
+    let other = StackPanel::create();
+    let children = Panel::children(&other).expect("other children");
+    assert_eq!(
+        UIElementCollection::replace_all(
+            &children,
+            vec![
+                Value::Object(leaving.clone()),
+                Value::Object(red_brush()),
+            ],
+        ),
+        Err(CollectionError::TypeMismatch)
+    );
+    assert_eq!(
+        TransitionTarget::active_count(),
+        1,
+        "a refused replace_all keeps the leave"
+    );
+}
+
+#[test]
+fn replace_all_readds_leaving_child() {
+    let scene = Scene::new();
+    let leaving = StackPanel::create();
+    let (_grid, panel) = add_delete_fixture_with(&scene, &leaving);
+    remove_child_at(&panel, 0);
+    assert_eq!(TransitionTarget::active_count(), 1);
+
+    let other = StackPanel::create();
+    let children = Panel::children(&other).expect("other children");
+    UIElementCollection::replace_all(&children, vec![Value::Object(leaving.clone())])
+        .expect("replace_all readds the leaving child");
+    assert!(
+        leaving.parent().is_some_and(|parent| parent.ptr_eq(&other)),
+        "the child is parented to the new owner"
+    );
+    assert_eq!(
+        TransitionTarget::active_count(),
+        0,
+        "the leave is cancelled once the add commits"
+    );
 }
 
 #[test]

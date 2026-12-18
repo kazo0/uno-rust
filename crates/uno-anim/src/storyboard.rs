@@ -115,7 +115,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         child: &Strong<DependencyObject>,
     ) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         parallel_timeline::add_child(storyboard, child)
     }
 
@@ -124,7 +124,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         child: &Strong<DependencyObject>,
     ) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         parallel_timeline::remove_child(storyboard, child)
     }
 
@@ -199,7 +199,7 @@ impl Storyboard {
 
     /// `Storyboard.Begin` (`CStoryboard::Begin` -> `BeginPrivate(TRUE)`).
     pub fn begin(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -209,7 +209,7 @@ impl Storyboard {
     /// `Storyboard.Stop` (`CStoryboard::StopPrivate`): stops the tree and clears every animated
     /// value it set, so the base values return. Completed does not fire.
     pub fn stop(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -220,7 +220,7 @@ impl Storyboard {
     /// `Storyboard.Pause` (`CStoryboard::PausePrivate`): freezes the storyboard's time at the
     /// last tick.
     pub fn pause(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -242,7 +242,7 @@ impl Storyboard {
     /// `Storyboard.Resume` (`CStoryboard::ResumePrivate`): the clock continues from where it was
     /// paused.
     pub fn resume(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -268,7 +268,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         offset_ticks: i64,
     ) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -282,7 +282,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         offset_ticks: i64,
     ) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -293,7 +293,7 @@ impl Storyboard {
     /// `Storyboard.SkipToFill` (`CStoryboard::CompleteInternal(FALSE, TRUE)`): jumps a finite
     /// storyboard to its end synchronously.
     pub fn skip_to_fill(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -309,7 +309,7 @@ impl Storyboard {
     pub fn begin_with_first_frame(
         storyboard: &Strong<DependencyObject>,
     ) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         Self::begin(storyboard)?;
         seek_aligned_to_last_tick(storyboard, 0.0);
         Ok(())
@@ -322,7 +322,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         stop_infinite_timelines: bool,
     ) -> Result<(), StoryboardError> {
-        require_timeline(storyboard)?;
+        require_storyboard(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -366,6 +366,16 @@ impl Storyboard {
             return false;
         }
         with_state(storyboard, |s| s.storyboard.is_paused)
+    }
+}
+
+/// `E_INVALIDARG`: the entry point exists only on `Storyboard` in WinUI, so any other
+/// timeline (a bare animation, a parallel timeline) is refused.
+fn require_storyboard(object: &DependencyObject) -> Result<(), StoryboardError> {
+    if timeline::is_timeline(object) && timeline::kind(object) == TimelineKind::Storyboard {
+        Ok(())
+    } else {
+        Err(StoryboardError::InvalidArgument)
     }
 }
 
