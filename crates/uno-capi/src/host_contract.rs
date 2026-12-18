@@ -348,11 +348,11 @@ fn parse_event(event: *const UnoInputEvent) -> Result<ParsedEvent, i32> {
         // SAFETY: non-null; `clause_count <= MAX_CLAUSE_COUNT` and the caller guarantees
         // `clauses` is valid for reads of `clause_count * 3` u32 values.
         let words = unsafe { std::slice::from_raw_parts(raw.clauses, clause_count * 3) };
-        for triple in words.chunks_exact(3) {
+        for [start, len, attribute] in words.as_chunks::<3>().0 {
             clauses.push(CompositionClause {
-                start: triple[0],
-                len: triple[1],
-                attribute: triple[2],
+                start: *start,
+                len: *len,
+                attribute: *attribute,
             });
         }
     }
@@ -608,6 +608,10 @@ pub unsafe extern "C" fn uno_window_input(
             let parsed = parse_event(event)?;
             let result = window_input(&root, &parsed.as_event())
                 .map_err(|error| fail(UNO_ERR_INVALID_ARGUMENT, error.to_string()))?;
+            // Input that invalidated layout asks the host for a frame through HostServices.
+            if !uno_element::layout_is_clean(&root) {
+                uno_host::services::request_frame(window);
+            }
             // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
             // one i32 write.
             unsafe { *out_handled = i32::from(result.handled) };
