@@ -279,6 +279,26 @@ fn ms_appx_font_issues_one_loader_request_and_resolves() {
     assert_eq!(requests().len(), 1, "no second loader request for a cached face");
 }
 
+fn packaged_fonts(_ctx: *mut c_void, path: &uno_imaging::PackagePath) -> Option<&'static [u8]> {
+    (path.as_str() == "Fonts/Embedded.ttf").then_some(OPEN_SANS)
+}
+
+#[test]
+fn ms_appx_font_in_the_package_provider_resolves_synchronously_without_a_loader_request() {
+    reset_font_cache();
+    install_font_provider(provider());
+    reset_loader(false); // the host loader never answers: only the package provider can
+    uno_imaging::install_package_bytes_provider(std::ptr::null_mut(), packaged_fonts);
+    let mut source = FontSource::committed(vec![NOTO_SANS.to_vec()]);
+
+    let family = "ms-appx:///Fonts/Embedded.ttf#Open Sans";
+    let face = get_face(&mut source, Some(family), NORMAL, FontStretch::Normal, FontStyle::Normal)
+        .expect("packaged font resolves");
+    assert_eq!(face.bytes().as_ref(), OPEN_SANS, "the packaged bytes, not the default chain");
+    assert_eq!(face.family_name(), "Open Sans");
+    assert!(requests().is_empty(), "no asynchronous loader request: {:?}", requests());
+}
+
 #[test]
 fn ms_appx_font_resolves_after_completion() {
     reset_font_cache();

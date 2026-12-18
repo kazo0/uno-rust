@@ -295,6 +295,19 @@ fn resolve_uri_face(
     if let Some(face) = CACHE.with(|cache| cache.borrow().uri_faces.get(&key).cloned()) {
         return Some(face);
     }
+    // A font embedded in the app package (RES-07) is read synchronously through the package
+    // provider; only a font no provider has goes to the asynchronous host loader.
+    if let Ok((_, bytes)) = uno_imaging::ms_appx::resolve_package_asset(uri, None) {
+        let face = CACHE
+            .with(|cache| cache.borrow().provider.clone())
+            .and_then(|provider| {
+                provider.create_face(Arc::from(bytes), hint.as_deref(), weight, stretch, style)
+            });
+        if let Some(face) = &face {
+            CACHE.with(|cache| cache.borrow_mut().uri_faces.insert(key, Arc::clone(face)));
+        }
+        return face;
+    }
     let request_id = match CACHE.with(|cache| cache.borrow().pending_uris.get(&key).copied()) {
         Some(id) => id,
         None => {

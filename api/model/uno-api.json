@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "1fa4397d1f2159c8",
+  "fingerprint": "1947a04bc7e1b308",
   "types": [
     {
       "id": 22,
@@ -51971,6 +51971,23 @@
       "template_parts": []
     },
     {
+      "id": 991,
+      "name": "Windows.ApplicationModel.Resources.ResourceLoader",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 928,
       "name": "Windows.Foundation.DateTime",
       "kind": "struct",
@@ -52143,6 +52160,22 @@
       "base": null,
       "flags": [
         "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 992,
+      "name": "Windows.Globalization.ApplicationLanguages",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "static"
       ],
       "properties": [],
       "events": [],

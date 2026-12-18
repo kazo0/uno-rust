@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x1fa4397d1f2159c8;
+pub const API_FINGERPRINT: u64 = 0x1947a04bc7e1b308;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -5889,6 +5889,8 @@ pub const TYPE_POINTERCOLLECTION: u32 = 989;
 pub const TYPE_ELEMENTSTUB: u32 = 990;
 pub const PROP_ELEMENTSTUB_ISMATERIALIZED: u32 = 4793;
 pub const PROP_ELEMENTSTUB_LOAD: u32 = 4794;
+pub const TYPE_RESOURCELOADER: u32 = 991;
+pub const TYPE_APPLICATIONLANGUAGES: u32 = 992;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -26826,6 +26828,40 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 991,
+        name: "Windows.ApplicationModel.Resources.ResourceLoader",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 992,
+        name: "Windows.Globalization.ApplicationLanguages",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 4,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -27797,6 +27833,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.XamlRootChangedEventArgs", 925),
     ("Windows.ApplicationModel.DataTransfer.DataPackageOperation", 926),
     ("Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers", 927),
+    ("Windows.ApplicationModel.Resources.ResourceLoader", 991),
     ("Windows.Foundation.DateTime", 928),
     ("Windows.Foundation.Numerics.Matrix3x2", 929),
     ("Windows.Foundation.Numerics.Matrix4x4", 930),
@@ -27807,6 +27844,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Windows.Foundation.Size", 935),
     ("Windows.Foundation.TimeSpan", 936),
     ("Windows.Foundation.Uri", 937),
+    ("Windows.Globalization.ApplicationLanguages", 992),
     ("Windows.Globalization.DayOfWeek", 938),
     ("Windows.Graphics.DirectX.DirectXPixelFormat", 939),
     ("Windows.System.VirtualKey", 940),

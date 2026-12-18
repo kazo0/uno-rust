@@ -2,7 +2,7 @@
 #ifndef UNO_H
 #define UNO_H
 
-#define UNO_API_FINGERPRINT 0x1fa4397d1f2159c8ULL
+#define UNO_API_FINGERPRINT 0x1947a04bc7e1b308ULL
 #define UNO_ABI_VERSION 1u
 
 #define UNO_VALUE_KIND_F64 1
@@ -7780,5 +7780,11 @@
 #define UNO_TYPE_ELEMENTSTUB 990u
 #define UNO_PROP_ELEMENTSTUB_ISMATERIALIZED 4793u
 #define UNO_PROP_ELEMENTSTUB_LOAD 4794u
+
+/* Windows.ApplicationModel.Resources.ResourceLoader */
+#define UNO_TYPE_RESOURCELOADER 991u
+
+/* Windows.Globalization.ApplicationLanguages */
+#define UNO_TYPE_APPLICATIONLANGUAGES 992u
 
 #endif /* UNO_H */

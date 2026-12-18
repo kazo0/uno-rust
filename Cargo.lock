@@ -2020,6 +2020,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "uno-appmodel"
+version = "0.0.0"
+dependencies = [
+ "roxmltree",
+ "uno-imaging",
+]
+
+[[package]]
 name = "uno-base"
 version = "0.0.0"
 dependencies = [
@@ -2243,9 +2251,14 @@ version = "0.0.0"
 dependencies = [
  "roxmltree",
  "uno-anim",
+ "uno-appmodel",
  "uno-base",
  "uno-binding",
+ "uno-dispatch",
  "uno-element",
+ "uno-gfx",
+ "uno-gfx-skia",
+ "uno-host",
  "uno-imaging",
  "uno-meta",
  "uno-props",

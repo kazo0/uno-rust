@@ -14,9 +14,27 @@ use uno_meta::tables::{
     VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_I32,
     VALUE_KIND_I64, VALUE_KIND_OBJECT, VALUE_KIND_STRING, VALUE_KIND_STRUCT,
 };
+use std::cell::Cell;
+
 use uno_props::Value;
 
 use crate::default_value_converter::{self, ConversionFailed};
+
+/// Creates an object of type `value_type` from its XAML string form (`ImageSource`, `Brush`,
+/// ...), or `None` when the type has no string form.
+pub type StringObjectConverterFn = fn(text: &str, value_type: u32) -> Option<Value>;
+
+thread_local! {
+    static STRING_OBJECT_CONVERTER: Cell<Option<StringObjectConverterFn>> = const { Cell::new(None) };
+}
+
+/// Installs the string-to-object conversion a string source falls back to for an object-typed
+/// target. Uno's binding converts through the target type's `TypeConverter` (a string bound to
+/// `Image.Source` becomes a `BitmapImage`, `Given_Image.TargetNullValue_Is_Correctly_Applied`);
+/// the XAML loader owns those converters, so it installs this.
+pub fn install_string_object_converter(converter: StringObjectConverterFn) {
+    STRING_OBJECT_CONVERTER.with(|c| c.set(Some(converter)));
+}
 
 /// `MetadataAPI::IsInstanceOfType`: whether `value` can be stored in a property of
 /// `(kind, value_type)` as is. Null is handled by the callers (`IsNullOrEmpty`).
@@ -66,7 +84,13 @@ pub fn convert(value: &Value, kind: i32, value_type: u32) -> Result<Value, Conve
     if is_instance_of(value, kind, value_type) {
         return Ok(value.clone());
     }
-    default_value_converter::convert(value, kind, value_type)
+    default_value_converter::convert(value, kind, value_type).or_else(|failed| match value {
+        Value::Str(text) if kind == VALUE_KIND_OBJECT => STRING_OBJECT_CONVERTER
+            .with(Cell::get)
+            .and_then(|converter| converter(text, value_type))
+            .ok_or(failed),
+        _ => Err(failed),
+    })
 }
 
 /// `DynamicValueConverter::ConvertBack`: converts a target value back to the source property's

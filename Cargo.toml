@@ -56,6 +56,7 @@ uno-input = { path = "crates/uno-input" }
 # Phase 6 (D-15: roxmltree approved by the owner 2026-12-18, plan 06-01; see TOOLCHAIN.md).
 roxmltree = "=0.21.3"
 uno-xaml = { path = "crates/uno-xaml" }
+uno-appmodel = { path = "crates/uno-appmodel" }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check
