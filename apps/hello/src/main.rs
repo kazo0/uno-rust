@@ -195,10 +195,13 @@ mod window {
             )),
         };
         let (width, height) = scene::WINDOW;
+        let live = options.frames.is_none() && options.capture.is_none() && options.recolor_at.is_none();
         let config = HostConfig {
             title: "uno-rust hello".to_string(),
             width: width as u32,
-            height: height as u32,
+            // The interactive run is 80 DIPs taller so the IME sample edit sits below the
+            // pointer inspector (plan 05-16); deterministic runs keep the golden size.
+            height: if live { height as u32 + 80 } else { height as u32 },
             max_frames: options.frames,
             capture_path: options.capture.as_ref().map(PathBuf::from),
             capture_at: options
@@ -214,7 +217,6 @@ mod window {
         let failure = Rc::new(RefCell::new(None));
         let app_failure = failure.clone();
         let recolor_at = options.recolor_at;
-        let live = options.frames.is_none() && options.capture.is_none() && options.recolor_at.is_none();
         run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
@@ -222,6 +224,7 @@ mod window {
                 if live {
                     scene::add_animated_gif(&root);
                     scene::add_pointer_inspector(&root);
+                    scene::add_ime_sample(&root);
                 }
                 host.set_content(root.clone())?;
                 Ok(App {

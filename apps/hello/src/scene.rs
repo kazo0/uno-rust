@@ -15,10 +15,11 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, Canvas, DoubleCollection, Ellipse, EventIndex, FontFamily, GradientBrush,
-    GradientStop, GradientStopCollection, Grid, Image, ImageBrush, LinearGradientBrush, Panel,
-    Path, PointerDeviceType, PointerRoutedEventArgs, RadialGradientBrush, RectangleGeometry,
-    RotateTransform, RoutedEventArgs, TextBlock, UIElement, UIElementCollection,
+    Border, Canvas, ContentControl, DoubleCollection, Ellipse, EventIndex, FocusState, FontFamily,
+    GradientBrush, GradientStop, GradientStopCollection, Grid, Image, ImageBrush,
+    LinearGradientBrush, Panel, Path, PointerDeviceType, PointerRoutedEventArgs,
+    RadialGradientBrush, RectangleGeometry, RotateTransform, RoutedEventArgs, SampleEdit,
+    TextBlock, UIElement, UIElementCollection,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
@@ -31,7 +32,9 @@ use uno_meta::tables::{
     PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_SHAPE_STROKEDASHARRAY, PROP_SHAPE_STROKETHICKNESS,
     PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
     PROP_TEXTBLOCK_FOREGROUND, PROP_TILEBRUSH_STRETCH, PROP_UIELEMENT_CLIP,
-    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
+    PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM,
+    PROP_UIELEMENT_RENDERTRANSFORMORIGIN, PROP_UIELEMENT_TABINDEX,
+    PROP_UIELEMENT_USESYSTEMFOCUSVISUALS,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, CornerRadius, Point, Rect, Thickness};
@@ -422,5 +425,90 @@ pub fn add_pointer_inspector(root: &Strong<DependencyObject>) -> Strong<Dependen
         UIElement::add_handler(border, POINTER_MOVED, on_inspector_moved, ctx, None, false);
     }
     UIElement::add_handler(root, POINTER_MOVED, on_inspector_moved, ctx, None, false);
+    panel
+}
+
+/// Pointer-press handler that focuses the element its `ctx` points at (a leaked
+/// `Strong<DependencyObject>` created by [`add_ime_sample`]): controls call
+/// `Focus(FocusState::Pointer)` themselves on interaction (`ButtonBase.mux.cs:575`).
+extern "C" fn on_focus_on_press(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    // SAFETY: ctx is the leaked Strong<DependencyObject> for the focusable element, which lives
+    // for the process lifetime.
+    let element = unsafe { &*(ctx as *const Strong<DependencyObject>) };
+    let _ = UIElement::focus(element, FocusState::Pointer);
+}
+
+fn label(text: &str, font_size: f64) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, Value::Str(std::rc::Rc::from(text))).expect("Text");
+    set(&block, PROP_TEXTBLOCK_FONTSIZE, Value::F64(font_size));
+    set(&block, PROP_TEXTBLOCK_FOREGROUND, Value::Object(solid(0xFF1A_1A1A)));
+    block
+}
+
+fn focusable(control: &Strong<DependencyObject>, tab_index: i32, left: f64, top: f64) {
+    set(control, PROP_UIELEMENT_ISTABSTOP, Value::Bool(true));
+    set(control, PROP_UIELEMENT_TABINDEX, Value::I32(tab_index));
+    set(control, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, Value::Bool(true));
+    set(control, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    set(control, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(24.0));
+    set(control, PROP_CANVAS_LEFT, Value::F64(left));
+    set(control, PROP_CANVAS_TOP, Value::F64(top));
+}
+
+/// The live window's IME sample (D-06, D-07, plan 05-16): a `SampleEdit` below the pointer
+/// inspector, a short label, and a second focusable control so Tab can move focus away and
+/// back. Both focusable controls enable the system focus rectangle and focus on click. Kept out
+/// of [`combined_scene`] so the golden and recolor checks are untouched.
+pub fn add_ime_sample(root: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let panel = Canvas::create();
+    size(&panel, 216.0, 72.0);
+    set(&panel, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&panel, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    set(
+        &panel,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Value::Struct(StructValue::Thickness(Thickness {
+            left: 100.0,
+            top: 244.0,
+            right: 0.0,
+            bottom: 0.0,
+        })),
+    );
+    set(&panel, PROP_PANEL_BACKGROUND, Value::Object(solid(0xE6FF_FFFF)));
+    place(&panel, &label("IME sample edit (click or Tab):", 9.0), 4.0, 4.0);
+
+    let edit = SampleEdit::new();
+    let edit_element = edit.element();
+    focusable(&edit_element, 0, 4.0, 20.0);
+    append(&panel, &edit_element);
+    let edit_ctx = Box::leak(Box::new(edit_element.clone())) as *mut Strong<DependencyObject>;
+    UIElement::add_handler(
+        &edit_element,
+        POINTER_PRESSED,
+        on_focus_on_press,
+        edit_ctx.cast(),
+        None,
+        false,
+    );
+
+    let other = ContentControl::create();
+    let other_border = Border::create();
+    let other_label = label("other focusable control", 9.0);
+    let _ = Border::set_child(&other_border, Some(&other_label));
+    let _ = ContentControl::set_content(&other, Value::Object(other_border));
+    focusable(&other, 1, 4.0, 48.0);
+    append(&panel, &other);
+    let other_ctx = Box::leak(Box::new(other.clone())) as *mut Strong<DependencyObject>;
+    UIElement::add_handler(
+        &other,
+        POINTER_PRESSED,
+        on_focus_on_press,
+        other_ctx.cast(),
+        None,
+        false,
+    );
+
+    append(root, &panel);
     panel
 }
