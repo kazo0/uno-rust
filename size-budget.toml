@@ -13,7 +13,9 @@
 # Reason (second G-01 extension, 04-CONTEXT): the quick-task fixes for 04-REVIEW-GAP.md WR-01/WR-02 added 512 bytes; raised to the measured Phase 4 size, not trimmed.
 # measured 4261888 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after Phase 5)
 # Reason (G-01 extension, Phase 5): the Phase 5 input/focus/popup code and the sample-edit feature in apps/hello link through uno-element (+248,832 bytes over the Phase 4 size); raised to the measured size, not trimmed; the size-canary feature stays.
-max_bytes = 4261888
+# measured 4262400 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after the 05-28/05-29 gap fixes)
+# Reason (G-01 extension, Phase 5 gap closure): the CR-01/CR-02 and WR-01/WR-02/WR-04 fixes in uno-element added 512 bytes; raised to the measured size, not trimmed; the size-canary feature stays.
+max_bytes = 4262400
 allow_growth_bytes = 65536
 
 [targets.x86_64-unknown-linux-gnu]
