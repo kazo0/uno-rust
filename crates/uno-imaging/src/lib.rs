@@ -23,6 +23,7 @@ pub mod asset_loader;
 pub mod bitmap_image;
 pub mod image_source;
 pub mod ms_appx;
+pub mod package_provider;
 
 pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
 pub use asset_loader::{
@@ -36,3 +37,4 @@ pub use bitmap_image::{
 };
 pub use image_source::{BitmapSource, ImageSource};
 pub use ms_appx::{KNOWN_SCALES, PackagePath, ResolveError, resolve, scale_candidates};
+pub use package_provider::{PackageLookupFn, install_package_provider};

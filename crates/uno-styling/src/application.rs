@@ -30,7 +30,7 @@ use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyChange, Prope
 
 use crate::debug_settings::DebugSettings;
 use crate::framework_theming;
-use crate::resource_dictionary::ResourceDictionary;
+use crate::resource_dictionary::{ResourceDictionary, XamlLoadError, load_xaml_uri};
 
 /// `Microsoft.UI.Xaml.ApplicationTheme.Light` (0).
 pub const APPLICATION_THEME_LIGHT: i64 = 0;
@@ -186,6 +186,22 @@ impl Application {
                 settings
             }
         }
+    }
+
+    /// `Application.LoadComponent(uri)`: loads the XAML file at `uri` and returns its new root
+    /// object, through the installed XAML loader seam (`install_xaml_loader`).
+    pub fn load_component(uri: &str) -> Result<Strong<DependencyObject>, XamlLoadError> {
+        load_xaml_uri(uri, None)
+    }
+
+    /// `Application.LoadComponent(component, uri)`: loads `uri` into the existing `component`
+    /// (the `x:Class` pattern): the document root's members and children are applied to
+    /// `component`, whose type must be the root element's type or derive from it.
+    pub fn load_component_into(
+        component: &Strong<DependencyObject>,
+        uri: &str,
+    ) -> Result<(), XamlLoadError> {
+        load_xaml_uri(uri, Some(component)).map(drop)
     }
 
     /// The application-level requested theme when `RequestedTheme` was explicitly set at

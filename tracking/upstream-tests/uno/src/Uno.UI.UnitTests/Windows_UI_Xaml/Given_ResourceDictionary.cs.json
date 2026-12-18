@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class page ThemeResource_Named_ResourceDictionary_Override with generated border fields",
       "name": "ThemeResource_Named_ResourceDictionary_Override"
     },
     {
@@ -17,15 +17,15 @@
       "name": "When_App_RequestedTheme_Matches_Default_InternalRequestedTheme_ThemesActive_Syncs"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
       "name": "When_By_Type_From_Code"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
       "name": "When_By_Type_With_Template"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Name field SubliminalGradientBrushByName generated on the Test_Control x:Class",
       "name": "When_By_xName_And_Key_In_Element_Resources"
     },
     {
@@ -33,27 +33,27 @@
       "name": "When_CreateWithCapacity_NegativeCapacity_Throws"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-07:ms-resource: URI scheme for ResourceDictionary.Source",
       "name": "When_Created_From_Local_Source_In_Codebehind"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Created_From_Local_Source_In_Codebehind_AppX"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-07:ms-resource: URI scheme for ResourceDictionary.Source (Test_Dictionary_Lazy.xaml)",
       "name": "When_Created_From_Local_Source_In_Codebehind_Ensure_Lazy"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Created_From_Source_In_Codebehind"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-10:host type subclassing ResourceDictionary with a custom Test property",
       "name": "When_Custom_Resource_Dictionary_With_Custom_Property"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-10:host control whose Resources is a ResourceDictionary subclass with a custom property",
       "name": "When_Custom_Resource_Dictionary_With_Custom_Property_in_Custom_Control"
     },
     {
@@ -73,11 +73,11 @@
       "name": "When_Default_Theme_Dictionary_Should_Be_Used_After_Removing_Active_Theme"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Different_Control_Instances"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_Direct_Local_Assignation_From_Source"
     },
     {
@@ -89,15 +89,15 @@
       "name": "When_Enumerated"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-09:XamlControlsResources theme dictionaries (Fluent theme as XAML data)",
       "name": "When_Enumerated_With_StaticResource_Alias"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_External_Source"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-07:case-insensitive ms-appx package lookup for a miscased Source",
       "name": "When_External_Source_Miscased"
     },
     {
@@ -129,11 +129,11 @@
       "name": "When_Has_Themes_And_Inherited_Direct"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Has_Themes_Inline_Xaml"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Has_Themes_Merged_Xaml"
     },
     {
@@ -169,15 +169,15 @@
       "name": "When_Lazy"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class Test_Control with the views:BooleanToBrushConverter test type bound through DataContext",
       "name": "When_Local_Dictionary_Intra_Reference"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class Test_Page with the views:BooleanToBrushConverter test type bound through DataContext",
       "name": "When_Local_Lexically_Forward"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_Local_Source_Absolute"
     },
     {
@@ -185,15 +185,15 @@
       "name": "When_Merged"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class Test_Control with the views:BooleanToBrushConverter test type bound through DataContext",
       "name": "When_Merged_Dictionary_Local"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler (and ProgressRing)",
       "name": "When_Merged_Dictionary_Style"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
       "name": "When_Merged_Xaml_By_Type"
     },
     {
@@ -201,35 +201,35 @@
       "name": "When_Needs_Eager_Materialization"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler (and the MyConverter test type)",
       "name": "When_Nested_StaticResource"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Only_Theme_Dictionaries"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Relative_Path_With_Leading_Slash_From_Non_Root"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Relative_Path_With_Leading_Slash_From_Root"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Resource_In_Merged_Inline_Xaml"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Resource_In_Merged_Source_Xaml"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-07:ms-resource: URI scheme for ResourceDictionary.Source (asserts the ms-resource AbsoluteUri)",
       "name": "When_Resource_In_Merged_Source_Xaml_Check_Source"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_Resource_In_Merged_Source_Xaml_Element"
     },
     {
@@ -237,15 +237,15 @@
       "name": "When_Resource_NotImplemented"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Resource_On_Inner_Control_Xaml"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Resource_On_Top_Control_Xaml"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Resource_Referencing_Resource"
     },
     {
@@ -261,11 +261,11 @@
       "name": "When_Simple_Add_And_Retrieve_Type_Key"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "n/a:msbuild-page-globbing: the dictionary is pulled in by an MSBuild glob include, not by XAML",
       "name": "When_Source_And_Globbing_From_Included_File"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_Space_In_Key"
     },
     {
@@ -277,23 +277,23 @@
       "name": "When_Theme_Dictionary_Is_Cached_Then_Add_And_Remove_Theme"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:06-09:XamlControlsResources implicit Button style (Fluent theme as XAML data)",
       "name": "When_XamlControlsResources"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
       "name": "When_Xaml_By_Type_Ref_Equality"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_xName_In_Dictionary"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Name field MutableBrush generated on the x:Class page for a dictionary entry",
       "name": "When_xName_In_Dictionary_Reference_Equality"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_xName_In_Merged_Dictionary"
     }
   ]

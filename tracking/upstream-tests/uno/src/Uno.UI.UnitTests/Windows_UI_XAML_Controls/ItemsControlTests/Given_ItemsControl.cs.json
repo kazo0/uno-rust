@@ -21,7 +21,7 @@
       "name": "When_ContainerStyleSet"
     },
     {
-      "disposition": "awaiting:phase6:xaml:x:Name registration of Items members comes from the XAML loader namescope",
+      "disposition": "ported",
       "name": "When_EarlyItems"
     },
     {

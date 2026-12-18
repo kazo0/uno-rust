@@ -1,16 +1,29 @@
 //! Schema resolution over `uno-meta`: element names to `TypeIndex`, member names to
-//! `PropertyIndex`. Unknown names return `None`, never an error, so the parser can retain them.
+//! `PropertyIndex`, content properties, and the string converter a property's value takes.
+//! Unknown names return `None`, never an error, so the parser can retain them.
+//!
+//! Types resolve against both the generated static tables and the dynamic registry
+//! (`uno_meta::dynamic_metadata`), so host types registered at runtime (ABI-04) resolve by
+//! name in `using:` namespaces and in `{x:Type}` exactly like built-in ones.
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/XamlSchemaContext.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlTypeResolver.cs
 
+use uno_binding::default_value_converter;
+use uno_element::{FontFamily, PathGeometry};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, VALUE_KIND_F32,
+    VALUE_KIND_F64, VALUE_KIND_OBJECT, VALUE_KIND_STRING,
+};
+use uno_props::{SolidColorBrush, Value};
 
 use crate::namespace::XamlNamespace;
 
-/// CLR namespaces the presentation `xmlns` maps to (WinUI's default XAML namespace list).
-const PRESENTATION_CLR_NAMESPACES: [&str; 14] = [
+/// CLR namespaces the presentation `xmlns` maps to (WinUI's default XAML namespace list,
+/// including the WinRT struct namespaces: `<Color>`, `<Point>`, `<FontWeight>` elements).
+const PRESENTATION_CLR_NAMESPACES: [&str; 17] = [
     "Microsoft.UI.Xaml.Controls",
     "Microsoft.UI.Xaml",
     "Microsoft.UI.Xaml.Controls.Primitives",
@@ -25,15 +38,26 @@ const PRESENTATION_CLR_NAMESPACES: [&str; 14] = [
     "Microsoft.UI.Xaml.Navigation",
     "Microsoft.UI.Xaml.Automation",
     "Microsoft.UI.Xaml.Automation.Peers",
+    "Windows.UI",
+    "Windows.Foundation",
+    "Windows.UI.Text",
 ];
 
+/// A full type name (`Microsoft.UI.Xaml.Controls.Border`, `MyApp.Controls.Fancy`): the static
+/// tables first, then the types registered at runtime through
+/// `uno_meta::dynamic_metadata::register_type` (`metadata_api::type_by_name` falls through to
+/// that registry).
+pub fn resolve_full_name(name: &str) -> Option<TypeIndex> {
+    metadata_api::type_by_name(name)
+}
+
 /// Resolves an element's local name in its namespace to a type.
-pub fn resolve_type(ns: XamlNamespace<'_>, local: &str) -> Option<TypeIndex> {
+pub fn resolve_element(ns: XamlNamespace<'_>, local: &str) -> Option<TypeIndex> {
     match ns {
         XamlNamespace::Presentation => PRESENTATION_CLR_NAMESPACES
             .iter()
-            .find_map(|clr| metadata_api::type_by_name(&format!("{clr}.{local}"))),
-        XamlNamespace::Using(clr) => metadata_api::type_by_name(&format!("{clr}.{local}")),
+            .find_map(|clr| resolve_full_name(&format!("{clr}.{local}"))),
+        XamlNamespace::Using(clr) => resolve_full_name(&format!("{clr}.{local}")),
         XamlNamespace::Xaml | XamlNamespace::Unresolved | XamlNamespace::Other(_) => None,
     }
 }
@@ -41,6 +65,19 @@ pub fn resolve_type(ns: XamlNamespace<'_>, local: &str) -> Option<TypeIndex> {
 /// Resolves a member name on a type or any of its bases.
 pub fn resolve_property(owner: TypeIndex, name: &str) -> Option<PropertyIndex> {
     metadata_api::property_by_name(owner, name)
+}
+
+/// Resolves a member as written on an element of type `owner`: a plain name, or the attached /
+/// qualified form `Owner.Property` (optionally parenthesised, `(Grid.Row)`) whose owner type
+/// resolves in `ns`.
+pub fn resolve_member(ns: XamlNamespace<'_>, owner: Option<TypeIndex>, name: &str) -> Option<PropertyIndex> {
+    let name = name.trim().trim_start_matches('(').trim_end_matches(')');
+    match name.rsplit_once('.') {
+        Some((owner_name, member)) => resolve_element(ns, owner_name)
+            .or_else(|| resolve_full_name(owner_name))
+            .and_then(|ty| resolve_property(ty, member)),
+        None => owner.and_then(|ty| resolve_property(ty, name)),
+    }
 }
 
 /// The content property of a type, declared on it or inherited (`[ContentProperty]`).
@@ -66,4 +103,65 @@ pub fn is_collection_type(ty: TypeIndex) -> bool {
             let short = t.name().rsplit('.').next().unwrap_or_default();
             short.ends_with("Collection") || short == "ResourceDictionary"
         })
+}
+
+/// The string converter a property's value takes (WinUI `ConvertStringToTypedCValue`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Converter {
+    /// `String` properties: the text itself.
+    String,
+    /// `System.Object` and non-DependencyObject object types (`Content`, `Tag`): the text.
+    Object,
+    /// `Double`/`Single`: a number, or `Auto` (NaN).
+    Number,
+    /// Numbers, booleans, enums and structs through `DefaultValueConverter`'s core path.
+    Core { kind: i32, value_type: u32 },
+    /// Any `Brush`: a color name or `#AARRGGBB` makes a `SolidColorBrush`.
+    Brush,
+    /// `FontFamily` from its source string.
+    FontFamily,
+    /// `Geometry` from path markup.
+    Geometry,
+    /// An object type with no string form: reported as an unknown converter.
+    Unknown { value_type: u32 },
+}
+
+/// Selects the converter for `prop` from its value kind and type.
+pub fn converter_for(prop: PropertyIndex) -> Option<Converter> {
+    let info = metadata_api::property_info(prop)?;
+    let (kind, value_type) = (info.value_kind(), info.value_type());
+    let is = |base: u32| value_type != 0 && metadata_api::is_assignable_from(TypeIndex(base), TypeIndex(value_type));
+    Some(match kind {
+        VALUE_KIND_STRING => Converter::String,
+        VALUE_KIND_F64 | VALUE_KIND_F32 => Converter::Number,
+        VALUE_KIND_OBJECT if value_type == 0 || !is(TYPE_DEPENDENCYOBJECT) => Converter::Object,
+        VALUE_KIND_OBJECT if is(TYPE_BRUSH) => Converter::Brush,
+        VALUE_KIND_OBJECT if is(TYPE_FONTFAMILY) => Converter::FontFamily,
+        VALUE_KIND_OBJECT if is(TYPE_GEOMETRY) => Converter::Geometry,
+        VALUE_KIND_OBJECT => Converter::Unknown { value_type },
+        _ => Converter::Core { kind, value_type },
+    })
+}
+
+/// Converts attribute text to the value `prop` takes.
+pub fn convert_string(prop: PropertyIndex, text: &str) -> Result<Value, String> {
+    let converter = converter_for(prop).ok_or("unknown property")?;
+    let name = metadata_api::property_info(prop).map(|p| p.name().to_owned()).unwrap_or_default();
+    let bad = || format!("'{text}' is not a valid value for {name}");
+    let core = |kind, value_type| {
+        default_value_converter::convert(&Value::Str(text.into()), kind, value_type).map_err(|_| bad())
+    };
+    match converter {
+        Converter::String | Converter::Object => Ok(Value::Str(text.into())),
+        Converter::Number if text.trim().eq_ignore_ascii_case("auto") => Ok(Value::F64(f64::NAN)),
+        Converter::Number => core(VALUE_KIND_F64, 0),
+        Converter::Core { kind, value_type } => core(kind, value_type),
+        Converter::Brush => SolidColorBrush::from_string(text).map(Value::Object).map_err(|_| bad()),
+        Converter::FontFamily => Ok(Value::Object(FontFamily::create(text))),
+        Converter::Geometry => PathGeometry::parse(text).map(Value::Object).map_err(|_| bad()),
+        Converter::Unknown { value_type } => Err(format!(
+            "{name}: no string converter for '{}'",
+            metadata_api::type_info(TypeIndex(value_type)).map(|t| t.name().to_owned()).unwrap_or_default()
+        )),
+    }
 }

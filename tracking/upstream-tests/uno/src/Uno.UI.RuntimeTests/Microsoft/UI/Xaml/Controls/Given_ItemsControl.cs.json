@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase6:xaml:TestsResources XAML dictionary (CounterGrid item and container templates)",
+      "disposition": "awaiting:phase7:controls:TestsResources XAML dictionary (CounterGrid item and container templates) with its counting test types",
       "name": "Check_Creation_Count_ItemsSource_After_Load"
     },
     {
-      "disposition": "awaiting:phase6:xaml:TestsResources XAML dictionary (CounterGrid item and container templates)",
+      "disposition": "awaiting:phase7:controls:TestsResources XAML dictionary (CounterGrid item and container templates) with its counting test types",
       "name": "Check_Creation_Count_ItemsSource_Before_Load"
     },
     {
