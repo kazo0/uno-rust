@@ -70,167 +70,167 @@
     },
     {
       "name": "Manipulation_Begin",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Begin_AbsorbsWholeCrossingMove",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Begin_DoesNotRecoverThresholdAsDelta",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Begin_MultiPointer",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Begin_WithAnotherDevice",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Delta",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_End",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_End_2",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_Aborted_By_Press_Then_Tap_Is_Still_Raised",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InFirstQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InForthQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InSecondQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InThirdQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InFirstQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InForthQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InSecondQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InThirdQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_Translate",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_TranslateXOnly",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_TranslateYOnly",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Inertia_Translate_Negative",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Mixed",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Press_Without_Inertia_Then_No_Inertia_Reported_As_Stopped",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_AntiTrigonometric_InFirstQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_AntiTrigonometric_InForthQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_AntiTrigonometric_InSecondQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_AntiTrigonometric_InThirdQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_AntiTrigonometric_MultipleTurns",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_Trigonometric_InFirstQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_Trigonometric_InForthQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_Trigonometric_InSecondQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_Trigonometric_InThirdQuadrant",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_RotateOnly_Trigonometric_MultipleTurns",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_ScaleOnly",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_ScaleOnly_Negative",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_TranslateXOnly",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_TranslateXOnly_Negative",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_TranslateYOnly",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_TranslateYOnly_Negative",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Translate_MultiTouch",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "Manipulation_Translate_MultiTouch_Negative",
-      "disposition": "awaiting:05-05:manipulation"
+      "disposition": "ported"
     },
     {
       "name": "RightTapped",

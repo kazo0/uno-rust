@@ -691,3 +691,1314 @@ fn manipulation_inertia_aborted_by_new_pointer_down() {
     }
     assert_eq!(rec.events.len(), before, "no inertial deltas after the press aborted inertia");
 }
+
+// ---- Ported rows of uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Input/Given_GestureRecognizer.cs ----
+
+/// Uno's `ManipulationRecorder` validators: one expected event with optional field checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExpectKind {
+    Starting,
+    Started,
+    Delta,
+    Inertia,
+    End,
+}
+
+struct Expect {
+    kind: ExpectKind,
+    position: Option<Point>,
+    delta: Option<ManipulationDelta>,
+    cumulative: Option<ManipulationDelta>,
+    velocities: Option<ManipulationVelocities>,
+    is_inertial: Option<bool>,
+    pointer: Option<DeviceType>,
+    contacts: Option<u32>,
+}
+
+fn expected_delta(tx: f64, ty: f64, angle: f32, scale: f32, exp: f32) -> ManipulationDelta {
+    ManipulationDelta {
+        translation: Point { x: tx, y: ty },
+        rotation: angle,
+        scale,
+        expansion: exp,
+    }
+}
+
+impl Expect {
+    fn base(kind: ExpectKind) -> Expect {
+        Expect {
+            kind,
+            position: None,
+            delta: None,
+            cumulative: None,
+            velocities: None,
+            is_inertial: None,
+            pointer: None,
+            contacts: None,
+        }
+    }
+
+    fn starting() -> Expect {
+        Expect::base(ExpectKind::Starting)
+    }
+
+    fn started() -> Expect {
+        Expect::base(ExpectKind::Started)
+    }
+
+    fn delta() -> Expect {
+        Expect::base(ExpectKind::Delta)
+    }
+
+    fn inertia() -> Expect {
+        Expect::base(ExpectKind::Inertia)
+    }
+
+    fn end() -> Expect {
+        Expect::base(ExpectKind::End)
+    }
+
+    fn at(mut self, x: f64, y: f64) -> Expect {
+        self.position = Some(Point { x, y });
+        self
+    }
+
+    fn with_empty_cumulative(self) -> Expect {
+        self.with_cumulative(0.0, 0.0, 0.0, 1.0, 0.0)
+    }
+
+    fn with_cumulative(mut self, tx: f64, ty: f64, angle: f32, scale: f32, exp: f32) -> Expect {
+        self.cumulative = Some(expected_delta(tx, ty, angle, scale, exp));
+        self
+    }
+
+    fn with_cumulative_angle(self, angle: f32) -> Expect {
+        self.with_cumulative(0.0, 0.0, angle, 1.0, 0.0)
+    }
+
+    fn with_cumulative_scale(self, scale: f32, exp: f32) -> Expect {
+        self.with_cumulative(0.0, 0.0, 0.0, scale, exp)
+    }
+
+    fn with_delta(mut self, tx: f64, ty: f64, angle: f32, scale: f32, exp: f32) -> Expect {
+        self.delta = Some(expected_delta(tx, ty, angle, scale, exp));
+        self
+    }
+
+    fn with_delta_angle(self, angle: f32) -> Expect {
+        self.with_delta(0.0, 0.0, angle, 1.0, 0.0)
+    }
+
+    fn with_delta_scale(self, scale: f32, exp: f32) -> Expect {
+        self.with_delta(0.0, 0.0, 0.0, scale, exp)
+    }
+
+    fn inertial(mut self, is_inertial: bool) -> Expect {
+        self.is_inertial = Some(is_inertial);
+        self
+    }
+
+    fn with_speed(mut self, tx: f64, ty: f64, angle: f32, exp: f32) -> Expect {
+        self.velocities = Some(ManipulationVelocities {
+            linear: Point { x: tx, y: ty },
+            angular: angle,
+            expansion: exp,
+        });
+        self
+    }
+
+    fn with_pointer(mut self, pointer: DeviceType) -> Expect {
+        self.pointer = Some(pointer);
+        self
+    }
+
+    fn with_contacts(mut self, contacts: u32) -> Expect {
+        self.contacts = Some(contacts);
+        self
+    }
+
+    fn assert_event(&self, event: &GestureEvent, label: &str) {
+        match (self.kind, event) {
+            (ExpectKind::Starting, GestureEvent::ManipulationStarting { .. }) => {}
+            (
+                ExpectKind::Started,
+                GestureEvent::ManipulationStarted { position, cumulative, device, .. },
+            ) => {
+                self.check_position(*position, label);
+                if let Some(expected) = self.cumulative {
+                    assert_delta_eq(*cumulative, expected, &format!("{label} cumulative"));
+                }
+                if let Some(pointer) = self.pointer {
+                    assert_eq!(*device, pointer, "{label} device");
+                }
+            }
+            (
+                ExpectKind::Delta,
+                GestureEvent::ManipulationUpdated {
+                    position,
+                    delta,
+                    cumulative,
+                    velocities,
+                    is_inertial,
+                    ..
+                },
+            ) => {
+                self.check_position(*position, label);
+                if let Some(expected) = self.delta {
+                    assert_delta_eq(*delta, expected, &format!("{label} delta"));
+                }
+                if let Some(expected) = self.cumulative {
+                    assert_delta_eq(*cumulative, expected, &format!("{label} cumulative"));
+                }
+                if let Some(expected) = self.velocities {
+                    assert_velocities_eq(*velocities, expected, &format!("{label} velocities"));
+                }
+                if let Some(expected) = self.is_inertial {
+                    assert_eq!(*is_inertial, expected, "{label} is_inertial");
+                }
+            }
+            (
+                ExpectKind::Inertia,
+                GestureEvent::ManipulationInertiaStarting {
+                    position,
+                    delta,
+                    cumulative,
+                    velocities,
+                    device,
+                    contact_count,
+                    ..
+                },
+            ) => {
+                self.check_position(*position, label);
+                if let Some(expected) = self.delta {
+                    assert_delta_eq(*delta, expected, &format!("{label} delta"));
+                }
+                if let Some(expected) = self.cumulative {
+                    assert_delta_eq(*cumulative, expected, &format!("{label} cumulative"));
+                }
+                if let Some(expected) = self.velocities {
+                    assert_velocities_eq(*velocities, expected, &format!("{label} velocities"));
+                }
+                if let Some(pointer) = self.pointer {
+                    assert_eq!(*device, pointer, "{label} device");
+                }
+                if let Some(expected) = self.contacts {
+                    assert_eq!(*contact_count, expected, "{label} contact_count");
+                }
+            }
+            (
+                ExpectKind::End,
+                GestureEvent::ManipulationCompleted {
+                    position,
+                    cumulative,
+                    is_inertial,
+                    ..
+                },
+            ) => {
+                self.check_position(*position, label);
+                if let Some(expected) = self.cumulative {
+                    assert_delta_eq(*cumulative, expected, &format!("{label} cumulative"));
+                }
+                if let Some(expected) = self.is_inertial {
+                    assert_eq!(*is_inertial, expected, "{label} is_inertial");
+                }
+            }
+            _ => panic!("{label}: expected {:?}, got {event:?}", self.kind),
+        }
+    }
+
+    fn check_position(&self, actual: Point, label: &str) {
+        if let Some(expected) = self.position {
+            assert!(
+                (actual.x - expected.x).abs() <= 1e-5 && (actual.y - expected.y).abs() <= 1e-5,
+                "{label}: expected position ({}, {}), got ({}, {})",
+                expected.x,
+                expected.y,
+                actual.x,
+                actual.y
+            );
+        }
+    }
+}
+
+/// Uno's delta validator tolerance: 0.00001 on every component.
+fn assert_delta_eq(actual: ManipulationDelta, expected: ManipulationDelta, label: &str) {
+    let close = |a: f64, e: f64| (a - e).abs() <= 0.00001;
+    assert!(
+        close(actual.translation.x, expected.translation.x)
+            && close(actual.translation.y, expected.translation.y)
+            && close(actual.rotation as f64, expected.rotation as f64)
+            && close(actual.scale as f64, expected.scale as f64)
+            && close(actual.expansion as f64, expected.expansion as f64),
+        "{label}: expected {expected:?}, got {actual:?}"
+    );
+}
+
+fn assert_velocities_eq(
+    actual: ManipulationVelocities,
+    expected: ManipulationVelocities,
+    label: &str,
+) {
+    let close = |a: f64, e: f64| (a - e).abs() <= 0.00001;
+    assert!(
+        close(actual.linear.x, expected.linear.x)
+            && close(actual.linear.y, expected.linear.y)
+            && close(actual.angular as f64, expected.angular as f64)
+            && close(actual.expansion as f64, expected.expansion as f64),
+        "{label}: expected {expected:?}, got {actual:?}"
+    );
+}
+
+/// The harness for the ported rows: Uno's `GestureRecognizerTestExtensions` pointer helpers, a
+/// per-test incrementing timestamp for points that do not pass one, and the event recorder.
+struct UpstreamSut {
+    sut: GestureRecognizer,
+    queue: DispatcherQueue,
+    frame: u64,
+    events: Vec<GestureEvent>,
+}
+
+impl UpstreamSut {
+    fn new(settings: GestureSettings) -> UpstreamSut {
+        let queue = test_dispatcher();
+        queue.pump(0).unwrap();
+        let mut sut = GestureRecognizer::new();
+        sut.set_gesture_settings(settings);
+        UpstreamSut { sut, queue, frame: 0, events: Vec::new() }
+    }
+
+    fn drain(&mut self) {
+        self.sut.drain_events(&mut self.events);
+    }
+
+    fn point(
+        &mut self,
+        x: f64,
+        y: f64,
+        id: u32,
+        ts: Option<u64>,
+        device: DeviceType,
+    ) -> PointerSample {
+        self.frame += 1;
+        let timestamp_us = ts.unwrap_or(self.frame);
+        PointerSample {
+            pointer_id: id,
+            device,
+            timestamp_us,
+            position: Point { x, y },
+            raw_position: Point { x, y },
+            pressure: 1.0,
+            is_in_contact: true,
+            is_left_button: true,
+            ..PointerSample::default()
+        }
+    }
+
+    fn down(&mut self, x: f64, y: f64) {
+        self.down_at(x, y, 1, None, DeviceType::Touch);
+    }
+
+    fn down_at(&mut self, x: f64, y: f64, id: u32, ts: Option<u64>, device: DeviceType) {
+        let point = self.point(x, y, id, ts, device);
+        self.sut.process_down_event(point);
+        self.drain();
+    }
+
+    fn mv(&mut self, x: f64, y: f64) {
+        self.mv_at(x, y, 1, None, DeviceType::Touch);
+    }
+
+    fn mv_at(&mut self, x: f64, y: f64, id: u32, ts: Option<u64>, device: DeviceType) {
+        let point = self.point(x, y, id, ts, device);
+        self.sut.process_move_events(&[point]);
+        self.drain();
+    }
+
+    fn up(&mut self, x: f64, y: f64) {
+        self.up_at(x, y, 1, None, DeviceType::Touch);
+    }
+
+    fn up_at(&mut self, x: f64, y: f64, id: u32, ts: Option<u64>, device: DeviceType) {
+        let point = self.point(x, y, id, ts, device);
+        self.sut.process_up_event(point);
+        self.drain();
+    }
+
+    /// Uno's `RunInertiaSync()`: the upstream tests pump at 25 fps (40 ms per frame). The
+    /// pump-driven 30 Hz timer fires once per pump, so elapsed times match upstream exactly.
+    fn run_inertia(&mut self) {
+        let mut now_ns = 0u64;
+        for _ in 0..600u32 {
+            now_ns += FRAME_40_MS_NS;
+            self.queue.pump(now_ns).unwrap();
+            self.drain();
+            if self
+                .events
+                .iter()
+                .any(|e| matches!(e, GestureEvent::ManipulationCompleted { .. }))
+            {
+                return;
+            }
+        }
+        panic!("inertia did not raise ManipulationCompleted within 600 pump steps");
+    }
+
+    fn assert_events(&self, expected: &[Expect]) {
+        if self.events.len() != expected.len() {
+            panic!(
+                "not the same number of events. Expected: {} actual: {}\nActual: {:#?}",
+                expected.len(),
+                self.events.len(),
+                self.events
+            );
+        }
+        for (i, (event, expect)) in self.events.iter().zip(expected).enumerate() {
+            expect.assert_event(event, &format!("event {} of {}", i + 1, expected.len()));
+        }
+    }
+}
+
+const MANIPULATIONS_WITHOUT_INERTIA: GestureSettings = GestureSettings::MANIPULATION_TRANSLATE_X
+    .union(GestureSettings::MANIPULATION_TRANSLATE_Y)
+    .union(GestureSettings::MANIPULATION_TRANSLATE_RAILS_X)
+    .union(GestureSettings::MANIPULATION_TRANSLATE_RAILS_Y)
+    .union(GestureSettings::MANIPULATION_ROTATE)
+    .union(GestureSettings::MANIPULATION_SCALE)
+    .union(GestureSettings::MANIPULATION_MULTIPLE_FINGER_PANNING);
+
+#[test]
+fn manipulation_begin() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let step = 10.0; // StartTouch.TranslateX
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + 1.0, 25.0); // ignored
+    sut.mv(25.0 + step, 25.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(step, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_begin_does_not_recover_threshold_as_delta() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let threshold = 10.0; // StartTouch.TranslateX
+    let extra = 7.0; // deliberately != threshold
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + threshold, 25.0);
+    sut.mv(25.0 + threshold + extra, 25.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(threshold, 0.0, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 + threshold + extra, 25.0)
+            .with_delta(extra, 0.0, 0.0, 1.0, 0.0)
+            .with_cumulative(threshold + extra, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_begin_absorbs_whole_crossing_move() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let threshold = 10.0;
+    let overshoot = 15.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + threshold + overshoot, 25.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started()
+            .at(25.0, 25.0)
+            .with_cumulative(threshold + overshoot, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_begin_multi_pointer() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+
+    sut.down_at(25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(25.0, 25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[Expect::starting(), Expect::started()]);
+}
+
+#[test]
+fn manipulation_begin_with_another_device() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+
+    sut.down_at(25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(25.0, 25.0, 2, None, DeviceType::Pen);
+
+    sut.assert_events(&[Expect::starting()]);
+}
+
+#[test]
+fn manipulation_delta() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let step = 11.0; // StartTouch.TranslateX + 1
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + 1.0, 25.0);
+    sut.mv(25.0 + step, 25.0);
+    sut.mv(25.0 + step * 2.0, 25.0);
+    sut.mv(25.0 + step * 2.0 + 1.0, 25.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(step, 0.0, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 + step * 2.0, 25.0)
+            .with_delta(step, 0.0, 0.0, 1.0, 0.0)
+            .with_cumulative(step * 2.0, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_end() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let step = 11.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + step, 25.0);
+    sut.up(25.0 + step + 1.0, 25.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(step, 0.0, 0.0, 1.0, 0.0),
+        Expect::end()
+            .at(25.0 + step + 1.0, 25.0)
+            .with_cumulative(step + 1.0, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_end_2() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let step = 11.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + step, 25.0);
+    sut.mv(25.0 + step * 2.0, 25.0);
+    sut.mv(25.0 + step * 2.0 + 1.0, 25.0);
+    sut.up(25.0 + step * 2.0 + 2.0, 25.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(step, 0.0, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 + step * 2.0, 25.0)
+            .with_delta(step, 0.0, 0.0, 1.0, 0.0)
+            .with_cumulative(step * 2.0, 0.0, 0.0, 1.0, 0.0),
+        Expect::end()
+            .at(25.0 + step * 2.0 + 2.0, 25.0)
+            .with_cumulative(step * 2.0 + 2.0, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_translate_xonly() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_TRANSLATE_X);
+    let step_x = 11.0;
+    let step_y = 11.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0, 25.0 + step_y);
+    sut.mv(25.0 + step_x, 25.0 + step_y);
+    sut.mv(25.0 + step_x, 25.0 + step_y * 2.0);
+    sut.mv(25.0 + step_x * 2.0, 25.0 + step_y * 2.0);
+    sut.up(25.0 + step_x * 2.0 + 1.0, 25.0 + step_y * 2.0 + 1.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(step_x, 0.0, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 + step_x * 2.0, 25.0 + step_y * 2.0)
+            .with_delta(step_x, 0.0, 0.0, 1.0, 0.0)
+            .with_cumulative(step_x * 2.0, 0.0, 0.0, 1.0, 0.0),
+        Expect::end()
+            .at(25.0 + step_x * 2.0 + 1.0, 25.0 + step_y * 2.0 + 1.0)
+            .with_cumulative(step_x * 2.0 + 1.0, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_translate_yonly() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_TRANSLATE_Y);
+    let step_x = 11.0;
+    let step_y = 11.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 + step_x, 25.0);
+    sut.mv(25.0 + step_x, 25.0 + step_y);
+    sut.mv(25.0 + step_x * 2.0, 25.0 + step_y);
+    sut.mv(25.0 + step_x * 2.0, 25.0 + step_y * 2.0);
+    sut.up(25.0 + step_x * 2.0 + 1.0, 25.0 + step_y * 2.0 + 1.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(0.0, step_y, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 + step_x * 2.0, 25.0 + step_y * 2.0)
+            .with_delta(0.0, step_y, 0.0, 1.0, 0.0)
+            .with_cumulative(0.0, step_y * 2.0, 0.0, 1.0, 0.0),
+        Expect::end()
+            .at(25.0 + step_x * 2.0 + 1.0, 25.0 + step_y * 2.0 + 1.0)
+            .with_cumulative(0.0, step_x * 2.0 + 1.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_translate_xonly_negative() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_TRANSLATE_X);
+    let step_x = 11.0;
+    let step_y = 11.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0, 25.0 + step_y);
+    sut.mv(25.0 - step_x, 25.0 - step_y);
+    sut.mv(25.0 - step_x, 25.0 - step_y * 2.0);
+    sut.mv(25.0 - step_x * 2.0, 25.0 - step_y * 2.0);
+    sut.up(25.0 - step_x * 2.0 - 1.0, 25.0 - step_y * 2.0 - 1.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(-step_x, 0.0, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 - step_x * 2.0, 25.0 - step_y * 2.0)
+            .with_delta(-step_x, 0.0, 0.0, 1.0, 0.0)
+            .with_cumulative(-step_x * 2.0, 0.0, 0.0, 1.0, 0.0),
+        Expect::end()
+            .at(25.0 - step_x * 2.0 - 1.0, 25.0 - step_y * 2.0 - 1.0)
+            .with_cumulative(-step_x * 2.0 - 1.0, 0.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_translate_yonly_negative() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_TRANSLATE_Y);
+    let step_x = 11.0;
+    let step_y = 11.0;
+
+    sut.down(25.0, 25.0);
+    sut.mv(25.0 - step_x, 25.0);
+    sut.mv(25.0 - step_x, 25.0 - step_y);
+    sut.mv(25.0 - step_x * 2.0, 25.0 - step_y);
+    sut.mv(25.0 - step_x * 2.0, 25.0 - step_y * 2.0);
+    sut.up(25.0 - step_x * 2.0 - 1.0, 25.0 - step_y * 2.0 - 1.0);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_cumulative(0.0, -step_y, 0.0, 1.0, 0.0),
+        Expect::delta()
+            .at(25.0 - step_x * 2.0, 25.0 - step_y * 2.0)
+            .with_delta(0.0, -step_y, 0.0, 1.0, 0.0)
+            .with_cumulative(0.0, -step_y * 2.0, 0.0, 1.0, 0.0),
+        Expect::end()
+            .at(25.0 - step_x * 2.0 - 1.0, 25.0 - step_y * 2.0 - 1.0)
+            .with_cumulative(0.0, -step_x * 2.0 - 1.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_translate_multi_touch() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_TRANSLATE_X | GestureSettings::MANIPULATION_TRANSLATE_Y,
+    );
+
+    sut.down_at(0.0, 0.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(200.0, 200.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(25.0, 25.0).with_empty_cumulative(),
+        Expect::delta()
+            .at(100.0, 100.0)
+            .with_delta(75.0, 75.0, 0.0, 1.0, 0.0)
+            .with_cumulative(75.0, 75.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_translate_multi_touch_negative() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_TRANSLATE_X | GestureSettings::MANIPULATION_TRANSLATE_Y,
+    );
+
+    sut.down_at(0.0, 0.0, 1, None, DeviceType::Touch);
+    sut.down_at(200.0, 200.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(100.0, 100.0).with_empty_cumulative(),
+        Expect::delta()
+            .at(25.0, 25.0)
+            .with_delta(-75.0, -75.0, 0.0, 1.0, 0.0)
+            .with_cumulative(-75.0, -75.0, 0.0, 1.0, 0.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_trigonometric_in_first_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(25.0, -25.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, -25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, -50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(25.0, -50.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-45.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_trigonometric_in_second_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(-25.0, -25.0, 1, None, DeviceType::Touch);
+    sut.down_at(-25.0, -50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-50.0, -50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-50.0, -25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-45.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_trigonometric_in_third_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(-25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(-50.0, 25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-50.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-25.0, 50.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-45.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_trigonometric_in_forth_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(25.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, 25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-45.0),
+        Expect::delta().with_delta_angle(-45.0).with_cumulative_angle(-90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_anti_trigonometric_in_first_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(25.0, -25.0, 1, None, DeviceType::Touch);
+    sut.down_at(25.0, -50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, -50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, -25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(45.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_anti_trigonometric_in_second_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(-25.0, -25.0, 1, None, DeviceType::Touch);
+    sut.down_at(-50.0, -25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-50.0, -50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-25.0, -50.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(45.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_anti_trigonometric_in_third_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(-25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(-25.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-50.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(-50.0, 25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(45.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(90.0),
+    ]);
+}
+
+#[test]
+fn manipulation_rotate_only_anti_trigonometric_in_forth_quadrant() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_ROTATE);
+
+    sut.down_at(25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, 25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(25.0, 50.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(45.0),
+        Expect::delta().with_delta_angle(45.0).with_cumulative_angle(90.0),
+    ]);
+}
+
+fn multiple_turns_expected() -> Vec<Expect> {
+    let s = 2.0_f32.sqrt();
+    let e = ((2.0_f64.sqrt() - 1.0) * 150.0) as f32;
+
+    let mut expected = vec![Expect::starting(), Expect::started().with_empty_cumulative()];
+    let rows: [(f64, f64, f32, f32, f32); 8] = [
+        (75.0, 0.0, -45.0, s, e),
+        (0.0, 75.0, -45.0, 1.0 / s, -e),
+        (0.0, -75.0, -45.0, s, e),
+        (75.0, 0.0, -45.0, 1.0 / s, -e),
+        (-75.0, 0.0, -45.0, s, e),
+        (0.0, -75.0, -45.0, 1.0 / s, -e),
+        (0.0, 75.0, -45.0, s, e),
+        (-75.0, 0.0, -45.0, 1.0 / s, -e),
+    ];
+    let cumulative_translation = [
+        (75.0, 0.0),
+        (75.0, 75.0),
+        (75.0, 0.0),
+        (150.0, 0.0),
+        (75.0, 0.0),
+        (75.0, -75.0),
+        (75.0, 0.0),
+        (0.0, 0.0),
+    ];
+    for turn in 0..3 {
+        let base = -360.0 * turn as f32;
+        for (index, (tx, ty, angle, scale, exp)) in rows.into_iter().enumerate() {
+            let (cx, cy) = cumulative_translation[index];
+            let cumulative_angle = base - 45.0 * (index as f32 + 1.0);
+            expected.push(
+                Expect::delta()
+                    .with_delta(tx, ty, angle, scale, exp)
+                    .with_cumulative(
+                        cx,
+                        cy,
+                        cumulative_angle,
+                        if index % 2 == 1 { 1.0 } else { s },
+                        if index % 2 == 1 { 0.0 } else { e },
+                    ),
+            );
+        }
+    }
+    expected
+}
+
+fn multiple_turns_anti_expected() -> Vec<Expect> {
+    let s = 2.0_f32.sqrt();
+    let e = ((2.0_f64.sqrt() - 1.0) * 150.0) as f32;
+
+    let mut expected = vec![Expect::starting(), Expect::started().with_empty_cumulative()];
+    let rows: [(f64, f64, f32, f32, f32); 8] = [
+        (75.0, 0.0, 45.0, s, e),
+        (0.0, -75.0, 45.0, 1.0 / s, -e),
+        (0.0, 75.0, 45.0, s, e),
+        (75.0, 0.0, 45.0, 1.0 / s, -e),
+        (-75.0, 0.0, 45.0, s, e),
+        (0.0, 75.0, 45.0, 1.0 / s, -e),
+        (0.0, -75.0, 45.0, s, e),
+        (-75.0, 0.0, 45.0, 1.0 / s, -e),
+    ];
+    let cumulative_translation = [
+        (75.0, 0.0),
+        (75.0, -75.0),
+        (75.0, 0.0),
+        (150.0, 0.0),
+        (75.0, 0.0),
+        (75.0, 75.0),
+        (75.0, 0.0),
+        (0.0, 0.0),
+    ];
+    for turn in 0..3 {
+        let base = 360.0 * turn as f32;
+        for (index, (tx, ty, angle, scale, exp)) in rows.into_iter().enumerate() {
+            let (cx, cy) = cumulative_translation[index];
+            let cumulative_angle = base + 45.0 * (index as f32 + 1.0);
+            expected.push(
+                Expect::delta()
+                    .with_delta(tx, ty, angle, scale, exp)
+                    .with_cumulative(
+                        cx,
+                        cy,
+                        cumulative_angle,
+                        if index % 2 == 1 { 1.0 } else { s },
+                        if index % 2 == 1 { 0.0 } else { e },
+                    ),
+            );
+        }
+    }
+    expected
+}
+
+#[test]
+fn manipulation_rotate_only_trigonometric_multiple_turns() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+
+    sut.down_at(50.0, 50.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, 200.0, 2, None, DeviceType::Touch);
+    for _ in 0..3 {
+        sut.mv_at(200.0, 200.0, 2, None, DeviceType::Touch);
+        sut.mv_at(50.0, 200.0, 1, None, DeviceType::Touch);
+        sut.mv_at(200.0, 50.0, 2, None, DeviceType::Touch);
+        sut.mv_at(200.0, 200.0, 1, None, DeviceType::Touch);
+        sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+        sut.mv_at(200.0, 50.0, 1, None, DeviceType::Touch);
+        sut.mv_at(50.0, 200.0, 2, None, DeviceType::Touch);
+        sut.mv_at(50.0, 50.0, 1, None, DeviceType::Touch);
+    }
+
+    sut.assert_events(&multiple_turns_expected());
+}
+
+#[test]
+fn manipulation_rotate_only_anti_trigonometric_multiple_turns() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+
+    sut.down_at(50.0, 50.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, 200.0, 2, None, DeviceType::Touch);
+    for _ in 0..3 {
+        sut.mv_at(200.0, 50.0, 1, None, DeviceType::Touch);
+        sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+        sut.mv_at(200.0, 200.0, 1, None, DeviceType::Touch);
+        sut.mv_at(200.0, 50.0, 2, None, DeviceType::Touch);
+        sut.mv_at(50.0, 200.0, 1, None, DeviceType::Touch);
+        sut.mv_at(200.0, 200.0, 2, None, DeviceType::Touch);
+        sut.mv_at(50.0, 50.0, 1, None, DeviceType::Touch);
+        sut.mv_at(50.0, 200.0, 2, None, DeviceType::Touch);
+    }
+
+    sut.assert_events(&multiple_turns_anti_expected());
+}
+
+#[test]
+fn manipulation_scale_only() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_SCALE);
+
+    sut.down_at(25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, 25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(100.0, 25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(150.0, 25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_scale(1.0, 0.0),
+        Expect::delta().with_delta_scale(3.0, 50.0).with_cumulative_scale(3.0, 50.0),
+        Expect::delta()
+            .with_delta_scale(5.0 / 3.0, 50.0)
+            .with_cumulative_scale(5.0, 100.0),
+    ]);
+}
+
+#[test]
+fn manipulation_scale_only_negative() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATION_SCALE);
+
+    sut.down_at(25.0, 25.0, 1, None, DeviceType::Touch);
+    sut.down_at(150.0, 25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(100.0, 25.0, 2, None, DeviceType::Touch);
+    sut.mv_at(75.0, 25.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().with_cumulative_scale(1.0, 0.0),
+        Expect::delta()
+            .with_delta_scale(0.6, -50.0)
+            .with_cumulative_scale(0.6, -50.0),
+        Expect::delta()
+            .with_delta_scale(2.0 / 3.0, -25.0)
+            .with_cumulative_scale(0.4, -75.0),
+    ]);
+}
+
+#[test]
+fn manipulation_mixed() {
+    let mut sut = UpstreamSut::new(MANIPULATIONS_WITHOUT_INERTIA);
+    let s = 2.0_f32.sqrt();
+    let e = ((2.0_f64.sqrt() - 1.0) * 150.0) as f32;
+
+    sut.down_at(50.0, 50.0, 1, None, DeviceType::Touch);
+    sut.down_at(50.0, 200.0, 2, None, DeviceType::Touch);
+    sut.mv_at(200.0, 200.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, 200.0, 1, None, DeviceType::Touch);
+    sut.mv_at(200.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(200.0, 200.0, 1, None, DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+    sut.mv_at(200.0, 50.0, 1, None, DeviceType::Touch);
+    sut.mv_at(50.0, 200.0, 2, None, DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 1, None, DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, None, DeviceType::Touch);
+
+    sut.assert_events(&[
+        Expect::starting(),
+        Expect::started().at(50.0, 125.0).with_empty_cumulative(),
+        Expect::delta()
+            .at(125.0, 125.0)
+            .with_delta(75.0, 0.0, -45.0, s, e)
+            .with_cumulative(75.0, 0.0, -45.0, s, e),
+        Expect::delta()
+            .at(125.0, 200.0)
+            .with_delta(0.0, 75.0, -45.0, 1.0 / s, -e)
+            .with_cumulative(75.0, 75.0, -90.0, 1.0, 0.0),
+        Expect::delta()
+            .at(125.0, 125.0)
+            .with_delta(0.0, -75.0, -45.0, s, e)
+            .with_cumulative(75.0, 0.0, -135.0, s, e),
+        Expect::delta()
+            .at(200.0, 125.0)
+            .with_delta(75.0, 0.0, -45.0, 1.0 / s, -e)
+            .with_cumulative(150.0, 0.0, -180.0, 1.0, 0.0),
+        Expect::delta()
+            .at(125.0, 125.0)
+            .with_delta(-75.0, 0.0, -45.0, s, e)
+            .with_cumulative(75.0, 0.0, -225.0, s, e),
+        Expect::delta()
+            .at(125.0, 50.0)
+            .with_delta(0.0, -75.0, -45.0, 1.0 / s, -e)
+            .with_cumulative(75.0, -75.0, -270.0, 1.0, 0.0),
+        Expect::delta()
+            .at(125.0, 125.0)
+            .with_delta(0.0, 75.0, -45.0, s, e)
+            .with_cumulative(75.0, 0.0, -315.0, s, e),
+        Expect::delta()
+            .at(50.0, 125.0)
+            .with_delta(-75.0, 0.0, -45.0, 1.0 / s, -e)
+            .with_cumulative(0.0, 0.0, -360.0, 1.0, 0.0),
+        Expect::delta()
+            .at(50.0, 50.0)
+            .with_delta(0.0, -75.0, 90.0, 0.0, -150.0)
+            .with_cumulative(0.0, -75.0, -270.0, 0.0, -150.0),
+    ]);
+}
+
+#[test]
+fn manipulation_inertia_translate() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATIONS);
+
+    sut.down_at(10.0, 10.0, 1, Some(0), DeviceType::Touch);
+    sut.mv_at(100.0, 100.0, 1, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(104.0, 104.0, 1, Some(102 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+
+    let mut expected = vec![
+        Expect::starting(),
+        Expect::started().with_cumulative(90.0, 90.0, 0.0, 1.0, 0.0),
+        Expect::inertia().with_pointer(DeviceType::Touch).with_contacts(1),
+    ];
+    for _ in 0..24 {
+        expected.push(Expect::delta().inertial(true));
+    }
+    expected.push(
+        Expect::delta()
+            .inertial(true)
+            .with_cumulative(1092.40002441406, 1092.40002441406, 0.0, 1.0, 0.0),
+    );
+    expected.push(
+        Expect::end().with_cumulative(1092.40002441406, 1092.40002441406, 0.0, 1.0, 0.0),
+    );
+    sut.assert_events(&expected);
+}
+
+#[test]
+fn manipulation_inertia_translate_xonly() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_TRANSLATE_X | GestureSettings::MANIPULATION_TRANSLATE_INERTIA,
+    );
+
+    sut.down_at(10.0, 10.0, 1, Some(0), DeviceType::Touch);
+    sut.mv_at(100.0, 100.0, 1, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(104.0, 104.0, 1, Some(102 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+
+    let mut expected = vec![
+        Expect::starting(),
+        Expect::started().with_cumulative(90.0, 0.0, 0.0, 1.0, 0.0),
+        Expect::inertia(),
+    ];
+    for _ in 0..24 {
+        expected.push(Expect::delta().inertial(true));
+    }
+    expected.push(
+        Expect::delta()
+            .inertial(true)
+            .with_cumulative(1092.40002441406, 0.0, 0.0, 1.0, 0.0),
+    );
+    expected.push(Expect::end().with_cumulative(1092.40002441406, 0.0, 0.0, 1.0, 0.0));
+    sut.assert_events(&expected);
+}
+
+#[test]
+fn manipulation_inertia_translate_yonly() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_TRANSLATE_Y | GestureSettings::MANIPULATION_TRANSLATE_INERTIA,
+    );
+
+    sut.down_at(10.0, 10.0, 1, Some(0), DeviceType::Touch);
+    sut.mv_at(100.0, 100.0, 1, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(104.0, 104.0, 1, Some(102 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+
+    let mut expected = vec![
+        Expect::starting(),
+        Expect::started().with_cumulative(0.0, 90.0, 0.0, 1.0, 0.0),
+        Expect::inertia(),
+    ];
+    for _ in 0..24 {
+        expected.push(Expect::delta().inertial(true));
+    }
+    expected.push(
+        Expect::delta()
+            .inertial(true)
+            .with_cumulative(0.0, 1092.40002441406, 0.0, 1.0, 0.0),
+    );
+    expected.push(Expect::end().with_cumulative(0.0, 1092.40002441406, 0.0, 1.0, 0.0));
+    sut.assert_events(&expected);
+}
+
+#[test]
+fn manipulation_inertia_translate_negative() {
+    let mut sut = UpstreamSut::new(GestureSettings::MANIPULATIONS);
+
+    sut.down_at(10.0, 10.0, 1, Some(0), DeviceType::Touch);
+    sut.mv_at(100.0, 100.0, 1, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(96.0, 96.0, 1, Some(102 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+
+    let mut expected = vec![
+        Expect::starting(),
+        Expect::started().with_cumulative(90.0, 90.0, 0.0, 1.0, 0.0),
+        Expect::inertia(),
+    ];
+    for _ in 0..24 {
+        expected.push(Expect::delta().inertial(true));
+    }
+    expected.push(
+        Expect::delta()
+            .inertial(true)
+            .with_cumulative(-912.40002441406, -912.40002441406, 0.0, 1.0, 0.0),
+    );
+    expected.push(
+        Expect::end().with_cumulative(-912.40002441406, -912.40002441406, 0.0, 1.0, 0.0),
+    );
+    sut.assert_events(&expected);
+}
+
+fn rotation_inertia_expected(angle_sign: f32, speed_sign: f32) -> Vec<Expect> {
+    let mut expected = vec![
+        Expect::starting(),
+        Expect::started().with_cumulative_angle(0.0),
+        Expect::delta()
+            .with_delta_angle(-45.0 * angle_sign)
+            .with_cumulative_angle(-45.0 * angle_sign),
+        Expect::inertia()
+            .with_delta_angle(-45.0 * angle_sign)
+            .with_cumulative_angle(-90.0 * angle_sign)
+            .with_speed(0.0, 0.0, -0.09 * speed_sign, 0.0),
+    ];
+    for _ in 0..11 {
+        expected.push(Expect::delta().inertial(true));
+    }
+    expected.push(
+        Expect::delta()
+            .inertial(true)
+            .with_cumulative_angle(-110.240005 * angle_sign),
+    );
+    expected.push(Expect::end().with_cumulative_angle(-110.240005 * angle_sign));
+    expected
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_trigonometric_in_first_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(25.0, -25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(50.0, -25.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(50.0, -50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(25.0, -50.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(1.0, 1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_trigonometric_in_second_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(-25.0, -25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(-25.0, -50.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(-50.0, -50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(-50.0, -25.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(1.0, 1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_trigonometric_in_third_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(-25.0, 25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(-50.0, 25.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(-50.0, 50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(-25.0, 50.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(1.0, 1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_trigonometric_in_forth_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(25.0, 25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(25.0, 50.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(50.0, 25.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(1.0, 1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_anti_trigonometric_in_first_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(25.0, -25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(25.0, -50.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(50.0, -50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(50.0, -25.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(-1.0, -1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_anti_trigonometric_in_second_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(-25.0, -25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(-50.0, -25.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(-50.0, -50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(-25.0, -50.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(-1.0, -1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_anti_trigonometric_in_third_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(-25.0, 25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(-25.0, 50.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(-50.0, 50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(-50.0, 25.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(-1.0, -1.0));
+}
+
+#[test]
+fn manipulation_inertia_rotate_only_anti_trigonometric_in_forth_quadrant() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::MANIPULATION_ROTATE | GestureSettings::MANIPULATION_ROTATE_INERTIA,
+    );
+    sut.down_at(25.0, 25.0, 1, Some(0), DeviceType::Touch);
+    sut.down_at(50.0, 25.0, 2, Some(1), DeviceType::Touch);
+    sut.mv_at(50.0, 50.0, 2, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(25.0, 50.0, 2, Some(600 * 1000), DeviceType::Touch);
+    sut.run_inertia();
+    sut.assert_events(&rotation_inertia_expected(-1.0, -1.0));
+}
+
+#[test]
+fn manipulation_inertia_aborted_by_press_then_tap_is_still_raised() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::TAP
+            | GestureSettings::MANIPULATION_TRANSLATE_Y
+            | GestureSettings::MANIPULATION_TRANSLATE_INERTIA,
+    );
+
+    // Flick at 2 px/ms so the manipulation goes to inertia on the up.
+    sut.down_at(10.0, 10.0, 1, Some(0), DeviceType::Touch);
+    sut.mv_at(10.0, 100.0, 1, Some(100 * 1000), DeviceType::Touch);
+    sut.up_at(10.0, 104.0, 1, Some(102 * 1000), DeviceType::Touch);
+    assert!(sut.sut.is_coasting(), "the manipulation coasts on inertia");
+
+    // The press aborts the coasting manipulation, but the gestures of that press are still
+    // recognized (WinUI behaviour; muting them is opt-in).
+    sut.down_at(50.0, 50.0, 1, Some(110 * 1000), DeviceType::Touch);
+    assert!(sut.sut.last_down_stopped_inertia());
+    assert!(!sut.sut.is_coasting());
+
+    sut.up_at(51.0, 51.0, 1, Some(112 * 1000), DeviceType::Touch);
+
+    let taps: Vec<&GestureEvent> = sut
+        .events
+        .iter()
+        .filter(|e| matches!(e, GestureEvent::Tapped { .. }))
+        .collect();
+    assert_eq!(taps.len(), 1, "the tap of the aborting press is still raised");
+    match taps[0] {
+        GestureEvent::Tapped { position, tap_count, device, .. } => {
+            assert_eq!(*position, Point { x: 50.0, y: 50.0 });
+            assert_eq!(*tap_count, 1);
+            assert_eq!(*device, DeviceType::Touch);
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn manipulation_press_without_inertia_then_no_inertia_reported_as_stopped() {
+    let mut sut = UpstreamSut::new(
+        GestureSettings::TAP
+            | GestureSettings::MANIPULATION_TRANSLATE_Y
+            | GestureSettings::MANIPULATION_TRANSLATE_INERTIA,
+    );
+
+    sut.down_at(50.0, 50.0, 1, Some(0), DeviceType::Touch);
+    assert!(!sut.sut.last_down_stopped_inertia());
+}
