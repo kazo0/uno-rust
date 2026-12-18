@@ -8,8 +8,10 @@
 mod composition_exports;
 mod exports;
 mod handles;
+mod host_contract;
 mod status;
 
 pub use composition_exports::*;
 pub use exports::*;
+pub use host_contract::*;
 pub use status::*;

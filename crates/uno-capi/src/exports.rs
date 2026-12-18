@@ -12,9 +12,13 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use uno_base::{ForeignRef, Strong};
-use uno_dispatch::{DispatcherQueue, HostCallbacks};
+use uno_dispatch::{
+    DispatcherQueue, DispatcherQueueHandle, DispatcherQueuePriority, HostCallbacks,
+};
+use uno_host::WorkFn;
 use uno_element::{activate, activate_type};
 use uno_meta::metadata_api::{
     PropertyIndex, TypeIndex, declaring_type, is_assignable_from, property_info, type_info,
@@ -58,6 +62,30 @@ struct Subscription {
     cb: extern "C" fn(*mut c_void, u64, u32),
     ctx: *mut c_void,
     release: Option<extern "C" fn(*mut c_void)>,
+}
+
+/// Send handle to the most recently created UI-thread dispatcher queue, so `uno_post` can
+/// enqueue work from any thread (ABI-05).
+static POST_QUEUE: Mutex<Option<DispatcherQueueHandle>> = Mutex::new(None);
+
+/// Enqueues `work(ctx)` on the UI-thread dispatcher created by `uno_init`. May be called from
+/// any thread; the work runs once during a later `uno_pump` on the UI thread.
+pub(crate) fn post_to_ui_thread(work: WorkFn, ctx: *mut c_void) -> Result<(), i32> {
+    let queue = POST_QUEUE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let Some(queue) = queue else {
+        return Err(fail(UNO_ERR_NOT_INITIALIZED, "uno_init has not been called"));
+    };
+    if queue.try_enqueue(DispatcherQueuePriority::Normal, work, ctx) {
+        Ok(())
+    } else {
+        Err(fail(
+            UNO_ERR_NOT_INITIALIZED,
+            "the dispatcher queue has shut down",
+        ))
+    }
 }
 
 extern "C" fn property_changed_trampoline(
@@ -162,7 +190,7 @@ fn write_string(text: &str, buf: *mut u8, len: usize) -> i32 {
     text.len() as i32
 }
 
-fn current_queue() -> Option<DispatcherQueue> {
+pub(crate) fn current_queue() -> Option<DispatcherQueue> {
     QUEUE.with(|slot| slot.borrow().clone())
 }
 
@@ -178,7 +206,7 @@ fn with_object(handle: u64, f: impl FnOnce(&Strong<DependencyObject>) -> Result<
     })
 }
 
-fn release_entry(entry: HandleEntry) {
+pub(crate) fn release_entry(entry: HandleEntry) {
     let HandleEntry { object, tokens } = entry;
     for token in tokens {
         remove_subscription(token);
@@ -376,6 +404,9 @@ pub extern "C" fn uno_init(
             request_frame: request_frame.unwrap_or(noop_callback),
         };
         let queue = DispatcherQueue::create_on_current_thread(callbacks);
+        *POST_QUEUE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(queue.handle());
         QUEUE.with(|slot| *slot.borrow_mut() = Some(queue));
         UNO_OK
     })
