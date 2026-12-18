@@ -355,11 +355,11 @@ Plans:
   3. A parse error reports file, line and column as `XamlParseException`, and strict-diagnostics mode turns an unresolved `Storyboard.TargetName`, `TemplateBinding`, `ThemeResource` key or VSM state into a failing CI check.
   4. An `Application` subclass launches a Window and loads resources from `ms-appx:///`, `x:Uid` strings localise from `.resw`, an `x:Load` element realises on `FindName`, and Clipboard, UISettings, DisplayInformation, Launcher, ApplicationData and ResourceLoader are callable, with unsupported areas returning a typed `NotSupported` error.
   5. A C test program (no Rust, no C#) subclasses `Control` with an `on_measure` callback and a `Foreign`-typed custom property, loads a template from XAML text, binds to a foreign view-model, handles `Click`, and tears down with live-object counters at zero. If it fails, the object model changes before Phase 7.
-**Plans**: 10 plans
+**Plans**: 1/10 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 06-01: XAML front end - scanner, parser and backend-neutral typed IR with property elements, content properties, implicit collections, `xmlns` and `using:`, all `x:` directives (XAML-01)
+- [x] 06-01: XAML front end - scanner, parser and backend-neutral typed IR with property elements, content properties, implicit collections, `xmlns` and `using:`, all `x:` directives (XAML-01)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 06-02: Markup extensions - StaticResource, ThemeResource, Binding, TemplateBinding, RelativeSource, `x:Null`, `x:Type`, custom MarkupExtension (XAML-02)
@@ -545,7 +545,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 30/30 | In Progress | - |
-| 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
+| 6. XAML Loader, Fluent Theme and Readiness Gate | 1/10 | In Progress | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
