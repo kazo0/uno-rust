@@ -8,6 +8,7 @@
 
 pub mod context;
 pub mod error;
+pub mod markup_extensions;
 pub mod namespace;
 pub mod node;
 pub mod parser;
@@ -16,6 +17,10 @@ pub mod type_registry;
 
 pub use context::ParseOptions;
 pub use error::XamlParseError;
+pub use markup_extensions::{
+    MarkupArgument, MarkupContext, MarkupExtensionValue, XamlServiceProvider, apply_markup_extension,
+    parse_markup_extension, resolve_markup_extension, type_name_index,
+};
 pub use node::{
     DirectiveKind, NamespaceDecl, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode,
 };

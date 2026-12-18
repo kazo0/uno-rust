@@ -18,6 +18,7 @@ pub mod diagnostics;
 pub mod events;
 pub mod expression;
 pub mod inherited_properties;
+pub mod markup_service;
 pub mod modified_value;
 pub mod namescope;
 pub mod property_system;
@@ -39,6 +40,7 @@ pub use dependency_property::{
     ChangedFn, CreateDefaultFn, DependencyProperty, PropertyChange, PropertyError, PropertyMetadata,
 };
 pub use inherited_properties::{get_value_inherited, property_inherits};
+pub use markup_service::{MarkupExtensionError, MarkupServiceProvider, ProvideValueFn};
 pub use modified_value::BaseSource;
 pub use solid_color_brush::{Brush, SolidColorBrush};
 pub use text_formatting::{TextFamily, corresponding_property, family_of};
