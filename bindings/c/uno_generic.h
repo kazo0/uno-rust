@@ -894,8 +894,9 @@ int32_t uno_window_destroy(uint64_t window);
 /**
  * Sets the window's root content element; `element == 0` clears it.
  *
- * UI thread only. The element must be a `UIElement` with no parent (`UNO_ERR_TYPE_MISMATCH`
- * / `UNO_ERR_INVALID_ARGUMENT`).
+ * UI thread only. The element must be a `UIElement` with no parent that is not already
+ * another window's root (`UNO_ERR_TYPE_MISMATCH` / `UNO_ERR_INVALID_ARGUMENT`); setting the
+ * current content again is a no-op.
  */
 int32_t uno_window_set_content(uint64_t window, uint64_t element);
 

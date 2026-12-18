@@ -251,6 +251,96 @@ fn in_live_tree_is_set_after_enter_and_cleared_after_leave_for_every_element() {
 }
 
 #[test]
+fn set_root_visual_rejects_root_of_another_content_root() {
+    let queue = queue();
+    let root = Canvas::create();
+    let a = ContentRoot::new();
+    let b = ContentRoot::new();
+    set_live_tree_observer(Some(observe));
+    a.set_root_visual(Some(root.clone())).unwrap();
+    take_log();
+
+    assert_eq!(
+        b.set_root_visual(Some(root.clone())),
+        Err(LiveTreeError::AlreadyLive)
+    );
+    assert!(take_log().is_empty(), "a rejected root changes nothing");
+    assert!(
+        a.root_visual().is_some_and(|current| current.ptr_eq(&root)),
+        "A still owns the root"
+    );
+
+    a.set_root_visual(None).unwrap();
+    b.set_root_visual(Some(root.clone())).unwrap();
+    assert_eq!(take_log(), vec![('X', addr(&root)), ('E', addr(&root))]);
+    set_live_tree_observer(None);
+    pump(&queue);
+}
+
+#[test]
+fn setting_the_same_root_visual_again_is_a_no_op() {
+    let queue = queue();
+    let t = tree();
+    let content_root = ContentRoot::new();
+    loaded(&t.root);
+    unloaded(&t.root);
+    set_live_tree_observer(Some(observe));
+    content_root.set_root_visual(Some(t.root.clone())).unwrap();
+    pump(&queue);
+    take_log();
+
+    assert_eq!(content_root.set_root_visual(Some(t.root.clone())), Ok(()));
+    assert!(take_log().is_empty(), "re-setting the current root changes nothing");
+    pump(&queue);
+    assert!(
+        take_log().is_empty(),
+        "re-setting the current root raises no Unloaded or Loaded"
+    );
+    set_live_tree_observer(None);
+}
+
+#[test]
+fn dropping_a_content_root_leaves_its_root_visual() {
+    let queue = queue();
+    let t = tree();
+    let a = ContentRoot::new();
+    set_live_tree_observer(Some(observe));
+    a.set_root_visual(Some(t.root.clone())).unwrap();
+    pump(&queue);
+    take_log();
+
+    drop(a);
+    assert_eq!(
+        take_log(),
+        vec![
+            ('X', addr(&t.root)),
+            ('X', addr(&t.a)),
+            ('X', addr(&t.a1)),
+            ('X', addr(&t.b)),
+        ],
+        "dropping the content root leaves its root visual's live tree"
+    );
+    for e in [&t.root, &t.a, &t.a1, &t.b] {
+        assert!(!is_live(e));
+    }
+
+    let b = ContentRoot::new();
+    b.set_root_visual(Some(t.root.clone())).unwrap();
+    assert_eq!(
+        take_log(),
+        vec![
+            ('E', addr(&t.root)),
+            ('E', addr(&t.a)),
+            ('E', addr(&t.a1)),
+            ('E', addr(&t.b)),
+        ],
+        "a dropped root's element can become another content root's root"
+    );
+    set_live_tree_observer(None);
+    drop(b);
+}
+
+#[test]
 fn attaching_without_a_dispatcher_queue_returns_an_error() {
     std::thread::spawn(|| {
         let root = Canvas::create();

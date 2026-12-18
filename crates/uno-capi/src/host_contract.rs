@@ -396,6 +396,7 @@ fn map_live_tree_error(error: LiveTreeError) -> i32 {
         LiveTreeError::NoDispatcherQueue => UNO_ERR_NOT_INITIALIZED,
         LiveTreeError::NotUIElement => UNO_ERR_TYPE_MISMATCH,
         LiveTreeError::AlreadyParented => UNO_ERR_INVALID_ARGUMENT,
+        LiveTreeError::AlreadyLive => UNO_ERR_INVALID_ARGUMENT,
     };
     fail(code, error.to_string())
 }
@@ -582,8 +583,9 @@ pub extern "C" fn uno_window_destroy(window: u64) -> i32 {
 
 /// Sets the window's root content element; `element == 0` clears it.
 ///
-/// UI thread only. The element must be a `UIElement` with no parent (`UNO_ERR_TYPE_MISMATCH`
-/// / `UNO_ERR_INVALID_ARGUMENT`).
+/// UI thread only. The element must be a `UIElement` with no parent that is not already
+/// another window's root (`UNO_ERR_TYPE_MISMATCH` / `UNO_ERR_INVALID_ARGUMENT`); setting the
+/// current content again is a no-op.
 #[unsafe(no_mangle)]
 pub extern "C" fn uno_window_set_content(window: u64, element: u64) -> i32 {
     guard(|| {

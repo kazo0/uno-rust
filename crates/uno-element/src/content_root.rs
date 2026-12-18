@@ -356,7 +356,9 @@ impl ContentRoot {
     /// tree enters synchronously, and Loaded is raised on the next `DispatcherQueue::pump`.
     ///
     /// Fails without changing anything when there is no dispatcher queue on this thread, when
-    /// `root` is not a `UIElement`, or when it already has a parent.
+    /// `root` is not a `UIElement`, when it already has a parent, or when it is already in a
+    /// live tree (for example another content root's root visual). Setting the current root
+    /// again is a no-op.
     pub fn set_root_visual(&self, root: Option<Strong<DependencyObject>>) -> Result<(), LiveTreeError> {
         if !has_dispatcher() {
             return Err(LiveTreeError::NoDispatcherQueue);
@@ -365,8 +367,24 @@ impl ContentRoot {
             if !is_ui_element(root) {
                 return Err(LiveTreeError::NotUIElement);
             }
+            // Re-setting the current root changes nothing (WR-04): no capture/focus release,
+            // no leave/enter and no Loaded request.
+            if self
+                .state
+                .root_visual
+                .borrow()
+                .as_ref()
+                .is_some_and(|current| current.ptr_eq(root))
+            {
+                return Ok(());
+            }
             if root.parent().is_some() {
                 return Err(LiveTreeError::AlreadyParented);
+            }
+            // A root visual belongs to one live tree at a time (CR-02): reject an element that
+            // is already live (another window's root) before any state changes.
+            if live_tree::is_live(root) {
+                return Err(LiveTreeError::AlreadyLive);
             }
         }
         let old = self.state.root_visual.replace(root.clone());
@@ -387,6 +405,28 @@ impl ContentRoot {
             live_tree::enter(root);
         }
         request_raise_loaded_on_next_tick()
+    }
+}
+
+impl Drop for ContentRoot {
+    /// Leaves the root visual's live tree (`CContentRoot::Close` -> `VisualTree::ResetRoots` ->
+    /// `RemoveRoot` -> `Leave`, ContentRoot.cpp:241-257, VisualTree.cpp:1050-1071), so a dropped
+    /// content root never strands its element live; the popups close afterwards in
+    /// `ContentRootState::drop`.
+    ///
+    /// Limits: the tree is left only while the thread's dispatcher queue and thread-locals are
+    /// alive. With no dispatcher queue, or once thread-local destruction has begun
+    /// (`ROOT_REGISTRY` is already destroyed), the element stays live because the thread is
+    /// ending. A `ContentRoot` kept in a thread-local must be dropped before the thread exits,
+    /// or held where thread-local teardown never drops it, as uno-capi's handle table is.
+    fn drop(&mut self) {
+        if self.state.root_visual().is_none() {
+            return;
+        }
+        if ROOT_REGISTRY.try_with(|_| ()).is_err() {
+            return;
+        }
+        let _ = self.set_root_visual(None);
     }
 }
 
