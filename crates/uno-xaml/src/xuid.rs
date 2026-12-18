@@ -5,6 +5,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/Helpers/MarkupHelper.cs
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/ObjectWriter.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image.cs
 //!
 //! WinUI reads every entry under the uid's resource subtree and applies each one whose member
 //! resolves on the element, after the element's own attributes (so a localized value wins).

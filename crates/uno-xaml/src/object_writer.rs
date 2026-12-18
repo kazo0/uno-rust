@@ -33,6 +33,7 @@ use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
 use uno_binding::default_value_converter;
+use uno_imaging::BitmapImage;
 use uno_element::items_panel_template::ItemsPanelTemplate;
 use uno_element::{
     Border, ColumnDefinitionCollection, ControlTemplate, DataTemplate, DependencyObjectCollection,
@@ -42,7 +43,7 @@ use uno_element::{
 };
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
-    PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE, PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN, PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS, PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES, PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FONTFAMILY, TYPE_GRADIENTSTOPCOLLECTION, TYPE_INLINECOLLECTION, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE, TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE, TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM, VALUE_KIND_STRUCT,
+    PROP_BITMAPIMAGE_URISOURCE, PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE, PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN, PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS, PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES, PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_BINDING, TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FONTFAMILY, TYPE_GRADIENTSTOPCOLLECTION, TYPE_IMAGESOURCE, TYPE_INLINECOLLECTION, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE, TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE, TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM, VALUE_KIND_STRUCT,
 };
 use uno_props::diagnostics::{self, XamlPosition};
 use uno_props::namescope;
@@ -374,6 +375,13 @@ pub(crate) fn build_value(node: &ObjectNode, env: &mut Env<'_>) -> Result<Value,
     {
         return Ok(Value::Object(FontFamily::create(text)));
     }
+    // `<ImageSource>/Assets/x.png</ImageSource>`: the abstract type's string converter.
+    if ty.0 == TYPE_IMAGESOURCE
+        && let Some(text) = node.text_content()
+    {
+        return type_registry::convert_image_source(text)
+            .map_err(|m| env.doc.error(node.pos, m));
+    }
     if matches!(ty.0, TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE) {
         return build_template(node, ty, env).map(Value::Object);
     }
@@ -534,6 +542,14 @@ fn apply_member(
                 .ok_or_else(|| env.doc.error(member.pos, format!("Setter.Property: unknown property '{text}'")))?;
             return Setter::set_property(object, Some(target))
                 .map_err(|e| env.doc.error(member.pos, format!("Setter.Property: {e:?}")));
+        }
+        PROP_BITMAPIMAGE_URISOURCE if !member.values.iter().any(|v| matches!(v, ValueNode::Object(_))) => {
+            // `UriSource` holds a `Windows.Foundation.Uri`; the string form goes through
+            // `ImageSource.TryCreateUriFromString` (relative paths are `ms-appx:///`).
+            let text = single_text(member, env)?;
+            let text = crate::xuid::resolve_ms_resource(object, &text, member.pos, env)?.unwrap_or(text);
+            BitmapImage::set_uri_source_from_string(object, Some(&text));
+            return Ok(());
         }
         PROP_SETTER_TARGET => {
             let text = single_text(member, env)?;
@@ -725,6 +741,15 @@ fn member_value_at(
                 .ok_or_else(|| env.doc.error(node.pos, format!("{} needs a ResourceKey", node.name)))?;
             let markup = format!("{{{} ResourceKey='{}'}}", node.local_name(), key.replace('\\', "\\\\").replace('\'', "\\'"));
             member_value(object, prop, &ValueNode::Attribute(markup, node.pos), env)
+        }
+        // `<Image.Source><Binding .../></Image.Source>`: the element form of `{Binding}`
+        // attaches like the attribute form instead of assigning the Binding object.
+        ValueNode::Object(node) if node.ty == Some(TypeIndex(TYPE_BINDING)) && prop.is_some_and(|p| !is_setter_value(p)) => {
+            let Value::Object(binding) = build_value(node, env)? else {
+                return Err(env.doc.error(node.pos, "Binding is not an object"));
+            };
+            uno_binding::BindingOperations::set_binding(object, prop.expect("checked"), &binding);
+            Ok(None)
         }
         ValueNode::Object(node) => build_value(node, env).map(Some),
     }

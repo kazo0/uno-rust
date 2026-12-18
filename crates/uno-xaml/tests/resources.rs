@@ -147,3 +147,203 @@ fn font_family_ms_appx_uri_is_checked_against_the_package() {
     let error = XamlReader::load(&xaml, None).err().expect("a traversal font URI is refused");
     assert!(error.to_string().contains("FontFamily"), "{error}");
 }
+
+// ---- Given_Image URI tests (Task 3) ----
+//
+// Uno's `ImageControls/When_Image.xaml` and `ImageSource_TargetNullValue.xaml` pages, loaded
+// through the runtime loader. The page's `x:Class`, `x:FieldModifier` and the
+// `{ThemeResource ApplicationPageBackgroundThemeBrush}` background (Fluent resources are 06-09)
+// are dropped; the image files the page names are served from the package provider with
+// committed test images standing in for Uno's runtime-test assets.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use uno_dispatch::DispatcherQueue;
+use uno_element::{ContentRoot, UIElement};
+use uno_gfx::DrawingFactory;
+use uno_gfx_skia::SkiaDrawingFactory;
+use uno_host::HostCallbacks;
+use uno_imaging::{AssetLoader, BitmapImage, LoadError, complete_load, install_asset_loader, install_image_decoder};
+use uno_props::namescope;
+use uno_types::SizeF;
+
+const SQUARE: &[u8] = include_bytes!("../../../tests/assets/package/Assets/square100.png");
+const RECT: &[u8] = include_bytes!("../../../tests/assets/package/Assets/rect.png");
+
+fn runtime_test_assets(_ctx: *mut c_void, path: &PackagePath) -> Option<&'static [u8]> {
+    match path.as_str() {
+        "Assets/Transitive-ingredient01.png" | "Uno.UI.RuntimeTests/Assets/Transitive-ingredient01.png" => Some(SQUARE),
+        "Assets/cart.png" => Some(RECT),
+        _ => None,
+    }
+}
+
+thread_local! {
+    static REQUESTS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A host loader that answers from the package provider on the next [`serve`] call.
+extern "C" fn package_loader(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
+    REQUESTS.with(|r| r.borrow_mut().push(request_id));
+}
+
+fn serve() {
+    loop {
+        let pending = REQUESTS.with(|r| std::mem::take(&mut *r.borrow_mut()));
+        if pending.is_empty() {
+            break;
+        }
+        for id in pending {
+            let result = uno_imaging::request_path(id)
+                .and_then(|path| uno_imaging::package_provider::lookup_bytes(&path))
+                .map(Arc::from)
+                .ok_or(LoadError::NotFound);
+            complete_load(id, result);
+        }
+    }
+}
+
+extern "C" fn noop(_: *mut c_void) {}
+
+/// Loads Uno's `When_Image` page into a laid-out content root.
+fn when_image_page() -> (DispatcherQueue, Rc<ContentRoot>, uno_base::Strong<uno_props::DependencyObject>) {
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks { ctx: std::ptr::null_mut(), wake: noop, request_frame: noop });
+    let factory = SkiaDrawingFactory::load_default().expect("libSkiaSharp loads");
+    install_image_decoder(factory.create_image_decoder());
+    install_asset_loader(AssetLoader::new(std::ptr::null_mut(), package_loader));
+    uno_imaging::install_package_bytes_provider(std::ptr::null_mut(), runtime_test_assets);
+    let page = XamlReader::load(WHEN_IMAGE, None).expect("When_Image loads");
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 400.0, height: 800.0 });
+    root.set_root_visual(Some(page.clone())).expect("root visual");
+    for _ in 0..8 {
+        uno_element::update_layout(&root).expect("layout");
+        serve();
+        queue.pump(0).expect("pump");
+    }
+    uno_element::update_layout(&root).expect("layout");
+    (queue, root, page)
+}
+
+use std::rc::Rc;
+
+fn actual_height_of(page: &uno_props::DependencyObject, name: &str) -> f32 {
+    let image = namescope::find_name(page, name).unwrap_or_else(|| panic!("x:Name '{name}'"));
+    UIElement::render_size(&image).height
+}
+
+const WHEN_IMAGE: &str = r#"<Grid
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+	<StackPanel x:Name="test" Spacing="10">
+		<Border BorderBrush="Red" BorderThickness="1" Padding="2">
+			<Image x:Name="explicitRelativeNonRooted">
+				<Image.Source>
+					<BitmapImage UriSource="Assets/Transitive-ingredient01.png" />
+				</Image.Source>
+			</Image>
+		</Border>
+		<Border BorderBrush="Red" BorderThickness="1" Padding="2">
+			<Image x:Name="relativeNonRooted" Source="Assets/Transitive-ingredient01.png" />
+		</Border>
+		<Border BorderBrush="Red" BorderThickness="1" Padding="2">
+			<Image x:Name="relativeRooted" Source="/Assets/cart.png" />
+		</Border>
+		<Border BorderBrush="Red" BorderThickness="1" Padding="2">
+			<Image x:Name="absoluteMain" Source="ms-appx:///Assets/cart.png" />
+		</Border>
+		<Border BorderBrush="Red" BorderThickness="1" Padding="2">
+			<Image x:Name="absoluteLocal" Source="ms-appx:///Uno.UI.RuntimeTests/Assets/Transitive-ingredient01.png" />
+		</Border>
+	</StackPanel>
+</Grid>"#;
+
+/// Given_Image.cs:238-249.
+#[test]
+fn when_explicit_bitmap_image_relative_non_rooted() {
+    let (_queue, _root, page) = when_image_page();
+    assert!(actual_height_of(&page, "explicitRelativeNonRooted") > 0.0);
+}
+
+/// Given_Image.cs:253-263.
+#[test]
+fn when_relative_non_rooted() {
+    let (_queue, _root, page) = when_image_page();
+    assert!(actual_height_of(&page, "relativeNonRooted") > 0.0);
+}
+
+/// Given_Image.cs:267-277.
+#[test]
+fn when_relative_rooted() {
+    let (_queue, _root, page) = when_image_page();
+    assert!(actual_height_of(&page, "relativeRooted") > 0.0);
+}
+
+/// Given_Image.cs:282-292.
+#[test]
+fn when_absolute_local() {
+    let (_queue, _root, page) = when_image_page();
+    assert!(actual_height_of(&page, "absoluteLocal") > 0.0);
+}
+
+/// Given_Image.cs:296-306.
+#[test]
+fn when_absolute_main() {
+    let (_queue, _root, page) = when_image_page();
+    assert!(actual_height_of(&page, "absoluteMain") > 0.0);
+}
+
+/// Given_Image.cs:150-159.
+#[test]
+fn target_null_value_is_correctly_applied() {
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks { ctx: std::ptr::null_mut(), wake: noop, request_frame: noop });
+    let page = XamlReader::load(IMAGE_SOURCE_TARGET_NULL_VALUE, None).expect("ImageSource_TargetNullValue loads");
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 400.0, height: 800.0 });
+    root.set_root_visual(Some(page.clone())).expect("root visual");
+    uno_element::update_layout(&root).expect("layout");
+    queue.pump(0).expect("pump");
+    let source_uri = |name: &str| {
+        let image = namescope::find_name(&page, name).unwrap_or_else(|| panic!("x:Name '{name}'"));
+        let Value::Object(source) = image.get_value(PropertyIndex(PROP_IMAGE_SOURCE)) else {
+            panic!("{name}.Source is not a BitmapImage");
+        };
+        BitmapImage::uri_source(&source).map(|uri| uri.to_string())
+    };
+    assert_eq!(source_uri("nameIsApplied").as_deref(), Some("ms-appx:///mypanel"));
+    assert_eq!(source_uri("targetNullValueIsApplied").as_deref(), Some("ms-appx:///Assets/StoreLogo.png"));
+}
+
+/// The page root is a `Grid` here: `Page` is not activatable until phase 7.
+const IMAGE_SOURCE_TARGET_NULL_VALUE: &str = r#"<Grid
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<StackPanel x:Name="mypanel" Margin="10">
+		<Grid BorderBrush="Red" BorderThickness="3">
+			<Image Width="100" Height="100" x:Name="nameIsApplied">
+				<Image.Source>
+					<Binding ElementName="mypanel" Path="Name" Mode="OneTime">
+						<Binding.TargetNullValue>
+							<ImageSource>/Assets/StoreLogo.png</ImageSource>
+						</Binding.TargetNullValue>
+					</Binding>
+				</Image.Source>
+			</Image>
+		</Grid>
+		<Grid BorderBrush="Red" BorderThickness="3">
+			<Image Width="100" Height="100" x:Name="targetNullValueIsApplied">
+				<Image.Source>
+					<Binding ElementName="mypanel" Path="Tag" Mode="OneTime">
+						<Binding.TargetNullValue>
+							<ImageSource>/Assets/StoreLogo.png</ImageSource>
+						</Binding.TargetNullValue>
+					</Binding>
+				</Image.Source>
+			</Image>
+		</Grid>
+	</StackPanel>
+</Grid>"#;

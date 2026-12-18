@@ -27,6 +27,7 @@ use crate::context::ParseOptions;
 use crate::error::{XamlParseError, XamlParseException};
 use crate::node::SourcePos;
 use crate::object_writer;
+use crate::type_registry;
 use crate::parser;
 
 /// A load failure. Every variant carries the file, line and column it happened at;
@@ -162,6 +163,7 @@ fn expect_dictionary(
 /// startup so `Application::load_component` works before any other XAML load.
 pub fn install_styling_loader() {
     install_xaml_loader(load_uri_entry);
+    uno_binding::dynamic_value_converter::install_string_object_converter(type_registry::convert_string_to_object);
 }
 
 /// The `uno-styling` seam entry point.

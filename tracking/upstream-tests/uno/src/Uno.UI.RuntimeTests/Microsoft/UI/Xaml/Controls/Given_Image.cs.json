@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase6:xaml:XAML page ImageSource_TargetNullValue (TargetNullValue on Image.Source with a BitmapImage URI)",
+      "disposition": "ported",
       "name": "TargetNullValue_Is_Correctly_Applied"
     },
     {
-      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "disposition": "ported",
       "name": "When_AbsoluteLocal"
     },
     {
-      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "disposition": "ported",
       "name": "When_AbsoluteMain"
     },
     {
@@ -49,7 +49,7 @@
       "name": "When_Exif_Rotated_MsAppx_Unequal_Dimensions"
     },
     {
-      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "disposition": "ported",
       "name": "When_Explicit_BitmapImage_Relative_NonRooted"
     },
     {
@@ -73,7 +73,7 @@
       "name": "When_Image_Source_Nullify"
     },
     {
-      "disposition": "awaiting:phase6:ms-appdata:ms-appdata:/// sources need the Windows.Storage ApplicationData subset",
+      "disposition": "awaiting:06-08:ms-appdata-application-data",
       "name": "When_Loaded_From_AppData_LocalFolder"
     },
     {
@@ -89,11 +89,11 @@
       "name": "When_Png_Should_Have_High_Quality"
     },
     {
-      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "disposition": "ported",
       "name": "When_Relative_NonRooted"
     },
     {
-      "disposition": "awaiting:phase6:xaml:XAML page-relative image URIs (ImageControls.When_Image)",
+      "disposition": "ported",
       "name": "When_Relative_Rooted"
     },
     {

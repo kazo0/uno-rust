@@ -163,16 +163,36 @@ pub fn convert_string(prop: PropertyIndex, text: &str) -> Result<Value, String> 
         Converter::Brush => SolidColorBrush::from_string(text).map(Value::Object).map_err(|_| bad()),
         Converter::FontFamily => Ok(Value::Object(FontFamily::create(text))),
         Converter::Geometry => PathGeometry::parse(text).map(Value::Object).map_err(|_| bad()),
-        Converter::ImageSource => {
-            // WinUI's ImageSource type converter: `TryCreateUriFromString`, then a BitmapImage.
-            ImageSource::try_create_uri_from_string(text).ok_or_else(bad)?;
-            let image = BitmapImage::create();
-            BitmapImage::set_uri_source_from_string(&image, Some(text));
-            Ok(Value::Object(image))
-        }
+        Converter::ImageSource => convert_image_source(text),
         Converter::Unknown { value_type } => Err(format!(
             "{name}: no string converter for '{}'",
             metadata_api::type_info(TypeIndex(value_type)).map(|t| t.name().to_owned()).unwrap_or_default()
         )),
+    }
+}
+
+/// WinUI's `ImageSource` type converter: `TryCreateUriFromString`, then a `BitmapImage`.
+pub fn convert_image_source(text: &str) -> Result<Value, String> {
+    ImageSource::try_create_uri_from_string(text)
+        .ok_or_else(|| format!("'{text}' is not a valid image URI"))?;
+    let image = BitmapImage::create();
+    BitmapImage::set_uri_source_from_string(&image, Some(text));
+    Ok(Value::Object(image))
+}
+
+/// The XAML string form of an object type (`ImageSource`, `Brush`, `FontFamily`, `Geometry`),
+/// for the binding's string-to-object conversion.
+pub fn convert_string_to_object(text: &str, value_type: u32) -> Option<Value> {
+    let is = |base: u32| metadata_api::is_assignable_from(TypeIndex(base), TypeIndex(value_type));
+    if is(TYPE_IMAGESOURCE) {
+        convert_image_source(text).ok()
+    } else if is(TYPE_BRUSH) {
+        SolidColorBrush::from_string(text).ok().map(Value::Object)
+    } else if is(TYPE_FONTFAMILY) {
+        Some(Value::Object(FontFamily::create(text)))
+    } else if is(TYPE_GEOMETRY) {
+        PathGeometry::parse(text).ok().map(Value::Object)
+    } else {
+        None
     }
 }
