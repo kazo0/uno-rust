@@ -69,7 +69,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
 - [x] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
 - [ ] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
-- [ ] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
+- [x] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
 
 ### Templating and Visual States (TMPL)
 
@@ -246,7 +246,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RES-04 | Phase 4 | Complete |
 | RES-05 | Phase 4 | Complete |
 | RES-06 | Phase 6 | Pending |
-| RES-07 | Phase 6 | Pending |
+| RES-07 | Phase 6 | Complete |
 | TMPL-01 | Phase 4 | Complete |
 | TMPL-02 | Phase 4 | Complete |
 | TMPL-03 | Phase 4 | Complete |
