@@ -562,37 +562,39 @@ fn golden_catalog_button_page_light() {
 
 **If this table is empty:** n/a — the table is not empty; these need confirmation before locking.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Gray Area A — text input core (owner confirmation before locking).**
+All six questions below are resolved and locked by the Phase 8 plan set; each entry records its resolution and locking plan/checkpoint.
+
+1. **Gray Area A — text input core (RESOLVED).**
    - What we know: WinUI `CTextBoxView` uses closed windowless RichEdit (`TextBoxView.h:62`); Uno's `TextViewEditor` is control-agnostic over `(text, selection)` and used by TextBox and RichEditBox; selection indices are UTF-16; Phase 5's `text_input.rs` already fixes UTF-16 offsets and the IME client seam.
    - Recommendation: one shared `TextEditModel` with a UTF-16 index bridge in `uno-element/src/text_editing/`, ported from Uno, serving TextBox, PasswordBox, NumberBox, AutoSuggestBox and TextBlock selection; record the Uno-source deviation.
-   - Needs owner: confirm Uno as the behavioural source and the shared-model decision.
+   - **Resolution:** Uno is the behavioural source; one shared `TextEditModel` with a UTF-16 index bridge in `crates/uno-element/src/text_editing/` serves TextBox, PasswordBox, NumberBox, AutoSuggestBox and TextBlock selection; the deviation is recorded in `tracking/deviations/08-04-text-input-uno-source.md`. **Locked by:** 08-04 checkpoint (`uno-shared-model`) and 08-04/08-05/08-06.
 
-2. **Gray Area B — A11Y-02 scope and host supply (owner confirmation).**
+2. **Gray Area B — A11Y-02 scope and host supply (RESOLVED).**
    - What we know: A11Y-02 = high-contrast themes, keyboard-only operability, focus visuals, text scaling; A11Y-03 (v2) = platform bridges including UIA on Win32; Phase 7 D-05 deferred the OS UIA bridge to Phase 8.
    - Options: (1) A11Y-02 = peer tree + keyboard-only catalog + HC + text scale; OS UIA bridge deferred to v2 A11Y-03 with a deviation/requirements note (recommended); (2) add a Win32 UIA bridge plan in Phase 8 (≈5.5k lines ported from Uno `Uno.UI.Runtime.Win32/Accessibility/*`, Win32-only, not needed by any SC).
    - Host supply: recommend the catalog owns a `SystemSettingsProvider` and calls `notify_system_settings_changed()` + `set_text_scale_factor` + a new `notify_text_scale_changed()`; add append-only `HostServices` slots only if the Win32 host must own settings; add `WM_SETTINGCHANGE` handling on Win32.
-   - Needs owner: scope decision and host-supply ownership.
+   - **Resolution:** option 1 — A11Y-02 = peer tree + keyboard-only catalog + high contrast + text scaling; the OS UIA/Win32 bridge is deferred to v2 A11Y-03, recorded in `tracking/deviations/08-18-a11y-scope.md` and `08-21-a11y-scope.md`. Settings ownership is host-supplied per D-04: the Win32 host reads UISettings/registry and installs the `SystemSettingsProvider` (append-only `HostServices` slots), the headless host exposes the same helper, and the catalog settings controls call that host path; `WM_SETTINGCHANGE` and `notify_text_scale_changed()` land in 08-18. **Locked by:** 08-18 checkpoint (`peer-tree-scope`), 08-18 Tasks 1-2, 08-19 Task 2.
 
-3. **Gray Area C — golden references, matrix, location, tolerance (owner confirmation).**
+3. **Gray Area C — golden references, matrix, location, tolerance (RESOLVED).**
    - Reference source: extend `uno-capture` with catalog scenes loading the same XAML pages (recommended) vs code-built C# scenes.
    - Matrix: every page in Light/Dark/HighContrast @100%, text scale on all pages at 150% + representative 200%, state sheets per family in three themes (recommended) vs full cross-product.
    - Location/naming: flat `tests/golden/catalog-<page>-<theme>-ts<pct>-<dpi>.png` (recommended, no gate change) vs `tests/golden/catalog/` + extend `image-diff --all`.
    - Tolerance: reuse `image-diff-policy.toml` (T=4, F=0.0001) with recorded re-baseline if needed.
-   - Needs owner: confirm reference source and matrix size.
+   - **Resolution:** extend `uno-capture` with `CatalogScene.cs` loading the same `apps/catalog/pages/*.xaml` pages (code-built C# scenes only as the recorded A2/A3 fallback); tiered matrix (every page Light/Dark/HighContrast @100%, Light@150% on every page plus representative pages at 200%, one state sheet per family in three themes); flat `tests/golden/catalog-<page>-<theme>-ts<pct>-<dpi>.png` names so the frozen `image-diff --all` gate is unchanged; reuse `image-diff-policy.toml` (T=4, F=0.0001). **Locked by:** 08-20 Tasks 1-3.
 
-4. **Tracker dispositions for out-of-plan controls (D-11).**
+4. **Tracker dispositions for out-of-plan controls (D-11) (RESOLVED).**
    - `Hyperlink` inline (9+1 rows): propose 08-03 (with `ParsedText`) or 08-01; `MenuBar` (8 rows): v2 Tier 3; `Pivot` (2 rows): not in v1 or v2 — defer to v2 or add; `RichTextBlock` (1 row): v2 Tier 3; `ScrollViewer` (2 rows): re-tag Phase 7.
-   - Needs owner: confirm where Hyperlink inline lands and confirm v2 deferrals.
+   - **Resolution:** `Documents.Hyperlink` inline -> 08-06 (with `ParsedText`); `HyperlinkButton` -> 08-02; `MenuBar` -> `awaiting:v2:menubar-tier3`; `Pivot` -> `awaiting:v2:pivot-not-in-milestone`; `RichTextBlock` -> `awaiting:v2:rich-text-block-tier3`; the two mis-tagged ScrollViewer rows -> 08-18. Decisions are recorded in `tracking/deviations/08-01-tracker-out-of-plan.md`; 08-01 Task 3 re-tags the rows, each owning plan flips its `awaiting:08-NN` rows in the task that lands the asserting test and gates with `port-status --check --closed-phase 08-NN`, and 08-21 closes the phase. **Locked by:** 08-01 Task 3 and each owning plan (08-02..08-18).
 
-5. **Plan splitting.**
+5. **Plan splitting (RESOLVED).**
    - Recommend splitting 08-03, 08-04, 08-06, 08-07, 08-08 and 08-10 into sub-plans along the seams in §Sizing notes (Phase 7 split 9 plans into 41).
-   - Needs owner/planner: decide whether ROADMAP plan numbering stays 10 or is expanded.
+   - **Resolution:** ROADMAP 08-01..08-10 are split into 21 plans 08-01..08-21: foundation 08-01, 08-01->08-02, 08-02->08-03, 08-03->08-04/08-05/08-06, 08-04->08-07/08-08, 08-05->08-09/08-10, 08-06->08-11/08-12, 08-07->08-13/08-14, 08-08->08-15/08-16, 08-09->08-17, A11Y foundation 08-18, 08-10->08-19/08-20/08-21. **Locked by:** the Phase 8 plan set and ROADMAP.md.
 
-6. **Catalog page list and navigation structure.**
+6. **Catalog page list and navigation structure (RESOLVED).**
    - The ROADMAP names a page for each Tier 2 control, NavigationView and TabView; D-02 says items per control family. Propose ~10-14 family pages (Buttons, Toggles, Range/Progress, Text input, Lists/Selectors, Drop-downs, Flyouts/Dialogs, Commands/Layout, NavigationView, TabView, Settings) rather than one page per control, with every control represented and the state sheet per family.
-   - Needs owner: confirm grouping.
+   - **Resolution:** eleven family pages — Buttons, Toggles, RangeProgress, TextInput, Lists, Dropdowns, FlyoutsDialogs, CommandsLayout, NavigationView, TabView, Settings — under a NavigationView/Frame shell whose pages are XAML files registered as dynamic `Page` types for `Frame::navigate`. **Locked by:** 08-19 Tasks 1-3.
 
 ## Environment Availability
 
