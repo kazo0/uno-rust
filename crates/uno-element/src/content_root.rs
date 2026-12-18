@@ -162,6 +162,18 @@ impl ContentRoot {
         self.state.input_state.borrow().activated
     }
 
+    /// `CoreWindow.GetKeyState(key)` for this root: the tracked down/locked state of one
+    /// `Windows.System.VirtualKey` value (plan 05-13).
+    pub fn get_key_state(&self, virtual_key: u32) -> crate::key_state::KeyState {
+        self.state.input_state.borrow().key_state.get_key_state(virtual_key)
+    }
+
+    /// The root's currently held modifier keys as `Windows.System.VirtualKeyModifiers` bits
+    /// (`InputManager.Keyboard.cs` `SyncModifierStates` counterpart).
+    pub fn keyboard_modifiers(&self) -> u32 {
+        self.state.input_state.borrow().key_state.modifiers()
+    }
+
     /// The per-root input state cell (pointer states, nested-event queue, activation).
     pub(crate) fn input_state(&self) -> &RefCell<crate::input_manager::RootInputState> {
         &self.state.input_state

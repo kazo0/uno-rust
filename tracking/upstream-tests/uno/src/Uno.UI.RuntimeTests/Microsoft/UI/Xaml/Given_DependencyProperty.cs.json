@@ -9,7 +9,7 @@
       "name": "When_CreateDefaultValueCallback"
     },
     {
-      "disposition": "awaiting:05-12:focus-is-tab-stop-default: per-class IsTabStop metadata defaults (Control true, UserControl false; UIElement/FrameworkElement false) are focus metadata wired with FocusManager (plan 05-12)",
+      "disposition": "awaiting:phase7:asserts per-class DependencyProperty.GetMetadata(TypeName) defaults for IsTabStop; 05-12 applies the Control/UserControl defaults in the focusability check and the property metadata table carries no per-type defaults",
       "name": "When_IsTabStop"
     },
     {

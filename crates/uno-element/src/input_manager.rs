@@ -52,6 +52,8 @@ pub(crate) struct RootInputState {
     pub(crate) activated: bool,
     /// The root's keyboard target: the focused element (plan 05-13 reads it for key routing).
     pub(crate) keyboard_target: Option<uno_base::Weak<uno_props::DependencyObject>>,
+    /// The root's tracked keyboard state: key down/locked bits and modifier bits (plan 05-13).
+    pub(crate) key_state: crate::key_state::KeyboardStateTracker,
 }
 
 /// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue
@@ -154,8 +156,8 @@ impl OwnedInputEvent {
 /// The event is validated first: a malformed event returns `Err` without changing any state
 /// (T-05-08). Pointer kinds go to the pointer state machine; `Resize` and `ScaleChanged`
 /// update the root's size and rasterization scale; `Activated`/`Deactivated` update the
-/// root's activation flag; key, character and composition kinds return unhandled until plans
-/// 05-13 and 05-14 claim them.
+/// root's activation flag; `KeyDown`/`KeyUp` route through the keyboard processor (plan
+/// 05-13); character and composition kinds are claimed by plan 05-14.
 ///
 /// A handler that calls `window_input` again for the same root has its event queued and
 /// dispatched after the current event completes, in order (T-05-09).
@@ -197,6 +199,7 @@ pub fn window_input(
 }
 
 fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
+    update_key_state(root, event);
     match event.kind {
         InputKind::PointerEnter
         | InputKind::PointerLeave
@@ -228,13 +231,36 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             crate::focus_manager::set_window_focus(root, false);
             InputResult::default()
         }
-        // Plans 05-13 (keyboard) and 05-14 (text input/IME) claim these kinds.
-        InputKind::KeyDown
-        | InputKind::KeyUp
-        | InputKind::Character
-        | InputKind::CompositionStart
+        InputKind::KeyDown => InputResult {
+            handled: crate::keyboard::process_key_down(root, event),
+        },
+        InputKind::KeyUp => InputResult {
+            handled: crate::keyboard::process_key_up(root, event),
+        },
+        InputKind::Character => InputResult {
+            handled: crate::keyboard::process_character(root, event),
+        },
+        // Plan 05-14 (text input/IME) claims the composition kinds.
+        InputKind::CompositionStart
         | InputKind::CompositionUpdate
         | InputKind::CompositionCommit
         | InputKind::CompositionCancel => InputResult::default(),
+    }
+}
+
+/// Updates the root's tracked keyboard state before dispatching (plan 05-13): the modifier bits
+/// are repaired from every event (`InputManager.Keyboard.cs` `SyncModifierStates`), key down/up
+/// are applied to the tracker, and deactivation clears every key.
+fn update_key_state(root: &ContentRoot, event: &InputEvent<'_>) {
+    let mut state = root.input_state().borrow_mut();
+    if event.kind == InputKind::Deactivated {
+        state.key_state.reset();
+        return;
+    }
+    state.key_state.sync_modifier_bits(event.modifiers);
+    match event.kind {
+        InputKind::KeyDown => state.key_state.on_key_down(event.key),
+        InputKind::KeyUp => state.key_state.on_key_up(event.key),
+        _ => {}
     }
 }

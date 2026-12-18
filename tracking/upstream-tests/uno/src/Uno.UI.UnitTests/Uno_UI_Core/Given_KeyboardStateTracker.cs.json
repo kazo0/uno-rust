@@ -1,0 +1,60 @@
+{
+  "blob": "704a2eade7517dce3e2587541b8ddb2e860e0bb2",
+  "path": "src/Uno.UI.UnitTests/Uno_UI_Core/Given_KeyboardStateTracker.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_CleanSlate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Combined_Key_Released_Then_Side_Keys_Follow"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_KeyDown_Repeats_While_Held"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_KeyUp_Repeats"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_One_Side_Released_Aggregate_Stays_Down"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Press"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Press_Release_Repeatedly"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Release"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Reset"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Side_Key_Pressed_Then_Combined_Key_Follows"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SyncModifierState_Interleaves_With_A_Real_Press"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SyncModifierState_Overrides_Stuck_Down"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SyncModifierState_Sets_Down"
+    }
+  ]
+}
