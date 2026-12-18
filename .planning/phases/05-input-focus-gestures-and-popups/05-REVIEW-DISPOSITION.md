@@ -3,42 +3,50 @@ phase: 05
 review: 05-REVIEW.md
 titles: json
 findings:
+  - id: CR-01
+    severity: critical
+    disposition: open
+    title: "Flyout closes when a descendant of the placement target leaves the live tree"
+  - id: CR-02
+    severity: critical
+    disposition: open
+    title: "`set_root_visual` accepts an element already live as another window's root"
   - id: WR-01
     severity: warning
-    disposition: fixed
-    title: "`uno_host_services_install` reads the whole table before checking its `size`"
+    disposition: open
+    title: "Internally-owned `OverlayInputPassThroughElement` is never cleared on close"
   - id: WR-02
     severity: warning
-    disposition: fixed
-    title: "`uno_window_destroy` never leaves the window's live tree"
+    disposition: open
+    title: "Transient pass-through element resolves through `most_recent_root_state` before the popup opens"
   - id: WR-03
     severity: warning
-    disposition: fixed
-    title: "Negative `Resize` dimensions are accepted, then panic `f32::clamp` in `ShowAt`"
+    disposition: open
+    title: "`ShowAtWithOptions` overwrites a configured `ShowMode` with `Standard`"
   - id: WR-04
     severity: warning
-    disposition: fixed
-    title: "ToolTipService wipes every root's registrations when a second content root registers"
+    disposition: open
+    title: "Re-setting the same root visual unloads and reloads it"
   - id: WR-05
     severity: warning
-    disposition: fixed
-    title: "`FlyoutBase::on_pointer_moved` dismisses flyouts in other windows"
+    disposition: open
+    title: "`uno_window_create` silently truncates finite f64 width/height/scale to f32"
   - id: IN-01
     severity: info
     disposition: open
-    title: "Access-key input truncates the host key code to `u16`"
+    title: "Duplicated wire discriminant/flag constants across crates"
   - id: IN-02
     severity: info
     disposition: open
-    title: "Surrogate pair straddling the 6-unit access-key limit becomes U+FFFD"
+    title: "Stale `#[allow(dead_code)]` on `popup_of`"
   - id: IN-03
     severity: info
     disposition: open
-    title: "`ime::apply_state` can overflow `i32` on extreme (finite) scales"
+    title: "`is_open` set before `Popup::set_is_open` can fail"
   - id: IN-04
     severity: info
     disposition: open
-    title: "ToolTipService ignores `DispatcherTimer` start/interval errors"
+    title: "`uno_window_destroy` discards `set_root_visual(None)` error"
   - id: IN-05
     severity: info
     disposition: open
@@ -47,26 +55,28 @@ findings:
     severity: info
     disposition: open
     title: "`element_root_bounds` duplicated in four element modules"
-open: 6
-total: 11
-recorded: 2026-12-18T07:24:44.591Z
+open: 13
+total: 13
+recorded: 2026-12-18T16:22:32.519Z
 ---
 
 # Phase 05: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | fixed | 05-27-SUMMARY.md (4a6ec2e; 6bca5ad) |
-| WR-02 | warning | fixed | 05-27-SUMMARY.md (4a6ec2e; 6bca5ad) Win32 host shutdown path (host.rs:804-806) intentionally out of scope (process teardown) |
-| WR-03 | warning | fixed | 05-27-SUMMARY.md (4a6ec2e; 6bca5ad) |
-| WR-04 | warning | fixed | 05-27-SUMMARY.md (6bca5ad; 4a6ec2e) |
-| WR-05 | warning | fixed | 05-27-SUMMARY.md (6bca5ad; 4a6ec2e) |
+| CR-01 | critical | open | - |
+| CR-02 | critical | open | - |
+| WR-01 | warning | open | - |
+| WR-02 | warning | open | - |
+| WR-03 | warning | open | - |
+| WR-04 | warning | open | - |
+| WR-05 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
 | IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
+| IN-05 | info | open | - (not in the current review) |
+| IN-06 | info | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
