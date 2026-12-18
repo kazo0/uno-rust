@@ -275,9 +275,12 @@ Plans:
 **Plans**: 27/30 plans executed
 
 Plans:
+**Wave 1**
 - [x] 05-27-PLAN.md
 - [ ] 05-28-PLAN.md — CR-02: reject an already-live root visual end to end to the C ABI; WR-04, WR-05, IN-04 (TREE-08, ABI-05)
 - [ ] 05-29-PLAN.md — CR-01: hide a flyout only when its placement target or an ancestor leaves; WR-01, WR-02, IN-02, IN-03; WR-03 kept as WinUI does it (TREE-08)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-30-PLAN.md — Full gate and size budget on the integrated tree; record the 05-REVIEW triage (all phase requirements)
 
 **Gap closure (05-VERIFICATION CR-01/CR-02)** *(wave 1 = 05-28, 05-29, disjoint files; wave 2 = 05-30)*
