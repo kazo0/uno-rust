@@ -152,6 +152,9 @@ impl UIElementCollection {
         if !is_ui_element(child) {
             return Err(CollectionError::TypeMismatch);
         }
+        // WinUI drops a re-added element from the unloading storage (UIElementCollection.cpp
+        // RemoveUnloadedElement): cancel its delete transition so it can be parented again.
+        crate::transition_target::TransitionTarget::cancel_leave(child);
         if child.parent().is_some() {
             return Err(CollectionError::AlreadyParented);
         }

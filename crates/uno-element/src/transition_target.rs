@@ -24,7 +24,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_anim::{Storyboard, register_completed_callback, unregister_completed_callback};
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_props::DependencyObject;
 
 use crate::routed_event::HandlerToken;
@@ -37,6 +37,9 @@ use crate::ui_element::UIElement;
 struct TargetEntry {
     token: u64,
     element: Strong<DependencyObject>,
+    /// The container the element was leaving; the leave sequence only runs while the element
+    /// is still parented there (or nowhere).
+    owner: Weak<DependencyObject>,
     storyboard: Strong<DependencyObject>,
     handler: HandlerToken,
 }
@@ -74,10 +77,18 @@ fn belongs_to_root(element: &Strong<DependencyObject>, root: &Strong<DependencyO
 }
 
 /// Runs the normal leave sequence for a released target element: stop the storyboard, leave the
-/// live tree and unlink the parent.
+/// live tree and unlink the parent. An element re-parented elsewhere is left alone (WR-02).
 fn release_entry(entry: TargetEntry) {
     unregister_completed_callback(&entry.storyboard, entry.handler);
     let _ = Storyboard::stop(&entry.storyboard);
+    let still_owned = match (entry.element.parent(), entry.owner.upgrade()) {
+        (None, _) => true,
+        (Some(parent), Some(owner)) => parent.ptr_eq(&owner),
+        (Some(_), None) => false,
+    };
+    if !still_owned {
+        return;
+    }
     if crate::live_tree::is_live(&entry.element) {
         crate::live_tree::leave(&entry.element);
     }
@@ -162,11 +173,30 @@ impl TransitionTarget {
             targets.borrow_mut().push(TargetEntry {
                 token,
                 element: child.clone(),
+                owner: owner.downgrade(),
                 storyboard,
                 handler,
             });
         });
         true
+    }
+
+    /// Cancels the in-flight leave of `child` (it is being re-added): stops its fade-out and
+    /// runs the leave sequence now, so the child is a clean detached element the add path can
+    /// enter again. Returns whether a target owned the child.
+    pub(crate) fn cancel_leave(child: &Strong<DependencyObject>) -> bool {
+        let entry = TARGETS.with(|targets| {
+            let mut targets = targets.borrow_mut();
+            let index = targets.iter().position(|entry| entry.element.ptr_eq(child))?;
+            Some(targets.remove(index))
+        });
+        match entry {
+            Some(entry) => {
+                release_entry(entry);
+                true
+            }
+            None => false,
+        }
     }
 
     /// The leaving elements currently kept alive by transition targets, in creation order.

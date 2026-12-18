@@ -557,6 +557,81 @@ fn delete_transition_released_on_root_teardown() {
     );
 }
 
+/// A panel hosting a laid-out red child under an `AddDeleteThemeTransition`, with the add
+/// animation finished. Returns `(host grid, panel, child)`.
+fn add_delete_fixture(
+    scene: &Scene,
+) -> (
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    let grid = Grid::create();
+    let panel = StackPanel::create();
+    let add_delete = AddDeleteThemeTransition::create();
+    set_object(
+        &panel,
+        PROP_PANEL_CHILDRENTRANSITIONS,
+        &transition_collection(&add_delete),
+    );
+    append_child(&grid, &panel);
+    scene.host(&grid);
+    scene.layout();
+
+    let child = red_border(20.0);
+    append_child(&panel, &child);
+    scene.layout();
+    scene.frame(0);
+    scene.frame(200);
+    (grid, panel, child)
+}
+
+/// Re-adding `child` to `new_parent` while its delete fade-out runs keeps it there once the old
+/// storyboard's duration has passed (WR-02).
+fn assert_readd_survives_old_leave(
+    scene: &Scene,
+    panel: &Strong<DependencyObject>,
+    child: &Strong<DependencyObject>,
+    new_parent: &Strong<DependencyObject>,
+) {
+    remove_child_at(panel, 0);
+    assert_eq!(TransitionTarget::active_count(), 1, "a transition target owns the leave");
+    scene.frame(0);
+    scene.frame(50);
+
+    let children = Panel::children(new_parent).expect("panel children");
+    UIElementCollection::append(&children, Value::Object(child.clone()))
+        .expect("re-adding a leaving child succeeds");
+    scene.layout();
+
+    scene.frame(100);
+    scene.frame(500);
+    scene.frame(1000);
+    assert!(
+        child.parent().is_some_and(|parent| parent.ptr_eq(new_parent)),
+        "the re-added child stays in its new parent"
+    );
+    assert!(is_live(child), "the re-added child stays live");
+    assert_eq!(TransitionTarget::active_count(), 0, "no target left behind");
+}
+
+#[test]
+fn readd_during_delete_transition_keeps_child_in_new_parent() {
+    let scene = Scene::new();
+    let (_grid, panel, child) = add_delete_fixture(&scene);
+    assert_readd_survives_old_leave(&scene, &panel, &child, &panel);
+}
+
+#[test]
+fn readd_to_other_panel_during_delete_transition() {
+    let scene = Scene::new();
+    let (grid, panel, child) = add_delete_fixture(&scene);
+    let other = StackPanel::create();
+    append_child(&grid, &other);
+    scene.layout();
+    assert_readd_survives_old_leave(&scene, &panel, &child, &other);
+}
+
 #[test]
 fn no_transition_leaves_immediately() {
     let scene = Scene::new();
