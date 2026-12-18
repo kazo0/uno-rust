@@ -49,6 +49,9 @@ pub(crate) struct ContentRootState {
     /// Per-root input state: pointer states, the nested-event queue and activation
     /// (`InputManager`, ABI-05/TREE-04).
     input_state: RefCell<crate::input_manager::RootInputState>,
+    /// Per-root focus state: the focused element, real focus state and focus lock
+    /// (`CFocusManager`, TREE-06).
+    focus: RefCell<crate::focus_manager::FocusRootState>,
 }
 
 impl ContentRootState {
@@ -76,6 +79,11 @@ impl ContentRootState {
     /// Per-root input state: pointer states, captures, cursor and the nested-event queue.
     pub(crate) fn input_state(&self) -> &RefCell<crate::input_manager::RootInputState> {
         &self.input_state
+    }
+
+    /// Per-root focus state (`CFocusManager`, TREE-06).
+    pub(crate) fn focus_state(&self) -> &RefCell<crate::focus_manager::FocusRootState> {
+        &self.focus
     }
 }
 
@@ -133,6 +141,7 @@ impl ContentRoot {
                 recorded_visual_count: Cell::new(0),
                 host_window: Cell::new(0),
                 input_state: RefCell::new(crate::input_manager::RootInputState::default()),
+                focus: RefCell::new(crate::focus_manager::FocusRootState::default()),
             }),
         }
     }

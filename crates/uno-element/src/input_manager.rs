@@ -50,6 +50,8 @@ pub(crate) struct RootInputState {
     dispatching: bool,
     /// Whether the host last reported the window as activated.
     pub(crate) activated: bool,
+    /// The root's keyboard target: the focused element (plan 05-13 reads it for key routing).
+    pub(crate) keyboard_target: Option<uno_base::Weak<uno_props::DependencyObject>>,
 }
 
 /// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue

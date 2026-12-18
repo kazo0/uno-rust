@@ -85,6 +85,12 @@ impl XamlRoot {
         XamlRoot { state }
     }
 
+    /// The content root's shared state (`FocusManager::GetFocusedElement(XamlRoot)` reads the
+    /// root's focus manager through it).
+    pub(crate) fn state(&self) -> &Rc<ContentRootState> {
+        &self.state
+    }
+
     /// `XamlRoot.RasterizationScale`: the number of physical pixels per view pixel, as `f64`
     /// (the `f32` layout scale converts at the public boundary, D-01).
     pub fn rasterization_scale(&self) -> f64 {

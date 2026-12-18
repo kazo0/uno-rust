@@ -807,6 +807,23 @@ impl UIElement {
     ) -> bool {
         false
     }
+
+    /// `UIElement.Focus(FocusState)`: moves focus to this element (`CUIElement::Focus`,
+    /// uielement.cpp:6282). Returns false, changing nothing, when the element is not in a live
+    /// tree, is not focusable and has no focusable descendant, or when `state` is
+    /// `FocusState::Unfocused`.
+    pub fn focus(
+        element: &Strong<DependencyObject>,
+        state: crate::focus_events::FocusState,
+    ) -> bool {
+        crate::focus_manager::focus_element(element, state)
+    }
+
+    /// `UIElement.FocusState`: the element's current focus state (`Unfocused` when never
+    /// focused).
+    pub fn focus_state(element: &DependencyObject) -> crate::focus_events::FocusState {
+        crate::focus_manager::focus_state_of(element)
+    }
 }
 
 /// The shared per-thread `Compositor` (`Compositor.GetSharedCompositor()` in Uno).

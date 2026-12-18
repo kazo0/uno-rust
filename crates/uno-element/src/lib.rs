@@ -32,6 +32,9 @@ pub mod dynamic_transition_storyboard_generator;
 pub mod element_composition_preview;
 pub mod ellipse_geometry;
 pub mod event_manager;
+pub mod focus_events;
+pub mod focus_manager;
+pub mod focus_properties;
 pub mod font_family;
 pub mod framework_element;
 pub mod framework_template;
@@ -147,6 +150,16 @@ pub use transform_group::{TransformCollection, TransformGroup};
 pub use dependency_object_collection::DependencyObjectCollection;
 pub use element_composition_preview::ElementCompositionPreview;
 pub use event_manager::{raise_direct_event, raise_routed_event};
+pub use focus_events::{
+    FocusInputDeviceKind, FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs,
+    FocusMovementResult, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
+    LosingFocusEventArgs,
+};
+pub use focus_manager::{FocusManager, FocusMovement, focus_state_of};
+pub use focus_properties::{
+    are_all_ancestors_visible, can_have_focusable_children, first_focusable_element,
+    has_focusable_child, is_focusable, is_potential_tab_stop, is_visible, last_focusable_element,
+};
 pub use font_family::FontFamily;
 pub use framework_element::FrameworkElement;
 pub use framework_template::{FrameworkTemplate, TemplateContext, TemplateFactory};

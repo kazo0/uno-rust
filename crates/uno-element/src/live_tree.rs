@@ -79,6 +79,15 @@ pub fn is_live(element: &Strong<DependencyObject>) -> bool {
     element.header().flags().contains(ObjFlags::IN_LIVE_TREE)
 }
 
+/// [`is_live`] for a borrowed element (`CUIElement::IsFocusable` checks `IsActive()` on the
+/// raw pointer). The object is alive while borrowed, so upgrading a temporary weak reference
+/// only reaches the header flag.
+pub(crate) fn is_live_object(element: &DependencyObject) -> bool {
+    uno_base::Weak::from_ref(element)
+        .upgrade()
+        .is_some_and(|strong| is_live(&strong))
+}
+
 /// The element's tree children: a templated control's template root (its only visual child,
 /// WinUI `GetFirstChildNoAddRef`), else the class's `for_each_child` children.
 pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
