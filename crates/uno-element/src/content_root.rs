@@ -57,6 +57,8 @@ pub(crate) struct ContentRootState {
     focus_overlay: RefCell<crate::focus_rect::FocusOverlayState>,
     /// The root's internal popup layer (plan 05-19), created on the first popup open.
     popup_root: RefCell<Option<Strong<DependencyObject>>>,
+    /// The root's access-key export (`CContentRoot::m_akExport`, ContentRoot.h:186; plan 05-22).
+    ak_export: RefCell<crate::access_keys::AkExport>,
 }
 
 impl Drop for ContentRootState {
@@ -109,6 +111,11 @@ impl ContentRootState {
     /// The root's internal popup layer (plan 05-19), if a popup has opened on this root.
     pub(crate) fn popup_root(&self) -> Option<Strong<DependencyObject>> {
         self.popup_root.borrow().clone()
+    }
+
+    /// The root's access-key export (`CContentRoot::GetAKExport()`, plan 05-22).
+    pub(crate) fn ak_export(&self) -> &RefCell<crate::access_keys::AkExport> {
+        &self.ak_export
     }
 
     /// Stores the root's popup layer element.
@@ -174,6 +181,7 @@ impl ContentRoot {
                 focus: RefCell::new(crate::focus_manager::FocusRootState::default()),
                 focus_overlay: RefCell::new(crate::focus_rect::FocusOverlayState::default()),
                 popup_root: RefCell::new(None),
+                ak_export: RefCell::new(crate::access_keys::AkExport::default()),
             }),
         }
     }
@@ -363,6 +371,18 @@ impl ContentRoot {
         }
         request_raise_loaded_on_next_tick()
     }
+}
+
+/// Every live content root on this thread (WinUI's `CContentRootCoordinator::GetContentRoots`,
+/// used by `AccessKeyManager`'s thread-wide display-mode and exit queries).
+pub(crate) fn live_root_states() -> Vec<Rc<ContentRootState>> {
+    ROOT_REGISTRY.with(|roots| {
+        roots
+            .borrow()
+            .iter()
+            .filter_map(|(_, weak)| weak.upgrade())
+            .collect()
+    })
 }
 
 /// The most recently registered live content root (WinUI's CoreWindow content-root fallback,

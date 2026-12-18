@@ -12,6 +12,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod access_key_manager;
+pub mod access_keys;
 pub mod activation;
 pub mod adaptive_trigger;
 pub mod border;
@@ -128,6 +130,9 @@ pub mod xaml_composition_brush_base;
 pub mod xaml_root;
 pub mod xy_focus;
 
+pub use access_keys::{
+    AccessKeyDisplayDismissedEventArgs, AccessKeyDisplayRequestedEventArgs, AccessKeyInvokedEventArgs,
+};
 pub use activation::{ActivationError, VTABLES, activate, activate_type};
 pub use border::Border;
 pub use brush_paint::{
