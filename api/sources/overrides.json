@@ -37,6 +37,31 @@
       "reason": "XamlOM has Windows.Foundation.Uri at 14364e6c, but the extraction includes only Microsoft.UI.Xaml*/Microsoft.UI.Dispatching types plus the referenced struct/enum closure, and Uri is a class. crates/uno-types/src/uri.rs Implements it; added so the port tracker can resolve the header."
     },
     {
+      "type": "Windows.ApplicationModel.Resources.ResourceLoader",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.ApplicationModel.Resources.ResourceLoader",
+        "kind": "class",
+        "flags": [
+          "sealed",
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: ResourceLoader is a Windows.ApplicationModel.Resources runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). WinUI's XAML parser resolves x:Uid and ms-resource: through it, and Uno declares it in src/Uno.WinRT/ApplicationModel/Resources/ResourceLoader.cs. crates/uno-appmodel/src/resource_loader.rs Implements it (RES-07)."
+    },
+    {
+      "type": "Windows.Globalization.ApplicationLanguages",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Globalization.ApplicationLanguages",
+        "kind": "class",
+        "flags": [
+          "static"
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: ApplicationLanguages is a static Windows.Globalization runtimeclass from the Windows SDK metadata, outside the extraction scope (D-14). Its PrimaryLanguageOverride and Languages order ResourceLoader lookups; Uno declares it in src/Uno.WinRT/Globalization/ApplicationLanguages.cs. crates/uno-appmodel/src/application_languages.rs Implements it (RES-07)."
+    },
+    {
       "type": "Microsoft.UI.Xaml.Setter",
       "op": "set_member",
       "member": "Property",

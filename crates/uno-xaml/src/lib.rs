@@ -18,6 +18,7 @@ pub mod object_writer;
 pub mod parser;
 pub mod scanner;
 pub mod type_registry;
+pub mod xuid;
 
 pub use context::ParseOptions;
 pub use error::{XamlParseError, XamlParseException};

@@ -49,6 +49,8 @@ pub enum DiagnosticKind {
     BindingConvertFailed,
     /// A binding could not set its target property.
     BindingSetterFailed,
+    /// An `x:Uid` or `ms-resource:` key, or a package asset, could not be resolved.
+    ResourceUnresolved,
 }
 
 /// Records kept per thread; further records are dropped until the next [`take_records`].

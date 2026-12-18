@@ -229,7 +229,7 @@ impl DocumentInfo {
         XamlError::at(&self.file, pos, message)
     }
 
-    fn namespace(&self, prefix: Option<&str>) -> XamlNamespace<'_> {
+    pub(crate) fn namespace(&self, prefix: Option<&str>) -> XamlNamespace<'_> {
         let wanted = prefix.unwrap_or("");
         match self.namespaces.iter().find(|(p, _)| p == wanted) {
             Some((_, uri)) => namespace::classify(Some(uri)),
@@ -425,6 +425,11 @@ fn populate(
     } else {
         apply_members(&object, node, env)
     };
+    // `x:Uid` applies after the element's own members, so the localized value wins.
+    let result = result.and_then(|()| match node.directives.iter().find(|(k, ..)| *k == DirectiveKind::Uid) {
+        Some((_, uid, pos)) => crate::xuid::apply_xuid(&object, uid, *pos, env),
+        None => Ok(()),
+    });
     env.scope.truncate(depth);
     env.target_type = saved_target;
     result

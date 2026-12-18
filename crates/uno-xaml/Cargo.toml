@@ -17,6 +17,7 @@ uno-binding.workspace = true
 uno-element.workspace = true
 uno-imaging.workspace = true
 uno-anim.workspace = true
+uno-appmodel.workspace = true
 
 [dev-dependencies]
 uno-types.workspace = true
