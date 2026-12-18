@@ -724,9 +724,11 @@ fn show_at_impl(
     let position = options.position.map(|point| {
         let transformed = transform_point(point);
         // Clamp the target position inside the root bounds (FlyoutBase_partial.cpp:1045-1047).
+        // `.max(0.0).min(hi)` keeps a negative root size from panicking (`clamp` requires
+        // min <= max).
         PointF {
-            x: transformed.x.clamp(0.0, root_size.width),
-            y: transformed.y.clamp(0.0, root_size.height),
+            x: transformed.x.max(0.0).min(root_size.width.max(0.0)),
+            y: transformed.y.max(0.0).min(root_size.height.max(0.0)),
         }
     });
     let exclusion_rect = options.exclusion_rect.map(|rect| {

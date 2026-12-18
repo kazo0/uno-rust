@@ -431,6 +431,33 @@ fn options_position_places_at_point_relative_to_target() {
 }
 
 #[test]
+fn show_at_with_position_after_negative_resize_does_not_panic() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    // A negative resize must be ignored: before the fix it was stored and `f32::clamp(0.0,
+    // -10.0)` panicked when showing at a position.
+    root.content_root().set_size(SizeF {
+        width: -10.0,
+        height: -10.0,
+    });
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 10.0, y: 10.0 })).expect("Position");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options))
+        .expect("ShowAt succeeds after a negative resize");
+    assert!(FlyoutBase::is_open(&flyout));
+    assert_eq!(
+        root.content_root().size(),
+        SizeF {
+            width: 400.0,
+            height: 300.0
+        },
+        "the negative size was ignored"
+    );
+}
+
+#[test]
 fn options_placement_and_show_mode_take_precedence() {
     reset_log();
     let target = fixed_border(150.0, 200.0, 100.0, 30.0);

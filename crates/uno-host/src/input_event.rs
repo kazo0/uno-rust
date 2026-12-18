@@ -209,6 +209,8 @@ pub struct CompositionClause {
 pub enum InputError {
     /// A numeric field was NaN or infinite.
     NonFinite(&'static str),
+    /// A `Resize` event carried a negative width or height.
+    InvalidSize(&'static str),
     /// A `ScaleChanged` event carried a zero or negative scale.
     NonPositiveScale,
     /// The composition caret range runs past the text.
@@ -233,6 +235,7 @@ impl std::fmt::Display for InputError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             InputError::NonFinite(field) => write!(f, "input field `{field}` is not finite"),
+            InputError::InvalidSize(field) => write!(f, "resize field `{field}` is negative"),
             InputError::NonPositiveScale => write!(f, "scale-changed event has non-positive scale"),
             InputError::CaretOutOfRange { end, text_len } => {
                 write!(f, "composition caret end {end} runs past text length {text_len}")
@@ -447,9 +450,10 @@ impl<'a> InputEvent<'a> {
 
     /// Validates the host-supplied event at the boundary (T-05-03).
     ///
-    /// Rejects non-finite coordinates, pressure, tilt, twist, size or scale; a non-positive
-    /// scale on a `ScaleChanged` event; and composition caret or clause ranges that run past
-    /// the UTF-16 length of `text`.
+    /// Rejects non-finite coordinates, pressure, tilt, twist, size or scale; a negative width
+    /// or height on a `Resize` event (zero is accepted); a non-positive scale on a
+    /// `ScaleChanged` event; and composition caret or clause ranges that run past the UTF-16
+    /// length of `text`.
     pub fn validate(&self) -> Result<(), InputError> {
         if !self.x.is_finite() {
             return Err(InputError::NonFinite("x"));
@@ -486,6 +490,14 @@ impl<'a> InputEvent<'a> {
         }
         if self.kind == InputKind::ScaleChanged && self.scale <= 0.0 {
             return Err(InputError::NonPositiveScale);
+        }
+        if self.kind == InputKind::Resize {
+            if self.width < 0.0 {
+                return Err(InputError::InvalidSize("width"));
+            }
+            if self.height < 0.0 {
+                return Err(InputError::InvalidSize("height"));
+            }
         }
         let text_len = self.text.encode_utf16().count() as u32;
         let caret_end = u64::from(self.caret_start) + u64::from(self.caret_len);
@@ -610,6 +622,16 @@ mod tests {
         assert_eq!(size.validate(), Err(InputError::NonFinite("height")));
         let scale = InputEvent::new(InputKind::ScaleChanged, 1).with_scale(f64::INFINITY);
         assert_eq!(scale.validate(), Err(InputError::NonFinite("scale")));
+    }
+
+    #[test]
+    fn validate_rejects_negative_resize_dimensions() {
+        let width = InputEvent::new(InputKind::Resize, 1).with_size(-1.0, 10.0);
+        assert_eq!(width.validate(), Err(InputError::InvalidSize("width")));
+        let height = InputEvent::new(InputKind::Resize, 1).with_size(10.0, -0.5);
+        assert_eq!(height.validate(), Err(InputError::InvalidSize("height")));
+        let zero = InputEvent::new(InputKind::Resize, 1).with_size(0.0, 0.0);
+        assert_eq!(zero.validate(), Ok(()), "a zero-size resize is accepted");
     }
 
     #[test]
