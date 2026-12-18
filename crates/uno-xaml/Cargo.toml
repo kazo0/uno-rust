@@ -9,5 +9,11 @@ workspace = true
 
 [dependencies]
 roxmltree.workspace = true
+uno-base.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
+uno-styling.workspace = true
+uno-element.workspace = true
+
+[dev-dependencies]
+uno-types.workspace = true

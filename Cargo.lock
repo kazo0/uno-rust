@@ -2242,8 +2242,12 @@ name = "uno-xaml"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "uno-base",
+ "uno-element",
  "uno-meta",
  "uno-props",
+ "uno-styling",
+ "uno-types",
 ]
 
 [[package]]
