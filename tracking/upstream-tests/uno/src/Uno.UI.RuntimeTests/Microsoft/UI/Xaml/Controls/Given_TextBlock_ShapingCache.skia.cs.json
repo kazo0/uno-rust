@@ -17,7 +17,7 @@
       "name": "When_A_Run_Is_Added_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:05-06:hit-testing: hit testing (GetIndexAt/GetHyperlinkAt) against a reused arrange-time text layout with Hyperlink inlines (headless input/tree tests, plan 05-06)",
+      "disposition": "awaiting:phase8:hyperlink: needs Hyperlink inline layout and ParsedText.GetIndexAt/GetHyperlinkAt hit testing (Hyperlink is ported with the Phase 8 text-input/control pass)",
       "name": "When_Arrange_Reuses_Layout_Hit_Testing_Matches_A_Fresh_Layout"
     },
     {

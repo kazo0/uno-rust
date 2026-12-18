@@ -61,11 +61,11 @@
       "name": "When_Hover_No_Delay_For_VisualState_Update"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer capture and manipulation (plans 05-06/05-10)",
+      "disposition": "awaiting:05-10:needs manipulation events and inertia (plan 05-10)",
       "name": "When_LeaveElementWhileManipulating_Then_CaptureNotLost"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer capture (plan 05-06)",
+      "disposition": "ported",
       "name": "When_LeaveElementWithCapture_Then_PointerEnterLeaveOnlyOnCapturedElement_And_EnterRaisedOnCaptureLost"
     },
     {
@@ -73,27 +73,27 @@
       "name": "When_ManipulableElementReleasedAndRemoved_Then_Collected"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer cursor resolution (plan 05-06)",
+      "disposition": "ported",
       "name": "When_ProtectedCursor_Basic"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer cursor resolution (plan 05-06)",
+      "disposition": "awaiting:phase7:cursor-dispose: InputSystemCursor.Dispose (IClosable) and platform null-cursor handling are not modelled in Phase 5 (control pass owns cursor lifecycle)",
       "name": "When_ProtectedCursor_Disposed"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer capture and cursor resolution (plan 05-06)",
+      "disposition": "ported",
       "name": "When_ProtectedCursor_PointerCaptured"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer cursor resolution and ScrollViewer scrolling (plan 05-06)",
+      "disposition": "awaiting:phase7:scrollviewer: needs ScrollViewer scrolling and post-scroll hit testing (control pass)",
       "name": "When_ProtectedCursor_Scrolled"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer capture, cursor resolution and ScrollViewer scrolling (plan 05-06)",
+      "disposition": "awaiting:phase7:scrollviewer: needs ScrollViewer scrolling, pointer capture and post-scroll hit testing (control pass)",
       "name": "When_ProtectedCursor_Scrolled_PointerCaptured"
     },
     {
-      "disposition": "awaiting:05-06:needs pointer cursor resolution (plan 05-06)",
+      "disposition": "ported",
       "name": "When_ProtectedCursor_Set_Reset"
     },
     {

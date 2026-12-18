@@ -7,7 +7,7 @@
 //!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp
 //!     (CleanPointerElementObject :371)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/PointerCapture.cs
-//! Implements: Microsoft.UI.Xaml.UIElement (CapturePointer, ReleasePointerCapture, ReleasePointerCaptures, PointerCaptures)
+//! Implements: Microsoft.UI.Xaml.UIElement
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Core/Given_InputManager.cs
 //!
 //! **Rules (WinUI `SetPointerCapture`).** A pointer can be captured only while it is pressed
