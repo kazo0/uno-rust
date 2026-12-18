@@ -1,0 +1,224 @@
+{
+  "blob": "94f0a52a3e38a7c4d888f28575e5abe081e55a1d",
+  "path": "src/Uno.UI.RuntimeTests/MUX/Input/KeyboardAccelerators/KeyboardAcceleratorTests.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:05-19:ContentDialog and popup layer not ported",
+      "name": "ValidateContentDialogPreventsBackgroundAcceleratorInvoke"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateDisabledElementKeyboardAcceleratorNeverInvoked"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateDisabledKeyboardAcceleratorNeverInvoked"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateEqualsKeyCanBeAKeyboardAccelerator"
+    },
+    {
+      "disposition": "awaiting:phase8:Button.Click automation action not ported (08-01)",
+      "name": "ValidateHandlingKeyboardAcceleratorsCanPreventAutomationAction"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorBehaviorWithBackspace"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorBehaviorWithMultipleModifiers"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorBehaviorWithNoModifiers"
+    },
+    {
+      "disposition": "awaiting:phase8:Button.Click automation action (08-01) not ported",
+      "name": "ValidateKeyboardAcceleratorEventInvoked"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorEventInvokedForCtrlTab"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorEventNotInvokedWhenCollapsed"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorEventOrderingOnUIElement"
+    },
+    {
+      "disposition": "awaiting:phase8:KeyboardAcceleratorPlacementMode and control templates not ported",
+      "name": "ValidateKeyboardAcceleratorPlacementMode"
+    },
+    {
+      "disposition": "awaiting:phase8:KeyboardAcceleratorPlacementMode and control templates not ported",
+      "name": "ValidateKeyboardAcceleratorPlacementModeInheritedByChildren"
+    },
+    {
+      "disposition": "awaiting:phase8:KeyboardAcceleratorPlacementMode and control templates not ported",
+      "name": "ValidateKeyboardAcceleratorPlacementModeInheritedProperty"
+    },
+    {
+      "disposition": "awaiting:phase8:accelerator tooltips not ported",
+      "name": "ValidateKeyboardAcceleratorToolTips"
+    },
+    {
+      "disposition": "awaiting:phase8:accelerator tooltips and Pivot control not ported",
+      "name": "ValidateKeyboardAcceleratorToolTipsOnPivot"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorsAreGlobalByDefault"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateKeyboardAcceleratorsCanBeScoped"
+    },
+    {
+      "disposition": "awaiting:phase8:Button automation action and OnProcessKeyboardAccelerators override not ported (08-01)",
+      "name": "ValidateKeyboardAcceleratorsCanInvokeControlAutomationAction"
+    },
+    {
+      "disposition": "awaiting:phase8:CommandBar and AppBarButton not ported (08-07)",
+      "name": "ValidateKeyboardAcceleratorsNotInvokedSecondaryCommandsOfACollapsedCommandBar"
+    },
+    {
+      "disposition": "awaiting:phase8:CommandBar and AppBarButton not ported (08-07)",
+      "name": "ValidateKeyboardAcceleratorsWorkInCommandBarPrimaryCommands"
+    },
+    {
+      "disposition": "awaiting:phase8:CommandBar and AppBarButton not ported (08-07)",
+      "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommands"
+    },
+    {
+      "disposition": "awaiting:phase8:CommandBar and AppBarButton not ported (08-07)",
+      "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommandsAfterOpeningThemExplicitly"
+    },
+    {
+      "disposition": "awaiting:phase8:Button and OnProcessKeyboardAccelerators override not ported (08-01)",
+      "name": "ValidateOnProcessKeyboardAcceleratorsEventOrdering"
+    },
+    {
+      "disposition": "awaiting:phase8:Button and OnProcessKeyboardAccelerators override not ported (08-01)",
+      "name": "ValidateOnProcessKeyboardAcceleratorsEventOrderingWhenHandlingArgs"
+    },
+    {
+      "disposition": "awaiting:phase8:Button and OnProcessKeyboardAccelerators override not ported (08-01)",
+      "name": "ValidateOrderOfAcceleratorOperations"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateProcessKeyboardAcceleratorsEventBehavior"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateProcessKeyboardAcceleratorsEventBehaviorForControls"
+    },
+    {
+      "disposition": "awaiting:phase8:TextBox (08-03) and ContentDialog (08-06) not ported",
+      "name": "ValidateTextBoxInContentDialogReceivesInput"
+    },
+    {
+      "disposition": "awaiting:phase8:TextBox text-input priority (08-03) not ported",
+      "name": "ValidateTextInputAndKeyboardAccelerator"
+    },
+    {
+      "disposition": "awaiting:phase8:accelerator tooltips not ported",
+      "name": "ValidateToolTipForAcceleratorDefinedInCode"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyAcceleratorDefinedOnMenuBarMenuItems"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpened"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
+    },
+    {
+      "disposition": "awaiting:05-26:MenuFlyoutItem and Button flyout not ported",
+      "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnMenuBar"
+    },
+    {
+      "disposition": "awaiting:phase8:Pivot control not ported",
+      "name": "VerifyAcceleratorsWorkOnPivotControl"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuFlyoutItem accelerator text representation not ported (08-06)",
+      "name": "VerifyAllVirtualKeysAccountedForInKeyboardAcceleratorStringRepresentations"
+    },
+    {
+      "disposition": "awaiting:05-26:Button context flyout and FlyoutBase not ported",
+      "name": "VerifyButtonContextFlyoutWithFlyoutCanInvokeAcceleratorDefinedOnFlyoutContent"
+    },
+    {
+      "disposition": "awaiting:05-26:Button context flyout and MenuFlyout not ported",
+      "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
+    },
+    {
+      "disposition": "awaiting:05-26:Button flyout and FlyoutBase not ported",
+      "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
+    },
+    {
+      "disposition": "awaiting:05-26:Button flyout and FlyoutBase not ported",
+      "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
+    },
+    {
+      "disposition": "awaiting:05-26:MenuFlyoutItem and Button flyout not ported",
+      "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
+    },
+    {
+      "disposition": "awaiting:phase8:TextBox control accelerator (08-03) not ported",
+      "name": "VerifyKeyboardAcceleratorCanOverrideControlAccelerator"
+    },
+    {
+      "disposition": "awaiting:05-26:ListView ContextFlyout and MenuFlyoutItem not ported",
+      "name": "VerifyListViewContextFlyoutCanInvokeHiddenAccelerator"
+    },
+    {
+      "disposition": "awaiting:05-26:ListView ContextFlyout and MenuFlyoutItem not ported",
+      "name": "VerifyListViewContextFlyoutCanNotInvokeHiddenLocallyScopedAccelerator"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyParentOfDisabledControlCanBeInvoked"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyStandarUICommandsDefinedOnMenuBarMenuItems"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar, MenuFlyoutItem and Window content not ported (08-06)",
+      "name": "VerifyStandarUICommandsDefinedOnMenuBarMenuItemsAfterSettingWindowContent"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyStandarUICommandsDefinedOnMenuBarMenuItemsWhenItsOpened"
+    },
+    {
+      "disposition": "awaiting:phase8:MenuBar and MenuFlyoutItem not ported (08-06)",
+      "name": "VerifyStandarUICommandsDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryInvokeKeyboardAcceleratorBehavior"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryInvokeKeyboardAcceleratorBehaviorForLocallyScopedAccelerator"
+    }
+  ]
+}

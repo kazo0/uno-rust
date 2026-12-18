@@ -14,26 +14,33 @@ use uno_element::keyboard::{
     VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT,
 };
 use uno_element::{
-    ContentControl, EventIndex, FocusManager, FocusState, Grid, HandlerToken, KeyboardAccelerator,
-    KeyboardAcceleratorCollection, KeyboardAcceleratorInvokedEventArgs, Panel,
-    ProcessKeyboardAcceleratorEventArgs, RoutedEventArgs, StackPanel, UIElement,
+    ContentControl, EventIndex, FocusManager, FocusState, Grid, HandlerToken, KeyRoutedEventArgs,
+    KeyboardAccelerator, KeyboardAcceleratorCollection, KeyboardAcceleratorInvokedEventArgs,
+    Panel, ProcessKeyboardAcceleratorEventArgs, RoutedEventArgs, StackPanel, UIElement,
     UIElementCollection, window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind, UNO_INPUT_FLAG_KEY_WAS_DOWN};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_CONTROL_ISENABLED,
+    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_CONTROL_ISENABLED,
+    PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
 
 const TS: u64 = 1_000_000;
+const VK_BACK: u32 = 8;
 const VK_TAB: u32 = 9;
-const VK_S: u32 = 83;
+const VK_1: u32 = 49;
+const VK_2: u32 = 50;
+const VK_A: u32 = 65;
 const VK_Q: u32 = 81;
+const VK_S: u32 = 83;
 const VK_F5: u32 = 116;
+const VK_EQUAL: u32 = 187;
 const PROCESS_KEYBOARD_ACCELERATORS: EventIndex =
     EventIndex(EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS);
+const KEY_DOWN: EventIndex = EventIndex(EVENT_UIELEMENT_KEYDOWN);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct InvokedRecord {
@@ -46,6 +53,9 @@ thread_local! {
     static INVOKED: RefCell<Vec<InvokedRecord>> = const { RefCell::new(Vec::new()) };
     static PKA_LOG: RefCell<Vec<(usize, u32, u32, bool)>> = const { RefCell::new(Vec::new()) };
     static EXTRA_TARGET: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static ORDER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static TRY_INVOKE_TARGET: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static TRY_INVOKE_FIRED: RefCell<bool> = const { RefCell::new(false) };
 }
 
 fn take_pka_log() -> Vec<(usize, u32, u32, bool)> {
@@ -747,4 +757,568 @@ fn tab_with_no_accelerator_still_moves_focus() {
 
     assert!(result.handled);
     assert_eq!(focused(&root), Some(addr(&b)));
+}
+
+// ---- Ported Uno KeyboardAcceleratorTests ----
+// uno@2644c82a6f src/Uno.UI.RuntimeTests/MUX/Input/KeyboardAccelerators/KeyboardAcceleratorTests.cs
+//
+// Cases that need only accelerators, focus and key input are ported under their mapped names;
+// templated `Button`s become code-built `ContentControl`s (D-17) and keys are sent through
+// `window_input`. The rest are dispositioned in the inventory with the missing feature named.
+
+fn label(n: usize) -> *mut c_void {
+    n as *mut c_void
+}
+
+fn record_order(entry: String) {
+    ORDER.with(|order| order.borrow_mut().push(entry));
+}
+
+fn take_order() -> Vec<String> {
+    ORDER.with(|order| std::mem::take(&mut *order.borrow_mut()))
+}
+
+fn name_of(label: usize) -> &'static str {
+    match label {
+        1 => "focused",
+        2 => "root",
+        _ => "other",
+    }
+}
+
+extern "C" fn on_order_pka(ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let pka = args
+        .payload_mut::<ProcessKeyboardAcceleratorEventArgs>()
+        .expect("ProcessKeyboardAcceleratorEventArgs payload");
+    record_order(format!(
+        "{}ProcessKeyboardAccelerators:{}",
+        name_of(ctx as usize),
+        pka.key()
+    ));
+    if ctx as usize == 2 {
+        pka.set_handled(true);
+    }
+}
+
+extern "C" fn on_order_keydown(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let key = args
+        .payload::<KeyRoutedEventArgs>()
+        .map(|a| a.key())
+        .unwrap_or(0);
+    record_order(format!(
+        "{}KeyDown:{}{}",
+        name_of(ctx as usize),
+        key,
+        if args.handled() { ":Handled" } else { "" }
+    ));
+}
+
+extern "C" fn on_order_invoked(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let invoked = args
+        .payload::<KeyboardAcceleratorInvokedEventArgs>()
+        .expect("KeyboardAcceleratorInvokedEventArgs payload");
+    let key = invoked
+        .keyboard_accelerator()
+        .map(|a| KeyboardAccelerator::key(a))
+        .unwrap_or(0);
+    let modifiers = invoked
+        .keyboard_accelerator()
+        .map(|a| KeyboardAccelerator::modifiers(a))
+        .unwrap_or(0);
+    record_order(format!("KeyboardAcceleratorInvoked:{key}:{modifiers}"));
+}
+
+extern "C" fn on_try_invoke_pka(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let pka = args
+        .payload_mut::<ProcessKeyboardAcceleratorEventArgs>()
+        .expect("ProcessKeyboardAcceleratorEventArgs payload");
+    let target = TRY_INVOKE_TARGET.with(|slot| slot.borrow().clone());
+    if let Some(target) = target {
+        UIElement::try_invoke_keyboard_accelerator(&target, pka);
+    }
+    pka.set_handled(true);
+    TRY_INVOKE_FIRED.with(|fired| *fired.borrow_mut() = true);
+}
+
+#[test]
+fn validate_keyboard_accelerator_behavior_with_no_modifiers() {
+    let control = ContentControl::create();
+    let root = tree(&[&control]);
+    let accelerator = add_accelerator(&control, VK_F5, 0);
+    // Upstream's Button invokes its automation action when Invoked is not handled, which reports
+    // the key handled; the ContentControl stand-in has no automation peer yet (08-01), so the
+    // handler marks Handled to keep the single invocation the Button case sees.
+    watch(&accelerator, true);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_F5, 0));
+
+    assert!(result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].accelerator, addr(&accelerator));
+    assert_eq!(log[0].element, addr(&control));
+}
+
+#[test]
+fn validate_keyboard_accelerator_behavior_with_backspace() {
+    let control = ContentControl::create();
+    let root = tree(&[&control]);
+    let accelerator = add_accelerator(&control, VK_BACK, 0);
+    watch(&accelerator, true);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_BACK, 0));
+
+    assert!(result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].accelerator, addr(&accelerator));
+    assert_eq!(log[0].element, addr(&control));
+}
+
+#[test]
+fn validate_keyboard_accelerator_behavior_with_multiple_modifiers() {
+    let control = ContentControl::create();
+    let root = tree(&[&control]);
+    let accelerator = add_accelerator(
+        &control,
+        VK_S,
+        VIRTUAL_KEY_MODIFIER_CONTROL | VIRTUAL_KEY_MODIFIER_SHIFT,
+    );
+    watch(&accelerator, true);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_S, VIRTUAL_KEY_MODIFIER_CONTROL));
+    assert!(!result.handled);
+    assert!(take_invoked().is_empty(), "Control alone does not match");
+
+    let result = send(&root, &key_event(VK_S, VIRTUAL_KEY_MODIFIER_SHIFT));
+    assert!(!result.handled);
+    assert!(take_invoked().is_empty(), "Shift alone does not match");
+
+    let result = send(
+        &root,
+        &key_event(
+            VK_S,
+            VIRTUAL_KEY_MODIFIER_CONTROL | VIRTUAL_KEY_MODIFIER_SHIFT,
+        ),
+    );
+    assert!(result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].accelerator, addr(&accelerator));
+    assert_eq!(log[0].element, addr(&control));
+}
+
+#[test]
+fn validate_keyboard_accelerator_event_invoked_for_ctrl_tab() {
+    let control = ContentControl::create();
+    let other = ContentControl::create();
+    let root = tree(&[&control, &other]);
+    let accelerator = add_accelerator(&control, VK_TAB, VIRTUAL_KEY_MODIFIER_CONTROL);
+    watch(&accelerator, true);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_TAB, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].accelerator, addr(&accelerator));
+    assert_eq!(log[0].element, addr(&control));
+    assert_eq!(
+        focused(&root),
+        Some(addr(&control)),
+        "Ctrl+Tab invokes the accelerator instead of moving tab focus"
+    );
+}
+
+#[test]
+fn validate_equals_key_can_be_akeyboard_accelerator() {
+    let control = ContentControl::create();
+    let root = tree(&[&control]);
+    let accelerator = add_accelerator(&control, VK_EQUAL, VIRTUAL_KEY_MODIFIER_CONTROL);
+    watch(&accelerator, true);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_EQUAL, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].accelerator, addr(&accelerator));
+    assert_eq!(log[0].element, addr(&control));
+    assert_eq!(KeyboardAccelerator::key(&accelerator), VK_EQUAL);
+    assert_eq!(
+        KeyboardAccelerator::modifiers(&accelerator),
+        VIRTUAL_KEY_MODIFIER_CONTROL
+    );
+}
+
+#[test]
+fn validate_keyboard_accelerator_event_not_invoked_when_collapsed() {
+    let inner_panel = StackPanel::create();
+    let button = ContentControl::create();
+    support::append_child(&inner_panel, &button);
+    let button2 = ContentControl::create();
+    let root = tree(&[&inner_panel, &button2]);
+    let accelerator = add_accelerator(&button, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    watch(&accelerator, false);
+    assert!(UIElement::focus(&button2, FocusState::Keyboard));
+
+    support::set_visibility(&inner_panel, false);
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+    assert!(!result.handled);
+    assert!(
+        take_invoked().is_empty(),
+        "the accelerator is not invoked while its ancestor is collapsed"
+    );
+
+    support::set_visibility(&inner_panel, true);
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+    assert!(!result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1, "once visible the accelerator is invoked");
+    assert_eq!(log[0].element, addr(&button));
+}
+
+#[test]
+fn validate_disabled_keyboard_accelerator_never_invoked() {
+    let control = ContentControl::create();
+    let root = tree(&[&control]);
+    let accelerator = add_accelerator(&control, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_is_enabled(&accelerator, false).expect("IsEnabled");
+    watch(&accelerator, false);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(!result.handled);
+    assert!(
+        take_invoked().is_empty(),
+        "a disabled accelerator is never invoked"
+    );
+}
+
+#[test]
+fn validate_disabled_element_keyboard_accelerator_never_invoked() {
+    let button1 = ContentControl::create();
+    button1
+        .set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false))
+        .expect("IsEnabled");
+    let button2 = ContentControl::create();
+    let root = tree(&[&button1, &button2]);
+    let accelerator = add_accelerator(&button1, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    watch(&accelerator, false);
+    assert!(UIElement::focus(&button2, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(!result.handled);
+    assert!(
+        take_invoked().is_empty(),
+        "an accelerator on a disabled element is never invoked"
+    );
+}
+
+#[test]
+fn validate_keyboard_accelerators_are_global_by_default() {
+    let panel1 = StackPanel::create();
+    let button1 = ContentControl::create();
+    support::append_child(&panel1, &button1);
+    let panel2 = StackPanel::create();
+    let button2 = ContentControl::create();
+    support::append_child(&panel2, &button2);
+    let root = tree(&[&panel1, &panel2]);
+    let accelerator = add_accelerator(&button1, VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL);
+    watch(&accelerator, false);
+    assert!(UIElement::focus(&button2, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(!result.handled);
+    let log = take_invoked();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].element, addr(&button1));
+}
+
+#[test]
+fn validate_keyboard_accelerators_can_be_scoped() {
+    let parent_panel = StackPanel::create();
+    let button1 = ContentControl::create();
+    support::append_child(&parent_panel, &button1);
+    let button2 = ContentControl::create();
+    let root = tree(&[&parent_panel, &button2]);
+    let accelerator = add_accelerator(&button1, VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_scope_owner(&accelerator, Some(&parent_panel)).expect("scope owner");
+    watch(&accelerator, false);
+    assert!(UIElement::focus(&button2, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(!result.handled);
+    assert!(
+        take_invoked().is_empty(),
+        "an accelerator scoped to a panel is not invoked from outside it"
+    );
+}
+
+#[test]
+fn validate_process_keyboard_accelerators_event_behavior() {
+    let parent_panel = StackPanel::create();
+    let button1 = ContentControl::create();
+    support::append_child(&parent_panel, &button1);
+    let root = tree(&[&parent_panel]);
+    let accelerator = add_accelerator(&parent_panel, VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_scope_owner(&accelerator, Some(&parent_panel)).expect("scope owner");
+    watch(&accelerator, true);
+    UIElement::add_handler(
+        &parent_panel,
+        PROCESS_KEYBOARD_ACCELERATORS,
+        on_process_keyboard_accelerators,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    assert!(UIElement::focus(&button1, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    assert_eq!(take_invoked().len(), 1);
+    assert!(
+        take_pka_log().is_empty(),
+        "a handled owned accelerator stops the ProcessKeyboardAccelerators event"
+    );
+}
+
+#[test]
+fn validate_process_keyboard_accelerators_event_behavior_for_controls() {
+    let parent_panel = StackPanel::create();
+    let button1 = ContentControl::create();
+    support::append_child(&parent_panel, &button1);
+    let root = tree(&[&parent_panel]);
+    let accelerator = add_accelerator(&button1, VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_scope_owner(&accelerator, Some(&parent_panel)).expect("scope owner");
+    watch(&accelerator, true);
+    UIElement::add_handler(
+        &button1,
+        PROCESS_KEYBOARD_ACCELERATORS,
+        on_process_keyboard_accelerators,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    assert!(UIElement::focus(&button1, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_Q, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    assert_eq!(take_invoked().len(), 1);
+    assert!(
+        take_pka_log().is_empty(),
+        "a handled accelerator on the focused Control stops its ProcessKeyboardAccelerators event"
+    );
+}
+
+#[test]
+fn verify_parent_of_disabled_control_can_be_invoked() {
+    let parent_panel = StackPanel::create();
+    let button = ContentControl::create();
+    button
+        .set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false))
+        .expect("IsEnabled");
+    button
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED),
+            Value::Bool(true),
+        )
+        .expect("AllowFocusWhenDisabled");
+    support::append_child(&parent_panel, &button);
+    let root = tree(&[&parent_panel]);
+    let accelerator1 = add_accelerator(&parent_panel, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    let accelerator2 = add_accelerator(&button, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    watch(&accelerator1, false);
+    watch(&accelerator2, false);
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(!result.handled);
+    let log = take_invoked();
+    assert!(!log.is_empty(), "the parent panel's accelerator is invoked");
+    assert!(
+        log.iter()
+            .all(|entry| entry.accelerator == addr(&accelerator1)
+                && entry.element == addr(&parent_panel)),
+        "only the enabled parent's accelerator is invoked, never the disabled control's"
+    );
+}
+
+#[test]
+fn verify_try_invoke_keyboard_accelerator_behavior() {
+    let inner_panel = StackPanel::create();
+    let button_with_accelerator = ContentControl::create();
+    support::append_child(&inner_panel, &button_with_accelerator);
+    let focused_button = ContentControl::create();
+    let root_panel = Grid::create();
+    support::append_child(&root_panel, &inner_panel);
+    support::append_child(&root_panel, &focused_button);
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    root.set_content(&root_panel);
+    let accelerator = add_accelerator(&button_with_accelerator, VK_1, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_scope_owner(&accelerator, Some(&root_panel)).expect("scope owner");
+    watch(&accelerator, false);
+    UIElement::add_handler(
+        &root_panel,
+        PROCESS_KEYBOARD_ACCELERATORS,
+        on_try_invoke_pka,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    TRY_INVOKE_TARGET.with(|slot| *slot.borrow_mut() = Some(inner_panel.clone()));
+    TRY_INVOKE_FIRED.with(|fired| *fired.borrow_mut() = false);
+    assert!(UIElement::focus(&focused_button, FocusState::Keyboard));
+
+    // Ctrl+2 matches nothing in the subtree; the override fires and marks the key handled.
+    let result = send(&root, &key_event(VK_2, VIRTUAL_KEY_MODIFIER_CONTROL));
+    assert!(result.handled);
+    assert!(TRY_INVOKE_FIRED.with(|fired| *fired.borrow()));
+    assert!(take_invoked().is_empty());
+    TRY_INVOKE_TARGET.with(|slot| *slot.borrow_mut() = None);
+}
+
+#[test]
+fn verify_try_invoke_keyboard_accelerator_behavior_for_locally_scoped_accelerator() {
+    let scoped_panel = StackPanel::create();
+    let inner_panel = StackPanel::create();
+    let button1 = ContentControl::create();
+    let button2 = ContentControl::create();
+    support::append_child(&inner_panel, &button1);
+    support::append_child(&inner_panel, &button2);
+    let try_invoke_panel = StackPanel::create();
+    let focused_button = ContentControl::create();
+    support::append_child(&try_invoke_panel, &inner_panel);
+    support::append_child(&try_invoke_panel, &focused_button);
+    let root_panel = Grid::create();
+    support::append_child(&root_panel, &scoped_panel);
+    support::append_child(&root_panel, &try_invoke_panel);
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    root.set_content(&root_panel);
+
+    let locally_scoped = add_accelerator(&button1, VK_1, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_scope_owner(&locally_scoped, Some(&inner_panel))
+        .expect("scope owner");
+    let global = add_accelerator(&button1, VK_1, VIRTUAL_KEY_MODIFIER_CONTROL);
+    let elsewhere_scoped = add_accelerator(&button2, VK_1, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::set_scope_owner(&elsewhere_scoped, Some(&scoped_panel))
+        .expect("scope owner");
+    watch(&locally_scoped, false);
+    watch(&global, false);
+    watch(&elsewhere_scoped, false);
+    UIElement::add_handler(
+        &root_panel,
+        PROCESS_KEYBOARD_ACCELERATORS,
+        on_try_invoke_pka,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    TRY_INVOKE_TARGET.with(|slot| *slot.borrow_mut() = Some(inner_panel.clone()));
+    TRY_INVOKE_FIRED.with(|fired| *fired.borrow_mut() = false);
+    assert!(UIElement::focus(&focused_button, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_1, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    assert!(TRY_INVOKE_FIRED.with(|fired| *fired.borrow()));
+    let log = take_invoked();
+    assert_eq!(log.len(), 1, "only the global accelerator is invoked");
+    assert_eq!(log[0].accelerator, addr(&global));
+    assert_eq!(log[0].element, addr(&button1));
+    TRY_INVOKE_TARGET.with(|slot| *slot.borrow_mut() = None);
+}
+
+#[test]
+fn validate_keyboard_accelerator_event_ordering_on_uielement() {
+    let root_panel = Grid::create();
+    let focused_control = ContentControl::create();
+    support::append_child(&root_panel, &focused_control);
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    root.set_content(&root_panel);
+    let accelerator = add_accelerator(&root_panel, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    KeyboardAccelerator::add_invoked_handler(
+        &accelerator,
+        on_order_invoked,
+        std::ptr::null_mut(),
+        None,
+    );
+    UIElement::add_handler(
+        &focused_control,
+        PROCESS_KEYBOARD_ACCELERATORS,
+        on_order_pka,
+        label(1),
+        None,
+        false,
+    );
+    UIElement::add_handler(&focused_control, KEY_DOWN, on_order_keydown, label(1), None, true);
+    UIElement::add_handler(
+        &root_panel,
+        PROCESS_KEYBOARD_ACCELERATORS,
+        on_order_pka,
+        label(2),
+        None,
+        false,
+    );
+    UIElement::add_handler(&root_panel, KEY_DOWN, on_order_keydown, label(2), None, true);
+    assert!(UIElement::focus(&focused_control, FocusState::Keyboard));
+
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    assert_eq!(
+        take_order(),
+        vec![
+            "focusedProcessKeyboardAccelerators:65",
+            "focusedKeyDown:65",
+            "KeyboardAcceleratorInvoked:65:1",
+            "rootProcessKeyboardAccelerators:65",
+            "rootKeyDown:65:Handled",
+        ],
+        "ProcessKeyboardAccelerators runs before KeyDown on each route element; the root's \
+         accelerator Invoked runs in its class step, then the root's ProcessKeyboardAccelerators \
+         handler marks the key handled"
+    );
 }

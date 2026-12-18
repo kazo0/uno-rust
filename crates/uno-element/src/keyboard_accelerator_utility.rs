@@ -3,6 +3,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/KeyboardAccelerator/KeyboardAcceleratorUtility.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/KeyboardAccelerator/KeyboardAcceleratorUtility.mux.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/MUX/Input/KeyboardAccelerators/KeyboardAcceleratorTests.cs
 //!
 //! `ProcessKeyboardAccelerators` runs for each element of the KeyDown bubble, as WinUI's
 //! `CUIElement::OnKeyDown` / `Control::OnKeyDown` class handlers do (`uielement.cpp:11947`,
