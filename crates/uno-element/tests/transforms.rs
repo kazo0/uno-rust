@@ -201,6 +201,12 @@ fn two_by_two_grid(width: f64, height: f64, right_to_left: bool) -> Strong<Depen
 fn render_root(element: Strong<DependencyObject>, width: f32, height: f32, scale: f32) -> Vec<u8> {
     let root = support::TestRoot::new(SizeF { width, height }, scale);
     root.set_content(&element);
+    render_test_root(&root, width, height, scale)
+}
+
+/// Renders the content already attached to `root` (an element belongs to one live tree at a
+/// time, so a second `TestRoot` cannot take an element that is already live).
+fn render_test_root(root: &support::TestRoot, width: f32, height: f32, scale: f32) -> Vec<u8> {
     let factory = SkiaDrawingFactory::load_default().expect("load skia");
     let snapshot = composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
     let mut target = factory
@@ -1565,7 +1571,7 @@ fn when_rtl() {
         ));
     }
 
-    let pixels = render_root(root_grid, 200.0, 200.0, 1.0);
+    let pixels = render_test_root(&root, 200.0, 200.0, 1.0);
     assert_pixel(&pixels, 200, 150, 50, [255, 0, 0], 2, "red mirrored to top-right");
     assert_pixel(&pixels, 200, 50, 50, [0, 255, 0], 2, "green mirrored to top-left");
     assert_pixel(&pixels, 200, 150, 150, [0, 0, 255], 2, "blue mirrored to bottom-right");
@@ -1649,7 +1655,7 @@ fn when_rtl_render_transform_translation() {
     root.layout().expect("layout");
 
     // The RTL mirror negates the x translation.
-    let pixels = render_root(root_grid, 200.0, 200.0, 1.0);
+    let pixels = render_test_root(&root, 200.0, 200.0, 1.0);
     assert_pixel(&pixels, 200, 60, 60, [0, 255, 0], 2, "green at x 30..130, y 30..130");
     assert_pixel(&pixels, 200, 160, 60, [255, 0, 0], 2, "red at x 130..200, y 30..130");
     assert_pixel(&pixels, 200, 160, 160, [0, 0, 255], 2, "blue at x 130..200, y 130..200");
@@ -1697,7 +1703,7 @@ fn when_rtl_render_transform_scaling() {
     root.set_content(&root_grid);
     root.layout().expect("layout");
 
-    let pixels = render_root(root_grid, 200.0, 200.0, 1.0);
+    let pixels = render_test_root(&root, 200.0, 200.0, 1.0);
     assert_pixel(&pixels, 200, 175, 25, [255, 0, 0], 2, "red scaled to x 150..200");
     assert_pixel(&pixels, 200, 125, 25, [0, 255, 0], 2, "green scaled to x 100..150");
     assert_pixel(&pixels, 200, 175, 75, [0, 0, 255], 2, "blue scaled to x 150..200, y 50..100");
@@ -1739,7 +1745,7 @@ fn when_rtl_render_transform_composite() {
     root.set_content(&root_grid);
     root.layout().expect("layout");
 
-    let pixels = render_root(root_grid, 200.0, 200.0, 1.0);
+    let pixels = render_test_root(&root, 200.0, 200.0, 1.0);
     assert_pixel(&pixels, 200, 95, 55, [0, 255, 0], 2, "green at x 70..120, y 30..80");
     assert_pixel(&pixels, 200, 145, 55, [255, 0, 0], 2, "red at x 120..170, y 30..80");
     assert_pixel(&pixels, 200, 145, 105, [0, 0, 255], 2, "blue at x 120..170, y 80..130");

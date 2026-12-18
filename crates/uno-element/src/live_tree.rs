@@ -41,6 +41,9 @@ pub enum LiveTreeError {
     NotUIElement,
     /// The root visual already has a parent.
     AlreadyParented,
+    /// The root visual is already in a live tree, for example as another content root's root
+    /// visual.
+    AlreadyLive,
 }
 
 impl std::fmt::Display for LiveTreeError {
@@ -49,6 +52,7 @@ impl std::fmt::Display for LiveTreeError {
             LiveTreeError::NoDispatcherQueue => "no DispatcherQueue on the current thread",
             LiveTreeError::NotUIElement => "the root visual must be a UIElement",
             LiveTreeError::AlreadyParented => "element is already the child of another element",
+            LiveTreeError::AlreadyLive => "element is already in a live tree",
         })
     }
 }

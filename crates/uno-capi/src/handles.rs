@@ -5,7 +5,8 @@
 //! the owning UI thread, so no two live handles share a value and a removed key never
 //! validates again. Each live handle owns one strong reference to a [`HandleObject`] — a
 //! `DependencyObject` or a lean composition object (D-22); releasing the handle drops that
-//! reference. A call of the wrong kind on a handle returns `UNO_ERR_TYPE_MISMATCH`.
+//! reference. Handles still live when their UI thread exits are leaked, not dropped (see
+//! `HANDLES`). A call of the wrong kind on a handle returns `UNO_ERR_TYPE_MISMATCH`.
 //!
 //! The strong references live in that thread's table: the core is single-threaded per UI
 //! thread (ADR 0003), so a handle used on any other thread resolves to
@@ -13,6 +14,7 @@
 //! cross-thread entry; it routes the handle to the owning UI thread's `uno_pump`.
 
 use std::cell::{Cell, RefCell};
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::sync::Mutex;
 use std::thread::ThreadId;
@@ -54,8 +56,14 @@ pub enum ThreadState {
 }
 
 thread_local! {
-    static HANDLES: RefCell<SparseSecondaryMap<DefaultKey, HandleEntry>> =
-        RefCell::new(SparseSecondaryMap::new());
+    /// Wrapped in `ManuallyDrop` so std registers no destructor: thread-local teardown drops
+    /// no handle object (a window's `ContentRoot` drop would otherwise run after the
+    /// thread-locals it touches were already destroyed, and a panic there aborts the process).
+    ///
+    /// ponytail: handles still held when their UI thread exits are leaked (their objects are
+    /// never dropped); release them in a thread-exit hook if hosts churn UI threads.
+    static HANDLES: ManuallyDrop<RefCell<SparseSecondaryMap<DefaultKey, HandleEntry>>> =
+        ManuallyDrop::new(RefCell::new(SparseSecondaryMap::new()));
     static UI_THREAD: Cell<Option<ThreadId>> = const { Cell::new(None) };
 }
 

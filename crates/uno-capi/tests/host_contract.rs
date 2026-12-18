@@ -642,6 +642,10 @@ fn window_create_validates_size_and_scale() {
         (-1.0, 100.0, 1.0, "negative width"),
         (100.0, 100.0, 0.0, "zero scale"),
         (100.0, 100.0, f64::NAN, "NaN scale"),
+        (1e39, 100.0, 1.0, "width beyond f32"),
+        (100.0, 1e39, 1.0, "height beyond f32"),
+        (100.0, 100.0, 1e39, "scale beyond f32"),
+        (100.0, 100.0, 1e-50, "scale underflows f32"),
     ] {
         // SAFETY: `window` is a valid out pointer.
         assert_rejected(
@@ -705,6 +709,62 @@ fn window_destroy_leaves_live_tree_so_element_reenters_next_window() {
     assert_eq!(uno_window_destroy(second), UNO_OK);
     assert_eq!(uno_release(border), UNO_OK);
     uno_element::set_live_tree_observer(None);
+}
+
+#[test]
+fn window_set_content_rejects_root_of_another_window() {
+    let _guard = lock();
+    init();
+    LIVE_ENTER.store(0, Ordering::SeqCst);
+    LIVE_LEAVE.store(0, Ordering::SeqCst);
+    uno_element::set_live_tree_observer(Some(record_live_tree));
+
+    let a = create_window(100.0, 100.0);
+    let b = create_window(300.0, 150.0);
+    let border = create(TYPE_BORDER);
+    assert_eq!(uno_window_set_content(a, border), UNO_OK);
+    assert_eq!(LIVE_ENTER.load(Ordering::SeqCst), 1);
+
+    assert_eq!(
+        uno_window_set_content(b, border),
+        UNO_ERR_INVALID_ARGUMENT,
+        "an element that is already a window's root cannot become another window's root"
+    );
+    assert!(!last_error().is_empty(), "rejection must set uno_last_error");
+    assert_eq!(LIVE_ENTER.load(Ordering::SeqCst), 1, "the rejected call enters nothing");
+    assert_eq!(LIVE_LEAVE.load(Ordering::SeqCst), 0, "the rejected call leaves nothing");
+
+    let (status, _) = frame(a);
+    assert_eq!(status, UNO_OK);
+    assert_eq!(actual_width(border), 100.0, "window A still owns and sizes the element");
+
+    assert_eq!(uno_window_destroy(a), UNO_OK);
+    assert_eq!(LIVE_LEAVE.load(Ordering::SeqCst), 1, "destroying A leaves its tree");
+    assert_eq!(
+        uno_window_set_content(b, border),
+        UNO_OK,
+        "after A releases the root, B can take it"
+    );
+    assert_eq!(LIVE_ENTER.load(Ordering::SeqCst), 2);
+
+    assert_eq!(uno_window_destroy(b), UNO_OK);
+    assert_eq!(uno_release(border), UNO_OK);
+    uno_element::set_live_tree_observer(None);
+}
+
+#[test]
+fn window_with_content_left_at_thread_exit_does_not_abort() {
+    let _guard = lock();
+    std::thread::spawn(|| {
+        init();
+        let window = create_window(100.0, 100.0);
+        let border = create(TYPE_BORDER);
+        assert_eq!(uno_window_set_content(window, border), UNO_OK);
+        // The window still has content and is never destroyed: thread-local teardown must not
+        // drop the handle table's window (a panic in a thread-local destructor aborts the process).
+    })
+    .join()
+    .expect("thread exit with a live window must not panic or abort");
 }
 
 #[test]
