@@ -916,6 +916,105 @@ fn overlay_input_pass_through_element_receives_press() {
 }
 
 #[test]
+fn owned_pass_through_element_is_cleared_when_reshown_in_standard_mode() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let root_visual = root.content_root().root_visual().expect("root visual");
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_show_mode(&flyout, 2).expect("ShowMode Transient");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(
+        FlyoutBase::overlay_input_pass_through_element(&flyout)
+            .is_some_and(|element| element.ptr_eq(&root_visual)),
+        "a Transient show owns the root visual as its pass-through element"
+    );
+
+    FlyoutBase::hide(&flyout);
+    FlyoutBase::set_show_mode(&flyout, 1).expect("ShowMode Standard");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(
+        FlyoutBase::overlay_input_pass_through_element(&flyout).is_none(),
+        "a later Standard show clears the owned pass-through element"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn transient_pass_through_element_uses_target_root_in_multi_window() {
+    reset_log();
+    // Root A is registered first; root B is registered after it, so the most-recent-root
+    // fallback resolves to B while the flyout's placement target is in A.
+    let target_a = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root_a = target_tree(&target_a);
+    let root_a_visual = root_a.content_root().root_visual().expect("root A visual");
+
+    let target_b = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root_b = Rc::new(uno_element::ContentRoot::new());
+    root_b.set_size(SizeF {
+        width: 400.0,
+        height: 300.0,
+    });
+    root_b.set_rasterization_scale(1.0);
+    let grid_b = Grid::create();
+    support::append_child(&grid_b, &target_b);
+    root_b.set_root_visual(Some(grid_b)).expect("set root visual");
+    uno_element::update_layout(&root_b).expect("layout B");
+    let root_b_visual = root_b.root_visual().expect("root B visual");
+
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_show_mode(&flyout, 2).expect("ShowMode Transient");
+    FlyoutBase::show_at(&flyout, &target_a).expect("ShowAt A");
+    root_a.layout().expect("layout A");
+    assert_eq!(open_popups(&root_a).len(), 1, "the popup opens in root A");
+    assert!(VisualTreeHelper::get_open_popups(&root_b).is_empty(), "no popup opens in root B");
+    assert!(
+        FlyoutBase::overlay_input_pass_through_element(&flyout)
+            .is_some_and(|element| element.ptr_eq(&root_a_visual)),
+        "the owned pass-through element is root A's root visual"
+    );
+
+    FlyoutBase::hide(&flyout);
+    FlyoutBase::show_at(&flyout, &target_b).expect("ShowAt B");
+    uno_element::update_layout(&root_b).expect("layout B");
+    assert!(open_popups(&root_a).is_empty(), "the popup left root A");
+    assert_eq!(VisualTreeHelper::get_open_popups(&root_b).len(), 1, "the popup opens in root B");
+    assert!(
+        FlyoutBase::overlay_input_pass_through_element(&flyout)
+            .is_some_and(|element| element.ptr_eq(&root_a_visual)),
+        "WinUI sets the owned pass-through element only when it is null, so it stays A's"
+    );
+    assert!(
+        !FlyoutBase::overlay_input_pass_through_element(&flyout)
+            .is_some_and(|element| element.ptr_eq(&root_b_visual)),
+        "the pass-through element is not replaced with root B's root visual"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn user_set_pass_through_element_is_kept_in_transient_show() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let custom = sized_border(50.0, 50.0);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_overlay_input_pass_through_element(&flyout, Some(&custom))
+        .expect("OverlayInputPassThroughElement");
+    FlyoutBase::set_show_mode(&flyout, 2).expect("ShowMode Transient");
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(
+        FlyoutBase::overlay_input_pass_through_element(&flyout)
+            .is_some_and(|element| element.ptr_eq(&custom)),
+        "a user-set pass-through element is not replaced by a Transient show"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
 fn should_constrain_to_root_bounds_false_is_accepted_and_placement_unchanged() {
     reset_log();
     let target = fixed_border(150.0, 200.0, 100.0, 30.0);
