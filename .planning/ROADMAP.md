@@ -487,38 +487,44 @@ Plans:
 
 **Wave 2**
 - [ ] 08-02: Buttons and toggles - Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch (CTRL-02; ROADMAP 08-01)
-- [ ] 08-03: Range and progress - Slider, ProgressBar, ProgressRing (CTRL-02; ROADMAP 08-02)
-- [ ] 08-07: Selectors and lists A - Selector, ListViewBase, ListBox, ListView, GridView (CTRL-02; ROADMAP 08-04a)
 - [ ] 08-14: Layout controls - SplitView, Expander, InfoBar (CTRL-02; ROADMAP 08-07b)
-- [ ] 08-15: NavigationView core - control, item, presenter, TemplateSettings, display modes (CTRL-03; ROADMAP 08-08a)
 - [ ] 08-17: TabView - TabView, TabViewItem, TabViewListView, peers (CTRL-03; ROADMAP 08-09)
 
 **Wave 3**
-- [ ] 08-04: Text-editing core + TextBox - TextEditModel, UTF-16 index bridge, caret/selection/clipboard/IME (CTRL-02; ROADMAP 08-03a)
-- [ ] 08-08: FlipView and MCBP carry-over - FlipView, grouping, drag reorder, sticky headers (CTRL-02; ROADMAP 08-04b)
-- [ ] 08-09: ComboBox - dropdown, placement, keyboard, peers (CTRL-02; ROADMAP 08-05a)
+- [ ] 08-03: Range and progress - Slider, ProgressBar, ProgressRing (CTRL-02; ROADMAP 08-02)
+- [ ] 08-15: NavigationView core - control, item, presenter, TemplateSettings, display modes (CTRL-03; ROADMAP 08-08a)
 
 **Wave 4**
-- [ ] 08-05: PasswordBox and NumberBox (CTRL-02; ROADMAP 08-03b)
-- [ ] 08-10: AutoSuggestBox (CTRL-02; ROADMAP 08-05b)
-- [ ] 08-11: MenuFlyout items and presenter - MenuFlyoutPresenter, MenuFlyoutItem family, Flyout retrofit (CTRL-02; ROADMAP 08-06a)
-- [ ] 08-18: A11Y-02 foundation - high-contrast system colors and in-place dictionary update, text-scale invalidation, Win32 WM_SETTINGCHANGE, A11Y-02/A11Y-03 scope decision (A11Y-02; ROADMAP 08-10)
+- [ ] 08-04: Text-editing core + TextBox - TextEditModel, UTF-16 index bridge, caret/selection/clipboard/IME (CTRL-02; ROADMAP 08-03a)
 
 **Wave 5**
+- [ ] 08-05: PasswordBox and NumberBox (CTRL-02; ROADMAP 08-03b)
+- [ ] 08-07: Selectors and lists A - Selector, ListViewBase, ListBox, ListView, GridView (CTRL-02; ROADMAP 08-04a)
+
+**Wave 6**
 - [ ] 08-06: TextBlock selection, ParsedText, inline Hyperlink and TextCommandBarFlyout (CTRL-02; ROADMAP 08-03c)
+- [ ] 08-08: FlipView and MCBP carry-over - FlipView, grouping, drag reorder, sticky headers (CTRL-02; ROADMAP 08-04b)
+- [ ] 08-09: ComboBox - dropdown, placement, keyboard, peers (CTRL-02; ROADMAP 08-05a)
+- [ ] 08-18: A11Y-02 foundation - high-contrast system colors and in-place dictionary update, text-scale invalidation, Win32 WM_SETTINGCHANGE, A11Y-02/A11Y-03 scope decision (A11Y-02; ROADMAP 08-10)
+
+**Wave 7**
+- [ ] 08-10: AutoSuggestBox (CTRL-02; ROADMAP 08-05b)
+- [ ] 08-11: MenuFlyout items and presenter - MenuFlyoutPresenter, MenuFlyoutItem family, Flyout retrofit (CTRL-02; ROADMAP 08-06a)
+
+**Wave 8**
 - [ ] 08-12: ContentDialog - in-window modal, buttons, events, peer (CTRL-02; ROADMAP 08-06b)
 - [ ] 08-16: NavigationView completion - top mode, overflow, keyboard/focus, peers (CTRL-03; ROADMAP 08-08b)
 
-**Wave 6**
+**Wave 9**
 - [ ] 08-13: CommandBar and AppBarButton family - overflow through MenuFlyout (CTRL-02; ROADMAP 08-07a)
 
-**Wave 7**
+**Wave 10**
 - [ ] 08-19: Catalog app shell, settings and family XAML pages (A11Y-02; ROADMAP 08-10a)
 
-**Wave 8**
+**Wave 11**
 - [ ] 08-20: Catalog golden pipeline - uno-capture catalog scenes, tiered matrix, candidates (A11Y-02; ROADMAP 08-10b)
 
-**Wave 9**
+**Wave 12**
 - [ ] 08-21: Catalog accessibility pass, CI and Phase 8 tracker gate (A11Y-02, CTRL-02, CTRL-03; ROADMAP 08-10c; Desktop leg of TOOL-03, which closes in Phase 10)
 
 ### Phase 9: XAML Compiler and Theme Trimming
