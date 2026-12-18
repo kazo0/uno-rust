@@ -1,0 +1,36 @@
+{
+  "blob": "317c1cb3ecb1de0db95a4eda6183333d45ef9a4e",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Popup_LightDismiss_UITest.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase8:ComboBox not ported (control pass)",
+      "name": "When_ComboBox_OutsideTap_ClosesDropdownWithoutClickThrough"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Dismissible_Popup_OutsideTap_DismissesWithoutClickThrough"
+    },
+    {
+      "disposition": "awaiting:05-20:Flyout not ported",
+      "name": "When_Flyout_ContentTap_DoesNotDismiss_TransparentAreaTap_Dismisses"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MultiplePopups_Dismissed_ForwardOrder"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MultiplePopups_Dismissed_ReverseOrder"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MultiplePopups_WithOneNonDismissablePopup"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Undismissible_Popup_OutsideTap_ClicksThroughWithoutDismissing"
+    }
+  ]
+}

@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:05-19:ContentDialog and popup layer not ported",
+      "disposition": "awaiting:phase8:ContentDialog not ported",
       "name": "ValidateContentDialogPreventsBackgroundAcceleratorInvoke"
     },
     {

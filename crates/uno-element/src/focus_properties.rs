@@ -108,6 +108,11 @@ fn is_tab_stop(element: &DependencyObject) -> bool {
 /// phase (no gamepad input tracking), so the `IsTabStop || IsFocusableForFocusEngagement` term
 /// reduces to `IsTabStop`.
 pub fn is_focusable(element: &DependencyObject) -> bool {
+    // `CPopup::IsFocusable` (Popup.h:229-239): a light-dismiss popup is focusable without being
+    // in the live tree, so a parentless popup can take focus when it opens.
+    if crate::popup::is_popup(element) {
+        return crate::popup::is_focusable_popup(element);
+    }
     is_ui_element(element)
         && is_live_object(element)
         && is_visible(element)

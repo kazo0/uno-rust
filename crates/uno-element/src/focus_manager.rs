@@ -1310,13 +1310,37 @@ fn parent_element(
     element: &Strong<DependencyObject>,
     search_root: &Strong<DependencyObject>,
 ) -> Option<Strong<DependencyObject>> {
+    if crate::popup::is_popup(element) {
+        return None;
+    }
     let mut parent = focus_parent(element, search_root);
     while let Some(current) = parent {
+        // A popup is WinUI's parentless `PopupRoot` boundary (focusmgr.cpp:873/1142): stop the
+        // search so the caller's popup-subtree cycling branch runs.
+        if crate::popup::is_popup(&current) {
+            return None;
+        }
         if focus_properties::is_valid_tab_stop_search_candidate(&current) && is_ui_element(&current)
         {
             return Some(current);
         }
         parent = focus_parent(&current, search_root);
+    }
+    None
+}
+
+/// `CUIElement::GetRootOfPopupSubTree` (uielement.cpp:6569-6589): the immediate child of the
+/// popup subtree that contains `element` (the popup's `Child`), or `None` when `element` is not
+/// under a popup.
+fn popup_subtree_root(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    let mut child = element.clone();
+    let mut parent = child.parent();
+    while let Some(current) = parent {
+        if crate::popup::is_popup(&current) {
+            return Some(child);
+        }
+        child = current.clone();
+        parent = current.parent();
     }
     None
 }
@@ -1518,6 +1542,12 @@ fn next_tab_stop(
     let mut current_compare = p_focused.clone();
     let mut new_tab_stop: Option<Strong<DependencyObject>> = None;
 
+    // #0. `Popup.GetNextTabStopOverride` (Popup_Partial.cpp:503-579): a focused light-dismiss
+    // popup hands Tab to the first focusable element of its child.
+    if crate::popup::is_popup(p_focused) {
+        return crate::popup::popup_tab_stop(p_focused, true);
+    }
+
     // #1. Search a tab stop among the focused element's own children.
     if !ignore_current_tab_stop_scope
         && focus_properties::is_visible(p_focused)
@@ -1569,8 +1599,29 @@ fn next_tab_stop(
             } else if !focus_properties::is_valid_tab_stop_search_candidate(&parent_ref) {
                 let parent_element_ref = parent_element(&parent_ref, search_root);
                 if parent_element_ref.is_none() {
-                    // Popup-subtree cycling is plan 05-19/05-26 (no popup root yet): fall back
-                    // to the active root visual, as WinUI does when there is no popup root.
+                    // Popup-subtree cycling (focusmgr.cpp:871-891): focus under a popup cycles
+                    // within the popup's child subtree; with no popup ancestor, fall back to the
+                    // active root visual as WinUI does when there is no popup root.
+                    if let Some(popup_child) = popup_subtree_root(&current) {
+                        let mut candidate = next_tab_stop_internal(
+                            Some(&popup_child),
+                            Some(&current),
+                            new_tab_stop.clone(),
+                            &mut current_passed,
+                            &mut current_compare,
+                            budget,
+                        );
+                        if let Some(stop) = &candidate
+                            && !focus_properties::is_focusable(stop)
+                        {
+                            candidate = focus_properties::first_focusable_element(stop);
+                        }
+                        if candidate.is_none() {
+                            candidate = focus_properties::first_focusable_element(&popup_child);
+                        }
+                        new_tab_stop = candidate;
+                        break;
+                    }
                     parent = Some(search_root.clone());
                 } else if let Some(pe) = &parent_element_ref
                     && focus_properties::tab_navigation(pe)
@@ -1628,6 +1679,11 @@ fn previous_tab_stop(
     let p_focused = current_tab_stop.unwrap_or(focused);
     let mut current_compare = p_focused.clone();
     let mut new_tab_stop: Option<Strong<DependencyObject>> = None;
+    // #0. `Popup.GetPreviousTabStopOverride` (Popup_Partial.cpp:503-579): a focused
+    // light-dismiss popup hands Shift+Tab to the last focusable element of its child.
+    if crate::popup::is_popup(p_focused) {
+        return crate::popup::popup_tab_stop(p_focused, false);
+    }
     let mut current_passed = false;
     let mut current = p_focused.clone();
     let mut parent = focus_parent(p_focused, search_root);
@@ -1662,8 +1718,28 @@ fn previous_tab_stop(
             let parent_element_ref = parent_element(&parent_ref, search_root);
             match &parent_element_ref {
                 None => {
-                    // Popup-subtree cycling is plan 05-19/05-26 (no popup root yet): fall back
-                    // to the active root visual.
+                    // Popup-subtree cycling (focusmgr.cpp:1140-1160): focus under a popup cycles
+                    // within the popup's child subtree.
+                    if let Some(popup_child) = popup_subtree_root(&current) {
+                        let mut candidate = previous_tab_stop_internal(
+                            Some(&popup_child),
+                            Some(&current),
+                            new_tab_stop.clone(),
+                            &mut current_passed,
+                            &mut current_compare,
+                            budget,
+                        );
+                        if let Some(stop) = &candidate
+                            && !focus_properties::is_focusable(stop)
+                        {
+                            candidate = focus_properties::last_focusable_element(stop);
+                        }
+                        if candidate.is_none() {
+                            candidate = focus_properties::last_focusable_element(&popup_child);
+                        }
+                        new_tab_stop = candidate;
+                        break;
+                    }
                     parent = Some(search_root.clone());
                 }
                 Some(pe) if focus_properties::tab_navigation(pe) == focus_properties::KEYBOARD_NAVIGATION_ONCE => {

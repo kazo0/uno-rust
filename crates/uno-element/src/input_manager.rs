@@ -215,10 +215,17 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             pointer_input::process_pointer(root, root.input_state(), event)
         }
         InputKind::Resize => {
-            root.set_size(SizeF {
+            let old_size = root.size();
+            let new_size = SizeF {
                 width: event.width as f32,
                 height: event.height as f32,
-            });
+            };
+            root.set_size(new_size);
+            // `Popup::OnXamlRootChanged` (Popup_Partial.cpp:622-655): a size change closes open
+            // light-dismiss-enabled popups.
+            if old_size != new_size {
+                crate::popup_root::on_window_size_changed(root.state());
+            }
             InputResult::default()
         }
         InputKind::ScaleChanged => {
@@ -230,6 +237,9 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             InputResult::default()
         }
         InputKind::Deactivated => {
+            // `Popup::OnWindowActivated` -> `OnXamlLostFocus` (Popup_Partial.cpp:424-469):
+            // window deactivation closes open light-dismiss-enabled popups with a child.
+            crate::popup_root::on_window_deactivated(root.state());
             crate::focus_manager::set_window_focus(root, false);
             InputResult::default()
         }
