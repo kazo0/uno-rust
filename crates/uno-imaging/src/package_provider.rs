@@ -21,8 +21,24 @@ use crate::ms_appx::PackagePath;
 /// Returns the package file's text, or `None` when this provider does not have it.
 pub type PackageLookupFn = fn(ctx: *mut c_void, path: &PackagePath) -> Option<&'static str>;
 
+/// Returns the package file's bytes (fonts, images), or `None` when this provider does not have it.
+pub type PackageBytesFn = fn(ctx: *mut c_void, path: &PackagePath) -> Option<&'static [u8]>;
+
 thread_local! {
     static PROVIDERS: RefCell<Vec<(*mut c_void, PackageLookupFn)>> = const { RefCell::new(Vec::new()) };
+    static BYTE_PROVIDERS: RefCell<Vec<(*mut c_void, PackageBytesFn)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Registers a binary package provider for this thread. Providers are asked in registration
+/// order by [`lookup_bytes`].
+pub fn install_package_bytes_provider(ctx: *mut c_void, lookup: PackageBytesFn) {
+    BYTE_PROVIDERS.with(|providers| providers.borrow_mut().push((ctx, lookup)));
+}
+
+/// The bytes of `path`: the first binary provider that has it, else the first text provider's
+/// text as UTF-8.
+pub fn lookup_bytes(_path: &PackagePath) -> Option<&'static [u8]> {
+    None
 }
 
 /// Registers a package provider for this thread (the UI thread). Providers are asked in

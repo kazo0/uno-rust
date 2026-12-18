@@ -36,5 +36,10 @@ pub use bitmap_image::{
     ImageHandlerToken, ImageOpenedHandlerFn,
 };
 pub use image_source::{BitmapSource, ImageSource};
-pub use ms_appx::{KNOWN_SCALES, PackagePath, ResolveError, resolve, scale_candidates};
-pub use package_provider::{PackageLookupFn, install_package_provider};
+pub use ms_appx::{
+    AssetError, KNOWN_SCALES, PackagePath, ResolveError, resolve, resolve_package_asset,
+    scale_candidates,
+};
+pub use package_provider::{
+    PackageBytesFn, PackageLookupFn, install_package_bytes_provider, install_package_provider,
+};

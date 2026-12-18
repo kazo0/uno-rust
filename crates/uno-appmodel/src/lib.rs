@@ -12,5 +12,5 @@ pub mod resource_loader;
 pub mod resw;
 
 pub use application_languages::ApplicationLanguages;
-pub use resource_loader::ResourceLoader;
+pub use resource_loader::{ResourceLoader, ResourceUri, ResourceUriError, resolve_resource_uri};
 pub use resw::{ReswError, ReswTable};

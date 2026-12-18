@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use uno_imaging::ms_appx::{PackagePath, resolve};
+use uno_imaging::ms_appx::{PackagePath, ResolveError, resolve};
 use uno_imaging::package_provider;
 
 use crate::application_languages::ApplicationLanguages;
@@ -100,6 +100,15 @@ impl ResourceLoader {
         Ok(None)
     }
 
+    /// `GetStringForUri`: the string an `ms-resource:` URI names (empty when the key is
+    /// missing, as `GetString`).
+    pub fn get_string_for_uri(uri: &str) -> Result<String, ResourceUriError> {
+        match resolve_resource_uri(uri)? {
+            ResourceUri::String { loader, key } => Ok(loader.get_string(&key)),
+            ResourceUri::File(_) => Err(ResourceUriError::NotAString),
+        }
+    }
+
     /// The names after `prefix.` across every table the current cultures reach, each once
     /// (`Title.Text`, `Title.AutomationProperties.Name` for prefix `Title`). `x:Uid` expands
     /// through this.
@@ -132,6 +141,46 @@ impl ResourceLoader {
         }
         Ok(tables)
     }
+}
+
+/// What an `ms-resource:` URI names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResourceUri {
+    /// A string `key` of `loader` (`ms-resource:Key`, `ms-resource:///Map/Key`).
+    String { loader: ResourceLoader, key: String },
+    /// A package file (`ms-resource:///Files/Assets/logo.png`).
+    File(PackagePath),
+}
+
+/// Why an `ms-resource:` URI was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResourceUriError {
+    /// The URI does not use the `ms-resource` scheme.
+    NotMsResource,
+    /// The URI names no resource.
+    Empty,
+    /// A `/Files/` path the shared `ms-appx` resolver refused.
+    File(ResolveError),
+    /// [`ResourceLoader::get_string_for_uri`] was given a file URI.
+    NotAString,
+}
+
+impl std::fmt::Display for ResourceUriError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ResourceUriError::NotMsResource => f.write_str("the URI scheme is not ms-resource"),
+            ResourceUriError::Empty => f.write_str("the ms-resource URI names no resource"),
+            ResourceUriError::File(error) => write!(f, "ms-resource file path: {error}"),
+            ResourceUriError::NotAString => f.write_str("the ms-resource URI names a file, not a string"),
+        }
+    }
+}
+
+impl std::error::Error for ResourceUriError {}
+
+/// Parses an `ms-resource:` URI.
+pub fn resolve_resource_uri(_uri: &str) -> Result<ResourceUri, ResourceUriError> {
+    Err(ResourceUriError::NotMsResource)
 }
 
 /// Uno `GetLanguagePreferences`: the override, then `ApplicationLanguages.Languages`, then

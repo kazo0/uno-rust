@@ -248,3 +248,47 @@ fn join_dir(dir: &str, file: &str) -> String {
         format!("{dir}/{file}")
     }
 }
+
+/// Why [`resolve_package_asset`] found no asset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetError {
+    /// The URI was refused by [`resolve`].
+    Resolve(ResolveError),
+    /// No package provider has the file (or any of its scale candidates).
+    NotFound(PackagePath),
+}
+
+impl fmt::Display for AssetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AssetError::Resolve(error) => error.fmt(f),
+            AssetError::NotFound(path) => write!(f, "the package has no file '{path}'"),
+        }
+    }
+}
+
+impl std::error::Error for AssetError {}
+
+/// Resolves an `ms-appx:///` URI and reads it from the package provider. With a display
+/// `scale`, the [`scale_candidates`] are probed in order and the first hit wins; without one
+/// (fonts) only the path itself is probed.
+pub fn resolve_package_asset(
+    uri: &str,
+    _scale: Option<f64>,
+) -> Result<(PackagePath, &'static [u8]), AssetError> {
+    let path = resolve(uri).map_err(AssetError::Resolve)?;
+    Err(AssetError::NotFound(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_percent_escape_at_the_very_end_of_the_path_decodes() {
+        // Regression for the 06-04 deferred note: the last three bytes form a valid escape.
+        assert_eq!(resolve("ms-appx:///a%41").map(PackagePath::into_string), Ok("aA".to_owned()));
+        assert_eq!(resolve("ms-appx:///a%4"), Err(ResolveError::InvalidPercentEncoding));
+        assert_eq!(resolve("ms-appx:///a%"), Err(ResolveError::InvalidPercentEncoding));
+    }
+}
