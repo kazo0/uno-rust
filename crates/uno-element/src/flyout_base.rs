@@ -287,6 +287,8 @@ fn show_mode(flyout: &DependencyObject) -> i64 {
 
 /// `FlyoutBase::UpdateStateToShowMode` (FlyoutBase_partial.cpp:3903-3957): maps `Auto` to
 /// `Standard`, stores `ShowMode`, and sets the focus / pointer-move-away / pass-through flags.
+/// The write-back to `ShowMode` is intentional upstream behaviour: WinUI's
+/// `UpdateStateToShowMode` calls `put_ShowMode` (FlyoutBase_partial.cpp:3915-3922).
 fn update_state_to_show_mode(flyout: &DependencyObject, mode: i64) {
     let mode = if mode == 0 { 1 } else { mode };
     let _ = flyout.set_value_internal(PropertyIndex(PROP_FLYOUTBASE_SHOWMODE), Value::Enum(mode));
@@ -311,7 +313,9 @@ fn update_state_to_show_mode(flyout: &DependencyObject, mode: i64) {
     if let Some(popup) = state(flyout, |state| state.popup.clone()).flatten()
         && popup::is_open(&popup)
     {
-        set_popup_light_dismiss_behavior(flyout, &popup);
+        let root_state = popup::registered_root_state(&popup)
+            .or_else(|| target(flyout).and_then(|target| root_state_for_element(&target)));
+        set_popup_light_dismiss_behavior(flyout, &popup, root_state.as_ref());
         configure_popup_overlay(flyout);
     }
 }
@@ -437,19 +441,21 @@ fn configure_popup_overlay(flyout: &DependencyObject) {
 
 /// `FlyoutBase::SetPopupLightDismissBehavior` (FlyoutBase_partial.cpp:1427-1457): enables
 /// light dismiss and, in the transient modes, makes input pass through the dismiss layer by
-/// pointing the popup's `OverlayInputPassThroughElement` at the root visual.
+/// pointing the popup's `OverlayInputPassThroughElement` at the root visual. The root visual is
+/// `m_wrRootVisual`: the placement target's root (`root_state`), never the most recently
+/// registered root. The owned element is set only when `OverlayInputPassThroughElement` is
+/// null (FlyoutBase_partial.cpp:1436-1449), so a user-set element is never replaced.
 fn set_popup_light_dismiss_behavior(
     flyout: &DependencyObject,
     popup: &DependencyObject,
+    root_state: Option<&Rc<ContentRootState>>,
 ) {
     let _ = Popup::set_is_light_dismiss_enabled(popup, true);
     let pass_through_all =
         state(flyout, |state| state.should_overlay_pass_through_all_input).unwrap_or(false);
     if pass_through_all {
         if overlay_input_pass_through_element(flyout).is_none()
-            && let Some(root_visual) = root_state_for_element(popup)
-                .or_else(most_recent_root_state)
-                .and_then(|state| state.root_visual())
+            && let Some(root_visual) = root_state.and_then(|state| state.root_visual())
         {
             let _ = set_overlay_input_pass_through_element(flyout, Some(&root_visual));
             state_mut(flyout, |state| {
@@ -821,7 +827,7 @@ fn open_flyout(
         return Ok(());
     };
 
-    set_popup_light_dismiss_behavior(flyout, &popup);
+    set_popup_light_dismiss_behavior(flyout, &popup, Some(root_state));
     configure_popup_overlay(flyout);
     let should_take_focus = state(flyout, |state| state.should_take_focus).unwrap_or(true);
     popup::set_should_take_focus(&popup, should_take_focus);
@@ -866,8 +872,17 @@ fn open_flyout(
     let _ = Popup::set_horizontal_offset(&popup, f64::from(popup_offset.x));
     let _ = Popup::set_vertical_offset(&popup, f64::from(popup_offset.y));
 
+    // `Open` gives the popup the placement target's visual tree before `put_IsOpen`
+    // (`CPopup::SetVisualTree`, FlyoutBase_partial.cpp:1329-1337).
+    popup::set_visual_tree_root(&popup, root_state);
+    // `is_open` is stored before the popup opens: an `Opened` handler that hides re-enters
+    // through `on_popup_closed`, so storing it afterwards would overwrite that state. Roll it
+    // back if the popup refuses to open.
     state_mut(flyout, |state| state.is_open = true);
-    Popup::set_is_open(&popup, true)?;
+    if let Err(error) = Popup::set_is_open(&popup, true) {
+        state_mut(flyout, |state| state.is_open = false);
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -941,7 +956,8 @@ pub(crate) fn on_popup_closed(flyout: &Strong<DependencyObject>, silent: bool) {
         state.is_target_position_set = false;
         state.is_positioned_at_point = false;
         state.has_placement_override = false;
-        state.owns_overlay_pass_through_element = false;
+        // `m_ownsOverlayInputPassThroughElement` is kept across close (WinUI never clears it
+        // there): a later Standard show clears the owned element (FlyoutBase_partial.cpp:1455).
         state.target = None;
         state.opening_canceled = false;
     });
@@ -964,7 +980,8 @@ pub(crate) fn on_element_leaving(element: &DependencyObject) {
         let Some(target) = target(&flyout) else {
             continue;
         };
-        if is_self_or_ancestor(&leaving, &target) {
+        // The target leaves, or an ancestor of the target leaves (so the target leaves with it).
+        if is_self_or_ancestor(&target, &leaving) {
             hide_internal(&flyout);
         }
     }
@@ -1020,7 +1037,6 @@ pub(crate) fn on_pointer_moved(root_state: &Rc<ContentRootState>, point: PointF)
 }
 
 /// The flyout's popup, if it has been created.
-#[allow(dead_code)]
 pub(crate) fn popup_of(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
     state(flyout, |state| state.popup.clone()).flatten()
 }

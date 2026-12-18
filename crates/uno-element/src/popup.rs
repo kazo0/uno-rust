@@ -79,6 +79,11 @@ pub(crate) struct PopupState {
     /// The content root this popup is open on, held weakly: the popup root owns the open popup,
     /// the popup must not keep the content root alive.
     open_root: Option<std::rc::Weak<ContentRootState>>,
+    /// `CPopup::SetVisualTree`: the visual tree (content root) this popup belongs to, held
+    /// weakly like `open_root`. WinUI's `FlyoutBase::Open` gives the popup the placement
+    /// target's visual tree before opening it (FlyoutBase_partial.cpp:1329-1337); it is kept
+    /// until the next `SetVisualTree`, not cleared on close.
+    visual_tree_root: Option<std::rc::Weak<ContentRootState>>,
     /// `m_fIsLightDismiss`: set at open when `IsLightDismissEnabled` was true, cleared on close.
     is_light_dismiss: bool,
     /// `m_pPreviousFocusWeakRef` and `m_savedFocusState`.
@@ -157,6 +162,14 @@ pub(crate) fn set_associated_flyout(
 ) {
     popup.class_data_mut::<PopupState, _>(|state| {
         state.associated_flyout = flyout.map(|flyout| flyout.downgrade());
+    });
+}
+
+/// `CPopup::SetVisualTree`: gives the popup the placement target's visual tree so it opens on
+/// that content root (WinUI `FlyoutBase::Open`, FlyoutBase_partial.cpp:1329-1337).
+pub(crate) fn set_visual_tree_root(popup: &DependencyObject, root_state: &Rc<ContentRootState>) {
+    popup.class_data_mut::<PopupState, _>(|state| {
+        state.visual_tree_root = Some(Rc::downgrade(root_state));
     });
 }
 
@@ -449,11 +462,20 @@ fn invalidate_popup_layout(popup: &DependencyObject) {
     }
 }
 
-/// The content root a popup opening now belongs to: its live tree's root, else the most recent
-/// content root (Uno's `Unsafe_IslandsIncompatible_CoreWindowContentRoot` fallback,
-/// `Popup.Base.cs` `OnIsOpenChangedPartial`).
+/// The content root a popup opening now belongs to: its live tree's root, then the visual tree
+/// `SetVisualTree` assigned (WinUI `FlyoutBase::Open`), else the most recent content root
+/// (Uno's `Unsafe_IslandsIncompatible_CoreWindowContentRoot` fallback, `Popup.Base.cs`
+/// `OnIsOpenChangedPartial`, kept for parentless standalone popups).
 fn opening_root_state_for(popup: &DependencyObject) -> Option<Rc<ContentRootState>> {
-    root_state_for_element(popup).or_else(most_recent_root_state)
+    root_state_for_element(popup)
+        .or_else(|| {
+            popup
+                .class_data::<PopupState, _>(|state| {
+                    state.visual_tree_root.as_ref().and_then(std::rc::Weak::upgrade)
+                })
+                .flatten()
+        })
+        .or_else(most_recent_root_state)
 }
 
 fn opening_root_state(popup: &Strong<DependencyObject>) -> Option<Rc<ContentRootState>> {
