@@ -177,3 +177,346 @@ fn tracer_arrow_keys_move_nothing_when_xy_keyboard_navigation_is_not_enabled() {
     assert_eq!(focused(&root), Some(addr(&a)), "focus stays on A");
     assert!(take_no_candidates().is_empty(), "no NoFocusCandidateFound without XY navigation");
 }
+
+// ---- Task 2 behaviours: strategies, bubbling, overrides, options, degenerate rectangles ----
+
+use uno_element::xy_focus::{
+    XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE,
+    XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION, XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE,
+    XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_AUTO,
+    XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NAVIGATION_DIRECTION_DISTANCE,
+    XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_PROJECTION,
+    XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_RECTILINEAR_DISTANCE,
+};
+use uno_element::{Canvas, FindNextElementOptions};
+use uno_meta::tables::{
+    PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_CONTROL_ISENABLED, PROP_UIELEMENT_XYFOCUSRIGHT,
+    PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY,
+};
+use uno_types::Rect;
+
+fn root_visual(root: &support::TestRoot) -> Strong<DependencyObject> {
+    root.content_root().root_visual().expect("root visual")
+}
+
+fn root_options(root: &support::TestRoot) -> FindNextElementOptions {
+    FindNextElementOptions::with_search_root(root_visual(root))
+}
+
+fn find_next_with(
+    direction: FocusNavigationDirection,
+    options: &FindNextElementOptions,
+) -> Option<usize> {
+    FocusManager::find_next_element(direction, Some(options)).map(|element| addr(&element))
+}
+
+fn positioned(
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+) -> Strong<DependencyObject> {
+    let control = ContentControl::create();
+    set_f64(&control, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    set_f64(&control, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    set_f64(&control, PROP_CANVAS_LEFT, left);
+    set_f64(&control, PROP_CANVAS_TOP, top);
+    control
+}
+
+fn set_object(element: &DependencyObject, property: u32, target: &Strong<DependencyObject>) {
+    element
+        .set_value(PropertyIndex(property), Value::Object(target.clone()))
+        .expect("object property");
+}
+
+fn set_bool(element: &DependencyObject, property: u32, value: bool) {
+    element
+        .set_value(PropertyIndex(property), Value::Bool(value))
+        .expect("bool property");
+}
+
+fn rect(left: f64, top: f64, right: f64, bottom: f64) -> Rect {
+    Rect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
+/// A Canvas root of 600x700 holding `children`, laid out.
+fn canvas_root(children: &[Strong<DependencyObject>]) -> (support::TestRoot, Strong<DependencyObject>) {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 600.0,
+            height: 700.0,
+        },
+        1.0,
+    );
+    let canvas = Canvas::create();
+    for child in children {
+        append(&canvas, child);
+    }
+    root.set_content(&canvas);
+    root.layout().expect("layout");
+    (root, canvas)
+}
+
+/// Layout where the projection, NavigationDirectionDistance and RectilinearDistance strategies
+/// pick differently: A is focused, B is close and in the shadow, C is off-axis but closer on the
+/// primary axis.
+fn strategy_layout() -> (
+    support::TestRoot,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    let a = positioned(0.0, 0.0, 100.0, 100.0);
+    let b = positioned(300.0, 0.0, 100.0, 100.0);
+    let c = positioned(110.0, 500.0, 90.0, 100.0);
+    let (root, canvas) = canvas_root(&[a.clone(), b.clone(), c.clone()]);
+    (root, canvas, a, b, c)
+}
+
+#[test]
+fn proximity_strategies_rank_candidates_like_winui() {
+    let (root, _canvas, a, b, c) = strategy_layout();
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+
+    // Default strategy is Projection: B is in the vision cone, C is outside it.
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&b)));
+
+    set_enum(&a, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&c)));
+
+    set_enum(&a, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&b)));
+}
+
+#[test]
+fn strategy_on_ancestor_is_inherited_and_explicit_descendant_wins() {
+    // Ancestor sets NavigationDirectionDistance; A inherits it.
+    let a = positioned(0.0, 0.0, 100.0, 100.0);
+    let sub = Canvas::create();
+    append(&sub, &a);
+    set_enum(&sub, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE);
+    let b = positioned(300.0, 0.0, 100.0, 100.0);
+    let c = positioned(110.0, 500.0, 90.0, 100.0);
+    let (root, _canvas) = canvas_root(&[sub.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&c)));
+
+    // A's explicit strategy wins over the ancestor's.
+    set_enum(&a, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&b)));
+
+    // And an explicit descendant NavigationDirectionDistance wins over an ancestor Rectilinear.
+    set_enum(&sub, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE);
+    set_enum(&a, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&c)));
+}
+
+#[test]
+fn explicit_xy_focus_override_wins_when_focusable_and_is_ignored_when_not() {
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let c = positioned(300.0, 200.0, 50.0, 30.0);
+    let d = positioned(400.0, 300.0, 50.0, 30.0);
+    let e = positioned(500.0, 400.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[a.clone(), b.clone(), c.clone(), d.clone(), e.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+
+    // A focusable override wins regardless of geometry (C is outside the right cone).
+    set_object(&a, PROP_UIELEMENT_XYFOCUSRIGHT, &c);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&c)));
+
+    // A collapsed override is ignored: the algorithm result (B) is used.
+    set_object(&a, PROP_UIELEMENT_XYFOCUSRIGHT, &d);
+    support::set_visibility(&d, false);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&b)));
+
+    // A disabled override is ignored too.
+    set_object(&a, PROP_UIELEMENT_XYFOCUSRIGHT, &e);
+    set_bool(&e, PROP_CONTROL_ISENABLED, false);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&b)));
+}
+
+#[test]
+fn xy_focus_override_on_ancestor_is_honoured_as_bubbling_specifies() {
+    // Candidate B is outside the ancestor that sets the override: the override wins.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let panel = Canvas::create();
+    append(&panel, &a);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let c = positioned(300.0, 200.0, 50.0, 30.0);
+    set_object(&panel, PROP_UIELEMENT_XYFOCUSRIGHT, &c);
+    let (root, _canvas) = canvas_root(&[panel.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&c)));
+
+    // Candidate B is inside the ancestor that sets the override: the candidate stays.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let panel = Canvas::create();
+    append(&panel, &a);
+    append(&panel, &b);
+    let c = positioned(300.0, 200.0, 50.0, 30.0);
+    set_object(&panel, PROP_UIELEMENT_XYFOCUSRIGHT, &c);
+    let (root, _canvas) = canvas_root(&[panel.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &options), Some(addr(&b)));
+}
+
+#[test]
+fn options_search_root_exclusion_rect_and_hint_rect_are_honoured() {
+    // SearchRoot confines the search to the subtree.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let sub = Canvas::create();
+    append(&sub, &a);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[sub.clone(), b.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let scoped = FindNextElementOptions::with_search_root(sub.clone());
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &scoped), None);
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &root_options(&root)),
+        Some(addr(&b))
+    );
+
+    // ExclusionRect excludes candidates that intersect or lie inside it.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let c = positioned(120.0, 0.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[a.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &root_options(&root)),
+        Some(addr(&b))
+    );
+    let excluded = root_options(&root).with_exclusion_rect(rect(55.0, -10.0, 115.0, 50.0));
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &excluded),
+        Some(addr(&c))
+    );
+
+    // HintRect replaces the focused element's bounds as the search origin.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let c = positioned(60.0, 100.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[a.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &root_options(&root)),
+        Some(addr(&b))
+    );
+    let hinted = root_options(&root).with_hint_rect(rect(0.0, 100.0, 50.0, 130.0));
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &hinted),
+        Some(addr(&c))
+    );
+}
+
+#[test]
+fn options_strategy_override_replaces_element_strategy_and_auto_uses_parent() {
+    let (root, _canvas, a, b, c) = strategy_layout();
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    set_enum(&a, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE);
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &root_options(&root)),
+        Some(addr(&c))
+    );
+
+    let projection = root_options(&root)
+        .with_strategy_override(XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_PROJECTION);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &projection), Some(addr(&b)));
+
+    let rectilinear = root_options(&root)
+        .with_strategy_override(XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_RECTILINEAR_DISTANCE);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &rectilinear), Some(addr(&b)));
+
+    let navigation_direction = root_options(&root)
+        .with_strategy_override(XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NAVIGATION_DIRECTION_DISTANCE);
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &navigation_direction),
+        Some(addr(&c))
+    );
+
+    // An Auto override skips the element and reads the parent's strategy.
+    let a = positioned(0.0, 0.0, 100.0, 100.0);
+    let sub = Canvas::create();
+    append(&sub, &a);
+    set_enum(&sub, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE);
+    let b = positioned(300.0, 0.0, 100.0, 100.0);
+    let c = positioned(110.0, 500.0, 90.0, 100.0);
+    let (root, _canvas) = canvas_root(&[sub.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    set_enum(&a, PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY, XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE);
+    let auto = root_options(&root).with_strategy_override(XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_AUTO);
+    assert_eq!(find_next_with(FocusNavigationDirection::Right, &auto), Some(addr(&b)));
+}
+
+#[test]
+fn degenerate_rectangles_are_deterministic() {
+    // Zero-size focused element.
+    let a = positioned(0.0, 0.0, 0.0, 0.0);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[a.clone(), b.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+    let first = find_next_with(FocusNavigationDirection::Right, &options);
+    let second = find_next_with(FocusNavigationDirection::Right, &options);
+    assert_eq!(first, second, "zero-size focused element is deterministic");
+
+    // Candidates with identical bounds tie deterministically.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let b = positioned(60.0, 0.0, 50.0, 30.0);
+    let c = positioned(60.0, 0.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[a.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+    let first = find_next_with(FocusNavigationDirection::Right, &options);
+    let second = find_next_with(FocusNavigationDirection::Right, &options);
+    assert_eq!(first, second, "identical candidate bounds tie deterministically");
+    assert!(first.is_some());
+
+    // A zero-size candidate is ignored by the projection strategy.
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let b = positioned(60.0, 0.0, 0.0, 0.0);
+    let c = positioned(120.0, 0.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(&[a.clone(), b.clone(), c.clone()]);
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    let options = root_options(&root);
+    assert_eq!(
+        find_next_with(FocusNavigationDirection::Right, &options),
+        Some(addr(&c))
+    );
+}
+
+#[test]
+fn no_candidate_returns_none_and_try_move_focus_raises_event() {
+    let a = positioned(0.0, 0.0, 50.0, 30.0);
+    let (root, _canvas) = canvas_root(std::slice::from_ref(&a));
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    UIElement::add_handler(&a, NO_FOCUS_CANDIDATE, record_no_candidate, std::ptr::null_mut(), None, false);
+    take_no_candidates();
+    let options = root_options(&root);
+
+    assert!(find_next_with(FocusNavigationDirection::Right, &options).is_none());
+    assert!(!FocusManager::try_move_focus_with_options(
+        FocusNavigationDirection::Right,
+        FocusState::Programmatic,
+        &options,
+    ));
+    assert_eq!(focused(&root), Some(addr(&a)), "focus stays on A");
+    assert_eq!(
+        take_no_candidates(),
+        vec![(addr(&a), FocusNavigationDirection::Right)]
+    );
+}

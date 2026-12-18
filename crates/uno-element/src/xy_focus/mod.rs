@@ -91,10 +91,14 @@ impl Default for Manifolds {
 }
 
 /// `Focus::XYFocusOptions` (`XYFocus.h:19-79`), the subset the ported paths use.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct XyFocusOptions {
     /// `searchRoot`: confines the tree walk to this subtree.
     pub search_root: Option<Strong<DependencyObject>>,
+    /// `exclusionRect`: candidates intersecting or inside this rect are never ranked.
+    pub exclusion_rect: Option<Rect>,
+    /// `focusHintRectangle`: replaces the focused element's bounds as the search origin.
+    pub focus_hint_rectangle: Option<Rect>,
     /// `focusedElementBounds`: the origin of the search in root coordinates.
     pub focused_element_bounds: Rect,
     /// `shouldConsiderXYFocusKeyboardNavigation`: the arrow-key path restricts the walk to
@@ -106,11 +110,19 @@ pub struct XyFocusOptions {
     pub navigation_strategy_override: i64,
 }
 
+impl Default for XyFocusOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl XyFocusOptions {
     /// `XYFocusOptions` defaults (`XYFocus.h:19-33`): manifold update on, override `None`.
     pub fn new() -> Self {
         XyFocusOptions {
             search_root: None,
+            exclusion_rect: None,
+            focus_hint_rectangle: None,
             focused_element_bounds: Rect::default(),
             should_consider_xy_focus_keyboard_navigation: false,
             update_manifold: true,
@@ -162,7 +174,8 @@ impl XyFocus {
             direction,
             options.navigation_strategy_override,
         );
-        let focused_element_bounds = options.focused_element_bounds;
+        let mut focused_element_bounds = options.focused_element_bounds;
+        let mut current_element: Option<&Strong<DependencyObject>> = Some(element);
 
         // Plan truth: an explicit override wins only when its target is focusable; WinUI's top
         // call (`XYFocus.cpp:77`) passes ignoreFocusability=true and relies on SetFocusedElement
@@ -174,6 +187,13 @@ impl XyFocus {
             return Some(next_focusable_element);
         }
 
+        if let Some(focus_hint_rectangle) = options.focus_hint_rectangle {
+            // Because we have a focus hint rectangle, we should not have the focused element
+            // have any role in what elements are chosen as a candidate (`XYFocus.cpp:87-92`).
+            focused_element_bounds = focus_hint_rectangle;
+            current_element = None;
+        }
+
         let root_bounds = match &options.search_root {
             Some(search_root) => tree_walker::get_bounds_for_ranking(search_root),
             None => tree_walker::get_bounds_for_ranking(root_visual),
@@ -181,7 +201,7 @@ impl XyFocus {
 
         let mut candidate_list = self.get_all_valid_focusable_children(
             root_visual,
-            Some(element),
+            current_element,
             options.search_root.as_ref(),
             options.should_consider_xy_focus_keyboard_navigation,
         );
@@ -199,7 +219,7 @@ impl XyFocus {
                 focused_element_bounds,
                 max_root_bounds_distance,
                 mode,
-                Rect::default(),
+                options.exclusion_rect.unwrap_or_default(),
             );
 
             next_focusable_element = self.choose_best_focusable_element_from_list(
@@ -210,7 +230,7 @@ impl XyFocus {
                 options.update_manifold && update_manifolds,
             );
             next_focusable_element = bubbling::try_xy_focus_bubble(
-                Some(element),
+                current_element,
                 next_focusable_element,
                 options.search_root.as_ref(),
                 direction,
@@ -266,26 +286,23 @@ impl XyFocus {
             }
         });
 
-        for param in score_list {
-            if param.score <= 0.0 {
-                break;
-            }
-            // Occlusivity testing is not modelled in this phase (no ScrollViewer/visual tree
-            // occlusion); every candidate is treated as visible.
-            let best_element = param.element;
-            if update_manifolds {
-                // Update the manifolds with the newly selected focus.
-                algorithms::update_manifolds(
-                    direction,
-                    bounds,
-                    param.bounds,
-                    &mut self.manifolds.h_manifold,
-                    &mut self.manifolds.v_manifold,
-                );
-            }
-            return Some(best_element);
+        // Occlusivity testing is not modelled in this phase (no ScrollViewer/visual tree
+        // occlusion); the first candidate with a positive score wins.
+        let param = score_list.into_iter().next()?;
+        if param.score.is_nan() || param.score <= 0.0 {
+            return None;
         }
-        None
+        if update_manifolds {
+            // Update the manifolds with the newly selected focus.
+            algorithms::update_manifolds(
+                direction,
+                bounds,
+                param.bounds,
+                &mut self.manifolds.h_manifold,
+                &mut self.manifolds.v_manifold,
+            );
+        }
+        Some(param.element)
     }
 
     /// `XYFocus::UpdateManifolds` (`XYFocus.cpp:213-221`): updates the remembered travel band

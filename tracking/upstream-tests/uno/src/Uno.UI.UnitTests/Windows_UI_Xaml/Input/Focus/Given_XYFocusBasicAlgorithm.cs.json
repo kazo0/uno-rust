@@ -1,0 +1,68 @@
+{
+  "blob": "91bb306cff2d884b9cb20ea85af8dead5b0545fb",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Input/Focus/Given_XYFocusBasicAlgorithm.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "DoNotCalculatePrimaryDistanceFromSelf"
+    },
+    {
+      "disposition": "ported",
+      "name": "ElementScrolledExtremleyOutOfViewShouldStillBeSelected"
+    },
+    {
+      "disposition": "ported",
+      "name": "ElementWithNegativeBoundsRankedCorrectly"
+    },
+    {
+      "disposition": "ported",
+      "name": "FocusedElementWithNegativeBoundsProducesValidCandidatesThatIsOnSreen"
+    },
+    {
+      "disposition": "ported",
+      "name": "FocusedElementWithNegativeSelectsCandidateThatIsOffScreen"
+    },
+    {
+      "disposition": "ported",
+      "name": "ValidateOverlappingElementToRight"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyDown"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyLeft"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyManifoldAidsInDecision"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyNoCandidates"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyPrimaryAxisDistance"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyRight"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifySecondaryAxisDistance"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyShadow"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyUp"
+    }
+  ]
+}

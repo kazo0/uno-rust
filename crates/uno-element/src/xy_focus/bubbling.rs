@@ -223,3 +223,95 @@ pub fn get_strategy(
     // If we fall through here, return the default strategy mode.
     XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE,
+        XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION, XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE,
+        XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_AUTO,
+        XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NAVIGATION_DIRECTION_DISTANCE,
+    };
+    use super::get_strategy;
+    use crate::content_control::ContentControl;
+    use crate::focus_events::FocusNavigationDirection;
+    use crate::panel::Panel;
+    use crate::stack_panel::StackPanel;
+    use crate::ui_element_collection::UIElementCollection;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY;
+    use uno_props::{DependencyObject, Value};
+
+    fn set_strategy(element: &DependencyObject, property: u32, value: i64) {
+        element
+            .set_value(PropertyIndex(property), Value::Enum(value))
+            .expect("enum property");
+    }
+
+    fn append(parent: &uno_base::Strong<DependencyObject>, child: &uno_base::Strong<DependencyObject>) {
+        let children = Panel::children(parent).expect("panel children");
+        UIElementCollection::append(&children, Value::Object(child.clone())).expect("append child");
+    }
+
+    #[test]
+    fn strategy_on_ancestor_inherits_and_explicit_descendant_wins() {
+        let root = StackPanel::create();
+        let panel = StackPanel::create();
+        let control = ContentControl::create();
+        append(&panel, &control);
+        append(&root, &panel);
+
+        // Nothing set: Projection.
+        assert_eq!(
+            get_strategy(&control, FocusNavigationDirection::Right, 0),
+            XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION
+        );
+
+        // Strategy on the ancestor is inherited by the Auto descendant.
+        set_strategy(
+            &panel,
+            PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY,
+            XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE,
+        );
+        assert_eq!(
+            get_strategy(&control, FocusNavigationDirection::Right, 0),
+            XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE
+        );
+
+        // The descendant's explicit value wins.
+        set_strategy(
+            &control,
+            PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY,
+            XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION,
+        );
+        assert_eq!(
+            get_strategy(&control, FocusNavigationDirection::Right, 0),
+            XY_FOCUS_NAVIGATION_STRATEGY_PROJECTION
+        );
+
+        // An Auto override skips the element and reads the parent's strategy.
+        set_strategy(
+            &panel,
+            PROP_UIELEMENT_XYFOCUSRIGHTNAVIGATIONSTRATEGY,
+            XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE,
+        );
+        assert_eq!(
+            get_strategy(
+                &control,
+                FocusNavigationDirection::Right,
+                XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_AUTO,
+            ),
+            XY_FOCUS_NAVIGATION_STRATEGY_RECTILINEAR_DISTANCE
+        );
+
+        // An explicit override replaces the element's own strategy.
+        assert_eq!(
+            get_strategy(
+                &control,
+                FocusNavigationDirection::Right,
+                XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NAVIGATION_DIRECTION_DISTANCE,
+            ),
+            XY_FOCUS_NAVIGATION_STRATEGY_NAVIGATION_DIRECTION_DISTANCE
+        );
+    }
+}

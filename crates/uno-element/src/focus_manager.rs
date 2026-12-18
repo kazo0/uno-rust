@@ -198,6 +198,10 @@ impl FocusMovement {
 pub struct FindNextElementOptions {
     /// `SearchRoot`: the element whose subtree is searched; `None` searches the root.
     pub search_root: Option<Strong<DependencyObject>>,
+    /// `ExclusionRect`: candidates intersecting or inside this rect are never ranked.
+    pub exclusion_rect: Option<Rect>,
+    /// `HintRect`: replaces the focused element's bounds as the search origin.
+    pub hint_rect: Option<Rect>,
     /// `XYFocusNavigationStrategyOverride`: an `XYFocusNavigationStrategyOverride` value
     /// (0 = `None`, the default).
     pub xy_focus_navigation_strategy_override: i64,
@@ -215,6 +219,18 @@ impl FindNextElementOptions {
             search_root: Some(search_root),
             ..FindNextElementOptions::default()
         }
+    }
+
+    /// Options with an `ExclusionRect`.
+    pub fn with_exclusion_rect(mut self, exclusion_rect: Rect) -> Self {
+        self.exclusion_rect = Some(exclusion_rect);
+        self
+    }
+
+    /// Options with a `HintRect`.
+    pub fn with_hint_rect(mut self, hint_rect: Rect) -> Self {
+        self.hint_rect = Some(hint_rect);
+        self
     }
 
     /// Options with an `XYFocusNavigationStrategyOverride` (an
@@ -1850,6 +1866,8 @@ fn xy_focus_options(
 ) -> XyFocusOptions {
     XyFocusOptions {
         search_root: options.and_then(|options| options.search_root.clone()),
+        exclusion_rect: options.and_then(|options| options.exclusion_rect),
+        focus_hint_rectangle: options.and_then(|options| options.hint_rect),
         focused_element_bounds,
         should_consider_xy_focus_keyboard_navigation,
         update_manifold: true,
@@ -1900,7 +1918,9 @@ fn try_move_focus_directional(
         let movement = FocusMovement::new(Some(candidate.clone()), direction, focus_state);
         let result = set_focused_element(root_state, movement);
         if result.was_moved && !result.was_canceled {
-            let bounds = options.focused_element_bounds;
+            let bounds = options
+                .focus_hint_rectangle
+                .unwrap_or(options.focused_element_bounds);
             let mut state = root_state.focus_state().borrow_mut();
             state.xy_focus.update_manifolds(direction, bounds, &candidate);
         }
@@ -1930,8 +1950,9 @@ pub(crate) fn try_directional_focus_in_root(
         should_consider_xy_focus_keyboard_navigation: true,
         update_manifold: true,
         navigation_strategy_override: XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NONE,
+        ..XyFocusOptions::new()
     };
-    try_move_focus_directional(&root_state, direction, FocusState::Keyboard, &options)
+    try_move_focus_directional(root_state, direction, FocusState::Keyboard, &options)
 }
 
 /// [`FocusManager::try_move_focus`] against `root` (keyboard Tab processing, plan 05-15).

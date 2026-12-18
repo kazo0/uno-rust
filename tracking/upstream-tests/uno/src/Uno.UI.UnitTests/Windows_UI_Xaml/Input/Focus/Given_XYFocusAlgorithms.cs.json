@@ -1,0 +1,40 @@
+{
+  "blob": "71404d82843a36f01de2ebeceaec2ad9e6487b3f",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Input/Focus/Given_XYFocusAlgorithms.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "ElementCompletelyInsideVisionCodeDetected"
+    },
+    {
+      "disposition": "ported",
+      "name": "ElementCompletelyOutsideVisionCodeDetected"
+    },
+    {
+      "disposition": "ported",
+      "name": "ElementIntersectsVisionCodeDetected"
+    },
+    {
+      "disposition": "ported",
+      "name": "IntersectionDetectedAtEdge"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyCandidateUpAgainstCone"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyEmptyRectsAreIgnoredAsCandidates"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyExclusionRectsContainer"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyExclusionRectsIntersection"
+    }
+  ]
+}

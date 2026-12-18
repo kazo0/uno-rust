@@ -165,7 +165,7 @@ pub(crate) fn do_rects_intersect(a: Rect, b: Rect) -> bool {
 /// `MathHelpers.IsEmptyRect`: `Rect.IsEmpty` or a non-positive extent. `!(w > 0)` also rejects
 /// NaN (T-05-39).
 pub(crate) fn is_empty_rect(rect: Rect) -> bool {
-    !(rect.width > 0.0) || !(rect.height > 0.0)
+    rect.width <= 0.0 || rect.width.is_nan() || rect.height <= 0.0 || rect.height.is_nan()
 }
 
 /// `MathHelpers.DoesRectContainRect`: inclusive containment (a rect contains itself).

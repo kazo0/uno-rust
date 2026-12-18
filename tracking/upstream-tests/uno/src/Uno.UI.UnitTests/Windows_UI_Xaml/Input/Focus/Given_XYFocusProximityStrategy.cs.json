@@ -1,0 +1,24 @@
+{
+  "blob": "676bd499acba3005a27a9304b0539e99bf317566",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Input/Focus/Given_XYFocusProximityStrategy.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "VerifyNearnessMeasuresShadow"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyProximityStrategyClosestToAxis"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyProximityStrategyClosestToAxisWithExtremeDistance"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyProximityStrategyNearness"
+    }
+  ]
+}
