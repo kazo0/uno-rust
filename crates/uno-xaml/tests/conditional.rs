@@ -86,3 +86,208 @@ fn tracer_contract_not_present_inverts() {
     assert_eq!(objects(&doc), ["Grid", "c15np:Border"]);
     assert!(doc.unknowns.is_empty());
 }
+
+fn conditional(predicate: &str) -> String {
+    format!("{PRESENTATION}?{predicate}")
+}
+
+#[test]
+fn is_type_present_follows_the_api_model() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:btn="{a}" xmlns:nobtn="{b}" xmlns:unk="{c}" xmlns:nounk="{d}">
+  <btn:Border/>
+  <nobtn:Border/>
+  <unk:Border/>
+  <nounk:TextBlock/>
+</Grid>"#,
+        a = conditional("IsTypePresent(Microsoft.UI.Xaml.Controls.Button)"),
+        b = conditional("IsTypeNotPresent(Microsoft.UI.Xaml.Controls.Button)"),
+        c = conditional("IsTypePresent(Some.Unknown.Type)"),
+        d = conditional("IsTypeNotPresent(Some.Unknown.Type)"),
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "btn:Border", "nounk:TextBlock"]);
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+#[test]
+fn is_property_present_follows_the_api_model() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:p="{a}" xmlns:np="{b}">
+  <p:Border/>
+  <np:TextBlock/>
+</Grid>"#,
+        a = conditional("IsPropertyPresent(Microsoft.UI.Xaml.Controls.TextBlock,Text)"),
+        b = conditional("IsPropertyNotPresent(Microsoft.UI.Xaml.Controls.TextBlock,NoSuchProperty)"),
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "p:Border", "np:TextBlock"]);
+}
+
+#[test]
+fn contract_levels_follow_the_universal_api_contract_constant() {
+    use uno_xaml::namespace::{UNIVERSAL_API_CONTRACT_LEVEL, evaluate_conditional_predicate};
+    let ok = |p: &str| evaluate_conditional_predicate(p).unwrap();
+    let level = UNIVERSAL_API_CONTRACT_LEVEL;
+    assert!(ok("IsApiContractPresent(Windows.Foundation.UniversalApiContract,7)"));
+    assert!(ok(&format!(
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract, {level})"
+    )));
+    assert!(!ok(&format!(
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract,{})",
+        level + 1
+    )));
+    assert!(ok(&format!(
+        "IsApiContractNotPresent(Windows.Foundation.UniversalApiContract,{})",
+        level + 1
+    )));
+    assert!(!ok("IsApiContractNotPresent(Windows.Foundation.UniversalApiContract,12)"));
+    // Major and minor form; Uno's table compares the major version only.
+    assert!(ok("IsApiContractPresent(Windows.Foundation.UniversalApiContract,7,1)"));
+    // Uno's ApiInformation table, not just UniversalApiContract.
+    assert!(ok("IsApiContractPresent(Windows.Foundation.FoundationContract,4)"));
+    assert!(!ok("IsApiContractPresent(Windows.Foundation.FoundationContract,5)"));
+    // An unknown contract is absent, not an error.
+    assert!(!ok("IsApiContractPresent(Contoso.MadeUpContract,1)"));
+}
+
+#[test]
+fn ignorable_prefix_with_a_conditional_namespace_is_evaluated_not_ignored() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:mc="{MC}" xmlns:c7="{c7}" xmlns:c15="{c15}" mc:Ignorable="c7 c15">
+  <c7:Border/>
+  <c15:Border/>
+</Grid>"#,
+        c7 = contract("IsApiContractPresent", 7),
+        c15 = contract("IsApiContractPresent", 15),
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "c7:Border"]);
+}
+
+#[test]
+fn ignorable_plain_prefixes_are_skipped_without_unknowns() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:mc="{MC}"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:todo="what"
+      xmlns:win="{PRESENTATION}"
+      mc:Ignorable="d todo win"
+      d:DesignWidth="400" todo:Note="x" win:Tag="w">
+  <d:DesignOnly><NoSuchType/></d:DesignOnly>
+  <todo:Thing/>
+  <win:Border/>
+  <Border/>
+</Grid>"#
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "Border"]);
+    assert!(members(&doc).iter().all(|m| !m.contains(':')), "{:?}", members(&doc));
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+#[test]
+fn ignorable_on_root_covers_descendants_and_a_redeclared_prefix_shadows_it() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:mc="{MC}" xmlns:d="http://design" mc:Ignorable="d">
+  <Border>
+    <Border.Child>
+      <TextBlock d:Text="design"/>
+    </Border.Child>
+  </Border>
+  <Grid xmlns:d="using:Microsoft.UI.Xaml.Controls">
+    <d:Button/>
+  </Grid>
+</Grid>"#
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "Border", "TextBlock", "Grid", "d:Button"]);
+    assert!(!members(&doc).contains(&"d:Text"));
+    assert!(doc.nodes.iter().any(|n| matches!(
+        n,
+        XamlNode::StartObject { ty: Some(TypeIndex(t)), name, .. }
+            if *t == uno_meta::tables::TYPE_BUTTON && name == "d:Button"
+    )));
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+#[test]
+fn nested_skip_inside_a_kept_element_removes_only_its_own_subtree() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:keep="{k}" xmlns:skip="{s}">
+  <keep:Border>
+    <Grid>
+      <skip:TextBlock><Border/></skip:TextBlock>
+      <TextBlock Text="after"/>
+    </Grid>
+  </keep:Border>
+  <Border/>
+</Grid>"#,
+        k = contract("IsApiContractPresent", 7),
+        s = contract("IsApiContractNotPresent", 7),
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "keep:Border", "Grid", "TextBlock", "Border"]);
+    // The node stream stays balanced.
+    let opens = doc
+        .nodes
+        .iter()
+        .filter(|n| matches!(n, XamlNode::StartObject { .. }))
+        .count();
+    let closes = doc
+        .nodes
+        .iter()
+        .filter(|n| matches!(n, XamlNode::EndObject))
+        .count();
+    assert_eq!(opens, closes);
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+#[test]
+fn nested_skip_never_resolves_a_type_from_a_skipped_namespace() {
+    let xaml = format!(
+        r#"<Grid xmlns="{PRESENTATION}" xmlns:skip="{s}" xmlns:skipusing="using:Nowhere?IsTypePresent(Nowhere.Type)">
+  <skip:TypeThatDoesNotExist Bogus="1"><skip:AlsoMissing/></skip:TypeThatDoesNotExist>
+  <skipusing:Missing/>
+  <Border skip:NotAProperty="1"/>
+</Grid>"#,
+        s = conditional("IsTypePresent(Some.Unknown.Type)"),
+    );
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert_eq!(objects(&doc), ["Grid", "Border"]);
+    assert!(members(&doc).is_empty(), "{:?}", members(&doc));
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+}
+
+#[test]
+fn unknown_predicate_is_a_positioned_error() {
+    let xaml = format!(
+        "<Grid xmlns=\"{PRESENTATION}\">\n  <Border xmlns:b=\"{b}\"/>\n</Grid>",
+        b = conditional("Bogus(1)")
+    );
+    let err = parse(&xaml, "bad.xaml").unwrap_err();
+    assert_eq!((err.line, err.column), (2, 3));
+    assert!(err.message.contains("Bogus"), "{}", err.message);
+    assert!(err.to_string().starts_with("bad.xaml:2:3: "), "{err}");
+}
+
+#[test]
+fn unknown_predicate_malformed_and_missing_argument_forms_are_errors() {
+    for predicate in [
+        "IsApiContractPresent",
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract,7",
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract)",
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract,seven)",
+        "IsApiContractPresent(Windows.Foundation.UniversalApiContract,1,2,3)",
+        "IsTypePresent()",
+        "IsTypePresent(A,B)",
+        "IsPropertyPresent(Microsoft.UI.Xaml.Controls.TextBlock)",
+    ] {
+        let xaml = format!(
+            "<Grid xmlns=\"{PRESENTATION}\" xmlns:c=\"{c}\"/>",
+            c = conditional(predicate)
+        );
+        let err = parse(&xaml, "bad.xaml").expect_err(predicate);
+        assert_eq!((err.line, err.column), (1, 1), "{predicate}");
+    }
+}
