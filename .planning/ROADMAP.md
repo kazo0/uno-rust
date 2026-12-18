@@ -272,7 +272,7 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 6/26 plans executed
+**Plans**: 10/26 plans executed
 
 Plans:
 **Wave 1**
@@ -286,10 +286,10 @@ Plans:
 - [x] 05-24: Wave 2 - `awaiting:phase5` tracker triage to plans and owning phases (TREE-04, TREE-08)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 05-06: Wave 3 - Pointer capture, cursor resolution, headless `Finger`/`Mouse`/`Pen`/keyboard injection helper (TREE-04)
-- [ ] 05-07: Wave 3 - C# gesture oracle and the Rust replay within a recorded tolerance (TREE-05)
-- [ ] 05-08: Wave 3 - C ABI pump-driven host contract: `uno_next_wake`, `uno_post`, `uno_window_*`, `uno_host_services_install`, header and C harness (ABI-05)
-- [ ] 05-09: Wave 3 - Win32 `WM_POINTER` window hook, cursor, OS-injection test (TREE-04)
+- [x] 05-06: Wave 3 - Pointer capture, cursor resolution, headless `Finger`/`Mouse`/`Pen`/keyboard injection helper (TREE-04)
+- [x] 05-07: Wave 3 - C# gesture oracle and the Rust replay within a recorded tolerance (TREE-05)
+- [x] 05-08: Wave 3 - C ABI pump-driven host contract: `uno_next_wake`, `uno_post`, `uno_window_*`, `uno_host_services_install`, header and C harness (ABI-05)
+- [x] 05-09: Wave 3 - Win32 `WM_POINTER` window hook, cursor, OS-injection test (TREE-04)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 05-10: Wave 4 - Gesture and manipulation routed events on `UIElement` (TREE-05)
@@ -475,7 +475,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | In Progress | - |
-| 5. Input, Focus, Gestures and Popups | 6/26 | In Progress | - |
+| 5. Input, Focus, Gestures and Popups | 10/26 | In Progress | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
