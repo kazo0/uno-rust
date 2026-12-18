@@ -159,7 +159,7 @@ fn transform_rect(matrix: &Matrix, rect: RectF) -> RectF {
 }
 
 /// The element's bounds mapped to root coordinates (`TransformToVisual(nullptr)`).
-fn global_bounds(element: &DependencyObject) -> RectF {
+pub(crate) fn global_bounds(element: &DependencyObject) -> RectF {
     let Some(element) = Weak::from_ref(element).upgrade() else {
         return RectF::default();
     };

@@ -1,0 +1,40 @@
+{
+  "blob": "21bd6206c2ceea78c427cf11105d23d41ecc30ea",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_XYFocusBubbling.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "VerifyCandidateChosenWhenDescendant"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyCorrectOverrideChosenWhenBubbling"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyCorrectOverrideChosenWhenTargetElementHasOverride"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyNonFocusableDirectionOverrideChosen"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyNullWhenCandidateNull"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyNullWhenXYFocusPropertyRetrievalFailed"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyOverrideAncestorOfSearchRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyXYFocusPropertyRetrieval"
+    }
+  ]
+}

@@ -17,7 +17,7 @@
       "name": "FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed"
     },
     {
-      "disposition": "awaiting:05-17:body navigates with FocusManager.FindNextElement (XY focus) and needs a synchronously completing TryFocusAsync",
+      "disposition": "awaiting:phase8:Button templated control and synchronously completing TryFocusAsync not ported",
       "name": "VerifyAsyncTaskCompletesSynchronouslyOnSameThread"
     },
     {
@@ -117,27 +117,27 @@
       "name": "VerifyTryFocusAsyncUnsuccessfulForTextBlock"
     },
     {
-      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
+      "disposition": "awaiting:phase8:Button templated control and TryMoveFocusAsync event-order harness not ported",
       "name": "VerifyTryMoveFocusAsync"
     },
     {
-      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
+      "disposition": "awaiting:phase8:templated StackPanel focusable control and TryMoveFocusAsync event-order harness not ported",
       "name": "VerifyTryMoveFocusAsyncForStackPanel"
     },
     {
-      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
+      "disposition": "awaiting:phase8:TextBlock templated focus and TryMoveFocusAsync event-order harness not ported",
       "name": "VerifyTryMoveFocusAsyncForTextBlock"
     },
     {
-      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
+      "disposition": "awaiting:phase8:Button templated control and TryMoveFocusAsync cancellation harness not ported",
       "name": "VerifyTryMoveFocusAsyncUnsuccessful"
     },
     {
-      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
+      "disposition": "awaiting:phase8:templated StackPanel focusable control and TryMoveFocusAsync cancellation harness not ported",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForStackPanel"
     },
     {
-      "disposition": "awaiting:05-17:TryMoveFocusAsync uses FocusNavigationDirection.Down (XY focus); directional navigation lands in plan 05-17",
+      "disposition": "awaiting:phase8:TextBlock templated focus and TryMoveFocusAsync cancellation harness not ported",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForTextBlock"
     }
   ]

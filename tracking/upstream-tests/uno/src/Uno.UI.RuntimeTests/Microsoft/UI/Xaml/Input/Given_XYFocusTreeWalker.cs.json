@@ -1,0 +1,40 @@
+{
+  "blob": "025b019f4a60f0d3a95fd55c045760f9f1e0f015",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_XYFocusTreeWalker.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "VerifyCurrentElementNotIncludedInList"
+    },
+    {
+      "disposition": "awaiting:phase7:ScrollViewer not ported (scroll participation)",
+      "name": "VerifyElementInNonActiveScrollviewerAddedToList"
+    },
+    {
+      "disposition": "awaiting:phase7:ScrollViewer not ported (scroll participation)",
+      "name": "VerifyElementParticipatingInScrollAddedToList"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFindElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFindElementIgnoresNonFocusableChildren"
+    },
+    {
+      "disposition": "awaiting:phase7:ScrollViewer and occlusion testing not ported",
+      "name": "VerifyOccludedElementInNonActiveScrollviewerNotAddedToList"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyOnlyElementsWithinRootSelected"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyRecursiveSearchOfElements"
+    }
+  ]
+}
