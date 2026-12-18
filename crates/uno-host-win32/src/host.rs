@@ -18,14 +18,17 @@ use uno_host::input_event::InputEvent;
 use uno_host::{HostCallbacks, PumpResult};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
 use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{StartCause, WindowEvent};
+use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::host_services;
+use crate::key_map::{self, PressedKeys};
 use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
 use crate::wndproc_hook;
@@ -194,6 +197,11 @@ struct Core {
     presented: u64,
     last_present_ns: Option<u64>,
     failed: Option<String>,
+    modifiers: ModifiersState,
+    pressed_keys: PressedKeys,
+    /// Set by the IMM32 hook (plan 05-16) while a composition is active; characters produced
+    /// during a composition are discarded. False until then.
+    ime_composing: bool,
 }
 
 enum SurfaceState {
@@ -204,6 +212,59 @@ enum SurfaceState {
 impl Core {
     fn now_ns(&self) -> u64 {
         self.start.elapsed().as_nanos() as u64
+    }
+
+    /// Delivers one host input event to the app's element tree with the host window token.
+    fn deliver_input(&mut self, event: &InputEvent<'_>) {
+        let window = self.hwnd.map_or(0, |hwnd| hwnd as usize as u64);
+        if let Err(error) = self.app.input(window, event) {
+            eprintln!("input: {error}");
+        }
+    }
+
+    /// Maps a winit key event to `KeyDown`/`KeyUp` and (on a press with text and no active IME
+    /// composition) a following `Character` event (D-01, TREE-06).
+    fn on_keyboard_input(&mut self, event: &KeyEvent) {
+        let pressed = event.state == ElementState::Pressed;
+        let state = self.modifiers;
+        let modifiers = key_map::modifiers_bits(
+            state.shift_key(),
+            state.control_key(),
+            state.alt_key(),
+            state.super_key(),
+        );
+        let now = self.now_ns();
+        let (key, scan_code, extended) = match event.physical_key {
+            PhysicalKey::Code(code) => {
+                let key = key_map::virtual_key(code);
+                // SAFETY: MapVirtualKeyW is a pure translation of a virtual-key code; no pointers.
+                let scan_code = if key == 0 {
+                    0
+                } else {
+                    unsafe { MapVirtualKeyW(key, MAPVK_VK_TO_VSC) }
+                };
+                (key, scan_code, key_map::extended_key(code))
+            }
+            PhysicalKey::Unidentified(_) => (0, 0, false),
+        };
+        let key_event =
+            key_map::key_event_raw(key, pressed, event.repeat, scan_code, extended, modifiers, now);
+        if pressed {
+            self.pressed_keys.press(key, scan_code, extended);
+        } else {
+            self.pressed_keys.release(key);
+        }
+        self.deliver_input(&key_event);
+        if pressed
+            && !self.ime_composing
+            && let Some(text) = event
+                .text
+                .as_deref()
+                .and_then(|text| key_map::character_for_key(key, text))
+        {
+            let character = key_map::character_event(text, modifiers, now);
+            self.deliver_input(&character);
+        }
     }
 
     fn pump(&mut self) -> (u64, PumpResult) {
@@ -456,10 +517,44 @@ impl ApplicationHandler<HostEvent> for Handler {
                     if let Some(SurfaceState::Software(soft)) = &mut core.surface {
                         let _ = soft.resize(size.width, size.height);
                     }
+                    let scale = core.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                    let now = core.now_ns();
+                    if let Some(event) = key_map::resize_event(size.width, size.height, scale, now) {
+                        core.deliver_input(&event);
+                    }
                     if let Some(window) = &core.window {
                         window.request_redraw();
                     }
                 });
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                with_core(|core| {
+                    let now = core.now_ns();
+                    if let Some(event) = key_map::scale_event(scale_factor, now) {
+                        core.deliver_input(&event);
+                    }
+                    if let Some(window) = &core.window {
+                        window.request_redraw();
+                    }
+                });
+            }
+            WindowEvent::Focused(focused) => {
+                with_core(|core| {
+                    let now = core.now_ns();
+                    if !focused {
+                        for event in key_map::release_all(&mut core.pressed_keys, now) {
+                            core.deliver_input(&event);
+                        }
+                    }
+                    let event = key_map::activation_event(focused, now);
+                    core.deliver_input(&event);
+                });
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                with_core(|core| core.modifiers = modifiers.state());
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                with_core(|core| core.on_keyboard_input(&event));
             }
             WindowEvent::RedrawRequested => {
                 with_core(|core| core.redraw());
@@ -705,6 +800,9 @@ pub fn run_with_input<A: 'static>(
         presented: 0,
         last_present_ns: None,
         failed: None,
+        modifiers: ModifiersState::empty(),
+        pressed_keys: PressedKeys::new(),
+        ime_composing: false,
     };
     CORE.with(|cell| *cell.borrow_mut() = Some(core));
     let mut handler = Handler;

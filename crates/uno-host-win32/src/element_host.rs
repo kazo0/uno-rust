@@ -21,7 +21,7 @@ use uno_composition::FrameSnapshot;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{ContentRoot, InputResult, composition_target, window_input};
 use uno_gfx::DrawingFactory;
-use uno_host::input_event::InputEvent;
+use uno_host::input_event::{InputEvent, InputKind};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_imaging::install_image_decoder;
 use uno_props::DependencyObject;
@@ -89,13 +89,21 @@ impl ElementHost {
     }
 
     /// Delivers one host input event to the content root through `window_input` (TREE-04),
-    /// stamping the root's host window token first.
+    /// stamping the root's host window token first. `Resize` and `ScaleChanged` also update the
+    /// imaging display scale the DPI qualifier walk uses.
     pub fn input(&self, event: &InputEvent<'_>) -> Result<InputResult, String> {
         let window = self.host_window.get();
         if window != 0 {
             self.root.set_host_window(window);
         }
-        window_input(&self.root, event).map_err(|e| e.to_string())
+        let result = window_input(&self.root, event).map_err(|e| e.to_string())?;
+        if matches!(event.kind, InputKind::Resize | InputKind::ScaleChanged)
+            && event.scale.is_finite()
+            && event.scale > 0.0
+        {
+            uno_imaging::set_display_scale(event.scale);
+        }
+        Ok(result)
     }
 
     /// Sets the window content (the content root's root visual).
@@ -120,8 +128,11 @@ impl ElementHost {
         });
     }
 
-    /// One frame: forward `info`'s metrics, run posted work until the tree settles (bounded by
-    /// [`SETTLE_PASSES`]) and commit the visual tree.
+    /// One frame: sync the window metrics, run posted work until the tree settles (bounded by
+    /// [`SETTLE_PASSES`]) and commit the visual tree. The metrics also arrive through
+    /// [`Self::input`] as `Resize` and `ScaleChanged` events; this sync is a no-op when the
+    /// event path already set the same values (`set_size` and `set_rasterization_scale` ignore
+    /// unchanged values), and keeps direct `ElementHost` callers without an input callback sized.
     pub fn frame(&self, info: FrameInfo) -> Result<FrameSnapshot, String> {
         self.apply_window_metrics(info.size_px, info.scale);
         let queue = DispatcherQueue::get_for_current_thread();
