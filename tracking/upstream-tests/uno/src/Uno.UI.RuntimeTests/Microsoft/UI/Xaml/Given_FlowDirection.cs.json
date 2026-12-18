@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:05-26:flyout: needs Flyout.ShowAt, FlyoutPresenter and flow-direction forwarding to the presenter (plan 05-26 ports Uno's flyout tests)",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_LTR_Target"
     },
     {
-      "disposition": "awaiting:05-26:flyout: needs Flyout.ShowAt, FlyoutPresenter and RTL flow-direction forwarding with mirrored layout (plan 05-26 ports Uno's flyout tests)",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_RTL_Target"
     },
     {
-      "disposition": "awaiting:05-26:flyout: needs MenuFlyout.ShowAt, MenuFlyoutPresenter/MenuFlyoutItem and RTL flow-direction forwarding (plan 05-26 ports Uno's flyout tests)",
+      "disposition": "awaiting:08-06:needs MenuFlyoutItem and RTL flow-direction forwarding to the menu presenter",
       "name": "When_MenuFlyout_Opened_From_RTL_Target"
     },
     {

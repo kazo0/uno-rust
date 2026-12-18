@@ -13,7 +13,7 @@
       "name": "When_Dismissible_Popup_OutsideTap_DismissesWithoutClickThrough"
     },
     {
-      "disposition": "awaiting:05-20:Flyout not ported",
+      "disposition": "ported",
       "name": "When_Flyout_ContentTap_DoesNotDismiss_TransparentAreaTap_Dismisses"
     },
     {

@@ -80,7 +80,7 @@ fn flyout_property_changed(object: &DependencyObject, change: &PropertyChange) {
     }
 }
 
-fn apply_presenter_style(presenter: &Strong<DependencyObject>, style: &Value) {
+pub(crate) fn apply_presenter_style(presenter: &Strong<DependencyObject>, style: &Value) {
     match style {
         Value::Object(style) if uno_styling::Style::is_style(style) => {
             let _ = presenter.set_value(

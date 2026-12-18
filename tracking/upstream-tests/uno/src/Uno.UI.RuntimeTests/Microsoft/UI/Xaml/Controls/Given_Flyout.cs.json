@@ -1,0 +1,152 @@
+{
+  "blob": "671b53b89761bae639a2ea66a7f53a7a24d90a80",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:no-platform-back-button-host (Uno SystemNavigationManager back-button integration; milestone 1 has no mobile/back-button host)",
+      "name": "BackButtonIntegration"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_Placement_All"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_Placement_All_MenuFlyout"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_Placement_All_WithPosition"
+    },
+    {
+      "disposition": "awaiting:08-01:needs Button.RaiseClick and DataContext binding on a Button-hosted flyout",
+      "name": "Test_Flyout_Binding"
+    },
+    {
+      "disposition": "awaiting:08-06:needs MenuBar and MenuFlyoutItem binding",
+      "name": "Test_Flyout_Binding_In_MenuFlyoutItem"
+    },
+    {
+      "disposition": "ported",
+      "name": "Test_Flyout_Binding_With_SetAttachedFlyout"
+    },
+    {
+      "disposition": "awaiting:06-08:needs FlyoutBase.XamlRoot and Popup/Child XamlRoot properties (not ported in Phase 5)",
+      "name": "When_AttachedFlyout_Popup_XamlRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Attached_To_Border_Check_Placement"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Attached_To_TextBlock_Check_Placement"
+    },
+    {
+      "disposition": "awaiting:08-01:needs Button.ContextFlyout and FlyoutBase.XamlRoot",
+      "name": "When_Button_ContextFlyout_XamlRoot"
+    },
+    {
+      "disposition": "awaiting:08-01:needs Button.Flyout and FlyoutBase.XamlRoot",
+      "name": "When_Button_Flyout_XamlRoot"
+    },
+    {
+      "disposition": "awaiting:07-09:needs PopupRoot.CloseLightDismissablePopups and Button automation Invoke",
+      "name": "When_CloseLightDismissablePopups"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Default_ShowMode"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Flyout_Content_Takes_Focus"
+    },
+    {
+      "disposition": "awaiting:07-06:needs ScrollViewer in the default FlyoutPresenter template and ApplicationView bounds (the shrink-to-fit placement is covered by when_too_large_for_any_fallback)",
+      "name": "When_Flyout_Fits_On_No_Side_Then_Resized_Inside_Window"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Flyout_Has_Focusable_Child"
+    },
+    {
+      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter",
+      "name": "When_Flyout_Opened_From_Inner_Light_Boundary_Resolves_Light_ThemeResource"
+    },
+    {
+      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter",
+      "name": "When_Flyout_Opened_From_Light_Subtree_Under_Dark_App_Resolves_Light_ThemeResource"
+    },
+    {
+      "disposition": "awaiting:06-08:needs FlyoutBase.XamlRoot and Popup/Child XamlRoot properties",
+      "name": "When_Flyout_Popup_XamlRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Hide_Always_Closing"
+    },
+    {
+      "disposition": "awaiting:08-01:needs Button.RaiseClick and binding re-evaluation on reload",
+      "name": "When_LoadedAndUnloaded_Check_Binding"
+    },
+    {
+      "disposition": "awaiting:08-01:needs Button GotFocus and Button.Flyout (opening the flyout from the host's GotFocus handler)",
+      "name": "When_Open_In_GotFocus"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Opening_And_Closing_Canceled"
+    },
+    {
+      "disposition": "awaiting:08-06:needs Button.Flyout and nested-flyout close coordination (one Hide closing the child flyouts in order)",
+      "name": "When_Opening_And_Closing_Nested_Flyouts"
+    },
+    {
+      "disposition": "n/a:upstream-test-ignored-fails (upstream [Ignore(\"Fails\")])",
+      "name": "When_Opening_And_Closing_Nested_Flyouts_Canceled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Opening_And_Closing_Nested_Flyouts_Not_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Opening_Canceled"
+    },
+    {
+      "disposition": "awaiting:06-08:needs FlyoutBase.XamlRoot property set from the placement target during Opening",
+      "name": "When_Opening_XamlRootIsSet"
+    },
+    {
+      "disposition": "awaiting:06-04:needs XamlReader-loaded When_PlacementTarget_Binding page and ContextFlyout",
+      "name": "When_PlacementTarget_Binding"
+    },
+    {
+      "disposition": "n/a:no-multiple-windows (milestone 1 has one content root per host window; D-10 in-window popups)",
+      "name": "When_Shared_ContextFlyout_Opened_In_Second_Window"
+    },
+    {
+      "disposition": "awaiting:08-07:needs SplitButton.Flyout and FlyoutBase.XamlRoot",
+      "name": "When_SplitButton_Flyout_XamlRoot"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Too_Large_For_Any_Fallback"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Unbound_FullFlyout_Any"
+    },
+    {
+      "disposition": "n/a:no-mobile-host (Skia mobile fullscreen host is not part of milestone 1)",
+      "name": "When_Unbound_FullFlyout_SkiaMobile"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Unloaded_Before_Shown"
+    }
+  ]
+}

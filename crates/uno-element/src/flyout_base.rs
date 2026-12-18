@@ -10,6 +10,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Flyout/FlyoutBase.MajorPlacementMode.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Flyout/FlyoutBase.PreferredJustification.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout_PropertyPropagation.cs
 //!
 //! `FlyoutBase` is a `DependencyObject` with its properties, the four lifecycle events
 //! (`Opening`, `Opened`, `Closing`, `Closed`), and an internal `Popup` created on first show
@@ -53,7 +55,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_FLYOUT, TYPE_FLYOUTBASE,
-    TYPE_FRAMEWORKELEMENT,
+    TYPE_FRAMEWORKELEMENT, TYPE_MENUFLYOUT,
 };
 use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use uno_props::{
@@ -76,10 +78,10 @@ use crate::ui_element::{UIElement, is_self_or_ancestor, is_ui_element};
 pub(crate) type PresenterCreator = fn(&Strong<DependencyObject>) -> Strong<DependencyObject>;
 
 /// Presenter creation per flyout type: the function-pointer registry that replaces WinUI's
-/// virtual `CreatePresenter` dispatch (no `ClassVTable` slot is added). `MenuFlyout` appends
-/// its row in plan 05-26.
+/// virtual `CreatePresenter` dispatch (no `ClassVTable` slot is added).
 static PRESENTER_CREATORS: &[(u32, PresenterCreator)] = &[
     (TYPE_FLYOUT, crate::flyout::create_presenter),
+    (TYPE_MENUFLYOUT, crate::menu_flyout::create_presenter),
 ];
 
 thread_local! {
@@ -385,12 +387,18 @@ fn ensure_popup_and_presenter(flyout: &Strong<DependencyObject>) -> Result<(), P
 
 /// `FlyoutBase::ForwardTargetPropertiesToPresenter` (FlyoutBase_partial.cpp:1459-1533) and
 /// `ForwardPopupFlowDirection` (:3139-3153): DataContext, FlowDirection and
-/// AllowFocusOnInteraction reach the presenter and popup.
+/// AllowFocusOnInteraction reach the presenter.
+///
+/// The target's FlowDirection is forwarded to the presenter but not to the popup: in WinUI the
+/// presenter's visual parent is the LTR `PopupPanel` (not the popup), so the presenter is the
+/// element whose direction differs from its parent and is mirrored (`GetFlowDirectionTransform`).
+/// In this port the popup is the presenter's parent in the transform chain, so setting the same
+/// direction on it would suppress the presenter's mirror (Uno `Given_FlowDirection`).
 fn forward_target_properties_to_presenter(
     flyout: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
 ) {
-    let (popup, presenter) = state(flyout, |state| (state.popup.clone(), state.presenter.clone()))
+    let (_, presenter) = state(flyout, |state| (state.popup.clone(), state.presenter.clone()))
         .unwrap_or((None, None));
     let flow_direction = target.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION));
     if let Some(presenter) = &presenter {
@@ -398,19 +406,13 @@ fn forward_target_properties_to_presenter(
         let _ = presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
         let _ = presenter.set_value(
             PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION),
-            flow_direction.clone(),
+            flow_direction,
         );
         let allow = allow_focus_on_interaction(flyout)
             && prop_bool(target, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION, true);
         let _ = presenter.set_value(
             PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION),
             Value::Bool(allow),
-        );
-    }
-    if let Some(popup) = &popup {
-        let _ = popup.set_value(
-            PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION),
-            flow_direction,
         );
     }
 }
@@ -541,6 +543,7 @@ fn perform_placement(
     let placement = effective_placement(flyout);
     let rtl = target_flow_direction_rtl(flyout);
     let (presenter_rect, popup_offset) = if is_target_position_set {
+        let is_menu_flyout = is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), flyout.type_index());
         let (offsets, position_rect) = flyout_base_placement::update_target_position(
             placement,
             rtl,
@@ -549,6 +552,7 @@ fn perform_placement(
             presenter_size,
             exclusion_rect,
             available,
+            is_menu_flyout,
         );
         (position_rect, offsets)
     } else {

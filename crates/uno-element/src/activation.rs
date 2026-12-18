@@ -34,6 +34,7 @@ use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyOb
 use crate::flyout::Flyout;
 use crate::flyout_presenter::FlyoutPresenter;
 use crate::flyout_show_options::FlyoutShowOptions;
+use crate::menu_flyout::MenuFlyout;
 use crate::font_family::FontFamily;
 use crate::framework_element::FrameworkElement;
 use crate::gradient_brush::GradientBrush;
@@ -151,6 +152,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     ItemCollection::class_vtable(),             // 319
     ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322
+    MenuFlyout::class_vtable(),                 // 343 TYPE_MENUFLYOUT
     FlyoutShowOptions::class_vtable(),          // 375 TYPE_FLYOUTSHOWOPTIONS
     crate::popup::Popup::class_vtable(),        // 392
     ToolTipTemplateSettings::class_vtable(),    // 411

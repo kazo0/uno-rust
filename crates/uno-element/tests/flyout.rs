@@ -11,19 +11,27 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_binding::{Binding, set_binding};
 use uno_element::{
     Border, ContentControl, EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs,
     FlyoutShowOptions, FocusManager, FocusState, Grid, KeyboardAccelerator,
-    KeyboardAcceleratorCollection, Panel, Popup, ProcessKeyboardAcceleratorEventArgs,
-    RoutedEventArgs, StackPanel, UIElement, UIElementCollection, VisualTreeHelper, window_input,
+    KeyboardAcceleratorCollection, MenuFlyout, Panel, Popup, ProcessKeyboardAcceleratorEventArgs,
+    RoutedEventArgs, StackPanel, TextBlock, UIElement, UIElementCollection, VisualTreeHelper,
+    is_live, window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
+    TYPE_CONTENTCONTROL,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_styling::{Setter, SetterBaseCollection, Style};
 use uno_types::{PointF, RectF, SizeF, Thickness};
 
 const VK_ESCAPE: u32 = 27;
@@ -851,4 +859,1001 @@ fn try_invoke_keyboard_accelerator_searches_presenter_subtree() {
     FlyoutBase::try_invoke_keyboard_accelerator(&flyout, &mut args);
     assert!(args.handled(), "the presenter subtree accelerator is invoked");
     assert_eq!(ACCEL_LOG.with(|log| log.borrow().clone()), vec![3]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// MenuFlyout (TREE-08, D-09): open/close/placement members and the code-built presenter.
+// ---------------------------------------------------------------------------------------------
+
+thread_local! {
+    static CLOSING_CALLED: Cell<bool> = const { Cell::new(false) };
+    static FLYOUT1_SLOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static FLYOUT2_SLOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static NESTED_LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A `MenuFlyout` whose code-built presenter is given a fixed size through
+/// `MenuFlyoutPresenterStyle` (the D-09 presenter has no menu items to size it).
+fn menu_flyout_with_presenter_size(width: f64, height: f64) -> Strong<DependencyObject> {
+    let menu = MenuFlyout::create();
+    let style = Style::create_for_target(TypeIndex(TYPE_CONTENTCONTROL));
+    let setters = Style::setters(&style);
+    for (property, value) in [
+        (PROP_FRAMEWORKELEMENT_WIDTH, width),
+        (PROP_FRAMEWORKELEMENT_HEIGHT, height),
+    ] {
+        let setter = Setter::create_with(PropertyIndex(property), Value::F64(value));
+        SetterBaseCollection::add(&setters, &setter).expect("add setter");
+    }
+    MenuFlyout::set_menu_flyout_presenter_style(&menu, Value::Object(style)).expect("style");
+    menu
+}
+
+#[test]
+fn menu_flyout_show_at_point_places_presenter_corner_at_point() {
+    reset_log();
+    // The target sits at the root origin so a point in its coordinates is a root point.
+    let target = fixed_border(0.0, 0.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let menu = menu_flyout_with_presenter_size(80.0, 40.0);
+    attach_events(&menu);
+
+    MenuFlyout::show_at_point(&menu, &target, PointF { x: 200.0, y: 150.0 }).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_eq!(event_log(), vec![OPENING, OPENED]);
+    assert!(FlyoutBase::is_open(&menu));
+    assert!(FlyoutBase::target(&menu).is_some_and(|current| current.ptr_eq(&target)));
+    // MenuFlyout ignores Placement at a point: the presenter's top-left corner is the point.
+    assert_root_rect(&root, rect(200.0, 150.0, 80.0, 40.0), "menu corner at the point");
+
+    FlyoutBase::hide(&menu);
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+    assert!(!FlyoutBase::is_open(&menu));
+    assert!(open_popups(&root).is_empty());
+}
+
+#[test]
+fn menu_flyout_near_corner_stays_inside_root_and_outside_press_closes() {
+    reset_log();
+    let target = fixed_border(0.0, 0.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let menu = menu_flyout_with_presenter_size(80.0, 40.0);
+    attach_events(&menu);
+
+    MenuFlyout::show_at_point(&menu, &target, PointF { x: 390.0, y: 290.0 }).expect("ShowAt");
+    root.layout().expect("layout");
+    let presenter = presenter_of(&root);
+    let (x, y, width, height) = root_rect(&presenter);
+    assert!(
+        x >= 0.0 && y >= 0.0 && x + width <= 400.0 && y + height <= 300.0,
+        "the menu presenter ({x}, {y}, {width}, {height}) stays inside the root"
+    );
+    assert_eq!(event_log(), vec![OPENING, OPENED]);
+
+    let handled = pointer_down(&root, 10.0, 10.0);
+    assert!(handled, "the outside press is handled by the dismiss layer");
+    assert!(!FlyoutBase::is_open(&menu));
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+}
+
+#[test]
+fn menu_flyout_show_at_point_rejects_non_finite_point() {
+    reset_log();
+    let target = fixed_border(0.0, 0.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let menu = menu_flyout_with_presenter_size(80.0, 40.0);
+    attach_events(&menu);
+    for point in [
+        PointF { x: f32::NAN, y: 10.0 },
+        PointF { x: 10.0, y: f32::INFINITY },
+    ] {
+        let result = MenuFlyout::show_at_point(&menu, &target, point);
+        assert_eq!(result, Err(uno_props::PropertyError::InvalidValue));
+        assert!(!FlyoutBase::is_open(&menu));
+        assert!(open_popups(&root).is_empty());
+        assert!(event_log().is_empty());
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ported Uno flyout tests: Given_Flyout.cs, Given_FlowDirection.cs, Given_Popup.cs,
+// Given_ElementTheme.cs (code-built trees, D-17).
+// ---------------------------------------------------------------------------------------------
+
+fn simple_flyout() -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    let content = sized_border(64.0, 64.0);
+    let flyout = flyout_with(&content);
+    (flyout, content)
+}
+
+#[derive(Clone, Copy)]
+enum HPos {
+    BeyondLeft,
+    LeftFlush,
+    Center,
+    RightFlush,
+    BeyondRight,
+}
+
+#[derive(Clone, Copy)]
+enum VPos {
+    BeyondTop,
+    TopFlush,
+    Center,
+    BottomFlush,
+    BeyondBottom,
+}
+
+fn close_enough(a: f32, b: f32, delta: f32) -> bool {
+    (a - b).abs() <= delta
+}
+
+/// Uno `Given_Flyout.VerifyRelativeContentPosition` against the target's bounds.
+fn assert_relative_to_target(
+    h: HPos,
+    v: VPos,
+    content: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    min_offset: f32,
+    label: &str,
+) {
+    let (cx, cy, cw, ch) = root_rect(content);
+    let (tx, ty, tw, th) = root_rect(target);
+    let ccx = cx + cw / 2.0;
+    let ccy = cy + ch / 2.0;
+    let tcx = tx + tw / 2.0;
+    let tcy = ty + th / 2.0;
+    assert!(
+        tcx > min_offset && tcy > min_offset,
+        "{label}: target centre ({tcx}, {tcy}) is past {min_offset}"
+    );
+    match h {
+        HPos::BeyondLeft => assert!(
+            cx + cw <= tx + 0.01,
+            "{label}: content right {} <= target left {tx}",
+            cx + cw
+        ),
+        HPos::LeftFlush => assert!(
+            close_enough(cx, tx, 2.0),
+            "{label}: left flush {cx} vs {tx}"
+        ),
+        HPos::Center => assert!(
+            close_enough(ccx, tcx, 2.0),
+            "{label}: centre {ccx} vs {tcx}"
+        ),
+        HPos::RightFlush => assert!(
+            close_enough(cx + cw, tx + tw, 2.0),
+            "{label}: right flush {} vs {}",
+            cx + cw,
+            tx + tw
+        ),
+        HPos::BeyondRight => assert!(
+            cx >= tx + tw - 0.01,
+            "{label}: content left {cx} >= target right {}",
+            tx + tw
+        ),
+    }
+    match v {
+        VPos::BeyondTop => assert!(
+            cy + ch <= ty + 0.01,
+            "{label}: content bottom {} <= target top {ty}",
+            cy + ch
+        ),
+        VPos::TopFlush => assert!(
+            close_enough(cy, ty, 3.0),
+            "{label}: top flush {cy} vs {ty}"
+        ),
+        VPos::Center => assert!(
+            close_enough(ccy, tcy, 2.0),
+            "{label}: centre {ccy} vs {tcy}"
+        ),
+        VPos::BottomFlush => assert!(
+            close_enough(cy + ch, ty + th, 3.0),
+            "{label}: bottom flush {} vs {}",
+            cy + ch,
+            ty + th
+        ),
+        VPos::BeyondBottom => assert!(
+            cy >= ty + th - 0.01,
+            "{label}: content top {cy} >= target bottom {}",
+            ty + th
+        ),
+    }
+}
+
+/// Uno `Given_Flyout.VerifyRelativeContentPosition` against a show-options position.
+fn assert_relative_to_point(
+    h: HPos,
+    v: VPos,
+    content: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    point: PointF,
+    min_offset: f32,
+    label: &str,
+) {
+    let (cx, cy, cw, ch) = root_rect(content);
+    let (tx, ty, tw, th) = root_rect(target);
+    let ax = tx + point.x;
+    let ay = ty + point.y;
+    let ccx = cx + cw / 2.0;
+    let ccy = cy + ch / 2.0;
+    assert!(
+        tx + tw / 2.0 > min_offset && ty + th / 2.0 > min_offset,
+        "{label}: target centre is past {min_offset}"
+    );
+    match h {
+        HPos::BeyondLeft => assert!(
+            ax >= cx + cw - 0.01,
+            "{label}: anchor {ax} >= content right {}",
+            cx + cw
+        ),
+        HPos::LeftFlush => assert!(
+            close_enough(ax, cx, 2.0),
+            "{label}: left flush {cx} vs anchor {ax}"
+        ),
+        HPos::Center => assert!(
+            close_enough(ax, ccx, 2.0),
+            "{label}: centre {ccx} vs anchor {ax}"
+        ),
+        HPos::RightFlush => assert!(
+            close_enough(ax, cx + cw, 2.0),
+            "{label}: right flush {} vs anchor {ax}",
+            cx + cw
+        ),
+        HPos::BeyondRight => assert!(
+            ax <= cx + 0.01,
+            "{label}: anchor {ax} <= content left {cx}"
+        ),
+    }
+    match v {
+        VPos::BeyondTop => assert!(
+            ay >= cy + ch - 0.01,
+            "{label}: anchor {ay} >= content bottom {}",
+            cy + ch
+        ),
+        VPos::TopFlush => assert!(
+            close_enough(ay, cy, 2.0),
+            "{label}: top flush {cy} vs anchor {ay}"
+        ),
+        VPos::Center => assert!(
+            close_enough(ay, ccy, 2.0),
+            "{label}: centre {ccy} vs anchor {ay}"
+        ),
+        VPos::BottomFlush => assert!(
+            close_enough(ay, cy + ch, 2.0),
+            "{label}: bottom flush {} vs anchor {ay}",
+            cy + ch
+        ),
+        VPos::BeyondBottom => assert!(
+            ay <= cy + 0.01,
+            "{label}: anchor {ay} <= content top {cy}"
+        ),
+    }
+}
+
+const PLACEMENT_CASES: [(i64, HPos, VPos); 12] = [
+    (0, HPos::Center, VPos::BeyondTop),
+    (1, HPos::Center, VPos::BeyondBottom),
+    (2, HPos::BeyondLeft, VPos::Center),
+    (3, HPos::BeyondRight, VPos::Center),
+    (5, HPos::LeftFlush, VPos::BeyondTop),
+    (6, HPos::RightFlush, VPos::BeyondTop),
+    (7, HPos::LeftFlush, VPos::BeyondBottom),
+    (8, HPos::RightFlush, VPos::BeyondBottom),
+    (9, HPos::BeyondLeft, VPos::TopFlush),
+    (10, HPos::BeyondLeft, VPos::BottomFlush),
+    (11, HPos::BeyondRight, VPos::TopFlush),
+    (12, HPos::BeyondRight, VPos::BottomFlush),
+];
+
+#[test]
+fn when_default_show_mode() {
+    let flyout = Flyout::create();
+    assert_eq!(
+        FlyoutBase::show_mode(&flyout),
+        1,
+        "Flyout.ShowMode defaults to Standard"
+    );
+    let menu = MenuFlyout::create();
+    assert_eq!(
+        FlyoutBase::show_mode(&menu),
+        1,
+        "MenuFlyout.ShowMode defaults to Standard"
+    );
+}
+
+#[test]
+fn when_unloaded_before_shown() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let host = focusable_at(20.0, 20.0, 100.0, 30.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let flyout = flyout_with(&sized_border(50.0, 30.0));
+    FlyoutBase::set_attached_flyout(&host, Some(&flyout)).expect("SetAttachedFlyout");
+
+    root.set_content(&Grid::create());
+    root.layout().expect("layout");
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert!(open_popups(&root).is_empty());
+}
+
+#[test]
+fn when_attached_to_border_check_placement() {
+    reset_log();
+    let (flyout, content) = simple_flyout();
+    let target = fixed_border(105.0, 105.0, 88.0, 23.0);
+    let root = target_tree(&target);
+    FlyoutBase::set_attached_flyout(&target, Some(&flyout)).expect("SetAttachedFlyout");
+    FlyoutBase::show_attached_flyout(&target);
+    root.layout().expect("layout");
+
+    let (tx, _ty, tw, _th) = root_rect(&target);
+    let (cx, _cy, cw, _ch) = root_rect(&content);
+    assert!(tx + tw / 2.0 > 105.0, "the target sits right of its margin");
+    assert!(
+        close_enough(cx + cw / 2.0, tx + tw / 2.0, 2.0),
+        "the content is centred on the target"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn when_attached_to_text_block_check_placement() {
+    reset_log();
+    let (flyout, content) = simple_flyout();
+    let target = TextBlock::create();
+    target
+        .set_value(
+            PropertyIndex(PROP_TEXTBLOCK_TEXT),
+            Value::Str("Tweetle beetle battle".into()),
+        )
+        .expect("Text");
+    support::set_f64(&target, PROP_FRAMEWORKELEMENT_WIDTH, 88.0);
+    support::set_f64(&target, PROP_FRAMEWORKELEMENT_HEIGHT, 23.0);
+    support::set_enum(&target, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&target, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(
+        &target,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness {
+            left: 105.0,
+            top: 105.0,
+            right: 0.0,
+            bottom: 0.0,
+        },
+    );
+    let root = target_tree(&target);
+    FlyoutBase::set_attached_flyout(&target, Some(&flyout)).expect("SetAttachedFlyout");
+    FlyoutBase::show_attached_flyout(&target);
+    root.layout().expect("layout");
+
+    let (tx, _ty, tw, _th) = root_rect(&target);
+    let (cx, _cy, cw, _ch) = root_rect(&content);
+    assert!(tx + tw / 2.0 > 105.0, "the target sits right of its margin");
+    assert!(
+        close_enough(cx + cw / 2.0, tx + tw / 2.0, 2.0),
+        "the content is centred on the TextBlock target"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn check_placement_all() {
+    reset_log();
+    let target = fixed_border(97.0, 97.0, 88.0, 23.0);
+    let root = target_tree(&target);
+    for (mode, h, v) in PLACEMENT_CASES {
+        let (flyout, content) = simple_flyout();
+        FlyoutBase::set_placement(&flyout, mode).expect("Placement");
+        FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+        root.layout().expect("layout");
+        assert_relative_to_target(h, v, &content, &target, 97.0, &format!("placement {mode}"));
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+#[test]
+fn check_placement_all_with_position() {
+    reset_log();
+    let target = fixed_border(97.0, 97.0, 88.0, 23.0);
+    let root = target_tree(&target);
+    let point = PointF { x: 50.0, y: 50.0 };
+    for (mode, h, v) in PLACEMENT_CASES {
+        let (flyout, content) = simple_flyout();
+        let options = FlyoutShowOptions::create();
+        FlyoutShowOptions::set_position(&options, Some(point)).expect("Position");
+        FlyoutShowOptions::set_placement(&options, mode).expect("Placement");
+        FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+        root.layout().expect("layout");
+        assert_relative_to_point(
+            h,
+            v,
+            &content,
+            &target,
+            point,
+            97.0,
+            &format!("placement {mode} at a point"),
+        );
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+#[test]
+fn check_placement_all_menu_flyout() {
+    reset_log();
+    let target = fixed_border(97.0, 97.0, 88.0, 23.0);
+    let root = target_tree(&target);
+    for (mode, h, v) in PLACEMENT_CASES {
+        let menu = menu_flyout_with_presenter_size(64.0, 64.0);
+        FlyoutBase::set_placement(&menu, mode).expect("Placement");
+        FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+        root.layout().expect("layout");
+        let presenter = presenter_of(&root);
+        assert_relative_to_target(
+            h,
+            v,
+            &presenter,
+            &target,
+            97.0,
+            &format!("menu placement {mode}"),
+        );
+        FlyoutBase::hide(&menu);
+    }
+}
+
+#[test]
+fn when_flyout_content_takes_focus() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let host = focusable_at(20.0, 20.0, 100.0, 30.0);
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(uno_element::focus_manager::focus_element(
+        &host,
+        FocusState::Pointer
+    ));
+    assert!(focused(&root).is_some_and(|current| current.ptr_eq(&host)));
+
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::set_attached_flyout(&host, Some(&flyout)).expect("SetAttachedFlyout");
+    FlyoutBase::show_attached_flyout(&host);
+    root.layout().expect("layout");
+
+    let popup = open_popups(&root)[0].clone();
+    assert!(
+        matches!(
+            popup.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+            Value::Enum(0)
+        ),
+        "the popup is visible while open"
+    );
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&content)),
+        "focus moves into the flyout content"
+    );
+    assert!(uno_element::focus_manager::focus_element(
+        &content,
+        FocusState::Pointer
+    ));
+    assert!(focused(&root).is_some_and(|current| current.ptr_eq(&content)));
+
+    FlyoutBase::hide(&flyout);
+    assert!(
+        matches!(
+            popup.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+            Value::Enum(0)
+        ),
+        "popup visibility stays visible after closing"
+    );
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&host)),
+        "focus returns to the owner"
+    );
+}
+
+#[test]
+fn when_flyout_has_focusable_child() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let host = focusable_at(20.0, 20.0, 100.0, 30.0);
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(uno_element::focus_manager::focus_element(
+        &host,
+        FocusState::Pointer
+    ));
+
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::set_attached_flyout(&host, Some(&flyout)).expect("SetAttachedFlyout");
+    FlyoutBase::show_attached_flyout(&host);
+    root.layout().expect("layout");
+    assert!(
+        focused(&root).is_some_and(|current| current.ptr_eq(&content)),
+        "the flyout's first focusable child takes focus"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+extern "C" fn on_closing_set_flag(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    CLOSING_CALLED.with(|called| called.set(true));
+}
+
+#[test]
+fn when_hide_always_closing() {
+    CLOSING_CALLED.with(|called| called.set(false));
+    let flyout = Flyout::create();
+    FlyoutBase::add_closing_handler(&flyout, on_closing_set_flag, std::ptr::null_mut(), None);
+    FlyoutBase::hide(&flyout);
+    assert!(
+        CLOSING_CALLED.with(Cell::get),
+        "Hide raises Closing even when the flyout is not open"
+    );
+}
+
+#[test]
+fn when_opening_canceled() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let content = sized_border(100.0, 100.0);
+    let flyout = flyout_with(&content);
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    REENTRANT_ACTION.with(|action| action.set(1));
+    FlyoutBase::add_opening_handler(&flyout, on_opening_hide, std::ptr::null_mut(), None);
+
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert!(!is_live(&content), "the cancelled flyout's content never loads");
+    assert!(open_popups(&root).is_empty());
+}
+
+#[test]
+fn when_opening_and_closing_canceled() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let content = sized_border(100.0, 100.0);
+    let flyout = flyout_with(&content);
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    REENTRANT_ACTION.with(|action| action.set(1));
+    FlyoutBase::add_opening_handler(&flyout, on_opening_hide, std::ptr::null_mut(), None);
+    let token =
+        FlyoutBase::add_closing_handler(&flyout, on_closing_cancel, std::ptr::null_mut(), None);
+
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(
+        FlyoutBase::is_open(&flyout),
+        "the cancelled close leaves the flyout open"
+    );
+    assert!(is_live(&content), "the flyout content loads");
+
+    assert!(FlyoutBase::remove_handler(&flyout, token));
+    FlyoutBase::hide(&flyout);
+    assert!(!FlyoutBase::is_open(&flyout));
+}
+
+extern "C" fn nested_closing1(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let cancel = args
+        .payload::<FlyoutBaseClosingEventArgs>()
+        .is_some_and(FlyoutBaseClosingEventArgs::cancel);
+    let f1 = FLYOUT1_SLOT.with(|slot| slot.borrow().clone()).expect("flyout1");
+    let f2 = FLYOUT2_SLOT.with(|slot| slot.borrow().clone()).expect("flyout2");
+    NESTED_LOG.with(|log| {
+        log.borrow_mut().push(format!(
+            "closing1 {} {} {}",
+            u8::from(FlyoutBase::is_open(&f1)),
+            u8::from(FlyoutBase::is_open(&f2)),
+            u8::from(cancel)
+        ))
+    });
+}
+
+extern "C" fn nested_closing2(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let cancel = args
+        .payload::<FlyoutBaseClosingEventArgs>()
+        .is_some_and(FlyoutBaseClosingEventArgs::cancel);
+    let f1 = FLYOUT1_SLOT.with(|slot| slot.borrow().clone()).expect("flyout1");
+    let f2 = FLYOUT2_SLOT.with(|slot| slot.borrow().clone()).expect("flyout2");
+    NESTED_LOG.with(|log| {
+        log.borrow_mut().push(format!(
+            "closing2 {} {} {}",
+            u8::from(FlyoutBase::is_open(&f1)),
+            u8::from(FlyoutBase::is_open(&f2)),
+            u8::from(cancel)
+        ))
+    });
+}
+
+extern "C" fn nested_closed1(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let f1 = FLYOUT1_SLOT.with(|slot| slot.borrow().clone()).expect("flyout1");
+    let f2 = FLYOUT2_SLOT.with(|slot| slot.borrow().clone()).expect("flyout2");
+    NESTED_LOG.with(|log| {
+        log.borrow_mut().push(format!(
+            "closed1 {} {}",
+            u8::from(FlyoutBase::is_open(&f1)),
+            u8::from(FlyoutBase::is_open(&f2))
+        ))
+    });
+}
+
+extern "C" fn nested_closed2(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let f1 = FLYOUT1_SLOT.with(|slot| slot.borrow().clone()).expect("flyout1");
+    let f2 = FLYOUT2_SLOT.with(|slot| slot.borrow().clone()).expect("flyout2");
+    NESTED_LOG.with(|log| {
+        log.borrow_mut().push(format!(
+            "closed2 {} {}",
+            u8::from(FlyoutBase::is_open(&f1)),
+            u8::from(FlyoutBase::is_open(&f2))
+        ))
+    });
+}
+
+#[test]
+fn when_opening_and_closing_nested_flyouts_not_open() {
+    reset_log();
+    NESTED_LOG.with(|log| log.borrow_mut().clear());
+    let target1 = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target1);
+    let flyout1 = Flyout::create();
+    let flyout2 = Flyout::create();
+    let target2 = fixed_border(10.0, 10.0, 40.0, 20.0);
+    Flyout::set_content(&flyout1, Value::Object(target2)).expect("content1");
+    Flyout::set_content(&flyout2, Value::Object(sized_border(50.0, 20.0))).expect("content2");
+    FLYOUT1_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout1.clone()));
+    FLYOUT2_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout2.clone()));
+    FlyoutBase::add_closing_handler(&flyout1, nested_closing1, std::ptr::null_mut(), None);
+    FlyoutBase::add_closing_handler(&flyout2, nested_closing2, std::ptr::null_mut(), None);
+    FlyoutBase::add_closed_handler(&flyout1, nested_closed1, std::ptr::null_mut(), None);
+    FlyoutBase::add_closed_handler(&flyout2, nested_closed2, std::ptr::null_mut(), None);
+
+    FlyoutBase::show_at(&flyout1, &target1).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_eq!(open_popups(&root).len(), 1);
+    // flyout2 is not open, so Closing is not invoked for it.
+    FlyoutBase::hide(&flyout1);
+    assert!(open_popups(&root).is_empty());
+    assert_eq!(
+        NESTED_LOG.with(|log| log.borrow().clone()),
+        vec!["closing1 1 0 0", "closed1 0 0"]
+    );
+}
+
+#[test]
+fn test_flyout_binding_with_set_attached_flyout() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let panel = StackPanel::create();
+    let b1 = fixed_border(10.0, 10.0, 10.0, 10.0);
+    let b2 = fixed_border(30.0, 10.0, 10.0, 10.0);
+    b1.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        Value::Str("41".into()),
+    )
+    .expect("b1 DataContext");
+    b2.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        Value::Str("42".into()),
+    )
+    .expect("b2 DataContext");
+    support::append_child(&panel, &b1);
+    support::append_child(&panel, &b2);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+
+    let text = TextBlock::create();
+    set_binding(&text, PropertyIndex(PROP_TEXTBLOCK_TEXT), &Binding::with_path("."));
+    let flyout = flyout_with(&text);
+    FlyoutBase::set_attached_flyout(&b1, Some(&flyout)).expect("b1 flyout");
+    FlyoutBase::set_attached_flyout(&b2, Some(&flyout)).expect("b2 flyout");
+
+    FlyoutBase::show_attached_flyout(&b1);
+    root.layout().expect("layout");
+    assert_eq!(
+        text.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)),
+        Value::Str("41".into())
+    );
+    FlyoutBase::hide(&flyout);
+
+    FlyoutBase::show_attached_flyout(&b2);
+    root.layout().expect("layout");
+    assert_eq!(
+        text.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)),
+        Value::Str("42".into())
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn when_too_large_for_any_fallback() {
+    reset_log();
+    let target = fixed_border(150.0, 270.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(90.0, 450.0));
+    FlyoutBase::set_placement(&flyout, 0).expect("Placement Top");
+    FlyoutBase::set_attached_flyout(&target, Some(&flyout)).expect("SetAttachedFlyout");
+    FlyoutBase::show_attached_flyout(&target);
+    root.layout().expect("layout");
+
+    let presenter = presenter_of(&root);
+    let (px, py, pw, ph) = root_rect(&presenter);
+    let (tx, ty, tw, _th) = root_rect(&target);
+    assert!(
+        py + ph <= ty + 0.01,
+        "the shrunk presenter ({py}..{}) sits above the target (top {ty})",
+        py + ph
+    );
+    assert!(
+        close_enough(px + pw / 2.0, tx + tw / 2.0, 2.0),
+        "the shrunk presenter is centred on the target"
+    );
+    assert!(
+        px >= 0.0 && py >= 0.0 && px + pw <= 400.0 && py + ph <= 300.0,
+        "the shrunk presenter ({px}, {py}, {pw}, {ph}) stays inside the root"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn when_unbound_full_flyout_any() {
+    reset_log();
+    let host = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&host);
+    let flyout = flyout_with(&sized_border(100.0, 50.0));
+    FlyoutBase::set_placement(&flyout, 4).expect("Placement Full");
+    FlyoutBase::set_attached_flyout(&host, Some(&flyout)).expect("SetAttachedFlyout");
+    FlyoutBase::show_attached_flyout(&host);
+    root.layout().expect("layout");
+
+    let presenter = presenter_of(&root);
+    let (px, py, pw, ph) = root_rect(&presenter);
+    assert!(
+        pw >= 400.0 && ph >= 300.0,
+        "the Full flyout ({px}, {py}, {pw}, {ph}) takes the root size"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn when_escape_canceled() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let menu = menu_flyout_with_presenter_size(80.0, 40.0);
+    attach_events(&menu);
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_eq!(open_popups(&root).len(), 1);
+
+    FlyoutBase::add_closing_handler(&menu, on_closing_cancel, std::ptr::null_mut(), None);
+    let handled = send_key(&root, VK_ESCAPE, 0);
+    // WinUI `CPopup::ClosePopupOnKeyEventIfNecessary` (Popup.cpp:3558-3577): Escape is handled
+    // even when the associated flyout cancels the close (Uno's SKIA branch of this test).
+    assert!(handled, "Escape is handled even when the close is cancelled");
+    assert!(FlyoutBase::is_open(&menu));
+    assert_eq!(open_popups(&root).len(), 1);
+}
+
+#[test]
+fn when_flyout_closed_target_does_not_hold_flyout() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let weak;
+    {
+        let flyout = flyout_with(&sized_border(50.0, 50.0));
+        weak = flyout.downgrade();
+        FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+        root.layout().expect("layout");
+        FlyoutBase::hide(&flyout);
+    }
+    assert!(
+        weak.upgrade().is_none(),
+        "the flyout is collected after Hide and release"
+    );
+    assert!(open_popups(&root).is_empty());
+}
+
+#[test]
+fn when_window_deactivated_and_flyout_closing_canceled() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    let token =
+        FlyoutBase::add_closing_handler(&flyout, on_closing_cancel, std::ptr::null_mut(), None);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+
+    window_input(
+        &root.content_root(),
+        &InputEvent::new(InputKind::Deactivated, TS),
+    )
+    .expect("deactivated");
+    // The flyout is asked once and stays open when it declines.
+    assert!(FlyoutBase::is_open(&flyout));
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING]);
+    assert!(FlyoutBase::remove_handler(&flyout, token));
+    FlyoutBase::hide(&flyout);
+    assert!(!FlyoutBase::is_open(&flyout));
+}
+
+#[test]
+fn when_closed_flyout_content_has_active_logical_owner_should_not_accept_focus() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let owner = focusable_at(20.0, 20.0, 100.0, 30.0);
+    support::append_child(&grid, &owner);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(uno_element::focus_manager::focus_element(
+        &owner,
+        FocusState::Programmatic
+    ));
+
+    let content = focusable_at(0.0, 0.0, 80.0, 40.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::set_attached_flyout(&owner, Some(&flyout)).expect("SetAttachedFlyout");
+    assert!(
+        !uno_element::focus_manager::focus_element(&content, FocusState::Programmatic),
+        "closed flyout content does not accept focus"
+    );
+    assert!(focused(&root).is_some_and(|current| current.ptr_eq(&owner)));
+}
+
+#[test]
+fn open_popups_flyouts_unique() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_attached_flyout(&target, Some(&flyout)).expect("SetAttachedFlyout");
+    assert!(open_popups(&root).is_empty());
+    FlyoutBase::show_attached_flyout(&target);
+    root.layout().expect("layout");
+    assert_eq!(open_popups(&root).len(), 1);
+    FlyoutBase::hide(&flyout);
+    assert!(open_popups(&root).is_empty());
+}
+
+#[test]
+fn when_flyout_content_tap_does_not_dismiss_transparent_area_tap_dismisses() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let grid = Grid::create();
+    let owner = fixed_border(150.0, 100.0, 100.0, 40.0);
+    support::append_child(&grid, &owner);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let opaque = Border::create();
+    support::set_f64(&opaque, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&opaque, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+    support::set_enum(&opaque, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&opaque, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    opaque
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(SolidColorBrush::create()),
+        )
+        .expect("background");
+    attach_pressed(&opaque, 9);
+    let flyout_root = Grid::create();
+    support::set_f64(&flyout_root, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&flyout_root, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    support::append_child(&flyout_root, &opaque);
+    let flyout = flyout_with(&flyout_root);
+    FlyoutBase::set_placement(&flyout, 1).expect("Placement Bottom");
+    attach_events(&flyout);
+    FlyoutBase::show_at(&flyout, &owner).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+    let presenter = presenter_of(&root);
+    let (px, py, _, _) = root_rect(&presenter);
+
+    // A tap inside the opaque content reaches it and does not dismiss the flyout.
+    pointer_down(&root, f64::from(px) + 50.0, f64::from(py) + 20.0);
+    pointer_up(&root, f64::from(px) + 50.0, f64::from(py) + 20.0);
+    assert_eq!(PRESSED_LOG.with(|log| log.borrow().clone()), vec![9]);
+    assert!(FlyoutBase::is_open(&flyout));
+
+    // A tap on the uncovered transparent area falls through to the dismiss layer.
+    pointer_down(&root, f64::from(px) + 150.0, f64::from(py) + 150.0);
+    assert!(
+        !FlyoutBase::is_open(&flyout),
+        "a tap on the transparent area dismisses the flyout"
+    );
+}
+
+#[test]
+fn when_flyout_opened_from_ltr_target() {
+    reset_log();
+    let content = sized_border(40.0, 20.0);
+    let flyout = flyout_with(&content);
+    let target = focusable_at(150.0, 150.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+
+    let presenter = presenter_of(&root);
+    assert!(
+        matches!(
+            presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+            Value::Enum(0) | Value::Null
+        ),
+        "the presenter inherits LeftToRight from the target"
+    );
+    FlyoutBase::hide(&flyout);
+}
+
+#[test]
+fn when_flyout_opened_from_rtl_target() {
+    reset_log();
+    let first = sized_border(40.0, 20.0);
+    let second = sized_border(40.0, 20.0);
+    let panel = StackPanel::create();
+    support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, 1);
+    support::append_child(&panel, &first);
+    support::append_child(&panel, &second);
+    let flyout = flyout_with(&panel);
+    let target = focusable_at(150.0, 150.0, 100.0, 30.0);
+    support::set_enum(&target, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    let root = target_tree(&target);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+
+    let presenter = presenter_of(&root);
+    assert!(
+        matches!(
+            presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+            Value::Enum(1)
+        ),
+        "the presenter inherits RightToLeft from the target"
+    );
+    assert!(
+        matches!(
+            panel.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+            Value::Enum(1)
+        ),
+        "the flyout content inherits RightToLeft"
+    );
+    let first_x = UIElement::transform_to_visual(&first, None).offset_x;
+    let second_x = UIElement::transform_to_visual(&second, None).offset_x;
+    assert!(
+        first_x > second_x,
+        "mirrored layout puts the first child ({first_x}) right of the second ({second_x})"
+    );
+    FlyoutBase::hide(&flyout);
 }
