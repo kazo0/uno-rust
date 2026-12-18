@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Input, Focus, Gestures and Popups
 status: executing
-stopped_at: Phase 7 context gathered
-last_updated: "2026-12-18T21:00:07.687Z"
+stopped_at: Phase 8 context gathered
+last_updated: "2026-12-18T21:05:00.570Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 05 execution started
-state_head: eacc40dff49f270bb3dba739afc2e35b8be7849e
+state_head: 9ec92dd444d24605a0ccb8e576da51e0f3eb7b71
 progress:
   total_phases: 10
   completed_phases: 4
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 05 (Input, Focus, Gestures and Popups) — EXECUTING
-Plan: 28 of 30
+Plan: 30 of 30
 Status: Executing Phase 05
 Last activity: 2026-12-18 — Phase 05 execution started
 
@@ -142,6 +142,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-18T16:10:52.443Z
-Stopped at: Phase 7 context gathered
-Resume file: .planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-CONTEXT.md
+Last session: 2026-12-18T21:04:59.424Z
+Stopped at: Phase 8 context gathered
+Resume file: .planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-CONTEXT.md
