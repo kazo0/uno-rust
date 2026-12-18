@@ -255,6 +255,7 @@ pub mod input_cursor;
 pub mod input_manager;
 pub mod keyboard;
 pub mod key_state;
+pub mod text_input;
 pub mod pointer;
 pub mod pointer_capture;
 pub mod pointer_input;
@@ -263,6 +264,10 @@ pub use keyboard::{
     CharacterReceivedRoutedEventArgs, CorePhysicalKeyStatus, KeyRoutedEventArgs,
 };
 pub use key_state::{KeyState, KeyboardStateTracker};
+pub use text_input::{
+    INPUT_SCOPE_DEFAULT, INPUT_SCOPE_NUMERIC_PASSWORD, INPUT_SCOPE_PASSWORD, TextInputClient,
+    client_of, register_client, unregister_client,
+};
 pub use pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };

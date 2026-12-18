@@ -54,6 +54,8 @@ pub(crate) struct RootInputState {
     pub(crate) keyboard_target: Option<uno_base::Weak<uno_props::DependencyObject>>,
     /// The root's tracked keyboard state: key down/locked bits and modifier bits (plan 05-13).
     pub(crate) key_state: crate::key_state::KeyboardStateTracker,
+    /// The root's open IME composition state (plan 05-14).
+    pub(crate) composition: crate::text_input::CompositionState,
 }
 
 /// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue
@@ -240,11 +242,10 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
         InputKind::Character => InputResult {
             handled: crate::keyboard::process_character(root, event),
         },
-        // Plan 05-14 (text input/IME) claims the composition kinds.
         InputKind::CompositionStart
         | InputKind::CompositionUpdate
         | InputKind::CompositionCommit
-        | InputKind::CompositionCancel => InputResult::default(),
+        | InputKind::CompositionCancel => crate::text_input::dispatch_composition(root, event),
     }
 }
 
