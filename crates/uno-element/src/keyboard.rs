@@ -41,6 +41,10 @@ use crate::content_root::ContentRoot;
 use crate::event_manager::{raise_routed_event, raise_tunneling_event};
 use crate::focus_events::{FocusNavigationDirection, FocusState};
 use crate::focus_manager::FocusManager;
+use crate::keyboard_accelerator_utility::{
+    is_key_valid_for_accelerators, live_accelerator_collections_for_root,
+    map_virtual_key_modifiers_to_integers_modifiers, process_global_accelerators,
+};
 use crate::live_tree::is_live;
 use crate::ui_element::is_ui_element;
 use crate::xy_focus::{
@@ -283,13 +287,52 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
 
     // KeyboardInputProcessor.cpp:532-540: KeyDown is raised bubbling (target -> root) with the
     // same args, so a handled preview leaves Handled set and ordinary KeyDown handlers skip.
-    raise_routed_event(&target, KEY_DOWN, &mut routed_args);
+    //
+    // Class handler (CUIElement::OnKeyDown, uielement.cpp:11947; Control::OnKeyDown,
+    // Control_Partial.cpp:493): each element on the route runs ProcessKeyboardAccelerators —
+    // local accelerators, owned accelerators, then the ProcessKeyboardAccelerators event —
+    // before its instance handlers, only while the key is unhandled. The live accelerator
+    // collections are snapshotted once before the bubble (T-05-41).
+    let accelerator_key_valid =
+        is_key_valid_for_accelerators(event.key, map_virtual_key_modifiers_to_integers_modifiers(event.modifiers));
+    let live_accelerators = if accelerator_key_valid {
+        live_accelerator_collections_for_root(root)
+    } else {
+        Vec::new()
+    };
+    let mut handled_should_not_impede_text_input = false;
+    if accelerator_key_valid {
+        let mut class_handler = |element: &Strong<DependencyObject>, args: &mut RoutedEventArgs| {
+            let (handled, should_not_impede) =
+                crate::keyboard_accelerator_utility::process_keyboard_accelerators(
+                    event.key,
+                    event.modifiers,
+                    &live_accelerators,
+                    element,
+                    None,
+                    false,
+                );
+            if handled {
+                args.set_handled(true);
+            }
+            if should_not_impede {
+                handled_should_not_impede_text_input = true;
+            }
+        };
+        crate::event_manager::raise_routed_event_with_class_handler(
+            &target,
+            KEY_DOWN,
+            &mut routed_args,
+            &mut class_handler,
+        );
+    } else {
+        raise_routed_event(&target, KEY_DOWN, &mut routed_args);
+    }
 
-    // Default processing, in KeyboardInputProcessor.cpp order (filled by later plans):
+    // Default processing, in KeyboardInputProcessor.cpp order:
     // - 05-15: Tab navigation (KeyboardInputProcessor.cpp:558-579,
     //   ContentRootEventListener::TabProcessingEventListener -> FocusManager::ProcessTabStop).
     // - 05-17: arrow and gamepad directional focus (KeyboardInputProcessor.cpp:596-630).
-    // - 05-18: global keyboard accelerators (KeyboardInputProcessor.cpp:181-185).
     // - 05-19: Escape and light-dismiss handling for popups.
     //
     // Tab is processed only when the key down is unhandled and neither Ctrl nor Alt is held
@@ -319,6 +362,17 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
         && is_live(&focused)
         && let Some(scope) = directional_focus_scope(&focused)
         && crate::focus_manager::try_directional_focus_in_root(root, direction, &scope)
+    {
+        routed_args.set_handled(true);
+    }
+
+    // KeyboardInputProcessor.cpp:181-185: once ProcessXCPKeydown returns unhandled, a key valid
+    // for accelerators runs the global accelerator search over the root's live tree — the
+    // accelerators with no `ScopeOwner` (`ProcessGlobalAccelerators`).
+    if !routed_args.handled()
+        && !handled_should_not_impede_text_input
+        && accelerator_key_valid
+        && process_global_accelerators(root, event.key, event.modifiers)
     {
         routed_args.set_handled(true);
     }

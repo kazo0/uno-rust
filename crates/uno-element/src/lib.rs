@@ -266,6 +266,8 @@ pub use xaml_root::{
 pub mod input_cursor;
 pub mod input_manager;
 pub mod keyboard;
+pub mod keyboard_accelerator;
+pub mod keyboard_accelerator_utility;
 pub mod key_state;
 pub mod text_input;
 pub mod pointer;
@@ -274,6 +276,10 @@ pub mod pointer_input;
 pub use input_manager::{InputError, InputResult, window_input};
 pub use keyboard::{
     CharacterReceivedRoutedEventArgs, CorePhysicalKeyStatus, KeyRoutedEventArgs,
+};
+pub use keyboard_accelerator::{
+    KeyboardAccelerator, KeyboardAcceleratorCollection, KeyboardAcceleratorInvokedEventArgs,
+    ProcessKeyboardAcceleratorEventArgs,
 };
 pub use key_state::{KeyState, KeyboardStateTracker};
 pub use text_input::{

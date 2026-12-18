@@ -271,6 +271,34 @@ pub fn raise_routed_event(
     args.handled()
 }
 
+/// Raises a bubbling routed event with a per-element class-handler step
+/// (`CEventManager::RaiseRoutedEventBubbling` -> `Raise`, which invokes the class's
+/// `Control::OnKeyDown` / `CUIElement::OnKeyDown` before the element's instance handlers,
+/// `eventmgr.cpp:1330-1400`, `Control_Partial.cpp:370-386`).
+///
+/// `class_handler` runs for each element on the route before that element's handlers while the
+/// event is not handled. A class handler that marks the args handled skips ordinary handlers on
+/// the rest of the route; `handled_events_too` handlers still run. Returns `args.handled()`.
+pub(crate) fn raise_routed_event_with_class_handler(
+    source: &Strong<DependencyObject>,
+    event: EventIndex,
+    args: &mut RoutedEventArgs,
+    class_handler: &mut dyn FnMut(&Strong<DependencyObject>, &mut RoutedEventArgs),
+) -> bool {
+    if args.original_source().is_none() {
+        args.set_original_source(Some(source.clone()));
+    }
+    let mut current = Some(source.clone());
+    while let Some(element) = current {
+        if !args.handled() {
+            class_handler(&element, args);
+        }
+        invoke_handlers(&element, event, args);
+        current = element.parent();
+    }
+    args.handled()
+}
+
 /// Raises a tunnelling routed event from the root down to `target`
 /// (`CEventManager::RaiseRoutedEventTunnelling`, eventmgr.cpp:1424-1479): the ancestor chain
 /// is collected first (root to target inclusive), then each element's handlers run in that

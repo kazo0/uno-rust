@@ -36,10 +36,11 @@ use uno_meta::tables::{
     PROP_RELATIVEPANEL_ALIGNTOPWITHPANEL, PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITH,
     PROP_RELATIVEPANEL_ALIGNVERTICALCENTERWITHPANEL, PROP_RELATIVEPANEL_BELOW,
     PROP_RELATIVEPANEL_LEFTOF, PROP_RELATIVEPANEL_RIGHTOF, PROP_UIELEMENT_CLIP,
-    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
-    PROP_UIELEMENT_USELAYOUTROUNDING, PROP_UIELEMENT_VISIBILITY,
-    PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN, PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_BORDER,
-    TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK, TYPE_UIELEMENT,
+    PROP_UIELEMENT_KEYBOARDACCELERATORS, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM,
+    PROP_UIELEMENT_RENDERTRANSFORMORIGIN, PROP_UIELEMENT_USELAYOUTROUNDING,
+    PROP_UIELEMENT_VISIBILITY, PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN,
+    PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_BORDER, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
+    TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
 use uno_types::{Matrix, PointF, RectF, SizeF};
@@ -47,6 +48,7 @@ use uno_types::{Matrix, PointF, RectF, SizeF};
 use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_handler_record, remove_handler_record};
+use crate::keyboard_accelerator::{KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use crate::transform::{IDENTITY_3X2, Transform, mat3x2_mul};
@@ -826,6 +828,38 @@ impl UIElement {
     /// focused).
     pub fn focus_state(element: &DependencyObject) -> crate::focus_events::FocusState {
         crate::focus_manager::focus_state_of(element)
+    }
+
+    /// `UIElement.KeyboardAccelerators`: the element's accelerator collection, created on first
+    /// access and stored in the `KeyboardAccelerators` property (`UIElement.GetDefaultValue2`,
+    /// `UIElement.cs:231-236`; `CUIElement::GetKeyboardAccelerators`). The collection's parent
+    /// link is the element.
+    pub fn keyboard_accelerators(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+        if let Value::Object(collection) =
+            element.get_value(PropertyIndex(PROP_UIELEMENT_KEYBOARDACCELERATORS))
+            && KeyboardAcceleratorCollection::is_collection(&collection)
+        {
+            return collection;
+        }
+        let collection = KeyboardAcceleratorCollection::create();
+        collection.set_parent(Some(element));
+        // `KeyboardAccelerators` is read-only in the model; the element itself stores its own
+        // collection (F-6 internal write).
+        let _ = element.set_value_internal(
+            PropertyIndex(PROP_UIELEMENT_KEYBOARDACCELERATORS),
+            Value::Object(collection.clone()),
+        );
+        collection
+    }
+
+    /// `UIElement.TryInvokeKeyboardAccelerator(args)` (`UIElement_Partial.cpp:1617`): searches
+    /// this element's subtree depth-first for a matching accelerator and sets `args.handled` on
+    /// a match. Locally scoped accelerators away from the focused element's chain are skipped.
+    pub fn try_invoke_keyboard_accelerator(
+        element: &Strong<DependencyObject>,
+        args: &mut ProcessKeyboardAcceleratorEventArgs,
+    ) {
+        crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(element, args);
     }
 }
 
