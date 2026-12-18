@@ -234,10 +234,13 @@ pub use wrap_grid::compute_alignment_offsets;
 pub use xaml_root::{
     XamlRoot, XamlRootChangedEventArgs, XamlRootChangedHandlerFn,
 };
+pub mod input_cursor;
 pub mod input_manager;
 pub mod pointer;
+pub mod pointer_capture;
 pub mod pointer_input;
 pub use input_manager::{InputError, InputResult, window_input};
 pub use pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };
+pub use input_cursor::{InputCursor, InputSystemCursor, InputSystemCursorShape, resolve_cursor};

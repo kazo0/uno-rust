@@ -32,11 +32,15 @@ pub struct InputResult {
     pub handled: bool,
 }
 
-/// Per-root input state: pointer states, the nested-event queue and the activation flag.
+/// Per-root input state: pointer states, captures, cursor and the nested-event queue.
 #[derive(Default)]
 pub(crate) struct RootInputState {
     /// Per-pointer state, keyed by host pointer id.
     pub(crate) pointers: PointerMap,
+    /// The per-root pointer capture registry (plan 05-06).
+    pub(crate) captures: crate::pointer_capture::PointerCaptureRegistry,
+    /// The cursor shape last sent to the host for this root (only a change is sent).
+    pub(crate) cursor_shape: Option<u32>,
     /// Events queued by handlers that re-entered `window_input` during a dispatch.
     queue: VecDeque<OwnedInputEvent>,
     /// Whether a dispatch is currently running for this root.

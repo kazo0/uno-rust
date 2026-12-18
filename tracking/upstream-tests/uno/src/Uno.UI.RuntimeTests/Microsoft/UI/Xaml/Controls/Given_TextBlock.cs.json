@@ -105,7 +105,7 @@
       "name": "When_Inlines_Transitively_Change"
     },
     {
-      "disposition": "awaiting:05-06:xamlroot-on-inlines: needs only Inline.XamlRoot to resolve from the containing TextBlock's live XamlRoot (headless input/tree tests, plan 05-06)",
+      "disposition": "awaiting:phase7:inline-xamlroot: Inline.XamlRoot is a TextBlock document-inline feature owned by the Phase 7 text-control pass (D-15)",
       "name": "When_Inlines_XamlRoot"
     },
     {

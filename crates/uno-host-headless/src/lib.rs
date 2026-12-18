@@ -13,6 +13,8 @@
 
 pub mod golden;
 pub mod headless_host;
+pub mod input;
 
 pub use golden::render_scene;
 pub use headless_host::{HeadlessHost, HostError, install_committed_fonts, install_package_loader};
+pub use input::{Finger, InjectedPointer, Keyboard, Mouse, Pen, ServiceCall};

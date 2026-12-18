@@ -66,6 +66,17 @@ pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
 /// measure so layout algorithms that inspect child visibility (StackPanel spacing) re-evaluate
 /// (Uno `UIElement.OnVisibilityChanged`, UIElement.cs:573-581).
 fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    // A collapsed or disabled element loses its pointer captures (TREE-04, T-05-13).
+    if change.property == PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)
+        && matches!(change.new_value, Value::Enum(1))
+    {
+        crate::pointer_capture::release_all_for(object);
+    }
+    if change.property == PropertyIndex(uno_meta::tables::PROP_CONTROL_ISENABLED)
+        && matches!(change.new_value, Value::Bool(false))
+    {
+        crate::pointer_capture::release_all_for(object);
+    }
     if is_ui_element(object)
         && let Some(prop) = property_info(change.property)
     {
@@ -753,6 +764,31 @@ impl UIElement {
         element
             .render_state::<ElementRenderState, _>(|state| state.rendered_border_thickness)
             .flatten()
+    }
+
+    /// `UIElement.CapturePointer(value)`: captures `pointer` for this element. Succeeds only
+    /// when the pointer is pressed and not already captured by another element; re-capturing
+    /// the same pointer from the owner returns true without a second host call (WinUI
+    /// `SetPointerCapture`, PointerInputProcessor.cpp:1742).
+    pub fn capture_pointer(element: &Strong<DependencyObject>, pointer: &crate::pointer::Pointer) -> bool {
+        crate::pointer_capture::try_capture(element, pointer)
+    }
+
+    /// `UIElement.ReleasePointerCapture(value)`: releases this element's capture of `pointer`
+    /// and raises `PointerCaptureLost` once on the element when it held the capture.
+    pub fn release_pointer_capture(element: &Strong<DependencyObject>, pointer: &crate::pointer::Pointer) {
+        crate::pointer_capture::release(element, pointer)
+    }
+
+    /// `UIElement.ReleasePointerCaptures()`: releases every pointer this element captured,
+    /// raising `PointerCaptureLost` once per pointer.
+    pub fn release_pointer_captures(element: &Strong<DependencyObject>) {
+        crate::pointer_capture::release_all(element)
+    }
+
+    /// `UIElement.PointerCaptures`: the pointers this element currently has captured.
+    pub fn pointer_captures(element: &Strong<DependencyObject>) -> Vec<crate::pointer::Pointer> {
+        crate::pointer_capture::captures_of(element)
     }
 }
 

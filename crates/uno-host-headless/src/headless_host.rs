@@ -11,10 +11,11 @@ use std::sync::Arc;
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue, DispatcherQueuePriority};
-use uno_element::{ContentRoot, composition_target};
+use uno_element::{ContentRoot, InputError, InputResult, composition_target, window_input};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
+use uno_host::input_event::InputEvent;
 use uno_imaging::{AssetLoader, LoadError, complete_load, install_asset_loader, install_image_decoder};
 use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
@@ -23,6 +24,12 @@ use uno_types::SizeF;
 /// Fake-clock step per frame: 60 Hz, in nanoseconds. The host supplies time; the core never
 /// reads a clock (D-18).
 const FRAME_STEP_NS: u64 = 16_666_667;
+
+/// Fake-clock step per synthetic input event: 1 ms (Uno's injection `stepOffsetInMilliseconds`).
+const INPUT_STEP_NS: u64 = 1_000_000;
+
+/// The host window token the headless content root reports in `HostServices` calls.
+const HOST_WINDOW_TOKEN: u64 = 1;
 
 /// Frame budget for [`HeadlessHost::run_until_idle`] (T-03-28): a scene that never settles
 /// (a perpetual timer or invalidation loop) returns [`HostError::NotIdle`] instead of hanging.
@@ -146,6 +153,8 @@ pub enum HostError {
     Layout(uno_element::LayoutError),
     /// The scene did not become idle within the frame budget (T-03-28).
     NotIdle,
+    /// The core rejected the input event at the boundary (`InputEvent::validate`).
+    Input(InputError),
     /// No frame has been rendered yet, so there are no pixels to read or write.
     NoFrame,
     /// Writing the PNG failed.
@@ -160,6 +169,7 @@ impl fmt::Display for HostError {
             HostError::Dispatch(error) => write!(f, "dispatch: {error:?}"),
             HostError::Layout(error) => write!(f, "layout: {error}"),
             HostError::NotIdle => f.write_str("the scene did not become idle within the frame budget"),
+            HostError::Input(error) => write!(f, "input: {error}"),
             HostError::NoFrame => f.write_str("no frame has been rendered yet"),
             HostError::Io(error) => write!(f, "i/o: {error}"),
         }
@@ -198,6 +208,12 @@ impl From<std::io::Error> for HostError {
     }
 }
 
+impl From<InputError> for HostError {
+    fn from(error: InputError) -> Self {
+        HostError::Input(error)
+    }
+}
+
 /// A deterministic headless host: fake clock, single-threaded pump, raster replay and PNG
 /// output (APP-04, D-07).
 pub struct HeadlessHost {
@@ -231,6 +247,8 @@ impl HeadlessHost {
             height: height_dip,
         });
         root.set_rasterization_scale(scale);
+        root.set_host_window(HOST_WINDOW_TOKEN);
+        crate::input::install_recording_services();
         install_image_decoder(factory.create_image_decoder());
         uno_imaging::set_display_scale(f64::from(scale));
         install_package_loader(&default_package_root())?;
@@ -259,6 +277,25 @@ impl HeadlessHost {
     /// The hosted content root (tests read its recorded-element counter).
     pub fn content_root(&self) -> &ContentRoot {
         &self.root
+    }
+
+    /// Sends one host event to the host's content root through the same `window_input` entry
+    /// the Win32 host uses (D-02).
+    pub fn input(&mut self, event: &InputEvent<'_>) -> Result<InputResult, HostError> {
+        Ok(window_input(&self.root, event)?)
+    }
+
+    /// The host-service calls (`request_frame`, `set_cursor`, `set_pointer_capture`,
+    /// `set_ime_state`) recorded since the host was created.
+    pub fn services_log(&self) -> Vec<crate::input::ServiceCall> {
+        crate::input::recorded_services()
+    }
+
+    /// The next input timestamp from the host clock; advances the clock by one fixed step.
+    pub(crate) fn next_input_timestamp(&mut self) -> u64 {
+        let timestamp = self.clock_ns;
+        self.clock_ns += INPUT_STEP_NS;
+        timestamp
     }
 
     /// Sets the window content (the content root's root visual).

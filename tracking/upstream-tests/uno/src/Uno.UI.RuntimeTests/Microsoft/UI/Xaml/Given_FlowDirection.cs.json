@@ -29,7 +29,7 @@
       "name": "When_RTL_Element_Overflows_Nested_RTL_LTR_RTL"
     },
     {
-      "disposition": "awaiting:05-06:pointer injection and RTL-aware hit testing on a mirrored Grid (headless input helper, plan 05-06)",
+      "disposition": "ported",
       "name": "When_RTL_HitTesting"
     },
     {
