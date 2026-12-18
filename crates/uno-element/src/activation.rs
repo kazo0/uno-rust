@@ -161,6 +161,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RowDefinitionCollection::class_vtable(),    // 423
     ScrollContentPresenter::class_vtable(),     // 425
     StyleSelector::class_vtable(),              // 445
+    crate::tool_tip::ToolTip::class_vtable(),   // 467 TYPE_TOOLTIP
     VariableSizedWrapGrid::class_vtable(),      // 470
     Viewbox::class_vtable(),                    // 471
     DataTemplate::class_vtable(),               // 506

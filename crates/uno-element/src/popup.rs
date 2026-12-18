@@ -98,6 +98,9 @@ pub(crate) struct PopupState {
     /// `m_associatedFlyoutWeakRef` (`CPopup::AssociatedFlyout`, Popup.cpp:3803): the flyout
     /// this popup belongs to, held weakly so the popup does not keep the flyout alive.
     associated_flyout: Option<Weak<DependencyObject>>,
+    /// The `ToolTip` whose internal popup this is (`CPopup::m_toolTipOwnerWeakRef`'s sibling
+    /// link), held weakly; a popup closed outside `ToolTip.IsOpen` syncs the tooltip.
+    associated_tool_tip: Option<Weak<DependencyObject>>,
     /// `SetShouldTakeFocus` (`CoreImports::Popup_SetShouldTakeFocus`, FlyoutBase_partial.cpp:
     /// 1319): whether a light-dismiss popup moves focus to itself on open (default true).
     should_take_focus: bool,
@@ -162,6 +165,25 @@ pub(crate) fn associated_flyout(popup: &DependencyObject) -> Option<Strong<Depen
     popup
         .class_data::<PopupState, _>(|state| {
             state.associated_flyout.as_ref().and_then(Weak::upgrade)
+        })
+        .flatten()
+}
+
+/// Links the popup to the `ToolTip` that owns it.
+pub(crate) fn set_associated_tool_tip(
+    popup: &DependencyObject,
+    tooltip: Option<&Strong<DependencyObject>>,
+) {
+    popup.class_data_mut::<PopupState, _>(|state| {
+        state.associated_tool_tip = tooltip.map(Strong::downgrade);
+    });
+}
+
+/// The tooltip associated with `popup`, if it is still alive.
+pub(crate) fn associated_tool_tip(popup: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    popup
+        .class_data::<PopupState, _>(|state| {
+            state.associated_tool_tip.as_ref().and_then(Weak::upgrade)
         })
         .flatten()
 }
@@ -350,6 +372,9 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 close_popup(&popup, suppress);
                 if let Some(flyout) = associated_flyout(&popup) {
                     crate::flyout_base::on_popup_closed(&flyout, suppress);
+                }
+                if let Some(tooltip) = associated_tool_tip(&popup) {
+                    crate::tool_tip::on_popup_closed(&tooltip);
                 }
             }
         }

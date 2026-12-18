@@ -389,6 +389,16 @@ fn popup_hit_test(
         if !crate::popup::is_open(&popup) {
             continue;
         }
+        // A popup whose `IsHitTestVisible` is false (a tooltip's internal popup) never takes
+        // pointer input: the hit falls through to the content beneath it.
+        let popup_hit_test_visible =
+            match popup.get_value(PropertyIndex(PROP_UIELEMENT_ISHITTESTVISIBLE)) {
+                Value::Bool(value) => value,
+                _ => true,
+            };
+        if !popup_hit_test_visible && !include_all_elements {
+            continue;
+        }
         if let Some(child) = crate::popup::popup_child(&popup) {
             let mut child_results = Vec::new();
             if walk(&child, target, include_all_elements, &mut child_results) {

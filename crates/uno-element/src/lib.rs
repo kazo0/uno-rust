@@ -104,6 +104,8 @@ pub mod text_block;
 pub mod theme_animation_base;
 pub mod theme_animations;
 pub mod theme_generator;
+pub mod tool_tip;
+pub mod tool_tip_service;
 pub mod tool_tip_template_settings;
 pub mod transform;
 pub mod transition;
@@ -256,6 +258,11 @@ pub use theme_animations::{
 pub use theme_generator::{
     ThemeGenerator, ThemeGeneratorHelper, TimingFunction, TransformType,
     ThemeAnimationTransform,
+};
+pub use tool_tip::ToolTip;
+pub use tool_tip_service::{
+    get_actual_tool_tip, get_placement, get_placement_target, get_tool_tip, set_placement,
+    set_placement_target, set_tool_tip,
 };
 pub use tool_tip_template_settings::ToolTipTemplateSettings;
 pub use transform::{RotateTransform, ScaleTransform, SkewTransform, Transform, TranslateTransform};
