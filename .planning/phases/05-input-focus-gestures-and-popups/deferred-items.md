@@ -1,0 +1,5 @@
+# Phase 5 deferred items (out-of-scope discoveries)
+
+- `cargo xtask port-status --capture` fails on pre-existing bad upstream citations in unrelated files (`crates/uno-binding/src/property_path_listener.rs`, `crates/uno-binding/tests/property_path.rs`, `crates/uno-element/src/state_trigger.rs`, `crates/uno-element/src/viewbox.rs`, `crates/uno-props/src/expression.rs`, `crates/uno-element/src/control.rs`, plus header paths with trailing prose). Fix those headers, then re-run capture to refresh the existing inventories.
+- Composition sync (`crates/uno-element/src/composition_target.rs` `reconcile_children`) inserts visuals in collection order and does not sort by `Canvas.ZIndex`, while the hit-test walk does (WinUI `GetChildrenInRenderOrder`). Recorded in `tracking/deviations/05-01-z-index-hit-test-vs-composition.md`; composition ordering is a pre-existing Phase 3 gap.
+- `FindElementsInHostCoordinates` rect overload approximates WinUI's polygon intersection by sampling (`tracking/deviations/05-01-hit-test-rect-sampling.md`); make exact if a later plan or test needs polygon precision.
