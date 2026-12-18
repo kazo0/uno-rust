@@ -1,0 +1,144 @@
+{
+  "blob": "a3cf27fb6cc7cbdddda424dcbc56ffb8099d80e8",
+  "path": "src/Uno.UI.RuntimeTests/MUX/Input/Focus/FocusTests.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "ElementMovesToCorrectElementWhenFocusedElementCollapsed"
+    },
+    {
+      "disposition": "awaiting:05-15:Shift+Tab navigation not ported",
+      "name": "FocusMovesToNextCorrectElementWhenFocusCandidateElementCollapsed"
+    },
+    {
+      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "name": "FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed"
+    },
+    {
+      "disposition": "awaiting:05-13:keyboard KeyDown input not ported",
+      "name": "VerifyAsyncTaskCompletesSynchronouslyOnSameThread"
+    },
+    {
+      "disposition": "awaiting:05-15:TabFocusNavigation not ported",
+      "name": "VerifyClearValueWorksWithTabFocusNavigation"
+    },
+    {
+      "disposition": "awaiting:05-15:Tab navigation (TabFocusNavigation cycling) not ported",
+      "name": "VerifyCyclingWhenTabFocusNavigationSet"
+    },
+    {
+      "disposition": "awaiting:05-15:Tab navigation and TabIndex ordering not ported",
+      "name": "VerifyCyclingWithTabIndexWhenTabFocusNavigationSet"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFindAndLastFocusableElementWhenElementAdded"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFindAndLastFocusableElementWithTabIndex"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFindFirstFocusableElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFindLastFocusableElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFocusBehaviorWithFocusDisabledUIElement"
+    },
+    {
+      "disposition": "awaiting:05-15:Tab navigation not ported",
+      "name": "VerifyFocusBehaviorWithTabOnFocusDisabledUIElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyFocusEventOrderOnUIElement"
+    },
+    {
+      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "name": "VerifyHyperlinkFocusState"
+    },
+    {
+      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "name": "VerifyHyperlinkFocusStateChangesEvenAfterFocusingSameHyperlink"
+    },
+    {
+      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "name": "VerifyHyperlinkTabIndex"
+    },
+    {
+      "disposition": "awaiting:phase8:Hyperlink and RichTextBlock not ported",
+      "name": "VerifyHyperlinkTabIndexWithRichTextBlock"
+    },
+    {
+      "disposition": "awaiting:phase8:Hyperlink focus and TabNavigation not ported",
+      "name": "VerifyHyperlinkTabIndexWithTabNavigationOnce"
+    },
+    {
+      "disposition": "awaiting:05-15:Shift+Tab navigation not ported",
+      "name": "VerifyShiftTabWhenOnceTabFocusNavigationSet"
+    },
+    {
+      "disposition": "awaiting:05-15:Tab navigation not ported",
+      "name": "VerifyTabNavigationAndTabFocusNavigationIdentical"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsync"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsyncFailsOnNonFocusableElements"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsyncForStackPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsyncForTextBlock"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsyncUnsuccessful"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsyncUnsuccessfulForStackPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "VerifyTryFocusAsyncUnsuccessfulForTextBlock"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "name": "VerifyTryMoveFocusAsync"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "name": "VerifyTryMoveFocusAsyncForStackPanel"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "name": "VerifyTryMoveFocusAsyncForTextBlock"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "name": "VerifyTryMoveFocusAsyncUnsuccessful"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "name": "VerifyTryMoveFocusAsyncUnsuccessfulForStackPanel"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocusAsync not ported",
+      "name": "VerifyTryMoveFocusAsyncUnsuccessfulForTextBlock"
+    }
+  ]
+}

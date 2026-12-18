@@ -49,6 +49,9 @@ pub(crate) struct ContentRootState {
     /// Per-root input state: pointer states, the nested-event queue and activation
     /// (`InputManager`, ABI-05/TREE-04).
     input_state: RefCell<crate::input_manager::RootInputState>,
+    /// Per-root focus state: the focused element, real focus state and focus lock
+    /// (`CFocusManager`, TREE-06).
+    focus: RefCell<crate::focus_manager::FocusRootState>,
 }
 
 impl ContentRootState {
@@ -76,6 +79,11 @@ impl ContentRootState {
     /// Per-root input state: pointer states, captures, cursor and the nested-event queue.
     pub(crate) fn input_state(&self) -> &RefCell<crate::input_manager::RootInputState> {
         &self.input_state
+    }
+
+    /// Per-root focus state (`CFocusManager`, TREE-06).
+    pub(crate) fn focus_state(&self) -> &RefCell<crate::focus_manager::FocusRootState> {
+        &self.focus
     }
 }
 
@@ -133,6 +141,7 @@ impl ContentRoot {
                 recorded_visual_count: Cell::new(0),
                 host_window: Cell::new(0),
                 input_state: RefCell::new(crate::input_manager::RootInputState::default()),
+                focus: RefCell::new(crate::focus_manager::FocusRootState::default()),
             }),
         }
     }
@@ -285,6 +294,8 @@ impl ContentRoot {
             // Release pointer captures before the root is unregistered, so the leaving subtree
             // still resolves its owning root (T-05-13).
             crate::pointer_capture::release_all_in_subtree(old);
+            // Release focus while the old tree is still registered (TREE-06).
+            crate::focus_manager::on_root_visual_leaving(&self.state);
             unregister_root(old);
             uno_styling::framework_theming::unregister_theme_root(old);
             live_tree::leave(old);

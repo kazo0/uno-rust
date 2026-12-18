@@ -1,0 +1,68 @@
+{
+  "blob": "75c6b94f8f61b4c1183cb09af0403f04a17b4628",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_FocusManager.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase7:Button templated control and asynchronous focus event delivery",
+      "name": "GotLostFocus"
+    },
+    {
+      "disposition": "ported",
+      "name": "IsTabStop_False_Check_Inner"
+    },
+    {
+      "disposition": "awaiting:phase7:ScrollViewer and ToggleSwitch not ported",
+      "name": "When_FocusChanged_PreventScroll"
+    },
+    {
+      "disposition": "awaiting:phase8:NavigationView not ported",
+      "name": "When_Focus_Same_Input_Multiple_Times"
+    },
+    {
+      "disposition": "awaiting:phase8:TextBox and NavigationView not ported",
+      "name": "When_Focus_TextBox_Inside_NavigationView"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Back_With_Outer_After"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Back_With_Outer_Before"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Back_Without_Outer_Wrapper"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Focus_Outside_Frame"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Focus_With_Outer_After"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Focus_With_Outer_Before"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "name": "When_Page_Navigates_Focus_Without_Outer_Wrapper"
+    },
+    {
+      "disposition": "awaiting:phase7:Frame navigation and ListView containers not ported",
+      "name": "When_Page_Navigates_From_Page_ListViewItem"
+    },
+    {
+      "disposition": "awaiting:05-15:TryMoveFocus (tab navigation) not ported",
+      "name": "When_ScrollViewer_TryMoveFocus"
+    },
+    {
+      "disposition": "awaiting:phase7:Button tap and Uno-only pointer focus on empty space",
+      "name": "When_Tapped_Empty_Space"
+    }
+  ]
+}

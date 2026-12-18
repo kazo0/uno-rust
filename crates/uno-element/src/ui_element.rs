@@ -77,6 +77,9 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         crate::pointer_capture::release_all_for(object);
     }
+    // A focused element (or focused descendant) that is collapsed or disabled hands focus to
+    // the next focusable element (TREE-06; uielement.cpp:6481, Control.cpp:1503).
+    crate::focus_manager::on_element_property_changed(object, change);
     if is_ui_element(object)
         && let Some(prop) = property_info(change.property)
     {
@@ -806,6 +809,23 @@ impl UIElement {
         _pointer: &crate::pointer::Pointer,
     ) -> bool {
         false
+    }
+
+    /// `UIElement.Focus(FocusState)`: moves focus to this element (`CUIElement::Focus`,
+    /// uielement.cpp:6282). Returns false, changing nothing, when the element is not in a live
+    /// tree, is not focusable and has no focusable descendant, or when `state` is
+    /// `FocusState::Unfocused`.
+    pub fn focus(
+        element: &Strong<DependencyObject>,
+        state: crate::focus_events::FocusState,
+    ) -> bool {
+        crate::focus_manager::focus_element(element, state)
+    }
+
+    /// `UIElement.FocusState`: the element's current focus state (`Unfocused` when never
+    /// focused).
+    pub fn focus_state(element: &DependencyObject) -> crate::focus_events::FocusState {
+        crate::focus_manager::focus_state_of(element)
     }
 }
 
