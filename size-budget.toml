@@ -8,8 +8,10 @@
 # Reason: hello now links the object model, layout, text (harfrust, fontique, ICU4X data), imaging,
 # the headless host and the winit/softbuffer/glutin Win32 host; libSkiaSharp is loaded at run time.
 # measured 4012544 bytes on 2026-12-17 (rustc 1.100.1, apps/hello dist after Phase 4 gap fixes; 04-VERIFICATION Gap 2)
+# measured 4013056 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after Phase 4 gap fixes + quick task 261217-vot; 04-VERIFICATION re-run)
 # Reason (owner decision G-01 extension, 04-CONTEXT): Phase 4 styling, templating, animation and binding crates link through uno-element (+209,920 bytes); raised to the measured size, not trimmed.
-max_bytes = 4012544
+# Reason (second G-01 extension, 04-CONTEXT): the quick-task fixes for 04-REVIEW-GAP.md WR-01/WR-02 added 512 bytes; raised to the measured Phase 4 size, not trimmed.
+max_bytes = 4013056
 allow_growth_bytes = 65536
 
 [targets.x86_64-unknown-linux-gnu]
