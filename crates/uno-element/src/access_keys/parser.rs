@@ -63,7 +63,7 @@ mod tests {
     fn rejects_empty_and_overlong_keys() {
         assert!(!is_valid_access_key(""));
         assert!(!is_valid_access_key("ABCDEFG"));
-        assert!(!is_valid_access_key("\u{1F600}\u{1F600}\u{1F600}"), "7 UTF-16 code units");
+        assert!(!is_valid_access_key("\u{1F600}\u{1F600}\u{1F600}A"), "7 UTF-16 code units");
     }
 
     #[test]
