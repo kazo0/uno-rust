@@ -18,6 +18,7 @@ pub mod wndproc_hook;
 
 pub use element_host::{ElementHost, ElementHostOptions};
 pub use host::{FrameCallback, FrameInfo, HostConfig, InputCallback, run, run_with_input};
+pub use uno_host::input_event::InputEvent;
 pub use render_pacer::{DWM_FLUSH_FAILURE_THRESHOLD, RenderPacer};
 pub use render_thread::{
     FramePixels, NotifyFn, RenderEvent, RenderJob, RenderTarget, RenderThread, SubmitOutcome,

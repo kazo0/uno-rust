@@ -11,16 +11,21 @@
 //! free bottom-left corner via [`add_animated_gif`], kept out of [`combined_scene`] so the
 //! golden and recolor checks are untouched.
 
+use std::ffi::c_void;
+
 use uno_base::Strong;
 use uno_element::{
-    Border, Canvas, DoubleCollection, Ellipse, FontFamily, GradientBrush,
+    Border, Canvas, DoubleCollection, Ellipse, EventIndex, FontFamily, GradientBrush,
     GradientStop, GradientStopCollection, Grid, Image, ImageBrush, LinearGradientBrush, Panel,
-    Path, RadialGradientBrush, RectangleGeometry, RotateTransform, TextBlock, UIElementCollection,
+    Path, PointerDeviceType, PointerRoutedEventArgs, RadialGradientBrush, RectangleGeometry,
+    RotateTransform, RoutedEventArgs, TextBlock, UIElement, UIElementCollection,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_BORDER_CORNERRADIUS, PROP_CANVAS_LEFT, PROP_CANVAS_TOP,
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERRELEASED, PROP_BORDER_BACKGROUND, PROP_BORDER_CORNERRADIUS,
+    PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_IMAGEBRUSH_IMAGESOURCE, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH, PROP_PANEL_BACKGROUND,
     PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_SHAPE_STROKEDASHARRAY, PROP_SHAPE_STROKETHICKNESS,
@@ -29,7 +34,7 @@ use uno_meta::tables::{
     PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::{Color, CornerRadius, Point, Rect};
+use uno_types::{Color, CornerRadius, Point, Rect, Thickness};
 
 /// Logical window size of the combined scene (DIPs).
 pub const WINDOW: (f32, f32) = (320.0, 240.0);
@@ -255,4 +260,167 @@ pub fn add_animated_gif(root: &Strong<DependencyObject>) -> Strong<DependencyObj
     set(&image, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(2));
     append(root, &image);
     image
+}
+
+const POINTER_MOVED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERMOVED);
+const POINTER_PRESSED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERPRESSED);
+const POINTER_RELEASED: EventIndex = EventIndex(EVENT_UIELEMENT_POINTERRELEASED);
+
+/// The live pointer inspector's state, reached from the `extern "C"` handlers through their ctx.
+struct PointerInspector {
+    text: Strong<DependencyObject>,
+    borders: [Strong<DependencyObject>; 3],
+    normal: Strong<DependencyObject>,
+    highlights: [Strong<DependencyObject>; 3],
+}
+
+impl PointerInspector {
+    fn index_of(&self, sender: &DependencyObject) -> Option<usize> {
+        let sender = sender as *const DependencyObject as usize;
+        self.borders
+            .iter()
+            .position(|border| &**border as *const DependencyObject as usize == sender)
+    }
+
+    fn highlight(&self, index: usize) {
+        set(
+            &self.borders[index],
+            PROP_BORDER_BACKGROUND,
+            Value::Object(self.highlights[index].clone()),
+        );
+    }
+
+    fn restore(&self, index: usize) {
+        set(
+            &self.borders[index],
+            PROP_BORDER_BACKGROUND,
+            Value::Object(self.normal.clone()),
+        );
+    }
+
+    fn update_text(&self, args: &RoutedEventArgs) {
+        let Some(pointer_args) = args.payload::<PointerRoutedEventArgs>() else {
+            return;
+        };
+        let pointer = pointer_args.pointer();
+        let point = pointer_args.get_current_point(None);
+        let properties = point.properties;
+        let device = match pointer.device_type {
+            PointerDeviceType::Touch => "Touch",
+            PointerDeviceType::Pen => "Pen",
+            PointerDeviceType::Mouse => "Mouse",
+        };
+        let text = format!(
+            "{device} id={} ({:.1},{:.1}) p={:.2} tilt=({:.0},{:.0}) L={} R={} M={} barrel={} eraser={}",
+            pointer.pointer_id,
+            point.position.x,
+            point.position.y,
+            properties.pressure,
+            properties.x_tilt,
+            properties.y_tilt,
+            properties.is_left_button_pressed,
+            properties.is_right_button_pressed,
+            properties.is_middle_button_pressed,
+            properties.is_barrel_button_pressed,
+            properties.is_eraser,
+        );
+        let _ = TextBlock::set_text(&self.text, Value::Str(std::rc::Rc::from(text.as_str())));
+    }
+}
+
+extern "C" fn on_inspector_pressed(
+    ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    // SAFETY: ctx is the leaked Box<PointerInspector> created by add_pointer_inspector.
+    let inspector = unsafe { &*(ctx as *const PointerInspector) };
+    if let Some(index) = inspector.index_of(sender) {
+        inspector.highlight(index);
+    }
+    inspector.update_text(args);
+}
+
+extern "C" fn on_inspector_released(
+    ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    // SAFETY: ctx is the leaked Box<PointerInspector> created by add_pointer_inspector.
+    let inspector = unsafe { &*(ctx as *const PointerInspector) };
+    if let Some(index) = inspector.index_of(sender) {
+        inspector.restore(index);
+    }
+    inspector.update_text(args);
+}
+
+extern "C" fn on_inspector_moved(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    // SAFETY: ctx is the leaked Box<PointerInspector> created by add_pointer_inspector.
+    let inspector = unsafe { &*(ctx as *const PointerInspector) };
+    inspector.update_text(args);
+}
+
+/// The live window's pointer inspector (D-03, plan 05-09): three Borders that change Background
+/// while a pointer is pressed on them, and a TextBlock showing the last pointer's device type,
+/// id, position, pressure, tilt and button state. Kept out of [`combined_scene`] so the golden
+/// and recolor checks are untouched.
+pub fn add_pointer_inspector(root: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let panel = Canvas::create();
+    size(&panel, 216.0, 60.0);
+    set(&panel, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&panel, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    set(
+        &panel,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Value::Struct(StructValue::Thickness(Thickness {
+            left: 100.0,
+            top: 176.0,
+            right: 0.0,
+            bottom: 0.0,
+        })),
+    );
+    set(&panel, PROP_PANEL_BACKGROUND, Value::Object(solid(0xE6FF_FFFF)));
+
+    let normal = solid(0xFF80_8080);
+    let mut borders = Vec::with_capacity(3);
+    let mut highlights = Vec::with_capacity(3);
+    for index in 0..3 {
+        let border = border(60.0, 24.0, normal.clone());
+        place(&panel, &border, 4.0 + index as f64 * 68.0, 4.0);
+        borders.push(border);
+        highlights.push(solid(0xFF1E_88E5));
+    }
+    let text = TextBlock::create();
+    TextBlock::set_text(&text, Value::Str(std::rc::Rc::from("pointer: none"))).expect("Text");
+    set(&text, PROP_TEXTBLOCK_FONTSIZE, Value::F64(9.0));
+    set(&text, PROP_TEXTBLOCK_FOREGROUND, Value::Object(solid(0xFF1A_1A1A)));
+    set(&text, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(208.0));
+    place(&panel, &text, 4.0, 32.0);
+
+    append(root, &panel);
+
+    let inspector = Box::leak(Box::new(PointerInspector {
+        text,
+        borders: match borders.try_into() {
+            Ok(array) => array,
+            Err(_) => unreachable!("three borders were pushed"),
+        },
+        normal,
+        highlights: match highlights.try_into() {
+            Ok(array) => array,
+            Err(_) => unreachable!("three highlights were pushed"),
+        },
+    }));
+    let ctx = inspector as *mut PointerInspector as *mut c_void;
+    for border in &inspector.borders {
+        UIElement::add_handler(border, POINTER_PRESSED, on_inspector_pressed, ctx, None, false);
+        UIElement::add_handler(border, POINTER_RELEASED, on_inspector_released, ctx, None, false);
+        UIElement::add_handler(border, POINTER_MOVED, on_inspector_moved, ctx, None, false);
+    }
+    UIElement::add_handler(root, POINTER_MOVED, on_inspector_moved, ctx, None, false);
+    panel
 }
