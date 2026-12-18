@@ -38,7 +38,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [ ] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
 - [ ] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
 - [ ] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
-- [ ] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
+- [x] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
 - [ ] **TREE-08**: Popup layer — `Popup`, `XamlRoot`, light dismiss, `ToolTip`, `Flyout`/`MenuFlyout` placement.
 - [ ] **TREE-09**: Text input / IME on Win32 (TSF).
 
@@ -223,7 +223,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TREE-04 | Phase 5 | Pending |
 | TREE-05 | Phase 5 | Pending |
 | TREE-06 | Phase 5 | Pending |
-| TREE-07 | Phase 5 | Pending |
+| TREE-07 | Phase 5 | Complete |
 | TREE-08 | Phase 5 | Pending |
 | TREE-09 | Phase 5 | Pending |
 | LAYT-01 | Phase 3 | Complete |
