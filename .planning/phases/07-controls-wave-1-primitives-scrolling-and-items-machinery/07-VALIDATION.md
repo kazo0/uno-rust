@@ -148,8 +148,7 @@ Every runnable `<automated>` command in the plans carries `[VALIDATED: bash -n e
 | 07-38-T1 | 07-38 | 9 | LAYT-04 | T-07-50, T-07-51 | tracer (end-to-end integration) | `cargo test -p uno-element --test lined_flow_layout && cargo xtask stub-gate && cargo xtask core-purity` | ❌ created by the plan (or Phase 6) | ⬜ pending |
 | 07-38-T2 | 07-38 | 9 | LAYT-04 | T-07-50, T-07-51 | integration | `cargo test -p uno-element --test lined_flow_layout && cargo xtask port-status --check --closed-phase 07-38 && cargo clippy -p uno-element --all-targets -- -D warnings && cargo xtask stub-gate` | ❌ created by the plan (or Phase 6) | ⬜ pending |
 | 07-39-T1 | 07-39 | 10 | LAYT-04 | T-07-52, T-07-53 | tracer (end-to-end integration) | `cargo test -p uno-element --test item_transitions && cargo test -p uno-element --test items_repeater && cargo xtask stub-gate && cargo xtask core-purity` | ❌ created by the plan (or Phase 6) | ⬜ pending |
-| 07-39-T2 | 07-39 | 10 | LAYT-04 | T-07-52, T-07-53 | decision checkpoint | — (owner decision; no code) | n/a | ⬜ pending |
-| 07-39-T3 | 07-39 | 10 | LAYT-04 | T-07-52, T-07-53 | integration | `cargo test -p uno-element --test item_transitions && cargo test -p uno-element --test lined_flow_layout && cargo xtask port-status --check --closed-phase 07-39 && cargo clippy -p uno-element --all-targets -- -D warnings && cargo xtask stub-gate` | ❌ created by the plan (or Phase 6) | ⬜ pending |
+| 07-39-T2 | 07-39 | 10 | LAYT-04 | T-07-52, T-07-53 | integration | `cargo test -p uno-element --test item_transitions && cargo test -p uno-element --test lined_flow_layout && cargo xtask port-status --check --closed-phase 07-39 && cargo clippy -p uno-element --all-targets -- -D warnings && cargo xtask stub-gate` | ❌ created by the plan (or Phase 6) | ⬜ pending |
 | 07-40-T1 | 07-40 | 7 | LAYT-05, CTRL-01 | T-07-08, T-07-43 | tracer (end-to-end integration) | `cargo test -p uno-element --test scroll_viewer && cargo test -p uno-element --test direct_manipulation && cargo xtask stub-gate && cargo xtask core-purity` | ❌ created by the plan (or Phase 6) | ⬜ pending |
 | 07-40-T2 | 07-40 | 7 | LAYT-05, CTRL-01 | T-07-08, T-07-43 | integration | `cargo test -p uno-element --test scroll_viewer && cargo test -p uno-element --test keyboard && cargo clippy -p uno-element --all-targets -- -D warnings` | partial (plan creates the rest) | ⬜ pending |
 | 07-40-T3 | 07-40 | 7 | LAYT-05, CTRL-01 | T-07-08, T-07-43 | integration | `cargo test -p uno-element --test scroll_viewer && cargo test -p uno-element --test flyout && cargo xtask port-status --check --closed-phase 07-40 && cargo xtask stub-gate` | partial (plan creates the rest) | ⬜ pending |
@@ -187,7 +186,7 @@ Phase 7 has no separate Wave 0 plan: each prerequisite is a Wave 1/2 plan, and e
 
 ## Validation Sign-Off
 
-- [x] All tasks have `<automated>` verify or Wave 0 dependencies (109 of 110 tasks have an automated command; the remaining one, 07-39-T2, is an owner decision checkpoint that produces no code)
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (all 109 tasks have an automated command; 07-39's former decision checkpoint was resolved by owner decision D-24 — option B, complete transitions immediately)
 - [x] Sampling continuity: no 3 consecutive tasks without automated verify
 - [x] Wave 0 covers all MISSING references (no `MISSING — Wave 0` sentinel in any plan; test targets are created by each plan's tracer task)
 - [x] No watch-mode flags
