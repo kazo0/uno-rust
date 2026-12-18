@@ -1,5 +1,6 @@
 //! `x:Uid` expansion (RES-07): the `.resw` entries named `<Uid>.<Property>` set the matching
-//! properties of the element that carries the `x:Uid`.
+//! properties of the element that carries the `x:Uid`. Also `ms-resource:` attribute values and
+//! the package check of `ms-appx:///` font families.
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/Helpers/MarkupHelper.cs
@@ -15,7 +16,10 @@ use uno_base::Strong;
 use uno_props::DependencyObject;
 use uno_props::diagnostics::{self, DiagnosticKind};
 
-use uno_appmodel::ResourceLoader;
+use uno_appmodel::{ResourceLoader, ResourceUri, resolve_resource_uri};
+use uno_imaging::{AssetError, resolve_package_asset};
+use uno_meta::metadata_api::{self, PropertyIndex};
+use uno_meta::tables::TYPE_FONTFAMILY;
 
 use crate::loader::XamlError;
 use crate::node::SourcePos;
@@ -67,6 +71,71 @@ pub(crate) fn apply_xuid(
         object
             .set_value(prop, value)
             .map_err(|e| fail(format!("{suffix}: {e:?}")))?;
+    }
+    Ok(())
+}
+
+fn has_scheme(text: &str, scheme: &str) -> bool {
+    text.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme))
+}
+
+/// An `ms-resource:` attribute value: the string it names (empty, with a strict diagnostic,
+/// when the key is missing), or `ms-appx:///<path>` for a `/Files/` URI so the property's own
+/// converter loads the asset. `None` when `text` is not an `ms-resource:` URI.
+pub(crate) fn resolve_ms_resource(
+    object: &DependencyObject,
+    text: &str,
+    pos: SourcePos,
+    env: &Env<'_>,
+) -> Result<Option<String>, XamlError> {
+    let text = text.trim();
+    if !has_scheme(text, "ms-resource:") {
+        return Ok(None);
+    }
+    let fail = |message: String| env.doc.error(pos, format!("ms-resource '{text}': {message}"));
+    match resolve_resource_uri(text).map_err(|e| fail(e.to_string()))? {
+        ResourceUri::File(path) => Ok(Some(format!("ms-appx:///{path}"))),
+        ResourceUri::String { loader, key } => match loader.lookup(&key).map_err(|e| fail(e.to_string()))? {
+            Some(value) => Ok(Some(value)),
+            None => {
+                diagnostics::record(DiagnosticKind::ResourceUnresolved, object, None, text, "no such string resource");
+                Ok(Some(String::new()))
+            }
+        },
+    }
+}
+
+/// A `FontFamily` naming `ms-appx:///Fonts/X.ttf#Name`: a URI the shared resolver refuses is a
+/// load error; a file no package provider has records a strict diagnostic (the host asset
+/// loader may still serve it). The font itself loads through the existing font cache, which
+/// reads the package provider first.
+pub(crate) fn check_font_uri(
+    object: &DependencyObject,
+    prop: PropertyIndex,
+    text: &str,
+    pos: SourcePos,
+    env: &Env<'_>,
+) -> Result<(), XamlError> {
+    let Some(info) = metadata_api::property_info(prop) else {
+        return Ok(());
+    };
+    if info.value_type() != TYPE_FONTFAMILY {
+        return Ok(());
+    }
+    for family in text.split(',').map(str::trim).filter(|f| has_scheme(f, "ms-appx:")) {
+        match resolve_package_asset(family, None) {
+            Ok(_) => {}
+            Err(AssetError::Resolve(error)) => {
+                return Err(env.doc.error(pos, format!("{} '{family}': {error}", info.name())));
+            }
+            Err(AssetError::NotFound(_)) => diagnostics::record(
+                DiagnosticKind::ResourceUnresolved,
+                object,
+                Some(prop),
+                family,
+                "the font file is not in the app package",
+            ),
+        }
     }
     Ok(())
 }

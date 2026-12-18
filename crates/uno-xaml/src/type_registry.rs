@@ -12,9 +12,10 @@
 
 use uno_binding::default_value_converter;
 use uno_element::{FontFamily, PathGeometry};
+use uno_imaging::{BitmapImage, ImageSource};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, VALUE_KIND_F32,
+    TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_IMAGESOURCE, VALUE_KIND_F32,
     VALUE_KIND_F64, VALUE_KIND_OBJECT, VALUE_KIND_STRING,
 };
 use uno_props::{SolidColorBrush, Value};
@@ -122,6 +123,8 @@ pub enum Converter {
     FontFamily,
     /// `Geometry` from path markup.
     Geometry,
+    /// `ImageSource` from a URI string: a `BitmapImage` (relative paths are `ms-appx:///`).
+    ImageSource,
     /// An object type with no string form: reported as an unknown converter.
     Unknown { value_type: u32 },
 }
@@ -138,6 +141,7 @@ pub fn converter_for(prop: PropertyIndex) -> Option<Converter> {
         VALUE_KIND_OBJECT if is(TYPE_BRUSH) => Converter::Brush,
         VALUE_KIND_OBJECT if is(TYPE_FONTFAMILY) => Converter::FontFamily,
         VALUE_KIND_OBJECT if is(TYPE_GEOMETRY) => Converter::Geometry,
+        VALUE_KIND_OBJECT if is(TYPE_IMAGESOURCE) => Converter::ImageSource,
         VALUE_KIND_OBJECT => Converter::Unknown { value_type },
         _ => Converter::Core { kind, value_type },
     })
@@ -159,6 +163,13 @@ pub fn convert_string(prop: PropertyIndex, text: &str) -> Result<Value, String> 
         Converter::Brush => SolidColorBrush::from_string(text).map(Value::Object).map_err(|_| bad()),
         Converter::FontFamily => Ok(Value::Object(FontFamily::create(text))),
         Converter::Geometry => PathGeometry::parse(text).map(Value::Object).map_err(|_| bad()),
+        Converter::ImageSource => {
+            // WinUI's ImageSource type converter: `TryCreateUriFromString`, then a BitmapImage.
+            ImageSource::try_create_uri_from_string(text).ok_or_else(bad)?;
+            let image = BitmapImage::create();
+            BitmapImage::set_uri_source_from_string(&image, Some(text));
+            Ok(Value::Object(image))
+        }
         Converter::Unknown { value_type } => Err(format!(
             "{name}: no string converter for '{}'",
             metadata_api::type_info(TypeIndex(value_type)).map(|t| t.name().to_owned()).unwrap_or_default()

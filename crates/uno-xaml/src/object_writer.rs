@@ -705,7 +705,10 @@ fn member_value_at(
                 Ok(None) => {
                     // `{}{0}` is the literal `{0}`.
                     let literal = text.strip_prefix("{}").unwrap_or(text);
-                    text_value(object, prop, literal, *pos, env).map(Some)
+                    match crate::xuid::resolve_ms_resource(object, literal, *pos, env)? {
+                        Some(resolved) => text_value(object, prop, &resolved, *pos, env).map(Some),
+                        None => text_value(object, prop, literal, *pos, env).map(Some),
+                    }
                 }
                 Err(error) => Err(XamlError::Parse(with_file(error, &env.doc.file))),
             }
@@ -746,7 +749,10 @@ fn text_value(
                 .map_err(|e| env.doc.error(pos, format!("Run.Text: {e:?}")))?;
             Ok(Value::Object(run))
         }
-        Some(p) => convert_text(object, p, text).map_err(|m| env.doc.error(pos, m)),
+        Some(p) => {
+            crate::xuid::check_font_uri(object, p, text, pos, env)?;
+            convert_text(object, p, text).map_err(|m| env.doc.error(pos, m))
+        }
         None => Ok(Value::Str(text.into())),
     }
 }

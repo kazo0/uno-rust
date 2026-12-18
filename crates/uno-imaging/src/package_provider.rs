@@ -37,8 +37,12 @@ pub fn install_package_bytes_provider(ctx: *mut c_void, lookup: PackageBytesFn) 
 
 /// The bytes of `path`: the first binary provider that has it, else the first text provider's
 /// text as UTF-8.
-pub fn lookup_bytes(_path: &PackagePath) -> Option<&'static [u8]> {
-    None
+pub fn lookup_bytes(path: &PackagePath) -> Option<&'static [u8]> {
+    let providers = BYTE_PROVIDERS.with(|providers| providers.borrow().clone());
+    providers
+        .into_iter()
+        .find_map(|(ctx, lookup)| lookup(ctx, path))
+        .or_else(|| self::lookup(path).map(str::as_bytes))
 }
 
 /// Registers a package provider for this thread (the UI thread). Providers are asked in

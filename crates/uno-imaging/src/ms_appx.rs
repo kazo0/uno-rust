@@ -274,10 +274,17 @@ impl std::error::Error for AssetError {}
 /// (fonts) only the path itself is probed.
 pub fn resolve_package_asset(
     uri: &str,
-    _scale: Option<f64>,
+    scale: Option<f64>,
 ) -> Result<(PackagePath, &'static [u8]), AssetError> {
     let path = resolve(uri).map_err(AssetError::Resolve)?;
-    Err(AssetError::NotFound(path))
+    let candidates = match scale {
+        Some(scale) => scale_candidates(&path, scale),
+        None => vec![path.clone()],
+    };
+    candidates
+        .into_iter()
+        .find_map(|candidate| crate::package_provider::lookup_bytes(&candidate).map(|bytes| (candidate, bytes)))
+        .ok_or(AssetError::NotFound(path))
 }
 
 #[cfg(test)]

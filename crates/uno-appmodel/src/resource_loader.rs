@@ -178,9 +178,44 @@ impl std::fmt::Display for ResourceUriError {
 
 impl std::error::Error for ResourceUriError {}
 
-/// Parses an `ms-resource:` URI.
-pub fn resolve_resource_uri(_uri: &str) -> Result<ResourceUri, ResourceUriError> {
-    Err(ResourceUriError::NotMsResource)
+/// Parses an `ms-resource:` URI (WinUI MRT forms):
+///
+/// - `ms-resource:Key` and `ms-resource:///Key`: `Key` of the default loader;
+/// - `ms-resource:///Map/Key` (and `ms-resource://package/Map/Key`): `Key` of the loader `Map`;
+/// - `ms-resource:///Files/Path`: the package file `Path`, validated by the shared
+///   `ms-appx` resolver (no second resolver, T-06-10).
+pub fn resolve_resource_uri(uri: &str) -> Result<ResourceUri, ResourceUriError> {
+    let (scheme, rest) = uri.trim().split_once(':').ok_or(ResourceUriError::NotMsResource)?;
+    if !scheme.eq_ignore_ascii_case("ms-resource") {
+        return Err(ResourceUriError::NotMsResource);
+    }
+    // `//authority` names the package; only one package exists here, so it is skipped.
+    let (rooted, path) = match rest.strip_prefix("//") {
+        Some(after) => (true, after.find('/').map_or("", |slash| &after[slash..])),
+        None => (rest.starts_with('/'), rest),
+    };
+    let path = path.trim_start_matches('/');
+    if path.is_empty() {
+        return Err(ResourceUriError::Empty);
+    }
+    if rooted && let Some((map, key)) = path.split_once('/') {
+        if map.eq_ignore_ascii_case("Files") {
+            return resolve(&format!("ms-appx:///{key}"))
+                .map(ResourceUri::File)
+                .map_err(ResourceUriError::File);
+        }
+        if key.is_empty() {
+            return Err(ResourceUriError::Empty);
+        }
+        return Ok(ResourceUri::String {
+            loader: ResourceLoader::new(Some(map)),
+            key: key.to_owned(),
+        });
+    }
+    Ok(ResourceUri::String {
+        loader: ResourceLoader::new(None),
+        key: path.to_owned(),
+    })
 }
 
 /// Uno `GetLanguagePreferences`: the override, then `ApplicationLanguages.Languages`, then
@@ -207,9 +242,31 @@ fn base_culture(culture: &str) -> &str {
     culture.split('-').next().unwrap_or(culture)
 }
 
-/// The cultures probed for a lookup, best first.
+/// Bounds the probed cultures (Uno `MaxRequestedSubtags`): the preferences are
+/// caller-controlled through `PrimaryLanguageOverride`.
+const MAX_CULTURES: usize = 32;
+
+/// The cultures probed for a lookup, best first: each preference followed by its parent tags
+/// (`zh-Hant-TW`, `zh-Hant`, `zh`), as Uno's `FindForCulture` tries a culture's ancestors before
+/// the next preference.
+// ponytail: parents by subtag truncation only; Uno also orders same-script/same-region
+// siblings it finds among loaded cultures, which needs a package listing the provider lacks.
 fn culture_chain() -> Vec<String> {
-    language_preferences()
+    let mut chain: Vec<String> = Vec::new();
+    for preference in language_preferences() {
+        let mut culture = preference.as_str();
+        loop {
+            if !chain.iter().any(|c| c.eq_ignore_ascii_case(culture)) {
+                chain.push(culture.to_owned());
+            }
+            match culture.rsplit_once('-') {
+                Some((parent, _)) if !parent.is_empty() => culture = parent,
+                _ => break,
+            }
+        }
+    }
+    chain.truncate(MAX_CULTURES);
+    chain
 }
 
 /// The parsed table at `path` (a package-relative path), `Ok(None)` when no provider has it.
