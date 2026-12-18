@@ -393,65 +393,78 @@ Plans:
   3. A stress page with 100,000 templated items in an ItemsStackPanel and in an ItemsRepeater (StackLayout, UniformGridLayout, FlowLayout) materialises only visible containers, recycles them on scroll, and records memory and frame time for later comparison with the Phase 1 baseline.
   4. A Frame navigates forward and back between Pages with the back stack and NavigationCacheMode as upstream tests specify.
   5. The automation peer tree can be walked from the window root, exposes Scroll, Grid, Window and Text patterns where the Tier 1 controls support them, and reads `AutomationProperties.*` attached properties.
-**Plans**: 32 plans
+**Plans**: 41 plans
 **UI hint**: yes
 
 Plans:
 **Wave 1**
 - [ ] 07-02: Per-control module checklist and data-driven template-contract suite with `template-contract --extract/--check` (CTRL-04)
-- [ ] 07-10: Foundation - one API-model batch (Repeater family, ImageIcon, RepeaterAutomationPeer, AutomationPeer `*Core` via the extractor) and family vtable registries (A11Y-01, LAYT-04)
+- [ ] 07-10: Foundation - one API-model batch (full Repeater family incl. LinedFlowLayout/SelectionModel/IndexPath/ItemCollectionTransition* per D-08a, ImageIcon, RepeaterAutomationPeer, AutomationPeer `*Core` via the extractor) and seven family vtable registries (A11Y-01, LAYT-04)
 - [ ] 07-11: CompositionTarget.Rendering and the phased-work hook in `prepare_frame` (LAYT-05, LAYT-04)
 - [ ] 07-12: Phase 7 test-queue triage to owning plans and `port-status --closed-phase` (CTRL-04)
 - [ ] 07-14: EffectiveViewport walk and StartBringIntoView on the base types (LAYT-05)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 07-01: Automation peer infrastructure - creation slot, AutomationPeer, FrameworkElementAutomationPeer, peer tree, AutomationProperties (A11Y-01)
-- [ ] 07-05: Page, Frame, back stack, NavigationCacheMode, navigation state (APP-02)
+- [ ] 07-01: Automation peer infrastructure - creation slot, AutomationPeer, FrameworkElementAutomationPeer, window-root walk entry, AutomationProperties (A11Y-01)
 - [ ] 07-07: ItemsControl generator host, ItemContainerGenerator, VirtualizingPanel (LAYT-03)
-- [ ] 07-08: ItemsRepeater core - Layout abstraction and contexts, ElementFactory, RecyclePool, ItemsSourceView (LAYT-04)
-- [ ] 07-13: Uno managed direct-manipulation seam in the input manager (LAYT-05)
+- [ ] 07-08: ItemsRepeater spine - ViewManager, ItemsSourceView, Layout and its three context types (LAYT-04)
 - [ ] 07-20: Panel family completion and Phase 3 composition carry-overs (CTRL-01)
-- [ ] 07-21: Icon controls and icon sources (CTRL-01)
-- [ ] 07-24: TextBlock feature rows - highlighters, direction, trimming, inlines (CTRL-01)
+- [ ] 07-24: TextBlock feature rows - highlighters, direction, trimming, inlines; TextHighlighter/InlineUIContainer modules (CTRL-01)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 07-03: Tier 1 content controls - Control, ContentControl, ContentPresenter, UserControl, Border, Viewbox (CTRL-01)
 - [ ] 07-04: Shapes and Image controls with peers and tests (CTRL-01)
+- [ ] 07-05: Page, Frame, back stack, NavigationCacheMode, navigation state, no-peer walk (APP-02)
+- [ ] 07-13: Uno managed direct-manipulation seam in the input manager (LAYT-05)
 - [ ] 07-15: Automation pattern dispatch (ten patterns), event raising, ButtonBaseAutomationPeer (A11Y-01)
-- [ ] 07-31: Repeater layouts - ViewportManager, FlowLayoutAlgorithm, StackLayout, UniformGridLayout, FlowLayout (LAYT-04)
+- [ ] 07-21: Icon controls and icon sources (CTRL-01)
+- [ ] 07-33: ItemsRepeater ElementManager, VirtualizationInfo, element events, InspectingDataSource (LAYT-04)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 07-09: Popup and ToolTip controls on the Phase 5 popup layer (CTRL-01)
 - [ ] 07-16: Thumb, RepeatButton, RangeBase with peers (CTRL-01, LAYT-05)
 - [ ] 07-22: TextBlock automation peer and Text pattern (A11Y-01, CTRL-01)
 - [ ] 07-23: Image surface release rows (CTRL-01)
+- [ ] 07-34: ItemsRepeater element factories - ItemTemplateWrapper, ElementFactory, RecyclePool, RecyclingElementFactory, DataTemplate as IElementFactory (LAYT-04)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 07-17: ScrollBar with peer and contract (CTRL-01, LAYT-05)
+- [ ] 07-31: Repeater layouts - ViewportManager, FlowLayoutAlgorithm, StackLayout, UniformGridLayout, FlowLayout (LAYT-04)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 07-06: ScrollViewer core - Uno managed engine, wheel/drag/keyboard/inertia, ChangeView, no-ScrollPresenter deviation (LAYT-05, CTRL-01)
+- [ ] 07-06: ScrollViewer core - Uno managed engine, wheel scrolling, ScrollViewer contract, no-ScrollPresenter deviation (LAYT-05, CTRL-01)
+- [ ] 07-35: IndexPath and SelectionModel (LAYT-04, D-08a)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 07-18: ScrollViewer EffectiveViewport, BringIntoView, focus, ScrollViewerAutomationPeer (LAYT-05, A11Y-01)
+- [ ] 07-36: LinedFlowLayout regular path and item aspect ratios (LAYT-04, D-08a)
+- [ ] 07-40: ScrollViewer drag/touch inertia, keyboard, ChangeView and scroll API (LAYT-05, CTRL-01)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 07-25: Scroll anchoring and scroll chaining (LAYT-05)
-- [ ] 07-26: ItemsStackPanel realisation on the ModernCollectionBasePanel core (LAYT-03)
+- [ ] 07-18: ScrollViewer EffectiveViewport, BringIntoView, focus, ScrollViewerAutomationPeer (LAYT-05, A11Y-01)
+- [ ] 07-37: LinedFlowLayout ItemsInfoRequested and fast path (LAYT-04, D-08a)
 
 **Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 07-25: Scroll anchoring and scroll chaining (LAYT-05)
+- [ ] 07-26: ItemsStackPanel realisation on the ModernCollectionBasePanel core (LAYT-03)
+- [ ] 07-38: LinedFlowLayout locked items and upstream tests (LAYT-04, D-08a)
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 07-19: Snap points and zoom (LAYT-05)
+- [ ] 07-39: ItemCollectionTransition family, TransitionManager, LinedFlowLayout transition provider (LAYT-04, D-08a; owner checkpoint on animation mechanism)
+- [ ] 07-41: ItemsStackPanel window movement, visible indices, items lookup (LAYT-03)
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 07-27: ItemsStackPanel recycling, collection changes, snap points (LAYT-03)
 - [ ] 07-30: ItemsRepeater ScrollViewer integration, ScrollHost, phasing, RepeaterAutomationPeer (LAYT-04)
 
-**Wave 10** *(blocked on Wave 9 completion)*
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 07-28: ItemsWrapGrid (LAYT-03)
 
-**Wave 11** *(blocked on Wave 10 completion)*
+**Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 07-29: OrientedVirtualizingPanel and VirtualizingStackPanel (LAYT-03)
 
-**Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 07-32: 100k-item stress harness and record, Phase 7 completion gate (LAYT-03, LAYT-04, CTRL-04)
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 07-32: 100k-item stress harness and record, Win32 mount, Phase 7 completion gate (LAYT-03, LAYT-04, CTRL-04)
 
 ### Phase 8: Controls Wave 2 - Interactive Controls and the Catalog
 **Goal**: Every Tier 2 control plus NavigationView and TabView behaves like WinUI under the ported Fluent theme and is shown in a control catalog on Skia Desktop that passes accessibility and theme checks.
