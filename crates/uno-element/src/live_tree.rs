@@ -162,6 +162,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         // A flyout whose placement target leaves the live tree closes
         // (`FlyoutBase::SetPlacementTarget` Unloaded handler, FlyoutBase_partial.cpp:2986-2990).
         crate::flyout_base::on_element_leaving(&element);
+        // A tooltip owner leaving the live tree cancels its timer, closes its tooltip and
+        // unregisters (Uno `OnOwnerUnloaded`, ToolTipService.cs:289-309; T-05-46).
+        crate::tool_tip_service::on_element_leaving(&element);
         // A leaving element loses its pointer captures (T-05-13); no PointerCaptureLost is
         // raised on a dead element (WinUI CleanPointerElementObject, InputServices.cpp:371).
         crate::pointer_capture::release_all_for_leaving(&element);

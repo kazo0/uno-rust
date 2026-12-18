@@ -273,10 +273,10 @@ fn tool_tip_property_changed(object: &DependencyObject, change: &PropertyChange)
         | PROP_TOOLTIP_VERTICALOFFSET
         | PROP_TOOLTIP_PLACEMENTRECT
         | PROP_TOOLTIP_PLACEMENT
-        | PROP_TOOLTIP_PLACEMENTTARGET => {
-            if is_open(&tooltip) {
-                perform_placement_internal(&tooltip);
-            }
+        | PROP_TOOLTIP_PLACEMENTTARGET
+            if is_open(&tooltip) =>
+        {
+            perform_placement_internal(&tooltip);
         }
         _ => {}
     }
