@@ -48,7 +48,7 @@ use uno_types::{Matrix, PointF, RectF, SizeF};
 use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_handler_record, remove_handler_record};
-use crate::keyboard_accelerator::KeyboardAcceleratorCollection;
+use crate::keyboard_accelerator::{KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs};
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use crate::transform::{IDENTITY_3X2, Transform, mat3x2_mul};
@@ -850,6 +850,16 @@ impl UIElement {
             Value::Object(collection.clone()),
         );
         collection
+    }
+
+    /// `UIElement.TryInvokeKeyboardAccelerator(args)` (`UIElement_Partial.cpp:1617`): searches
+    /// this element's subtree depth-first for a matching accelerator and sets `args.handled` on
+    /// a match. Locally scoped accelerators away from the focused element's chain are skipped.
+    pub fn try_invoke_keyboard_accelerator(
+        element: &Strong<DependencyObject>,
+        args: &mut ProcessKeyboardAcceleratorEventArgs,
+    ) {
+        crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(element, args);
     }
 }
 
