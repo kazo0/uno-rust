@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = []
+sample-edit = []
+
 [dependencies]
 uno-base.workspace = true
 uno-types.workspace = true

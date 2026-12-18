@@ -80,6 +80,8 @@ pub mod routed_event_args;
 pub mod rp_graph;
 pub mod rp_node;
 pub mod run;
+#[cfg(feature = "sample-edit")]
+pub mod sample_edit;
 pub mod scroll_content_presenter;
 pub mod shapes;
 pub mod simple_transitions;
@@ -188,6 +190,8 @@ pub use items_panel_template::{ItemsPanelTemplate, ItemsPanelTemplateError};
 pub use items_presenter::ItemsPresenter;
 pub use line_break::LineBreak;
 pub use run::Run;
+#[cfg(feature = "sample-edit")]
+pub use sample_edit::SampleEdit;
 pub use span::{Bold, Italic, Span, Underline};
 pub use layout_manager::{
     LayoutError, MAX_LAYOUT_ITERATIONS, WARNING_LAYOUT_ITERATIONS, size_changed_queue_len,
