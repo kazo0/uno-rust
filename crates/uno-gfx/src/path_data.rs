@@ -170,6 +170,26 @@ impl PathData {
         }
     }
 
+    /// Whether `point` is within half of `thickness` of the path outline (`CShape::HitTestStroke`
+    /// without Skia): the distance to the flattened outline is at most half the stroke width.
+    /// Miter/cap refinements beyond the half-width band are out of reach at this precision.
+    // ponytail: half-width band over the flattened outline; add cap/join geometry if a ported test needs it.
+    pub fn stroke_contains(&self, point: PointF, thickness: f32) -> bool {
+        if !thickness.is_finite() || thickness <= 0.0 {
+            return false;
+        }
+        let half = thickness * 0.5;
+        let half_sq = half * half;
+        for subpath in self.flatten_subpaths() {
+            for pair in subpath.windows(2) {
+                if distance_sq_to_segment(point, pair[0], pair[1]) <= half_sq {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Flattens the path into polylines, one per subpath, at [`FLATTEN_TOLERANCE`].
     fn flatten_subpaths(&self) -> Vec<Vec<PointF>> {
         let mut subpaths: Vec<Vec<PointF>> = Vec::new();
@@ -254,6 +274,19 @@ fn flush_subpath(current: &mut Vec<PointF>, subpaths: &mut Vec<Vec<PointF>>) {
     } else {
         current.clear();
     }
+}
+
+fn distance_sq_to_segment(point: PointF, a: PointF, b: PointF) -> f32 {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let length_sq = dx * dx + dy * dy;
+    if length_sq == 0.0 {
+        return (point.x - a.x).powi(2) + (point.y - a.y).powi(2);
+    }
+    let t = (((point.x - a.x) * dx + (point.y - a.y) * dy) / length_sq).clamp(0.0, 1.0);
+    let px = a.x + t * dx;
+    let py = a.y + t * dy;
+    (point.x - px).powi(2) + (point.y - py).powi(2)
 }
 
 fn distance_to_line(point: PointF, a: PointF, b: PointF) -> f32 {
@@ -427,4 +460,91 @@ fn crossing_count(subpath: &[PointF], point: PointF) -> i32 {
         }
     });
     count
+}
+
+#[cfg(test)]
+mod containment_tests {
+    use super::*;
+    use crate::drawing_enums::GeometryFillRule;
+
+    fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<PathCommand> {
+        vec![
+            PathCommand::MoveTo(PointF { x: x0, y: y0 }),
+            PathCommand::LineTo(PointF { x: x1, y: y0 }),
+            PathCommand::LineTo(PointF { x: x1, y: y1 }),
+            PathCommand::LineTo(PointF { x: x0, y: y1 }),
+            PathCommand::Close,
+        ]
+    }
+
+    fn nested(rule: GeometryFillRule) -> PathData {
+        let mut commands = rect(0.0, 0.0, 100.0, 100.0);
+        commands.extend(rect(25.0, 25.0, 75.0, 75.0));
+        PathData {
+            commands,
+            fill_rule: rule,
+        }
+    }
+
+    #[test]
+    fn fill_contains_non_zero_and_even_odd_nested_rectangles() {
+        let non_zero = nested(GeometryFillRule::NonZero);
+        assert!(non_zero.fill_contains(PointF { x: 10.0, y: 10.0 }, GeometryFillRule::NonZero));
+        assert!(non_zero.fill_contains(PointF { x: 50.0, y: 50.0 }, GeometryFillRule::NonZero));
+        assert!(!non_zero.fill_contains(PointF { x: 150.0, y: 50.0 }, GeometryFillRule::NonZero));
+
+        let even_odd = nested(GeometryFillRule::EvenOdd);
+        assert!(even_odd.fill_contains(PointF { x: 10.0, y: 10.0 }, GeometryFillRule::EvenOdd));
+        assert!(!even_odd.fill_contains(PointF { x: 50.0, y: 50.0 }, GeometryFillRule::EvenOdd));
+    }
+
+    #[test]
+    fn fill_contains_flattens_cubic_curves() {
+        // A circle approximated by four cubics (kappa), centre (50,50), radius 50.
+        let k = 0.552_284_8 * 50.0;
+        let data = PathData {
+            commands: vec![
+                PathCommand::MoveTo(PointF { x: 50.0, y: 0.0 }),
+                PathCommand::CubicTo {
+                    control1: PointF { x: 50.0 + k, y: 0.0 },
+                    control2: PointF { x: 100.0, y: 50.0 - k },
+                    end: PointF { x: 100.0, y: 50.0 },
+                },
+                PathCommand::CubicTo {
+                    control1: PointF { x: 100.0, y: 50.0 + k },
+                    control2: PointF { x: 50.0 + k, y: 100.0 },
+                    end: PointF { x: 50.0, y: 100.0 },
+                },
+                PathCommand::CubicTo {
+                    control1: PointF { x: 50.0 - k, y: 100.0 },
+                    control2: PointF { x: 0.0, y: 50.0 + k },
+                    end: PointF { x: 0.0, y: 50.0 },
+                },
+                PathCommand::CubicTo {
+                    control1: PointF { x: 0.0, y: 50.0 - k },
+                    control2: PointF { x: 50.0 - k, y: 0.0 },
+                    end: PointF { x: 50.0, y: 0.0 },
+                },
+                PathCommand::Close,
+            ],
+            fill_rule: GeometryFillRule::NonZero,
+        };
+        assert!(data.fill_contains(PointF { x: 50.0, y: 50.0 }, GeometryFillRule::NonZero));
+        assert!(data.fill_contains(PointF { x: 90.0, y: 50.0 }, GeometryFillRule::NonZero));
+        assert!(!data.fill_contains(PointF { x: 2.0, y: 2.0 }, GeometryFillRule::NonZero));
+    }
+
+    #[test]
+    fn stroke_contains_tracks_outline_and_half_width() {
+        let square = PathData {
+            commands: rect(0.0, 0.0, 100.0, 100.0),
+            fill_rule: GeometryFillRule::NonZero,
+        };
+        // On the top edge: within half the 10 px stroke; the centre is far outside the band.
+        assert!(square.stroke_contains(PointF { x: 50.0, y: 2.0 }, 10.0));
+        assert!(!square.stroke_contains(PointF { x: 50.0, y: 50.0 }, 10.0));
+        assert!(!square.stroke_contains(PointF { x: 50.0, y: 2.0 }, 0.0));
+        // Just outside the half-width band.
+        assert!(!square.stroke_contains(PointF { x: 50.0, y: 6.0 }, 10.0));
+    }
 }

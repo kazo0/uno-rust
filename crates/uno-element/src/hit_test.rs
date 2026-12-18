@@ -234,12 +234,11 @@ fn passes_clips(element: &DependencyObject, target: HitTarget) -> bool {
     }
     if is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index())
         && crate::border::has_rounded_corner_clip(element)
-        && !target
+    {
+        return target
             .sample_points()
             .into_iter()
-            .any(|point| crate::border::rounded_bounds_contains(element, point))
-    {
-        return false;
+            .any(|point| crate::border::rounded_bounds_contains(element, point));
     }
     true
 }
