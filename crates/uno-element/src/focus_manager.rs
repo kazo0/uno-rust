@@ -127,7 +127,7 @@ impl Default for FocusRootState {
 }
 
 impl FocusRootState {
-    fn focused_element(&self) -> Option<Strong<DependencyObject>> {
+    pub(crate) fn focused_element(&self) -> Option<Strong<DependencyObject>> {
         self.focused.as_ref().and_then(Weak::upgrade)
     }
 }
