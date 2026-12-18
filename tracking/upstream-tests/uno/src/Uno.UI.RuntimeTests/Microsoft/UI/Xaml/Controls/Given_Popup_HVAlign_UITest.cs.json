@@ -1,0 +1,12 @@
+{
+  "blob": "985e206f007be2cd7ef8c71db77a5c9c3d7e9b73",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Popup_HVAlign_UITest.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Popup_Opens_Without_PlacementTarget"
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "blob": "7a41a86e1b766843a5b16d20ad536549e68923a8",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/Given_Popup.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Check_Can_Reach_Main_Visual_Tree"
+    },
+    {
+      "disposition": "n/a:uno-only host back-button integration (SystemNavigationManager/BackButtonIntegration), not part of this milestone's host contract",
+      "name": "VerifyBackButtonClosesLightDismissPopup"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Logical_Parent_Is_Popup"
+    },
+    {
+      "disposition": "n/a:PopupPanel is Uno-only and not ported; the popup root plays its role in this port",
+      "name": "When_Child_Logical_Parents_Do_Not_Include_PopupPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Logical_Parents_Include_Popup"
+    },
+    {
+      "disposition": "n/a:the port has one parent link (the Popup); the popup root is an internal UIElement-typed layer, not a Canvas parent of the popup child (covered by crates/uno-element/tests/popup.rs when_child_logical_parent_is_popup)",
+      "name": "When_Child_Visual_Parent_Is_Canvas"
+    },
+    {
+      "disposition": "n/a:the port has one parent link (the Popup, the logical parent) returned by VisualTreeHelper.GetParent; the popup root is a visual layer with no parent link, so visual and logical parents cannot be distinguished (covered by crates/uno-element/tests/popup.rs when_child_logical_parent_is_popup)",
+      "name": "When_Child_Visual_Parents_Do_Not_Include_Popup"
+    },
+    {
+      "disposition": "n/a:PopupPanel is Uno-only and not ported; the popup root plays its role in this port",
+      "name": "When_Child_Visual_Parents_Do_Not_Include_PopupPanel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CloseLightDismissablePopups"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Closed_Immediately"
+    },
+    {
+      "disposition": "n/a:uno-only FeatureConfiguration.Popup.ConstrainByVisibleBounds and ScreenHelper.OverrideVisibleBounds; the port constrains every popup to the root bounds (D-10) with no separate visible-bounds inset",
+      "name": "When_ConstrainedByVisibleBounds"
+    },
+    {
+      "disposition": "awaiting:05-26:needs MenuFlyout and its Closing cancel hook (plan 05-26)",
+      "name": "When_Escape_Canceled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Escape_Handled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsLightDismissEnabled_Default"
+    },
+    {
+      "disposition": "n/a:uno-only host back-button integration (SystemNavigationManager.HasAnyBackHandlers), not part of this milestone's host contract",
+      "name": "When_LightDismiss_Popup_HasAnyBackHandlers_Transitions"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiple_Popups_Opened_Order_Is_Most_Recent_First"
+    },
+    {
+      "disposition": "n/a:uno-only host back-button integration (SystemNavigationManager.HasAnyBackHandlers), not part of this milestone's host contract",
+      "name": "When_NonLightDismiss_Popup_Does_Not_Register_BackListener"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Removed_From_VisualTree"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Window_Activated_Then_LightDismiss_Popup_Left_Open"
+    },
+    {
+      "disposition": "awaiting:05-20:Flyout not ported (plan 05-20)",
+      "name": "When_Window_Deactivated_And_Flyout_Closing_Canceled"
+    },
+    {
+      "disposition": "awaiting:phase6:window: needs the Window.Activated event and its handler ordering (06-08)",
+      "name": "When_Window_Deactivated_Then_Earlier_Handler_Sees_LightDismiss_Popup_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Window_Deactivated_Then_LightDismiss_Popup_Closed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Window_Deactivated_Then_LightDismiss_Popup_Without_Child_Left_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Window_Resized_Then_LightDismiss_Popup_Closed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_XamlRoot_Changed_Without_Resize_Then_LightDismiss_Popup_Left_Open"
+    }
+  ]
+}

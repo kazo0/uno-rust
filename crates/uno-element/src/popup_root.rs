@@ -253,10 +253,20 @@ fn offset_f64(popup: &DependencyObject, property: u32) -> f32 {
     }
 }
 
+/// A popup offset with non-finite values treated as zero (T-05-53: a non-finite offset must not
+/// produce a NaN position).
+fn finite_offset(popup: &DependencyObject, property: u32) -> f32 {
+    let value = offset_f64(popup, property);
+    if value.is_finite() { value } else { 0.0 }
+}
+
 /// `CPopupRoot::MeasureOverride` / `ArrangeOverride` (Popup.cpp:4043-4179): measures each open
-/// popup's child unconstrained and arranges it at the popup's position plus its offsets, sized
-/// to its desired size.
+/// popup's child unconstrained, positions it against its `PlacementTarget` when
+/// `DesiredPlacement` is set (Popup_Partial.cpp:975-1310) or at the popup's transform applied to
+/// its offsets, and arranges it at its desired size. Updates `ActualPlacement` and raises
+/// `ActualPlacementChanged` when it changed.
 pub(crate) fn layout(root: &ContentRoot) {
+    let root_size = root.size();
     for popup in open_popups(root.state()) {
         if !popup::is_open(&popup) {
             continue;
@@ -272,11 +282,19 @@ pub(crate) fn layout(root: &ContentRoot) {
             },
         );
         let desired = UIElement::desired_size(&child);
-        let position = child_position(
-            &popup,
-            offset_f64(&popup, PROP_POPUP_HORIZONTALOFFSET),
-            offset_f64(&popup, PROP_POPUP_VERTICALOFFSET),
-        );
+        let outcome = popup::calculate_placement(&popup, desired, root_size);
+        let h_offset = finite_offset(&popup, PROP_POPUP_HORIZONTALOFFSET);
+        let v_offset = finite_offset(&popup, PROP_POPUP_VERTICALOFFSET);
+        let position = match outcome.position {
+            // The placement position is in root coordinates; HorizontalOffset/VerticalOffset
+            // shift it (Popup_Partial.cpp:1258-1268 adds them to the calculated offset).
+            Some(position) => PointF {
+                x: position.x + h_offset,
+                y: position.y + v_offset,
+            },
+            None => child_position(&popup, h_offset, v_offset),
+        };
+        popup::apply_actual_placement(&popup, outcome.actual_placement);
         let mut rect = RectF {
             x: position.x,
             y: position.y,

@@ -9,6 +9,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Popup/Popup.WithPopupRoot.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Popup/Popup.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Primitives.Popup
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/Given_Popup.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Popup_HVAlign_UITest.cs
 //!
 //! `IsOpen` changes open or close the popup and raise `Opened` / `Closed` synchronously
 //! (`CPopup::SetValue`, Popup.cpp:176-207, `RaisePopupEvent`, Popup.cpp:2987-2995). Opening
@@ -38,13 +40,16 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    ENUM_LIGHTDISMISSOVERLAYMODE_ON, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
-    PROP_POPUP_CHILD, PROP_POPUP_HORIZONTALOFFSET, PROP_POPUP_ISLIGHTDISMISSENABLED,
-    PROP_POPUP_ISOPEN, PROP_POPUP_LIGHTDISMISSOVERLAYMODE, PROP_POPUP_VERTICALOFFSET, TYPE_POPUP,
+    ENUM_LIGHTDISMISSOVERLAYMODE_ON, EVENT_POPUP_ACTUALPLACEMENTCHANGED, EVENT_POPUP_CLOSED,
+    EVENT_POPUP_OPENED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_POPUP_ACTUALPLACEMENT,
+    PROP_POPUP_CHILD, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_HORIZONTALOFFSET,
+    PROP_POPUP_ISCONSTRAINEDTOROOTBOUNDS, PROP_POPUP_ISLIGHTDISMISSENABLED, PROP_POPUP_ISOPEN,
+    PROP_POPUP_LIGHTDISMISSOVERLAYMODE, PROP_POPUP_PLACEMENTTARGET,
+    PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS, PROP_POPUP_VERTICALOFFSET, TYPE_POPUP,
 };
 use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
-use uno_types::SizeF;
+use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_control::validate_content;
 use crate::content_root::{ContentRootState, most_recent_root_state, root_state_for_element};
@@ -85,11 +90,43 @@ pub(crate) struct PopupState {
     closing: bool,
     /// Tree-leave / root-reset close: no `Closed` event and no focus restore.
     suppress_events: bool,
+    /// `m_placementAndJustificationCalculated` with `m_calculatedMajorPlacement` and
+    /// `m_calculatedJustification`: the placement chosen on the first pass is reused until
+    /// `DesiredPlacement`/`PlacementTarget` change or the popup closes (Popup_Partial.cpp:
+    /// 1062-1067, 1163-1166, 189-191).
+    calculated_placement: Option<(MajorPlacement, PreferredJustification)>,
+}
+
+/// `Popup::MajorPlacementMode` (Popup_Partial.h:18-25).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MajorPlacement {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// `Popup::PreferredJustification` (Popup_Partial.h:27-35).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PreferredJustification {
+    HorizontalCenter,
+    VerticalCenter,
+    Top,
+    Bottom,
+    Left,
+    Right,
 }
 
 fn create_popup(type_index: TypeIndex) -> Strong<DependencyObject> {
     let popup = DependencyObject::with_type(type_index, &POPUP_VTABLE);
     popup.set_class_data(PopupState::default());
+    // D-10: every popup is in-window and constrained to the root bounds. WinUI's
+    // `Popup::get_IsConstrainedToRootBoundsImpl` (Popup_Partial.cpp:951-970) reports false only
+    // for a windowed popup; the deviation is tracking/deviations/05-19-popups-in-window-only.md.
+    let _ = popup.set_value_internal(
+        PropertyIndex(PROP_POPUP_ISCONSTRAINEDTOROOTBOUNDS),
+        Value::Bool(true),
+    );
     popup
 }
 
@@ -181,7 +218,17 @@ fn popup_validate_set(
     value: &Value,
 ) -> Result<(), PropertyError> {
     crate::framework_element::framework_element_validate_set(object, property, value)?;
-    validate_content(object, property, PropertyIndex(PROP_POPUP_CHILD), value)
+    validate_content(object, property, PropertyIndex(PROP_POPUP_CHILD), value)?;
+    // `CPopup::Open` (Popup.cpp:396-419): a popup with no parent and no XamlRoot has no popup
+    // root to open on; WinUI fails with `ERROR_POPUP_XAMLROOT_NOT_SET` and IsOpen stays false.
+    if property == PropertyIndex(PROP_POPUP_ISOPEN)
+        && matches!(value, Value::Bool(true))
+        && !is_open(object)
+        && opening_root_state_for(object).is_none()
+    {
+        return Err(PropertyError::InvalidValue);
+    }
+    Ok(())
 }
 
 fn popup_measure(_element: &DependencyObject, _available: SizeF) -> SizeF {
@@ -241,6 +288,17 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
         PROP_POPUP_HORIZONTALOFFSET | PROP_POPUP_VERTICALOFFSET if is_open(&popup) => {
             invalidate_popup_layout(&popup);
         }
+        // `Popup::OnPropertyChanged2` (Popup_Partial.cpp:190-262): either property invalidates
+        // the cached placement and re-runs placement.
+        PROP_POPUP_DESIREDPLACEMENT | PROP_POPUP_PLACEMENTTARGET => {
+            popup.class_data_mut::<PopupState, _>(|state| state.calculated_placement = None);
+            if is_open(&popup) {
+                invalidate_popup_layout(&popup);
+            }
+        }
+        // D-10: `ShouldConstrainToRootBounds` is accepted and has no effect;
+        // `IsConstrainedToRootBounds` stays true (deviation 05-19-popups-in-window-only).
+        PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS => {}
         _ => {}
     }
 }
@@ -300,8 +358,12 @@ fn invalidate_popup_layout(popup: &DependencyObject) {
 /// The content root a popup opening now belongs to: its live tree's root, else the most recent
 /// content root (Uno's `Unsafe_IslandsIncompatible_CoreWindowContentRoot` fallback,
 /// `Popup.Base.cs` `OnIsOpenChangedPartial`).
-fn opening_root_state(popup: &Strong<DependencyObject>) -> Option<Rc<ContentRootState>> {
+fn opening_root_state_for(popup: &DependencyObject) -> Option<Rc<ContentRootState>> {
     root_state_for_element(popup).or_else(most_recent_root_state)
+}
+
+fn opening_root_state(popup: &Strong<DependencyObject>) -> Option<Rc<ContentRootState>> {
+    opening_root_state_for(popup)
 }
 
 /// `CPopup::Open` (Popup.cpp:396-590).
@@ -324,6 +386,7 @@ fn open_popup(popup: &Strong<DependencyObject>) {
         state.focus_state_after_closing = FocusState::Unfocused;
         state.saved_focus = None;
         state.saved_focus_state = FocusState::Unfocused;
+        state.calculated_placement = None;
     });
 
     crate::popup_root::add_popup(&root_state, popup);
@@ -409,6 +472,9 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
         state.saved_focus = None;
         state.saved_focus_state = FocusState::Unfocused;
         state.closing = false;
+        // `Popup::OnPropertyChanged2` (Popup_Partial.cpp:189-191): closing invalidates the
+        // calculated placement and justification.
+        state.calculated_placement = None;
     });
 
     if !silent {
@@ -611,4 +677,561 @@ impl Popup {
 
     /// `LightDismissOverlayMode.On`.
     pub const LIGHT_DISMISS_OVERLAY_ON: i64 = ENUM_LIGHTDISMISSOVERLAYMODE_ON as i64;
+
+    /// `PopupPlacementMode.Auto` (0).
+    pub const PLACEMENT_AUTO: i64 = 0;
+    /// `PopupPlacementMode.Top` (1).
+    pub const PLACEMENT_TOP: i64 = 1;
+    /// `PopupPlacementMode.Bottom` (2).
+    pub const PLACEMENT_BOTTOM: i64 = 2;
+    /// `PopupPlacementMode.Left` (3).
+    pub const PLACEMENT_LEFT: i64 = 3;
+    /// `PopupPlacementMode.Right` (4).
+    pub const PLACEMENT_RIGHT: i64 = 4;
+    /// `PopupPlacementMode.TopEdgeAlignedLeft` (5).
+    pub const PLACEMENT_TOP_EDGE_ALIGNED_LEFT: i64 = 5;
+    /// `PopupPlacementMode.TopEdgeAlignedRight` (6).
+    pub const PLACEMENT_TOP_EDGE_ALIGNED_RIGHT: i64 = 6;
+    /// `PopupPlacementMode.BottomEdgeAlignedLeft` (7).
+    pub const PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT: i64 = 7;
+    /// `PopupPlacementMode.BottomEdgeAlignedRight` (8).
+    pub const PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT: i64 = 8;
+    /// `PopupPlacementMode.LeftEdgeAlignedTop` (9).
+    pub const PLACEMENT_LEFT_EDGE_ALIGNED_TOP: i64 = 9;
+    /// `PopupPlacementMode.LeftEdgeAlignedBottom` (10).
+    pub const PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM: i64 = 10;
+    /// `PopupPlacementMode.RightEdgeAlignedTop` (11).
+    pub const PLACEMENT_RIGHT_EDGE_ALIGNED_TOP: i64 = 11;
+    /// `PopupPlacementMode.RightEdgeAlignedBottom` (12).
+    pub const PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM: i64 = 12;
+
+    /// `Popup.PlacementTarget`.
+    pub fn placement_target(popup: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match popup.get_value(PropertyIndex(PROP_POPUP_PLACEMENTTARGET)) {
+            Value::Object(target) if is_ui_element(&target) => Some(target),
+            _ => None,
+        }
+    }
+
+    /// Sets `Popup.PlacementTarget`.
+    pub fn set_placement_target(
+        popup: &DependencyObject,
+        target: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        let value = match target {
+            Some(target) => Value::Object(target.clone()),
+            None => Value::Null,
+        };
+        popup.set_value(PropertyIndex(PROP_POPUP_PLACEMENTTARGET), value)
+    }
+
+    /// `Popup.DesiredPlacement` (`PopupPlacementMode`, default `Auto` = 0).
+    pub fn desired_placement(popup: &DependencyObject) -> i64 {
+        match popup.get_value(PropertyIndex(PROP_POPUP_DESIREDPLACEMENT)) {
+            Value::Enum(value) => value,
+            _ => Self::PLACEMENT_AUTO,
+        }
+    }
+
+    /// Sets `Popup.DesiredPlacement`.
+    pub fn set_desired_placement(
+        popup: &DependencyObject,
+        placement: i64,
+    ) -> Result<(), PropertyError> {
+        popup.set_value(
+            PropertyIndex(PROP_POPUP_DESIREDPLACEMENT),
+            Value::Enum(placement),
+        )
+    }
+
+    /// `Popup.ActualPlacement` (read-only; written by the placement pass).
+    pub fn actual_placement(popup: &DependencyObject) -> i64 {
+        match popup.get_value(PropertyIndex(PROP_POPUP_ACTUALPLACEMENT)) {
+            Value::Enum(value) => value,
+            _ => Self::PLACEMENT_AUTO,
+        }
+    }
+
+    /// `Popup.ShouldConstrainToRootBounds` (default true; D-10: accepted, no effect).
+    pub fn should_constrain_to_root_bounds(popup: &DependencyObject) -> bool {
+        prop_bool(popup, PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS)
+    }
+
+    /// Sets `Popup.ShouldConstrainToRootBounds`.
+    pub fn set_should_constrain_to_root_bounds(
+        popup: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        popup.set_value(
+            PropertyIndex(PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS),
+            Value::Bool(value),
+        )
+    }
+
+    /// `Popup.IsConstrainedToRootBounds` (D-10: always true in this port).
+    pub fn is_constrained_to_root_bounds(popup: &DependencyObject) -> bool {
+        prop_bool(popup, PROP_POPUP_ISCONSTRAINEDTOROOTBOUNDS)
+    }
+}
+
+/// `CPopup::OnKeyDown` -> `ClosePopupOnKeyEventIfNecessary` (Popup.cpp:3435-3445, 3558-3578):
+/// Escape raised on the popup is handled and closes it. `CPopup::OnClosing`'s flyout cancel
+/// hook (Popup.cpp:3579-3595) arrives with FlyoutBase (plan 05-20).
+pub(crate) fn handle_escape_key_down(popup: &Strong<DependencyObject>) -> bool {
+    if !is_popup(popup) {
+        return false;
+    }
+    if is_open(popup) {
+        set_focus_state_after_closing(popup, FocusState::Keyboard);
+        set_open(popup, false);
+    }
+    true
+}
+
+/// The result of one placement pass (`Popup::SetPositionFromPlacement`,
+/// Popup_Partial.cpp:975-1310).
+pub(crate) struct PlacementOutcome {
+    /// The child's root-space position (before `HorizontalOffset`/`VerticalOffset`) when the
+    /// popup is placed against its `PlacementTarget`; `None` when the popup places from its own
+    /// location plus its offsets (`DesiredPlacement` Auto, no target, or the child has no size).
+    pub(crate) position: Option<PointF>,
+    /// `ActualPlacement` after the pass: the calculated placement, or `DesiredPlacement` when no
+    /// placement was computed.
+    pub(crate) actual_placement: i64,
+}
+
+fn placement_target(popup: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match popup.get_value(PropertyIndex(PROP_POPUP_PLACEMENTTARGET)) {
+        Value::Object(target) if is_ui_element(&target) => Some(target),
+        _ => None,
+    }
+}
+
+fn flow_direction_rtl(popup: &DependencyObject) -> bool {
+    matches!(
+        popup.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1)
+    )
+}
+
+/// The target's root-space bounds (`CFrameworkElement::GetGlobalBoundsLogical` with
+/// `ignoreClipping = TRUE`, Popup_Partial.cpp:1035-1049): the axis-aligned box of the target's
+/// rendered size transformed to the tree root.
+fn element_root_bounds(element: &Strong<DependencyObject>) -> RectF {
+    let render = UIElement::render_size(element);
+    let desired = UIElement::desired_size(element);
+    let width = if render.width > 0.0 {
+        render.width
+    } else {
+        desired.width
+    };
+    let height = if render.height > 0.0 {
+        render.height
+    } else {
+        desired.height
+    };
+    let matrix = UIElement::transform_to_visual(element, None);
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for (px, py) in [
+        (0.0, 0.0),
+        (f64::from(width), 0.0),
+        (0.0, f64::from(height)),
+        (f64::from(width), f64::from(height)),
+    ] {
+        let x = matrix.m11 * px + matrix.m21 * py + matrix.offset_x;
+        let y = matrix.m12 * px + matrix.m22 * py + matrix.offset_y;
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x);
+        max_y = max_y.max(y);
+    }
+    RectF {
+        x: min_x as f32,
+        y: min_y as f32,
+        width: (max_x - min_x) as f32,
+        height: (max_y - min_y) as f32,
+    }
+}
+
+/// `Popup::GetMajorPlacementFromPlacement` (Popup_Partial.cpp:1465-1505). `None` for an
+/// unsupported value (`Auto` or outside the enum).
+fn major_placement_from(placement: i64, rtl: bool) -> Option<MajorPlacement> {
+    match placement {
+        Popup::PLACEMENT_TOP
+        | Popup::PLACEMENT_TOP_EDGE_ALIGNED_LEFT
+        | Popup::PLACEMENT_TOP_EDGE_ALIGNED_RIGHT => Some(MajorPlacement::Top),
+        Popup::PLACEMENT_BOTTOM
+        | Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT
+        | Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT => Some(MajorPlacement::Bottom),
+        Popup::PLACEMENT_LEFT
+        | Popup::PLACEMENT_LEFT_EDGE_ALIGNED_TOP
+        | Popup::PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM => Some(if rtl {
+            MajorPlacement::Right
+        } else {
+            MajorPlacement::Left
+        }),
+        Popup::PLACEMENT_RIGHT
+        | Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_TOP
+        | Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM => Some(if rtl {
+            MajorPlacement::Left
+        } else {
+            MajorPlacement::Right
+        }),
+        _ => None,
+    }
+}
+
+/// `Popup::GetJustificationFromPlacement` (Popup_Partial.cpp:1507-1549).
+fn justification_from(placement: i64, rtl: bool) -> Option<PreferredJustification> {
+    match placement {
+        Popup::PLACEMENT_TOP | Popup::PLACEMENT_BOTTOM => {
+            Some(PreferredJustification::HorizontalCenter)
+        }
+        Popup::PLACEMENT_LEFT | Popup::PLACEMENT_RIGHT => {
+            Some(PreferredJustification::VerticalCenter)
+        }
+        Popup::PLACEMENT_TOP_EDGE_ALIGNED_LEFT | Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT => {
+            Some(if rtl {
+                PreferredJustification::Right
+            } else {
+                PreferredJustification::Left
+            })
+        }
+        Popup::PLACEMENT_TOP_EDGE_ALIGNED_RIGHT | Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT => {
+            Some(if rtl {
+                PreferredJustification::Left
+            } else {
+                PreferredJustification::Right
+            })
+        }
+        Popup::PLACEMENT_LEFT_EDGE_ALIGNED_TOP | Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_TOP => {
+            Some(PreferredJustification::Top)
+        }
+        Popup::PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM
+        | Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM => Some(PreferredJustification::Bottom),
+        _ => None,
+    }
+}
+
+/// `Popup::SetPositionFromMajorPlacementAndJustification` (Popup_Partial.cpp:1334-1386).
+fn position_from_placement(
+    child_size: SizeF,
+    target_bounds: RectF,
+    rtl: bool,
+    major: MajorPlacement,
+    justification: PreferredJustification,
+) -> PointF {
+    let mut x = 0.0f32;
+    let mut y = 0.0f32;
+    match major {
+        MajorPlacement::Top => y = target_bounds.y - child_size.height,
+        MajorPlacement::Bottom => y = target_bounds.y + target_bounds.height,
+        MajorPlacement::Left => x = target_bounds.x - child_size.width,
+        MajorPlacement::Right => x = target_bounds.x + target_bounds.width,
+    }
+    match justification {
+        PreferredJustification::HorizontalCenter => {
+            x = target_bounds.x + target_bounds.width / 2.0 - child_size.width / 2.0;
+        }
+        PreferredJustification::Left => x = target_bounds.x,
+        PreferredJustification::Right => {
+            x = target_bounds.x + target_bounds.width - child_size.width;
+        }
+        PreferredJustification::VerticalCenter => {
+            y = target_bounds.y + target_bounds.height / 2.0 - child_size.height / 2.0;
+        }
+        PreferredJustification::Top => y = target_bounds.y,
+        PreferredJustification::Bottom => {
+            y = target_bounds.y + target_bounds.height - child_size.height;
+        }
+    }
+    // RTL positions the top-right corner of the popup (Popup_Partial.cpp:1380-1384).
+    if rtl {
+        x += child_size.width;
+    }
+    PointF { x, y }
+}
+
+/// `Popup::FlipMajorPlacementAndJustificationIfOutOfBounds` (Popup_Partial.cpp:1388-1463).
+fn flip_if_out_of_bounds(
+    major: &mut MajorPlacement,
+    justification: &mut PreferredJustification,
+    position: PointF,
+    child_size: SizeF,
+    available: RectF,
+) -> bool {
+    let mut changed = false;
+    if position.x + child_size.width > available.x + available.width {
+        if *major == MajorPlacement::Right {
+            *major = MajorPlacement::Left;
+            changed = true;
+        }
+        if *justification == PreferredJustification::Left {
+            *justification = PreferredJustification::Right;
+            changed = true;
+        }
+    } else if position.x < available.x {
+        if *major == MajorPlacement::Left {
+            *major = MajorPlacement::Right;
+            changed = true;
+        }
+        if *justification == PreferredJustification::Right {
+            *justification = PreferredJustification::Left;
+            changed = true;
+        }
+    }
+    if position.y < available.y {
+        if *major == MajorPlacement::Top {
+            *major = MajorPlacement::Bottom;
+            changed = true;
+        }
+        if *justification == PreferredJustification::Bottom {
+            *justification = PreferredJustification::Top;
+            changed = true;
+        }
+    } else if position.y + child_size.height > available.y + available.height {
+        if *major == MajorPlacement::Bottom {
+            *major = MajorPlacement::Top;
+            changed = true;
+        }
+        if *justification == PreferredJustification::Top {
+            *justification = PreferredJustification::Bottom;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// `Popup::GetPlacementFromMajorPlacementAndJustification` (Popup_Partial.cpp:1551-1679).
+fn placement_from(
+    major: MajorPlacement,
+    justification: PreferredJustification,
+    rtl: bool,
+) -> i64 {
+    match major {
+        MajorPlacement::Top => match justification {
+            PreferredJustification::HorizontalCenter => Popup::PLACEMENT_TOP,
+            PreferredJustification::Left => {
+                if rtl {
+                    Popup::PLACEMENT_TOP_EDGE_ALIGNED_RIGHT
+                } else {
+                    Popup::PLACEMENT_TOP_EDGE_ALIGNED_LEFT
+                }
+            }
+            PreferredJustification::Right => {
+                if rtl {
+                    Popup::PLACEMENT_TOP_EDGE_ALIGNED_LEFT
+                } else {
+                    Popup::PLACEMENT_TOP_EDGE_ALIGNED_RIGHT
+                }
+            }
+            _ => Popup::PLACEMENT_AUTO,
+        },
+        MajorPlacement::Bottom => match justification {
+            PreferredJustification::HorizontalCenter => Popup::PLACEMENT_BOTTOM,
+            PreferredJustification::Left => {
+                if rtl {
+                    Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT
+                } else {
+                    Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT
+                }
+            }
+            PreferredJustification::Right => {
+                if rtl {
+                    Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT
+                } else {
+                    Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT
+                }
+            }
+            _ => Popup::PLACEMENT_AUTO,
+        },
+        MajorPlacement::Left => {
+            let edge_aligned_top = if rtl {
+                Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_TOP
+            } else {
+                Popup::PLACEMENT_LEFT_EDGE_ALIGNED_TOP
+            };
+            let edge_aligned_bottom = if rtl {
+                Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM
+            } else {
+                Popup::PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM
+            };
+            let centered = if rtl {
+                Popup::PLACEMENT_RIGHT
+            } else {
+                Popup::PLACEMENT_LEFT
+            };
+            match justification {
+                PreferredJustification::VerticalCenter => centered,
+                PreferredJustification::Top => edge_aligned_top,
+                PreferredJustification::Bottom => edge_aligned_bottom,
+                _ => Popup::PLACEMENT_AUTO,
+            }
+        }
+        MajorPlacement::Right => {
+            let edge_aligned_top = if rtl {
+                Popup::PLACEMENT_LEFT_EDGE_ALIGNED_TOP
+            } else {
+                Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_TOP
+            };
+            let edge_aligned_bottom = if rtl {
+                Popup::PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM
+            } else {
+                Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM
+            };
+            let centered = if rtl {
+                Popup::PLACEMENT_LEFT
+            } else {
+                Popup::PLACEMENT_RIGHT
+            };
+            match justification {
+                PreferredJustification::VerticalCenter => centered,
+                PreferredJustification::Top => edge_aligned_top,
+                PreferredJustification::Bottom => edge_aligned_bottom,
+                _ => Popup::PLACEMENT_AUTO,
+            }
+        }
+    }
+}
+
+/// `Popup::SetPositionFromPlacement` (Popup_Partial.cpp:975-1310): computes the child's
+/// root-space position from `PlacementTarget` and `DesiredPlacement`, flips when the preferred
+/// side does not fit in the root bounds (`FlyoutBase::CalculateAvailableWindowRect` with the
+/// in-window content bounds: `(0, 0, root size)`), and returns the `ActualPlacement`.
+pub(crate) fn calculate_placement(
+    popup: &DependencyObject,
+    child_size: SizeF,
+    root_size: SizeF,
+) -> PlacementOutcome {
+    let desired = match popup.get_value(PropertyIndex(PROP_POPUP_DESIREDPLACEMENT)) {
+        Value::Enum(value) => value,
+        _ => Popup::PLACEMENT_AUTO,
+    };
+    let mut actual = desired;
+    let mut position = None;
+
+    let inputs_finite = child_size.width.is_finite()
+        && child_size.height.is_finite()
+        && root_size.width.is_finite()
+        && root_size.height.is_finite()
+        && root_size.width > 0.0
+        && root_size.height > 0.0;
+
+    if is_open(popup)
+        && inputs_finite
+        && child_size.width > 0.0
+        && child_size.height > 0.0
+        && desired != Popup::PLACEMENT_AUTO
+        && let Some(target) = placement_target(popup)
+    {
+        let rtl = flow_direction_rtl(popup);
+        let target_bounds = element_root_bounds(&target);
+        let target_finite = target_bounds.x.is_finite()
+            && target_bounds.y.is_finite()
+            && target_bounds.width.is_finite()
+            && target_bounds.height.is_finite();
+        let derived = major_placement_from(desired, rtl)
+            .zip(justification_from(desired, rtl));
+        if target_finite && let Some((derived_major, derived_justification)) = derived {
+            let available = RectF {
+                x: 0.0,
+                y: 0.0,
+                width: root_size.width,
+                height: root_size.height,
+            };
+            let cached = popup
+                .class_data::<PopupState, _>(|state| state.calculated_placement)
+                .flatten();
+            let (major, justification, pos) = match cached {
+                Some((major, justification)) => {
+                    // `m_placementAndJustificationCalculated`: the chosen placement is reused
+                    // and only checked for bounds; the flip does not change the reported
+                    // placement (Popup_Partial.cpp:1062-1096).
+                    let pos =
+                        position_from_placement(child_size, target_bounds, rtl, major, justification);
+                    let (mut dummy_major, mut dummy_justification) = (major, justification);
+                    flip_if_out_of_bounds(
+                        &mut dummy_major,
+                        &mut dummy_justification,
+                        pos,
+                        child_size,
+                        available,
+                    );
+                    (major, justification, pos)
+                }
+                None => {
+                    let (mut major, mut justification) = (derived_major, derived_justification);
+                    let mut pos = position_from_placement(
+                        child_size,
+                        target_bounds,
+                        rtl,
+                        major,
+                        justification,
+                    );
+                    let changed = flip_if_out_of_bounds(
+                        &mut major,
+                        &mut justification,
+                        pos,
+                        child_size,
+                        available,
+                    );
+                    if changed {
+                        pos = position_from_placement(
+                            child_size,
+                            target_bounds,
+                            rtl,
+                            major,
+                            justification,
+                        );
+                        // WinUI re-checks bounds after flipping and may move a placement target
+                        // that is itself in an absolute popup (Popup_Partial.cpp:1141-1245); the
+                        // parent-popup adjustment is not ported. The position is not recomputed
+                        // after this second flip, as in Popup_Partial.cpp:1148-1160.
+                        flip_if_out_of_bounds(
+                            &mut major,
+                            &mut justification,
+                            pos,
+                            child_size,
+                            available,
+                        );
+                    }
+                    popup.class_data_mut::<PopupState, _>(|state| {
+                        state.calculated_placement = Some((major, justification));
+                    });
+                    (major, justification, pos)
+                }
+            };
+            actual = placement_from(major, justification, rtl);
+            if pos.x.is_finite() && pos.y.is_finite() {
+                position = Some(pos);
+            }
+        }
+    }
+
+    PlacementOutcome {
+        position,
+        actual_placement: actual,
+    }
+}
+
+/// Updates `Popup.ActualPlacement` and raises `ActualPlacementChanged` when it changed
+/// (Popup_Partial.cpp:1286-1305). Runs after the placement pass; no borrow is held.
+pub(crate) fn apply_actual_placement(popup: &Strong<DependencyObject>, actual: i64) {
+    let current = match popup.get_value(PropertyIndex(PROP_POPUP_ACTUALPLACEMENT)) {
+        Value::Enum(value) => value,
+        _ => Popup::PLACEMENT_AUTO,
+    };
+    if current == actual {
+        return;
+    }
+    let _ = popup.set_value_internal(
+        PropertyIndex(PROP_POPUP_ACTUALPLACEMENT),
+        Value::Enum(actual),
+    );
+    if is_open(popup) {
+        raise_popup_event(popup, EVENT_POPUP_ACTUALPLACEMENTCHANGED);
+    }
 }

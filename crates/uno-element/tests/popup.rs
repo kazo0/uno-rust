@@ -14,18 +14,20 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, ContentControl, EventIndex, FocusManager, FocusState, Grid, Panel, Popup,
-    RoutedEventArgs, StackPanel, UIElement, UIElementCollection, top_most_element_at,
-    window_input,
+    Border, CompositeTransform, ContentControl, EventIndex, FocusManager, FocusState,
+    FrameworkElement, Grid, Panel, Popup, RoutedEventArgs, StackPanel, UIElement,
+    UIElementCollection, VisualTreeHelper, top_most_element_at, window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
 use uno_meta::tables::{
-    EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED, EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND,
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
+    EVENT_POPUP_ACTUALPLACEMENTCHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
+    EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_UIELEMENT_RENDERTRANSFORM,
+    PROP_UIELEMENT_RENDERTRANSFORMORIGIN,
 };
-use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Point, SizeF, Thickness};
 
 const TS: u64 = 1_000_000;
@@ -36,6 +38,8 @@ thread_local! {
     static OPENED_LOG: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     static CLOSED_LOG: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     static PRESSED_LOG: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    /// `ActualPlacement` read at each `ActualPlacementChanged` raise.
+    static ACTUAL_PLACEMENT_LOG: RefCell<Vec<i64>> = const { RefCell::new(Vec::new()) };
     /// A popup the Opened handler closes (ctx label 99) or the Closed handler re-opens.
     static REENTRANT_POPUP: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     /// 1: the Opened handler sets IsOpen = false; 2: the Closed handler sets IsOpen = true.
@@ -54,6 +58,7 @@ fn reset_logs() {
     OPENED_LOG.with(|log| log.borrow_mut().clear());
     CLOSED_LOG.with(|log| log.borrow_mut().clear());
     PRESSED_LOG.with(|log| log.borrow_mut().clear());
+    ACTUAL_PLACEMENT_LOG.with(|log| log.borrow_mut().clear());
     REENTRANT_POPUP.with(|slot| *slot.borrow_mut() = None);
     REENTRANT_ACTION.with(|action| action.set(0));
 }
@@ -68,6 +73,41 @@ fn closed_log() -> Vec<usize> {
 
 fn pressed_log() -> Vec<usize> {
     PRESSED_LOG.with(|log| log.borrow().clone())
+}
+
+fn actual_placement_log() -> Vec<i64> {
+    ACTUAL_PLACEMENT_LOG.with(|log| log.borrow().clone())
+}
+
+extern "C" fn on_actual_placement_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    ACTUAL_PLACEMENT_LOG.with(|log| log.borrow_mut().push(Popup::actual_placement(sender)));
+}
+
+fn attach_actual_placement(popup: &Strong<DependencyObject>) {
+    UIElement::add_handler(
+        popup,
+        EventIndex(EVENT_POPUP_ACTUALPLACEMENTCHANGED),
+        on_actual_placement_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+/// The element's root-space rectangle `(x, y, width, height)`.
+fn root_rect(element: &Strong<DependencyObject>) -> (f32, f32, f32, f32) {
+    let matrix = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    (
+        matrix.offset_x as f32,
+        matrix.offset_y as f32,
+        size.width,
+        size.height,
+    )
 }
 
 extern "C" fn on_opened(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
@@ -1039,4 +1079,986 @@ fn when_undismissible_popup_outside_tap_clicks_through_without_dismissing() {
 
     Popup::set_is_open(&popup, false).expect("close");
     assert!(!Popup::is_open(&popup));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 1: target placement, the in-window constraint (D-10), GetOpenPopups and the remaining
+// Uno popup tests. Written from WinUI `Popup_Partial.cpp` (`SetPositionFromPlacement` :975-1310,
+// `SetPositionFromMajorPlacementAndJustification` :1334-1386,
+// `FlipMajorPlacementAndJustificationIfOutOfBounds` :1388-1463,
+// `GetMajorPlacementFromPlacement` :1465, `GetJustificationFromPlacement` :1507,
+// `GetPlacementFromMajorPlacementAndJustification` :1551,
+// `get_IsConstrainedToRootBoundsImpl` :951-970) and `VisualTreeHelper.cpp` (`GetOpenPopups`
+// :168, `GetOpenPopupsForXamlRoot` :191, `GetOpenPopupsStatic` :658).
+// ---------------------------------------------------------------------------------------------
+
+/// `SetPositionFromPlacement` (Popup_Partial.cpp:975-1310): with `PlacementTarget` set, every
+/// `DesiredPlacement` value places the child around the target; a target centred in a large root
+/// fits on every side, so no flip occurs and `ActualPlacement` is the desired placement.
+#[test]
+fn placement_target_positions_child_for_each_desired_placement() {
+    reset_logs();
+    let root = window(400.0, 400.0);
+    let grid = Grid::create();
+    let target = fixed_border(190.0, 190.0, 20.0, 20.0);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    // target bounds (190, 190, 20, 20); child 100x60; available rect (0, 0, 400, 400).
+    let cases: [(i64, i64, (f32, f32)); 12] = [
+        (Popup::PLACEMENT_TOP, Popup::PLACEMENT_TOP, (150.0, 130.0)),
+        (Popup::PLACEMENT_BOTTOM, Popup::PLACEMENT_BOTTOM, (150.0, 210.0)),
+        (Popup::PLACEMENT_LEFT, Popup::PLACEMENT_LEFT, (90.0, 170.0)),
+        (Popup::PLACEMENT_RIGHT, Popup::PLACEMENT_RIGHT, (210.0, 170.0)),
+        (
+            Popup::PLACEMENT_TOP_EDGE_ALIGNED_LEFT,
+            Popup::PLACEMENT_TOP_EDGE_ALIGNED_LEFT,
+            (190.0, 130.0),
+        ),
+        (
+            Popup::PLACEMENT_TOP_EDGE_ALIGNED_RIGHT,
+            Popup::PLACEMENT_TOP_EDGE_ALIGNED_RIGHT,
+            (110.0, 130.0),
+        ),
+        (
+            Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT,
+            Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT,
+            (190.0, 210.0),
+        ),
+        (
+            Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT,
+            Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT,
+            (110.0, 210.0),
+        ),
+        (
+            Popup::PLACEMENT_LEFT_EDGE_ALIGNED_TOP,
+            Popup::PLACEMENT_LEFT_EDGE_ALIGNED_TOP,
+            (90.0, 190.0),
+        ),
+        (
+            Popup::PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM,
+            Popup::PLACEMENT_LEFT_EDGE_ALIGNED_BOTTOM,
+            (90.0, 150.0),
+        ),
+        (
+            Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_TOP,
+            Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_TOP,
+            (210.0, 190.0),
+        ),
+        (
+            Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM,
+            Popup::PLACEMENT_RIGHT_EDGE_ALIGNED_BOTTOM,
+            (210.0, 150.0),
+        ),
+    ];
+    for (desired, expected_actual, (x, y)) in cases {
+        let child = sized_border(100.0, 60.0);
+        let popup = Popup::create();
+        Popup::set_child(&popup, Some(&child)).expect("child");
+        Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+        Popup::set_desired_placement(&popup, desired).expect("DesiredPlacement");
+        support::append_child(&grid, &popup);
+        root.layout().expect("layout");
+
+        Popup::set_is_open(&popup, true).expect("open");
+        root.layout().expect("layout");
+        assert_eq!(
+            root_rect(&child),
+            (x, y, 100.0, 60.0),
+            "root-space rect for desired placement {desired}"
+        );
+        assert_eq!(
+            Popup::actual_placement(&popup),
+            expected_actual,
+            "ActualPlacement for desired placement {desired}"
+        );
+        Popup::set_is_open(&popup, false).expect("close");
+    }
+}
+
+/// `FlipMajorPlacementAndJustificationIfOutOfBounds` (Popup_Partial.cpp:1388-1463): a desired
+/// side that does not fit flips to the opposite side; `ActualPlacementChanged`
+/// (Popup_Partial.cpp:1286-1305) is raised once per change and not when the placement stays.
+#[test]
+fn placement_flips_when_desired_side_does_not_fit_and_raises_actual_placement_changed() {
+    reset_logs();
+    let root = window(400.0, 400.0);
+    let grid = Grid::create();
+    let target = fixed_border(190.0, 370.0, 20.0, 20.0);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let child = sized_border(100.0, 60.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+    Popup::set_desired_placement(&popup, Popup::PLACEMENT_BOTTOM).expect("DesiredPlacement");
+    support::append_child(&grid, &popup);
+    root.layout().expect("layout");
+    attach_actual_placement(&popup);
+
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    // Bottom at y = 370 + 20 = 390 does not fit (390 + 60 > 400), so it flips to Top at 310.
+    assert_eq!(root_rect(&child), (150.0, 310.0, 100.0, 60.0));
+    assert_eq!(Popup::actual_placement(&popup), Popup::PLACEMENT_TOP);
+    assert_eq!(
+        actual_placement_log(),
+        vec![Popup::PLACEMENT_TOP],
+        "one ActualPlacementChanged for the change from Auto"
+    );
+
+    // A second layout pass with nothing changed raises nothing.
+    root.layout().expect("layout");
+    assert_eq!(actual_placement_log(), vec![Popup::PLACEMENT_TOP]);
+
+    // The target moves to the top edge: the cached (Top, HorizontalCenter) is reused and only
+    // bounds-checked (Popup_Partial.cpp:1062-1096), so the child follows the target on the same
+    // side (y = 5 - 60 = -55), ActualPlacement stays Top and no event is raised.
+    let top_margin = Thickness {
+        left: 190.0,
+        top: 5.0,
+        right: 0.0,
+        bottom: 0.0,
+    };
+    support::set_thickness(&target, PROP_FRAMEWORKELEMENT_MARGIN, top_margin);
+    root.layout().expect("layout");
+    assert_eq!(root_rect(&child), (150.0, -55.0, 100.0, 60.0));
+    assert_eq!(Popup::actual_placement(&popup), Popup::PLACEMENT_TOP);
+    assert_eq!(actual_placement_log(), vec![Popup::PLACEMENT_TOP]);
+
+    // Back at the bottom edge, then a DesiredPlacement change invalidates the cache
+    // (Popup_Partial.cpp:196-198): Right fits at (210, 350) and ActualPlacement changes.
+    support::set_thickness(
+        &target,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness {
+            left: 190.0,
+            top: 370.0,
+            right: 0.0,
+            bottom: 0.0,
+        },
+    );
+    root.layout().expect("layout");
+    assert_eq!(root_rect(&child), (150.0, 310.0, 100.0, 60.0));
+    assert_eq!(actual_placement_log(), vec![Popup::PLACEMENT_TOP]);
+
+    Popup::set_desired_placement(&popup, Popup::PLACEMENT_RIGHT).expect("DesiredPlacement");
+    root.layout().expect("layout");
+    assert_eq!(root_rect(&child), (210.0, 350.0, 100.0, 60.0));
+    assert_eq!(Popup::actual_placement(&popup), Popup::PLACEMENT_RIGHT);
+    assert_eq!(
+        actual_placement_log(),
+        vec![Popup::PLACEMENT_TOP, Popup::PLACEMENT_RIGHT]
+    );
+}
+
+/// `SetPositionFromPlacement` (Popup_Partial.cpp:1012-1046, 1270-1284): with `DesiredPlacement`
+/// unset (`Auto`), the popup places from its own location plus its offsets even when a
+/// `PlacementTarget` is set, and `ActualPlacement` reports `Auto`.
+#[test]
+fn desired_placement_auto_uses_popup_location_plus_offsets() {
+    reset_logs();
+    let root = window(400.0, 400.0);
+    let grid = Grid::create();
+    let target = fixed_border(190.0, 190.0, 20.0, 20.0);
+    support::append_child(&grid, &target);
+    let child = sized_border(100.0, 60.0);
+    let popup = popup_with_child(&child, 40.0, 30.0, false);
+    Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(
+        root_rect(&child),
+        (40.0, 30.0, 100.0, 60.0),
+        "Auto places from the popup's own location plus offsets"
+    );
+    assert_eq!(Popup::actual_placement(&popup), Popup::PLACEMENT_AUTO);
+}
+
+/// `PopupRoot::ArrangeOverride` applies the popup's transform to the root to its offsets
+/// (Popup.cpp:4116-4179; 05-19 placement decision), at a root rasterization scale of 1.5.
+#[test]
+fn popup_offsets_follow_popup_render_transform_at_scale() {
+    reset_logs();
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 450.0,
+            height: 450.0,
+        },
+        1.5,
+    );
+    let grid = Grid::create();
+    let child = sized_border(100.0, 50.0);
+    let popup = popup_with_child(&child, 20.0, 15.0, false);
+    let transform = CompositeTransform::create();
+    CompositeTransform::set_scale_x(&transform, 2.0).expect("ScaleX");
+    CompositeTransform::set_scale_y(&transform, 2.0).expect("ScaleY");
+    CompositeTransform::set_translate_x(&transform, 10.0).expect("TranslateX");
+    CompositeTransform::set_translate_y(&transform, 20.0).expect("TranslateY");
+    popup
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM),
+            Value::Object(transform),
+        )
+        .expect("RenderTransform");
+    popup
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN),
+            Value::Struct(StructValue::Point(Point { x: 0.0, y: 0.0 })),
+        )
+        .expect("RenderTransformOrigin");
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    // (20, 15) scaled by 2 and translated by (10, 20) = (50, 50); the 1.5 root scale rounds to
+    // device pixels, and 50 * 1.5 is integral.
+    assert_eq!(root_rect(&child), (50.0, 50.0, 100.0, 50.0));
+}
+
+/// `Popup::OnPlacementTargetLayoutUpdated` (Popup_Partial.cpp:1681-1686): the popup is
+/// positioned against the target's current bounds, so a target moving by layout carries the
+/// child on the next layout pass.
+#[test]
+fn popup_child_follows_placement_target_moving_by_layout() {
+    reset_logs();
+    let root = window(400.0, 400.0);
+    let grid = Grid::create();
+    let target = fixed_border(100.0, 100.0, 20.0, 20.0);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let child = sized_border(100.0, 60.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+    Popup::set_desired_placement(&popup, Popup::PLACEMENT_BOTTOM).expect("DesiredPlacement");
+    support::append_child(&grid, &popup);
+    root.layout().expect("layout");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(root_rect(&child), (60.0, 120.0, 100.0, 60.0));
+
+    support::set_thickness(
+        &target,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness {
+            left: 250.0,
+            top: 200.0,
+            right: 0.0,
+            bottom: 0.0,
+        },
+    );
+    root.layout().expect("layout");
+    assert_eq!(
+        root_rect(&child),
+        (210.0, 220.0, 100.0, 60.0),
+        "the child follows the moved target on the next layout pass"
+    );
+}
+
+/// D-10: `ShouldConstrainToRootBounds = false` is accepted and has no effect;
+/// `IsConstrainedToRootBounds` reports true (deviation
+/// `tracking/deviations/05-19-popups-in-window-only.md`).
+#[test]
+fn should_constrain_to_root_bounds_false_is_accepted_and_is_constrained_reports_true() {
+    reset_logs();
+    let root = window(400.0, 400.0);
+    let grid = Grid::create();
+    let target = fixed_border(190.0, 190.0, 20.0, 20.0);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let child = sized_border(100.0, 60.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+    Popup::set_desired_placement(&popup, Popup::PLACEMENT_BOTTOM).expect("DesiredPlacement");
+    assert!(Popup::should_constrain_to_root_bounds(&popup), "default is true");
+    assert!(Popup::is_constrained_to_root_bounds(&popup));
+    Popup::set_should_constrain_to_root_bounds(&popup, false)
+        .expect("ShouldConstrainToRootBounds=false is accepted");
+    assert!(!Popup::should_constrain_to_root_bounds(&popup));
+    assert!(
+        Popup::is_constrained_to_root_bounds(&popup),
+        "D-10: in-window only, so IsConstrainedToRootBounds still reports true"
+    );
+
+    support::append_child(&grid, &popup);
+    root.layout().expect("layout");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(
+        root_rect(&child),
+        (150.0, 210.0, 100.0, 60.0),
+        "layout is identical to the constrained default"
+    );
+    assert_eq!(Popup::actual_placement(&popup), Popup::PLACEMENT_BOTTOM);
+}
+
+/// A child larger than the root: Popup.cpp measures the child unconstrained and arranges it at
+/// its desired size; the flip sequence runs but cannot make it fit (Popup_Partial.cpp:1131-1166),
+/// and the in-window surface clips it (D-10).
+#[test]
+fn popup_child_larger_than_root_is_measured_unconstrained_and_positioned_by_placement() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    let target = fixed_border(140.0, 140.0, 20.0, 20.0);
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let child = sized_border(500.0, 500.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+    Popup::set_desired_placement(&popup, Popup::PLACEMENT_BOTTOM).expect("DesiredPlacement");
+    support::append_child(&grid, &popup);
+    root.layout().expect("layout");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+
+    // Bottom at (-100, 160): the child does not fit below (160 + 500 > 300) so the first pass
+    // flips Bottom -> Top -> Bottom (Popup_Partial.cpp:1131-1166) and caches Bottom; the pass
+    // after the arrange reuses the cached Bottom placement and positions the child at
+    // (-100, 160). The child is measured unconstrained and arranged at its 500x500 desired size;
+    // the in-window surface clips it (D-10).
+    assert_eq!(root_rect(&child), (-100.0, 160.0, 500.0, 500.0));
+    assert_eq!(Popup::actual_placement(&popup), Popup::PLACEMENT_BOTTOM);
+}
+
+/// `VisualTreeHelper.GetOpenPopupsForXamlRoot` / `GetOpenPopups` (`VisualTreeHelper.cpp:168-207,
+/// 658-693`): open popups are listed most recently opened first, closing removes them, and a
+/// popup of another root is not listed.
+#[test]
+fn get_open_popups_for_xaml_root_lists_open_popups_topmost_first() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup_a = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, false);
+    let popup_b = popup_with_child(&sized_border(40.0, 40.0), 60.0, 10.0, false);
+    support::append_child(&grid, &popup_a);
+    support::append_child(&grid, &popup_b);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let xaml_root = root.content_root().xaml_root();
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).is_empty());
+
+    Popup::set_is_open(&popup_a, true).expect("A open");
+    Popup::set_is_open(&popup_b, true).expect("B open");
+    let open = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root);
+    assert_eq!(open.len(), 2);
+    assert!(open[0].ptr_eq(&popup_b), "most recently opened popup first");
+    assert!(open[1].ptr_eq(&popup_a));
+    let open_root = VisualTreeHelper::get_open_popups(&root.content_root());
+    assert_eq!(open_root.len(), 2);
+    assert!(open_root[0].ptr_eq(&popup_b), "GetOpenPopups uses the same order");
+
+    Popup::set_is_open(&popup_b, false).expect("B close");
+    let open = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root);
+    assert_eq!(open.len(), 1);
+    assert!(open[0].ptr_eq(&popup_a));
+
+    let other = window(300.0, 300.0);
+    let other_grid = Grid::create();
+    support::append_child(&other_grid, &sized_border(300.0, 300.0));
+    let other_popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, false);
+    support::append_child(&other_grid, &other_popup);
+    other.set_content(&other_grid);
+    other.layout().expect("layout");
+    Popup::set_is_open(&other_popup, true).expect("other open");
+    assert_eq!(
+        VisualTreeHelper::get_open_popups_for_xaml_root(&other.content_root().xaml_root()).len(),
+        1
+    );
+    let open = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root);
+    assert_eq!(open.len(), 1);
+    assert!(open[0].ptr_eq(&popup_a), "a popup of another root is not listed");
+
+    Popup::set_is_open(&popup_a, false).expect("A close");
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).is_empty());
+}
+
+/// `CPopup::Open` (Popup.cpp:396-419): a parentless popup without a XamlRoot has no popup root
+/// to open on; opening fails (`ERROR_POPUP_XAMLROOT_NOT_SET`) and `IsOpen` stays false.
+#[test]
+fn parentless_popup_without_xaml_root_fails_to_open() {
+    reset_logs();
+    // No content root exists on this test thread.
+    let child = sized_border(40.0, 40.0);
+    let popup = popup_with_child(&child, 0.0, 0.0, false);
+    attach_popup_events(&popup, 1);
+    let result = Popup::set_is_open(&popup, true);
+    assert!(result.is_err(), "opening without a XamlRoot fails");
+    assert!(!Popup::is_open(&popup), "IsOpen stays false");
+    assert!(opened_log().is_empty(), "Opened is not raised");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ported Uno popup tests (uno@2644c82a6f). Names map to the upstream methods (CamelCase ->
+// snake_case); code-built trees per D-17.
+// ---------------------------------------------------------------------------------------------
+
+/// Uno `Given_Popup.CanReach`: walk the logical parent, else the visual parent.
+fn can_reach(starting: &Strong<DependencyObject>, target: &Strong<DependencyObject>) -> bool {
+    let mut current = Some(starting.clone());
+    while let Some(element) = current {
+        if element.ptr_eq(target) {
+            return true;
+        }
+        current = element
+            .parent()
+            .or_else(|| VisualTreeHelper::get_parent(&element));
+    }
+    false
+}
+
+/// Ported from Uno `Given_Popup.Check_Can_Reach_Main_Visual_Tree`
+/// (src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/Given_Popup.cs): the
+/// XAML-built page is translated to a code-built tree (D-17).
+#[test]
+fn check_can_reach_main_visual_tree() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let page = Grid::create();
+    let dummy = sized_border(20.0, 20.0);
+    support::append_child(&page, &dummy);
+    let popup_child = sized_border(40.0, 40.0);
+    let popup = popup_with_child(&popup_child, 10.0, 10.0, false);
+    support::append_child(&page, &popup);
+    root.set_content(&page);
+    root.layout().expect("layout");
+
+    assert!(can_reach(&dummy, &page), "the page's content reaches the page");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert!(
+        can_reach(&popup_child, &page),
+        "the popup's child reaches the page while open"
+    );
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_Popup.When_IsLightDismissEnabled_Default`.
+#[test]
+fn when_is_light_dismiss_enabled_default() {
+    let popup = Popup::create();
+    assert!(!Popup::is_light_dismiss_enabled(&popup));
+}
+
+/// Ported from Uno `Given_Popup.When_Closed_Immediately`: opening and immediately closing a
+/// parentless popup with a XamlRoot does not throw.
+#[test]
+fn when_closed_immediately() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let popup = Popup::create();
+    Popup::set_is_open(&popup, true).expect("open");
+    Popup::set_is_open(&popup, false).expect("close immediately");
+    assert!(!Popup::is_open(&popup));
+}
+
+/// Ported from Uno `Given_Popup.When_Child_Logical_Parents_Include_Popup`: the child's parent
+/// chain includes the Popup. (`VisualTreeHelper.GetParent` returns the single parent link in
+/// this port, so the logical-parent walk is the visual-parent walk.)
+#[test]
+fn when_child_logical_parents_include_popup() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let popup = Popup::create();
+    let child = sized_border(40.0, 40.0);
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    support::append_child(&grid, &popup);
+    Popup::set_is_open(&popup, true).expect("open");
+
+    let mut found = false;
+    let mut current = Some(child.clone());
+    while let Some(element) = current {
+        if element.ptr_eq(&popup) {
+            found = true;
+            break;
+        }
+        current = VisualTreeHelper::get_parent(&element);
+    }
+    assert!(found, "the child's logical parent chain includes the Popup");
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_Popup.When_Child_Logical_Parent_Is_Popup`.
+#[test]
+fn when_child_logical_parent_is_popup() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let popup = Popup::create();
+    let child = sized_border(40.0, 40.0);
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    support::append_child(&grid, &popup);
+    Popup::set_is_open(&popup, true).expect("open");
+    let parent = VisualTreeHelper::get_parent(&child).expect("the child has a parent");
+    assert!(parent.ptr_eq(&popup), "the child's parent is the Popup");
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_Popup.When_Removed_From_VisualTree`: removing an open popup from the
+/// tree closes it and empties `GetOpenPopupsForXamlRoot`; it can be reopened.
+#[test]
+fn when_removed_from_visual_tree() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let stack = StackPanel::create();
+    let button = sized_border(20.0, 20.0);
+    let popup_child = sized_border(40.0, 40.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&popup_child)).expect("child");
+    support::append_child(&stack, &button);
+    support::append_child(&stack, &popup);
+    root.set_content(&stack);
+    root.layout().expect("layout");
+    let xaml_root = root.content_root().xaml_root();
+
+    assert!(!Popup::is_open(&popup));
+    Popup::set_is_open(&popup, true).expect("open");
+    assert_eq!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).len(), 1);
+
+    let children = Panel::children(&stack).expect("stack children");
+    UIElementCollection::remove(&children, &Value::Object(popup.clone()));
+    root.layout().expect("layout");
+    assert!(!Popup::is_open(&popup), "removing the popup from the tree closes it");
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).is_empty());
+
+    Popup::set_is_open(&popup, true).expect("reopen");
+    assert_eq!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).len(), 1);
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_Popup.When_Escape_Handled`: Escape raised at the popup is handled and
+/// closes it (`CPopup::OnKeyDown` -> `ClosePopupOnKeyEventIfNecessary`, Popup.cpp:3435-3445,
+/// 3558-3578; Uno `Popup.OnKeyDown`). Input is driven through `window_input` (D-02); a
+/// light-dismiss popup takes focus on open, so the Escape route starts at the popup.
+#[test]
+fn when_escape_handled() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup_child = sized_border(40.0, 40.0);
+    let popup = popup_with_child(&popup_child, 10.0, 10.0, true);
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let xaml_root = root.content_root().xaml_root();
+
+    assert!(!Popup::is_open(&popup));
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).len(), 1);
+    assert_eq!(focused(&root), Some(addr(&popup)), "the light-dismiss popup takes focus");
+
+    let handled = send_key(&root, VK_ESCAPE, 0);
+    assert!(handled, "Escape is handled");
+    assert!(!Popup::is_open(&popup), "the popup closed");
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).is_empty());
+
+    Popup::set_is_open(&popup, true).expect("reopen");
+    root.layout().expect("layout");
+    assert_eq!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).len(), 1);
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_Popup.When_CloseLightDismissablePopups(bool isLightDismissEnabled)`:
+/// closing the light-dismissable popups closes the light-dismiss popup and leaves the rest open.
+/// The upstream test calls `PopupRoot.CloseLightDismissablePopups` directly; here the window
+/// size change that triggers it is driven through `window_input` (`Popup::OnXamlRootChanged`,
+/// Popup_Partial.cpp:622-655).
+#[test]
+fn when_close_light_dismissable_popups() {
+    for is_light_dismiss_enabled in [false, true] {
+        reset_logs();
+        let root = window(300.0, 300.0);
+        let popup = popup_with_child(
+            &sized_border(40.0, 40.0),
+            10.0,
+            10.0,
+            is_light_dismiss_enabled,
+        );
+        root.set_content(&popup);
+        root.layout().expect("layout");
+        Popup::set_is_open(&popup, true).expect("open");
+        assert!(Popup::is_open(&popup));
+
+        window_input(
+            &root.content_root(),
+            &InputEvent::new(InputKind::Resize, TS).with_size(320.0, 320.0),
+        )
+        .expect("resize");
+        assert_eq!(
+            !is_light_dismiss_enabled,
+            Popup::is_open(&popup),
+            "light-dismiss popups close; the rest stay open (isLightDismissEnabled={is_light_dismiss_enabled})"
+        );
+    }
+}
+
+/// Ported from Uno `Given_Popup.When_Window_Deactivated_Then_LightDismiss_Popup_Closed`.
+#[test]
+fn when_window_deactivated_then_light_dismiss_popup_closed() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, true);
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Activated, TS))
+        .expect("activated");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Deactivated, TS))
+        .expect("deactivated");
+    assert!(!Popup::is_open(&popup));
+}
+
+/// Ported from Uno `Given_Popup.When_Window_Activated_Then_LightDismiss_Popup_Left_Open`:
+/// only deactivation dismisses; a popup opened while deactivated stays open on activation.
+#[test]
+fn when_window_activated_then_light_dismiss_popup_left_open() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, true);
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Deactivated, TS))
+        .expect("deactivated");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Activated, TS))
+        .expect("activated");
+    assert!(Popup::is_open(&popup), "activation leaves the popup open");
+}
+
+/// Ported from Uno
+/// `Given_Popup.When_Window_Deactivated_Then_LightDismiss_Popup_Without_Child_Left_Open`.
+#[test]
+fn when_window_deactivated_then_light_dismiss_popup_without_child_left_open() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup = Popup::create();
+    Popup::set_is_light_dismiss_enabled(&popup, true).expect("IsLightDismissEnabled");
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    Popup::set_is_open(&popup, true).expect("open");
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Deactivated, TS))
+        .expect("deactivated");
+    assert!(Popup::is_open(&popup), "a light-dismiss popup without a child stays open");
+}
+
+/// Ported from Uno
+/// `Given_Popup.When_XamlRoot_Changed_Without_Resize_Then_LightDismiss_Popup_Left_Open`: a
+/// `XamlRoot.Changed` that is not a size change (a scale change) leaves the popup open.
+#[test]
+fn when_xaml_root_changed_without_resize_then_light_dismiss_popup_left_open() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, true);
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert!(Popup::is_open(&popup));
+
+    root.content_root().set_rasterization_scale(2.0);
+    root.layout().expect("layout");
+    assert!(
+        Popup::is_open(&popup),
+        "a XamlRoot change without a size change leaves the popup open"
+    );
+}
+
+/// Ported from Uno `Given_Popup.When_Window_Resized_Then_LightDismiss_Popup_Closed`.
+#[test]
+fn when_window_resized_then_light_dismiss_popup_closed() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, true);
+    support::append_child(&grid, &popup);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert!(Popup::is_open(&popup));
+
+    window_input(
+        &root.content_root(),
+        &InputEvent::new(InputKind::Resize, TS).with_size(320.0, 340.0),
+    )
+    .expect("resize");
+    assert!(!Popup::is_open(&popup), "a window resize closes the light-dismiss popup");
+}
+
+/// Ported from Uno `Given_Popup.When_Multiple_Popups_Opened_Order_Is_Most_Recent_First`.
+#[test]
+fn when_multiple_popups_opened_order_is_most_recent_first() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    let popup1 = popup_with_child(&sized_border(20.0, 20.0), 10.0, 10.0, false);
+    let popup2 = popup_with_child(&sized_border(20.0, 20.0), 40.0, 10.0, false);
+    let popup3 = popup_with_child(&sized_border(20.0, 20.0), 70.0, 10.0, false);
+    for popup in [&popup1, &popup2, &popup3] {
+        support::append_child(&grid, popup);
+    }
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let xaml_root = root.content_root().xaml_root();
+
+    Popup::set_is_open(&popup1, true).expect("open 1");
+    Popup::set_is_open(&popup2, true).expect("open 2");
+    Popup::set_is_open(&popup3, true).expect("open 3");
+    let open = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root);
+    assert_eq!(open.len(), 3);
+    assert!(open[0].ptr_eq(&popup3), "most recently opened popup first");
+    assert!(open[1].ptr_eq(&popup2));
+    assert!(open[2].ptr_eq(&popup1));
+    Popup::set_is_open(&popup1, false).expect("close 1");
+    Popup::set_is_open(&popup2, false).expect("close 2");
+    Popup::set_is_open(&popup3, false).expect("close 3");
+}
+
+/// Ported from Uno `Given_Popup_HVAlign_UITest.When_Popup_Opens_Without_PlacementTarget`:
+/// a popup with no PlacementTarget arranges itself at zero size, so its own alignment moves
+/// its anchor point within its parent's bounds and the open content renders anchored there.
+/// The four DataRows: Stretch/Stretch (0,0), Left/Top (0,0), Center/Center (0.5,0.5),
+/// Right/Bottom (1,1).
+#[test]
+fn when_popup_opens_without_placement_target() {
+    let cases: [(i64, i64, f32, f32); 4] = [
+        (3, 3, 0.0, 0.0),
+        (0, 0, 0.0, 0.0),
+        (1, 1, 0.5, 0.5),
+        (2, 2, 1.0, 1.0),
+    ];
+    for (ha, va, x_mul, y_mul) in cases {
+        reset_logs();
+        let root = window(300.0, 300.0);
+        let zone = Grid::create();
+        support::set_f64(&zone, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+        support::set_f64(&zone, PROP_FRAMEWORKELEMENT_HEIGHT, 80.0);
+        support::set_thickness(
+            &zone,
+            PROP_FRAMEWORKELEMENT_MARGIN,
+            Thickness {
+                left: 40.0,
+                top: 60.0,
+                right: 0.0,
+                bottom: 0.0,
+            },
+        );
+        support::set_enum(&zone, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+        support::set_enum(&zone, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+
+        let popup_content = sized_border(312.0, 20.0);
+        let popup = Popup::create();
+        Popup::set_child(&popup, Some(&popup_content)).expect("child");
+        support::set_enum(&popup, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, ha);
+        support::set_enum(&popup, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, va);
+        Popup::set_is_light_dismiss_enabled(&popup, true).expect("IsLightDismissEnabled");
+        support::append_child(&zone, &popup);
+        root.set_content(&zone);
+        root.layout().expect("layout");
+
+        Popup::set_is_open(&popup, true).expect("open");
+        root.layout().expect("layout");
+        let (zone_x, zone_y, _, _) = root_rect(&zone);
+        let (popup_x, popup_y, _, _) = root_rect(&popup_content);
+        let expected_x = zone_x + 80.0 * x_mul;
+        let expected_y = zone_y + 80.0 * y_mul;
+        assert!(
+            (popup_x - expected_x).abs() <= 1.0,
+            "popup X placement ({ha}, {va}): {popup_x} vs {expected_x}"
+        );
+        assert!(
+            (popup_y - expected_y).abs() <= 1.0,
+            "popup Y placement ({ha}, {va}): {popup_y} vs {expected_y}"
+        );
+        Popup::set_is_open(&popup, false).expect("close");
+    }
+}
+
+/// Ported from Uno `Given_VisualTreeHelper.OpenPopups_Popups_Unique`.
+#[test]
+fn open_popups_popups_unique() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let xaml_root = root.content_root().xaml_root();
+
+    let popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, false);
+    support::append_child(&grid, &popup);
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).is_empty());
+    Popup::set_is_open(&popup, true).expect("open");
+    assert_eq!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).len(), 1);
+    Popup::set_is_open(&popup, false).expect("close");
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root).is_empty());
+}
+
+/// Ported from Uno `Given_VisualTreeHelper.OpenPopups_Popups_Include_Instance`.
+#[test]
+fn open_popups_popups_include_instance() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let grid = Grid::create();
+    support::append_child(&grid, &sized_border(300.0, 300.0));
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let xaml_root = root.content_root().xaml_root();
+
+    let child = sized_border(40.0, 40.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("child");
+    Popup::set_is_open(&popup, true).expect("open");
+    let open = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root);
+    assert!(
+        open.iter().any(|candidate| candidate.ptr_eq(&popup)),
+        "the open popup instance is listed"
+    );
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_ElementTheme.When_Popup_Child_Inherits_Theme_From_Popup_Owner`:
+/// a popup in a Dark region passes its theme to its Child (`CPopup::NotifyThemeChangedCore`,
+/// Popup.cpp:3535-3555).
+#[test]
+fn when_popup_child_inherits_theme_from_popup_owner() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let panel = StackPanel::create();
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    support::set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    let popup_content = sized_border(50.0, 50.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&popup_content)).expect("child");
+    support::append_child(&panel, &popup);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(
+        FrameworkElement::actual_theme(&popup_content),
+        2,
+        "popup content inherits Dark from its owner"
+    );
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno
+/// `Given_ElementTheme.When_Popup_Owner_Theme_Changes_At_Runtime_Popup_Content_Updates`.
+#[test]
+fn when_popup_owner_theme_changes_at_runtime_popup_content_updates() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let panel = StackPanel::create();
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    support::set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 1);
+    let popup_content = sized_border(50.0, 50.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&popup_content)).expect("child");
+    support::append_child(&panel, &popup);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(FrameworkElement::actual_theme(&popup_content), 1, "Light initially");
+
+    support::set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        FrameworkElement::actual_theme(&popup_content),
+        2,
+        "popup content updates when its owner's theme changes at runtime"
+    );
+    Popup::set_is_open(&popup, false).expect("close");
+}
+
+/// Ported from Uno `Given_ElementTheme.When_PopupRoot_Skips_Parented_Popups`: a parented popup's
+/// content inherits and follows the parent's theme.
+#[test]
+fn when_popup_root_skips_parented_popups() {
+    reset_logs();
+    let root = window(300.0, 300.0);
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    support::set_enum(&border, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    let popup_content = sized_border(50.0, 50.0);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&popup_content)).expect("child");
+    Border::set_child(&border, Some(&popup)).expect("Border.Child");
+    root.set_content(&border);
+    root.layout().expect("layout");
+
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(
+        FrameworkElement::actual_theme(&popup_content),
+        2,
+        "parented popup content inherits Dark from its parent"
+    );
+
+    support::set_enum(&border, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 1);
+    assert_eq!(
+        FrameworkElement::actual_theme(&popup_content),
+        1,
+        "parented popup content updates when the parent theme changes"
+    );
+    Popup::set_is_open(&popup, false).expect("close");
 }
