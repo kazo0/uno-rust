@@ -1,0 +1,12 @@
+{
+  "blob": "dce8fc481c67758dd347095aaea07fd15fba4628",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_GestureRecognizer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ManipulateWithVelocity_Then_InertiaKicksIn"
+    }
+  ]
+}

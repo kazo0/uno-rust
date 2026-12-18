@@ -790,6 +790,23 @@ impl UIElement {
     pub fn pointer_captures(element: &Strong<DependencyObject>) -> Vec<crate::pointer::Pointer> {
         crate::pointer_capture::captures_of(element)
     }
+
+    /// `UIElement.CancelDirectManipulations()`: cancels a system direct manipulation on this
+    /// element. No system direct manipulation exists in this port — manipulations are always
+    /// recognised in-process by the `uno-input` engine (D-12; `InteractionTracker` is deferred)
+    /// — so this always returns `false` (WinUI's own return when there is none to cancel).
+    pub fn cancel_direct_manipulations(_element: &Strong<DependencyObject>) -> bool {
+        false
+    }
+
+    /// `UIElement.TryStartDirectManipulation(pointer)`: starts a system direct manipulation.
+    /// No system direct manipulation exists in this port, so this always returns `false`.
+    pub fn try_start_direct_manipulation(
+        _element: &Strong<DependencyObject>,
+        _pointer: &crate::pointer::Pointer,
+    ) -> bool {
+        false
+    }
 }
 
 /// The shared per-thread `Compositor` (`Compositor.GetSharedCompositor()` in Uno).

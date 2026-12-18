@@ -1,0 +1,16 @@
+{
+  "blob": "39f98bd837c75736bd1b5ff243e1eb07fb810e39",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.Manipulations.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ManipulationEvents_Then_PositionIsRelative"
+    },
+    {
+      "disposition": "awaiting:phase7:needs ScrollViewer and its direct-manipulation handoff (control pass)",
+      "name": "When_PinchOnScaleGrid_InsideScrollViewer_Then_ManipulationDoesNotCompletePrematurely"
+    }
+  ]
+}

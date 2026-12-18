@@ -6,6 +6,9 @@
 //!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp (gesture raise order)
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.GestureEventOrder.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.RightTappedUnhandled.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.Manipulations.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_GestureRecognizer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Core/Given_InputManager.cs
 //!
 //! **Uno recognises, WinUI routes (D-12).** Recognition thresholds and inertia curves live only
 //! in `uno-input`; this module converts a `PointerPoint` into a `PointerSample`, feeds the
@@ -32,7 +35,7 @@
 //! a handler is called. Inertia frames are requested only while a recogniser reports coasting.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
 
@@ -145,12 +148,15 @@ pub(crate) enum FeedKind {
     Cancel,
 }
 
-/// Per-root gesture bookkeeping: the last hit element per pointer (`OriginalSource`) and the
-/// gestures already raised in the current pointer sequence (route suppression).
+/// Per-root gesture bookkeeping: the last hit element per pointer (`OriginalSource`), the
+/// gestures already raised in the current pointer sequence (route suppression), and the route a
+/// pressed pointer started on (kept fed while pressed, as Uno's implicit capture does for an
+/// active manipulation).
 #[derive(Default)]
 pub(crate) struct GestureRootState {
     sources: HashMap<u32, Weak<DependencyObject>>,
-    raised: HashSet<(u32, u8)>,
+    raised: HashMap<(u32, u8), usize>,
+    pressed_routes: HashMap<u32, Vec<Weak<DependencyObject>>>,
 }
 
 const KIND_TAPPED: u8 = 0;
@@ -321,8 +327,11 @@ fn pointer_device_type(device: DeviceType) -> PointerDeviceType {
 }
 
 /// Feeds one routed pointer event into the recogniser of every element on `route` (leaf first)
-/// that asks for recognition. `original_source` is the event's hit element (the leaf), recorded
-/// per pointer for the gesture args raised later (including timer-driven events).
+/// that asks for recognition. While a pointer is pressed the route it started on stays fed
+/// even when the pointer leaves it (Uno's implicit capture for an active manipulation), so a
+/// drag that leaves the element still produces Deltas and Completed. `original_source` is the
+/// event's hit element (the leaf), recorded per pointer for the gesture args raised later
+/// (including timer-driven events).
 pub(crate) fn feed_route(
     root_state: &ContentRootState,
     route: &[Strong<DependencyObject>],
@@ -331,16 +340,47 @@ pub(crate) fn feed_route(
     point: &PointerPoint,
 ) {
     let pointer_id = point.pointer_id.max(0) as u32;
-    if let Some(leaf) = route.first() {
+    let stored_route: Vec<Strong<DependencyObject>> = if kind == FeedKind::Down {
+        Vec::new()
+    } else {
+        let input = root_state.input_state();
+        let state = input.borrow();
+        state
+            .gesture
+            .pressed_routes
+            .get(&pointer_id)
+            .map(|entries| entries.iter().filter_map(Weak::upgrade).collect())
+            .unwrap_or_default()
+    };
+    let mut merged: Vec<Strong<DependencyObject>> = Vec::new();
+    for candidate in route.iter().chain(stored_route.iter()) {
+        if !merged.iter().any(|existing| existing.ptr_eq(candidate)) {
+            merged.push(candidate.clone());
+        }
+    }
+    merged.sort_by_key(|element| std::cmp::Reverse(depth(element)));
+    {
         let input = root_state.input_state();
         let mut state = input.borrow_mut();
-        if kind == FeedKind::Down {
-            state.gesture.raised.retain(|(id, _)| *id != pointer_id);
+        match kind {
+            FeedKind::Down => {
+                state.gesture.raised.retain(|(id, _), _| *id != pointer_id);
+                state.gesture.pressed_routes.insert(
+                    pointer_id,
+                    merged.iter().map(Strong::downgrade).collect(),
+                );
+            }
+            FeedKind::Up | FeedKind::Cancel => {
+                state.gesture.pressed_routes.remove(&pointer_id);
+            }
+            FeedKind::Move => {}
         }
-        state.gesture.sources.insert(pointer_id, leaf.downgrade());
+        if let Some(leaf) = merged.first() {
+            state.gesture.sources.insert(pointer_id, leaf.downgrade());
+        }
     }
     let sample = sample_from_point(pointer, point);
-    for element in route {
+    for element in &merged {
         if !can_receive(element) {
             continue;
         }
@@ -626,7 +666,7 @@ fn raise_one(
             .and_then(Weak::upgrade)
     };
     let original_source = original_source
-        .filter(|source| is_live(source))
+        .filter(is_live)
         .unwrap_or_else(|| owner.clone());
 
     let mut args = RoutedEventArgs::new();
@@ -825,10 +865,17 @@ pub(crate) fn raise_pending(root_state: &ContentRootState) {
                 }
                 let pointer_id = event_pointer_id(&event);
                 let kind = event_kind(&event);
+                let owner_address = element_address(&owner);
                 let suppressed = {
                     let input = root_state.input_state();
                     let mut state = input.borrow_mut();
-                    !state.gesture.raised.insert((pointer_id, kind))
+                    match state.gesture.raised.get(&(pointer_id, kind)).copied() {
+                        Some(claimed) if claimed != owner_address => true,
+                        _ => {
+                            state.gesture.raised.insert((pointer_id, kind), owner_address);
+                            false
+                        }
+                    }
                 };
                 if suppressed {
                     if kind == KIND_MANIPULATION {

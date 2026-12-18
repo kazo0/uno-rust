@@ -190,9 +190,6 @@ fn feed_and_raise(
     event: &InputEvent<'_>,
     point: &PointerPoint,
 ) {
-    if route.is_empty() {
-        return;
-    }
     let pointer = pointer_from_event(event);
     let root_state = root.state();
     crate::gesture_input::feed_route(root_state, route, kind, &pointer, point);
@@ -614,19 +611,24 @@ fn process_up(
     });
 
     let mut handled = false;
+    let up_route: Vec<Strong<DependencyObject>> = release_source
+        .as_ref()
+        .map(ancestor_chain)
+        .unwrap_or_default();
     if let Some(source) = &release_source {
         handled = raise_bubbling(source, RELEASED, event, point);
-        // Gestures recognised for the release are raised after PointerReleased has bubbled to
-        // the root, and before the capture is released and touch exits (Uno
-        // RaiseTappedAfterPointerReleased; WinUI InputServices.cpp).
-        feed_and_raise(
-            root,
-            &ancestor_chain(source),
-            crate::gesture_input::FeedKind::Up,
-            event,
-            &point,
-        );
     }
+    // Gestures recognised for the release are raised after PointerReleased has bubbled to the
+    // root, and before the capture is released and touch exits (Uno
+    // RaiseTappedAfterPointerReleased; WinUI InputServices.cpp). The route may be empty when
+    // the pointer was released outside the element; the pressed route is still fed.
+    feed_and_raise(
+        root,
+        &up_route,
+        crate::gesture_input::FeedKind::Up,
+        event,
+        &point,
+    );
 
     if owner.is_some() {
         // The release ends the capture after PointerReleased (WinUI CleanPointerProcessingState).
@@ -698,16 +700,17 @@ fn process_cancel(
         .or_else(|| old_chain.first().cloned());
     let leaf = source.filter(can_receive);
     let mut handled = false;
+    let cancel_route = leaf.as_ref().map(ancestor_chain).unwrap_or_default();
     if let Some(leaf) = &leaf {
         handled = raise_bubbling(leaf, CANCELED, event, point);
-        feed_and_raise(
-            root,
-            &ancestor_chain(leaf),
-            crate::gesture_input::FeedKind::Cancel,
-            event,
-            &point,
-        );
     }
+    feed_and_raise(
+        root,
+        &cancel_route,
+        crate::gesture_input::FeedKind::Cancel,
+        event,
+        &point,
+    );
     if owner.is_some()
         && let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point)
     {
