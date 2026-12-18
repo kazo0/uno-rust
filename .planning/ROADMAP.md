@@ -272,13 +272,13 @@ Plans:
   3. Keyboard events route to the focused element, KeyboardAccelerators and access keys fire, Tab and XY navigation follow WinUI's order, and FocusState, GettingFocus, LosingFocus and focus visuals behave as upstream tests specify.
   4. A Popup opens on the popup root above content, light-dismisses on an outside press, and ToolTip and Flyout/MenuFlyout placement flips at window edges as upstream tests specify.
   5. Typing with an active IME composition (for example Japanese) on Win32 shows composition text and commits it at the caret. A host that only calls `core_init`, `core_pump`, `core_next_wake`, `core_post`, `window_input` and `window_frame` drives every path above; the core never owns a loop, blocks or spawns a thread.
-**Plans**: 27/30 plans executed
+**Plans**: 29/30 plans executed
 
 Plans:
 **Wave 1**
 - [x] 05-27-PLAN.md
-- [ ] 05-28-PLAN.md — CR-02: reject an already-live root visual end to end to the C ABI; WR-04, WR-05, IN-04 (TREE-08, ABI-05)
-- [ ] 05-29-PLAN.md — CR-01: hide a flyout only when its placement target or an ancestor leaves; WR-01, WR-02, IN-02, IN-03; WR-03 kept as WinUI does it (TREE-08)
+- [x] 05-28-PLAN.md — CR-02: reject an already-live root visual end to end to the C ABI; WR-04, WR-05, IN-04 (TREE-08, ABI-05)
+- [x] 05-29-PLAN.md — CR-01: hide a flyout only when its placement target or an ancestor leaves; WR-01, WR-02, IN-02, IN-03; WR-03 kept as WinUI does it (TREE-08)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-30-PLAN.md — Full gate and size budget on the integrated tree; record the 05-REVIEW triage (all phase requirements)
@@ -544,7 +544,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 2. Object Model and API Model | 21/21 | Complete    | 2026-12-16 |
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
-| 5. Input, Focus, Gestures and Popups | 27/27 | In Progress | - |
+| 5. Input, Focus, Gestures and Popups | 29/30 | In Progress | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
