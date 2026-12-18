@@ -17,3 +17,9 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
   - `Given_MenuFlyout.cs.json` `When_MenuFlyout_DataContext_Changes_In_Opening`
   - Both are `awaiting:06-04`, and 06-04 is complete. They were added by `44e2e13` (phase 05). The two inventories 06-05 edits report no violations.
 - A VisualState `Setter.Value` that is a `{Binding ...}` is applied as data, not as a live binding, and the same goes for `DoubleAnimation.To`. Two Given_VisualStateManager rows wait on this as `awaiting:phase7:xaml-binding-in-*`.
+
+## From 06-07
+
+- The 06-04 `percent_decode` note was wrong. `index + 2 >= len` correctly refuses a truncated escape, and `ms-appx:///a%41` decodes to `aA`. Changing it to `>` would index out of bounds. A regression test now covers this: `ms_appx::tests::a_percent_escape_at_the_very_end_of_the_path_decodes`.
+- `BitmapImage` still loads only through the asynchronous host `AssetLoader`, as D-18 requires. To show images embedded in the package, a host loader has to answer from `uno_imaging::package_provider::lookup_bytes`, which is what the 06-07 tests do. Fonts already read the package provider synchronously.
+- The two `awaiting:06-04` flyout rows logged by 06-05 still fail `port-status --check`.
