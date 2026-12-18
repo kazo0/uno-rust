@@ -115,6 +115,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         child: &Strong<DependencyObject>,
     ) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         parallel_timeline::add_child(storyboard, child)
     }
 
@@ -123,11 +124,15 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         child: &Strong<DependencyObject>,
     ) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         parallel_timeline::remove_child(storyboard, child)
     }
 
     /// `Storyboard.Children`, in order.
     pub fn children(storyboard: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+        if !timeline::is_timeline(storyboard) {
+            return Vec::new();
+        }
         parallel_timeline::children(storyboard)
     }
 
@@ -137,6 +142,7 @@ impl Storyboard {
         timeline: &Strong<DependencyObject>,
         target: &DependencyObject,
     ) -> Result<(), StoryboardError> {
+        require_timeline(timeline)?;
         if !timeline::can_be_modified(timeline) {
             return Err(StoryboardError::ModifyActiveAnimation);
         }
@@ -146,6 +152,9 @@ impl Storyboard {
 
     /// The target set by [`Storyboard::set_target`], while it is alive.
     pub fn target(timeline: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        if !timeline::is_timeline(timeline) {
+            return None;
+        }
         with_state(timeline, |s| {
             s.manual_target.as_ref().and_then(Weak::upgrade)
         })
@@ -154,6 +163,9 @@ impl Storyboard {
     /// The property set by [`Storyboard::set_target_property_index`] (the manual target
     /// property a theme generator or VSM setter uses).
     pub fn target_property_index(timeline: &DependencyObject) -> Option<PropertyIndex> {
+        if !timeline::is_timeline(timeline) {
+            return None;
+        }
         with_state(timeline, |s| s.manual_target_property)
     }
 
@@ -162,6 +174,7 @@ impl Storyboard {
         timeline: &Strong<DependencyObject>,
         name: &str,
     ) -> Result<(), StoryboardError> {
+        require_timeline(timeline)?;
         set_attached_string(timeline, PROP_STORYBOARD_TARGETNAME, name)
     }
 
@@ -171,17 +184,22 @@ impl Storyboard {
         timeline: &Strong<DependencyObject>,
         path: &str,
     ) -> Result<(), StoryboardError> {
+        require_timeline(timeline)?;
         set_attached_string(timeline, PROP_STORYBOARD_TARGETPROPERTY, path)
     }
 
     /// Internal `CTimeline::SetTargetProperty(const CDependencyProperty*)`: targets a property
     /// directly, bypassing the path (used by VSM setters and theme animations).
     pub fn set_target_property_index(timeline: &DependencyObject, property: PropertyIndex) {
+        if !timeline::is_timeline(timeline) {
+            return;
+        }
         with_state(timeline, |s| s.manual_target_property = Some(property));
     }
 
     /// `Storyboard.Begin` (`CStoryboard::Begin` -> `BeginPrivate(TRUE)`).
     pub fn begin(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -191,6 +209,7 @@ impl Storyboard {
     /// `Storyboard.Stop` (`CStoryboard::StopPrivate`): stops the tree and clears every animated
     /// value it set, so the base values return. Completed does not fire.
     pub fn stop(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -201,6 +220,7 @@ impl Storyboard {
     /// `Storyboard.Pause` (`CStoryboard::PausePrivate`): freezes the storyboard's time at the
     /// last tick.
     pub fn pause(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -222,6 +242,7 @@ impl Storyboard {
     /// `Storyboard.Resume` (`CStoryboard::ResumePrivate`): the clock continues from where it was
     /// paused.
     pub fn resume(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -247,6 +268,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         offset_ticks: i64,
     ) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -260,6 +282,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         offset_ticks: i64,
     ) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -270,6 +293,7 @@ impl Storyboard {
     /// `Storyboard.SkipToFill` (`CStoryboard::CompleteInternal(FALSE, TRUE)`): jumps a finite
     /// storyboard to its end synchronously.
     pub fn skip_to_fill(storyboard: &Strong<DependencyObject>) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -285,6 +309,7 @@ impl Storyboard {
     pub fn begin_with_first_frame(
         storyboard: &Strong<DependencyObject>,
     ) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         Self::begin(storyboard)?;
         seek_aligned_to_last_tick(storyboard, 0.0);
         Ok(())
@@ -297,6 +322,7 @@ impl Storyboard {
         storyboard: &Strong<DependencyObject>,
         stop_infinite_timelines: bool,
     ) -> Result<(), StoryboardError> {
+        require_timeline(storyboard)?;
         if !is_top_level(storyboard) {
             return Err(StoryboardError::MustBeRoot);
         }
@@ -309,6 +335,9 @@ impl Storyboard {
     /// `CTimeline::GetDuration` with BeginTime, AutoReverse, RepeatBehavior and SpeedRatio
     /// applied, in seconds; `None` for a storyboard that never ends.
     pub fn duration_seconds(storyboard: &Strong<DependencyObject>) -> Option<f64> {
+        if !timeline::is_timeline(storyboard) {
+            return None;
+        }
         match timeline::duration_with_properties(storyboard) {
             (DurationType::Forever, _) => None,
             (_, seconds) => Some(f64::from(seconds)),
@@ -317,17 +346,35 @@ impl Storyboard {
 
     /// `Storyboard.GetCurrentState` (`Timeline_GetClockState`).
     pub fn get_current_state(storyboard: &DependencyObject) -> ClockState {
+        if !timeline::is_timeline(storyboard) {
+            return ClockState::Stopped;
+        }
         timeline::clock_state(storyboard).public()
     }
 
     /// `Storyboard.GetCurrentTime` in 100 ns ticks (`Timeline_GetCurrentTime`).
     pub fn get_current_time(storyboard: &DependencyObject) -> i64 {
+        if !timeline::is_timeline(storyboard) {
+            return 0;
+        }
         (with_state(storyboard, |s| s.current_time) * TICKS_PER_SECOND).round() as i64
     }
 
     /// Whether the storyboard is paused (`CStoryboard::IsPaused`).
     pub fn is_paused(storyboard: &DependencyObject) -> bool {
+        if !timeline::is_timeline(storyboard) {
+            return false;
+        }
         with_state(storyboard, |s| s.storyboard.is_paused)
+    }
+}
+
+/// `E_INVALIDARG`: the object is not a timeline created by this crate.
+fn require_timeline(object: &DependencyObject) -> Result<(), StoryboardError> {
+    if timeline::is_timeline(object) {
+        Ok(())
+    } else {
+        Err(StoryboardError::InvalidArgument)
     }
 }
 
@@ -375,6 +422,9 @@ pub(crate) fn begin_private(
                 s.storyboard.is_stopped = true;
                 s.completed_fired = true;
             });
+            if is_top_level {
+                time_manager::remove_timeline(storyboard);
+            }
             return Err(error);
         }
     }

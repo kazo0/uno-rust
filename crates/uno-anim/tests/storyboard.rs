@@ -695,6 +695,94 @@ fn when_empty_storyboard_paused() {
 }
 
 #[test]
+fn non_timeline_object_is_refused_without_panic() {
+    let (object, property) = target();
+
+    assert_eq!(
+        Storyboard::begin(&object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::stop(&object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::pause(&object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::resume(&object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::seek(&object, 0),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::seek_aligned_to_last_tick(&object, 0),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::skip_to_fill(&object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::begin_with_first_frame(&object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::complete(&object, true),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::set_target(&object, &object),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::set_target_name(&object, "x"),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::set_target_property(&object, "Opacity"),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::add_child(&object, &DoubleAnimation::create()),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::remove_child(&object, &DoubleAnimation::create()),
+        Err(StoryboardError::InvalidArgument)
+    );
+
+    assert!(Storyboard::children(&object).is_empty());
+    assert!(Storyboard::target(&object).is_none());
+    assert!(Storyboard::target_property_index(&object).is_none());
+    Storyboard::set_target_property_index(&object, property);
+    assert!(Storyboard::target_property_index(&object).is_none());
+    assert_eq!(Storyboard::get_current_state(&object), ClockState::Stopped);
+    assert_eq!(Storyboard::get_current_time(&object), 0);
+    assert!(!Storyboard::is_paused(&object));
+    assert!(Storyboard::duration_seconds(&object).is_none());
+}
+
+#[test]
+fn failed_begin_leaves_time_manager_empty() {
+    let animation = DoubleAnimation::create();
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).unwrap();
+    assert_eq!(
+        Storyboard::begin(&storyboard),
+        Err(StoryboardError::NoTarget)
+    );
+    assert!(!time_manager::has_active_timelines());
+    assert_eq!(
+        Storyboard::get_current_state(&storyboard),
+        ClockState::Stopped
+    );
+}
+
+#[test]
 fn double_animation_from_to_by_precedence_to_wins() {
     // Edge-probe flag for ANIM-02: when From, To and By are all set, WinUI's
     // `ReadBaseValuesFromTargetOrHandoff` checks To first, so To wins and By is ignored.
