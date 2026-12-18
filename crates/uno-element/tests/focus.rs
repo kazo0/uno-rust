@@ -1,48 +1,287 @@
 //! Focus core tests (TREE-06): code-built trees driven through `UIElement::focus` (D-11, D-17).
 //!
-//! Written from WinUI `focusmgr.cpp` (`SetFocusedElement`, `UpdateFocus`) and Uno
+//! Written from WinUI `focusmgr.cpp` (`SetFocusedElement`, `UpdateFocus`,
+//! `RaiseAndProcessGettingAndLosingFocusEvents`, `SetWindowFocus`) and Uno
 //! `FocusManager.mux.cs` first; the Uno focus tests that need only what this plan built are
 //! ported at the end under their mapped names.
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    ContentControl, EventIndex, FocusManager, FocusState, RoutedEventArgs, StackPanel, UIElement,
+    ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
+    FocusManagerLostFocusEventArgs, FocusMovementResult, FocusState, GettingFocusEventArgs,
+    LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, UIElement, UIElementCollection,
+    window_input,
 };
-use uno_meta::tables::{EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS};
-use uno_props::DependencyObject;
+use uno_host::input_event::{InputEvent, InputKind};
+use uno_meta::tables::{
+    EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
+    EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_GOTFOCUS,
+    EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS, PROP_CONTROL_ISENABLED,
+    PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION, PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED,
+    PROP_UIELEMENT_ISTABSTOP,
+};
+use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
 
 const LOST_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_LOSTFOCUS);
 const GOT_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_GOTFOCUS);
+const LOSING_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_LOSINGFOCUS);
+const GETTING_FOCUS: EventIndex = EventIndex(EVENT_UIELEMENT_GETTINGFOCUS);
+const FM_LOST_FOCUS: EventIndex = EventIndex(EVENT_FOCUSMANAGER_LOSTFOCUS);
+const FM_GOT_FOCUS: EventIndex = EventIndex(EVENT_FOCUSMANAGER_GOTFOCUS);
+const FM_LOSING_FOCUS: EventIndex = EventIndex(EVENT_FOCUSMANAGER_LOSINGFOCUS);
+const FM_GETTING_FOCUS: EventIndex = EventIndex(EVENT_FOCUSMANAGER_GETTINGFOCUS);
 
 fn addr(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
 }
 
-thread_local! {
-    static EVENT_LOG: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) };
+fn label(n: usize) -> *mut c_void {
+    n as *mut c_void
 }
 
-fn take_log() -> Vec<(&'static str, usize)> {
+/// One logged focus event. `label` is the sender's address for element events (0 for the
+/// `FocusManager` static events); `old` and `new` are the focused-element addresses (0 when
+/// absent).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Entry {
+    name: &'static str,
+    label: usize,
+    cid: u64,
+    cancel: bool,
+    old: usize,
+    new: usize,
+}
+
+thread_local! {
+    static EVENT_LOG: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+    static TARGETS: RefCell<Vec<(usize, Strong<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
+    static CANCEL_RESULT: Cell<bool> = const { Cell::new(false) };
+    static REDIRECT_RESULT: Cell<bool> = const { Cell::new(false) };
+    static REENTRANT_RESULTS: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+    static REENTRANT_CALLS: Cell<u32> = const { Cell::new(0) };
+    static ASYNC_RESULT: RefCell<Option<FocusMovementResult>> = const { RefCell::new(None) };
+}
+
+fn push(entry: Entry) {
+    EVENT_LOG.with(|log| log.borrow_mut().push(entry));
+}
+
+fn take_log() -> Vec<Entry> {
     EVENT_LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
 }
 
-extern "C" fn record_lost(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
-    EVENT_LOG.with(|log| log.borrow_mut().push(("lost", addr(sender))));
+fn names(log: &[Entry]) -> Vec<&'static str> {
+    log.iter().map(|entry| entry.name).collect()
 }
 
-extern "C" fn record_got(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
-    EVENT_LOG.with(|log| log.borrow_mut().push(("got", addr(sender))));
+fn set_target(id: usize, element: &Strong<DependencyObject>) {
+    TARGETS.with(|targets| targets.borrow_mut().push((id, element.clone())));
+}
+
+fn target_for(id: usize) -> Option<Strong<DependencyObject>> {
+    TARGETS.with(|targets| {
+        targets
+            .borrow()
+            .iter()
+            .find(|(key, _)| *key == id)
+            .map(|(_, element)| element.clone())
+    })
+}
+
+extern "C" fn record_losing(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let p = args
+        .payload::<LosingFocusEventArgs>()
+        .expect("LosingFocusEventArgs payload");
+    push(Entry {
+        name: "losing",
+        label: addr(sender),
+        cid: p.correlation_id(),
+        cancel: p.cancel(),
+        old: p.old_focused_element().map(|element| addr(element)).unwrap_or(0),
+        new: p.new_focused_element().map(|element| addr(element)).unwrap_or(0),
+    });
+}
+
+extern "C" fn record_getting(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let p = args
+        .payload::<GettingFocusEventArgs>()
+        .expect("GettingFocusEventArgs payload");
+    push(Entry {
+        name: "getting",
+        label: addr(sender),
+        cid: p.correlation_id(),
+        cancel: p.cancel(),
+        old: p.old_focused_element().map(|element| addr(element)).unwrap_or(0),
+        new: p.new_focused_element().map(|element| addr(element)).unwrap_or(0),
+    });
+}
+
+extern "C" fn record_lost(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    push(Entry {
+        name: "lost",
+        label: addr(sender),
+        cid: 0,
+        cancel: false,
+        old: 0,
+        new: 0,
+    });
+}
+
+extern "C" fn record_got(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    push(Entry {
+        name: "got",
+        label: addr(sender),
+        cid: 0,
+        cancel: false,
+        old: 0,
+        new: 0,
+    });
+}
+
+extern "C" fn record_fm_losing(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args
+        .payload::<LosingFocusEventArgs>()
+        .expect("LosingFocusEventArgs payload");
+    push(Entry {
+        name: "fm_losing",
+        label: 0,
+        cid: p.correlation_id(),
+        cancel: p.cancel(),
+        old: p.old_focused_element().map(|element| addr(element)).unwrap_or(0),
+        new: p.new_focused_element().map(|element| addr(element)).unwrap_or(0),
+    });
+}
+
+extern "C" fn record_fm_getting(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args
+        .payload::<GettingFocusEventArgs>()
+        .expect("GettingFocusEventArgs payload");
+    push(Entry {
+        name: "fm_getting",
+        label: 0,
+        cid: p.correlation_id(),
+        cancel: p.cancel(),
+        old: p.old_focused_element().map(|element| addr(element)).unwrap_or(0),
+        new: p.new_focused_element().map(|element| addr(element)).unwrap_or(0),
+    });
+}
+
+extern "C" fn record_fm_lost(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args
+        .payload::<FocusManagerLostFocusEventArgs>()
+        .expect("FocusManagerLostFocusEventArgs payload");
+    push(Entry {
+        name: "fm_lost",
+        label: 0,
+        cid: p.correlation_id(),
+        cancel: false,
+        old: p.old_focused_element().map(|element| addr(element)).unwrap_or(0),
+        new: 0,
+    });
+}
+
+extern "C" fn record_fm_got(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let p = args
+        .payload::<FocusManagerGotFocusEventArgs>()
+        .expect("FocusManagerGotFocusEventArgs payload");
+    push(Entry {
+        name: "fm_got",
+        label: 0,
+        cid: p.correlation_id(),
+        cancel: false,
+        old: 0,
+        new: p.new_focused_element().map(|element| addr(element)).unwrap_or(0),
+    });
 }
 
 fn watch(element: &Strong<DependencyObject>) {
     UIElement::add_handler(element, LOST_FOCUS, record_lost, std::ptr::null_mut(), None, false);
     UIElement::add_handler(element, GOT_FOCUS, record_got, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(element, LOSING_FOCUS, record_losing, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(element, GETTING_FOCUS, record_getting, std::ptr::null_mut(), None, false);
+}
+
+fn watch_manager() {
+    FocusManager::add_handler(FM_LOSING_FOCUS, record_fm_losing, std::ptr::null_mut(), None);
+    FocusManager::add_handler(FM_GETTING_FOCUS, record_fm_getting, std::ptr::null_mut(), None);
+    FocusManager::add_handler(FM_LOST_FOCUS, record_fm_lost, std::ptr::null_mut(), None);
+    FocusManager::add_handler(FM_GOT_FOCUS, record_fm_got, std::ptr::null_mut(), None);
+}
+
+extern "C" fn cancel_on_losing(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let p = args
+        .payload_mut::<LosingFocusEventArgs>()
+        .expect("LosingFocusEventArgs payload");
+    CANCEL_RESULT.with(|result| result.set(p.try_cancel()));
+}
+
+extern "C" fn redirect_on_getting(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let target = target_for(ctx as usize);
+    let p = args
+        .payload_mut::<GettingFocusEventArgs>()
+        .expect("GettingFocusEventArgs payload");
+    let accepted = p.try_set_new_focused_element(target.as_ref());
+    REDIRECT_RESULT.with(|result| result.set(accepted));
+}
+
+extern "C" fn focus_target_on_got(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    REENTRANT_CALLS.with(|calls| calls.set(calls.get() + 1));
+    let Some(target) = target_for(ctx as usize) else {
+        return;
+    };
+    let result = UIElement::focus(&target, FocusState::Programmatic);
+    REENTRANT_RESULTS.with(|results| results.borrow_mut().push(result));
+}
+
+extern "C" fn focus_target_on_losing(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let Some(target) = target_for(ctx as usize) else {
+        return;
+    };
+    let result = UIElement::focus(&target, FocusState::Programmatic);
+    REENTRANT_RESULTS.with(|results| results.borrow_mut().push(result));
+}
+
+extern "C" fn on_async_focus(ctx: *mut c_void, result: FocusMovementResult) {
+    let _ = ctx;
+    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = Some(result));
 }
 
 /// Two `ContentControl`s in a `StackPanel` under a `TestRoot`.
@@ -67,6 +306,43 @@ fn two_controls() -> (
     (root, a, b)
 }
 
+/// Three `ContentControl`s in a `StackPanel` under a `TestRoot`.
+fn three_controls() -> (
+    support::TestRoot,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    let a = ContentControl::create();
+    let b = ContentControl::create();
+    let c = ContentControl::create();
+    support::append_child(&panel, &a);
+    support::append_child(&panel, &b);
+    support::append_child(&panel, &c);
+    root.set_content(&panel);
+    (root, a, b, c)
+}
+
+fn send_window_event(root: &support::TestRoot, kind: InputKind) {
+    let event = InputEvent::new(kind, 1);
+    window_input(&root.content_root(), &event).expect("window input");
+}
+
+fn is_focused(root: &support::TestRoot, element: &Strong<DependencyObject>) -> bool {
+    FocusManager::get_focused_element(&root.content_root().xaml_root())
+        .is_some_and(|focused| focused.ptr_eq(element))
+}
+
+// ---- tracer test (Task 1) ----
+
 #[test]
 fn focus_moves_between_controls_with_focus_state_and_events() {
     let (root, a, b) = two_controls();
@@ -82,7 +358,11 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
         "a is the focused element"
     );
     let log = take_log();
-    assert_eq!(log, vec![("got", addr(&a))], "GotFocus on a");
+    assert_eq!(
+        names(&log),
+        vec!["getting", "got"],
+        "GettingFocus then GotFocus on a (no old element, so no routed LosingFocus)"
+    );
 
     assert!(UIElement::focus(&b, FocusState::Keyboard), "b is focusable");
     assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
@@ -94,9 +374,14 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
     );
     let log = take_log();
     assert_eq!(
-        log,
-        vec![("lost", addr(&a)), ("got", addr(&b))],
-        "LostFocus on a then GotFocus on b"
+        log.iter().map(|e| (e.name, e.label)).collect::<Vec<_>>(),
+        vec![
+            ("losing", addr(&a)),
+            ("getting", addr(&b)),
+            ("lost", addr(&a)),
+            ("got", addr(&b)),
+        ],
+        "LosingFocus on a, GettingFocus on b, then LostFocus on a and GotFocus on b"
     );
 
     assert!(
@@ -109,4 +394,533 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
             .is_some_and(|focused| focused.ptr_eq(&b)),
         "focus is still on b"
     );
+}
+
+// ---- Task 2: changing focus events, rules and manager surface ----
+
+#[test]
+fn focus_change_event_order_and_correlation_id() {
+    let (_root, a, b) = two_controls();
+    watch(&a);
+    watch(&b);
+    watch_manager();
+
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    assert!(UIElement::focus(&b, FocusState::Keyboard));
+    let log = take_log();
+    assert_eq!(
+        names(&log),
+        vec![
+            "losing",
+            "fm_losing",
+            "getting",
+            "fm_getting",
+            "lost",
+            "fm_lost",
+            "got",
+            "fm_got",
+        ],
+        "WinUI order: LosingFocus, GettingFocus, LostFocus, GotFocus (element then FocusManager)"
+    );
+    let cid = log[0].cid;
+    assert_ne!(cid, 0, "a correlation id is allocated");
+    for entry in &log {
+        // The element-level LostFocus/GotFocus args are plain RoutedEventArgs (no payload and
+        // no correlation id in WinUI either); the changing-focus and FocusManager args carry it.
+        if !matches!(entry.name, "lost" | "got") {
+            assert_eq!(
+                entry.cid, cid,
+                "every args of one change shares one correlation id"
+            );
+        }
+    }
+    assert_eq!(log[0].old, addr(&a));
+    assert_eq!(log[0].new, addr(&b));
+    assert_eq!(log[2].old, addr(&a));
+    assert_eq!(log[2].new, addr(&b));
+    assert_eq!(log[5].old, addr(&a));
+    assert_eq!(log[7].new, addr(&b));
+}
+
+#[test]
+fn losing_focus_cancel_leaves_focus_and_state_unchanged() {
+    let (root, a, b) = two_controls();
+    watch_manager();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    UIElement::add_handler(&a, LOSING_FOCUS, cancel_on_losing, std::ptr::null_mut(), None, false);
+    assert!(
+        !UIElement::focus(&b, FocusState::Keyboard),
+        "a cancelled change reports failure"
+    );
+    assert!(CANCEL_RESULT.with(Cell::get), "try_cancel returned true");
+    assert!(is_focused(&root, &a), "focus stays on a");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Unfocused);
+    let log = take_log();
+    assert_eq!(
+        names(&log),
+        vec!["fm_losing"],
+        "only the LosingFocus pair ran; no GettingFocus, LostFocus or GotFocus"
+    );
+    assert!(log[0].cancel, "the cancel flag is visible to later handlers");
+}
+
+#[test]
+fn getting_focus_redirect_moves_focus_to_new_element() {
+    let (root, a, b, c) = three_controls();
+    watch(&a);
+    watch(&b);
+    watch(&c);
+    watch_manager();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    set_target(1, &c);
+    UIElement::add_handler(&b, GETTING_FOCUS, redirect_on_getting, label(1), None, false);
+
+    assert!(UIElement::focus(&b, FocusState::Keyboard), "redirected focus succeeds");
+    assert!(REDIRECT_RESULT.with(Cell::get), "try_set_new_focused_element returned true");
+    assert!(is_focused(&root, &c), "focus ends on the redirected element");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&c), FocusState::Keyboard);
+    let log = take_log();
+    assert_eq!(
+        names(&log),
+        vec![
+            "losing",
+            "fm_losing",
+            "getting",
+            "fm_getting",
+            "losing",
+            "fm_losing",
+            "getting",
+            "fm_getting",
+            "lost",
+            "fm_lost",
+            "got",
+            "fm_got",
+        ],
+        "a redirected change re-raises the changing-focus pair for the final target"
+    );
+    assert_eq!(log.last().expect("fm_got").new, addr(&c));
+    assert_eq!(log[10].name, "got");
+    assert_eq!(log[10].label, addr(&c), "GotFocus is raised on c");
+}
+
+#[test]
+fn getting_focus_redirect_to_non_focusable_element_is_refused() {
+    let (root, a, b) = two_controls();
+    let panel = b.parent().expect("panel");
+    let non_focusable = StackPanel::create();
+    support::append_child(&panel, &non_focusable);
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    set_target(2, &non_focusable);
+    UIElement::add_handler(&b, GETTING_FOCUS, redirect_on_getting, label(2), None, false);
+
+    assert!(UIElement::focus(&b, FocusState::Keyboard));
+    assert!(
+        !REDIRECT_RESULT.with(Cell::get),
+        "try_set_new_focused_element refuses a non-focusable element"
+    );
+    assert!(is_focused(&root, &b), "the original target gets focus");
+    assert_eq!(UIElement::focus_state(&b), FocusState::Keyboard);
+    assert_eq!(UIElement::focus_state(&non_focusable), FocusState::Unfocused);
+}
+
+#[test]
+fn not_focusable_cases_refuse_focus() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+
+    let collapsed = ContentControl::create();
+    support::set_visibility(&collapsed, false);
+
+    let collapsed_ancestor = StackPanel::create();
+    let under_collapsed = ContentControl::create();
+    support::append_child(&collapsed_ancestor, &under_collapsed);
+    support::set_visibility(&collapsed_ancestor, false);
+
+    let disabled = ContentControl::create();
+    disabled
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_CONTROL_ISENABLED),
+            Value::Bool(false),
+        )
+        .expect("IsEnabled");
+
+    let not_a_tab_stop = ContentControl::create();
+    not_a_tab_stop
+        .set_value(
+            uno_meta::metadata_api::PropertyIndex(PROP_UIELEMENT_ISTABSTOP),
+            Value::Bool(false),
+        )
+        .expect("IsTabStop");
+
+    let detached = ContentControl::create();
+
+    for element in [
+        &collapsed,
+        &collapsed_ancestor,
+        &disabled,
+        &not_a_tab_stop,
+    ] {
+        support::append_child(&panel, element);
+    }
+    root.set_content(&panel);
+
+    for (element, name) in [
+        (&collapsed, "collapsed"),
+        (&under_collapsed, "under a collapsed ancestor"),
+        (&disabled, "disabled Control"),
+        (&not_a_tab_stop, "IsTabStop=false leaf"),
+        (&detached, "detached element"),
+    ] {
+        assert!(
+            !UIElement::focus(element, FocusState::Programmatic),
+            "{name} is not focusable"
+        );
+        assert_eq!(UIElement::focus_state(element), FocusState::Unfocused);
+        assert!(
+            FocusManager::get_focused_element(&root.content_root().xaml_root()).is_none(),
+            "{name} changed nothing"
+        );
+    }
+}
+
+#[test]
+fn disabled_control_with_allow_focus_when_disabled_accepts_focus() {
+    let (root, a, _b) = two_controls();
+    a.set_value(
+        uno_meta::metadata_api::PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED),
+        Value::Bool(true),
+    )
+    .expect("AllowFocusWhenDisabled");
+    a.set_value(
+        uno_meta::metadata_api::PropertyIndex(PROP_CONTROL_ISENABLED),
+        Value::Bool(false),
+    )
+    .expect("IsEnabled");
+
+    assert!(
+        UIElement::focus(&a, FocusState::Programmatic),
+        "a disabled control with AllowFocusWhenDisabled accepts focus"
+    );
+    assert!(is_focused(&root, &a));
+    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+}
+
+#[test]
+fn focusing_focused_element_with_different_state_updates_state() {
+    let (root, a, _b) = two_controls();
+    watch(&a);
+    watch_manager();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    assert!(
+        UIElement::focus(&a, FocusState::Keyboard),
+        "re-focusing the focused element succeeds"
+    );
+    assert!(is_focused(&root, &a));
+    assert_eq!(UIElement::focus_state(&a), FocusState::Keyboard);
+    let log = take_log();
+    assert!(
+        log.iter().all(|e| !matches!(e.name, "losing" | "getting" | "lost" | "fm_losing" | "fm_getting" | "fm_lost")),
+        "no changing-focus pair and no LostFocus: {:?}",
+        names(&log)
+    );
+    assert!(
+        log.iter().any(|e| e.name == "got" || e.name == "fm_got"),
+        "focusmgr.cpp raises GotFocus when the state changes"
+    );
+
+    // Same state again: nothing raised.
+    assert!(UIElement::focus(&a, FocusState::Keyboard));
+    assert!(take_log().is_empty(), "no event when nothing changed");
+}
+
+#[test]
+fn focused_element_removed_from_tree_releases_focus() {
+    let (root, a, b) = two_controls();
+    watch(&a);
+    watch(&b);
+    watch_manager();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    let panel = a.parent().expect("panel");
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(a.clone())));
+
+    assert!(!is_focused(&root, &a), "the removed element is not focused");
+    assert!(is_focused(&root, &b), "focus moves to the next focusable element");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Programmatic);
+    let log = take_log();
+    assert!(
+        log.iter().all(|e| e.label != addr(&a)),
+        "nothing is raised on the removed element: {:?}",
+        names(&log)
+    );
+}
+
+#[test]
+fn focused_element_collapsed_releases_focus() {
+    let (root, a, b) = two_controls();
+    watch(&a);
+    watch(&b);
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    support::set_visibility(&a, false);
+
+    assert!(!is_focused(&root, &a), "the collapsed element lost focus");
+    assert!(is_focused(&root, &b), "focus moves to the next focusable element");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Programmatic);
+    let log = take_log();
+    assert!(log.iter().any(|e| e.name == "losing" && e.label == addr(&a)));
+    assert!(log.iter().any(|e| e.name == "lost" && e.label == addr(&a)));
+}
+
+#[test]
+fn focused_element_disabled_releases_focus() {
+    let (root, a, b) = two_controls();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+
+    a.set_value(
+        uno_meta::metadata_api::PropertyIndex(PROP_CONTROL_ISENABLED),
+        Value::Bool(false),
+    )
+    .expect("IsEnabled");
+
+    assert!(!is_focused(&root, &a), "the disabled element lost focus");
+    assert!(is_focused(&root, &b), "focus moves to the next focusable element");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+}
+
+#[test]
+fn focused_element_disabled_with_allow_focus_when_disabled_keeps_focus() {
+    let (root, a, _b) = two_controls();
+    a.set_value(
+        uno_meta::metadata_api::PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED),
+        Value::Bool(true),
+    )
+    .expect("AllowFocusWhenDisabled");
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+
+    a.set_value(
+        uno_meta::metadata_api::PropertyIndex(PROP_CONTROL_ISENABLED),
+        Value::Bool(false),
+    )
+    .expect("IsEnabled");
+
+    assert!(is_focused(&root, &a), "AllowFocusWhenDisabled keeps focus");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+}
+
+#[test]
+fn reentrant_focus_from_losing_focus_handler_is_rejected() {
+    let (root, a, b, c) = three_controls();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+
+    set_target(3, &c);
+    UIElement::add_handler(&a, LOSING_FOCUS, focus_target_on_losing, label(3), None, false);
+
+    assert!(UIElement::focus(&b, FocusState::Keyboard));
+    let results = REENTRANT_RESULTS.with(|results| results.borrow().clone());
+    assert_eq!(results, vec![false], "the re-entrant request is rejected while focus is changing");
+    assert!(is_focused(&root, &b), "the outer change completes on b");
+    assert_eq!(UIElement::focus_state(&c), FocusState::Unfocused);
+}
+
+#[test]
+fn reentrant_focus_from_got_focus_handler_terminates() {
+    let (root, a, b) = two_controls();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    // a's GotFocus handler asks for b; b's GotFocus handler asks back for a.
+    set_target(4, &b);
+    set_target(5, &a);
+    UIElement::add_handler(&a, GOT_FOCUS, focus_target_on_got, label(4), None, false);
+    UIElement::add_handler(&b, GOT_FOCUS, focus_target_on_got, label(5), None, false);
+
+    assert!(UIElement::focus(&b, FocusState::Keyboard));
+    let calls = REENTRANT_CALLS.with(Cell::get);
+    assert!(calls <= 2, "bounded handler iterations, got {calls}");
+    let results = REENTRANT_RESULTS.with(|results| results.borrow().clone());
+    assert!(results.iter().all(|moved| !moved), "re-entrant requests are rejected");
+    assert!(is_focused(&root, &b), "the outer target keeps focus");
+    assert_eq!(UIElement::focus_state(&b), FocusState::Keyboard);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+}
+
+#[test]
+fn focus_manager_static_events_observe_every_change() {
+    let (root, a, b) = two_controls();
+    watch_manager();
+
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let first = take_log();
+    assert_eq!(
+        names(&first),
+        vec!["fm_losing", "fm_getting", "fm_lost", "fm_got"],
+        "the first change has no old element: LosingFocus(old=null), GettingFocus(a), LostFocus(null), GotFocus(a)"
+    );
+    assert_eq!(first[1].new, addr(&a));
+    assert_eq!(first[3].new, addr(&a));
+    assert_eq!(first[0].cid, first[1].cid);
+    assert_eq!(first[2].cid, first[3].cid);
+
+    assert!(UIElement::focus(&b, FocusState::Keyboard));
+    let second = take_log();
+    assert_eq!(
+        names(&second),
+        vec!["fm_losing", "fm_getting", "fm_lost", "fm_got"]
+    );
+    assert_eq!(second[0].old, addr(&a));
+    assert_eq!(second[1].new, addr(&b));
+    assert_eq!(second[2].old, addr(&a));
+    assert_eq!(second[3].new, addr(&b));
+    assert_ne!(second[0].cid, first[0].cid, "each change gets its own correlation id");
+    assert!(is_focused(&root, &b));
+}
+
+#[test]
+fn window_deactivation_and_activation_remember_focus() {
+    let (root, a, b) = two_controls();
+    watch(&a);
+    watch(&b);
+    watch_manager();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    let _ = take_log();
+
+    send_window_event(&root, InputKind::Deactivated);
+    assert!(!root.content_root().is_activated());
+    assert!(is_focused(&root, &a), "the focused element is remembered while deactivated");
+    assert_eq!(
+        UIElement::focus_state(&a),
+        FocusState::Programmatic,
+        "deactivation does not change FocusState"
+    );
+    let log = take_log();
+    assert!(
+        log.iter().any(|e| e.name == "losing" && e.label == addr(&a)),
+        "LosingFocus is raised on deactivation"
+    );
+    assert!(log.iter().any(|e| e.name == "lost" && e.label == addr(&a)));
+    assert!(
+        log.iter().any(|e| e.name == "fm_got" && e.new == 0),
+        "FocusManager.GotFocus is raised with no element"
+    );
+
+    send_window_event(&root, InputKind::Activated);
+    assert!(root.content_root().is_activated());
+    assert!(is_focused(&root, &a), "the same element is focused again");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    let log = take_log();
+    assert!(
+        log.iter().any(|e| e.name == "getting" && e.label == addr(&a)),
+        "GettingFocus is raised on activation"
+    );
+    assert!(log.iter().any(|e| e.name == "got" && e.label == addr(&a)));
+    assert!(
+        log.iter().any(|e| e.name == "fm_lost" && e.old == 0),
+        "FocusManager.LostFocus is raised with no element"
+    );
+}
+
+#[test]
+fn pointer_focus_honours_allow_focus_on_interaction() {
+    let (root, a, b) = two_controls();
+    assert!(UIElement::focus(&a, FocusState::Pointer));
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
+    assert!(is_focused(&root, &a));
+
+    b.set_value(
+        uno_meta::metadata_api::PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION),
+        Value::Bool(false),
+    )
+    .expect("AllowFocusOnInteraction");
+
+    assert!(
+        !UIElement::focus(&b, FocusState::Pointer),
+        "pointer focus is refused when AllowFocusOnInteraction is false"
+    );
+    assert!(is_focused(&root, &a), "focus stays on a");
+    assert_eq!(UIElement::focus_state(&b), FocusState::Unfocused);
+
+    assert!(
+        UIElement::focus(&b, FocusState::Programmatic),
+        "programmatic focus ignores AllowFocusOnInteraction"
+    );
+    assert_eq!(UIElement::focus_state(&b), FocusState::Programmatic);
+}
+
+#[test]
+fn try_focus_async_completes_on_later_pump() {
+    let (root, a, b) = two_controls();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
+
+    assert!(
+        FocusManager::try_focus_async(
+            &b,
+            FocusState::Keyboard,
+            on_async_focus,
+            std::ptr::null_mut()
+        ),
+        "the async focus request is queued"
+    );
+    assert!(
+        ASYNC_RESULT.with(|slot| slot.borrow().is_none()),
+        "the callback does not run synchronously"
+    );
+    assert!(is_focused(&root, &a), "focus has not moved yet");
+
+    root.pump();
+    let result = ASYNC_RESULT
+        .with(|slot| *slot.borrow())
+        .expect("the callback ran on the pump");
+    assert!(result.succeeded);
+    assert!(result.was_moved);
+    assert!(is_focused(&root, &b));
+    assert_eq!(UIElement::focus_state(&b), FocusState::Keyboard);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+}
+
+#[test]
+fn try_focus_async_on_non_focusable_element_completes_failed() {
+    let (root, a, b) = two_controls();
+    assert!(UIElement::focus(&a, FocusState::Programmatic));
+    support::set_visibility(&b, false);
+    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
+
+    assert!(FocusManager::try_focus_async(
+        &b,
+        FocusState::Keyboard,
+        on_async_focus,
+        std::ptr::null_mut()
+    ));
+    root.pump();
+    let result = ASYNC_RESULT
+        .with(|slot| *slot.borrow())
+        .expect("the callback ran on the pump");
+    assert!(!result.succeeded);
+    assert!(!result.was_moved);
+    assert!(is_focused(&root, &a), "focus is unchanged");
 }

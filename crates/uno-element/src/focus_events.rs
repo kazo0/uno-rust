@@ -338,6 +338,7 @@ impl FocusManagerLostFocusEventArgs {
 /// `succeeded` is WinUI's public `FocusMovementResult.Succeeded` (`WasMoved() && !WasCanceled()`,
 /// `FocusAsyncOperation.h:55`): a change cancelled by a `LosingFocus`/`GettingFocus` handler has
 /// `was_moved == true`, `was_canceled == true` and `succeeded == false`.
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FocusMovementResult {
     /// `FocusMovementResult.Succeeded`.

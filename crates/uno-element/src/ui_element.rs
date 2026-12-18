@@ -77,6 +77,9 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         crate::pointer_capture::release_all_for(object);
     }
+    // A focused element (or focused descendant) that is collapsed or disabled hands focus to
+    // the next focusable element (TREE-06; uielement.cpp:6481, Control.cpp:1503).
+    crate::focus_manager::on_element_property_changed(object, change);
     if is_ui_element(object)
         && let Some(prop) = property_info(change.property)
     {

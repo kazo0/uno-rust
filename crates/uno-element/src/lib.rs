@@ -155,7 +155,9 @@ pub use focus_events::{
     FocusMovementResult, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
     LosingFocusEventArgs,
 };
-pub use focus_manager::{FocusManager, FocusMovement, focus_state_of};
+pub use focus_manager::{
+    FocusAsyncCallbackFn, FocusManager, FocusManagerHandlerFn, FocusMovement, focus_state_of,
+};
 pub use focus_properties::{
     are_all_ancestors_visible, can_have_focusable_children, first_focusable_element,
     has_focusable_child, is_focusable, is_potential_tab_stop, is_visible, last_focusable_element,

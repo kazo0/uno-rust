@@ -294,6 +294,8 @@ impl ContentRoot {
             // Release pointer captures before the root is unregistered, so the leaving subtree
             // still resolves its owning root (T-05-13).
             crate::pointer_capture::release_all_in_subtree(old);
+            // Release focus while the old tree is still registered (TREE-06).
+            crate::focus_manager::on_root_visual_leaving(&self.state);
             unregister_root(old);
             uno_styling::framework_theming::unregister_theme_root(old);
             live_tree::leave(old);

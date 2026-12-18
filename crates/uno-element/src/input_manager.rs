@@ -221,11 +221,11 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             InputResult::default()
         }
         InputKind::Activated => {
-            root.input_state().borrow_mut().activated = true;
+            crate::focus_manager::set_window_focus(root, true);
             InputResult::default()
         }
         InputKind::Deactivated => {
-            root.input_state().borrow_mut().activated = false;
+            crate::focus_manager::set_window_focus(root, false);
             InputResult::default()
         }
         // Plans 05-13 (keyboard) and 05-14 (text input/IME) claim these kinds.

@@ -75,7 +75,7 @@ fn is_enabled(element: &DependencyObject) -> bool {
 }
 
 /// `FrameworkElement.AllowFocusWhenDisabled` (default false).
-fn allow_focus_when_disabled(element: &DependencyObject) -> bool {
+pub(crate) fn allow_focus_when_disabled(element: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index())
         && matches!(
             element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED)),

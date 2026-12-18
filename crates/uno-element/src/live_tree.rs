@@ -152,6 +152,10 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
             event_manager::queue_unloaded(&element);
         }
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        // A focused element that leaves the tree hands focus to the next focusable element
+        // (`CControl::LeaveImpl`, Control.cpp:367); it is no longer live, so no event is
+        // raised on it (T-05-29).
+        crate::focus_manager::on_element_leaving(&element);
         // A leaving element loses its pointer captures (T-05-13); no PointerCaptureLost is
         // raised on a dead element (WinUI CleanPointerElementObject, InputServices.cpp:371).
         crate::pointer_capture::release_all_for_leaving(&element);
