@@ -21,8 +21,14 @@ use uno_binding::{
 };
 use uno_element::{TemplateBinding, TemplateContext};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_BINDING_CONVERTER, PROP_BINDING_RELATIVESOURCE, PROP_SETTER_VALUE};
-use uno_props::{BaseSource, DependencyObject, MarkupExtensionError, Theme, Value};
+use uno_meta::tables::{
+    PROP_BINDING_CONVERTER, PROP_BINDING_RELATIVESOURCE, PROP_SETTER_VALUE, TYPE_MARKUPEXTENSION,
+    VALUE_KIND_BOOL, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64,
+};
+use uno_props::namescope;
+use uno_props::{
+    BaseSource, DependencyObject, MarkupExtensionError, MarkupServiceProvider, Theme, Value,
+};
 use uno_styling::{ResourceKey, ResourceScope, framework_theming};
 
 use crate::error::XamlParseError;
@@ -307,6 +313,9 @@ pub fn type_name_index(value: &Value) -> Option<TypeIndex> {
     }
 }
 
+/// The host's activation hook for its own types: `None` falls back to `activate_type`.
+pub type ActivateHostTypeFn = fn(TypeIndex) -> Option<Strong<DependencyObject>>;
+
 /// What a markup extension is applied to.
 pub struct MarkupContext<'a> {
     /// The object whose property receives the value.
@@ -330,7 +339,7 @@ pub struct MarkupContext<'a> {
     /// subclass with its own vtable), tried before `uno_element::activate_type`.
     // ponytail: per-context fn pointer until ABI-04 adds the foreign-vtable hook to
     // `activation::find_vtable`; then this field can go.
-    pub activate_host_type: Option<fn(TypeIndex) -> Option<Strong<DependencyObject>>>,
+    pub activate_host_type: Option<ActivateHostTypeFn>,
 }
 
 impl<'a> MarkupContext<'a> {
@@ -437,7 +446,7 @@ pub fn resolve_markup_extension(
         Some(Builtin::RelativeSource) => relative_source(value),
         Some(Builtin::Null) => Ok(Some(Value::Null)),
         Some(Builtin::Type) => x_type(value, ctx),
-        None => Err(MarkupExtensionError::UnknownExtension(value.name.clone())),
+        None => custom_extension(value, ctx),
     }
 }
 
@@ -705,4 +714,103 @@ fn x_type(
     let info = metadata_api::type_info(ty)
         .ok_or_else(|| MarkupExtensionError::UnknownType(name.to_owned()))?;
     Ok(Some(Value::Str(info.name().into())))
+}
+
+/// The service provider a custom extension's `provide_value` slot receives, built over the
+/// current [`MarkupContext`].
+pub struct XamlServiceProvider {
+    target: Strong<DependencyObject>,
+    property: Option<PropertyIndex>,
+    root: Option<Strong<DependencyObject>>,
+    positional: Vec<Value>,
+}
+
+impl MarkupServiceProvider for XamlServiceProvider {
+    fn target_object(&self) -> Option<Strong<DependencyObject>> {
+        Some(self.target.clone())
+    }
+
+    fn target_property(&self) -> Option<PropertyIndex> {
+        self.property
+    }
+
+    fn root_object(&self) -> Option<Strong<DependencyObject>> {
+        self.root.clone()
+    }
+
+    fn resolve_name(&self, name: &str) -> Option<Strong<DependencyObject>> {
+        namescope::find_name(&self.target, name)
+            .or_else(|| namescope::find_name(self.root.as_ref()?, name))
+    }
+
+    fn positional_arguments(&self) -> &[Value] {
+        &self.positional
+    }
+}
+
+/// Text written for a named argument, converted to the property's scalar kind.
+fn typed_argument(
+    value: Value,
+    property: PropertyIndex,
+    key: &str,
+) -> Result<Value, MarkupExtensionError> {
+    let Value::Str(text) = &value else {
+        return Ok(value);
+    };
+    let kind = metadata_api::property_info(property).map_or(0, |info| info.value_kind());
+    let bad = || invalid(format!("{key}: '{text}' is not a valid value"));
+    Ok(match kind {
+        VALUE_KIND_BOOL if text.eq_ignore_ascii_case("true") => Value::Bool(true),
+        VALUE_KIND_BOOL if text.eq_ignore_ascii_case("false") => Value::Bool(false),
+        VALUE_KIND_BOOL => return Err(bad()),
+        VALUE_KIND_I32 => Value::I32(text.trim().parse().map_err(|_| bad())?),
+        VALUE_KIND_I64 => Value::I64(text.trim().parse().map_err(|_| bad())?),
+        VALUE_KIND_F32 | VALUE_KIND_F64 => Value::F64(text.trim().parse().map_err(|_| bad())?),
+        _ => value,
+    })
+}
+
+/// A custom `MarkupExtension`: resolve the type (`Name`, then `NameExtension`), activate it,
+/// set its named arguments as properties, and call its `provide_value` slot.
+fn custom_extension(
+    value: &MarkupExtensionValue,
+    ctx: &mut MarkupContext<'_>,
+) -> Result<Option<Value>, MarkupExtensionError> {
+    let name = &value.name;
+    let ty = resolve_type_name(name, ctx)
+        .or_else(|| resolve_type_name(&format!("{name}Extension"), ctx))
+        .ok_or_else(|| MarkupExtensionError::UnknownExtension(name.clone()))?;
+    if !metadata_api::is_assignable_from(TypeIndex(TYPE_MARKUPEXTENSION), ty) {
+        return Err(MarkupExtensionError::NotAMarkupExtension(name.clone()));
+    }
+    // A subclass with no activatable vtable has no reachable `provide_value` slot either.
+    let (extension, provide_value) = ctx
+        .activate_host_type
+        .and_then(|activate| activate(ty))
+        .or_else(|| uno_element::activate_type(ty).ok())
+        .and_then(|extension| {
+            let slot = extension.class().find_provide_value()?;
+            Some((extension, slot))
+        })
+        .ok_or_else(|| MarkupExtensionError::NotAMarkupExtension(name.clone()))?;
+    for (key, argument) in &value.named {
+        let property = type_registry::resolve_property(ty, key)
+            .ok_or_else(|| invalid(format!("{name} has no property '{key}'")))?;
+        let provided = typed_argument(argument_value(argument, ctx)?, property, key)?;
+        extension
+            .set_value(property, provided)
+            .map_err(|error| invalid(format!("{name}.{key}: {error:?}")))?;
+    }
+    let positional = value
+        .positional
+        .iter()
+        .map(|argument| argument_value(argument, ctx))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut services = XamlServiceProvider {
+        target: ctx.target.clone(),
+        property: ctx.property,
+        root: ctx.root.clone(),
+        positional,
+    };
+    provide_value(&extension, &mut services)
 }

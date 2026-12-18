@@ -18,7 +18,7 @@ pub mod type_registry;
 pub use context::ParseOptions;
 pub use error::XamlParseError;
 pub use markup_extensions::{
-    MarkupArgument, MarkupContext, MarkupExtensionValue, apply_markup_extension,
+    MarkupArgument, MarkupContext, MarkupExtensionValue, XamlServiceProvider, apply_markup_extension,
     parse_markup_extension, resolve_markup_extension, type_name_index,
 };
 pub use node::{
