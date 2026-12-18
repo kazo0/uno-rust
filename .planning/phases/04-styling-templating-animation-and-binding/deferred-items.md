@@ -79,7 +79,7 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   3,735,552). The growth comes from the Phase 4 styling/templating/animation/binding crates
   linked through uno-element, not from the 04-14 test suites. Per the plan's prohibition the
   budget was NOT re-baselined; the owner should decide whether to record a justified
-  `size-budget.toml` update (D-xx) or a size-trimming follow-up.
+  `size-budget.toml` update (D-xx) or a size-trimming follow-up. Resolved by 04-17 (owner decision G-01): windows max_bytes raised to 4,011,008. G-01 extension (2026-12-17): raised to the post-fix measured 4,012,544.
 - **`Given_ElementTheme.cs` (95 rows queued for the 04-14 theme suite).** 17 rows were ported in
   `crates/uno-element/tests/theme_flip.rs` (pure theme propagation, app/element flips, the
   ActualThemeChanged ordering row, and the handler-time ThemeResource resolution row); the rest
