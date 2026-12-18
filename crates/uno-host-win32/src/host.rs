@@ -25,6 +25,7 @@ use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
+use crate::host_services;
 use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
 use crate::wndproc_hook;
@@ -127,6 +128,11 @@ extern "C" fn on_request_frame(_: *mut c_void) {
             window.request_redraw();
         }
     });
+}
+
+/// `HostServices::request_frame` entry: reuses the host's redraw path.
+extern "C" fn on_services_frame(_: *mut c_void, _: u64) {
+    on_request_frame(std::ptr::null_mut());
 }
 
 /// Sink for the `WM_POINTER` hook (D-01): stamps the host clock, delivers the event to the app's
@@ -675,6 +681,9 @@ pub fn run_with_input<A: 'static>(
         request_frame: on_request_frame,
     });
     install_platform_system_settings();
+    if let Err(error) = host_services::install(on_services_frame) {
+        eprintln!("host services: {error}");
+    }
     let app = make_app()?;
     let core = Core {
         disp,
@@ -709,6 +718,8 @@ pub fn run_with_input<A: 'static>(
         // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
         unsafe { wndproc_hook::remove(hwnd) };
     }
+    host_services::release_capture_at_exit();
+    host_services::uninstall();
     run_result?;
     match core.failed {
         Some(error) => Err(error),

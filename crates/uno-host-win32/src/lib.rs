@@ -9,6 +9,7 @@
 
 mod element_host;
 mod host;
+pub mod host_services;
 pub mod pointer_map;
 mod render_pacer;
 mod render_thread;

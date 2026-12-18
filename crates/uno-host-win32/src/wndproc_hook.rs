@@ -15,18 +15,21 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use uno_host::input_event::InputEvent;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT,
+};
 use windows_sys::Win32::UI::Input::Pointer::{
-    EnableMouseInPointer, GetPointerInfo, GetPointerPenInfo, GetPointerTouchInfo, GetPointerType,
-    POINTER_INFO, POINTER_PEN_INFO, POINTER_TOUCH_INFO,
+    EnableMouseInPointer, GetPointerDeviceRects, GetPointerInfo, GetPointerPenInfo,
+    GetPointerTouchInfo, GetPointerType, POINTER_INFO, POINTER_PEN_INFO, POINTER_TOUCH_INFO,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetMessageTime, POINTER_INPUT_TYPE, PT_PEN,
-    PT_TOUCH, SetWindowLongPtrW, WM_NCDESTROY, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN,
-    WM_POINTERENTER, WM_POINTERHWHEEL, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE,
-    WM_POINTERWHEEL, WNDPROC,
+    CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetMessageTime, LoadCursorW,
+    POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, SetCursor, SetWindowLongPtrW, WM_NCDESTROY,
+    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERHWHEEL,
+    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR, WNDPROC,
 };
 
 use crate::pointer_map::{self, PointerMessage};
@@ -164,6 +167,14 @@ unsafe extern "system" fn hook_proc(
         return result;
     }
 
+    if msg == WM_SETCURSOR {
+        if let Some(result) = handle_set_cursor(hwnd, lparam) {
+            return result;
+        }
+        // SAFETY: forwarding an unhandled cursor message to the previous procedure.
+        return unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) };
+    }
+
     if is_pointer_message(msg) {
         // T-05-21: a panic must never unwind out of the window procedure into Win32. On a panic
         // (or when the pointer structures cannot be read, T-05-22) the message is forwarded.
@@ -230,12 +241,38 @@ unsafe fn handle_pointer_message(
     unsafe { ScreenToClient(hwnd, &mut client) };
     let client_origin = (screen.x - client.x, screen.y - client.y);
 
+    let precise_screen_px = if matches!(pointer_type, PT_PEN | PT_TOUCH) {
+        let mut device_rect = RECT::default();
+        let mut display_rect = RECT::default();
+        // SAFETY: both rects are valid out pointers for GetPointerDeviceRects.
+        if unsafe { GetPointerDeviceRects(info.sourceDevice, &mut device_rect, &mut display_rect) }
+            != 0
+        {
+            pointer_map::try_map_himetric_to_screen_px(
+                (
+                    info.ptHimetricLocation.x as f64,
+                    info.ptHimetricLocation.y as f64,
+                ),
+                rect_tuple(device_rect),
+                rect_tuple(display_rect),
+            )
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     // SAFETY: GetDpiForWindow takes a live window handle and has no other requirements.
     let dpi = unsafe { GetDpiForWindow(hwnd) };
     let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
 
     // SAFETY: GetMessageTime takes no arguments.
     let timestamp_ns = pointer_map::to_timestamp_microseconds(unsafe { GetMessageTime() }) * 1000;
+
+    if msg == WM_POINTERCAPTURECHANGED {
+        crate::host_services::note_capture_lost(hwnd as usize as u64);
+    }
 
     let message = PointerMessage {
         message: msg,
@@ -244,13 +281,56 @@ unsafe fn handle_pointer_message(
         scale,
         screen_px: (screen.x, screen.y),
         client_origin,
-        modifiers: 0,
+        modifiers: key_modifiers(),
         info,
         pen,
         touch,
-        precise_screen_px: None,
+        precise_screen_px,
     };
     let event = pointer_map::map_pointer(&message);
     sink(ctx, &event);
     true
+}
+
+/// Applies the core's requested cursor on `WM_SETCURSOR` in the client area; returns `Some(1)`
+/// when the message is handled and `None` when it must be forwarded (T-05-24 cursor requests).
+fn handle_set_cursor(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
+    let hit_test = (lparam & 0xFFFF) as u32;
+    let decision = crate::host_services::decide_set_cursor(hwnd as usize as u64, hit_test);
+    if !decision.handled {
+        return None;
+    }
+    if let Some(cursor_id) = decision.cursor {
+        // SAFETY: cursor_id is an IDC_* system cursor id; a null hInstance selects the shared
+        // system cursor resources.
+        let hcursor = unsafe { LoadCursorW(std::ptr::null_mut(), cursor_id) };
+        if !hcursor.is_null() {
+            // SAFETY: hcursor is a valid cursor handle.
+            unsafe {
+                SetCursor(hcursor);
+            }
+        }
+    }
+    Some(1)
+}
+
+fn key_modifiers() -> u32 {
+    // SAFETY: GetKeyState takes a virtual-key code and has no pointer arguments.
+    let (shift, control, menu) = unsafe {
+        (
+            GetKeyState(VK_SHIFT as i32) < 0,
+            GetKeyState(VK_CONTROL as i32) < 0,
+            GetKeyState(VK_MENU as i32) < 0,
+        )
+    };
+    pointer_map::modifiers_from_key_state(shift, control, menu)
+}
+
+fn rect_tuple(rect: RECT) -> (f64, f64, f64, f64) {
+    (
+        rect.left as f64,
+        rect.top as f64,
+        rect.right as f64,
+        rect.bottom as f64,
+    )
 }
