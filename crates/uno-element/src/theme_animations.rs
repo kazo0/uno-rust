@@ -407,13 +407,21 @@ theme_animation_type!(
     pointer_up_timelines
 );
 
+impl PointerUpThemeAnimation {
+    /// Test diagnostics: live PointerUp completion links.
+    pub fn pending_link_count() -> usize {
+        POINTER_UP_LINKS.with(|links| links.borrow().len())
+    }
+}
+
 /// WinUI's PointerUp hold/duration: begin at 150 ms, run for 200 ms.
 const POINTER_UP_BEGIN_TIME_MS: i64 = 150;
 const POINTER_UP_DURATION_MS: i64 = 200;
 
 thread_local! {
-    /// Live PointerUp completion links: token -> target element (weak).
-    static POINTER_UP_LINKS: RefCell<Vec<(u64, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
+    /// Live PointerUp completion links: (token, target element, storyboard), both weak.
+    #[allow(clippy::type_complexity)]
+    static POINTER_UP_LINKS: RefCell<Vec<(u64, Weak<DependencyObject>, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
     static NEXT_POINTER_UP_TOKEN: Cell<u64> = const { Cell::new(1) };
 }
 
@@ -427,7 +435,7 @@ extern "C" fn pointer_up_completed(
     let id = ctx as usize as u64;
     let target = POINTER_UP_LINKS.with(|links| {
         let mut links = links.borrow_mut();
-        let index = links.iter().position(|(key, _)| *key == id)?;
+        let index = links.iter().position(|(key, _, _)| *key == id)?;
         Some(links.remove(index).1)
     });
     if let Some(target) = target.and_then(|weak| weak.upgrade()) {
@@ -479,7 +487,13 @@ fn pointer_up_timelines(
         token
     });
     POINTER_UP_LINKS.with(|links| {
-        links.borrow_mut().push((token, target.downgrade()));
+        let mut links = links.borrow_mut();
+        // A stopped or handed-off run never fires Completed, but ThemeAnimationBase drops its
+        // storyboard, so its link is dead once the storyboard is gone (WR-03).
+        // ponytail: pruned lazily on push, so at most one stale entry per live storyboard
+        // lingers; remove the link in ThemeAnimationBase::stop if that ever matters.
+        links.retain(|(_, _, storyboard)| storyboard.upgrade().is_some());
+        links.push((token, target.downgrade(), storyboard.downgrade()));
     });
     let ctx = std::ptr::without_provenance_mut::<c_void>(token as usize);
     let _ = register_completed_callback(&storyboard, pointer_up_completed, ctx, None);

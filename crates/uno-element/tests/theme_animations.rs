@@ -469,6 +469,28 @@ fn when_pointer_down_and_pointer_up_scale_the_composite_transform() {
     );
 }
 
+/// Stopped PointerUp runs never fire Completed; their completion links must not pile up (WR-03).
+#[test]
+fn pointer_up_stop_does_not_accumulate_links() {
+    let scene = Scene::new();
+    let border = border();
+    scene.host(&border);
+    scene.frame(0);
+
+    let down = PointerDownThemeAnimation::create();
+    ThemeAnimationBase::begin(&down, &border).expect("begin down");
+    scene.frame(0);
+    scene.frame(200);
+
+    let up = PointerUpThemeAnimation::create();
+    for _ in 0..50 {
+        ThemeAnimationBase::begin(&up, &border).expect("begin up");
+        ThemeAnimationBase::stop(&up).expect("stop up");
+    }
+    let links = PointerUpThemeAnimation::pending_link_count();
+    assert!(links <= 1, "PointerUp completion links stay bounded, got {links}");
+}
+
 #[test]
 fn when_reposition_translates_from_offset() {
     let scene = Scene::new();
