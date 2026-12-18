@@ -389,16 +389,16 @@ update_layout(root)?;
 | A6 | Frame navigation transitions (`NavigationThemeTransition`) can use the Phase 4 transition infrastructure or be deferred with a deviation | Discretion | Visual difference only |
 | A7 | 06-10's `page.rs` minimal vtable lands before 07-05 | Dependencies | 07-05 would have to create it |
 
-## Open Questions
+## Open Questions (RESOLVED 2026-12-18 — owner-confirmed, see 07-CONTEXT.md D-01a/D-07a/D-08a/D-19..D-23)
 
-1. **ItemsStackPanel / ItemsWrapGrid source: WinUI MCBP or Uno managed?**
+1. **(RESOLVED: WinUI MCBP — D-07a) ItemsStackPanel / ItemsWrapGrid source: WinUI MCBP or Uno managed?**
    - What we know: D-13 makes WinUI the default. The WinUI path is about 20k lines of C++ (MCBP + strategies) plus an `IGeneratorHost` retrofit of `items_control.rs`, which today is "the minimal non-virtualizing items host" with "no virtualization, recycling or `ItemContainerGenerator`" (`items_control.rs:1-13`). Uno's ItemsStackPanel uses its own 1.9k-line `VirtualizingPanelLayout` and has no ItemsWrapGrid.
    - Recommendation: keep WinUI (consistent with D-07/D-13), port MCBP one file per upstream file, defer the ListView-only files per A1, and split 07-07 into at least three plans (ItemsControl generator host + ICG; MCBP core + StackingLayoutStrategy + ItemsStackPanel; WrappingLayoutStrategy + ItemsWrapGrid; OVP + VSP). **Ask the owner** before planning whether a D-01-style Uno exception is preferred for ItemsStackPanel.
-2. **Do `LinedFlowLayout`, `SelectionModel`, `IndexPath`, `ItemCollectionTransitionProvider` fall under D-08?** They are public in the same IDL. LAYT-04 names only Stack/UniformGrid/Flow. Recommendation: exclude them and record a deviation. Confirm with the owner.
-3. **LAYT-05's wording includes ScrollPresenter**, which D-01 excludes. Recommendation: close LAYT-05 with a `tracking/deviations/07-06-no-scroll-presenter.md` entry and a REQUIREMENTS note. Planner should include that task.
-4. **Peer `*Core` overridables: `set_member` patches or an extractor fix?** An extractor fix regenerates `xamlom.json` and may add overridables to other types too (a larger `ids.lock` diff). Recommendation: extractor fix, scoped to the `IsExcludedFromCore` public-virtual pattern, reviewed diff.
-5. **Phase 1 baseline has no list-scrolling or memory metric.** D-11's comparison needs an Uno C# counterpart page (100k items in ItemsStackPanel/ItemsRepeater) measured with `baseline/run.ps1`. Recommendation: record field names compatible with `results.json` now, and capture the C# counterpart as a follow-up (not gated, D-12).
-6. **Execution order vs Phase 6.** Phase 6 is unexecuted and Phase 5 has 05-27 open. Plans can be written now, but every plan's `depends_on` should name the Phase 6 artefacts it uses (`crates/uno-xaml`, `crates/uno-theme-fluent`, `template_contract.rs`, `page.rs`, `button.rs`, `window.rs`).
+2. **(RESOLVED: in scope — D-08a) Do `LinedFlowLayout`, `SelectionModel`, `IndexPath`, `ItemCollectionTransitionProvider` fall under D-08?** They are public in the same IDL. LAYT-04 names only Stack/UniformGrid/Flow. Owner confirmed the full public surface stays in Phase 7; no narrowing deviation.
+3. **(RESOLVED: deviation record — D-19) LAYT-05's wording includes ScrollPresenter**, which D-01 excludes. Close LAYT-05 with a `tracking/deviations/07-06-no-scroll-presenter.md` entry and a REQUIREMENTS note.
+4. **(RESOLVED: extractor fix — D-20) Peer `*Core` overridables: `set_member` patches or an extractor fix?** Extractor fix, scoped to the `IsExcludedFromCore` public-virtual pattern, reviewed diff.
+5. **(RESOLVED: follow-up — D-21) Phase 1 baseline has no list-scrolling or memory metric.** Record field names compatible with `results.json` now; capture the Uno C# counterpart as a follow-up (not gated, D-12).
+6. **(RESOLVED: plans written, execution after Phase 6 — D-07a) Execution order vs Phase 6.** Phase 6 is unexecuted and Phase 5 has 05-27 open. Plans can be written now, but every plan's `depends_on` should name the Phase 6 artefacts it uses (`crates/uno-xaml`, `crates/uno-theme-fluent`, `template_contract.rs`, `page.rs`, `button.rs`, `window.rs`).
 
 ## Environment Availability
 

@@ -43,6 +43,16 @@ Scope is fixed by ROADMAP.md §Phase 7: CTRL-01, CTRL-04, LAYT-03, LAYT-04, LAYT
 - **D-17 [informational]:** Strict diagnostics are the Phase 4 D-06 host-set sink flag (permissive default, strict in CI); the port tracker and stub gate are CI gates; a ported test counts only if it exists, asserts something and passes in the same run.
 - **D-18 [informational]:** Dependencies are approved as a set per phase (Phase 1 D-13/D-15). No new crate is anticipated; anything unanticipated is asked about before adding.
 
+### Owner decisions after research (2026-12-18, owner-confirmed)
+- **D-01a:** **ScrollViewer zoom is in scope.** Uno's managed engine (D-01) implements zoom and `ZoomMode`/`ZoomFactor`/`ZoomToFactor` are public ScrollViewer surface; plan 07-19 ports it. Overrides research assumption A5.
+- **D-07a:** **`ItemsStackPanel`/`ItemsWrapGrid` port from WinUI's C++ ModernCollectionBasePanel family at `14364e6c`** — no Uno exception (standard WinUI-wins rule). Uno's tests guide only. Resolves research Open Question 1.
+- **D-08a:** **D-08 keeps the full public surface.** `LinedFlowLayout`, `SelectionModel`, `IndexPath` and `ItemCollectionTransition*` are in Phase 7 scope (no narrowing deviation). Resolves research Open Question 2 and assumption A3.
+- **D-19 [informational]:** LAYT-05's wording names `ScrollPresenter`, which D-01 excludes; close it with a `tracking/deviations/` record and a REQUIREMENTS note, and do not add `ScrollPresenter` to the API model. Resolves research Open Question 3.
+- **D-20 [informational]:** Missing AutomationPeer `*Core` overridables are added by fixing the XamlOM extractor (scoped to the `IsExcludedFromCore` public-virtual pattern, reviewed diff), not hand-written patches; one API-model batch with a single regeneration. Resolves research Open Question 4.
+- **D-21 [informational]:** The Phase 1 baseline has no list-scrolling or memory metric; the stress JSON record uses field names compatible with `baseline/results.json` and the C# counterpart page measurement is a follow-up (not gated, D-12). Resolves research Open Question 5.
+- **D-22 [informational]:** The stress harness is a binary in `uno-host-headless` (host crate may read the clock and use `unsafe`); the JSON record is hand-written with no new crate (no `serde_json`; D-18 requires owner approval). Resolves research Open Question 6 / assumption A2.
+- **D-23 [informational]:** ListViewBase-only ModernCollectionBasePanel files (Interaction drag reorder, StickyHeaders grouped headers, ICTCP/ContainerContentChanging) move to Phase 8 with ListView (08-04) and are recorded as a deviation; `ItemsStackPanel` still stores its group properties.
+
 ### Claude's Discretion
 - Crate/module layout for peers, the scroll family, items machinery and navigation within ARCHITECTURE.md's structure.
 - Which Uno test files are ported per plan, and the plan order inside the phase.
