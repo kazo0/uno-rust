@@ -68,6 +68,14 @@ created: "2026-12-17"
 | T-04-39 | Tampering | test hygiene | medium | mitigate | zero `#[ignore]` in crate tests; stub gate clean | closed |
 | T-04-40 | Tampering | gate config tampering | medium | mitigate | `size-budget.toml` / `image-diff-policy.toml` untouched by phase-04 commits | closed |
 | T-04-SC | Tampering | supply chain | high | accept | no package installs (D-12); only workspace deps `smallvec`/`bitflags` — see Accepted Risks Log | closed |
+| T-04-41 | Tampering | animated ThemeResource listener token | high | mitigate | stores `register_theme_changed_listener` token in `AnimatedBinding.listener_token`; unregisters with it (`theme_resource.rs:235,304-312,350`; regression test `state_change.rs:525`) | closed |
+| T-04-42 | DoS | DataContext observer leak | medium | mitigate | weak owner ref, `stop_listening_for_data_context` on `disconnect()` from `Drop` (`binding_expression.rs:137,339-353,572,642-650`; test `binding_expression.rs:541`) | closed |
+| T-04-43 | Tampering | delete transition unparenting re-added child | medium | mitigate | `TransitionTarget::cancel_leave` from `UIElementCollection::check_child` + owner guard in `release_entry` (`ui_element_collection.rs:157`; `transition_target.rs:84-91`; tests `layout_transitions.rs:619,626`) | closed |
+| T-04-44 | DoS | POINTER_UP_LINKS growth | low | mitigate | weak storyboard keys, pruned before push (`theme_animations.rs:424,489-496`; test `theme_animations.rs:474`) | closed |
+| T-04-45 | DoS | Storyboard panic on non-timeline object | high | mitigate | `require_timeline` guard on all 14 public mutators, neutral getters, non-timeline child refused (`storyboard.rs:373`; `parallel_timeline.rs:27`; test `storyboard.rs:698`) | closed |
+| T-04-46 | DoS | failed Begin leaves storyboard enrolled | low | mitigate | `remove_timeline` on `begin_private` error path (`storyboard.rs:425-427`; test `storyboard.rs:770`) | closed |
+| T-04-47 | Tampering | size budget raise | medium | mitigate | exact measured 4012544 with dated rationale + canary CI step still requires exit 1; stop rule fired and owner extended G-01 (`size-budget.toml:10-12`, `04-CONTEXT.md:146`) | closed |
+| T-04-48 | Repudiation | review findings marked fixed without evidence | low | mitigate | each fixed row cites SUMMARY + commit SHA (`04-REVIEW-DISPOSITION.md:46-51`) | closed |
 
 *Status: open · closed*
 *Severity: critical > high > medium > low*
@@ -90,6 +98,7 @@ created: "2026-12-17"
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-17 | 41 | 41 | 0 | gsd-security-auditor (ASVS L1) |
+| 2026-12-17 | 8 | 8 | 0 | gsd-security-auditor (ASVS L1) — gap-closure threats T-04-41..48; T-04-47 budget extended to 4,012,544 by owner G-01 extension after the plan stop rule fired |
 
 ---
 
