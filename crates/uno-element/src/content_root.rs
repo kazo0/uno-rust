@@ -278,8 +278,17 @@ impl ContentRoot {
     }
 
     /// Sets the logical window size used by `update_layout`. A change invalidates the root's
-    /// measure pass and raises `XamlRoot.Changed` once.
+    /// measure pass and raises `XamlRoot.Changed` once. A non-finite or negative width/height
+    /// is ignored and the previous size kept (WR-03: a negative size would later reach a
+    /// placement clamp as an invalid range).
     pub fn set_size(&self, size: SizeF) {
+        if !size.width.is_finite()
+            || !size.height.is_finite()
+            || size.width < 0.0
+            || size.height < 0.0
+        {
+            return;
+        }
         if self.state.size.get() == size {
             return;
         }
@@ -478,4 +487,32 @@ pub(crate) fn window_size_for(element: &DependencyObject) -> SizeF {
 /// (`XamlRoot.GetForElement`, XamlRoot.mux.cs:64).
 pub(crate) fn xaml_root_for(element: &DependencyObject) -> Option<XamlRoot> {
     root_state_for(element).map(XamlRoot::from_state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_size_ignores_negative_and_non_finite_sizes() {
+        let root = ContentRoot::new();
+        root.set_size(SizeF {
+            width: 400.0,
+            height: 300.0,
+        });
+        for size in [
+            SizeF { width: -10.0, height: 300.0 },
+            SizeF { width: 400.0, height: -1.0 },
+            SizeF { width: f32::NAN, height: 300.0 },
+            SizeF { width: 400.0, height: f32::INFINITY },
+            SizeF { width: f32::NEG_INFINITY, height: f32::NEG_INFINITY },
+        ] {
+            root.set_size(size);
+            assert_eq!(
+                root.size(),
+                SizeF { width: 400.0, height: 300.0 },
+                "set_size({size:?}) is ignored"
+            );
+        }
+    }
 }

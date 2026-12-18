@@ -9,6 +9,7 @@ mod support;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_binding::{Binding, set_binding};
@@ -431,6 +432,33 @@ fn options_position_places_at_point_relative_to_target() {
 }
 
 #[test]
+fn show_at_with_position_after_negative_resize_does_not_panic() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    // A negative resize must be ignored: before the fix it was stored and `f32::clamp(0.0,
+    // -10.0)` panicked when showing at a position.
+    root.content_root().set_size(SizeF {
+        width: -10.0,
+        height: -10.0,
+    });
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 10.0, y: 10.0 })).expect("Position");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options))
+        .expect("ShowAt succeeds after a negative resize");
+    assert!(FlyoutBase::is_open(&flyout));
+    assert_eq!(
+        root.content_root().size(),
+        SizeF {
+            width: 400.0,
+            height: 300.0
+        },
+        "the negative size was ignored"
+    );
+}
+
+#[test]
 fn options_placement_and_show_mode_take_precedence() {
     reset_log();
     let target = fixed_border(150.0, 200.0, 100.0, 30.0);
@@ -575,6 +603,45 @@ fn transient_with_dismiss_on_pointer_move_away_closes_beyond_distance() {
     pointer_move(&root, 10.0, 10.0);
     assert!(!FlyoutBase::is_open(&flyout), "a pointer 80px away closes the flyout");
     assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+}
+
+#[test]
+fn transient_flyout_in_other_root_is_not_dismissed_by_pointer_move() {
+    reset_log();
+    let target_a = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root_a = target_tree(&target_a);
+
+    // Root B is a second content root on the same thread dispatcher.
+    let target_b = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root_b = Rc::new(uno_element::ContentRoot::new());
+    root_b.set_size(SizeF { width: 400.0, height: 300.0 });
+    root_b.set_rasterization_scale(1.0);
+    let grid_b = Grid::create();
+    support::append_child(&grid_b, &target_b);
+    root_b.set_root_visual(Some(grid_b)).expect("set root visual");
+    uno_element::update_layout(&root_b).expect("layout B");
+
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_show_mode(&flyout, 3).expect("TransientWithDismissOnPointerMoveAway");
+    FlyoutBase::show_at(&flyout, &target_b).expect("ShowAt");
+    uno_element::update_layout(&root_b).expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+
+    // A pointer move on root A far from B's presenter leaves B's flyout open.
+    pointer_move(&root_a, 10.0, 10.0);
+    assert!(
+        FlyoutBase::is_open(&flyout),
+        "a pointer move on root A does not dismiss root B's flyout"
+    );
+
+    // A pointer move on root B beyond 80 px closes it.
+    let event =
+        support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, 10.0, 10.0, 0);
+    window_input(&root_b, &event).expect("valid pointer event");
+    assert!(
+        !FlyoutBase::is_open(&flyout),
+        "a pointer move on root B beyond 80 px closes its flyout"
+    );
 }
 
 #[test]

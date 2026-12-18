@@ -589,6 +589,21 @@ fn host_services_request_frame_fires_for_layout_invalidating_input_and_null_clea
 }
 
 #[test]
+fn host_services_install_rejects_small_size_without_reading_full_table() {
+    let _guard = lock();
+    init();
+    // A 4-byte buffer holding only the leading `size` field; the rest of the table does not
+    // exist. The export must reject on the size alone, without reading past the buffer.
+    let size = (std::mem::size_of::<UnoHostServices>() - 1) as u32;
+    let buffer = size.to_ne_bytes();
+    // SAFETY: `buffer` is valid for reads of its leading `size` field (4 bytes); the declared
+    // size is smaller than the core's table, so no further bytes are read.
+    let status = unsafe { uno_host_services_install(buffer.as_ptr().cast::<UnoHostServices>()) };
+    assert_eq!(status, UNO_ERR_INVALID_ARGUMENT);
+    assert!(!last_error().is_empty(), "rejection must set uno_last_error");
+}
+
+#[test]
 fn host_services_install_rejects_small_or_wrong_version_table() {
     let _guard = lock();
     init();
@@ -640,6 +655,56 @@ fn window_create_validates_size_and_scale() {
     assert_eq!(unsafe { uno_window_create(100.0, 50.0, 1.5, &mut window) }, UNO_OK);
     assert_ne!(window, 0);
     assert_eq!(uno_window_destroy(window), UNO_OK);
+}
+
+static LIVE_ENTER: AtomicUsize = AtomicUsize::new(0);
+static LIVE_LEAVE: AtomicUsize = AtomicUsize::new(0);
+
+fn record_live_tree(_element: &uno_props::DependencyObject, entering: bool) {
+    if entering {
+        LIVE_ENTER.fetch_add(1, Ordering::SeqCst);
+    } else {
+        LIVE_LEAVE.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn window_destroy_leaves_live_tree_so_element_reenters_next_window() {
+    let _guard = lock();
+    init();
+    LIVE_ENTER.store(0, Ordering::SeqCst);
+    LIVE_LEAVE.store(0, Ordering::SeqCst);
+    uno_element::set_live_tree_observer(Some(record_live_tree));
+
+    let window = create_window(100.0, 100.0);
+    let border = create(TYPE_BORDER);
+    assert_eq!(uno_window_set_content(window, border), UNO_OK);
+    assert_eq!(
+        LIVE_ENTER.load(Ordering::SeqCst),
+        1,
+        "setting the content enters the live tree"
+    );
+    assert_eq!(uno_window_destroy(window), UNO_OK);
+    assert_eq!(
+        LIVE_LEAVE.load(Ordering::SeqCst),
+        1,
+        "destroying the window leaves its live tree"
+    );
+
+    let second = create_window(100.0, 100.0);
+    assert_eq!(
+        uno_window_set_content(second, border),
+        UNO_OK,
+        "a surviving element re-enters a later window"
+    );
+    assert_eq!(
+        LIVE_ENTER.load(Ordering::SeqCst),
+        2,
+        "the element enters the second window"
+    );
+    assert_eq!(uno_window_destroy(second), UNO_OK);
+    assert_eq!(uno_release(border), UNO_OK);
+    uno_element::set_live_tree_observer(None);
 }
 
 #[test]

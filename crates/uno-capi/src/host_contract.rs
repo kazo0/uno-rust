@@ -403,12 +403,15 @@ fn map_live_tree_error(error: LiveTreeError) -> i32 {
 /// Installs the calling thread's host services table; a null pointer clears it.
 ///
 /// UI thread only. The host keeps the table's `ctx` alive until it clears the table with a
-/// null call or replaces it. A table smaller than the core's or with another `abi_version` is
-/// rejected (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
+/// null call or replaces it. Only the leading `size` field is read before the size check, so
+/// a table smaller than the core's is rejected (`UNO_ERR_INVALID_ARGUMENT`) without reading
+/// past its declared size. A table with another `abi_version` is rejected
+/// (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
 ///
 /// # Safety
-/// `services` must be null or valid for reads of its `size` bytes (at least
-/// `sizeof(UnoHostServices)`) for the duration of the call.
+/// `services` must be null or valid for reads of at least its leading `size` field (4 bytes);
+/// when `size >= sizeof(UnoHostServices)`, it must be valid for reads of its `size` bytes for
+/// the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServices) -> i32 {
     guard(|| {
@@ -419,7 +422,19 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
                 return Ok(());
             }
             // SAFETY: non-null; the caller guarantees `services` is valid for reads of its
-            // `size` bytes, at least the core's table size.
+            // leading `size` field (4 bytes).
+            let size = unsafe { std::ptr::read_unaligned::<u32>(services.cast::<u32>()) };
+            if (size as usize) < std::mem::size_of::<UnoHostServices>() {
+                return Err(fail(
+                    UNO_ERR_INVALID_ARGUMENT,
+                    format!(
+                        "host services table size {size} is smaller than {}",
+                        std::mem::size_of::<UnoHostServices>()
+                    ),
+                ));
+            }
+            // SAFETY: non-null and `size` is at least the core's table size; the caller
+            // guarantees `services` is valid for reads of its `size` bytes.
             let raw = unsafe { std::ptr::read_unaligned(services) };
             let table = uno_host::services::HostServices {
                 size: raw.size,
@@ -543,7 +558,9 @@ pub unsafe extern "C" fn uno_window_create(
 
 /// Destroys a window created with `uno_window_create`; its handle becomes stale.
 ///
-/// UI thread only. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
+/// UI thread only. The window's content root leaves its live tree (`set_root_visual(None)`)
+/// before the handle is released, so a surviving element is Unloaded and can enter a later
+/// window. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
 /// `UNO_ERR_TYPE_MISMATCH`.
 #[unsafe(no_mangle)]
 pub extern "C" fn uno_window_destroy(window: u64) -> i32 {
@@ -551,7 +568,10 @@ pub extern "C" fn uno_window_destroy(window: u64) -> i32 {
         let run = || -> Result<(), i32> {
             require_ui_thread()?;
             // Check the kind before removing so a wrong-kind handle is left untouched.
-            let _ = handles::get_window(window)?;
+            let root = handles::get_window(window)?;
+            // Leave the live tree normally (captures and focus released, IN_LIVE_TREE cleared,
+            // Unloaded queued) so a surviving element can re-enter a later window (WR-02).
+            let _ = root.set_root_visual(None);
             let entry = handles::remove(window)?;
             release_entry(entry);
             Ok(())
