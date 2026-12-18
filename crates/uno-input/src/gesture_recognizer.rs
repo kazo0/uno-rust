@@ -1,5 +1,6 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Input/WinRT/GestureRecognizer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Input/Given_GestureRecognizer.cs
 //!
 //! The internal gesture recogniser (TREE-05, D-12, D-14): it turns raw pointer samples into
 //! tap, double-tap, right-tap, holding and drag-start events. It reads no clock, spawns no

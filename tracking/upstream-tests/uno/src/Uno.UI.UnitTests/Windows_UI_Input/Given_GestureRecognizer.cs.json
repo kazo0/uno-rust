@@ -1,0 +1,292 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Input/Given_GestureRecognizer.cs",
+  "blob": "6f81b617f126be20f795f47f8deaa6b8a6f77815",
+  "tests": [
+    {
+      "name": "DoubleTapped",
+      "disposition": "ported"
+    },
+    {
+      "name": "DoubleTapped_After_Hold_When_SuppressesTapOnHold",
+      "disposition": "ported"
+    },
+    {
+      "name": "DoubleTapped_Delta_X",
+      "disposition": "ported"
+    },
+    {
+      "name": "DoubleTapped_Delta_Y",
+      "disposition": "ported"
+    },
+    {
+      "name": "DoubleTapped_Duration",
+      "disposition": "ported"
+    },
+    {
+      "name": "DoubleTapped_Without_Tapped",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_And_Holding_Touch",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_CompleteGesture",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Mouse_Hold",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Mouse_Immediate",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Pen_Hold",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Pen_Immediate",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Touch_Hold",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Touch_Immediate",
+      "disposition": "ported"
+    },
+    {
+      "name": "Drag_Started_Touch_MovedTooFar",
+      "disposition": "ported"
+    },
+    {
+      "name": "IsHold_When_Holding_Raised_For_The_Press",
+      "disposition": "ported"
+    },
+    {
+      "name": "Manipulation_Begin",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Begin_AbsorbsWholeCrossingMove",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Begin_DoesNotRecoverThresholdAsDelta",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Begin_MultiPointer",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Begin_WithAnotherDevice",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Delta",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_End",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_End_2",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_Aborted_By_Press_Then_Tap_Is_Still_Raised",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InFirstQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InForthQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InSecondQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_AntiTrigonometric_InThirdQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InFirstQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InForthQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InSecondQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_RotateOnly_Trigonometric_InThirdQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_Translate",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_TranslateXOnly",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_TranslateYOnly",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Inertia_Translate_Negative",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Mixed",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Press_Without_Inertia_Then_No_Inertia_Reported_As_Stopped",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_AntiTrigonometric_InFirstQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_AntiTrigonometric_InForthQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_AntiTrigonometric_InSecondQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_AntiTrigonometric_InThirdQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_AntiTrigonometric_MultipleTurns",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_Trigonometric_InFirstQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_Trigonometric_InForthQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_Trigonometric_InSecondQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_Trigonometric_InThirdQuadrant",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_RotateOnly_Trigonometric_MultipleTurns",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_ScaleOnly",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_ScaleOnly_Negative",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_TranslateXOnly",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_TranslateXOnly_Negative",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_TranslateYOnly",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_TranslateYOnly_Negative",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Translate_MultiTouch",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "Manipulation_Translate_MultiTouch_Negative",
+      "disposition": "awaiting:05-05:manipulation"
+    },
+    {
+      "name": "RightTapped",
+      "disposition": "ported"
+    },
+    {
+      "name": "RightTapped_Delta_X",
+      "disposition": "ported"
+    },
+    {
+      "name": "RightTapped_Delta_X_Back_Over",
+      "disposition": "ported"
+    },
+    {
+      "name": "RightTapped_Delta_Y",
+      "disposition": "ported"
+    },
+    {
+      "name": "RightTapped_Delta_Y_Back_Over",
+      "disposition": "ported"
+    },
+    {
+      "name": "RightTapped_Duration",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_Delta_X",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_Delta_X_Back_Over",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_Delta_Y",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_Delta_Y_Back_Over",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_Duration",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_Duration_When_SuppressesTapOnHold",
+      "disposition": "ported"
+    },
+    {
+      "name": "Tapped_When_Holding_Raised_For_The_Press_By_Another_Recognizer",
+      "disposition": "ported"
+    }
+  ]
+}
