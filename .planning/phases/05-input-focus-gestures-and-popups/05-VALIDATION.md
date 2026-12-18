@@ -38,7 +38,7 @@ created: "2026-12-18"
 
 ## Per-Task Verification Map
 
-Audited 2026-12-18 against the merged tree (HEAD `12e141e`). `cargo test --workspace --no-fail-fast`: 165 suites ok, 0 failed, 2,368 tests passed, 1 ignored (a doctest in `crates/uno-element/src/control_template.rs`, unrelated to this phase). `cargo xtask port-status --check --test-log <that log>`: exit 0.
+Audited 2026-12-18 against the merged tree (HEAD `12e141e`), re-audited after the 05-28..05-30 gap closure (HEAD `de2a5f1`). `cargo test --workspace --no-fail-fast`: 165 suites ok, 0 failed, 2,368 tests passed, 1 ignored (a doctest in `crates/uno-element/src/control_template.rs`, unrelated to this phase). `cargo xtask port-status --check --test-log <that log>`: exit 0.
 
 ### Requirement coverage
 
@@ -54,7 +54,7 @@ Audited 2026-12-18 against the merged tree (HEAD `12e141e`). `cargo test --works
 
 ### Per-task map
 
-Generated from the 27 phase plans (05-01 .. 05-27). Every task carries an `<automated>` verify; every test file it names exists.
+Generated from the 30 phase plans (05-01 .. 05-30, including the 05-27 and 05-28..05-30 gap-closure plans). Every task carries an `<automated>` verify; every test file it names exists.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
@@ -127,6 +127,12 @@ Generated from the 27 phase plans (05-01 .. 05-27). Every task carries an `<auto
 | 5-27-1 | 27 | 1 | TREE-04,ABI-05 | T-05-55 / T-05-56 / T-05-57 | size-first `UnoHostServices` read before the full struct; `uno_window_destroy` calls `set_root_visual(None)`; negative `Resize` rejected and `set_size` ignores negative/non-finite; non-panicking clamp; regression tests per site | integration+unit+gate | `cargo test -p uno-host --lib input_event && cargo test -p uno-capi --test host_contract && cargo test -p uno-element --test flyout && cargo clippy -p uno-host -p uno-capi -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
 | 5-27-2 | 27 | 1 | TREE-08 | T-05-58 | root-scoped ToolTipService state (`seen_roots`, live registrations kept, root-scoped close hooks); root-filtered `FlyoutBase::on_pointer_moved`; multi-root regression tests | integration+unit+gate | `cargo test -p uno-element --test tool_tip && cargo test -p uno-element --test flyout && cargo clippy -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
 | 5-27-3 | 27 | 1 | TREE-09 | T-05-SC | size budget recorded at the measured Phase 5 value with the canary still failing; TREE-09 IMM32 and v2 TREE-12 TSF wording; WR-01..WR-05 marked fixed | gate | `cargo xtask size && out=$(cargo xtask size --features size-canary 2>&1 || true); grep -q 'OVER BUDGET' <<<"$out" && cargo xtask port-status --check` | ✅ | ✅ green |
+| 5-28-1 | 28 | 1 | TREE-08,ABI-05 | T-05-59 | `ContentRoot::set_root_visual` rejects an already-live root (CR-02) and makes re-setting the current root a no-op (WR-04); `ContentRoot` Drop leaves the root's live tree; HANDLES `ManuallyDrop` | integration+unit+gate | `cargo test -p uno-capi && cargo test -p uno-element && cargo xtask capi-header-check` | ✅ | ✅ green |
+| 5-28-2 | 28 | 1 | TREE-08,ABI-05 | T-05-60 | `uno_window_create` validates the post-cast f32 (WR-05); `uno_window_destroy` propagates the leave error (IN-04) | integration+gate | `cargo test -p uno-capi --test host_contract && cargo xtask capi-header-check && cargo xtask capi-harness && cargo clippy -p uno-element -p uno-capi --all-targets -- -D warnings` | ✅ | ✅ green |
+| 5-29-1 | 29 | 1 | TREE-08 | T-05-61 | a flyout hides only when its placement target or an ancestor leaves the live tree (CR-01) | integration | `cargo test -p uno-element --test flyout` | ✅ | ✅ green |
+| 5-29-2 | 29 | 1 | TREE-08 | T-05-62 | flyout popup and owned pass-through element belong to the placement target's root (WR-02); owned pass-through kept across close and cleared by a later Standard show (WR-01); IN-02/IN-03 cleanup; WR-03 matches WinUI `put_ShowMode` | integration+gate | `cargo test -p uno-element --test flyout && cargo test -p uno-element --test popup && cargo clippy -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
+| 5-30-1 | 30 | 2 | TREE-04,TREE-05,TREE-06,TREE-07,TREE-08,TREE-09,ABI-05 | T-05-66 | integrated tree passes the full workspace suite and every cross-cutting gate; size gate green with the canary still failing; Windows budget extended under G-01 only if over | integration+gate | `cargo xtask size && out=$(cargo xtask size --features size-canary 2>&1 || true); grep -q 'OVER BUDGET' <<<"$out" && cargo test --workspace --no-fail-fast && cargo xtask stub-gate && cargo xtask core-purity && cargo xtask skia-gate && cargo xtask capi-header-check && cargo xtask capi-harness && cargo xtask port-status --check && cargo run -p api-gen -- check && cargo clippy --workspace --all-targets -- -D warnings` | ✅ | ✅ green |
+| 5-30-2 | 30 | 2 | TREE-04,TREE-05,TREE-06,TREE-07,TREE-08,TREE-09,ABI-05 | T-05-67 | every 05-REVIEW finding triaged with a commit hash or reason; `open: 0` | gate | `grep -c '^open: 0$' 05-REVIEW-DISPOSITION.md` (Task 2 verify loop) | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -168,7 +174,7 @@ These are end-of-phase human checks (D-03, D-07). The behaviour behind each has 
 - [x] Feedback latency < 120s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-18 — all 7 requirements (TREE-04..09, ABI-05) and all 27 plans (including the 05-27 gap-closure plan) covered by automated tests that exist and pass; workspace tests and `port-status --check` green. Two end-of-phase human checks (hardware touch/pen, Japanese IME) remain manual by design (D-03, D-07).
+**Approval:** validated 2026-12-18 — all 7 requirements (TREE-04..09, ABI-05) and all 30 plans (including the 05-27 and 05-28..05-30 gap-closure plans) covered by automated tests that exist and pass; workspace tests and `port-status --check` green. Two end-of-phase human checks (hardware touch/pen, Japanese IME) remain manual by design (D-03, D-07).
 
 ## Validation Audit 2026-12-18
 
