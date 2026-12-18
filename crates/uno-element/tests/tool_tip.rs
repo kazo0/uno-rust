@@ -939,3 +939,445 @@ fn press_through_tooltip_reaches_content_underneath() {
     assert!(!ToolTip::is_open(&tooltip), "the press also closes the tooltip");
     uninstall();
 }
+
+// ---- Task 3: ported Uno Given_ToolTip.cs cases (D-17: code-built trees, fake clock) ----
+
+fn same_xaml_root(a: &uno_element::XamlRoot, b: &uno_element::XamlRoot) -> bool {
+    let a_content = a.content().map(|content| addr(&content));
+    let b_content = b.content().map(|content| addr(&content));
+    a_content.is_some()
+        && a_content == b_content
+        && a.size().width == b.size().width
+        && a.size().height == b.size().height
+}
+
+fn value_is_tooltip(value: &Value, tooltip: &Strong<DependencyObject>) -> bool {
+    matches!(value, Value::Object(object) if object.ptr_eq(tooltip))
+}
+
+fn string_content(tooltip: &DependencyObject) -> String {
+    match ContentControl::content(tooltip) {
+        Value::Str(text) => text.to_string(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn when_string_tool_tip_changes_then_latest_value_is_used() {
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("a".into())).expect("set a");
+    set_tool_tip(&owner, Value::Str("b".into())).expect("set b");
+    set_tool_tip(&owner, Value::Str("c".into())).expect("set c");
+    assert_eq!(get_tool_tip(&owner), Value::Str("c".into()));
+    set_tool_tip(&owner, Value::Null).expect("clear");
+    assert_eq!(get_tool_tip(&owner), Value::Null);
+    set_tool_tip(&owner, Value::Str("d".into())).expect("set d");
+    assert_eq!(get_tool_tip(&owner), Value::Str("d".into()));
+}
+
+#[test]
+fn when_string_tool_tip_replaced_by_tool_tip() {
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("text".into())).expect("set string");
+    let wrapper = get_actual_tool_tip(&owner).expect("wrapper");
+    assert_eq!(tooltip_text(&wrapper), "text");
+
+    let explicit = ToolTip::create();
+    ContentControl::set_content(&explicit, Value::Str("explicit".into())).expect("content");
+    set_tool_tip(&owner, Value::Object(explicit.clone())).expect("set explicit");
+    assert!(
+        value_is_tooltip(&get_tool_tip(&owner), &explicit),
+        "GetToolTip returns the explicit ToolTip"
+    );
+    assert!(
+        get_actual_tool_tip(&owner).is_some_and(|tip| tip.ptr_eq(&explicit)),
+        "the explicit ToolTip is used"
+    );
+
+    // Going back to a string creates a new wrapper; the explicit ToolTip is not mutated.
+    set_tool_tip(&owner, Value::Str("text again".into())).expect("set string again");
+    let new_wrapper = get_actual_tool_tip(&owner).expect("new wrapper");
+    assert!(!new_wrapper.ptr_eq(&explicit));
+    assert_eq!(tooltip_text(&new_wrapper), "text again");
+    assert_eq!(string_content(&explicit), "explicit");
+}
+
+#[test]
+fn when_string_tool_tip_set_to_null() {
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("text".into())).expect("set");
+    let wrapper = get_actual_tool_tip(&owner).expect("wrapper");
+    assert_eq_text(&wrapper, "text");
+
+    set_tool_tip(&owner, Value::Null).expect("clear");
+    assert_eq!(get_tool_tip(&owner), Value::Null);
+    assert!(get_actual_tool_tip(&owner).is_none(), "no tooltip after clearing");
+
+    set_tool_tip(&owner, Value::Str("back".into())).expect("set back");
+    let new_wrapper = get_actual_tool_tip(&owner).expect("new wrapper");
+    assert!(!new_wrapper.ptr_eq(&wrapper));
+    assert_eq!(tooltip_text(&new_wrapper), "back");
+}
+
+fn assert_eq_text(tooltip: &DependencyObject, expected: &str) {
+    assert_eq!(tooltip_text(tooltip), expected);
+}
+
+#[test]
+fn when_element_parented_by_explicit_tool_tip_then_that_tool_tip_is_used() {
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let element = TextBlock::create();
+    TextBlock::set_text(&element, Value::Str("inside".into())).expect("text");
+    let explicit = ToolTip::create();
+    ContentControl::set_content(&explicit, Value::Object(element.clone())).expect("content");
+    assert!(
+        element.parent().is_some_and(|parent| parent.ptr_eq(&explicit)),
+        "premise: the element is parented by the explicit ToolTip"
+    );
+
+    set_tool_tip(&owner, Value::Str("text".into())).expect("set string");
+    let wrapper = get_actual_tool_tip(&owner).expect("wrapper");
+
+    set_tool_tip(&owner, Value::Object(element.clone())).expect("set element");
+    assert!(
+        get_actual_tool_tip(&owner).is_some_and(|tip| tip.ptr_eq(&explicit)),
+        "the parent ToolTip is used"
+    );
+    assert_eq!(tooltip_text(&wrapper), "text", "the previous wrapper kept its content");
+
+    set_tool_tip(&owner, Value::Str("again".into())).expect("set string again");
+    let new_wrapper = get_actual_tool_tip(&owner).expect("new wrapper");
+    assert!(!new_wrapper.ptr_eq(&explicit));
+    assert!(
+        matches!(ContentControl::content(&explicit), Value::Object(content) if content.ptr_eq(&element)),
+        "the explicit ToolTip is unchanged"
+    );
+}
+
+#[test]
+fn when_value_changes_while_open_is_pending_then_tool_tip_does_not_open() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("a".into())).expect("set a");
+    let wrapper_a = get_actual_tool_tip(&owner).expect("wrapper a");
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    assert!(open_popups(&root).is_empty(), "premise: the open is pending");
+    set_tool_tip(&owner, Value::Str("b".into())).expect("set b");
+    let wrapper_b = get_actual_tool_tip(&owner).expect("wrapper b");
+
+    root.pump_at(800 * TS);
+    assert!(open_popups(&root).is_empty(), "the pending open was cancelled");
+    assert!(!ToolTip::is_open(&wrapper_a));
+    assert!(!ToolTip::is_open(&wrapper_b));
+    uninstall();
+}
+
+#[test]
+fn when_value_changes_while_open_then_closes_and_reopens_once_with_new_content() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("a".into())).expect("set a");
+    let wrapper_a = get_actual_tool_tip(&owner).expect("wrapper a");
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&wrapper_a), "premise: opened on hover");
+
+    // Several changes, as a recycled row would get.
+    set_tool_tip(&owner, Value::Str("b".into())).expect("set b");
+    set_tool_tip(&owner, Value::Str("c".into())).expect("set c");
+    set_tool_tip(&owner, Value::Str("d".into())).expect("set d");
+    assert!(!ToolTip::is_open(&wrapper_a), "a value change closes the open tooltip");
+    assert!(open_popups(&root).is_empty());
+    let wrapper_d = get_actual_tool_tip(&owner).expect("wrapper d");
+
+    mouse_move(&root, 380.0, 250.0, 800 * TS);
+    reset_events();
+    watch_tooltip(&wrapper_d);
+    mouse_move(&root, 100.0, 75.0, 800 * TS);
+    root.pump_at(1400 * TS);
+    assert!(ToolTip::is_open(&wrapper_d), "reopened on hover");
+    root.pump_at(1800 * TS);
+    assert_eq!(opened_count(), 1, "opened once, not once per value change");
+    assert_eq!(tooltip_text(&wrapper_d), "d");
+    uninstall();
+}
+
+#[test]
+fn when_tool_tip_dismissed_on_pointer_canceled() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("tip".into())).expect("set");
+    let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+
+    touch_down(&root, 100.0, 75.0, 0);
+    root.pump_at(400 * TS);
+    assert_eq!(open_popups(&root).len(), 1, "premise: opened on touch hold");
+    touch_cancel(&root, 100.0, 75.0, 400 * TS);
+    assert!(open_popups(&root).is_empty(), "dismissed on pointer canceled");
+    assert!(!ToolTip::is_open(&tooltip));
+    uninstall();
+}
+
+#[test]
+fn when_tool_tip_popup_xaml_root() {
+    let root = window(400.0, 300.0);
+    let host = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let tooltip = ToolTip::create();
+    let content = TextBlock::create();
+    TextBlock::set_text(&content, Value::Str("Test".into())).expect("text");
+    ContentControl::set_content(&tooltip, Value::Object(content)).expect("content");
+    set_tool_tip(&host, Value::Object(tooltip.clone())).expect("set");
+    ToolTip::set_is_open(&tooltip, true).expect("open");
+
+    let host_root = UIElement::xaml_root(&host).expect("host XamlRoot");
+    let tooltip_root = UIElement::xaml_root(&tooltip).expect("tooltip XamlRoot");
+    let popup = open_tooltip_popup(&root).expect("open popup");
+    let popup_root = UIElement::xaml_root(&popup).expect("popup XamlRoot");
+    assert!(same_xaml_root(&host_root, &tooltip_root), "tooltip shares the host's XamlRoot");
+    assert!(same_xaml_root(&host_root, &popup_root), "popup shares the host's XamlRoot");
+    let child = Popup::child(&popup).expect("child");
+    let child_root = UIElement::xaml_root(&child).expect("child XamlRoot");
+    assert!(same_xaml_root(&host_root, &child_root), "popup child shares the host's XamlRoot");
+    ToolTip::set_is_open(&tooltip, false).expect("close");
+}
+
+#[test]
+fn when_programmatic_focus_does_not_show_tool_tip_at_pointer_position() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = fixed_control(50.0, 50.0, 200.0, 50.0);
+    root.set_content(&owner);
+    root.layout().expect("layout");
+    set_tool_tip(&owner, Value::Str("ToolTip content".into())).expect("set");
+    let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+
+    assert!(UIElement::focus(&owner, FocusState::Programmatic));
+    root.pump_at(1000 * TS);
+    assert!(!ToolTip::is_open(&tooltip), "programmatic focus does not open the tooltip");
+    assert!(open_popups(&root).is_empty());
+    uninstall();
+}
+
+#[test]
+fn when_keyboard_focus_shows_tool_tip_above_button() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    // Button is replaced by a ContentControl owner (D-17).
+    let owner = fixed_control(100.0, 100.0, 200.0, 50.0);
+    root.set_content(&owner);
+    root.layout().expect("layout");
+    set_tool_tip(&owner, Value::Str("ToolTip content".into())).expect("set");
+    let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+
+    assert!(UIElement::focus(&owner, FocusState::Keyboard));
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip), "keyboard focus opens the tooltip");
+    let (_, vertical) = popup_offsets(&root);
+    assert!(
+        vertical < 100.0,
+        "placed above the owner (top edge 100), got {vertical}"
+    );
+    uninstall();
+}
+
+#[test]
+fn when_tool_tip_owner_clicked() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let tooltip = ToolTip::create();
+    let content = TextBlock::create();
+    TextBlock::set_text(&content, Value::Str("Tooltip content".into())).expect("text");
+    ContentControl::set_content(&tooltip, Value::Object(content)).expect("content");
+    set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("set");
+    ToolTip::set_is_open(&tooltip, true).expect("open");
+    assert!(ToolTip::is_open(&tooltip));
+
+    mouse_down(&root, 100.0, 75.0, 0);
+    assert!(!ToolTip::is_open(&tooltip), "clicking the owner closes the tooltip");
+    uninstall();
+}
+
+#[test]
+fn when_closed_then_parent_cleared() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let tooltip = ToolTip::create();
+    ContentControl::set_content(&tooltip, Value::Str("tooltip".into())).expect("content");
+    set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("set");
+
+    for _ in 0..2 {
+        ToolTip::set_is_open(&tooltip, true).expect("open");
+        let popup = open_tooltip_popup(&root).expect("open popup");
+        assert!(
+            tooltip.parent().is_some_and(|parent| parent.ptr_eq(&popup)),
+            "the popup is the open tooltip's parent"
+        );
+        ToolTip::set_is_open(&tooltip, false).expect("close");
+        assert!(tooltip.parent().is_none(), "the popup released the closed tooltip");
+    }
+    uninstall();
+}
+
+#[test]
+fn when_popup_closed_externally_then_service_releases_tool_tip() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    set_tool_tip(&owner, Value::Str("ToolTip content".into())).expect("set");
+    let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip), "premise: opened on hover");
+    let popup = open_tooltip_popup(&root).expect("open popup");
+
+    // The pointer stays over the owner; closing the popup directly must close the tooltip and
+    // release it from the service.
+    Popup::set_is_open(&popup, false).expect("close popup externally");
+    assert!(!ToolTip::is_open(&tooltip), "closing the popup closes the tooltip");
+
+    // The service let go of it: hovering again opens a fresh tooltip.
+    mouse_move(&root, 380.0, 250.0, 800 * TS);
+    root.pump_at(1100 * TS);
+    mouse_move(&root, 100.0, 75.0, 1100 * TS);
+    root.pump_at(1900 * TS);
+    assert!(ToolTip::is_open(&tooltip), "the service reopens the tooltip after release");
+    uninstall();
+}
+
+#[test]
+fn when_popup_closed_externally_then_owner_collected() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let panel = Grid::create();
+    let owner = fixed_border(50.0, 50.0, 100.0, 50.0);
+    support::append_child(&panel, &owner);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    set_tool_tip(&owner, Value::Str("ToolTip content".into())).expect("set");
+    let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+    let weak_owner = owner.downgrade();
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip));
+    let popup = open_tooltip_popup(&root).expect("open popup");
+    Popup::set_is_open(&popup, false).expect("close popup externally");
+    assert!(!ToolTip::is_open(&tooltip));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(
+        &children,
+        &Value::Object(owner.clone())
+    ));
+    drop(tooltip);
+    drop(owner);
+    assert!(weak_owner.upgrade().is_none(), "the owner was collected");
+    uninstall();
+}
+
+#[test]
+fn when_opening_cancelled_then_owner_collected() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let panel = Grid::create();
+    let owner = fixed_border(50.0, 50.0, 100.0, 50.0);
+    support::append_child(&panel, &owner);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    set_tool_tip(&owner, Value::Str("ToolTip content".into())).expect("set");
+    let weak_owner = owner.downgrade();
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    assert!(open_popups(&root).is_empty(), "premise: still waiting to open");
+    mouse_move(&root, 380.0, 250.0, 200 * TS);
+    assert!(open_popups(&root).is_empty(), "the pointer left before the delay");
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(
+        &children,
+        &Value::Object(owner.clone())
+    ));
+    drop(owner);
+    assert!(weak_owner.upgrade().is_none(), "the owner was collected");
+    uninstall();
+}
+
+#[test]
+fn when_pending_tool_tip_opened_and_closed_by_app_then_still_opens_automatically() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let tooltip = ToolTip::create();
+    ContentControl::set_content(&tooltip, Value::Str("ToolTip content".into())).expect("content");
+    set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("set");
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    assert!(!ToolTip::is_open(&tooltip), "premise: waiting to open");
+    // Back to back, so the show delay cannot elapse while the app holds the tooltip open.
+    ToolTip::set_is_open(&tooltip, true).expect("app open");
+    ToolTip::set_is_open(&tooltip, false).expect("app close");
+
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip), "the hovered tooltip still opens automatically");
+    uninstall();
+}
+
+#[test]
+fn when_automatic_tool_tip_reopened_by_app_then_show_duration_does_not_close_it() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let tooltip = ToolTip::create();
+    ContentControl::set_content(&tooltip, Value::Str("ToolTip content".into())).expect("content");
+    set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("set");
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip), "premise: the automatic tooltip opened");
+
+    ToolTip::set_is_open(&tooltip, false).expect("app close");
+    ToolTip::set_is_open(&tooltip, true).expect("app reopen");
+    assert!(ToolTip::is_open(&tooltip), "premise: the app reopened the tooltip");
+
+    root.pump_at((800 + 5000) * TS);
+    assert!(
+        ToolTip::is_open(&tooltip),
+        "the show-duration timer closed a tooltip the app reopened"
+    );
+    uninstall();
+}
+
+#[test]
+fn when_pending_tool_tip_opened_by_app_then_show_duration_does_not_close_it() {
+    install_hover(hover_400);
+    let root = window(400.0, 300.0);
+    let owner = border_owner(&root, 50.0, 50.0, 100.0, 50.0);
+    let tooltip = ToolTip::create();
+    ContentControl::set_content(&tooltip, Value::Str("ToolTip content".into())).expect("content");
+    set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("set");
+
+    mouse_move(&root, 100.0, 75.0, 0);
+    assert!(!ToolTip::is_open(&tooltip), "premise: waiting to open");
+    ToolTip::set_is_open(&tooltip, true).expect("app open");
+
+    root.pump_at(800 * TS);
+    assert!(ToolTip::is_open(&tooltip), "the app's tooltip stays open");
+    root.pump_at((800 + 5000) * TS);
+    assert!(
+        ToolTip::is_open(&tooltip),
+        "the service took over a tooltip the app opened during the show delay"
+    );
+    uninstall();
+}

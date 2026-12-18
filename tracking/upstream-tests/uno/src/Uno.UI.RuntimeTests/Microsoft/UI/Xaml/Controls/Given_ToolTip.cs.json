@@ -1,0 +1,192 @@
+{
+  "blob": "1980d90d3bbe2d5d700a11de63e026ead27d3920",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToolTip.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Automatic_ToolTip_Reopened_By_App_Then_ShowDuration_Does_Not_Close_It"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse (GetToolTipReference/IsImplicitToolTip); WinUI converts the value to a new ToolTip on each change (D-16)",
+      "name": "When_Closed_Handler_Changes_Value_Then_Nested_Value_Wins"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse (GetToolTipReference/IsImplicitToolTip); WinUI converts the value to a new ToolTip on each change (D-16)",
+      "name": "When_Closed_Handler_Clears_Value_Then_Wrapper_Is_Not_Updated"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse (GetToolTipReference/IsImplicitToolTip); WinUI converts the value to a new ToolTip on each change (D-16)",
+      "name": "When_Closed_Handler_Throws_Then_Wrapper_Still_Gets_New_Value"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "name": "When_Closed_Then_DataContext_Kept"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Closed_Then_Parent_Cleared"
+    },
+    {
+      "disposition": "awaiting:07-09:ItemsControl container realization inside an open ToolTip awaits the ToolTip control pass and items controls",
+      "name": "When_Content_Realizes_On_Load_Then_Measured_On_First_Open"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip DataContext binding across close and reopen awaits the ToolTip control pass",
+      "name": "When_DataContext_Bound_Then_Bound_To_Owner_Across_Close"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "name": "When_DataContext_Set_On_ToolTip_Owner"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Element_Parented_By_Explicit_ToolTip_Then_That_ToolTip_Is_Used"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper sharing between owners (WinUI creates a new ToolTip per value)",
+      "name": "When_Element_ToolTip_Shared_By_Two_Owners_Then_Change_On_One_Does_Not_Affect_The_Other"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse (GetToolTipReference/IsImplicitToolTip)",
+      "name": "When_Element_ToolTip_Swapped_For_String_And_Back_Then_Wrapper_Reused"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip content hosting across open/close and ms-appx asset loading await the ToolTip control pass",
+      "name": "When_Image_Source_Loads_While_Open"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse across owners",
+      "name": "When_Implicit_ToolTip_Set_As_Explicit_On_Second_Owner_Then_Change_On_One_Does_Not_Affect_The_Other"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTipService.KeyboardAcceleratorToolTip and Button owner await the control pass (plans 07-09/08-01)",
+      "name": "When_KeyboardAccelerator_ToolTip_Changes_Then_Wrapper_Reused_And_Public_ToolTip_Untouched"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Keyboard_Focus_Shows_ToolTip_Above_Button"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "name": "When_Local_DataContext_Cleared_After_Close_Then_Not_Kept"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "name": "When_Moved_To_Another_Owner_While_Open_Then_Former_Owner_Not_Followed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Opening_Cancelled_Then_Owner_Collected"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse and OwnerEventSubscriptions identity",
+      "name": "When_Owner_Unloaded_And_Reloaded_Between_Changes_Then_Wrapper_Reused"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pending_ToolTip_Opened_And_Closed_By_App_Then_Still_Opens_Automatically"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pending_ToolTip_Opened_By_App_Then_ShowDuration_Does_Not_Close_It"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse and AnchorForTesting accessor (WinUI overrides PlacementTarget at open)",
+      "name": "When_PlacementTarget_Set_Between_Changes_Then_Reused_Wrapper_Takes_It"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "name": "When_PlacementTarget_Then_DataContext_From_Owner"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse and ToolTipService.Placement copied onto ToolTip.Placement (WinUI overrides placement at open instead, D-16)",
+      "name": "When_Placement_Set_On_Owner_Then_It_Is_Reset_By_A_Value_Change"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Popup_Closed_Externally_Then_Owner_Collected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Popup_Closed_Externally_Then_Service_Releases_ToolTip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Programmatic_Focus_Does_Not_Show_ToolTip_At_Pointer_Position"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_String_ToolTip_Changes_Then_Latest_Value_Is_Used"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse (the same ToolTip instance is shown across a value change)",
+      "name": "When_String_ToolTip_Changes_Then_Same_ToolTip_Is_Shown"
+    },
+    {
+      "disposition": "n/a:uno-only implicit wrapper reuse (GetToolTipReference/IsImplicitToolTip)",
+      "name": "When_String_ToolTip_Changes_Then_Wrapper_Reused"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_String_ToolTip_Replaced_By_ToolTip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_String_ToolTip_Set_To_Null"
+    },
+    {
+      "disposition": "awaiting:07-09:templated ToolTip visuals and Fluent default style await the ToolTip control pass (D-09, D-11)",
+      "name": "When_Switch_Theme_Fluent"
+    },
+    {
+      "disposition": "awaiting:07-09:templated ToolTip visuals and UWP style await the ToolTip control pass (D-09, D-11)",
+      "name": "When_Switch_Theme_Uwp"
+    },
+    {
+      "disposition": "awaiting:07-09:ToolTip template application and implicit wrapper reuse await the ToolTip control pass",
+      "name": "When_Templated_Element_ToolTip_Moves_To_Second_Owner_Then_Change_On_First_Does_Not_Affect_Second"
+    },
+    {
+      "disposition": "awaiting:08-01:ToggleButton owner and ToolTip DataContext propagation await the controls pass",
+      "name": "When_ToggleButton_DataContext_Set_On_ToolTip_Owner_After"
+    },
+    {
+      "disposition": "awaiting:08-01:ToggleButton owner and ToolTip DataContext propagation await the controls pass",
+      "name": "When_ToggleButton_DataContext_Set_On_ToolTip_Owner_Before"
+    },
+    {
+      "disposition": "awaiting:08-01:ToggleButton owner and ToolTip DataContext propagation await the controls pass",
+      "name": "When_ToggleButton_DataContext_Set_On_ToolTip_Owner_Nested"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ToolTip_Dismissed_On_PointerCanceled"
+    },
+    {
+      "disposition": "awaiting:06-09:XAML loader, theme-resource dictionaries and ToolTip theme forwarding await the theme pass",
+      "name": "When_ToolTip_Label_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ToolTip_Owner_Clicked"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ToolTip_Popup_XamlRoot"
+    },
+    {
+      "disposition": "n/a:uno-only FeatureConfiguration.ToolTip.UseToolTips switch, not part of WinUI or this port",
+      "name": "When_UseToolTips_Turned_Off_Then_Value_Change_Unregisters"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_Changes_While_Open_Is_Pending_Then_ToolTip_Does_Not_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_Changes_While_Open_Then_Closes_And_Reopens_Once_With_New_Content"
+    }
+  ]
+}
