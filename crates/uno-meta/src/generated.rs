@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x2fcb4a55d32308ce;
+pub const API_FINGERPRINT: u64 = 0x331accc07a430a24;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -171,6 +171,7 @@ pub const PROP_UIELEMENT_POINTERWHEELCHANGEDEVENT: u32 = 4271;
 pub const PROP_UIELEMENT_PREVIEWKEYDOWNEVENT: u32 = 4272;
 pub const PROP_UIELEMENT_PREVIEWKEYUPEVENT: u32 = 4273;
 pub const PROP_UIELEMENT_PROJECTION: u32 = 4274;
+pub const PROP_UIELEMENT_PROTECTEDCURSOR: u32 = 4792;
 pub const PROP_UIELEMENT_RASTERIZATIONSCALE: u32 = 4275;
 pub const PROP_UIELEMENT_RENDERSIZE: u32 = 167;
 pub const PROP_UIELEMENT_RENDERTRANSFORM: u32 = 168;
@@ -5814,6 +5815,76 @@ pub const TYPE_STATICRESOURCE: u32 = 979;
 pub const PROP_STATICRESOURCE_RESOURCEKEY: u32 = 4729;
 pub const TYPE_THEMERESOURCE: u32 = 980;
 pub const PROP_THEMERESOURCE_RESOURCEKEY: u32 = 4730;
+pub const TYPE_INPUTCURSOR: u32 = 981;
+pub const METHOD_INPUTCURSOR_CREATEFROMCORECURSOR: u32 = 4731;
+pub const METHOD_INPUTCURSOR_DISPOSE: u32 = 4732;
+pub const TYPE_INPUTSYSTEMCURSOR: u32 = 982;
+pub const PROP_INPUTSYSTEMCURSOR_CURSORSHAPE: u32 = 4733;
+pub const METHOD_INPUTSYSTEMCURSOR_CREATE: u32 = 4734;
+pub const TYPE_INPUTSYSTEMCURSORSHAPE: u32 = 983;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_APPSTARTING: u32 = 4735;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_ARROW: u32 = 4736;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_CROSS: u32 = 4737;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_HAND: u32 = 4738;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_HELP: u32 = 4739;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_IBEAM: u32 = 4740;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_PERSON: u32 = 4741;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_PIN: u32 = 4742;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_SIZEALL: u32 = 4743;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_SIZENORTHSOUTH: u32 = 4744;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_SIZENORTHEASTSOUTHWEST: u32 = 4745;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_SIZENORTHWESTSOUTHEAST: u32 = 4746;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_SIZEWESTEAST: u32 = 4747;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_UNIVERSALNO: u32 = 4748;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_UPARROW: u32 = 4749;
+pub const ENUM_INPUTSYSTEMCURSORSHAPE_WAIT: u32 = 4750;
+pub const TYPE_POINTERPOINT: u32 = 984;
+pub const PROP_POINTERPOINT_FRAMEID: u32 = 4751;
+pub const PROP_POINTERPOINT_ISINCONTACT: u32 = 4752;
+pub const PROP_POINTERPOINT_POINTERDEVICETYPE: u32 = 4753;
+pub const PROP_POINTERPOINT_POINTERID: u32 = 4754;
+pub const PROP_POINTERPOINT_POSITION: u32 = 4755;
+pub const PROP_POINTERPOINT_PROPERTIES: u32 = 4756;
+pub const PROP_POINTERPOINT_TIMESTAMP: u32 = 4757;
+pub const METHOD_POINTERPOINT_GETCURRENTPOINT: u32 = 4758;
+pub const METHOD_POINTERPOINT_GETTRANSFORMEDPOINT: u32 = 4759;
+pub const TYPE_POINTERPOINTPROPERTIES: u32 = 985;
+pub const PROP_POINTERPOINTPROPERTIES_CONTACTRECT: u32 = 4760;
+pub const PROP_POINTERPOINTPROPERTIES_ISBARRELBUTTONPRESSED: u32 = 4761;
+pub const PROP_POINTERPOINTPROPERTIES_ISCANCELED: u32 = 4762;
+pub const PROP_POINTERPOINTPROPERTIES_ISERASER: u32 = 4763;
+pub const PROP_POINTERPOINTPROPERTIES_ISHORIZONTALMOUSEWHEEL: u32 = 4764;
+pub const PROP_POINTERPOINTPROPERTIES_ISINRANGE: u32 = 4765;
+pub const PROP_POINTERPOINTPROPERTIES_ISINVERTED: u32 = 4766;
+pub const PROP_POINTERPOINTPROPERTIES_ISLEFTBUTTONPRESSED: u32 = 4767;
+pub const PROP_POINTERPOINTPROPERTIES_ISMIDDLEBUTTONPRESSED: u32 = 4768;
+pub const PROP_POINTERPOINTPROPERTIES_ISPRIMARY: u32 = 4769;
+pub const PROP_POINTERPOINTPROPERTIES_ISRIGHTBUTTONPRESSED: u32 = 4770;
+pub const PROP_POINTERPOINTPROPERTIES_ISXBUTTON1PRESSED: u32 = 4771;
+pub const PROP_POINTERPOINTPROPERTIES_ISXBUTTON2PRESSED: u32 = 4772;
+pub const PROP_POINTERPOINTPROPERTIES_MOUSEWHEELDELTA: u32 = 4773;
+pub const PROP_POINTERPOINTPROPERTIES_ORIENTATION: u32 = 4774;
+pub const PROP_POINTERPOINTPROPERTIES_POINTERUPDATEKIND: u32 = 4775;
+pub const PROP_POINTERPOINTPROPERTIES_PRESSURE: u32 = 4776;
+pub const PROP_POINTERPOINTPROPERTIES_TOUCHCONFIDENCE: u32 = 4777;
+pub const PROP_POINTERPOINTPROPERTIES_TWIST: u32 = 4778;
+pub const PROP_POINTERPOINTPROPERTIES_XTILT: u32 = 4779;
+pub const PROP_POINTERPOINTPROPERTIES_YTILT: u32 = 4780;
+pub const TYPE_POINTERUPDATEKIND: u32 = 986;
+pub const ENUM_POINTERUPDATEKIND_LEFTBUTTONPRESSED: u32 = 4781;
+pub const ENUM_POINTERUPDATEKIND_LEFTBUTTONRELEASED: u32 = 4782;
+pub const ENUM_POINTERUPDATEKIND_MIDDLEBUTTONPRESSED: u32 = 4783;
+pub const ENUM_POINTERUPDATEKIND_MIDDLEBUTTONRELEASED: u32 = 4784;
+pub const ENUM_POINTERUPDATEKIND_OTHER: u32 = 4785;
+pub const ENUM_POINTERUPDATEKIND_RIGHTBUTTONPRESSED: u32 = 4786;
+pub const ENUM_POINTERUPDATEKIND_RIGHTBUTTONRELEASED: u32 = 4787;
+pub const ENUM_POINTERUPDATEKIND_XBUTTON1PRESSED: u32 = 4788;
+pub const ENUM_POINTERUPDATEKIND_XBUTTON1RELEASED: u32 = 4789;
+pub const ENUM_POINTERUPDATEKIND_XBUTTON2PRESSED: u32 = 4790;
+pub const ENUM_POINTERUPDATEKIND_XBUTTON2RELEASED: u32 = 4791;
+pub const TYPE_INPUTSCOPENAMECOLLECTION: u32 = 987;
+pub const TYPE_KEYBOARDACCELERATORCOLLECTION: u32 = 988;
+pub const TYPE_POINTERCOLLECTION: u32 = 989;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -5865,7 +5936,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4249, name: "KeyUpEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4250, name: "KeyboardAcceleratorPlacementMode", value_kind: 9, value_type: 620, flags: 12, target_type: 0, default: DefaultValue::Enum(0) },
             PropInfo { id: 4251, name: "KeyboardAcceleratorPlacementTarget", value_kind: 7, value_type: 15, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4252, name: "KeyboardAccelerators", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4252, name: "KeyboardAccelerators", value_kind: 7, value_type: 988, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4253, name: "Lights", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4254, name: "LosingFocusEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4255, name: "ManipulationCompletedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -5879,7 +5950,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4262, name: "OpacityTransition", value_kind: 7, value_type: 879, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4263, name: "PointerCanceledEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4264, name: "PointerCaptureLostEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4265, name: "PointerCaptures", value_kind: 8, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4265, name: "PointerCaptures", value_kind: 7, value_type: 989, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4266, name: "PointerEnteredEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4267, name: "PointerExitedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4268, name: "PointerMovedEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -5889,6 +5960,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4272, name: "PreviewKeyDownEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4273, name: "PreviewKeyUpEvent", value_kind: 7, value_type: 877, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4274, name: "Projection", value_kind: 7, value_type: 831, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4792, name: "ProtectedCursor", value_kind: 7, value_type: 981, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4275, name: "RasterizationScale", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 167, name: "RenderSize", value_kind: 10, value_type: 935, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 168, name: "RenderTransform", value_kind: 7, value_type: 847, flags: 8, target_type: 0, default: DefaultValue::Zero },
@@ -19160,7 +19232,7 @@ pub static TYPES: &[TypeInfo] = &[
         kind: TypeKind::Class,
         flags: 10,
         properties: &[
-            PropInfo { id: 3292, name: "Names", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3292, name: "Names", value_kind: 7, value_type: 987, flags: 2, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -19839,7 +19911,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 3483, name: "Command", value_kind: 7, value_type: 609, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3484, name: "Description", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3485, name: "IconSource", value_kind: 7, value_type: 306, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3486, name: "KeyboardAccelerators", value_kind: 8, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3486, name: "KeyboardAccelerators", value_kind: 7, value_type: 988, flags: 10, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3487, name: "Label", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -26522,6 +26594,215 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 981,
+        name: "Microsoft.UI.Input.InputCursor",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4731, name: "CreateFromCoreCursor" }, MemberInfo { id: 4732, name: "Dispose" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 982,
+        name: "Microsoft.UI.Input.InputSystemCursor",
+        base: 981,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4733, name: "CursorShape", value_kind: 9, value_type: 983, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4734, name: "Create" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 983,
+        name: "Microsoft.UI.Input.InputSystemCursorShape",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4735, name: "AppStarting", value: 16 },
+            EnumValueInfo { id: 4736, name: "Arrow", value: 0 },
+            EnumValueInfo { id: 4737, name: "Cross", value: 1 },
+            EnumValueInfo { id: 4738, name: "Hand", value: 3 },
+            EnumValueInfo { id: 4739, name: "Help", value: 4 },
+            EnumValueInfo { id: 4740, name: "IBeam", value: 5 },
+            EnumValueInfo { id: 4741, name: "Person", value: 15 },
+            EnumValueInfo { id: 4742, name: "Pin", value: 14 },
+            EnumValueInfo { id: 4743, name: "SizeAll", value: 6 },
+            EnumValueInfo { id: 4744, name: "SizeNorthSouth", value: 8 },
+            EnumValueInfo { id: 4745, name: "SizeNortheastSouthwest", value: 7 },
+            EnumValueInfo { id: 4746, name: "SizeNorthwestSoutheast", value: 9 },
+            EnumValueInfo { id: 4747, name: "SizeWestEast", value: 10 },
+            EnumValueInfo { id: 4748, name: "UniversalNo", value: 11 },
+            EnumValueInfo { id: 4749, name: "UpArrow", value: 12 },
+            EnumValueInfo { id: 4750, name: "Wait", value: 13 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 984,
+        name: "Microsoft.UI.Input.PointerPoint",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4751, name: "FrameId", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4752, name: "IsInContact", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4753, name: "PointerDeviceType", value_kind: 9, value_type: 29, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4754, name: "PointerId", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4755, name: "Position", value_kind: 10, value_type: 933, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4756, name: "Properties", value_kind: 7, value_type: 985, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4757, name: "Timestamp", value_kind: 4, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4758, name: "GetCurrentPoint" }, MemberInfo { id: 4759, name: "GetTransformedPoint" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 985,
+        name: "Microsoft.UI.Input.PointerPointProperties",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4760, name: "ContactRect", value_kind: 10, value_type: 934, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4761, name: "IsBarrelButtonPressed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4762, name: "IsCanceled", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4763, name: "IsEraser", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4764, name: "IsHorizontalMouseWheel", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4765, name: "IsInRange", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4766, name: "IsInverted", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4767, name: "IsLeftButtonPressed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4768, name: "IsMiddleButtonPressed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4769, name: "IsPrimary", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4770, name: "IsRightButtonPressed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4771, name: "IsXButton1Pressed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4772, name: "IsXButton2Pressed", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4773, name: "MouseWheelDelta", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4774, name: "Orientation", value_kind: 2, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4775, name: "PointerUpdateKind", value_kind: 9, value_type: 986, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4776, name: "Pressure", value_kind: 2, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4777, name: "TouchConfidence", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4778, name: "Twist", value_kind: 2, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4779, name: "XTilt", value_kind: 2, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4780, name: "YTilt", value_kind: 2, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 986,
+        name: "Microsoft.UI.Input.PointerUpdateKind",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4781, name: "LeftButtonPressed", value: 1 },
+            EnumValueInfo { id: 4782, name: "LeftButtonReleased", value: 2 },
+            EnumValueInfo { id: 4783, name: "MiddleButtonPressed", value: 5 },
+            EnumValueInfo { id: 4784, name: "MiddleButtonReleased", value: 6 },
+            EnumValueInfo { id: 4785, name: "Other", value: 0 },
+            EnumValueInfo { id: 4786, name: "RightButtonPressed", value: 3 },
+            EnumValueInfo { id: 4787, name: "RightButtonReleased", value: 4 },
+            EnumValueInfo { id: 4788, name: "XButton1Pressed", value: 7 },
+            EnumValueInfo { id: 4789, name: "XButton1Released", value: 8 },
+            EnumValueInfo { id: 4790, name: "XButton2Pressed", value: 9 },
+            EnumValueInfo { id: 4791, name: "XButton2Released", value: 10 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 987,
+        name: "Microsoft.UI.Xaml.Input.InputScopeNameCollection",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 988,
+        name: "Microsoft.UI.Xaml.Input.KeyboardAcceleratorCollection",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 989,
+        name: "Microsoft.UI.Xaml.Input.PointerCollection",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -26553,10 +26834,16 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Dispatching.DispatcherQueue", 23),
     ("Microsoft.UI.Dispatching.DispatcherQueueTimer", 24),
     ("Microsoft.UI.Input.HoldingState", 25),
+    ("Microsoft.UI.Input.InputCursor", 981),
     ("Microsoft.UI.Input.InputPointerSourceDeviceKinds", 26),
+    ("Microsoft.UI.Input.InputSystemCursor", 982),
+    ("Microsoft.UI.Input.InputSystemCursorShape", 983),
     ("Microsoft.UI.Input.ManipulationDelta", 27),
     ("Microsoft.UI.Input.ManipulationVelocities", 28),
     ("Microsoft.UI.Input.PointerDeviceType", 29),
+    ("Microsoft.UI.Input.PointerPoint", 984),
+    ("Microsoft.UI.Input.PointerPointProperties", 985),
+    ("Microsoft.UI.Input.PointerUpdateKind", 986),
     ("Microsoft.UI.WindowId", 30),
     ("Microsoft.UI.Xaml.AdaptiveTrigger", 31),
     ("Microsoft.UI.Xaml.Application", 975),
@@ -27160,10 +27447,12 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Input.InertiaTranslationBehavior", 612),
     ("Microsoft.UI.Xaml.Input.InputScope", 613),
     ("Microsoft.UI.Xaml.Input.InputScopeName", 614),
+    ("Microsoft.UI.Xaml.Input.InputScopeNameCollection", 987),
     ("Microsoft.UI.Xaml.Input.InputScopeNameValue", 615),
     ("Microsoft.UI.Xaml.Input.KeyRoutedEventArgs", 616),
     ("Microsoft.UI.Xaml.Input.KeyTipPlacementMode", 617),
     ("Microsoft.UI.Xaml.Input.KeyboardAccelerator", 618),
+    ("Microsoft.UI.Xaml.Input.KeyboardAcceleratorCollection", 988),
     ("Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs", 619),
     ("Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode", 620),
     ("Microsoft.UI.Xaml.Input.KeyboardNavigationMode", 621),
@@ -27178,6 +27467,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Input.ManipulationStartingRoutedEventArgs", 630),
     ("Microsoft.UI.Xaml.Input.NoFocusCandidateFoundEventArgs", 631),
     ("Microsoft.UI.Xaml.Input.Pointer", 632),
+    ("Microsoft.UI.Xaml.Input.PointerCollection", 989),
     ("Microsoft.UI.Xaml.Input.PointerRoutedEventArgs", 633),
     ("Microsoft.UI.Xaml.Input.ProcessKeyboardAcceleratorEventArgs", 634),
     ("Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs", 635),
@@ -29930,4 +30220,34 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4728, 977),
     (4729, 979),
     (4730, 980),
+    (4733, 982),
+    (4751, 984),
+    (4752, 984),
+    (4753, 984),
+    (4754, 984),
+    (4755, 984),
+    (4756, 984),
+    (4757, 984),
+    (4760, 985),
+    (4761, 985),
+    (4762, 985),
+    (4763, 985),
+    (4764, 985),
+    (4765, 985),
+    (4766, 985),
+    (4767, 985),
+    (4768, 985),
+    (4769, 985),
+    (4770, 985),
+    (4771, 985),
+    (4772, 985),
+    (4773, 985),
+    (4774, 985),
+    (4775, 985),
+    (4776, 985),
+    (4777, 985),
+    (4778, 985),
+    (4779, 985),
+    (4780, 985),
+    (4792, 1),
 ];
