@@ -231,6 +231,8 @@ pub fn set_theme_resource_with_scope(
 /// so the setter re-resolves while its state is active (WinUI `ThemeResource_In_Visual_States`).
 struct AnimatedBinding {
     token: u64,
+    /// Token returned by `theming::register_theme_changed_listener`; the one clear unregisters.
+    listener_token: u64,
     target: Weak<DependencyObject>,
     property: PropertyIndex,
     key: ResourceKey,
@@ -299,20 +301,21 @@ pub fn set_theme_resource_animated(
     // The listener context is a registry token so the callback finds its binding without
     // holding a pointer to it (the same token-in-ctx pattern the VSM completion links use).
     let token = next_animated_token();
+    let listener_token = theming::register_theme_changed_listener(
+        object,
+        animated_theme_changed,
+        std::ptr::without_provenance_mut(token as usize),
+    );
     ANIMATED_BINDINGS.with(|bindings| {
         bindings.borrow_mut().push(AnimatedBinding {
             token,
+            listener_token,
             target: Weak::from_ref(object),
             property,
             key,
             scope: scope.cloned(),
         });
     });
-    theming::register_theme_changed_listener(
-        object,
-        animated_theme_changed,
-        std::ptr::without_provenance_mut(token as usize),
-    );
     resolved.is_some()
 }
 
@@ -344,7 +347,7 @@ pub fn clear_theme_resource_animated(object: &DependencyObject, property: Proper
     let Some(binding) = removed else {
         return false;
     };
-    theming::unregister_theme_changed_listener(object, binding.token);
+    theming::unregister_theme_changed_listener(object, binding.listener_token);
     true
 }
 
