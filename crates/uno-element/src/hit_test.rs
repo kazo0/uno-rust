@@ -69,6 +69,14 @@ fn is_enabled_and_visible_for_hit_test(
     }
 }
 
+/// Whether `element` currently passes the pointer hit-test gate (`CUIElement::IsHitTestVisible`:
+/// visible, hit-test visible and, for a `Control`, enabled). Pointer input checks this again
+/// before raising Entered/Exited, because a handler may collapse or disable an element while the
+/// over chain is being updated (`ProcessPointerEnterLeave` pass 4, PointerInputProcessor.cpp:1437).
+pub(crate) fn is_hit_test_visible(element: &DependencyObject) -> bool {
+    is_enabled_and_visible_for_hit_test(element, false)
+}
+
 /// A hit target in the coordinate space of the element being walked.
 #[derive(Clone, Copy, Debug)]
 enum HitTarget {
