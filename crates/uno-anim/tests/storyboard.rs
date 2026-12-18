@@ -695,6 +695,68 @@ fn when_empty_storyboard_paused() {
 }
 
 #[test]
+fn animation_is_refused_by_storyboard_only_entry_points() {
+    let animation = DoubleAnimation::create();
+    let other = DoubleAnimation::create();
+
+    assert_eq!(
+        Storyboard::add_child(&animation, &other),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::remove_child(&animation, &other),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::begin(&animation),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::stop(&animation),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::pause(&animation),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::resume(&animation),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::seek(&animation, 0),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::seek_aligned_to_last_tick(&animation, 0),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::skip_to_fill(&animation),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::begin_with_first_frame(&animation),
+        Err(StoryboardError::InvalidArgument)
+    );
+    assert_eq!(
+        Storyboard::complete(&animation, true),
+        Err(StoryboardError::InvalidArgument)
+    );
+
+    // The refused add_child left `other` without a timing parent.
+    let storyboard = Storyboard::create();
+    assert_eq!(Storyboard::add_child(&storyboard, &other), Ok(()));
+
+    // Attached-property setters stay valid on any timeline.
+    assert_eq!(Storyboard::set_target_name(&animation, "x"), Ok(()));
+    assert_eq!(
+        Storyboard::set_target_property(&animation, "Opacity"),
+        Ok(())
+    );
+}
+
+#[test]
 fn non_timeline_object_is_refused_without_panic() {
     let (object, property) = target();
 
