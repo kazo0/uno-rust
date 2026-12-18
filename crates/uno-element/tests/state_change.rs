@@ -37,7 +37,10 @@ use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR, PROP_UIELEMENT_OPACITY,
     PROP_UIELEMENT_TRANSITIONS, TYPE_CONTENTCONTROL,
 };
+use uno_element::FrameworkElement;
 use uno_props::diagnostics::{DiagnosticKind, take_records};
+use uno_props::events::{RoutedEventHandlerFn, add_handler_record};
+use uno_props::theming;
 use uno_props::{
     DependencyObject, RoutedEventArgs, SolidColorBrush, StructValue, Theme, Value,
 };
@@ -481,6 +484,89 @@ fn theme_resource_setter_reflips_while_state_is_active() {
             BASE_BRUSH,
             "the cleared setter no longer re-resolves"
         );
+    });
+}
+
+thread_local! {
+    static THEME_EVENTS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_actual_theme(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    THEME_EVENTS.with(|events| events.borrow_mut().push(std::ptr::from_ref(sender) as usize));
+}
+
+fn on_actual_theme_changed(element: &Strong<DependencyObject>) {
+    add_handler_record(
+        element,
+        FrameworkElement::ACTUAL_THEME_CHANGED,
+        record_actual_theme as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+fn theme_event_count(element: &DependencyObject) -> usize {
+    let address = std::ptr::from_ref(element) as usize;
+    THEME_EVENTS.with(|events| events.borrow().iter().filter(|&&a| a == address).count())
+}
+
+fn noop_theme_listener(_ctx: *mut c_void, _sender: &DependencyObject, _old: Theme, _new: Theme) {}
+
+/// CR-01 regression: applying and clearing a `{ThemeResource}` state setter any number of times
+/// must unregister only its own theme listener. The loop runs the animated-token counter past
+/// every listener token the part holds, so a clear that unregisters by the wrong token removes
+/// the part's `ActualTheme` writer or `ActualThemeChanged` raiser whatever the fixture's tokens.
+#[test]
+fn theme_resource_setter_cycles_keep_actual_theme_listeners() {
+    strict_clean(|| {
+        install_theme(Theme::Light);
+        let fx = fixture();
+        tick_ms(0);
+        tick_ms(300);
+        on_actual_theme_changed(&fx.part);
+        on_actual_theme_changed(&fx.control);
+
+        // Every listener token the part holds is below `horizon`.
+        let horizon = theming::register_theme_changed_listener(
+            &fx.part,
+            noop_theme_listener,
+            std::ptr::null_mut(),
+        );
+        theming::unregister_theme_changed_listener(&fx.part, horizon);
+
+        for _ in 0..=horizon {
+            assert!(VisualStateManager::go_to_state(&fx.control, "Active", false));
+            assert!(VisualStateManager::go_to_state(&fx.control, "Normal", false));
+        }
+
+        let part_before = theme_event_count(&fx.part);
+        let control_before = theme_event_count(&fx.control);
+        install_theme(Theme::Dark);
+        notify_system_settings_changed();
+        assert_eq!(FrameworkElement::actual_theme(&fx.part), 2, "part ActualTheme is Dark");
+        assert_eq!(FrameworkElement::actual_theme(&fx.control), 2, "control ActualTheme is Dark");
+        assert_eq!(
+            theme_event_count(&fx.part) - part_before,
+            1,
+            "part ActualThemeChanged raised once"
+        );
+        assert_eq!(
+            theme_event_count(&fx.control) - control_before,
+            1,
+            "control ActualThemeChanged raised once"
+        );
+
+        // The animated binding itself still re-resolves.
+        assert!(VisualStateManager::go_to_state(&fx.control, "Active", false));
+        assert_eq!(background_color(&fx.part), STATE_DARK);
+        install_theme(Theme::Light);
+        notify_system_settings_changed();
+        assert_eq!(background_color(&fx.part), STATE_LIGHT);
     });
 }
 
