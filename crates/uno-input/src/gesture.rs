@@ -102,7 +102,7 @@ impl HoldingTimer {
 impl Drop for HoldingTimer {
     fn drop(&mut self) {
         let _ = self.timer.stop();
-        HOLD_TIMERS.with(|m| m.borrow_mut().remove(&self.hold_id));
+        let _ = HOLD_TIMERS.try_with(|m| m.borrow_mut().remove(&self.hold_id));
     }
 }
 

@@ -2086,6 +2086,7 @@ dependencies = [
  "uno-gfx-skia",
  "uno-host",
  "uno-imaging",
+ "uno-input",
  "uno-meta",
  "uno-props",
  "uno-styling",

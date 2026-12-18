@@ -37,6 +37,8 @@ pub mod framework_element;
 pub mod framework_template;
 pub mod geometry;
 pub mod geometry_group;
+pub mod gesture_events;
+pub(crate) mod gesture_input;
 pub mod gradient_brush;
 pub mod gradient_stop;
 pub mod gradient_stop_collection;
@@ -244,3 +246,9 @@ pub use pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };
 pub use input_cursor::{InputCursor, InputSystemCursor, InputSystemCursorShape, resolve_cursor};
+pub use gesture_events::{
+    DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, HoldingState, ManipulationCompletedRoutedEventArgs,
+    ManipulationDelta, ManipulationDeltaRoutedEventArgs, ManipulationInertiaStartingRoutedEventArgs,
+    ManipulationStartedRoutedEventArgs, ManipulationStartingRoutedEventArgs, ManipulationVelocities,
+    RightTappedRoutedEventArgs, TappedRoutedEventArgs,
+};

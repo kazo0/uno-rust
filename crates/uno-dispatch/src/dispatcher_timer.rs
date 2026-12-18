@@ -185,7 +185,9 @@ impl Default for DispatcherTimer {
 
 impl Drop for DispatcherTimer {
     fn drop(&mut self) {
-        TIMERS.with(|r| r.borrow_mut().remove(&self.key));
+        // A timer may be dropped from another thread-local's destructor at thread exit; the
+        // registries may already be gone then.
+        let _ = TIMERS.try_with(|r| r.borrow_mut().remove(&self.key));
         let old = self.state.borrow_mut().host_timer.take();
         if let Some(id) = old
             && let Some(queue) = DispatcherQueue::get_for_current_thread()

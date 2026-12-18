@@ -253,7 +253,7 @@ impl InertiaProcessor {
                 timer.remove_tick(token);
             }
             let _ = timer.stop();
-            INERTIA_OWNERS.with(|m| m.borrow_mut().remove(&self.key));
+            let _ = INERTIA_OWNERS.try_with(|m| m.borrow_mut().remove(&self.key));
         }
         self.is_running = false;
     }

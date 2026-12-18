@@ -158,6 +158,11 @@ impl ContentRoot {
         &self.state.input_state
     }
 
+    /// The content root's shared state, for the gesture wiring (recogniser registry lookup).
+    pub(crate) fn state(&self) -> &Rc<ContentRootState> {
+        &self.state
+    }
+
     /// The current root visual.
     pub fn root_visual(&self) -> Option<Strong<DependencyObject>> {
         self.state.root_visual.borrow().clone()
