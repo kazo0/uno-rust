@@ -15,10 +15,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use uno_types::Point;
 
-use crate::gesture::{
-    DragTracker, Gesture, HOLD_MIN_DELAY_MICROSECONDS, is_multi_tap_gesture,
-};
+use crate::gesture::{Gesture, HOLD_MIN_DELAY_MICROSECONDS, is_multi_tap_gesture};
 use crate::gesture_settings::GestureSettings;
+use crate::manipulation::{self, Manipulation};
+use crate::manipulation_types::{ManipulationDelta, ManipulationVelocities};
 use crate::pointer_sample::{DeviceType, PointerSample};
 
 /// `Microsoft.UI.Input.HoldingState`.
@@ -64,31 +64,43 @@ pub enum GestureEvent {
         position: Point,
         state: DraggingState,
     },
-    // Names reserved for plan 05-05's manipulation engine.
     ManipulationStarting {
         pointer_id: u32,
         device: DeviceType,
         position: Point,
+        settings: GestureSettings,
     },
     ManipulationStarted {
         pointer_id: u32,
         device: DeviceType,
         position: Point,
+        cumulative: ManipulationDelta,
     },
-    ManipulationDelta {
+    ManipulationUpdated {
         pointer_id: u32,
         device: DeviceType,
         position: Point,
+        delta: ManipulationDelta,
+        cumulative: ManipulationDelta,
+        velocities: ManipulationVelocities,
+        is_inertial: bool,
     },
     ManipulationInertiaStarting {
         pointer_id: u32,
         device: DeviceType,
         position: Point,
+        delta: ManipulationDelta,
+        cumulative: ManipulationDelta,
+        velocities: ManipulationVelocities,
+        contact_count: u32,
     },
     ManipulationCompleted {
         pointer_id: u32,
         device: DeviceType,
         position: Point,
+        cumulative: ManipulationDelta,
+        velocities: ManipulationVelocities,
+        is_inertial: bool,
     },
 }
 
@@ -119,7 +131,9 @@ pub(crate) struct RecognizerState {
     pub(crate) suppresses_tap_on_hold: bool,
     pub(crate) is_manipulation_or_drag_enabled: bool,
     pub(crate) gestures: HashMap<u64, Gesture>,
-    pub(crate) drag: Option<DragTracker>,
+    pub(crate) manipulation: Option<Manipulation>,
+    pub(crate) last_down_stopped_inertia: bool,
+    pub(crate) reports_unquantized_deltas: bool,
     pub(crate) last_single_tap: LastTap,
     pub(crate) events: Vec<GestureEvent>,
     pub(crate) notify: Option<(NotifyFn, usize)>,
@@ -165,33 +179,6 @@ impl RecognizerState {
         }
     }
 
-    pub(crate) fn drag_down(&mut self, pointer: PointerSample) {
-        if !self.is_manipulation_or_drag_enabled {
-            return;
-        }
-        if let Some(mut previous) = self.drag.take() {
-            previous.complete(self);
-        }
-        self.drag = Some(DragTracker::new(self.gesture_settings, pointer));
-    }
-
-    pub(crate) fn drag_update(&mut self, points: &[PointerSample]) {
-        if let Some(mut drag) = self.drag.take() {
-            drag.update(self, points);
-            if !drag.is_completed() {
-                self.drag = Some(drag);
-            }
-        }
-    }
-
-    pub(crate) fn drag_up(&mut self, point: &PointerSample) {
-        if let Some(mut drag) = self.drag.take() {
-            drag.remove(self, point);
-            if !drag.is_completed() {
-                self.drag = Some(drag);
-            }
-        }
-    }
 }
 
 /// The recogniser state behind `key`, for a holding timer tick.
@@ -219,7 +206,9 @@ impl GestureRecognizer {
             suppresses_tap_on_hold: false,
             is_manipulation_or_drag_enabled: false,
             gestures: HashMap::new(),
-            drag: None,
+            manipulation: None,
+            last_down_stopped_inertia: false,
+            reports_unquantized_deltas: false,
             last_single_tap: LastTap::default(),
             events: Vec::new(),
             notify: None,
@@ -248,9 +237,29 @@ impl GestureRecognizer {
         self.inner.borrow_mut().suppresses_tap_on_hold = suppresses;
     }
 
-    /// True while any pointer gesture is active (`IsActive`).
+    /// True while any pointer gesture or manipulation is active (`IsActive`).
     pub fn is_active(&self) -> bool {
-        !self.inner.borrow().gestures.is_empty()
+        let state = self.inner.borrow();
+        !state.gestures.is_empty() || state.manipulation.is_some()
+    }
+
+    /// True while the active manipulation is coasting on inertia (`PendingManipulation.IsCoasting`).
+    pub fn is_coasting(&self) -> bool {
+        self.inner.borrow().manipulation.as_ref().is_some_and(Manipulation::is_coasting)
+    }
+
+    /// Whether the last down event aborted a coasting manipulation (`LastDownStoppedInertia`).
+    pub fn last_down_stopped_inertia(&self) -> bool {
+        self.inner.borrow().last_down_stopped_inertia
+    }
+
+    /// Report every pointer move as a manipulation delta (`ReportsUnquantizedDeltas`).
+    pub fn reports_unquantized_deltas(&self) -> bool {
+        self.inner.borrow().reports_unquantized_deltas
+    }
+
+    pub fn set_reports_unquantized_deltas(&mut self, reports: bool) {
+        self.inner.borrow_mut().reports_unquantized_deltas = reports;
     }
 
     /// Number of pointers with an active gesture (used to check the per-pointer map stays
@@ -285,6 +294,11 @@ impl GestureRecognizer {
     /// Feed a pointer-down sample.
     pub fn process_down_event(&mut self, sample: PointerSample) {
         self.with_state(|state| {
+            // Must be evaluated before the manipulation is updated below, as a press which lands
+            // while the manipulation is coasting aborts it.
+            state.last_down_stopped_inertia = state.is_manipulation_or_drag_enabled
+                && state.manipulation.as_ref().is_some_and(Manipulation::is_coasting);
+
             let pointer_key = sample.pointer_identifier();
             if let Some(mut previous) = state.gestures.remove(&pointer_key) {
                 previous.process_complete(state);
@@ -292,10 +306,14 @@ impl GestureRecognizer {
 
             let gesture = Gesture::new(state, sample);
             if gesture.is_completed() {
+                // This usually means that the gesture already detected a double tap.
                 return;
             }
             state.gestures.insert(pointer_key, gesture);
-            state.drag_down(sample);
+
+            if state.is_manipulation_or_drag_enabled {
+                manipulation::add_pointer(state, sample);
+            }
         });
     }
 
@@ -311,7 +329,7 @@ impl GestureRecognizer {
                     }
                 }
             }
-            state.drag_update(samples);
+            manipulation::update(state, samples);
         });
     }
 
@@ -322,7 +340,7 @@ impl GestureRecognizer {
             if let Some(mut gesture) = state.gestures.remove(&pointer_key) {
                 gesture.process_up(state, sample);
             }
-            state.drag_up(&sample);
+            manipulation::remove(state, &sample);
         });
     }
 
@@ -341,8 +359,12 @@ impl GestureRecognizer {
                     gesture.process_complete(state);
                 }
             }
-            if state.drag.as_ref().is_some_and(|drag| drag.pointer_id() == pointer_id) {
-                state.drag = None;
+            if state
+                .manipulation
+                .as_ref()
+                .is_some_and(|m| m.is_active_pointer(pointer_id))
+            {
+                manipulation::complete(state);
             }
         });
     }
@@ -354,9 +376,7 @@ impl GestureRecognizer {
             for (_, mut gesture) in gestures {
                 gesture.process_complete(state);
             }
-            if let Some(mut drag) = state.drag.take() {
-                drag.complete(state);
-            }
+            manipulation::complete(state);
         });
     }
 

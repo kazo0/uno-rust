@@ -2,8 +2,9 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Input/WinRT/GestureRecognizer.Gesture.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Input/WinRT/GestureRecognizer.Manipulation.cs
 //!
-//! Per-pointer gesture state machine: tap, double tap, right tap, holding and drag start.
-//! The recognition constants are Uno's, carried verbatim (D-12).
+//! Per-pointer gesture state machine: tap, double tap, right tap and holding.
+//! The recognition constants are Uno's, carried verbatim (D-12). Drag and manipulation live in
+//! `manipulation.rs`, as they do upstream.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,8 +15,8 @@ use uno_dispatch::{DispatcherTimer, EventToken};
 use uno_types::Point;
 
 use crate::gesture_recognizer::{
-    DraggingState, GestureEvent, GestureRecognizer, HoldingState, LastTap, RecognizerState,
-    recognizer_state, record_held_press,
+    GestureEvent, GestureRecognizer, HoldingState, LastTap, RecognizerState, recognizer_state,
+    record_held_press,
 };
 use crate::gesture_settings::GestureSettings;
 use crate::pointer_sample::{DeviceType, PointerSample, identifier_with_buttons};
@@ -481,144 +482,4 @@ fn is_tap_gesture(
         return false;
     }
     !is_out_of_tap_range(down.position, up.position)
-}
-
-// ---- Drag start (the single-pointer drag subset of Uno's Manipulation) ----
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DragStatus {
-    Starting,
-    Started,
-    Completed,
-}
-
-pub(crate) struct DragTracker {
-    device_type: DeviceType,
-    is_dragging_enable: bool,
-    status: DragStatus,
-    is_drag_manipulation: bool,
-    origins: PointerSample,
-    currents: PointerSample,
-}
-
-impl DragTracker {
-    pub(crate) fn new(settings: GestureSettings, pointer: PointerSample) -> DragTracker {
-        DragTracker {
-            device_type: pointer.device,
-            is_dragging_enable: settings.has(GestureSettings::DRAG),
-            status: DragStatus::Starting,
-            is_drag_manipulation: false,
-            origins: pointer,
-            currents: pointer,
-        }
-    }
-
-    pub(crate) fn is_completed(&self) -> bool {
-        self.status == DragStatus::Completed
-    }
-
-    pub(crate) fn pointer_id(&self) -> u32 {
-        self.currents.pointer_id
-    }
-
-    pub(crate) fn update(&mut self, state: &mut RecognizerState, points: &[PointerSample]) {
-        if self.is_completed() {
-            return;
-        }
-
-        let mut has_update = false;
-        for point in points {
-            if self.device_type == point.device && self.currents.pointer_id == point.pointer_id {
-                self.currents = *point;
-                has_update = true;
-            }
-        }
-
-        if has_update {
-            self.notify_update(state);
-        }
-    }
-
-    pub(crate) fn remove(&mut self, state: &mut RecognizerState, removed: &PointerSample) {
-        if self.is_completed() {
-            return;
-        }
-        if self.device_type != removed.device || self.currents.pointer_id != removed.pointer_id {
-            return;
-        }
-
-        self.currents = *removed;
-        match self.status {
-            DragStatus::Started if self.is_drag_manipulation => {
-                self.status = DragStatus::Completed;
-                self.raise_dragging(state, DraggingState::Completed);
-            }
-            DragStatus::Starting => {
-                self.status = DragStatus::Completed;
-            }
-            _ => {}
-        }
-    }
-
-    pub(crate) fn complete(&mut self, state: &mut RecognizerState) {
-        if self.status == DragStatus::Started && self.is_drag_manipulation {
-            self.status = DragStatus::Completed;
-            self.raise_dragging(state, DraggingState::Completed);
-        } else {
-            self.status = DragStatus::Completed;
-        }
-    }
-
-    fn notify_update(&mut self, state: &mut RecognizerState) {
-        if self.status == DragStatus::Starting {
-            if self.is_beginning_of_drag_manipulation() {
-                self.status = DragStatus::Started;
-                self.is_drag_manipulation = true;
-                self.raise_dragging(state, DraggingState::Started);
-            }
-        } else if self.status == DragStatus::Started && self.is_drag_manipulation {
-            self.raise_dragging(state, DraggingState::Continuing);
-        }
-    }
-
-    fn raise_dragging(&self, state: &mut RecognizerState, dragging_state: DraggingState) {
-        state.push_event(
-            GestureEvent::Dragging {
-                pointer_id: self.currents.pointer_id,
-                device: self.device_type,
-                position: self.currents.position,
-                state: dragging_state,
-            },
-            false,
-        );
-    }
-
-    // For pen and mouse this only means down -> * moves out of tap range;
-    // for touch it means down -> * moves close to origin for
-    // DragWithTouchMinDelayMicroseconds -> * moves far from the origin.
-    fn is_beginning_of_drag_manipulation(&mut self) -> bool {
-        if !self.is_dragging_enable {
-            return false;
-        }
-
-        let is_out_of_range = is_out_of_tap_range(self.origins.position, self.currents.position);
-
-        match self.device_type {
-            DeviceType::Mouse | DeviceType::Pen => is_out_of_range,
-            DeviceType::Touch => {
-                let is_in_hold_phase = self
-                    .currents
-                    .timestamp_us
-                    .saturating_sub(self.origins.timestamp_us)
-                    < DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS;
-                if is_in_hold_phase && is_out_of_range {
-                    // Moved out of range during the hold phase: drag is disabled for this press.
-                    self.is_dragging_enable = false;
-                    false
-                } else {
-                    !is_in_hold_phase && is_out_of_range
-                }
-            }
-        }
-    }
 }
