@@ -13,3 +13,9 @@ png = "=0.18.1"
 # JSON I/O for `port-status` (TOOL-02). Tools-only crate per D-06; same requirement as
 # api-gen so the root lock resolves one version. Never a core-crate dependency.
 serde_json = "1"
+# `xaml-strict` (XAML-07) loads fixtures through the runtime loader with strict diagnostics on.
+uno-base.workspace = true
+uno-element.workspace = true
+uno-meta.workspace = true
+uno-props.workspace = true
+uno-xaml.workspace = true

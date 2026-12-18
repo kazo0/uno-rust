@@ -45,6 +45,11 @@ jobs:
       - name: Core purity gate (no thread/clock/sleep in core crates)
         run: cargo xtask core-purity
 
+      # XAML-07: strict XAML diagnostics (unresolved ThemeResource, TemplateBinding,
+      # Storyboard.TargetName, visual state) fail CI without changing runtime behaviour.
+      - name: Strict XAML gate
+        run: cargo xtask xaml-strict
+
       - name: Fetch and verify libSkiaSharp
         shell: pwsh
         run: ./tools/fetch-skia.ps1

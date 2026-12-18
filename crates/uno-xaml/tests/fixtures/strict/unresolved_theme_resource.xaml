@@ -1,0 +1,10 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Border.Resources>
+    <SolidColorBrush x:Key="Accent" Color="Red"/>
+  </Border.Resources>
+  <Border.Style>
+    <Style TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource MissingKey}"/>
+    </Style>
+  </Border.Style>
+</Border>

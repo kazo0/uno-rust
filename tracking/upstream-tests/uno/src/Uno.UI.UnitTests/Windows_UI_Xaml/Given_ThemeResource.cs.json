@@ -9,7 +9,7 @@
       "name": "When_Theme_Changed_ApplicationPageBackground"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class Test_Page_Other (generated ResourceKeyThemedTextBlock field) over XamlControlsResources needs the XAML compiler",
       "name": "When_Theme_Changed_ResourceKey"
     },
     {
@@ -21,7 +21,7 @@
       "name": "When_Theme_Changed_LocalValue"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:controls: asserts the Foreground of a Button (TestButton) on the x:Class ThemeResource_Themed_Color_Page",
       "name": "When_Theme_Changed_Default_Style_Overridden"
     },
     {
@@ -33,47 +33,47 @@
       "name": "When_Element_Theme_Changed"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
       "name": "When_Visual_States_Keyframe_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
       "name": "When_Visual_States_DoubleAnimation_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_System_ThemeResource_Light"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_System_ThemeResource_Dark"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_App_ThemeResource_Default"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_App_ThemeResource_Light"
     },
     {
-      "disposition": "awaiting:phase6:xaml: Test_Control is a XAML page whose templates come from XAML resources",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_Inherited_In_Template_Applied"
     },
     {
-      "disposition": "awaiting:phase6:xaml: Test_Control is a XAML page whose templates come from XAML resources",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_Inherited_In_Template_Applied_XAML_Scope"
     },
     {
-      "disposition": "awaiting:phase6:xaml: Test_Control is a XAML page whose templates come from XAML resources",
+      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
       "name": "When_Theme_Changed"
     },
     {
@@ -81,7 +81,7 @@
       "name": "When_Theme_Changed_Static"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: ContentControl.Foreground comes from the Fluent DefaultTextForegroundThemeBrush (RES-06); the inventory is cited from uno-styling, below ContentControl",
+      "disposition": "awaiting:06-09:fluent-theme-resources: ContentControl.Foreground comes from the Fluent DefaultTextForegroundThemeBrush (RES-06)",
       "name": "When_Theme_Changed_ContentControl"
     },
     {
@@ -93,23 +93,23 @@
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:controls: the page styles and templates a ToggleButton (SubjectToggleButton)",
       "name": "ThemeResource_When_Setter_Override_From_Visual_Parent"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:controls: the page styles and templates a ToggleButton (SubjectToggleButton)",
       "name": "ThemeResource_When_Setter_Override_State_From_Visual_Parent"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_TemplateBinding_And_VisualState_Setter_ClearValue"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "ported",
       "name": "When_StaticResource_And_VisualState_Setter_ClearValue"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "n/a:uno-only: asserts Uno's coercion of a Thickness resource to a double ({ThemeResource MyX} on TranslateTransform.X reads 490 from Thickness 490); WinUI does not convert between resource value types",
       "name": "When_Direct_Assignment_Incompatible"
     },
     {
@@ -117,11 +117,11 @@
       "name": "When_Theme_Bound_Overwritten_By_Local"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:controls: the page styles and templates a ToggleButton (SubjectToggleButton)",
       "name": "When_VisualState_Setter_Value"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:controls: the page styles and templates a ToggleButton (SubjectToggleButton)",
       "name": "When_VisualState_Setter_Value_Complex_Path"
     }
   ]

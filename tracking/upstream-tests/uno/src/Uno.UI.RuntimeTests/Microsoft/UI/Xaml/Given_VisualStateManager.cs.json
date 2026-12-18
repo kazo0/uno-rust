@@ -17,7 +17,7 @@
       "name": "SelectorItem_SelectedState"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:live-tree-host: the StateTrigger fixture only initialises once loaded into a live tree (UITestHelper.Load); the uno-xaml tests load XAML without a XamlRoot host",
       "name": "When_Custom_StateTriggers_Initial_State"
     },
     {
@@ -37,15 +37,15 @@
       "name": "When_GoToState_Current_State_Without_Transitions_During_Transition"
     },
     {
-      "disposition": "awaiting:phase6:xaml-binding-in-visual-state-setter",
+      "disposition": "awaiting:phase7:xaml-binding-in-visual-state-setter: the BoundSetter Setter.Value is a {Binding Tag, RelativeSource={RelativeSource TemplatedParent}}; VisualState setters apply that value as data, not as a live binding (checked against the 06-05 runtime loader)",
       "name": "When_GoToState_Current_State_Without_Transitions_Setter_Binding_Is_Reevaluated"
     },
     {
-      "disposition": "awaiting:phase6:xaml-binding-in-animation-to",
+      "disposition": "awaiting:phase7:xaml-binding-in-animation-to: the BoundAnimation DoubleAnimation.To is a {Binding Tag, RelativeSource={RelativeSource TemplatedParent}}, which needs binding on animation properties",
       "name": "When_GoToState_Current_State_Without_Transitions_Storyboard_Completes_With_New_Values"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase7:live-tree-host: the StateTrigger fixture only initialises once loaded into a live tree (UITestHelper.Load); the uno-xaml tests load XAML without a XamlRoot host",
       "name": "When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins"
     },
     {
@@ -53,19 +53,19 @@
       "name": "When_StateTriggers_Evaluated_Before_First_Layout"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:code-behind event handlers wired from template XAML (x:Class event hookup): When_Transition_Modifies_SubProperty wires Button Click handlers and calls GoToState from its x:Class constructor",
       "name": "When_Transition_Modifies_SubProperty_Of_Property_Set_By_Previous_State"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class VisualStateUserControlWithoutTrigger with code-behind Mode/IsTaskState members needs the XAML compiler",
       "name": "When_VisualState_In_UserControl_No_Trigger"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class VisualStateUserControlWithTrigger with code-behind Mode/SetTriggerSize members needs the XAML compiler",
       "name": "When_VisualState_In_UserControl_With_Trigger_Max"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class VisualStateUserControlWithTrigger with code-behind Mode/SetTriggerSize members needs the XAML compiler",
       "name": "When_VisualState_In_UserControl_With_Trigger_Min"
     }
   ]

@@ -6,6 +6,7 @@
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
 //! `cargo xtask skia-gate`: see `skia_gate.rs`.
 //! `cargo xtask core-purity`: see `core_purity.rs`.
+//! `cargo xtask xaml-strict`: see `xaml_strict.rs`.
 
 mod capi;
 mod core_purity;
@@ -13,6 +14,7 @@ mod image_diff;
 mod port_status;
 mod skia_gate;
 mod stub_gate;
+mod xaml_strict;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -28,10 +30,11 @@ fn main() -> ExitCode {
         Some("skia-gate") => skia_gate::run(&args[1..], &workspace_root()),
         Some("core-purity") => core_purity::run(&args[1..], &workspace_root()),
         Some("port-status") => port_status::run(&args[1..], &workspace_root()),
+        Some("xaml-strict") => xaml_strict::run(&args[1..], &workspace_root()),
         Some("capi-header-check") => capi::header_check(&workspace_root()),
         Some("capi-harness") => capi::harness(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | capi-header-check | capi-harness"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-strict | capi-header-check | capi-harness"
                 .into(),
         ),
     };

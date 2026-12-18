@@ -2,10 +2,10 @@
 //! column, and strict diagnostics turn unresolved names, keys and states into positioned records.
 
 use uno_base::Strong;
-use uno_element::{Control, FrameworkTemplate, VisualStateManager};
-use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::TYPE_CONTROL;
-use uno_props::DependencyObject;
+use uno_element::{ContentControl, Control, FrameworkTemplate, VisualStateManager};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_TAG, TYPE_CONTROL};
+use uno_props::{DependencyObject, Value, namescope};
 use uno_props::diagnostics::{self, DiagnosticKind, DiagnosticRecord, XamlPosition};
 use uno_xaml::{ParseOptions, XamlParseException, XamlReader};
 
@@ -213,4 +213,70 @@ fn parse_options_take_strictness_from_the_host_flag_only() {
         assert!(ParseOptions::untrusted().strict);
     }
     assert!(!ParseOptions::untrusted().strict, "permissive is the default");
+}
+
+// --- Ported: Given_ThemeResource -------------------------------------------------------------
+
+/// Uno `When_TemplateBinding_And_VisualState_Setter_ClearValue.xaml` (the UserControl's content).
+const TEMPLATE_BINDING_CLEAR_VALUE: &str = r#"<Grid NS>
+  <ContentControl x:Name="topLevel" Tag="Default Value">
+    <ContentControl.Template>
+      <ControlTemplate TargetType="ContentControl">
+        <Grid>
+          <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="CommonStates">
+              <VisualState x:Name="DefaultState" />
+              <VisualState x:Name="NewState">
+                <VisualState.Setters>
+                  <Setter Target="innerContent.Tag" Value="42" />
+                </VisualState.Setters>
+              </VisualState>
+            </VisualStateGroup>
+          </VisualStateManager.VisualStateGroups>
+          <ContentPresenter x:Name="innerContent" Content="{TemplateBinding Content}" TAG />
+        </Grid>
+      </ControlTemplate>
+    </ContentControl.Template>
+  </ContentControl>
+</Grid>"#;
+
+fn tag(element: &DependencyObject) -> Value {
+    element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG))
+}
+
+fn clear_value_page(inner_tag: &str, resources: &str) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    let xaml = TEMPLATE_BINDING_CLEAR_VALUE
+        .replace("TAG", inner_tag)
+        .replace("<ContentControl x:Name", &format!("{resources}<ContentControl x:Name"));
+    let page = load(&xaml);
+    let top = namescope::find_name(&page, "topLevel").expect("topLevel");
+    ContentControl::set_content(&top, Value::Str("test".into())).expect("content");
+    assert!(Control::apply_template(&top).expect("applies"));
+    let inner = Control::get_template_child(&top, "innerContent").expect("innerContent");
+    (top, inner)
+}
+
+#[test]
+fn when_template_binding_and_visual_state_setter_clear_value() {
+    let (top, inner) = clear_value_page(r#"Tag="{TemplateBinding Tag}""#, "");
+    assert_eq!(tag(&inner), Value::Str("Default Value".into()));
+    VisualStateManager::go_to_state(&top, "NewState", true);
+    assert_eq!(tag(&inner), Value::Str("42".into()));
+    VisualStateManager::go_to_state(&top, "DefaultState", true);
+    assert_eq!(tag(&inner), Value::Str("Default Value".into()));
+    top.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::Str("Updated value".into())).expect("tag");
+    assert_eq!(tag(&inner), Value::Str("Updated value".into()));
+}
+
+#[test]
+fn when_static_resource_and_visual_state_setter_clear_value() {
+    let resources = r#"<Grid.Resources><x:String x:Key="resource1">my static resource</x:String></Grid.Resources>"#;
+    let (top, inner) = clear_value_page(r#"Tag="{StaticResource resource1}""#, resources);
+    assert_eq!(tag(&inner), Value::Str("my static resource".into()));
+    for _ in 0..2 {
+        VisualStateManager::go_to_state(&top, "NewState", true);
+        assert_eq!(tag(&inner), Value::Str("42".into()));
+        VisualStateManager::go_to_state(&top, "DefaultState", true);
+        assert_eq!(tag(&inner), Value::Str("my static resource".into()));
+    }
 }

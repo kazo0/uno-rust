@@ -2816,6 +2816,11 @@ version = "0.0.0"
 dependencies = [
  "png",
  "serde_json",
+ "uno-base",
+ "uno-element",
+ "uno-meta",
+ "uno-props",
+ "uno-xaml",
 ]
 
 [[package]]
