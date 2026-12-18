@@ -10,6 +10,7 @@
 pub mod gesture;
 pub mod gesture_recognizer;
 pub mod gesture_settings;
+pub mod inertia_processor;
 pub mod manipulation;
 pub mod manipulation_types;
 pub mod pointer_sample;

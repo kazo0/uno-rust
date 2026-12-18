@@ -19,12 +19,17 @@ use uno_types::Point;
 use crate::gesture::{DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS, is_out_of_tap_range};
 use crate::gesture_recognizer::{DraggingState, GestureEvent, RecognizerState};
 use crate::gesture_settings::GestureSettings;
+use crate::inertia_processor::InertiaProcessor;
 use crate::manipulation_types::{
-    DELTA_MOUSE, DELTA_PEN, DELTA_TOUCH, ManipulationDelta, ManipulationVelocities, START_MOUSE,
-    START_PEN, START_TOUCH, Thresholds, VELOCITIES_MOUSE, VELOCITIES_PEN, VELOCITIES_TOUCH,
-    point_f32,
+    DELTA_MOUSE, DELTA_PEN, DELTA_TOUCH, INERTIA_MOUSE, INERTIA_PEN, INERTIA_TOUCH,
+    ManipulationDelta, ManipulationVelocities, START_MOUSE, START_PEN, START_TOUCH, Thresholds,
+    VELOCITIES_MOUSE, VELOCITIES_PEN, VELOCITIES_TOUCH, point_f32,
 };
 use crate::pointer_sample::{DeviceType, PointerSample};
+
+/// Uno's `RollingHistory<T>`: at most 10 samples over the last 100 ms.
+const MAX_HISTORY_LENGTH: usize = 10;
+const MAX_HISTORY_DURATION_MICROSECONDS: u64 = 100_000;
 
 /// Uno's `ManipulationStatus` (ordered: Starting < Started < Inertia < Completed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,11 +50,80 @@ struct PointsState {
     source_points_count: u32,
 }
 
+/// Uno's `RollingHistory<PointsState>`: the last samples of the current pointers, used for the
+/// velocity window (10 samples, 100 ms).
+#[derive(Clone, Copy, Debug)]
+struct RollingHistory {
+    values: [PointsState; MAX_HISTORY_LENGTH],
+    index: isize,
+    cycled: bool,
+    is_default: bool,
+}
+
+impl RollingHistory {
+    const fn new() -> RollingHistory {
+        RollingHistory {
+            values: [PointsState {
+                timestamp: 0,
+                center: Point { x: 0.0, y: 0.0 },
+                distance: 0.0,
+                angle: 0.0,
+                source_points_count: 0,
+            }; MAX_HISTORY_LENGTH],
+            index: -1,
+            cycled: false,
+            is_default: true,
+        }
+    }
+
+    fn add(&mut self, value: PointsState) {
+        self.is_default = false;
+        self.index += 1;
+        if self.index as usize >= MAX_HISTORY_LENGTH {
+            self.cycled = true;
+            self.index = 0;
+        }
+        self.values[self.index as usize] = value;
+    }
+
+    /// Uno's `GetBoundaries`: the oldest sample still within 100 ms of the newest, and the newest.
+    fn get_boundaries(&self) -> (PointsState, PointsState) {
+        if self.index < 0 {
+            return (PointsState::default(), PointsState::default());
+        }
+
+        let last = self.values[self.index as usize];
+        let last_ts = last.timestamp;
+        if self.cycled {
+            for item in &self.values[(self.index as usize + 1)..] {
+                if last_ts.saturating_sub(item.timestamp) < MAX_HISTORY_DURATION_MICROSECONDS {
+                    return (*item, last);
+                }
+            }
+        }
+
+        for item in &self.values[..(self.index as usize)] {
+            if last_ts.saturating_sub(item.timestamp) < MAX_HISTORY_DURATION_MICROSECONDS {
+                return (*item, last);
+            }
+        }
+
+        // No item matches the window: use the last item and its first previous value.
+        match (self.cycled, self.index as usize) {
+            (false, 0) => (last, last),
+            (true, 0) => (self.values[MAX_HISTORY_LENGTH - 1], last),
+            _ => (self.values[self.index as usize - 1], last),
+        }
+    }
+}
+
 /// The pointers of a manipulation and their derived state (`Points`).
 #[derive(Clone, Copy, Debug)]
 struct Points {
     pointer1: PointerSample,
+    pointer2: Option<PointerSample>,
     state: PointsState,
+    state_history: RollingHistory,
 }
 
 impl Points {
@@ -61,13 +135,36 @@ impl Points {
             angle: 0.0,
             source_points_count: 1,
         };
-        Points { pointer1, state }
+        Points {
+            pointer1,
+            pointer2: None,
+            state,
+            state_history: RollingHistory::new(),
+        }
+    }
+
+    fn set_pointer2(&mut self, point: PointerSample) {
+        self.pointer2 = Some(point);
+        self.state = self.compute_state(point.timestamp_us);
     }
 
     fn try_update(&mut self, point: PointerSample) -> bool {
+        if self.state_history.is_default {
+            self.state_history.add(self.state);
+        }
+
         if self.pointer1.pointer_id == point.pointer_id {
             self.pointer1 = point;
             self.state = self.compute_state(point.timestamp_us);
+            self.state_history.add(self.state);
+            true
+        } else if self
+            .pointer2
+            .is_some_and(|pointer2| pointer2.pointer_id == point.pointer_id)
+        {
+            self.pointer2 = Some(point);
+            self.state = self.compute_state(point.timestamp_us);
+            self.state_history.add(self.state);
             true
         } else {
             false
@@ -75,17 +172,34 @@ impl Points {
     }
 
     fn compute_state(&self, timestamp: u64) -> PointsState {
-        PointsState {
-            timestamp,
-            center: point_f32(self.pointer1.raw_position.x, self.pointer1.raw_position.y),
-            distance: 0.0,
-            angle: 0.0,
-            source_points_count: 1,
+        // RawPosition is used so the state is in absolute coordinates, unaffected by transforms.
+        match self.pointer2 {
+            None => PointsState {
+                timestamp,
+                center: point_f32(self.pointer1.raw_position.x, self.pointer1.raw_position.y),
+                distance: 0.0,
+                angle: 0.0,
+                source_points_count: 1,
+            },
+            Some(pointer2) => {
+                let p1 = point_f32(self.pointer1.raw_position.x, self.pointer1.raw_position.y);
+                let p2 = point_f32(pointer2.raw_position.x, pointer2.raw_position.y);
+                let center = point_f32((p1.x + p2.x) / 2.0, (p1.y + p2.y) / 2.0);
+                // Vector2.Distance(p1.ToVector2(), p2.ToVector2()): computed in f32.
+                let dx = (p1.x as f32) - (p2.x as f32);
+                let dy = (p1.y as f32) - (p2.y as f32);
+                let distance = (dx * dx + dy * dy).sqrt();
+                let angle = (p1.y - p2.y).atan2(p1.x - p2.x);
+                PointsState { timestamp, center, distance, angle, source_points_count: 2 }
+            }
         }
     }
 
     fn contains_pointer(&self, pointer_id: u32) -> bool {
         self.pointer1.pointer_id == pointer_id
+            || self
+                .pointer2
+                .is_some_and(|pointer2| pointer2.pointer_id == pointer_id)
     }
 }
 
@@ -122,6 +236,7 @@ struct ManipulationChangeSet {
 /// Uno's `GestureRecognizer.Manipulation`.
 pub(crate) struct Manipulation {
     device_type: DeviceType,
+    settings: GestureSettings,
     is_dragging_enable: bool,
     is_translate_x_enabled: bool,
     is_translate_y_enabled: bool,
@@ -129,6 +244,7 @@ pub(crate) struct Manipulation {
     is_scale_enabled: bool,
     start_thresholds: Thresholds,
     delta_thresholds: Thresholds,
+    inertia_thresholds: Thresholds,
     velocities_thresholds: Thresholds,
     status: ManipulationStatus,
     origins: Points,
@@ -138,6 +254,7 @@ pub(crate) struct Manipulation {
     head: ManipulationCommit,
     is_drag_manipulation: bool,
     last_relevant_velocities: ManipulationVelocities,
+    inertia: Option<InertiaProcessor>,
 }
 
 /// Uno's `Manipulation.AddPointer`: feed a pointer-down sample to the recogniser's manipulation.
@@ -191,16 +308,25 @@ pub(crate) fn complete(state: &mut RecognizerState) {
     }
 }
 
+fn to_degree(angle_radian: f64) -> f64 {
+    angle_radian * 180.0 / std::f64::consts::PI
+}
+
 impl Manipulation {
     fn new(state: &mut RecognizerState, pointer1: PointerSample) -> Manipulation {
         let device_type = pointer1.device;
         let origins = Points::new(pointer1);
         let currents = origins;
-        let (start_thresholds, delta_thresholds, velocities_thresholds) = match device_type {
-            DeviceType::Mouse => (START_MOUSE, DELTA_MOUSE, VELOCITIES_MOUSE),
-            DeviceType::Pen => (START_PEN, DELTA_PEN, VELOCITIES_PEN),
-            DeviceType::Touch => (START_TOUCH, DELTA_TOUCH, VELOCITIES_TOUCH),
-        };
+        let (start_thresholds, delta_thresholds, inertia_thresholds, velocities_thresholds) =
+            match device_type {
+                DeviceType::Mouse => {
+                    (START_MOUSE, DELTA_MOUSE, INERTIA_MOUSE, VELOCITIES_MOUSE)
+                }
+                DeviceType::Pen => (START_PEN, DELTA_PEN, INERTIA_PEN, VELOCITIES_PEN),
+                DeviceType::Touch => {
+                    (START_TOUCH, DELTA_TOUCH, INERTIA_TOUCH, VELOCITIES_TOUCH)
+                }
+            };
 
         let settings = state.gesture_settings;
         state.push_event(
@@ -218,6 +344,7 @@ impl Manipulation {
         if cancelled {
             return Manipulation {
                 device_type,
+                settings,
                 is_dragging_enable: false,
                 is_translate_x_enabled: false,
                 is_translate_y_enabled: false,
@@ -225,6 +352,7 @@ impl Manipulation {
                 is_scale_enabled: false,
                 start_thresholds,
                 delta_thresholds,
+                inertia_thresholds,
                 velocities_thresholds,
                 status: ManipulationStatus::Completed,
                 origins,
@@ -234,11 +362,13 @@ impl Manipulation {
                 head: ManipulationCommit::initial(),
                 is_drag_manipulation: false,
                 last_relevant_velocities: ManipulationVelocities::EMPTY,
+                inertia: None,
             };
         }
 
         Manipulation {
             device_type,
+            settings,
             is_dragging_enable: settings.has(GestureSettings::DRAG),
             is_translate_x_enabled: settings.has(GestureSettings::MANIPULATION_TRANSLATE_X),
             is_translate_y_enabled: settings.has(GestureSettings::MANIPULATION_TRANSLATE_Y),
@@ -246,6 +376,7 @@ impl Manipulation {
             is_scale_enabled: settings.has(GestureSettings::MANIPULATION_SCALE),
             start_thresholds,
             delta_thresholds,
+            inertia_thresholds,
             velocities_thresholds,
             status: ManipulationStatus::Starting,
             origins,
@@ -255,7 +386,17 @@ impl Manipulation {
             head: ManipulationCommit::initial(),
             is_drag_manipulation: false,
             last_relevant_velocities: ManipulationVelocities::EMPTY,
+            inertia: None,
         }
+    }
+
+    pub(crate) fn is_completed(&self) -> bool {
+        self.status == ManipulationStatus::Completed
+    }
+
+    /// The active inertia processor, if the manipulation is coasting.
+    pub(crate) fn inertia_mut(&mut self) -> Option<&mut InertiaProcessor> {
+        self.inertia.as_mut()
     }
 
     pub(crate) fn is_coasting(&self) -> bool {
@@ -266,7 +407,7 @@ impl Manipulation {
         self.status != ManipulationStatus::Completed && self.origins.contains_pointer(pointer_id)
     }
 
-    fn try_add(&mut self, _state: &mut RecognizerState, point: PointerSample) -> bool {
+    fn try_add(&mut self, state: &mut RecognizerState, point: PointerSample) -> bool {
         if point.pointer_identifier() == self.origins.pointer1.pointer_identifier() {
             // A down for the same pointer we already track: request a new manipulation.
             return false;
@@ -275,13 +416,24 @@ impl Manipulation {
             // A new manipulation has to be started.
             return false;
         }
-        // Single-pointer engine: a second pointer is ignored, but the current manipulation
-        // stays alive.
+        if point.device != self.device_type || self.currents.pointer2.is_some() {
+            // A manipulation is already active but cannot handle this new pointer; keep the
+            // current one alive by returning true.
+            return true;
+        }
+
+        self.origins.set_pointer2(point);
+        self.currents.set_pointer2(point);
+        self.contacts_current += 1;
+
+        // Force the manipulation to start (or update) as soon as a second pointer is pressed.
+        self.notify_update(state);
         true
     }
 
     fn update_points(&mut self, state: &mut RecognizerState, updated: &[PointerSample]) {
         if self.status >= ManipulationStatus::Inertia {
+            // No pointer is tracked once inertia has started.
             return;
         }
 
@@ -299,6 +451,7 @@ impl Manipulation {
 
     fn remove_point(&mut self, state: &mut RecognizerState, removed: &PointerSample) {
         if self.status >= ManipulationStatus::Inertia {
+            // No pointer is tracked once inertia has started.
             return;
         }
         if self.device_type != removed.device {
@@ -315,11 +468,16 @@ impl Manipulation {
         // If the manipulation was not started, it is aborted without any event.
         match self.status {
             ManipulationStatus::Started if self.is_drag_manipulation => {
+                self.inertia = None;
                 self.status = ManipulationStatus::Completed;
                 self.raise_dragging(state, DraggingState::Completed);
             }
             ManipulationStatus::Started | ManipulationStatus::Inertia => {
                 let is_inertial = self.status == ManipulationStatus::Inertia;
+                // Stop the timer but keep the processor: StageChanges reads its last tick.
+                if let Some(inertia) = self.inertia.as_mut() {
+                    inertia.stop();
+                }
                 self.status = ManipulationStatus::Completed;
 
                 let changes = self.stage_changes(true);
@@ -335,14 +493,32 @@ impl Manipulation {
                         velocities: changes.velocities,
                         is_inertial,
                     },
-                    false,
+                    is_inertial,
                 );
+                self.inertia = None;
             }
             ManipulationStatus::Starting => {
                 // ManipulationAborted is internal to Uno's recogniser.
+                self.inertia = None;
                 self.status = ManipulationStatus::Completed;
             }
             ManipulationStatus::Completed => {}
+        }
+    }
+
+    /// Uno's `Process` second half: one inertia timer tick. Advances the state, raises the
+    /// inertial update, and completes when every axis has stopped.
+    pub(crate) fn process_inertia_tick(&mut self, state: &mut RecognizerState, now_ns: u64) {
+        let updated = match self.inertia.as_mut() {
+            Some(inertia) => inertia.process_tick_state(now_ns),
+            None => return,
+        };
+        self.notify_update(state);
+        if !updated {
+            if let Some(inertia) = self.inertia.as_mut() {
+                inertia.stop();
+            }
+            self.notify_update(state);
         }
     }
 
@@ -368,12 +544,33 @@ impl Manipulation {
                 self.commit_changes(&change_set);
                 self.raise_dragging(state, DraggingState::Started);
             }
+            ManipulationStatus::Starting if change_set.active_pointer_count > 1 => {
+                // A second pointer starts the manipulation no matter the threshold.
+                self.status = ManipulationStatus::Started;
+                self.contacts_on_start = self.contacts_current;
+
+                self.commit_changes(&change_set);
+                let (pointer_id, device) = self.primary_pointer();
+                state.push_event(
+                    GestureEvent::ManipulationStarted {
+                        pointer_id,
+                        device,
+                        position: change_set.position,
+                        cumulative: change_set.cumulative,
+                    },
+                    false,
+                );
+            }
             ManipulationStatus::Starting
                 if change_set.cumulative.is_significant(self.start_thresholds)
                     || change_set.velocities.is_any_above(self.velocities_thresholds) =>
             {
                 self.status = ManipulationStatus::Started;
                 self.contacts_on_start = self.contacts_current;
+
+                let mut change_set = change_set;
+                // Railing is applied before the cumulative is reported.
+                self.apply_railing(&mut change_set);
 
                 // The distance travelled to reach recognition is reported through
                 // Started.Cumulative and never replayed as a delta (#20473).
@@ -390,12 +587,48 @@ impl Manipulation {
 
                 self.commit_changes(&change_set);
             }
+            ManipulationStatus::Started
+                if pointer_removed && self.try_start_inertia(state, &change_set) =>
+            {
+                self.status = ManipulationStatus::Inertia;
+
+                let (pointer_id, device) = self.primary_pointer();
+                state.push_event(
+                    GestureEvent::ManipulationInertiaStarting {
+                        pointer_id,
+                        device,
+                        position: change_set.position,
+                        delta: change_set.delta,
+                        cumulative: change_set.cumulative,
+                        velocities: change_set.velocities,
+                        contact_count: self.contacts_on_start as u32,
+                    },
+                    false,
+                );
+                self.commit_changes(&change_set);
+
+                if self.status == ManipulationStatus::Inertia {
+                    if let Some(inertia) = self.inertia.as_mut() {
+                        inertia.start();
+                    }
+                    // T-05-11: an inertia that cannot start must not leave the manipulation
+                    // coasting forever.
+                    if !self.inertia.as_ref().is_some_and(|inertia| inertia.is_running()) {
+                        self.complete_internal(state);
+                    }
+                }
+            }
             ManipulationStatus::Starting
                 if pointer_removed || change_set.active_pointer_count == 0 =>
             {
                 self.complete_internal(state);
             }
             ManipulationStatus::Started if pointer_removed => {
+                self.complete_internal(state);
+            }
+            ManipulationStatus::Inertia
+                if !self.inertia.as_ref().is_some_and(|inertia| inertia.is_running()) =>
+            {
                 self.complete_internal(state);
             }
             ManipulationStatus::Started if self.is_drag_manipulation => {
@@ -422,26 +655,122 @@ impl Manipulation {
                     false,
                 );
             }
+            ManipulationStatus::Inertia => {
+                // No IsSignificant check for inertia: smooth animation is preferred.
+                self.commit_changes(&change_set);
+                let (pointer_id, device) = self.primary_pointer();
+                state.push_event(
+                    GestureEvent::ManipulationUpdated {
+                        pointer_id,
+                        device,
+                        position: change_set.position,
+                        delta: change_set.delta,
+                        cumulative: change_set.cumulative,
+                        velocities: change_set.velocities,
+                        is_inertial: true,
+                    },
+                    true,
+                );
+            }
             _ => {}
         }
     }
 
-    fn stage_changes(&mut self, _use_history: bool) -> ManipulationChangeSet {
+    fn try_start_inertia(
+        &mut self,
+        state: &RecognizerState,
+        change_set: &ManipulationChangeSet,
+    ) -> bool {
+        if self.inertia.is_some()
+            || self.is_drag_manipulation
+            || !self.settings.intersects(GestureSettings::INERTIA)
+            || !self.settings.intersects(GestureSettings::MANIPULATIONS)
+        {
+            return false;
+        }
+
+        let velocities = change_set.velocities;
+        let mut is_translate_inertia_x_enabled = self.is_translate_x_enabled
+            && self.settings.has(GestureSettings::MANIPULATION_TRANSLATE_INERTIA)
+            && velocities.linear.x.abs() > self.inertia_thresholds.translate_x;
+        let mut is_translate_inertia_y_enabled = self.is_translate_y_enabled
+            && self.settings.has(GestureSettings::MANIPULATION_TRANSLATE_INERTIA)
+            && velocities.linear.y.abs() > self.inertia_thresholds.translate_y;
+        let is_rotate_inertia_enabled = self.is_rotate_enabled
+            && self.settings.has(GestureSettings::MANIPULATION_ROTATE_INERTIA)
+            && (velocities.angular as f64).abs() > self.inertia_thresholds.rotate;
+        let is_scale_inertia_enabled = self.is_scale_enabled
+            && self.settings.has(GestureSettings::MANIPULATION_SCALE_INERTIA)
+            && (velocities.expansion as f64).abs() > self.inertia_thresholds.expansion;
+
+        if !(is_translate_inertia_x_enabled
+            || is_translate_inertia_y_enabled
+            || is_rotate_inertia_enabled
+            || is_scale_inertia_enabled)
+        {
+            return false;
+        }
+
+        // Once inertia kicks in on an axis, bypass the threshold on the second axis.
+        is_translate_inertia_x_enabled |=
+            is_translate_inertia_y_enabled && self.is_translate_x_enabled;
+        is_translate_inertia_y_enabled |=
+            is_translate_inertia_x_enabled && self.is_translate_y_enabled;
+
+        self.inertia = Some(InertiaProcessor::new(
+            state.key,
+            change_set.timestamp,
+            change_set.position,
+            change_set.cumulative,
+            change_set.velocities,
+            self.origins.state.distance,
+            is_translate_inertia_x_enabled,
+            is_translate_inertia_y_enabled,
+            is_rotate_inertia_enabled,
+            is_scale_inertia_enabled,
+        ));
+        true
+    }
+
+    fn stage_changes(&mut self, use_history: bool) -> ManipulationChangeSet {
         let parent_commit = self.head;
         let pointer_count = self.contacts_current as u32;
 
         let origin_points = self.origins.state;
         let current_points = self.currents.state;
 
-        let timestamp = current_points.timestamp;
-        let position = current_points.center;
-        let cumulative =
-            self.compute_delta_points(&origin_points, &current_points, parent_commit.sum_of_delta);
+        let (timestamp, position, cumulative) = match self.inertia.as_ref() {
+            None => {
+                let cumulative = self.compute_delta_points(
+                    &origin_points,
+                    &current_points,
+                    parent_commit.sum_of_delta,
+                );
+                (current_points.timestamp, current_points.center, cumulative)
+            }
+            Some(inertia) => {
+                let state = inertia.get_state_on_last_tick();
+                (state.timestamp, state.position, state.cumulative)
+            }
+        };
 
         let elapsed_microseconds = timestamp.saturating_sub(parent_commit.timestamp) as f64;
         let delta = self.compute_delta(&parent_commit.sum_of_delta, &cumulative);
 
-        let computed = self.compute_velocities(delta, elapsed_microseconds);
+        let computed = if use_history
+            && self.inertia.is_none()
+            && !self.currents.state_history.is_default
+        {
+            let (from, to) = self.currents.state_history.get_boundaries();
+            let velocities_elapsed = to.timestamp.saturating_sub(from.timestamp) as f64;
+            let velocities_delta =
+                self.compute_delta_points(&from, &to, parent_commit.sum_of_delta);
+            self.compute_velocities(velocities_delta, velocities_elapsed)
+        } else {
+            self.compute_velocities(delta, elapsed_microseconds)
+        };
+
+        // Even if not published, previously computed velocities are still relevant.
         let effective_velocities = match computed {
             Some(velocities) if velocities.is_any_above(Thresholds::default()) => {
                 self.last_relevant_velocities = velocities;
@@ -469,6 +798,40 @@ impl Manipulation {
         };
     }
 
+    fn apply_railing(&mut self, change_set: &mut ManipulationChangeSet) {
+        let old_position = self.origins.state.center;
+        let new_position = change_set.position;
+
+        let slope = if new_position.x == old_position.x {
+            f64::INFINITY
+        } else {
+            (new_position.y - old_position.y) / (new_position.x - old_position.x)
+        };
+
+        // The horizontal rail is 22.5 degrees around the X-axis; the vertical one is 22.5
+        // degrees around the Y-axis (67.5 degrees from X).
+        let is_angle_near_x_axis = slope.abs() <= (22.5_f64 * std::f64::consts::PI / 180.0).tan();
+        let is_angle_near_y_axis = slope.abs() >= (67.5_f64 * std::f64::consts::PI / 180.0).tan();
+
+        if self.settings.has(GestureSettings::MANIPULATION_TRANSLATE_RAILS_X)
+            && is_angle_near_x_axis
+        {
+            self.is_translate_y_enabled = false;
+            change_set.cumulative.translation =
+                point_f32(change_set.cumulative.translation.x, 0.0);
+            change_set.delta.translation = point_f32(change_set.delta.translation.x, 0.0);
+            change_set.velocities.linear = point_f32(change_set.velocities.linear.x, 0.0);
+        } else if self.settings.has(GestureSettings::MANIPULATION_TRANSLATE_RAILS_Y)
+            && is_angle_near_y_axis
+        {
+            self.is_translate_x_enabled = false;
+            change_set.cumulative.translation =
+                point_f32(0.0, change_set.cumulative.translation.y);
+            change_set.delta.translation = point_f32(0.0, change_set.delta.translation.y);
+            change_set.velocities.linear = point_f32(0.0, change_set.velocities.linear.y);
+        }
+    }
+
     fn compute_delta_points(
         &self,
         from: &PointsState,
@@ -486,13 +849,38 @@ impl Manipulation {
             0.0
         };
 
-        let _ = previous;
-        // Single-pointer engine: rotation, scale and expansion need two pointers.
+        let (rotation, scale, expansion) = if to.source_points_count > 1 {
+            let rotation = if self.is_rotate_enabled {
+                to_degree(to.angle - from.angle)
+            } else {
+                0.0
+            };
+            let scale = if self.is_scale_enabled { to.distance / from.distance } else { 1.0 };
+            let expansion =
+                if self.is_scale_enabled { to.distance - from.distance } else { 0.0 };
+
+            // The rotation is the current angle compared to the origins, but a wrist may turn
+            // past 360 degrees and atan2 jumps between quadrants. Minimise the delta against
+            // the last known rotation, then append it so the cumulative stays linear.
+            let previous_rotation = previous.rotation as f64;
+            let mut rotation_normalized_delta = (rotation - previous_rotation) % 360.0;
+            if rotation_normalized_delta > 180.0 {
+                rotation_normalized_delta -= 360.0;
+            } else if rotation_normalized_delta < -180.0 {
+                rotation_normalized_delta += 360.0;
+            }
+            let rotation = previous_rotation + rotation_normalized_delta;
+
+            (rotation as f32, scale, expansion)
+        } else {
+            (0.0, 1.0, 0.0)
+        };
+
         ManipulationDelta {
             translation: point_f32(translate_x, translate_y),
-            rotation: 0.0,
-            scale: 1.0,
-            expansion: 0.0,
+            rotation,
+            scale,
+            expansion,
         }
     }
 

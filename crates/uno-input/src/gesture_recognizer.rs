@@ -17,6 +17,7 @@ use uno_types::Point;
 
 use crate::gesture::{Gesture, HOLD_MIN_DELAY_MICROSECONDS, is_multi_tap_gesture};
 use crate::gesture_settings::GestureSettings;
+use crate::inertia_processor::InertiaError;
 use crate::manipulation::{self, Manipulation};
 use crate::manipulation_types::{ManipulationDelta, ManipulationVelocities};
 use crate::pointer_sample::{DeviceType, PointerSample};
@@ -260,6 +261,49 @@ impl GestureRecognizer {
 
     pub fn set_reports_unquantized_deltas(&mut self, reports: bool) {
         self.inner.borrow_mut().reports_unquantized_deltas = reports;
+    }
+
+    fn with_inertia<T>(
+        &mut self,
+        f: impl FnOnce(&mut crate::inertia_processor::InertiaProcessor) -> Result<T, InertiaError>,
+    ) -> Result<T, InertiaError> {
+        let mut state = self.inner.borrow_mut();
+        let inertia = state
+            .manipulation
+            .as_mut()
+            .and_then(Manipulation::inertia_mut)
+            .ok_or(InertiaError::NoActiveInertia)?;
+        f(inertia)
+    }
+
+    /// Set the desired displacement (px) of the active inertia run (`DesiredDisplacement`).
+    pub fn set_desired_displacement(&mut self, value: f64) -> Result<(), InertiaError> {
+        self.with_inertia(|inertia| inertia.set_desired_displacement(value))
+    }
+
+    /// Set the displacement deceleration (px/ms²) of the active inertia run.
+    pub fn set_desired_displacement_deceleration(&mut self, value: f64) -> Result<(), InertiaError> {
+        self.with_inertia(|inertia| inertia.set_desired_displacement_deceleration(value))
+    }
+
+    /// Set the desired rotation (degrees) of the active inertia run (`DesiredRotation`).
+    pub fn set_desired_rotation(&mut self, value: f64) -> Result<(), InertiaError> {
+        self.with_inertia(|inertia| inertia.set_desired_rotation(value))
+    }
+
+    /// Set the rotation deceleration (degrees/ms²) of the active inertia run.
+    pub fn set_desired_rotation_deceleration(&mut self, value: f64) -> Result<(), InertiaError> {
+        self.with_inertia(|inertia| inertia.set_desired_rotation_deceleration(value))
+    }
+
+    /// Set the desired expansion (px) of the active inertia run (`DesiredExpansion`).
+    pub fn set_desired_expansion(&mut self, value: f64) -> Result<(), InertiaError> {
+        self.with_inertia(|inertia| inertia.set_desired_expansion(value))
+    }
+
+    /// Set the expansion deceleration (px/ms²) of the active inertia run.
+    pub fn set_desired_expansion_deceleration(&mut self, value: f64) -> Result<(), InertiaError> {
+        self.with_inertia(|inertia| inertia.set_desired_expansion_deceleration(value))
     }
 
     /// Number of pointers with an active gesture (used to check the per-pointer map stays

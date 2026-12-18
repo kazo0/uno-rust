@@ -53,6 +53,13 @@ impl ManipulationDelta {
     }
 }
 
+impl Default for ManipulationDelta {
+    /// A zeroed delta has scale 0; Uno's neutral value is [`ManipulationDelta::EMPTY`].
+    fn default() -> ManipulationDelta {
+        ManipulationDelta::EMPTY
+    }
+}
+
 /// Uno's `ManipulationDelta.Add`: translations and rotations add, scales multiply.
 impl Add for ManipulationDelta {
     type Output = ManipulationDelta;
