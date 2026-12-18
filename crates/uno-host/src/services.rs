@@ -44,6 +44,7 @@ pub const HOST_SERVICES_V1_SIZE: u32 = (std::mem::offset_of!(HostServices, get_h
 
 /// Size of the current [`HostServices`] table in bytes (Phase 6 entries included).
 pub const HOST_SERVICES_SIZE: u32 = std::mem::size_of::<HostServices>() as u32;
+const _: () = assert!(HOST_SERVICES_V1_SIZE < HOST_SERVICES_SIZE);
 
 /// Receives a UTF-8 string from the host: `sink_ctx` is the value the core passed, `ptr`/`len`
 /// the bytes. The core copies the bytes before returning; invalid UTF-8 is dropped.
@@ -657,7 +658,6 @@ mod tests {
     #[test]
     fn a_first_version_sized_table_is_accepted_and_reads_phase6_entries_as_absent() {
         uninstall();
-        assert!(HOST_SERVICES_V1_SIZE < HOST_SERVICES_SIZE);
         let table = HostServices {
             size: HOST_SERVICES_V1_SIZE,
             clipboard_get: Some(host_clipboard_get),

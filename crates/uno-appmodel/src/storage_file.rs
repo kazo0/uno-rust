@@ -99,7 +99,9 @@ impl StorageFile {
     /// `StorageFile.OpenAsync(mode)`: `Read` returns the file's bytes; `ReadWrite` is
     /// unsupported (D-08).
     pub fn open_async(&self, mode: FileAccessMode) -> Result<Vec<u8>, ApiError> {
-        let _ = mode;
-        Ok(Vec::new())
+        if mode == FileAccessMode::ReadWrite {
+            return Err(ApiError::NotSupported("StorageFile.OpenAsync"));
+        }
+        self.read().ok_or_else(|| ApiError::NotFound(self.path.clone()))
     }
 }

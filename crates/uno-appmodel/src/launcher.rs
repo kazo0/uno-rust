@@ -19,13 +19,15 @@ pub struct Launcher;
 impl Launcher {
     /// `Launcher.LaunchUriAsync(uri)`: whether the host launched it.
     pub fn launch_uri_async(uri: &str) -> Result<bool, ApiError> {
-        let _ = is_absolute_uri(uri);
-        Ok(false)
+        if !is_absolute_uri(uri) {
+            return Err(ApiError::InvalidArgument(format!("{uri:?} is not an absolute URI")));
+        }
+        Ok(uno_host::services::launch_uri(uri).unwrap_or(false))
     }
 
     /// `Launcher.LaunchFileAsync(file)`: unsupported (D-08).
     pub fn launch_file_async(_file: &StorageFile) -> Result<bool, ApiError> {
-        Ok(false)
+        Err(ApiError::NotSupported("Launcher.LaunchFileAsync"))
     }
 }
 

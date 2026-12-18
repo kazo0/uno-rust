@@ -185,19 +185,21 @@ impl ApplicationData {
 
     /// `ApplicationData.SignalDataChanged()`: unsupported (D-08).
     pub fn signal_data_changed(&self) -> Result<(), ApiError> {
-        Ok(())
+        Err(ApiError::NotSupported("ApplicationData.SignalDataChanged"))
     }
 
     /// `ApplicationData.GetPublisherCacheFolder(folderName)`: unsupported (D-08).
     pub fn get_publisher_cache_folder(&self, _folder_name: &str) -> Result<StorageFolder, ApiError> {
-        Err(ApiError::NotFound(String::new()))
+        Err(ApiError::NotSupported("ApplicationData.GetPublisherCacheFolder"))
     }
 }
 
 /// The host's application data root, `/`-separated with no trailing separator.
 fn root() -> Result<String, ApiError> {
-        Err(ApiError::NotFound(String::new()))
-    }
+    let root = uno_host::services::application_data_root()
+        .ok_or_else(|| ApiError::NotFound("the host supplies no application data root".to_string()))?;
+    Ok(root.replace('\\', "/").trim_end_matches('/').to_string())
+}
 
 /// The four application data folders' paths.
 pub(crate) fn folder_paths() -> Result<[String; 4], ApiError> {

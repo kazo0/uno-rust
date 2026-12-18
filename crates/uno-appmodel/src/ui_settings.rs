@@ -56,7 +56,29 @@ impl UISettings {
 
     /// `UISettings.GetColorValue(desiredColor)`.
     pub fn get_color_value(&self, desired: UIColorType) -> Color {
-        let _ = (desired, system_color("")); TRANSPARENT
+        if framework_theming::high_contrast() {
+            let key = match desired {
+                UIColorType::Background => Some("SystemColorWindowColor"),
+                UIColorType::Foreground => Some("SystemColorWindowTextColor"),
+                _ => None,
+            };
+            if let Some(color) = key.and_then(system_color) {
+                return color;
+            }
+        }
+        let light = framework_theming::provider_base_theme() != Theme::Dark;
+        match desired {
+            UIColorType::Background => if light { WHITE } else { BLACK },
+            UIColorType::Foreground => if light { BLACK } else { WHITE },
+            UIColorType::Accent => framework_theming::accent_color(),
+            UIColorType::AccentDark1 => system_color("SystemAccentColorDark1").unwrap_or(TRANSPARENT),
+            UIColorType::AccentDark2 => system_color("SystemAccentColorDark2").unwrap_or(TRANSPARENT),
+            UIColorType::AccentDark3 => system_color("SystemAccentColorDark3").unwrap_or(TRANSPARENT),
+            UIColorType::AccentLight1 => system_color("SystemAccentColorLight1").unwrap_or(TRANSPARENT),
+            UIColorType::AccentLight2 => system_color("SystemAccentColorLight2").unwrap_or(TRANSPARENT),
+            UIColorType::AccentLight3 => system_color("SystemAccentColorLight3").unwrap_or(TRANSPARENT),
+            UIColorType::Complement => TRANSPARENT,
+        }
     }
 
     /// `UISettings.TextScaleFactor`.

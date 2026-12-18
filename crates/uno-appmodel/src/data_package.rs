@@ -119,7 +119,7 @@ impl DataPackage {
 
     /// `DataPackage.GetView`: a read-only snapshot.
     pub fn get_view(&self) -> DataPackageView {
-        DataPackageView::default()
+        DataPackageView { package: self.clone() }
     }
 }
 

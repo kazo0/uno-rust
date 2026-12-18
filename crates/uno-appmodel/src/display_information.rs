@@ -47,8 +47,9 @@ impl DisplayInformation {
 
     /// `DisplayInformation.GetForCurrentView()`.
     pub fn get_for_current_view() -> DisplayInformation {
-        let _ = DEFAULT_DISPLAY;
-        DisplayInformation { info: DisplayInfo { screen_width_raw_pixels: 0, screen_height_raw_pixels: 0, raw_pixels_per_view_pixel: 0.0, logical_dpi: 0.0, current_orientation: 0 } }
+        DisplayInformation {
+            info: uno_host::services::display_information(0).unwrap_or(DEFAULT_DISPLAY),
+        }
     }
 
     /// `DisplayInformation.LogicalDpi`.
@@ -103,11 +104,11 @@ impl DisplayInformation {
 
     /// Host entry: the display's DPI changed; raises `DpiChanged`.
     pub fn notify_dpi_changed() {
-        
+        ChangedHandlers::raise(&DPI_CHANGED);
     }
 
     /// Host entry: the display's orientation changed; raises `OrientationChanged`.
     pub fn notify_orientation_changed() {
-        
+        ChangedHandlers::raise(&ORIENTATION_CHANGED);
     }
 }

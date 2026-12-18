@@ -30,21 +30,32 @@ impl Clipboard {
     /// `Clipboard.SetContent(content)`.
     pub fn set_content(content: &DataPackage) {
         BUFFER.with(|buffer| *buffer.borrow_mut() = Some(content.clone()));
+        if let Ok(text) = content.get_view().get_text() {
+            uno_host::services::clipboard_set(&text);
+        }
+        ChangedHandlers::raise(&CONTENT_CHANGED);
     }
 
     /// `Clipboard.GetContent()`.
     pub fn get_content() -> DataPackageView {
-        DataPackageView::default()
+        let view = BUFFER.with(|buffer| buffer.borrow().as_ref().map(DataPackage::get_view));
+        let view = view.unwrap_or_default();
+        match uno_host::services::clipboard_get() {
+            Some(text) => view.with_text(text),
+            None => view,
+        }
     }
 
     /// `Clipboard.Clear()`.
     pub fn clear() {
-        
+        BUFFER.with(|buffer| *buffer.borrow_mut() = None);
+        uno_host::services::clipboard_set("");
+        ChangedHandlers::raise(&CONTENT_CHANGED);
     }
 
     /// `Clipboard.Flush()`: unsupported (D-08).
     pub fn flush() -> Result<(), ApiError> {
-        Ok(())
+        Err(ApiError::NotSupported("Clipboard.Flush"))
     }
 
     /// `Clipboard.ContentChanged += handler`.
