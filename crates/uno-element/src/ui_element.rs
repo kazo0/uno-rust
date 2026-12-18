@@ -616,6 +616,14 @@ impl UIElement {
     /// in a live tree.
     pub fn xaml_root(element: &Strong<DependencyObject>) -> Option<crate::xaml_root::XamlRoot> {
         if !crate::live_tree::is_live(element) {
+            // An open parentless Popup is not in the live tree in this port (its child is);
+            // it still resolves its content root through its open registration, as WinUI's
+            // `Popup.XamlRoot` does (`CPopup::GetXamlRoot`).
+            if crate::popup::is_popup(element)
+                && crate::popup::registered_root_state(element).is_some()
+            {
+                return crate::content_root::xaml_root_for(element);
+            }
             return None;
         }
         crate::content_root::xaml_root_for(element)

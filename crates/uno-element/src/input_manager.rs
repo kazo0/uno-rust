@@ -212,6 +212,12 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
         | InputKind::PointerHWheel
         | InputKind::PointerCancel
         | InputKind::PointerCaptureLost => {
+            if event.kind == InputKind::PointerDown {
+                // A pointer press closes an open tooltip and cancels a pending show. It runs
+                // before pointer routing so a touch press, which starts the touch tooltip's
+                // own timer on the enter it raises, is not cancelled by itself.
+                crate::tool_tip_service::on_root_pointer_pressed(root.state());
+            }
             pointer_input::process_pointer(root, root.input_state(), event)
         }
         InputKind::Resize => {
@@ -240,12 +246,18 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             // `Popup::OnWindowActivated` -> `OnXamlLostFocus` (Popup_Partial.cpp:424-469):
             // window deactivation closes open light-dismiss-enabled popups with a child.
             crate::popup_root::on_window_deactivated(root.state());
+            crate::tool_tip_service::on_root_deactivated(root.state());
             crate::focus_manager::set_window_focus(root, false);
             InputResult::default()
         }
-        InputKind::KeyDown => InputResult {
-            handled: crate::keyboard::process_key_down(root, event),
-        },
+        InputKind::KeyDown => {
+            // Any key down closes an open tooltip and cancels a pending show (before key
+            // routing, so a Tab that moves focus to an owner does not cancel the new timer).
+            crate::tool_tip_service::on_root_key_down(root.state());
+            InputResult {
+                handled: crate::keyboard::process_key_down(root, event),
+            }
+        }
         InputKind::KeyUp => InputResult {
             handled: crate::keyboard::process_key_up(root, event),
         },
