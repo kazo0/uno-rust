@@ -27,10 +27,13 @@ use std::collections::HashMap;
 use std::ptr;
 
 use uno_host::input_event::{CompositionClause, InputEvent, InputKind};
-use windows_sys::Win32::Foundation::{HWND, LPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::UI::Input::Ime::{
-    ATTR_INPUT, GCS_COMPATTR, GCS_COMPCLAUSE, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, HIMC,
-    IME_COMPOSITION_STRING, ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
+    ATTR_INPUT, CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM,
+    GCS_COMPATTR, GCS_COMPCLAUSE, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, HIMC, IACE_DEFAULT,
+    IME_COMPOSITION_STRING, ISC_SHOWUICANDIDATEWINDOW, ISC_SHOWUICOMPOSITIONWINDOW,
+    ImmAssociateContextEx, ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
+    ImmSetCandidateWindow, ImmSetCompositionWindow,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION,
@@ -524,10 +527,137 @@ pub fn composition_open() -> bool {
     COMPOSITION_OPEN.with(Cell::get)
 }
 
+/// `ImmAssociateContextEx` flags for the requested IME state: `0` disassociates the IME context,
+/// `IACE_DEFAULT` associates the default context (`Win32ImeCaretManager.cs`).
+pub fn associate_flags(enabled: bool) -> u32 {
+    if enabled { IACE_DEFAULT } else { 0 }
+}
+
+/// Maps a caret rectangle in DIPs `(x, y, width, height)` at `scale` to client pixels:
+/// `(x, y, exclusion_height)`. A non-positive or non-finite scale falls back to `1.0`.
+pub fn candidate_position(rect_dips: (f64, f64, f64, f64), scale: f64) -> (i32, i32, i32) {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let px = |dip: f64| {
+        if dip.is_finite() {
+            (dip * scale).round() as i32
+        } else {
+            0
+        }
+    };
+    (px(rect_dips.0), px(rect_dips.1), px(rect_dips.3))
+}
+
+/// `WM_IME_SETCONTEXT` `lParam` handling (D-05): the app draws its own composition text, so the
+/// system composition window is suppressed while the candidate window is kept.
+pub fn setcontext_lparam(lparam: isize) -> isize {
+    let bits = lparam as u32;
+    ((bits & !ISC_SHOWUICOMPOSITIONWINDOW) | ISC_SHOWUICANDIDATEWINDOW) as isize
+}
+
+/// `InputScopeNameValue::Password` and `NumericPassword`: the IME must stay disabled (T-05-38).
+fn is_password_scope(scope: u32) -> bool {
+    scope == 31 || scope == 63
+}
+
+/// Per-window IME state recorded for diagnostics and tests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImePlacement {
+    /// Whether the IME context is associated with the window.
+    pub enabled: bool,
+    /// The placed `(x, y, exclusion_height)` in client pixels when enabled.
+    pub position: Option<(i32, i32, i32)>,
+}
+
+thread_local! {
+    static PLACEMENTS: RefCell<HashMap<isize, ImePlacement>> = RefCell::new(HashMap::new());
+}
+
+/// The last IME state applied to `hwnd` (see [`apply_state`]).
+pub fn placement_of(hwnd: HWND) -> Option<ImePlacement> {
+    PLACEMENTS.with(|placements| placements.borrow().get(&(hwnd as isize)).copied())
+}
+
+/// Applies the core's requested IME state to `hwnd` (ABI-05, D-05): enables or disables the IME
+/// context, and when enabled places the composition and candidate windows at the caret
+/// rectangle in DIPs scaled by `scale` (`Win32ImeCaretManager.cs`). A password input scope keeps
+/// the IME disabled (T-05-38).
+///
+/// # Safety
+/// `hwnd` must be a live window handle owned by the calling thread, or null.
+pub unsafe fn apply_state(
+    hwnd: HWND,
+    enabled: bool,
+    caret_dips: (f64, f64, f64, f64),
+    input_scope: u32,
+    scale: f64,
+) {
+    let enabled = enabled && !is_password_scope(input_scope);
+    let position = enabled.then(|| candidate_position(caret_dips, scale));
+    PLACEMENTS.with(|placements| {
+        placements.borrow_mut().insert(
+            hwnd as isize,
+            ImePlacement { enabled, position },
+        );
+    });
+    // SAFETY: hwnd is a live window handle on this thread (a null handle is rejected harmlessly).
+    unsafe {
+        ImmAssociateContextEx(hwnd, ptr::null_mut(), associate_flags(enabled));
+    }
+    if !enabled {
+        return;
+    }
+    let (x, y, exclusion_height) = position.unwrap_or((0, 0, 0));
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let width_px = if caret_dips.2.is_finite() {
+        (caret_dips.2 * scale).round().max(0.0) as i32
+    } else {
+        0
+    };
+    // SAFETY: hwnd is a live window handle on this thread; ImmGetContext returns null when no
+    // context is associated.
+    let himc = unsafe { ImmGetContext(hwnd) };
+    if himc.is_null() {
+        return;
+    }
+    let composition = COMPOSITIONFORM {
+        dwStyle: CFS_POINT,
+        ptCurrentPos: POINT { x, y },
+        rcArea: RECT::default(),
+    };
+    let candidate = CANDIDATEFORM {
+        dwIndex: 0,
+        dwStyle: CFS_CANDIDATEPOS | CFS_EXCLUDE,
+        ptCurrentPos: POINT { x, y },
+        rcArea: RECT {
+            left: x,
+            top: y,
+            right: x + width_px,
+            bottom: y + exclusion_height,
+        },
+    };
+    // SAFETY: both structs are valid for their calls; himc was returned by ImmGetContext.
+    unsafe {
+        ImmSetCompositionWindow(himc, &composition);
+        ImmSetCandidateWindow(himc, &candidate);
+        ImmReleaseContext(hwnd, himc);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::UI::Input::Ime::ATTR_TARGET_CONVERTED;
+    use windows_sys::Win32::UI::Input::Ime::{
+        ATTR_FIXEDCONVERTED, ATTR_INPUT, ATTR_TARGET_CONVERTED, IACE_DEFAULT,
+        ISC_SHOWUICANDIDATEWINDOW, ISC_SHOWUICOMPOSITIONWINDOW,
+    };
 
     fn start_message() -> ImeMessage {
         ImeMessage {
@@ -637,5 +767,274 @@ mod tests {
         assert!(!state.is_composing());
         // Nothing follows the end.
         assert!(state.on_message(&end_message()).is_empty());
+    }
+
+    #[test]
+    fn korean_late_result_after_end_commits_once_without_cancel() {
+        let mut state = ImeState::new();
+        let mut outputs = Vec::new();
+        outputs.extend(state.on_message(&start_message()));
+        for syllable in ["ㅎ", "하", "한"] {
+            outputs.extend(state.on_message(&composition_message(syllable, 1)));
+        }
+        outputs.extend(state.on_message(&end_message()));
+        outputs.extend(state.on_message(&result_message("한")));
+        let commits: Vec<_> = outputs
+            .iter()
+            .filter(|output| matches!(output, ImeOutput::Commit { .. }))
+            .collect();
+        assert_eq!(
+            commits,
+            vec![&ImeOutput::Commit {
+                text: "한".to_owned()
+            }],
+            "the late result commits exactly once: {outputs:?}"
+        );
+        assert!(
+            !outputs.contains(&ImeOutput::Cancel),
+            "the late result is not a cancel: {outputs:?}"
+        );
+        assert!(!state.is_composing());
+    }
+
+    #[test]
+    fn korean_result_and_new_composition_in_one_message_commits_then_updates() {
+        let mut state = ImeState::new();
+        state.on_message(&start_message());
+        state.on_message(&composition_message("한", 1));
+        let partial = ImeMessage {
+            kind: ImeMessageKind::Composition,
+            flags: GCS_RESULTSTR | GCS_COMPSTR,
+            composition: Some("ㅏ".encode_utf16().collect()),
+            result: Some("한".encode_utf16().collect()),
+            attributes: Vec::new(),
+            clauses: Vec::new(),
+            cursor: 1,
+        };
+        assert_eq!(
+            state.on_message(&partial),
+            vec![
+                ImeOutput::Commit {
+                    text: "한".to_owned()
+                },
+                update("ㅏ", 1, Vec::new()),
+            ]
+        );
+        assert!(state.is_composing());
+    }
+
+    #[test]
+    fn chinese_composition_sequence_updates_then_commits() {
+        let mut state = ImeState::new();
+        let mut outputs = Vec::new();
+        outputs.extend(state.on_message(&start_message()));
+        outputs.extend(state.on_message(&composition_message("n", 1)));
+        outputs.extend(state.on_message(&composition_message("ni", 2)));
+        outputs.extend(state.on_message(&result_message("你")));
+        outputs.extend(state.on_message(&end_message()));
+        assert_eq!(
+            outputs,
+            vec![
+                ImeOutput::Start,
+                update("n", 1, Vec::new()),
+                update("ni", 2, Vec::new()),
+                ImeOutput::Commit {
+                    text: "你".to_owned()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn end_without_result_cancels_once() {
+        let mut state = ImeState::new();
+        state.on_message(&start_message());
+        state.on_message(&composition_message("か", 1));
+        // The IME clears the composition string before ending a cancelled composition.
+        state.on_message(&composition_message("", 0));
+        assert_eq!(state.on_message(&end_message()), vec![ImeOutput::Cancel]);
+        assert!(!state.is_composing());
+        assert!(state.on_message(&end_message()).is_empty());
+
+        // Start then end with no composition text at all also cancels.
+        let mut empty = ImeState::new();
+        empty.on_message(&start_message());
+        assert_eq!(empty.on_message(&end_message()), vec![ImeOutput::Cancel]);
+    }
+
+    #[test]
+    fn result_without_start_commits_without_start() {
+        let mut state = ImeState::new();
+        assert_eq!(
+            state.on_message(&result_message("한")),
+            vec![ImeOutput::Commit {
+                text: "한".to_owned()
+            }]
+        );
+        assert!(!state.is_composing());
+    }
+
+    #[test]
+    fn resolved_length_and_clauses_match_attributes() {
+        let attributes = [
+            ATTR_TARGET_CONVERTED as u8,
+            ATTR_TARGET_CONVERTED as u8,
+            ATTR_INPUT as u8,
+            ATTR_INPUT as u8,
+        ];
+        assert_eq!(resolved_length(&attributes, 4), 2);
+        assert_eq!(
+            clauses_for(&attributes, &[], 4),
+            vec![
+                CompositionClause {
+                    start: 0,
+                    len: 2,
+                    attribute: ATTR_TARGET_CONVERTED,
+                },
+                CompositionClause {
+                    start: 2,
+                    len: 2,
+                    attribute: ATTR_INPUT,
+                },
+            ]
+        );
+        // All input: nothing resolved. All fixed: the whole composition resolves.
+        assert_eq!(resolved_length(&[ATTR_INPUT as u8; 3], 3), 0);
+        assert_eq!(resolved_length(&[ATTR_FIXEDCONVERTED as u8; 4], 4), 4);
+        // No attributes: nothing resolved.
+        assert_eq!(resolved_length(&[], 4), 0);
+    }
+
+    #[test]
+    fn unpaired_surrogate_is_replaced_and_utf16_length_is_unchanged() {
+        let mut state = ImeState::new();
+        state.on_message(&start_message());
+        let message = ImeMessage {
+            kind: ImeMessageKind::Composition,
+            flags: GCS_COMPSTR,
+            composition: Some(vec![u16::from(b'a'), 0xD800, u16::from(b'b')]),
+            result: None,
+            attributes: Vec::new(),
+            clauses: Vec::new(),
+            cursor: 3,
+        };
+        let outputs = state.on_message(&message);
+        let ImeOutput::Update { text, .. } = &outputs[0] else {
+            panic!("expected an update: {outputs:?}");
+        };
+        assert_eq!(text, "a\u{FFFD}b");
+        assert_eq!(
+            text.encode_utf16().count(),
+            3,
+            "the UTF-16 length is unchanged"
+        );
+    }
+
+    #[test]
+    fn read_message_rejects_negative_odd_and_oversized_buffer_lengths() {
+        fn never(_: &mut [u8]) -> i32 {
+            panic!("the buffer must not be read when the length is invalid")
+        }
+        assert_eq!(read_buffer(-1, never, true), None);
+        assert_eq!(read_buffer(0, never, true), None);
+        assert_eq!(read_buffer(3, never, true), None);
+        assert_eq!(read_buffer(MAX_COMPOSITION_BUFFER_BYTES + 1, never, true), None);
+
+        let bytes = read_buffer(
+            4,
+            |buffer| {
+                assert_eq!(buffer.len(), 4);
+                buffer.copy_from_slice(&[1, 0, 2, 0]);
+                4
+            },
+            true,
+        );
+        assert_eq!(bytes, Some(vec![1, 0, 2, 0]));
+
+        // A composition message whose buffers are all absent produces no event.
+        let mut state = ImeState::new();
+        state.on_message(&start_message());
+        let empty = ImeMessage {
+            kind: ImeMessageKind::Composition,
+            flags: GCS_RESULTSTR | GCS_COMPSTR,
+            composition: None,
+            result: None,
+            attributes: Vec::new(),
+            clauses: Vec::new(),
+            cursor: 0,
+        };
+        assert!(state.on_message(&empty).is_empty());
+    }
+
+    #[test]
+    fn composition_open_flag_follows_composition_lifecycle() {
+        let hwnd = 0x3001 as HWND;
+        run_message(hwnd, &start_message());
+        assert!(composition_open());
+        run_message(hwnd, &composition_message("か", 1));
+        assert!(composition_open());
+        run_message(hwnd, &result_message("漢"));
+        run_message(hwnd, &end_message());
+        assert!(!composition_open(), "the commit closes the composition");
+
+        run_message(hwnd, &start_message());
+        assert!(composition_open());
+        run_message(hwnd, &end_message());
+        assert!(!composition_open(), "the cancel closes the composition");
+        remove_window(hwnd);
+    }
+
+    #[test]
+    fn candidate_position_scales_caret_dips_to_client_pixels() {
+        assert_eq!(candidate_position((100.0, 50.0, 1.0, 20.0), 1.5), (150, 75, 30));
+        assert_eq!(candidate_position((10.0, 20.0, 2.0, 16.0), 1.0), (10, 20, 16));
+        // A non-positive scale falls back to 1.0.
+        assert_eq!(candidate_position((10.0, 20.0, 2.0, 16.0), 0.0), (10, 20, 16));
+    }
+
+    #[test]
+    fn apply_state_disables_and_re_enables_the_ime_context() {
+        let hwnd: HWND = ptr::null_mut();
+        // SAFETY: a null HWND is rejected harmlessly by the IMM32 calls.
+        unsafe {
+            apply_state(hwnd, true, (100.0, 50.0, 1.0, 20.0), 0, 1.5);
+            assert_eq!(
+                placement_of(hwnd),
+                Some(ImePlacement {
+                    enabled: true,
+                    position: Some((150, 75, 30)),
+                })
+            );
+            apply_state(hwnd, false, (100.0, 50.0, 1.0, 20.0), 0, 1.5);
+            assert_eq!(
+                placement_of(hwnd),
+                Some(ImePlacement {
+                    enabled: false,
+                    position: None,
+                })
+            );
+            // A password scope keeps the IME disabled even when the core asks for it.
+            apply_state(hwnd, true, (100.0, 50.0, 1.0, 20.0), 31, 1.5);
+            assert_eq!(
+                placement_of(hwnd),
+                Some(ImePlacement {
+                    enabled: false,
+                    position: None,
+                })
+            );
+        }
+        assert_eq!(associate_flags(false), 0);
+        assert_eq!(associate_flags(true), IACE_DEFAULT);
+    }
+
+    #[test]
+    fn setcontext_suppresses_system_composition_window_and_keeps_candidate() {
+        let both = (ISC_SHOWUICOMPOSITIONWINDOW | ISC_SHOWUICANDIDATEWINDOW) as isize;
+        let updated = setcontext_lparam(both) as u32;
+        assert_eq!(updated & ISC_SHOWUICOMPOSITIONWINDOW, 0);
+        assert_ne!(updated & ISC_SHOWUICANDIDATEWINDOW, 0);
+        let none = setcontext_lparam(0) as u32;
+        assert_eq!(none & ISC_SHOWUICOMPOSITIONWINDOW, 0);
+        assert_ne!(none & ISC_SHOWUICANDIDATEWINDOW, 0);
     }
 }

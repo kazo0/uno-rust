@@ -199,9 +199,6 @@ struct Core {
     failed: Option<String>,
     modifiers: ModifiersState,
     pressed_keys: PressedKeys,
-    /// Set by the IMM32 hook (plan 05-16) while a composition is active; characters produced
-    /// during a composition are discarded. False until then.
-    ime_composing: bool,
 }
 
 enum SurfaceState {
@@ -255,13 +252,9 @@ impl Core {
             self.pressed_keys.release(key);
         }
         self.deliver_input(&key_event);
-        if pressed
-            && !self.ime_composing
-            && let Some(text) = event
-                .text
-                .as_deref()
-                .and_then(|text| key_map::character_for_key(key, text))
-        {
+        if let Some(text) = event.text.as_deref().and_then(|text| {
+            key_map::character_for_press(pressed, crate::ime::composition_open(), key, text)
+        }) {
             let character = key_map::character_event(text, modifiers, now);
             self.deliver_input(&character);
         }
@@ -802,7 +795,6 @@ pub fn run_with_input<A: 'static>(
         failed: None,
         modifiers: ModifiersState::empty(),
         pressed_keys: PressedKeys::new(),
-        ime_composing: false,
     };
     CORE.with(|cell| *cell.borrow_mut() = Some(core));
     let mut handler = Handler;

@@ -7,8 +7,8 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ToolTipService_Partial.h:18 (hover time)
 //!
 //! The table is installed on the UI thread at host start-up and cleared on exit. `set_ime_state`
-//! stays absent until plan 05-16 supplies it (an absent entry is the table's defined no-op).
-//! Cursor and capture requests are remembered per window so the hook can apply the cursor on
+//! drives the IMM32 IME through [`crate::ime::apply_state`] (plan 05-16, D-05). Cursor and
+//! capture requests are remembered per window so the hook can apply the cursor on
 //! `WM_SETCURSOR` and so the decision logic is testable without a window.
 
 use std::cell::{Cell, RefCell};
@@ -20,6 +20,7 @@ use uno_host::services::{
 };
 use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     HTCLIENT, IDC_APPSTARTING, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_HELP, IDC_IBEAM, IDC_NO,
@@ -160,6 +161,35 @@ extern "C" fn on_pointer_capture(_ctx: *mut c_void, window: u64, _pointer_id: u3
     }
 }
 
+/// `HostServices::set_ime_state` entry (D-05): applies the focused element's IME state to the
+/// window, converting the caret rectangle from DIPs to client pixels at the window's DPI.
+#[allow(clippy::too_many_arguments)]
+extern "C" fn on_set_ime_state(
+    _ctx: *mut c_void,
+    window: u64,
+    enabled: u32,
+    caret_x: f64,
+    caret_y: f64,
+    caret_width: f64,
+    caret_height: f64,
+    input_scope: u32,
+) {
+    let hwnd = window as HWND;
+    // SAFETY: GetDpiForWindow takes a live window handle; a null handle returns 0.
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    let scale = if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 };
+    // SAFETY: window is the host's live HWND token on this UI thread (0 when there is none).
+    unsafe {
+        crate::ime::apply_state(
+            hwnd,
+            enabled != 0,
+            (caret_x, caret_y, caret_width, caret_height),
+            input_scope,
+            scale,
+        );
+    }
+}
+
 extern "C" fn on_get_hover_time_ms(_ctx: *mut c_void) -> u32 {
     let mut ms: u32 = 0;
     // SAFETY: ms is a valid out buffer for SPI_GETMOUSEHOVERTIME (a UINT).
@@ -174,8 +204,7 @@ extern "C" fn on_get_hover_time_ms(_ctx: *mut c_void) -> u32 {
     if ok != 0 { ms } else { 0 }
 }
 
-/// Builds the Win32 `HostServices` table. `request_frame` is the host's existing redraw callback;
-/// `set_ime_state` is absent until plan 05-16 supplies it.
+/// Builds the Win32 `HostServices` table. `request_frame` is the host's existing redraw callback.
 pub fn table(request_frame: extern "C" fn(*mut c_void, u64)) -> HostServices {
     HostServices {
         size: HOST_SERVICES_V1_SIZE,
@@ -184,7 +213,7 @@ pub fn table(request_frame: extern "C" fn(*mut c_void, u64)) -> HostServices {
         request_frame: Some(request_frame),
         set_cursor: Some(on_set_cursor),
         set_pointer_capture: Some(on_pointer_capture),
-        set_ime_state: None,
+        set_ime_state: Some(on_set_ime_state),
         get_hover_time_ms: Some(on_get_hover_time_ms),
     }
 }
@@ -254,14 +283,14 @@ mod tests {
     }
 
     #[test]
-    fn table_carries_every_entry_except_ime() {
+    fn table_carries_every_entry_including_ime() {
         let services = table(noop_frame);
         assert_eq!(services.size, HOST_SERVICES_V1_SIZE);
         assert_eq!(services.abi_version, HOST_SERVICES_ABI_VERSION);
         assert!(services.request_frame.is_some());
         assert!(services.set_cursor.is_some());
         assert!(services.set_pointer_capture.is_some());
-        assert!(services.set_ime_state.is_none());
+        assert!(services.set_ime_state.is_some());
         assert!(services.get_hover_time_ms.is_some());
         assert_eq!(install(noop_frame), Ok(()));
         uninstall();

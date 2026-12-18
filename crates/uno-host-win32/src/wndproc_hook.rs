@@ -32,9 +32,9 @@ use windows_sys::Win32::UI::Input::Pointer::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GWLP_WNDPROC, GetMessageTime, LoadCursorW,
     POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, SetCursor, SetWindowLongPtrW, WM_IME_COMPOSITION,
-    WM_IME_ENDCOMPOSITION, WM_IME_STARTCOMPOSITION, WM_NCDESTROY, WM_POINTERCAPTURECHANGED,
-    WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERHWHEEL, WM_POINTERLEAVE, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR, WNDPROC,
+    WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_NCDESTROY,
+    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERHWHEEL,
+    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR, WNDPROC,
 };
 
 use crate::ime::{self, ImeMessageKind};
@@ -186,6 +186,13 @@ unsafe extern "system" fn hook_proc(
             return result;
         }
         // SAFETY: forwarding an unhandled cursor message to the previous procedure.
+        return unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) };
+    }
+
+    if msg == WM_IME_SETCONTEXT {
+        // D-05: the app draws its own composition text; keep the candidate window.
+        let lparam = ime::setcontext_lparam(lparam);
+        // SAFETY: forwarding the adjusted message to the window procedure this hook replaced.
         return unsafe { CallWindowProcW(as_wndproc(previous), hwnd, msg, wparam, lparam) };
     }
 
