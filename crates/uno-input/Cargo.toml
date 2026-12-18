@@ -1,0 +1,12 @@
+[package]
+name = "uno-input"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+uno-types.workspace = true
+uno-dispatch.workspace = true

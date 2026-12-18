@@ -2170,6 +2170,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "uno-input"
+version = "0.0.0"
+dependencies = [
+ "uno-dispatch",
+ "uno-types",
+]
+
+[[package]]
 name = "uno-meta"
 version = "0.0.0"
 

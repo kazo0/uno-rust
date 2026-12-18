@@ -51,6 +51,8 @@ uno-host-win32 = { path = "crates/uno-host-win32" }
 uno-styling = { path = "crates/uno-styling" }
 uno-anim = { path = "crates/uno-anim" }
 uno-binding = { path = "crates/uno-binding" }
+# Phase 5 crate: pure gesture/manipulation engines, no uno-element dependency (D-14).
+uno-input = { path = "crates/uno-input" }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check
