@@ -73,6 +73,8 @@ pub mod path_figure;
 pub mod path_geometry;
 pub mod path_segments;
 pub mod point_collection;
+pub mod popup;
+pub mod popup_root;
 pub mod radial_gradient_brush;
 pub mod rectangle_geometry;
 pub mod relative_panel;
@@ -218,6 +220,7 @@ pub use namescope::{
 };
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
+pub use popup::Popup;
 pub use relative_panel::RelativePanel;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 pub use rp_graph::{RPGraph, RelativePanelError};

@@ -580,6 +580,16 @@ fn process_down(
     let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
     set_pressed(&mut state.borrow_mut(), event.pointer_id, device, true);
     let hit = new_chain.first().filter(|element| can_receive(element)).cloned();
+    // A press whose original source is the popup root hit the light-dismiss layer
+    // (`CPopupRoot::OnPointerPressed`, Popup.cpp:5139-5152): it closes the topmost light-dismiss
+    // popup and is handled when one closed, so the content beneath never sees the press.
+    if let Some(hit_element) = &hit
+        && crate::popup_root::is_popup_root(hit_element)
+    {
+        let handled = crate::popup_root::handle_pointer_pressed(root.state());
+        update_cursor(root, state, event, None, hit.as_ref());
+        return InputResult { handled };
+    }
     let handled = match &hit {
         Some(hit) => raise_bubbling(hit, PRESSED, event, point),
         None => enter_exit_handled,

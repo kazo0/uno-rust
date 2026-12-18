@@ -53,6 +53,8 @@ use crate::xy_focus::{
 
 /// `Windows.System.VirtualKey::Tab`.
 const VIRTUAL_KEY_TAB: u32 = 9;
+/// `Windows.System.VirtualKey::Escape`.
+const VIRTUAL_KEY_ESCAPE: u32 = 27;
 /// `Windows.System.VirtualKey::Left`.
 const VIRTUAL_KEY_LEFT: u32 = 37;
 /// `Windows.System.VirtualKey::Up`.
@@ -330,10 +332,21 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
     }
 
     // Default processing, in KeyboardInputProcessor.cpp order:
+    // - 05-19: Escape closes the topmost light-dismiss-enabled popup. WinUI handles it in
+    //   `CPopupRoot::OnKeyDown` (Popup.cpp:5155-5169) as a class handler on the KeyDown route
+    //   (and `CPopup::ClosePopupOnKeyEventIfNecessary`, Popup.cpp:3558-3578, when the popup
+    //   itself is focused); the popup root is not on this port's parent chain, so it runs here
+    //   after the KeyDown bubble. The key is handled when a popup closed.
+    if !routed_args.handled()
+        && event.key == VIRTUAL_KEY_ESCAPE
+        && crate::popup_root::handle_escape_key(root.state())
+    {
+        routed_args.set_handled(true);
+    }
+
     // - 05-15: Tab navigation (KeyboardInputProcessor.cpp:558-579,
     //   ContentRootEventListener::TabProcessingEventListener -> FocusManager::ProcessTabStop).
     // - 05-17: arrow and gamepad directional focus (KeyboardInputProcessor.cpp:596-630).
-    // - 05-19: Escape and light-dismiss handling for popups.
     //
     // Tab is processed only when the key down is unhandled and neither Ctrl nor Alt is held
     // (KeyboardInputProcessor.cpp:558-565); the key is reported handled when focus moved.

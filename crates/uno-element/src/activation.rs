@@ -146,6 +146,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     ItemCollection::class_vtable(),             // 319
     ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322
+    crate::popup::Popup::class_vtable(),        // 392
     ToolTipTemplateSettings::class_vtable(),    // 411
     RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422

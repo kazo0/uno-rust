@@ -55,6 +55,18 @@ pub(crate) struct ContentRootState {
     /// The root-owned focus-visual overlay (plan 05-15): its composition container and the
     /// options last applied.
     focus_overlay: RefCell<crate::focus_rect::FocusOverlayState>,
+    /// The root's internal popup layer (plan 05-19), created on the first popup open.
+    popup_root: RefCell<Option<Strong<DependencyObject>>>,
+}
+
+impl Drop for ContentRootState {
+    fn drop(&mut self) {
+        // A content root going away closes its open popups (`CPopupRoot::
+        // CloseAllPopupsForTreeReset`, Popup.cpp:3987-4024) without raising `Closed`.
+        if let Some(popup_root) = self.popup_root.get_mut().take() {
+            crate::popup_root::close_all_silently(&popup_root);
+        }
+    }
 }
 
 impl ContentRootState {
@@ -92,6 +104,16 @@ impl ContentRootState {
     /// The root-owned focus-visual overlay state (plan 05-15).
     pub(crate) fn focus_overlay_state(&self) -> &RefCell<crate::focus_rect::FocusOverlayState> {
         &self.focus_overlay
+    }
+
+    /// The root's internal popup layer (plan 05-19), if a popup has opened on this root.
+    pub(crate) fn popup_root(&self) -> Option<Strong<DependencyObject>> {
+        self.popup_root.borrow().clone()
+    }
+
+    /// Stores the root's popup layer element.
+    pub(crate) fn set_popup_root(&self, popup_root: Strong<DependencyObject>) {
+        *self.popup_root.borrow_mut() = Some(popup_root);
     }
 }
 
@@ -151,6 +173,7 @@ impl ContentRoot {
                 input_state: RefCell::new(crate::input_manager::RootInputState::default()),
                 focus: RefCell::new(crate::focus_manager::FocusRootState::default()),
                 focus_overlay: RefCell::new(crate::focus_rect::FocusOverlayState::default()),
+                popup_root: RefCell::new(None),
             }),
         }
     }
@@ -356,8 +379,20 @@ pub(crate) fn most_recent_root_state() -> Option<Rc<ContentRootState>> {
 
 /// The content root state that owns the tree containing `element`, found by walking parents to
 /// the root element and matching it against the registered roots
-/// (`VisualTree::GetContentRootForElement`).
+/// (`VisualTree::GetContentRootForElement`). An open popup (or a child whose parent chain passes
+/// through one) resolves through the content root the popup opened on, so a parentless popup's
+/// child still has a `XamlRoot` (`XamlRoot.GetForElement` walks the visual parent chain, whose
+/// popup child's parent is the popup root).
 fn root_state_for(element: &DependencyObject) -> Option<Rc<ContentRootState>> {
+    let mut current = uno_base::Weak::from_ref(element).upgrade();
+    while let Some(node) = current {
+        if crate::popup::is_popup(&node)
+            && let Some(state) = crate::popup::registered_root_state(&node)
+        {
+            return Some(state);
+        }
+        current = node.parent();
+    }
     let mut root_ptr = address(element);
     let mut parent = element.parent();
     while let Some(current) = parent {

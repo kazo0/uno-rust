@@ -9,19 +9,19 @@
       "name": "Nested_Setup_HitTest"
     },
     {
-      "disposition": "awaiting:05-19:needs GetOpenPopupsForXamlRoot and Flyout show/hide (popup layer, plan 05-19)",
+      "disposition": "awaiting:05-25:needs GetOpenPopupsForXamlRoot (plan 05-25) and Flyout show/hide (plan 05-20)",
       "name": "OpenPopups_Flyouts_Unique"
     },
     {
-      "disposition": "awaiting:05-19:needs MenuFlyout, Button.ProgrammaticClick and GetOpenPopupsForXamlRoot (plans 05-19/05-20)",
+      "disposition": "awaiting:05-25:needs MenuFlyout (plan 05-26), Button.ProgrammaticClick and GetOpenPopupsForXamlRoot (plan 05-25)",
       "name": "OpenPopups_MenuFlyout_HitTest"
     },
     {
-      "disposition": "awaiting:05-19:needs GetOpenPopupsForXamlRoot and Popup.IsOpen (popup layer, plan 05-19)",
+      "disposition": "awaiting:05-25:needs GetOpenPopupsForXamlRoot (plan 05-25)",
       "name": "OpenPopups_Popups_Include_Instance"
     },
     {
-      "disposition": "awaiting:05-19:needs GetOpenPopupsForXamlRoot and Popup.IsOpen (popup layer, plan 05-19)",
+      "disposition": "awaiting:05-25:needs GetOpenPopupsForXamlRoot (plan 05-25)",
       "name": "OpenPopups_Popups_Unique"
     },
     {
