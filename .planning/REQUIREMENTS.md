@@ -89,7 +89,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### XAML Pipeline (XAML)
 
-- [ ] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
+- [x] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
 - [ ] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
 - [ ] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
 - [ ] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
@@ -257,7 +257,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BIND-02 | Phase 4 | Complete |
 | BIND-03 | Phase 9 | Pending |
 | BIND-04 | Phase 4 | Complete |
-| XAML-01 | Phase 6 | Pending |
+| XAML-01 | Phase 6 | Complete |
 | XAML-02 | Phase 6 | Pending |
 | XAML-03 | Phase 6 | Pending |
 | XAML-04 | Phase 6 | Pending |
