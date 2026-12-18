@@ -571,6 +571,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | In Progress | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 1/10 | In Progress | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
