@@ -95,7 +95,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
 - [ ] **XAML-05**: Build-time XAML-to-Rust compiler honouring `Style`/`ControlTemplate`/`VisualStateManager`/`ThemeResource`/part names, emitting `x:Name` fields, `InitializeComponent`, event wiring and `x:Bind`.
 - [ ] **XAML-06**: One shared front end / intermediate form for the loader and the compiler.
-- [ ] **XAML-07**: Diagnostics with line and column (`XamlParseException`).
+- [x] **XAML-07**: Diagnostics with line and column (`XamlParseException`).
 
 ### Controls (CTRL)
 
@@ -263,7 +263,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | XAML-04 | Phase 6 | Complete |
 | XAML-05 | Phase 9 | Pending |
 | XAML-06 | Phase 9 | Pending |
-| XAML-07 | Phase 6 | Pending |
+| XAML-07 | Phase 6 | Complete |
 | CTRL-01 | Phase 7 | Pending |
 | CTRL-02 | Phase 8 | Pending |
 | CTRL-03 | Phase 8 | Pending |
