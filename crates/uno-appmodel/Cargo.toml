@@ -9,4 +9,9 @@ workspace = true
 
 [dependencies]
 roxmltree.workspace = true
+uno-host.workspace = true
 uno-imaging.workspace = true
+uno-props.workspace = true
+uno-styling.workspace = true
+uno-text.workspace = true
+uno-types.workspace = true

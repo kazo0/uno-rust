@@ -511,3 +511,61 @@ fn null_handle_is_stale_and_leaves_first_object_alive() {
 
     assert_eq!(uno_release(canvas), UNO_OK);
 }
+
+// --- D-08: unsupported members (APP-05) ----------------------------------------------------
+
+/// The approved UNO_ERR_NOT_SUPPORTED list (tracking/deviations/06-08-app05-unsupported-members.md).
+const APPROVED_UNSUPPORTED: [&str; 5] = [
+    "ApplicationData.GetPublisherCacheFolder",
+    "ApplicationData.SignalDataChanged",
+    "Clipboard.Flush",
+    "Launcher.LaunchFileAsync",
+    "StorageFile.OpenAsync",
+];
+
+fn package_file(_ctx: *mut c_void, path: &uno_imaging::PackagePath) -> Option<&'static [u8]> {
+    (path.as_str() == "data.bin").then_some(&b"x"[..])
+}
+
+/// Calls the Rust implementation of `member` the way the projection will, returning its error.
+fn call_unsupported_member(member: &str) -> uno_appmodel::ApiError {
+    use uno_appmodel::{ApplicationData, Clipboard, FileAccessMode, Launcher, StorageFile};
+    uno_imaging::package_provider::install_package_bytes_provider(std::ptr::null_mut(), package_file);
+    let file = StorageFile::get_file_from_application_uri_async("ms-appx:///data.bin").expect("package file");
+    match member {
+        "ApplicationData.GetPublisherCacheFolder" => {
+            ApplicationData::current().get_publisher_cache_folder("cache").unwrap_err()
+        }
+        "ApplicationData.SignalDataChanged" => ApplicationData::current().signal_data_changed().unwrap_err(),
+        "Clipboard.Flush" => Clipboard::flush().unwrap_err(),
+        "Launcher.LaunchFileAsync" => Launcher::launch_file_async(&file).unwrap_err(),
+        "StorageFile.OpenAsync" => file.open_async(FileAccessMode::ReadWrite).unwrap_err(),
+        other => panic!("no Rust call for unsupported member {other}"),
+    }
+}
+
+#[test]
+fn every_unsupported_member_returns_not_supported_naming_type_member() {
+    use uno_meta::tables::{METHOD_CLIPBOARD_SETCONTENT, UNSUPPORTED_MEMBERS};
+
+    let mut names: Vec<&str> = UNSUPPORTED_MEMBERS.iter().map(|&(_, name)| name).collect();
+    names.sort_unstable();
+    assert_eq!(names, APPROVED_UNSUPPORTED, "the model's unsupported flags match the approved list");
+
+    for &(id, name) in UNSUPPORTED_MEMBERS {
+        // Through the ABI: the member query.
+        assert_eq!(uno_member_supported(id), UNO_ERR_NOT_SUPPORTED, "{name}");
+        assert!(last_error().contains(name), "{name}: last error {:?}", last_error());
+
+        // Through the Rust implementation: a typed NotSupported naming the same member, which
+        // the boundary maps to the same status (no panic, no generic error).
+        let error = call_unsupported_member(name);
+        assert_eq!(error, uno_appmodel::ApiError::NotSupported(name));
+        assert_eq!(map_api_error(error), UNO_ERR_NOT_SUPPORTED, "{name}");
+        assert!(last_error().contains(name), "{name}: last error {:?}", last_error());
+    }
+
+    // A supported member is OK; an unknown member ID is UNO_ERR_UNKNOWN_PROPERTY, not -13.
+    assert_eq!(uno_member_supported(METHOD_CLIPBOARD_SETCONTENT), UNO_OK);
+    assert_eq!(uno_member_supported(u32::MAX), UNO_ERR_UNKNOWN_PROPERTY);
+}

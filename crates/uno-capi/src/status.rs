@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 
+use uno_appmodel::ApiError;
 use uno_element::ActivationError;
 use uno_meta::dynamic_metadata::MetaError;
 use uno_props::PropertyError;
@@ -36,6 +37,8 @@ pub const UNO_ERR_READ_ONLY: i32 = -10;
 pub const UNO_ERR_INVALID_ARGUMENT: i32 = -11;
 /// `uno_init` has not been called on this thread.
 pub const UNO_ERR_NOT_INITIALIZED: i32 = -12;
+/// The member is in the unsupported list (D-08); `uno_last_error` names `Type.Member`.
+pub const UNO_ERR_NOT_SUPPORTED: i32 = -13;
 
 /// First ID of the runtime-allocated type and property ranges (`uno_meta::DYNAMIC_BASE`).
 pub const UNO_DYNAMIC_BASE: u32 = 0x4000_0000;
@@ -88,4 +91,35 @@ pub fn map_meta_error(error: MetaError) -> i32 {
         MetaError::DuplicateName | MetaError::Exhausted => UNO_ERR_INVALID_ARGUMENT,
     };
     fail(code, error.to_string())
+}
+
+/// Maps an APP-05 member failure to its status code and records its message. A
+/// `NotSupported` failure records `Type.Member is not supported`.
+pub fn map_api_error(error: ApiError) -> i32 {
+    let code = match error {
+        ApiError::NotSupported(_) => UNO_ERR_NOT_SUPPORTED,
+        ApiError::InvalidArgument(_) | ApiError::NotFound(_) | ApiError::AccessDenied(_) => {
+            UNO_ERR_INVALID_ARGUMENT
+        }
+    };
+    fail(code, error.to_string())
+}
+
+/// Whether the model member `member_id` (a property or method ID) is supported: `UNO_OK`, or
+/// `UNO_ERR_NOT_SUPPORTED` with the last error naming `Type.Member` when the model flags it
+/// unsupported (D-08), or `UNO_ERR_UNKNOWN_PROPERTY` when no member has that ID.
+pub fn member_status(member_id: u32) -> i32 {
+    use uno_meta::tables::{TYPES, UNSUPPORTED_MEMBERS};
+    if let Ok(index) = UNSUPPORTED_MEMBERS.binary_search_by_key(&member_id, |&(id, _)| id) {
+        let (_, name) = UNSUPPORTED_MEMBERS[index];
+        return fail(UNO_ERR_NOT_SUPPORTED, format!("{name} is not supported"));
+    }
+    let known = TYPES.iter().any(|t| {
+        t.properties.iter().any(|p| p.id == member_id) || t.methods.iter().any(|m| m.id == member_id)
+    });
+    if known {
+        UNO_OK
+    } else {
+        fail(UNO_ERR_UNKNOWN_PROPERTY, format!("no member has ID {member_id}"))
+    }
 }

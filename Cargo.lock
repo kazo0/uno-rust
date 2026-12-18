@@ -2024,7 +2024,12 @@ name = "uno-appmodel"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "uno-host",
  "uno-imaging",
+ "uno-props",
+ "uno-styling",
+ "uno-text",
+ "uno-types",
 ]
 
 [[package]]
@@ -2051,11 +2056,13 @@ name = "uno-capi"
 version = "0.0.0"
 dependencies = [
  "slotmap",
+ "uno-appmodel",
  "uno-base",
  "uno-composition",
  "uno-dispatch",
  "uno-element",
  "uno-host",
+ "uno-imaging",
  "uno-meta",
  "uno-props",
  "uno-types",

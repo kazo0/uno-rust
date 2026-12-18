@@ -25,9 +25,7 @@ use uno_host::input_event::{
     CompositionClause, InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT,
     UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
-use uno_host::services::{
-    HOST_SERVICES_ABI_VERSION, HOST_SERVICES_V1_SIZE, HostServices, install,
-};
+use uno_host::services::{HOST_SERVICES_ABI_VERSION, HOST_SERVICES_SIZE, HostServices, install};
 
 use crate::headless_host::{HeadlessHost, HostError};
 
@@ -130,7 +128,7 @@ extern "C" fn on_set_ime_state(
 pub(crate) fn install_recording_services() {
     SERVICE_LOG.with(|log| log.borrow_mut().clear());
     let table = HostServices {
-        size: HOST_SERVICES_V1_SIZE,
+        size: HOST_SERVICES_SIZE,
         abi_version: HOST_SERVICES_ABI_VERSION,
         ctx: std::ptr::null_mut(),
         request_frame: Some(on_request_frame),
@@ -138,6 +136,9 @@ pub(crate) fn install_recording_services() {
         set_pointer_capture: Some(on_set_pointer_capture),
         set_ime_state: Some(on_set_ime_state),
         get_hover_time_ms: None,
+        // APP-05 fakes (D-07): in-memory clipboard, launch recorder, scratch application data
+        // root, file reads under it and the host's display metrics.
+        ..crate::headless_host::FAKE_APP_SERVICES
     };
     let _ = install(table);
 }

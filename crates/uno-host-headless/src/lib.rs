@@ -9,7 +9,9 @@
 //! the frozen snapshot into a Skia raster target on the pumping thread (D-07). It never reads a
 //! clock, so rendering the same scene twice yields byte-identical pixels.
 
-#![forbid(unsafe_code)]
+// A host crate may read core-passed buffers (PROJECT rule); only the APP-05 fake services in
+// `headless_host` do, under a local `allow`. Everything else stays unsafe-free.
+#![deny(unsafe_code)]
 
 pub mod golden;
 pub mod headless_host;

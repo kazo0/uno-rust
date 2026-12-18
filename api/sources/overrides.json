@@ -1883,6 +1883,690 @@
         ]
       },
       "reason": "Not in XamlOM at 14364e6c: WinUI represents an x:Load / x:DeferLoadStrategy element with a parser-side deferred-element record (winui@14364e6c src/dxaml/xcp/components/deferral/DeferredElementCustomWriter.cpp), not a public type. Uno exposes the placeholder as Microsoft.UI.Xaml.ElementStub (uno@2644c82a6f src/Uno.UI/UI/Xaml/ElementStub.cs: FrameworkElement subclass, Load dependency property default false, IsMaterialized). crates/uno-element/src/element_stub.rs Implements it for the runtime XAML loader's deferred instantiation (plan 06-06, TMPL-06)."
+    },
+    {
+      "type": "Windows.ApplicationModel.DataTransfer.StandardDataFormats",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.ApplicationModel.DataTransfer.StandardDataFormats",
+        "kind": "class",
+        "flags": [
+          "static"
+        ],
+        "properties": [
+          {
+            "name": "Text",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Uri",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "WebLink",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ApplicationLink",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Html",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Rtf",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Bitmap",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "StorageItems",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: StandardDataFormats is a Windows.ApplicationModel.DataTransfer runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Its format ids key DataPackage data; Uno declares it in src/Uno.WinRT/ApplicationModel/DataTransfer/StandardDataFormats.cs. crates/uno-appmodel/src/data_package.rs Implements it (APP-05)."
+    },
+    {
+      "type": "Windows.ApplicationModel.DataTransfer.DataPackage",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.ApplicationModel.DataTransfer.DataPackage",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "RequestedOperation",
+            "value_type": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
+            "flags": []
+          },
+          {
+            "name": "Properties",
+            "value_type": "Windows.ApplicationModel.DataTransfer.DataPackagePropertySet",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "SetText",
+            "params": [
+              {
+                "name": "value",
+                "type": "string"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetData",
+            "params": [
+              {
+                "name": "formatId",
+                "type": "string"
+              },
+              {
+                "name": "value",
+                "type": "object"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetWebLink",
+            "params": [
+              {
+                "name": "value",
+                "type": "Windows.Foundation.Uri"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetUri",
+            "params": [
+              {
+                "name": "value",
+                "type": "Windows.Foundation.Uri"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetHtmlFormat",
+            "params": [
+              {
+                "name": "value",
+                "type": "string"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetRtf",
+            "params": [
+              {
+                "name": "value",
+                "type": "string"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetBitmap",
+            "params": [
+              {
+                "name": "value",
+                "type": "Windows.Storage.Streams.RandomAccessStreamReference"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "GetView",
+            "params": [],
+            "returns": "Windows.ApplicationModel.DataTransfer.DataPackageView"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: DataPackage is a Windows.ApplicationModel.DataTransfer runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Clipboard and share data; Uno declares it in src/Uno.WinRT/ApplicationModel/DataTransfer/DataPackage.cs. crates/uno-appmodel/src/data_package.rs Implements it (APP-05)."
+    },
+    {
+      "type": "Windows.ApplicationModel.DataTransfer.DataPackageView",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.ApplicationModel.DataTransfer.DataPackageView",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "AvailableFormats",
+            "value_type": "Windows.Foundation.Collections.IVectorView",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RequestedOperation",
+            "value_type": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Properties",
+            "value_type": "Windows.ApplicationModel.DataTransfer.DataPackagePropertySetView",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "Contains",
+            "params": [
+              {
+                "name": "formatId",
+                "type": "string"
+              }
+            ],
+            "returns": "bool"
+          },
+          {
+            "name": "GetDataAsync",
+            "params": [
+              {
+                "name": "formatId",
+                "type": "string"
+              }
+            ],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          },
+          {
+            "name": "GetTextAsync",
+            "params": [],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          },
+          {
+            "name": "GetUriAsync",
+            "params": [],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          },
+          {
+            "name": "GetWebLinkAsync",
+            "params": [],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          },
+          {
+            "name": "GetHtmlFormatAsync",
+            "params": [],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          },
+          {
+            "name": "GetRtfAsync",
+            "params": [],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          },
+          {
+            "name": "GetBitmapAsync",
+            "params": [],
+            "returns": "Windows.Foundation.IAsyncOperation"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: DataPackageView is a Windows.ApplicationModel.DataTransfer runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). The read-only snapshot GetView and Clipboard.GetContent return; Uno declares it in src/Uno.WinRT/ApplicationModel/DataTransfer/DataPackageView.cs. crates/uno-appmodel/src/data_package.rs Implements it (APP-05)."
+    },
+    {
+      "type": "Windows.ApplicationModel.DataTransfer.Clipboard",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.ApplicationModel.DataTransfer.Clipboard",
+        "kind": "class",
+        "flags": [
+          "static"
+        ],
+        "methods": [
+          {
+            "name": "GetContent",
+            "params": [],
+            "returns": "Windows.ApplicationModel.DataTransfer.DataPackageView",
+            "is_static": true
+          },
+          {
+            "name": "SetContent",
+            "params": [
+              {
+                "name": "content",
+                "type": "Windows.ApplicationModel.DataTransfer.DataPackage"
+              }
+            ],
+            "returns": "void",
+            "is_static": true
+          },
+          {
+            "name": "Clear",
+            "params": [],
+            "returns": "void",
+            "is_static": true
+          },
+          {
+            "name": "Flush",
+            "params": [],
+            "returns": "void",
+            "is_static": true,
+            "flags": [
+              "unsupported"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "name": "ContentChanged",
+            "handler": "Windows.Foundation.TypedEventHandler"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: Clipboard is a Windows.ApplicationModel.DataTransfer runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/ApplicationModel/DataTransfer/Clipboard.cs. crates/uno-appmodel/src/clipboard.rs Implements it; Flush is flagged unsupported (D-08, tracking/deviations/06-08-app05-unsupported-members.md) (APP-05)."
+    },
+    {
+      "type": "Windows.Storage.StorageFolder",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Storage.StorageFolder",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Name",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Path",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: StorageFolder is a Windows.Storage runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). The ApplicationData folders' type; Uno declares it in src/Uno.WinRT/Storage/StorageFolder.cs. crates/uno-appmodel/src/application_data.rs Implements it (APP-05)."
+    },
+    {
+      "type": "Windows.Storage.ApplicationDataContainer",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Storage.ApplicationDataContainer",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Name",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Values",
+            "value_type": "Windows.Foundation.Collections.IPropertySet",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: ApplicationDataContainer is a Windows.Storage runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). LocalSettings/RoamingSettings; Uno declares it in src/Uno.WinRT/Storage/ApplicationDataContainer.cs. crates/uno-appmodel/src/application_data.rs Implements it (APP-05)."
+    },
+    {
+      "type": "Windows.Storage.ApplicationData",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Storage.ApplicationData",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Current",
+            "value_type": "Windows.Storage.ApplicationData",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "LocalFolder",
+            "value_type": "Windows.Storage.StorageFolder",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RoamingFolder",
+            "value_type": "Windows.Storage.StorageFolder",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "LocalCacheFolder",
+            "value_type": "Windows.Storage.StorageFolder",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "TemporaryFolder",
+            "value_type": "Windows.Storage.StorageFolder",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "LocalSettings",
+            "value_type": "Windows.Storage.ApplicationDataContainer",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RoamingSettings",
+            "value_type": "Windows.Storage.ApplicationDataContainer",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Version",
+            "value_type": "u32",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "SignalDataChanged",
+            "params": [],
+            "returns": "void",
+            "flags": [
+              "unsupported"
+            ]
+          },
+          {
+            "name": "GetPublisherCacheFolder",
+            "params": [
+              {
+                "name": "folderName",
+                "type": "string"
+              }
+            ],
+            "returns": "Windows.Storage.StorageFolder",
+            "flags": [
+              "unsupported"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: ApplicationData is a Windows.Storage runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/Storage/ApplicationData.cs. crates/uno-appmodel/src/application_data.rs Implements it; SignalDataChanged and GetPublisherCacheFolder are flagged unsupported (D-08, tracking/deviations/06-08-app05-unsupported-members.md) (APP-05)."
+    },
+    {
+      "type": "Windows.Storage.StorageFile",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Storage.StorageFile",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Name",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Path",
+            "value_type": "string",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetFileFromPathAsync",
+            "params": [
+              {
+                "name": "path",
+                "type": "string"
+              }
+            ],
+            "returns": "Windows.Foundation.IAsyncOperation",
+            "is_static": true
+          },
+          {
+            "name": "GetFileFromApplicationUriAsync",
+            "params": [
+              {
+                "name": "uri",
+                "type": "Windows.Foundation.Uri"
+              }
+            ],
+            "returns": "Windows.Foundation.IAsyncOperation",
+            "is_static": true
+          },
+          {
+            "name": "OpenAsync",
+            "params": [
+              {
+                "name": "accessMode",
+                "type": "Windows.Storage.FileAccessMode"
+              }
+            ],
+            "returns": "Windows.Foundation.IAsyncOperation",
+            "flags": [
+              "unsupported"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: StorageFile is a Windows.Storage runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/Storage/StorageFile.cs. crates/uno-appmodel/src/storage_file.rs Implements it; OpenAsync beyond read access is flagged unsupported (D-08, tracking/deviations/06-08-app05-unsupported-members.md) (APP-05)."
+    },
+    {
+      "type": "Windows.System.Launcher",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.System.Launcher",
+        "kind": "class",
+        "flags": [
+          "static"
+        ],
+        "methods": [
+          {
+            "name": "LaunchUriAsync",
+            "params": [
+              {
+                "name": "uri",
+                "type": "Windows.Foundation.Uri"
+              }
+            ],
+            "returns": "Windows.Foundation.IAsyncOperation",
+            "is_static": true
+          },
+          {
+            "name": "LaunchFileAsync",
+            "params": [
+              {
+                "name": "file",
+                "type": "Windows.Storage.IStorageFile"
+              }
+            ],
+            "returns": "Windows.Foundation.IAsyncOperation",
+            "is_static": true,
+            "flags": [
+              "unsupported"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: Launcher is a Windows.System runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/System/Launcher.cs. crates/uno-appmodel/src/launcher.rs Implements it; LaunchFileAsync is flagged unsupported (D-08, tracking/deviations/06-08-app05-unsupported-members.md) (APP-05)."
+    },
+    {
+      "type": "Windows.UI.ViewManagement.UISettings",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.UI.ViewManagement.UISettings",
+        "kind": "class",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "TextScaleFactor",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "AnimationsEnabled",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetColorValue",
+            "params": [
+              {
+                "name": "desiredColor",
+                "type": "Windows.UI.ViewManagement.UIColorType"
+              }
+            ],
+            "returns": "Windows.UI.Color"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: UISettings is a Windows.UI.ViewManagement runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/UI/ViewManagement/UISettings.cs. crates/uno-appmodel/src/ui_settings.rs Implements it over the Phase 4 system-settings provider (APP-05)."
+    },
+    {
+      "type": "Windows.Graphics.Display.DisplayInformation",
+      "op": "add_type",
+      "value": {
+        "name": "Windows.Graphics.Display.DisplayInformation",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "LogicalDpi",
+            "value_type": "f32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RawPixelsPerViewPixel",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ResolutionScale",
+            "value_type": "Windows.Graphics.Display.ResolutionScale",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ScreenWidthInRawPixels",
+            "value_type": "u32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ScreenHeightInRawPixels",
+            "value_type": "u32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "CurrentOrientation",
+            "value_type": "Windows.Graphics.Display.DisplayOrientations",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetForCurrentView",
+            "params": [],
+            "returns": "Windows.Graphics.Display.DisplayInformation",
+            "is_static": true
+          }
+        ],
+        "events": [
+          {
+            "name": "DpiChanged",
+            "handler": "Windows.Foundation.TypedEventHandler"
+          },
+          {
+            "name": "OrientationChanged",
+            "handler": "Windows.Foundation.TypedEventHandler"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: DisplayInformation is a Windows.Graphics.Display runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/Graphics/Display/DisplayInformation.cs. crates/uno-appmodel/src/display_information.rs Implements it from the HostServices display_information slot (APP-05)."
     }
   ]
 }

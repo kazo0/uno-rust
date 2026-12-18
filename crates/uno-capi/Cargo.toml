@@ -19,4 +19,8 @@ uno-dispatch.workspace = true
 uno-host.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
+uno-appmodel.workspace = true
 slotmap.workspace = true
+
+[dev-dependencies]
+uno-imaging.workspace = true

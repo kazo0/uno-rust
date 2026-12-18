@@ -438,7 +438,7 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
             // guarantees `services` is valid for reads of its `size` bytes.
             let raw = unsafe { std::ptr::read_unaligned(services) };
             let table = uno_host::services::HostServices {
-                size: raw.size,
+                size: raw.size.min(uno_host::services::HOST_SERVICES_V1_SIZE),
                 abi_version: raw.abi_version,
                 ctx: raw.ctx,
                 request_frame: raw.request_frame,
@@ -446,6 +446,9 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
                 set_pointer_capture: raw.set_pointer_capture,
                 set_ime_state: raw.set_ime_state,
                 get_hover_time_ms: raw.get_hover_time_ms,
+                // The C table does not carry the Phase 6 entries yet (06-10 extends it with the
+                // header regeneration); a first-version size keeps them absent.
+                ..uno_host::services::HostServices::EMPTY
             };
             uno_host::services::install(table)
                 .map_err(|error| fail(UNO_ERR_INVALID_ARGUMENT, error.to_string()))

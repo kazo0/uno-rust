@@ -50,6 +50,7 @@ pub const PROP_FLAG_BITS: &[(&str, u32)] = &[
     ("AFFECTS_MEASURE", 16),
     ("AFFECTS_ARRANGE", 32),
     ("COLLECTION", PROP_FLAG_COLLECTION),
+    ("UNSUPPORTED", 128),
 ];
 /// Computed at emit time, not read from sources: the value type is a XAML collection
 /// (`*Collection`, `ResourceDictionary` or `IVector`), so objects inside it are implicit adds.
@@ -121,6 +122,8 @@ pub enum Flag {
     DpHandlePublic,
     AffectsMeasure,
     AffectsArrange,
+    /// The member is in the D-08 unsupported list: the ABI returns `UNO_ERR_NOT_SUPPORTED`.
+    Unsupported,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -140,6 +143,7 @@ fn prop_flag_bit(f: Flag) -> u32 {
         Flag::DpHandlePublic => 8,
         Flag::AffectsMeasure => 16,
         Flag::AffectsArrange => 32,
+        Flag::Unsupported => 128,
     }
 }
 
@@ -233,6 +237,9 @@ pub struct MethodDef {
     #[serde(default)]
     pub params: Vec<ParamDef>,
     pub returns: String,
+    /// Member flags; only `unsupported` (D-08) applies to methods.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flags: Vec<Flag>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -1178,6 +1185,34 @@ pub fn emit_rust(model: &Model) -> Result<String, String> {
     s.push_str("\npub static PROPS_BY_ID: &[(u32, u32)] = &[\n");
     for (pid, tid) in props {
         let _ = writeln!(s, "    ({pid}, {tid}),");
+    }
+    s.push_str("];\n");
+    let mut unsupported: Vec<(u32, String)> = model
+        .types
+        .iter()
+        .flat_map(|t| {
+            let owner = short(&t.name).to_string();
+            let props = t
+                .properties
+                .iter()
+                .filter(|p| p.flags.contains(&Flag::Unsupported))
+                .map(|p| (p.id, p.name.clone()));
+            let methods = t
+                .methods
+                .iter()
+                .filter(|m| m.flags.contains(&Flag::Unsupported))
+                .map(|m| (m.id, method_key(m).to_string()));
+            props.chain(methods).map(move |(id, name)| (id, format!("{owner}.{name}"))).collect::<Vec<_>>()
+        })
+        .collect();
+    unsupported.sort();
+    s.push_str(
+        "\n/// Members flagged `unsupported` (D-08), by member ID: the ABI returns\n\
+         /// `UNO_ERR_NOT_SUPPORTED` with `uno_last_error` naming `Type.Member`.\n\
+         pub static UNSUPPORTED_MEMBERS: &[(u32, &str)] = &[\n",
+    );
+    for (id, name) in unsupported {
+        let _ = writeln!(s, "    ({id}, {name:?}),");
     }
     s.push_str("];\n");
     s.push_str("\n/// XAML content property name per type ID (declared on the type itself, not inherited).\npub static CONTENT_PROPERTIES: &[(u32, &str)] = &[\n");

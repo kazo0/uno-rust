@@ -494,6 +494,15 @@ pub extern "C" fn uno_property_value_kind(type_id: u32, prop_id: u32) -> i32 {
     })
 }
 
+/// Whether the model member `member_id` (a property or method ID from `uno.h`) is supported:
+/// `UNO_OK`; `UNO_ERR_NOT_SUPPORTED` for a member in the D-08 unsupported list, with
+/// `uno_last_error` naming `Type.Member`; or `UNO_ERR_UNKNOWN_PROPERTY` for an unknown ID.
+/// Callable from any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_member_supported(member_id: u32) -> i32 {
+    guard(|| crate::status::member_status(member_id))
+}
+
 /// Copies the last failure message recorded on this thread into `buf` as a NUL-terminated
 /// UTF-8 string. Returns the message length in bytes (without the NUL), or a negative
 /// status. Callable from any thread.

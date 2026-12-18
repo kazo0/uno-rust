@@ -245,6 +245,11 @@
 #define UNO_ERR_NOT_INITIALIZED -12
 
 /**
+ * The member is in the unsupported list (D-08); `uno_last_error` names `Type.Member`.
+ */
+#define UNO_ERR_NOT_SUPPORTED -13
+
+/**
  * First ID of the runtime-allocated type and property ranges (`uno_meta::DYNAMIC_BASE`).
  */
 #define UNO_DYNAMIC_BASE 1073741824
@@ -627,6 +632,14 @@ int32_t uno_type_name(uint32_t type_id, uint8_t *buf, size_t len);
  * (not inherited), or a negative status. Callable from any thread.
  */
 int32_t uno_property_value_kind(uint32_t type_id, uint32_t prop_id);
+
+/**
+ * Whether the model member `member_id` (a property or method ID from `uno.h`) is supported:
+ * `UNO_OK`; `UNO_ERR_NOT_SUPPORTED` for a member in the D-08 unsupported list, with
+ * `uno_last_error` naming `Type.Member`; or `UNO_ERR_UNKNOWN_PROPERTY` for an unknown ID.
+ * Callable from any thread.
+ */
+int32_t uno_member_supported(uint32_t member_id);
 
 /**
  * Copies the last failure message recorded on this thread into `buf` as a NUL-terminated

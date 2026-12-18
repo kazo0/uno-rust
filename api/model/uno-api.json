@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "1947a04bc7e1b308",
+  "fingerprint": "a6c60f2e1480b6bc",
   "types": [
     {
       "id": 22,
@@ -51922,6 +51922,184 @@
       "template_parts": []
     },
     {
+      "id": 993,
+      "name": "Windows.ApplicationModel.DataTransfer.Clipboard",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "static"
+      ],
+      "properties": [],
+      "events": [
+        {
+          "id": 4795,
+          "name": "ContentChanged",
+          "handler": "Windows.Foundation.TypedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 4796,
+          "name": "Clear",
+          "is_static": true,
+          "params": [],
+          "returns": "void"
+        },
+        {
+          "id": 4797,
+          "name": "Flush",
+          "is_static": true,
+          "params": [],
+          "returns": "void",
+          "flags": [
+            "unsupported"
+          ]
+        },
+        {
+          "id": 4798,
+          "name": "GetContent",
+          "is_static": true,
+          "params": [],
+          "returns": "Windows.ApplicationModel.DataTransfer.DataPackageView"
+        },
+        {
+          "id": 4799,
+          "name": "SetContent",
+          "is_static": true,
+          "params": [
+            {
+              "name": "content",
+              "type": "Windows.ApplicationModel.DataTransfer.DataPackage"
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 994,
+      "name": "Windows.ApplicationModel.DataTransfer.DataPackage",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4800,
+          "name": "Properties",
+          "value_type": "Windows.ApplicationModel.DataTransfer.DataPackagePropertySet",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4801,
+          "name": "RequestedOperation",
+          "value_type": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4802,
+          "name": "GetView",
+          "params": [],
+          "returns": "Windows.ApplicationModel.DataTransfer.DataPackageView"
+        },
+        {
+          "id": 4803,
+          "name": "SetBitmap",
+          "params": [
+            {
+              "name": "value",
+              "type": "Windows.Storage.Streams.RandomAccessStreamReference"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4804,
+          "name": "SetData",
+          "params": [
+            {
+              "name": "formatId",
+              "type": "string"
+            },
+            {
+              "name": "value",
+              "type": "object"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4805,
+          "name": "SetHtmlFormat",
+          "params": [
+            {
+              "name": "value",
+              "type": "string"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4806,
+          "name": "SetRtf",
+          "params": [
+            {
+              "name": "value",
+              "type": "string"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4807,
+          "name": "SetText",
+          "params": [
+            {
+              "name": "value",
+              "type": "string"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4808,
+          "name": "SetUri",
+          "params": [
+            {
+              "name": "value",
+              "type": "Windows.Foundation.Uri"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 4809,
+          "name": "SetWebLink",
+          "params": [
+            {
+              "name": "value",
+              "type": "Windows.Foundation.Uri"
+            }
+          ],
+          "returns": "void"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 926,
       "name": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
       "kind": "enum",
@@ -51957,12 +52135,193 @@
       "template_parts": []
     },
     {
+      "id": 995,
+      "name": "Windows.ApplicationModel.DataTransfer.DataPackageView",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4810,
+          "name": "AvailableFormats",
+          "value_type": "Windows.Foundation.Collections.IVectorView",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4811,
+          "name": "Properties",
+          "value_type": "Windows.ApplicationModel.DataTransfer.DataPackagePropertySetView",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4812,
+          "name": "RequestedOperation",
+          "value_type": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4813,
+          "name": "Contains",
+          "params": [
+            {
+              "name": "formatId",
+              "type": "string"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "id": 4814,
+          "name": "GetBitmapAsync",
+          "params": [],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4815,
+          "name": "GetDataAsync",
+          "params": [
+            {
+              "name": "formatId",
+              "type": "string"
+            }
+          ],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4816,
+          "name": "GetHtmlFormatAsync",
+          "params": [],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4817,
+          "name": "GetRtfAsync",
+          "params": [],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4818,
+          "name": "GetTextAsync",
+          "params": [],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4819,
+          "name": "GetUriAsync",
+          "params": [],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4820,
+          "name": "GetWebLinkAsync",
+          "params": [],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 927,
       "name": "Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers",
       "kind": "enum",
       "base": null,
       "flags": [],
       "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 996,
+      "name": "Windows.ApplicationModel.DataTransfer.StandardDataFormats",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "static"
+      ],
+      "properties": [
+        {
+          "id": 4821,
+          "name": "ApplicationLink",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4822,
+          "name": "Bitmap",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4823,
+          "name": "Html",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4824,
+          "name": "Rtf",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4825,
+          "name": "StorageItems",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4826,
+          "name": "Text",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4827,
+          "name": "Uri",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4828,
+          "name": "WebLink",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
       "events": [],
       "methods": [],
       "overridables": [],
@@ -52244,6 +52603,377 @@
       "properties": [],
       "events": [],
       "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 997,
+      "name": "Windows.Graphics.Display.DisplayInformation",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4829,
+          "name": "CurrentOrientation",
+          "value_type": "Windows.Graphics.Display.DisplayOrientations",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4830,
+          "name": "LogicalDpi",
+          "value_type": "f32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4831,
+          "name": "RawPixelsPerViewPixel",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4832,
+          "name": "ResolutionScale",
+          "value_type": "Windows.Graphics.Display.ResolutionScale",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4833,
+          "name": "ScreenHeightInRawPixels",
+          "value_type": "u32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4834,
+          "name": "ScreenWidthInRawPixels",
+          "value_type": "u32",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 4835,
+          "name": "DpiChanged",
+          "handler": "Windows.Foundation.TypedEventHandler"
+        },
+        {
+          "id": 4836,
+          "name": "OrientationChanged",
+          "handler": "Windows.Foundation.TypedEventHandler"
+        }
+      ],
+      "methods": [
+        {
+          "id": 4837,
+          "name": "GetForCurrentView",
+          "is_static": true,
+          "params": [],
+          "returns": "Windows.Graphics.Display.DisplayInformation"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 998,
+      "name": "Windows.Storage.ApplicationData",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4838,
+          "name": "Current",
+          "value_type": "Windows.Storage.ApplicationData",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4839,
+          "name": "LocalCacheFolder",
+          "value_type": "Windows.Storage.StorageFolder",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4840,
+          "name": "LocalFolder",
+          "value_type": "Windows.Storage.StorageFolder",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4841,
+          "name": "LocalSettings",
+          "value_type": "Windows.Storage.ApplicationDataContainer",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4842,
+          "name": "RoamingFolder",
+          "value_type": "Windows.Storage.StorageFolder",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4843,
+          "name": "RoamingSettings",
+          "value_type": "Windows.Storage.ApplicationDataContainer",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4844,
+          "name": "TemporaryFolder",
+          "value_type": "Windows.Storage.StorageFolder",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4845,
+          "name": "Version",
+          "value_type": "u32",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4846,
+          "name": "GetPublisherCacheFolder",
+          "params": [
+            {
+              "name": "folderName",
+              "type": "string"
+            }
+          ],
+          "returns": "Windows.Storage.StorageFolder",
+          "flags": [
+            "unsupported"
+          ]
+        },
+        {
+          "id": 4847,
+          "name": "SignalDataChanged",
+          "params": [],
+          "returns": "void",
+          "flags": [
+            "unsupported"
+          ]
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 999,
+      "name": "Windows.Storage.ApplicationDataContainer",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4848,
+          "name": "Name",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4849,
+          "name": "Values",
+          "value_type": "Windows.Foundation.Collections.IPropertySet",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1000,
+      "name": "Windows.Storage.StorageFile",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4850,
+          "name": "Name",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4851,
+          "name": "Path",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4852,
+          "name": "GetFileFromApplicationUriAsync",
+          "is_static": true,
+          "params": [
+            {
+              "name": "uri",
+              "type": "Windows.Foundation.Uri"
+            }
+          ],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4853,
+          "name": "GetFileFromPathAsync",
+          "is_static": true,
+          "params": [
+            {
+              "name": "path",
+              "type": "string"
+            }
+          ],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        },
+        {
+          "id": 4854,
+          "name": "OpenAsync",
+          "params": [
+            {
+              "name": "accessMode",
+              "type": "Windows.Storage.FileAccessMode"
+            }
+          ],
+          "returns": "Windows.Foundation.IAsyncOperation",
+          "flags": [
+            "unsupported"
+          ]
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1001,
+      "name": "Windows.Storage.StorageFolder",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4855,
+          "name": "Name",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4856,
+          "name": "Path",
+          "value_type": "string",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1002,
+      "name": "Windows.System.Launcher",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "static"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [
+        {
+          "id": 4857,
+          "name": "LaunchFileAsync",
+          "is_static": true,
+          "params": [
+            {
+              "name": "file",
+              "type": "Windows.Storage.IStorageFile"
+            }
+          ],
+          "returns": "Windows.Foundation.IAsyncOperation",
+          "flags": [
+            "unsupported"
+          ]
+        },
+        {
+          "id": 4858,
+          "name": "LaunchUriAsync",
+          "is_static": true,
+          "params": [
+            {
+              "name": "uri",
+              "type": "Windows.Foundation.Uri"
+            }
+          ],
+          "returns": "Windows.Foundation.IAsyncOperation"
+        }
+      ],
       "overridables": [],
       "enum_values": [],
       "fields": [],
@@ -53150,6 +53880,52 @@
           "value": 1
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1003,
+      "name": "Windows.UI.ViewManagement.UISettings",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4859,
+          "name": "AnimationsEnabled",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4860,
+          "name": "TextScaleFactor",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4861,
+          "name": "GetColorValue",
+          "params": [
+            {
+              "name": "desiredColor",
+              "type": "Windows.UI.ViewManagement.UIColorType"
+            }
+          ],
+          "returns": "Windows.UI.Color"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },

@@ -58,3 +58,41 @@ fn tracer_launched_window_binds_to_the_headless_root_and_renders_a_frame() {
     assert_eq!(pixels.len(), 200 * 120 * 4);
     assert!(pixels.chunks(4).any(|px| px[3] != 0), "the border painted pixels");
 }
+
+#[test]
+fn headless_host_installs_fake_app_services_for_the_windows_subset() {
+    let scratch = std::env::temp_dir().join(format!("uno-headless-window-appdata-{}", std::process::id()));
+    let host = HeadlessHost::new(100.0, 100.0, 1.5)
+        .expect("headless host")
+        .with_application_data_root(&scratch)
+        .expect("root");
+    use uno_host::services;
+
+    // Clipboard: an in-memory OS clipboard.
+    assert_eq!(services::clipboard_get(), None);
+    assert!(services::clipboard_set("copied"));
+    assert_eq!(services::clipboard_get().as_deref(), Some("copied"));
+
+    // Launcher: recorded and reported launched.
+    assert_eq!(services::launch_uri("https://platform.uno/"), Some(true));
+    assert_eq!(host.launched_uris(), vec!["https://platform.uno/".to_string()]);
+
+    // Application data: the scratch root, and reads only under it.
+    let root = services::application_data_root().expect("root");
+    assert_eq!(root, scratch.to_string_lossy().replace('\\', "/"));
+    let file = scratch.join("LocalState").join("a.txt");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"abc").unwrap();
+    assert_eq!(services::read_file(&format!("{root}/LocalState/a.txt")).as_deref(), Some(&b"abc"[..]));
+    let outside = std::env::temp_dir().join(format!("uno-headless-outside-{}.txt", std::process::id()));
+    std::fs::write(&outside, b"no").unwrap();
+    assert_eq!(services::read_file(&outside.to_string_lossy()), None, "outside the root");
+
+    // Display: 1920x1080 at 96 dpi times the host scale.
+    let display = services::display_information(0).expect("display");
+    assert_eq!((display.screen_width_raw_pixels, display.screen_height_raw_pixels), (1920, 1080));
+    assert_eq!((display.raw_pixels_per_view_pixel, display.logical_dpi), (1.5, 144.0));
+
+    let _ = std::fs::remove_file(outside);
+    let _ = std::fs::remove_dir_all(scratch);
+}

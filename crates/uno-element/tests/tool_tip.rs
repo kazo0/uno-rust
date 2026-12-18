@@ -59,6 +59,7 @@ fn install_hover(callback: extern "C" fn(*mut c_void) -> u32) {
         set_pointer_capture: None,
         set_ime_state: None,
         get_hover_time_ms: Some(callback),
+        ..HostServices::EMPTY
     })
     .expect("install host services");
 }

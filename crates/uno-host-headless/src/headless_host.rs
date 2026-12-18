@@ -16,6 +16,7 @@ use uno_element::{ContentRoot, InputError, InputResult, Window, composition_targ
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
+use uno_host::services::{BytesSink, DisplayInfo, HostServices, StrSink};
 use uno_host::input_event::InputEvent;
 use uno_imaging::{AssetLoader, LoadError, complete_load, install_asset_loader, install_image_decoder};
 use uno_props::DependencyObject;
@@ -66,6 +67,14 @@ pub fn install_committed_fonts() -> Result<(), HostError> {
 }
 
 thread_local! {
+    /// The fake OS clipboard's text (APP-05).
+    static FAKE_CLIPBOARD: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// URIs passed to the fake launcher, in order (APP-05).
+    static LAUNCHED_URIS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The application data root the fake services report (APP-05).
+    static APP_DATA_ROOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// The display the fake `display_information` slot reports (APP-05).
+    static FAKE_DISPLAY: Cell<DisplayInfo> = const { Cell::new(DEFAULT_DISPLAY) };
     /// Set by the dispatcher's `request_frame` callback (the host records frame requests).
     static FRAME_REQUESTED: Cell<bool> = const { Cell::new(false) };
     /// The canonical package root the asset loader reads under (T-03-48).
@@ -75,6 +84,124 @@ thread_local! {
 }
 
 type AssetResult = Result<Arc<[u8]>, LoadError>;
+
+/// The headless display: 1920x1080 at 96 dpi, landscape (scaled by the host's scale).
+const DEFAULT_DISPLAY: DisplayInfo = DisplayInfo {
+    screen_width_raw_pixels: 1920,
+    screen_height_raw_pixels: 1080,
+    raw_pixels_per_view_pixel: 1.0,
+    logical_dpi: 96.0,
+    current_orientation: 1,
+};
+
+/// The APP-05 fake entries the headless `HostServices` table carries (D-07): every
+/// `Windows.*` member is callable in tests without touching the OS.
+pub(crate) const FAKE_APP_SERVICES: HostServices = HostServices {
+    clipboard_get: Some(fake_clipboard_get),
+    clipboard_set: Some(fake_clipboard_set),
+    launcher_launch_uri: Some(fake_launch_uri),
+    application_data_root: Some(fake_application_data_root),
+    read_file: Some(fake_read_file),
+    display_information: Some(fake_display_information),
+    ..HostServices::EMPTY
+};
+
+/// The UTF-8 text of a core-passed buffer.
+#[allow(unsafe_code)]
+fn core_bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+    if ptr.is_null() || len == 0 {
+        return &[];
+    }
+    // SAFETY: only the core calls these entries, and it passes `ptr` valid for `len` bytes for
+    // the duration of the call (uno_host::services wrappers pass `&str` buffers).
+    unsafe { std::slice::from_raw_parts(ptr, len) }
+}
+
+fn core_str(ptr: *const u8, len: usize) -> Option<String> {
+    std::str::from_utf8(core_bytes(ptr, len)).ok().map(str::to_owned)
+}
+
+extern "C" fn fake_clipboard_get(_ctx: *mut std::ffi::c_void, sink_ctx: *mut std::ffi::c_void, sink: StrSink) -> u32 {
+    match FAKE_CLIPBOARD.with(|clipboard| clipboard.borrow().clone()) {
+        Some(text) => {
+            sink(sink_ctx, text.as_ptr(), text.len());
+            1
+        }
+        None => 0,
+    }
+}
+
+extern "C" fn fake_clipboard_set(_ctx: *mut std::ffi::c_void, ptr: *const u8, len: usize) {
+    let text = core_str(ptr, len).filter(|text| !text.is_empty());
+    FAKE_CLIPBOARD.with(|clipboard| *clipboard.borrow_mut() = text);
+}
+
+extern "C" fn fake_launch_uri(_ctx: *mut std::ffi::c_void, ptr: *const u8, len: usize) -> u32 {
+    match core_str(ptr, len) {
+        Some(uri) => {
+            LAUNCHED_URIS.with(|uris| uris.borrow_mut().push(uri));
+            1
+        }
+        None => 0,
+    }
+}
+
+/// The scratch application data root: a per-process directory under the temp dir unless a
+/// test chose one (`HeadlessHost::with_application_data_root`).
+fn application_data_root() -> PathBuf {
+    APP_DATA_ROOT.with(|root| {
+        root.borrow_mut()
+            .get_or_insert_with(|| std::env::temp_dir().join(format!("uno-headless-appdata-{}", std::process::id())))
+            .clone()
+    })
+}
+
+extern "C" fn fake_application_data_root(
+    _ctx: *mut std::ffi::c_void,
+    sink_ctx: *mut std::ffi::c_void,
+    sink: StrSink,
+) -> u32 {
+    let root = application_data_root().to_string_lossy().replace('\\', "/");
+    sink(sink_ctx, root.as_ptr(), root.len());
+    1
+}
+
+extern "C" fn fake_read_file(
+    _ctx: *mut std::ffi::c_void,
+    ptr: *const u8,
+    len: usize,
+    sink_ctx: *mut std::ffi::c_void,
+    sink: BytesSink,
+) -> u32 {
+    let Some(path) = core_str(ptr, len) else {
+        return 0;
+    };
+    // The core already refused paths outside the application data folders; the host checks
+    // again on the canonical path (T-06-13).
+    let Ok(root) = application_data_root().canonicalize() else {
+        return 0;
+    };
+    match Path::new(&path).canonicalize() {
+        Ok(canonical) if canonical.starts_with(&root) => match std::fs::read(&canonical) {
+            Ok(bytes) => {
+                sink(sink_ctx, bytes.as_ptr(), bytes.len());
+                1
+            }
+            Err(_) => 0,
+        },
+        _ => 0,
+    }
+}
+
+#[allow(unsafe_code)]
+extern "C" fn fake_display_information(_ctx: *mut std::ffi::c_void, _window: u64, out: *mut DisplayInfo) -> u32 {
+    if out.is_null() {
+        return 0;
+    }
+    // SAFETY: non-null; the core passes a valid, aligned out pointer for one `DisplayInfo`.
+    unsafe { *out = FAKE_DISPLAY.with(Cell::get) };
+    1
+}
 
 /// The default package root for goldens: the repository's test package (`tests/assets/package`).
 fn default_package_root() -> PathBuf {
@@ -254,6 +381,15 @@ impl HeadlessHost {
         uno_element::window::install_window_factory();
         install_image_decoder(factory.create_image_decoder());
         uno_imaging::set_display_scale(f64::from(scale));
+        FAKE_DISPLAY.with(|display| {
+            display.set(DisplayInfo {
+                raw_pixels_per_view_pixel: f64::from(scale),
+                logical_dpi: 96.0 * f64::from(scale),
+                ..DEFAULT_DISPLAY
+            });
+        });
+        FAKE_CLIPBOARD.with(|clipboard| *clipboard.borrow_mut() = None);
+        LAUNCHED_URIS.with(|uris| uris.borrow_mut().clear());
         install_package_loader(&default_package_root())?;
         let size_px = (
             (f64::from(width_dip) * f64::from(scale)).round().max(1.0) as u32,
@@ -275,6 +411,19 @@ impl HeadlessHost {
     pub fn with_package_root(self, root: impl AsRef<Path>) -> Result<HeadlessHost, HostError> {
         install_package_loader(root.as_ref())?;
         Ok(self)
+    }
+
+    /// Uses `root` as the application data root the fake `HostServices` report (APP-05). The
+    /// directory is created when missing.
+    pub fn with_application_data_root(self, root: impl AsRef<Path>) -> Result<HeadlessHost, HostError> {
+        std::fs::create_dir_all(root.as_ref())?;
+        APP_DATA_ROOT.with(|slot| *slot.borrow_mut() = Some(root.as_ref().to_path_buf()));
+        Ok(self)
+    }
+
+    /// The URIs the fake launcher received since the host was created (APP-05).
+    pub fn launched_uris(&self) -> Vec<String> {
+        LAUNCHED_URIS.with(|uris| uris.borrow().clone())
     }
 
     /// The hosted content root (tests read its recorded-element counter).

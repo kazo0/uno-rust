@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x1947a04bc7e1b308;
+pub const API_FINGERPRINT: u64 = 0xa6c60f2e1480b6bc;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -99,6 +99,7 @@ pub const PROP_FLAG_DP_HANDLE_PUBLIC: u32 = 8;
 pub const PROP_FLAG_AFFECTS_MEASURE: u32 = 16;
 pub const PROP_FLAG_AFFECTS_ARRANGE: u32 = 32;
 pub const PROP_FLAG_COLLECTION: u32 = 64;
+pub const PROP_FLAG_UNSUPPORTED: u32 = 128;
 
 pub const TYPE_FLAG_ABSTRACT: u32 = 1;
 pub const TYPE_FLAG_SEALED: u32 = 2;
@@ -5891,6 +5892,84 @@ pub const PROP_ELEMENTSTUB_ISMATERIALIZED: u32 = 4793;
 pub const PROP_ELEMENTSTUB_LOAD: u32 = 4794;
 pub const TYPE_RESOURCELOADER: u32 = 991;
 pub const TYPE_APPLICATIONLANGUAGES: u32 = 992;
+pub const TYPE_CLIPBOARD: u32 = 993;
+pub const EVENT_CLIPBOARD_CONTENTCHANGED: u32 = 4795;
+pub const METHOD_CLIPBOARD_CLEAR: u32 = 4796;
+pub const METHOD_CLIPBOARD_FLUSH: u32 = 4797;
+pub const METHOD_CLIPBOARD_GETCONTENT: u32 = 4798;
+pub const METHOD_CLIPBOARD_SETCONTENT: u32 = 4799;
+pub const TYPE_DATAPACKAGE: u32 = 994;
+pub const PROP_DATAPACKAGE_PROPERTIES: u32 = 4800;
+pub const PROP_DATAPACKAGE_REQUESTEDOPERATION: u32 = 4801;
+pub const METHOD_DATAPACKAGE_GETVIEW: u32 = 4802;
+pub const METHOD_DATAPACKAGE_SETBITMAP: u32 = 4803;
+pub const METHOD_DATAPACKAGE_SETDATA: u32 = 4804;
+pub const METHOD_DATAPACKAGE_SETHTMLFORMAT: u32 = 4805;
+pub const METHOD_DATAPACKAGE_SETRTF: u32 = 4806;
+pub const METHOD_DATAPACKAGE_SETTEXT: u32 = 4807;
+pub const METHOD_DATAPACKAGE_SETURI: u32 = 4808;
+pub const METHOD_DATAPACKAGE_SETWEBLINK: u32 = 4809;
+pub const TYPE_DATAPACKAGEVIEW: u32 = 995;
+pub const PROP_DATAPACKAGEVIEW_AVAILABLEFORMATS: u32 = 4810;
+pub const PROP_DATAPACKAGEVIEW_PROPERTIES: u32 = 4811;
+pub const PROP_DATAPACKAGEVIEW_REQUESTEDOPERATION: u32 = 4812;
+pub const METHOD_DATAPACKAGEVIEW_CONTAINS: u32 = 4813;
+pub const METHOD_DATAPACKAGEVIEW_GETBITMAPASYNC: u32 = 4814;
+pub const METHOD_DATAPACKAGEVIEW_GETDATAASYNC: u32 = 4815;
+pub const METHOD_DATAPACKAGEVIEW_GETHTMLFORMATASYNC: u32 = 4816;
+pub const METHOD_DATAPACKAGEVIEW_GETRTFASYNC: u32 = 4817;
+pub const METHOD_DATAPACKAGEVIEW_GETTEXTASYNC: u32 = 4818;
+pub const METHOD_DATAPACKAGEVIEW_GETURIASYNC: u32 = 4819;
+pub const METHOD_DATAPACKAGEVIEW_GETWEBLINKASYNC: u32 = 4820;
+pub const TYPE_STANDARDDATAFORMATS: u32 = 996;
+pub const PROP_STANDARDDATAFORMATS_APPLICATIONLINK: u32 = 4821;
+pub const PROP_STANDARDDATAFORMATS_BITMAP: u32 = 4822;
+pub const PROP_STANDARDDATAFORMATS_HTML: u32 = 4823;
+pub const PROP_STANDARDDATAFORMATS_RTF: u32 = 4824;
+pub const PROP_STANDARDDATAFORMATS_STORAGEITEMS: u32 = 4825;
+pub const PROP_STANDARDDATAFORMATS_TEXT: u32 = 4826;
+pub const PROP_STANDARDDATAFORMATS_URI: u32 = 4827;
+pub const PROP_STANDARDDATAFORMATS_WEBLINK: u32 = 4828;
+pub const TYPE_DISPLAYINFORMATION: u32 = 997;
+pub const PROP_DISPLAYINFORMATION_CURRENTORIENTATION: u32 = 4829;
+pub const PROP_DISPLAYINFORMATION_LOGICALDPI: u32 = 4830;
+pub const PROP_DISPLAYINFORMATION_RAWPIXELSPERVIEWPIXEL: u32 = 4831;
+pub const PROP_DISPLAYINFORMATION_RESOLUTIONSCALE: u32 = 4832;
+pub const PROP_DISPLAYINFORMATION_SCREENHEIGHTINRAWPIXELS: u32 = 4833;
+pub const PROP_DISPLAYINFORMATION_SCREENWIDTHINRAWPIXELS: u32 = 4834;
+pub const EVENT_DISPLAYINFORMATION_DPICHANGED: u32 = 4835;
+pub const EVENT_DISPLAYINFORMATION_ORIENTATIONCHANGED: u32 = 4836;
+pub const METHOD_DISPLAYINFORMATION_GETFORCURRENTVIEW: u32 = 4837;
+pub const TYPE_APPLICATIONDATA: u32 = 998;
+pub const PROP_APPLICATIONDATA_CURRENT: u32 = 4838;
+pub const PROP_APPLICATIONDATA_LOCALCACHEFOLDER: u32 = 4839;
+pub const PROP_APPLICATIONDATA_LOCALFOLDER: u32 = 4840;
+pub const PROP_APPLICATIONDATA_LOCALSETTINGS: u32 = 4841;
+pub const PROP_APPLICATIONDATA_ROAMINGFOLDER: u32 = 4842;
+pub const PROP_APPLICATIONDATA_ROAMINGSETTINGS: u32 = 4843;
+pub const PROP_APPLICATIONDATA_TEMPORARYFOLDER: u32 = 4844;
+pub const PROP_APPLICATIONDATA_VERSION: u32 = 4845;
+pub const METHOD_APPLICATIONDATA_GETPUBLISHERCACHEFOLDER: u32 = 4846;
+pub const METHOD_APPLICATIONDATA_SIGNALDATACHANGED: u32 = 4847;
+pub const TYPE_APPLICATIONDATACONTAINER: u32 = 999;
+pub const PROP_APPLICATIONDATACONTAINER_NAME: u32 = 4848;
+pub const PROP_APPLICATIONDATACONTAINER_VALUES: u32 = 4849;
+pub const TYPE_STORAGEFILE: u32 = 1000;
+pub const PROP_STORAGEFILE_NAME: u32 = 4850;
+pub const PROP_STORAGEFILE_PATH: u32 = 4851;
+pub const METHOD_STORAGEFILE_GETFILEFROMAPPLICATIONURIASYNC: u32 = 4852;
+pub const METHOD_STORAGEFILE_GETFILEFROMPATHASYNC: u32 = 4853;
+pub const METHOD_STORAGEFILE_OPENASYNC: u32 = 4854;
+pub const TYPE_STORAGEFOLDER: u32 = 1001;
+pub const PROP_STORAGEFOLDER_NAME: u32 = 4855;
+pub const PROP_STORAGEFOLDER_PATH: u32 = 4856;
+pub const TYPE_LAUNCHER: u32 = 1002;
+pub const METHOD_LAUNCHER_LAUNCHFILEASYNC: u32 = 4857;
+pub const METHOD_LAUNCHER_LAUNCHURIASYNC: u32 = 4858;
+pub const TYPE_UISETTINGS: u32 = 1003;
+pub const PROP_UISETTINGS_ANIMATIONSENABLED: u32 = 4859;
+pub const PROP_UISETTINGS_TEXTSCALEFACTOR: u32 = 4860;
+pub const METHOD_UISETTINGS_GETCOLORVALUE: u32 = 4861;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -11766,7 +11845,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 10,
         properties: &[
             PropInfo { id: 1340, name: "Cancel", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1341, name: "Data", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1341, name: "Data", value_kind: 7, value_type: 994, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1342, name: "Items", value_kind: 7, value_type: 319, flags: 64, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -17732,7 +17811,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 2998, name: "AcceptedOperation", value_kind: 9, value_type: 926, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2999, name: "AllowedOperations", value_kind: 9, value_type: 926, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3000, name: "Data", value_kind: 7, value_type: 15, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3001, name: "DataView", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3001, name: "DataView", value_kind: 7, value_type: 995, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3002, name: "DragUIOverride", value_kind: 7, value_type: 541, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3003, name: "Handled", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3004, name: "Modifiers", value_kind: 9, value_type: 927, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -17772,7 +17851,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 3008, name: "AllowedOperations", value_kind: 9, value_type: 926, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3009, name: "Cancel", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 3010, name: "Data", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 3010, name: "Data", value_kind: 7, value_type: 994, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 3011, name: "DragUI", value_kind: 7, value_type: 540, flags: 2, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
@@ -26862,6 +26941,231 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 993,
+        name: "Windows.ApplicationModel.DataTransfer.Clipboard",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 4,
+        properties: &[
+        ],
+        events: &[
+            EventInfo { id: 4795, name: "ContentChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+        ],
+        methods: &[MemberInfo { id: 4796, name: "Clear" }, MemberInfo { id: 4797, name: "Flush" }, MemberInfo { id: 4798, name: "GetContent" }, MemberInfo { id: 4799, name: "SetContent" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 994,
+        name: "Windows.ApplicationModel.DataTransfer.DataPackage",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4800, name: "Properties", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4801, name: "RequestedOperation", value_kind: 9, value_type: 926, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4802, name: "GetView" }, MemberInfo { id: 4803, name: "SetBitmap" }, MemberInfo { id: 4804, name: "SetData" }, MemberInfo { id: 4805, name: "SetHtmlFormat" }, MemberInfo { id: 4806, name: "SetRtf" }, MemberInfo { id: 4807, name: "SetText" }, MemberInfo { id: 4808, name: "SetUri" }, MemberInfo { id: 4809, name: "SetWebLink" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 995,
+        name: "Windows.ApplicationModel.DataTransfer.DataPackageView",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4810, name: "AvailableFormats", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4811, name: "Properties", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4812, name: "RequestedOperation", value_kind: 9, value_type: 926, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4813, name: "Contains" }, MemberInfo { id: 4814, name: "GetBitmapAsync" }, MemberInfo { id: 4815, name: "GetDataAsync" }, MemberInfo { id: 4816, name: "GetHtmlFormatAsync" }, MemberInfo { id: 4817, name: "GetRtfAsync" }, MemberInfo { id: 4818, name: "GetTextAsync" }, MemberInfo { id: 4819, name: "GetUriAsync" }, MemberInfo { id: 4820, name: "GetWebLinkAsync" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 996,
+        name: "Windows.ApplicationModel.DataTransfer.StandardDataFormats",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 4,
+        properties: &[
+            PropInfo { id: 4821, name: "ApplicationLink", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4822, name: "Bitmap", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4823, name: "Html", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4824, name: "Rtf", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4825, name: "StorageItems", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4826, name: "Text", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4827, name: "Uri", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4828, name: "WebLink", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 997,
+        name: "Windows.Graphics.Display.DisplayInformation",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4829, name: "CurrentOrientation", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4830, name: "LogicalDpi", value_kind: 2, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4831, name: "RawPixelsPerViewPixel", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4832, name: "ResolutionScale", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4833, name: "ScreenHeightInRawPixels", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4834, name: "ScreenWidthInRawPixels", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 4835, name: "DpiChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 4836, name: "OrientationChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+        ],
+        methods: &[MemberInfo { id: 4837, name: "GetForCurrentView" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 998,
+        name: "Windows.Storage.ApplicationData",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4838, name: "Current", value_kind: 7, value_type: 998, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4839, name: "LocalCacheFolder", value_kind: 7, value_type: 1001, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4840, name: "LocalFolder", value_kind: 7, value_type: 1001, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4841, name: "LocalSettings", value_kind: 7, value_type: 999, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4842, name: "RoamingFolder", value_kind: 7, value_type: 1001, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4843, name: "RoamingSettings", value_kind: 7, value_type: 999, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4844, name: "TemporaryFolder", value_kind: 7, value_type: 1001, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4845, name: "Version", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4846, name: "GetPublisherCacheFolder" }, MemberInfo { id: 4847, name: "SignalDataChanged" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 999,
+        name: "Windows.Storage.ApplicationDataContainer",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4848, name: "Name", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4849, name: "Values", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1000,
+        name: "Windows.Storage.StorageFile",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4850, name: "Name", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4851, name: "Path", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4852, name: "GetFileFromApplicationUriAsync" }, MemberInfo { id: 4853, name: "GetFileFromPathAsync" }, MemberInfo { id: 4854, name: "OpenAsync" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1001,
+        name: "Windows.Storage.StorageFolder",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4855, name: "Name", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4856, name: "Path", value_kind: 6, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1002,
+        name: "Windows.System.Launcher",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 4,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4857, name: "LaunchFileAsync" }, MemberInfo { id: 4858, name: "LaunchUriAsync" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1003,
+        name: "Windows.UI.ViewManagement.UISettings",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 4859, name: "AnimationsEnabled", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4860, name: "TextScaleFactor", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4861, name: "GetColorValue" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -27831,8 +28135,12 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.XamlResourceReferenceFailedEventArgs", 923),
     ("Microsoft.UI.Xaml.XamlRoot", 924),
     ("Microsoft.UI.Xaml.XamlRootChangedEventArgs", 925),
+    ("Windows.ApplicationModel.DataTransfer.Clipboard", 993),
+    ("Windows.ApplicationModel.DataTransfer.DataPackage", 994),
     ("Windows.ApplicationModel.DataTransfer.DataPackageOperation", 926),
+    ("Windows.ApplicationModel.DataTransfer.DataPackageView", 995),
     ("Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers", 927),
+    ("Windows.ApplicationModel.DataTransfer.StandardDataFormats", 996),
     ("Windows.ApplicationModel.Resources.ResourceLoader", 991),
     ("Windows.Foundation.DateTime", 928),
     ("Windows.Foundation.Numerics.Matrix3x2", 929),
@@ -27847,6 +28155,12 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Windows.Globalization.ApplicationLanguages", 992),
     ("Windows.Globalization.DayOfWeek", 938),
     ("Windows.Graphics.DirectX.DirectXPixelFormat", 939),
+    ("Windows.Graphics.Display.DisplayInformation", 997),
+    ("Windows.Storage.ApplicationData", 998),
+    ("Windows.Storage.ApplicationDataContainer", 999),
+    ("Windows.Storage.StorageFile", 1000),
+    ("Windows.Storage.StorageFolder", 1001),
+    ("Windows.System.Launcher", 1002),
     ("Windows.System.VirtualKey", 940),
     ("Windows.System.VirtualKeyModifiers", 941),
     ("Windows.UI.Color", 942),
@@ -27855,6 +28169,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Windows.UI.Text.FontStyle", 945),
     ("Windows.UI.Text.FontWeight", 946),
     ("Windows.UI.Text.TextDecorations", 947),
+    ("Windows.UI.ViewManagement.UISettings", 1003),
     ("Windows.UI.Xaml.Interop.TypeKind", 948),
     ("Windows.UI.Xaml.Interop.TypeName", 949),
 ];
@@ -30314,6 +30629,51 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4792, 1),
     (4793, 990),
     (4794, 990),
+    (4800, 994),
+    (4801, 994),
+    (4810, 995),
+    (4811, 995),
+    (4812, 995),
+    (4821, 996),
+    (4822, 996),
+    (4823, 996),
+    (4824, 996),
+    (4825, 996),
+    (4826, 996),
+    (4827, 996),
+    (4828, 996),
+    (4829, 997),
+    (4830, 997),
+    (4831, 997),
+    (4832, 997),
+    (4833, 997),
+    (4834, 997),
+    (4838, 998),
+    (4839, 998),
+    (4840, 998),
+    (4841, 998),
+    (4842, 998),
+    (4843, 998),
+    (4844, 998),
+    (4845, 998),
+    (4848, 999),
+    (4849, 999),
+    (4850, 1000),
+    (4851, 1000),
+    (4855, 1001),
+    (4856, 1001),
+    (4859, 1003),
+    (4860, 1003),
+];
+
+/// Members flagged `unsupported` (D-08), by member ID: the ABI returns
+/// `UNO_ERR_NOT_SUPPORTED` with `uno_last_error` naming `Type.Member`.
+pub static UNSUPPORTED_MEMBERS: &[(u32, &str)] = &[
+    (4797, "Clipboard.Flush"),
+    (4846, "ApplicationData.GetPublisherCacheFolder"),
+    (4847, "ApplicationData.SignalDataChanged"),
+    (4854, "StorageFile.OpenAsync"),
+    (4857, "Launcher.LaunchFileAsync"),
 ];
 
 /// XAML content property name per type ID (declared on the type itself, not inherited).

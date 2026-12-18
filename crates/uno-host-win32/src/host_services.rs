@@ -10,23 +10,43 @@
 //! drives the IMM32 IME through [`crate::ime::apply_state`] (plan 05-16, D-05). Cursor and
 //! capture requests are remembered per window so the hook can apply the cursor on
 //! `WM_SETCURSOR` and so the decision logic is testable without a window.
+//!
+//! APP-05 (D-07) side effects:
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/ApplicationModel/DataTransfer/ClipboardExtension.cs
+//!     (CF_UNICODETEXT get/set)
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/System/LauncherExtension.cs (ShellExecute)
+//!   uno@2644c82a6f src/Uno.WinRT/Storage/ApplicationData.skia.cs (LocalApplicationData root)
+//! The OS clipboard's text, `ShellExecuteW` for `Launcher.LaunchUriAsync`, the application data
+//! root `%LOCALAPPDATA%/Uno/<exe name>`, file reads under it and the primary display's metrics.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 
+use std::path::{Path, PathBuf};
+
 use uno_host::services::{
-    HOST_SERVICES_ABI_VERSION, HOST_SERVICES_V1_SIZE, HostServices, ServicesError,
+    BytesSink, DisplayInfo, HOST_SERVICES_ABI_VERSION, HOST_SERVICES_SIZE, HostServices,
+    ServicesError, StrSink,
 };
 use windows_sys::core::PCWSTR;
-use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::Foundation::{HANDLE, HWND};
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+};
+use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     HTCLIENT, IDC_APPSTARTING, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_HELP, IDC_IBEAM, IDC_NO,
     IDC_PERSON, IDC_PIN, IDC_SIZEALL, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE,
-    IDC_UPARROW, IDC_WAIT, SPI_GETMOUSEHOVERTIME, SystemParametersInfoW,
+    IDC_UPARROW, IDC_WAIT, SM_CXSCREEN, SM_CYSCREEN, SPI_GETMOUSEHOVERTIME, SW_SHOWNORMAL,
+    GetSystemMetrics, SystemParametersInfoW,
 };
+
+/// `CF_UNICODETEXT` (UTF-16 clipboard text).
+const CF_UNICODETEXT: u32 = 13;
 
 thread_local! {
     static CURSOR_REQUESTS: RefCell<HashMap<u64, u32>> = RefCell::new(HashMap::new());
@@ -204,10 +224,167 @@ extern "C" fn on_get_hover_time_ms(_ctx: *mut c_void) -> u32 {
     if ok != 0 { ms } else { 0 }
 }
 
+/// A core-passed UTF-8 buffer as text.
+fn core_str(ptr: *const u8, len: usize) -> Option<String> {
+    if ptr.is_null() || len == 0 {
+        return Some(String::new());
+    }
+    // SAFETY: only the core calls these entries; it passes `ptr` valid for `len` bytes for the
+    // duration of the call.
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    std::str::from_utf8(bytes).ok().map(str::to_owned)
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+extern "C" fn on_clipboard_get(_ctx: *mut c_void, sink_ctx: *mut c_void, sink: StrSink) -> u32 {
+    // SAFETY: the clipboard is opened and closed on this thread around the read; the handle
+    // GetClipboardData returns stays owned by the clipboard and is only read while locked.
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return 0;
+        }
+        let mut found = 0;
+        let handle = GetClipboardData(CF_UNICODETEXT);
+        if !handle.is_null() {
+            let data = GlobalLock(handle).cast::<u16>();
+            if !data.is_null() {
+                let mut len = 0;
+                while *data.add(len) != 0 {
+                    len += 1;
+                }
+                let text = String::from_utf16_lossy(std::slice::from_raw_parts(data, len));
+                GlobalUnlock(handle);
+                sink(sink_ctx, text.as_ptr(), text.len());
+                found = 1;
+            }
+        }
+        CloseClipboard();
+        found
+    }
+}
+
+extern "C" fn on_clipboard_set(_ctx: *mut c_void, ptr: *const u8, len: usize) {
+    let Some(text) = core_str(ptr, len) else {
+        return;
+    };
+    let units = wide(&text);
+    // SAFETY: the clipboard is opened and closed on this thread; the moveable block is sized for
+    // `units` and filled while locked, and ownership passes to the clipboard on success.
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return;
+        }
+        EmptyClipboard();
+        if !text.is_empty() {
+            let block = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2);
+            if !block.is_null() {
+                let data = GlobalLock(block).cast::<u16>();
+                if !data.is_null() {
+                    std::ptr::copy_nonoverlapping(units.as_ptr(), data, units.len());
+                    GlobalUnlock(block);
+                    SetClipboardData(CF_UNICODETEXT, block as HANDLE);
+                }
+            }
+        }
+        CloseClipboard();
+    }
+}
+
+extern "C" fn on_launch_uri(_ctx: *mut c_void, ptr: *const u8, len: usize) -> u32 {
+    let Some(uri) = core_str(ptr, len) else {
+        return 0;
+    };
+    let file = wide(&uri);
+    let verb = wide("open");
+    // SAFETY: both strings are NUL-terminated UTF-16 buffers alive for the call.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecute reports success with a value greater than 32.
+    u32::from(result as usize > 32)
+}
+
+/// `%LOCALAPPDATA%/Uno/<exe stem>` (Uno's Skia root is `LocalApplicationData/<publisher>/<app>`).
+fn application_data_root() -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    let exe = std::env::current_exe().ok()?;
+    let name = exe.file_stem()?.to_owned();
+    Some(Path::new(&base).join("Uno").join(name))
+}
+
+extern "C" fn on_application_data_root(_ctx: *mut c_void, sink_ctx: *mut c_void, sink: StrSink) -> u32 {
+    let Some(root) = application_data_root() else {
+        return 0;
+    };
+    let root = root.to_string_lossy().replace('\\', "/");
+    sink(sink_ctx, root.as_ptr(), root.len());
+    1
+}
+
+extern "C" fn on_read_file(
+    _ctx: *mut c_void,
+    ptr: *const u8,
+    len: usize,
+    sink_ctx: *mut c_void,
+    sink: BytesSink,
+) -> u32 {
+    let (Some(path), Some(root)) = (core_str(ptr, len), application_data_root()) else {
+        return 0;
+    };
+    // The core refused paths outside the application data folders; check the canonical path
+    // again here (T-06-13).
+    let (Ok(root), Ok(canonical)) = (root.canonicalize(), Path::new(&path).canonicalize()) else {
+        return 0;
+    };
+    if !canonical.starts_with(&root) {
+        return 0;
+    }
+    match std::fs::read(&canonical) {
+        Ok(bytes) => {
+            sink(sink_ctx, bytes.as_ptr(), bytes.len());
+            1
+        }
+        Err(_) => 0,
+    }
+}
+
+extern "C" fn on_display_information(_ctx: *mut c_void, window: u64, out: *mut DisplayInfo) -> u32 {
+    if out.is_null() {
+        return 0;
+    }
+    // SAFETY: plain metric queries; a zero/unknown window falls back to the system DPI.
+    let (width, height, dpi) = unsafe {
+        let window_dpi = if window == 0 { 0 } else { GetDpiForWindow(window as HWND) };
+        let dpi = if window_dpi == 0 { GetDpiForSystem() } else { window_dpi };
+        (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), dpi)
+    };
+    let scale = f64::from(dpi.max(1)) / 96.0;
+    let info = DisplayInfo {
+        screen_width_raw_pixels: width.max(0) as u32,
+        screen_height_raw_pixels: height.max(0) as u32,
+        raw_pixels_per_view_pixel: scale,
+        logical_dpi: 96.0 * scale,
+        current_orientation: if width >= height { 1 } else { 2 },
+    };
+    // SAFETY: non-null; the core passes a valid, aligned out pointer for one `DisplayInfo`.
+    unsafe { *out = info };
+    1
+}
+
 /// Builds the Win32 `HostServices` table. `request_frame` is the host's existing redraw callback.
 pub fn table(request_frame: extern "C" fn(*mut c_void, u64)) -> HostServices {
     HostServices {
-        size: HOST_SERVICES_V1_SIZE,
+        size: HOST_SERVICES_SIZE,
         abi_version: HOST_SERVICES_ABI_VERSION,
         ctx: std::ptr::null_mut(),
         request_frame: Some(request_frame),
@@ -215,6 +392,12 @@ pub fn table(request_frame: extern "C" fn(*mut c_void, u64)) -> HostServices {
         set_pointer_capture: Some(on_pointer_capture),
         set_ime_state: Some(on_set_ime_state),
         get_hover_time_ms: Some(on_get_hover_time_ms),
+        clipboard_get: Some(on_clipboard_get),
+        clipboard_set: Some(on_clipboard_set),
+        launcher_launch_uri: Some(on_launch_uri),
+        application_data_root: Some(on_application_data_root),
+        read_file: Some(on_read_file),
+        display_information: Some(on_display_information),
     }
 }
 
@@ -285,14 +468,28 @@ mod tests {
     #[test]
     fn table_carries_every_entry_including_ime() {
         let services = table(noop_frame);
-        assert_eq!(services.size, HOST_SERVICES_V1_SIZE);
+        assert_eq!(services.size, HOST_SERVICES_SIZE);
         assert_eq!(services.abi_version, HOST_SERVICES_ABI_VERSION);
         assert!(services.request_frame.is_some());
         assert!(services.set_cursor.is_some());
         assert!(services.set_pointer_capture.is_some());
         assert!(services.set_ime_state.is_some());
         assert!(services.get_hover_time_ms.is_some());
+        assert!(services.clipboard_get.is_some() && services.clipboard_set.is_some());
+        assert!(services.launcher_launch_uri.is_some());
+        assert!(services.application_data_root.is_some() && services.read_file.is_some());
+        assert!(services.display_information.is_some());
         assert_eq!(install(noop_frame), Ok(()));
+        uninstall();
+    }
+
+    #[test]
+    fn app_services_report_the_data_root_and_display_metrics() {
+        assert_eq!(install(noop_frame), Ok(()));
+        let root = uno_host::services::application_data_root().expect("root");
+        assert!(root.contains("/Uno/"), "{root}");
+        let info = uno_host::services::display_information(0).expect("display");
+        assert!(info.screen_width_raw_pixels > 0 && info.logical_dpi >= 96.0);
         uninstall();
     }
 }

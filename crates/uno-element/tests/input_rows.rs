@@ -148,6 +148,7 @@ fn install_recording() {
         set_pointer_capture: Some(rec_capture),
         set_ime_state: None,
         get_hover_time_ms: Some(rec_hover),
+        ..uno_host::services::HostServices::EMPTY
     })
     .expect("install recording HostServices");
 }

@@ -258,6 +258,7 @@ fn install_frame_recorder() {
         set_pointer_capture: None,
         set_ime_state: None,
         get_hover_time_ms: None,
+        ..HostServices::EMPTY
     };
     install(table).expect("install host services");
 }
