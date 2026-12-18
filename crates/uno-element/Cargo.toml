@@ -20,9 +20,9 @@ uno-imaging.workspace = true
 uno-styling.workspace = true
 uno-anim.workspace = true
 uno-binding.workspace = true
+uno-host.workspace = true
 
 [dev-dependencies]
-uno-host.workspace = true
 uno-gfx-skia.workspace = true
 serde.workspace = true
 serde_json.workspace = true

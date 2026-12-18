@@ -6,6 +6,12 @@
 //! [`HostCallbacks::wake`] when another thread posts work. Callbacks are
 //! `extern "C"` fn pointers plus a context pointer, never boxed closures
 //! (binary-size rules), so the same shape crosses the C ABI unchanged.
+//!
+//! Phase 5 adds the platform-neutral input vocabulary ([`input_event`]) and the append-only
+//! host services table ([`services`], ABI-05).
+
+pub mod input_event;
+pub mod services;
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
