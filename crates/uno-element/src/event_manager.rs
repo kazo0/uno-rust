@@ -270,3 +270,31 @@ pub fn raise_routed_event(
     }
     args.handled()
 }
+
+/// Raises a tunnelling routed event from the root down to `target`
+/// (`CEventManager::RaiseRoutedEventTunnelling`, eventmgr.cpp:1424-1479): the ancestor chain
+/// is collected first (root to target inclusive), then each element's handlers run in that
+/// order with the same snapshot and `Handled` rules as [`raise_routed_event`] — an ordinary
+/// handler is skipped once the event is handled, a `handled_events_too` handler still runs.
+///
+/// `args.original_source` is set to `target` when absent and stays unchanged along the route.
+/// Returns `args.handled()` after the route completes.
+pub fn raise_tunneling_event(
+    target: &Strong<DependencyObject>,
+    event: EventIndex,
+    args: &mut RoutedEventArgs,
+) -> bool {
+    if args.original_source().is_none() {
+        args.set_original_source(Some(target.clone()));
+    }
+    let mut path = Vec::new();
+    let mut current = Some(target.clone());
+    while let Some(element) = current {
+        current = element.parent();
+        path.push(element);
+    }
+    for element in path.into_iter().rev() {
+        invoke_handlers(&element, event, args);
+    }
+    args.handled()
+}

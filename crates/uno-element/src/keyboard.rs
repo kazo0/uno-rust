@@ -1,0 +1,265 @@
+//! Keyboard routing (TREE-06): `KeyRoutedEventArgs`, `CharacterReceivedRoutedEventArgs` and the
+//! ordered key-down / key-up processing steps.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/components/ContentRoot/KeyboardInputProcessor.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/InputManager.Keyboard.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/KeyRoutedEventArgs.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/CharacterReceivedRoutedEventArgs.cs
+//! Implements: Microsoft.UI.Xaml.Input.KeyRoutedEventArgs, Microsoft.UI.Xaml.Input.CharacterReceivedRoutedEventArgs
+//!
+//! **Target.** `GetKeyRoutedSource` (KeyboardInputProcessor.cpp:752-773): the focused element of
+//! the root, or the public root visual when nothing is focused. The target is resolved from the
+//! focus manager with a liveness check (T-05-30): a focused element that has left the tree never
+//! receives a key event, and the route falls back to the root.
+//!
+//! **Order.** `ProcessXCPKeydown` (KeyboardInputProcessor.cpp:407-641) raises `PreviewKeyDown`
+//! tunnelling from the root down to the target (:507-515), re-resolves the target when a preview
+//! handler moved focus (:518-527), then raises `KeyDown` bubbling from the target up to the root
+//! (:532-540) with the same args object, so a handled preview keeps `Handled` set and ordinary
+//! `KeyDown` handlers are skipped (eventmgr.cpp:1309-1395). `ProcessXCPKeyup` (:298-404) does
+//! the same for `PreviewKeyUp` / `KeyUp`.
+//!
+//! **Privacy (T-05-31).** Typed characters and key sequences are never logged or retained: the
+//! args carry only the current event's key, status and modifiers, and nothing in this path
+//! writes to a log or a persistent buffer.
+
+use uno_base::Strong;
+use uno_host::input_event::{
+    InputEvent, UNO_INPUT_FLAG_KEY_EXTENDED, UNO_INPUT_FLAG_KEY_MENU, UNO_INPUT_FLAG_KEY_WAS_DOWN,
+};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP, EVENT_UIELEMENT_PREVIEWKEYDOWN,
+    EVENT_UIELEMENT_PREVIEWKEYUP,
+};
+use uno_props::DependencyObject;
+use uno_props::events::{EventIndex, RoutedEventArgs};
+
+use crate::content_root::ContentRoot;
+use crate::event_manager::{raise_routed_event, raise_tunneling_event};
+use crate::focus_manager::FocusManager;
+use crate::live_tree::is_live;
+
+/// `Windows.System.VirtualKeyModifiers::Control` bit.
+pub const VIRTUAL_KEY_MODIFIER_CONTROL: u32 = 1;
+/// `Windows.System.VirtualKeyModifiers::Menu` bit.
+pub const VIRTUAL_KEY_MODIFIER_MENU: u32 = 2;
+/// `Windows.System.VirtualKeyModifiers::Shift` bit.
+pub const VIRTUAL_KEY_MODIFIER_SHIFT: u32 = 4;
+/// `Windows.System.VirtualKeyModifiers::Windows` bit.
+pub const VIRTUAL_KEY_MODIFIER_WINDOWS: u32 = 8;
+
+const PREVIEW_KEY_DOWN: EventIndex = EventIndex(EVENT_UIELEMENT_PREVIEWKEYDOWN);
+const PREVIEW_KEY_UP: EventIndex = EventIndex(EVENT_UIELEMENT_PREVIEWKEYUP);
+const KEY_DOWN: EventIndex = EventIndex(EVENT_UIELEMENT_KEYDOWN);
+const KEY_UP: EventIndex = EventIndex(EVENT_UIELEMENT_KEYUP);
+
+/// `Windows.UI.Core.CorePhysicalKeyStatus`: the physical state of the key that raised a key or
+/// character event (`PhysicalKeyStatus`, KeyboardInputProcessor.cpp:238-259).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CorePhysicalKeyStatus {
+    /// `RepeatCount`: how many times the key was pressed (1 for a first press).
+    pub repeat_count: u32,
+    /// `ScanCode`: host scan code for the key.
+    pub scan_code: u32,
+    /// `IsExtendedKey`: the extended-key flag was set (arrow keys, right-hand modifiers, ...).
+    pub is_extended_key: bool,
+    /// `IsMenuKeyDown`: the menu (Alt) key was down.
+    pub is_menu_key_down: bool,
+    /// `WasKeyDown`: the key was already down (auto-repeat).
+    pub was_key_down: bool,
+    /// `IsKeyReleased`: this status belongs to a key-up event.
+    pub is_key_released: bool,
+}
+
+/// `Microsoft.UI.Xaml.Input.KeyRoutedEventArgs`, carried in the `RoutedEventArgs` payload.
+///
+/// `Handled` and `OriginalSource` stay on the shared `RoutedEventArgs` (`RoutedEventArgs::handled`,
+/// `RoutedEventArgs::original_source`); the payload carries the key, its physical status, the
+/// modifier bits and the device id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyRoutedEventArgs {
+    key: u32,
+    original_key: u32,
+    key_status: CorePhysicalKeyStatus,
+    modifiers: u32,
+    device_id: String,
+}
+
+impl KeyRoutedEventArgs {
+    /// Builds the args for one key event. `key` and `original_key` are `Windows.System.VirtualKey`
+    /// values; `modifiers` are `Windows.System.VirtualKeyModifiers` bits.
+    pub fn new(
+        key: u32,
+        original_key: u32,
+        key_status: CorePhysicalKeyStatus,
+        modifiers: u32,
+        device_id: String,
+    ) -> Self {
+        KeyRoutedEventArgs {
+            key,
+            original_key,
+            key_status,
+            modifiers,
+            device_id,
+        }
+    }
+
+    /// Builds the args from a host key event (`ProcessKeyboardInput`, KeyboardInputProcessor.cpp:105-123).
+    /// WinUI passes no device id to key events (`ProcessKeyEvent` passes `nullptr`), so `DeviceId`
+    /// is empty.
+    pub(crate) fn from_input(event: &InputEvent<'_>, is_key_released: bool) -> Self {
+        KeyRoutedEventArgs {
+            key: event.key,
+            original_key: event.key,
+            key_status: key_status_from_input(event, is_key_released),
+            modifiers: event.modifiers,
+            device_id: String::new(),
+        }
+    }
+
+    /// `KeyRoutedEventArgs.Key` (remapped `VirtualKey`; identity here — no remap table is ported).
+    pub fn key(&self) -> u32 {
+        self.key
+    }
+
+    /// `KeyRoutedEventArgs.OriginalKey`.
+    pub fn original_key(&self) -> u32 {
+        self.original_key
+    }
+
+    /// `KeyRoutedEventArgs.KeyStatus`.
+    pub fn key_status(&self) -> CorePhysicalKeyStatus {
+        self.key_status
+    }
+
+    /// `KeyRoutedEventArgs.DeviceId`.
+    pub fn device_id(&self) -> &str {
+        &self.device_id
+    }
+
+    /// The `Windows.System.VirtualKeyModifiers` bits carried by the event.
+    pub fn modifiers(&self) -> u32 {
+        self.modifiers
+    }
+
+    /// `KeyRoutedEventArgs.Ctrl`: the Control modifier was down.
+    pub fn ctrl(&self) -> bool {
+        self.modifiers & VIRTUAL_KEY_MODIFIER_CONTROL != 0
+    }
+
+    /// `KeyRoutedEventArgs.Shift`: the Shift modifier was down.
+    pub fn shift(&self) -> bool {
+        self.modifiers & VIRTUAL_KEY_MODIFIER_SHIFT != 0
+    }
+}
+
+/// `Microsoft.UI.Xaml.Input.CharacterReceivedRoutedEventArgs`, carried in the `RoutedEventArgs`
+/// payload (`RaiseCharacterReceivedEvent`, KeyboardInputProcessor.cpp:647-735).
+///
+/// `Handled` and `OriginalSource` stay on the shared `RoutedEventArgs`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CharacterReceivedRoutedEventArgs {
+    character: u16,
+    key_status: CorePhysicalKeyStatus,
+}
+
+impl CharacterReceivedRoutedEventArgs {
+    /// Builds the args for one UTF-16 code unit and its physical key status.
+    pub fn new(character: u16, key_status: CorePhysicalKeyStatus) -> Self {
+        CharacterReceivedRoutedEventArgs {
+            character,
+            key_status,
+        }
+    }
+
+    /// `CharacterReceivedRoutedEventArgs.Character` (one UTF-16 code unit).
+    pub fn character(&self) -> u16 {
+        self.character
+    }
+
+    /// `CharacterReceivedRoutedEventArgs.KeyStatus`.
+    pub fn key_status(&self) -> CorePhysicalKeyStatus {
+        self.key_status
+    }
+}
+
+fn key_status_from_input(event: &InputEvent<'_>, is_key_released: bool) -> CorePhysicalKeyStatus {
+    CorePhysicalKeyStatus {
+        repeat_count: event.repeat_count,
+        scan_code: event.scan_code,
+        is_extended_key: event.flags & UNO_INPUT_FLAG_KEY_EXTENDED != 0,
+        is_menu_key_down: event.flags & UNO_INPUT_FLAG_KEY_MENU != 0,
+        was_key_down: event.flags & UNO_INPUT_FLAG_KEY_WAS_DOWN != 0,
+        is_key_released,
+    }
+}
+
+/// `GetKeyRoutedSource` (KeyboardInputProcessor.cpp:752-773): the focused element of the root
+/// when it is still live in the tree, else the root visual. Returns `None` when the root has no
+/// visual at all.
+fn keyboard_target(root: &ContentRoot) -> Option<Strong<DependencyObject>> {
+    if let Some(focused) = FocusManager::get_focused_element(&root.xaml_root())
+        && is_live(&focused)
+    {
+        return Some(focused);
+    }
+    root.root_visual()
+}
+
+/// `ProcessXCPKeydown` (KeyboardInputProcessor.cpp:407-641).
+///
+/// Ordered steps: resolve target, raise `PreviewKeyDown` tunnelling, raise `KeyDown` bubbling,
+/// then the default-processing steps in WinUI's order. Only routing is implemented in plan
+/// 05-13; each later step is listed at the point it will run.
+pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
+    let Some(target) = keyboard_target(root) else {
+        return false;
+    };
+    let mut routed_args = RoutedEventArgs::new();
+    routed_args.set_payload(KeyRoutedEventArgs::from_input(event, false));
+
+    // KeyboardInputProcessor.cpp:507-515: PreviewKeyDown is raised tunnelling (root -> target).
+    raise_tunneling_event(&target, PREVIEW_KEY_DOWN, &mut routed_args);
+
+    // KeyboardInputProcessor.cpp:518-527: if a preview handler moved focus, the KeyDown route
+    // starts from the newly focused element; otherwise it starts from the same target.
+    let Some(target) = keyboard_target(root) else {
+        return routed_args.handled();
+    };
+
+    // KeyboardInputProcessor.cpp:532-540: KeyDown is raised bubbling (target -> root) with the
+    // same args, so a handled preview leaves Handled set and ordinary KeyDown handlers skip.
+    raise_routed_event(&target, KEY_DOWN, &mut routed_args);
+
+    // Default processing, in KeyboardInputProcessor.cpp order (filled by later plans):
+    // - 05-15: Tab navigation (KeyboardInputProcessor.cpp:558-579, UIElement_TabProcessing).
+    // - 05-17: arrow and gamepad directional focus (KeyboardInputProcessor.cpp:596-630).
+    // - 05-18: global keyboard accelerators (KeyboardInputProcessor.cpp:181-185).
+    // - 05-19: Escape and light-dismiss handling for popups.
+
+    routed_args.handled()
+}
+
+/// `ProcessXCPKeyup` (KeyboardInputProcessor.cpp:298-404): resolve target, raise `PreviewKeyUp`
+/// tunnelling, raise `KeyUp` bubbling.
+pub(crate) fn process_key_up(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
+    let Some(target) = keyboard_target(root) else {
+        return false;
+    };
+    let mut routed_args = RoutedEventArgs::new();
+    routed_args.set_payload(KeyRoutedEventArgs::from_input(event, true));
+
+    // KeyboardInputProcessor.cpp:317-329: PreviewKeyUp is raised tunnelling (root -> target).
+    raise_tunneling_event(&target, PREVIEW_KEY_UP, &mut routed_args);
+
+    // KeyboardInputProcessor.cpp:334-341: re-resolve the source if focus moved in preview.
+    let Some(target) = keyboard_target(root) else {
+        return routed_args.handled();
+    };
+
+    // KeyboardInputProcessor.cpp:370-377: KeyUp is raised bubbling (target -> root).
+    raise_routed_event(&target, KEY_UP, &mut routed_args);
+
+    routed_args.handled()
+}

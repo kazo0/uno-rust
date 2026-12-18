@@ -149,7 +149,7 @@ pub use rectangle_geometry::RectangleGeometry;
 pub use transform_group::{TransformCollection, TransformGroup};
 pub use dependency_object_collection::DependencyObjectCollection;
 pub use element_composition_preview::ElementCompositionPreview;
-pub use event_manager::{raise_direct_event, raise_routed_event};
+pub use event_manager::{raise_direct_event, raise_routed_event, raise_tunneling_event};
 pub use focus_events::{
     FocusInputDeviceKind, FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs,
     FocusMovementResult, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
@@ -253,10 +253,14 @@ pub use xaml_root::{
 };
 pub mod input_cursor;
 pub mod input_manager;
+pub mod keyboard;
 pub mod pointer;
 pub mod pointer_capture;
 pub mod pointer_input;
 pub use input_manager::{InputError, InputResult, window_input};
+pub use keyboard::{
+    CharacterReceivedRoutedEventArgs, CorePhysicalKeyStatus, KeyRoutedEventArgs,
+};
 pub use pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };

@@ -154,8 +154,8 @@ impl OwnedInputEvent {
 /// The event is validated first: a malformed event returns `Err` without changing any state
 /// (T-05-08). Pointer kinds go to the pointer state machine; `Resize` and `ScaleChanged`
 /// update the root's size and rasterization scale; `Activated`/`Deactivated` update the
-/// root's activation flag; key, character and composition kinds return unhandled until plans
-/// 05-13 and 05-14 claim them.
+/// root's activation flag; `KeyDown`/`KeyUp` route through the keyboard processor (plan
+/// 05-13); character and composition kinds are claimed by plan 05-14.
 ///
 /// A handler that calls `window_input` again for the same root has its event queued and
 /// dispatched after the current event completes, in order (T-05-09).
@@ -228,10 +228,14 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             crate::focus_manager::set_window_focus(root, false);
             InputResult::default()
         }
-        // Plans 05-13 (keyboard) and 05-14 (text input/IME) claim these kinds.
-        InputKind::KeyDown
-        | InputKind::KeyUp
-        | InputKind::Character
+        InputKind::KeyDown => InputResult {
+            handled: crate::keyboard::process_key_down(root, event),
+        },
+        InputKind::KeyUp => InputResult {
+            handled: crate::keyboard::process_key_up(root, event),
+        },
+        // Plan 05-14 (text input/IME) claims the composition kinds.
+        InputKind::Character
         | InputKind::CompositionStart
         | InputKind::CompositionUpdate
         | InputKind::CompositionCommit
