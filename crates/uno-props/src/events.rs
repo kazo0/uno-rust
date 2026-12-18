@@ -23,6 +23,7 @@
 //! `release` runs exactly once: when the handler is removed, or when its element is freed (the
 //! list drops after the element's store, outside every borrow).
 
+use std::any::Any;
 use std::cell::Cell;
 use std::ffi::c_void;
 
@@ -69,6 +70,10 @@ pub struct RoutedEventArgs {
     original_source: Option<Strong<DependencyObject>>,
     handled: bool,
     size_changed: Option<SizeChangedEventArgs>,
+    /// Type-erased event-args payload. Lets event-args structs defined in `uno-element`
+    /// (pointer, key, focus, popup) travel the existing routed-event route without adding a
+    /// handler signature. A wrong-type read returns `None` (T-05-05).
+    payload: Option<Box<dyn Any>>,
 }
 
 impl RoutedEventArgs {
@@ -109,6 +114,29 @@ impl RoutedEventArgs {
     /// Attaches (or clears) the `SizeChangedEventArgs` payload (framework-internal).
     pub fn set_size_changed(&mut self, args: Option<SizeChangedEventArgs>) {
         self.size_changed = args;
+    }
+
+    /// Stores one type-erased event-args payload, replacing any previous payload. Handlers
+    /// mutate the payload's interior fields through [`RoutedEventArgs::payload_mut`], since
+    /// the route shares one `RoutedEventArgs` by reference.
+    pub fn set_payload<T: Any>(&mut self, value: T) {
+        self.payload = Some(Box::new(value));
+    }
+
+    /// The payload as `T`, or `None` when absent or stored as another type.
+    pub fn payload<T: Any>(&self) -> Option<&T> {
+        self.payload.as_deref()?.downcast_ref::<T>()
+    }
+
+    /// Mutable access to the payload as `T`, or `None` when absent or stored as another type.
+    pub fn payload_mut<T: Any>(&mut self) -> Option<&mut T> {
+        self.payload.as_deref_mut()?.downcast_mut::<T>()
+    }
+
+    /// Removes and returns the payload (framework-internal, e.g. to keep a handler-set value
+    /// after the route ends).
+    pub fn take_payload(&mut self) -> Option<Box<dyn Any>> {
+        self.payload.take()
     }
 }
 
@@ -301,4 +329,67 @@ pub fn raise_direct_event(
 ) -> bool {
     invoke_handlers(element, event, args);
     args.handled()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, PartialEq)]
+    struct PointerArgs {
+        pointer_id: u32,
+        handled_by_payload: bool,
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct KeyArgs {
+        key: u32,
+    }
+
+    #[test]
+    fn payload_round_trips_as_its_own_type() {
+        let mut args = RoutedEventArgs::new();
+        assert!(args.payload::<PointerArgs>().is_none());
+
+        args.set_payload(PointerArgs { pointer_id: 4, handled_by_payload: false });
+        assert_eq!(
+            args.payload::<PointerArgs>(),
+            Some(&PointerArgs { pointer_id: 4, handled_by_payload: false })
+        );
+        assert!(args.payload_mut::<PointerArgs>().is_some());
+        args.payload_mut::<PointerArgs>().unwrap().handled_by_payload = true;
+        assert!(args.payload::<PointerArgs>().unwrap().handled_by_payload);
+
+        let taken = args.take_payload().expect("payload present");
+        assert_eq!(
+            taken.downcast::<PointerArgs>().unwrap().as_ref(),
+            &PointerArgs { pointer_id: 4, handled_by_payload: true }
+        );
+        assert!(args.payload::<PointerArgs>().is_none());
+        assert!(args.take_payload().is_none());
+    }
+
+    #[test]
+    fn wrong_type_read_returns_none() {
+        let mut args = RoutedEventArgs::new();
+        args.set_payload(PointerArgs { pointer_id: 1, handled_by_payload: false });
+        assert!(args.payload::<KeyArgs>().is_none());
+        assert!(args.payload_mut::<KeyArgs>().is_none());
+        // The stored payload is untouched by the failed read.
+        assert!(args.payload::<PointerArgs>().is_some());
+    }
+
+    #[test]
+    fn set_payload_replaces_previous_and_keeps_existing_fields() {
+        let mut args = RoutedEventArgs::new();
+        args.set_handled(true);
+        args.set_size_changed(Some(SizeChangedEventArgs::default()));
+        args.set_payload(KeyArgs { key: 13 });
+        args.set_payload(PointerArgs { pointer_id: 2, handled_by_payload: false });
+
+        assert!(args.payload::<KeyArgs>().is_none());
+        assert!(args.payload::<PointerArgs>().is_some());
+        assert!(args.handled());
+        assert!(args.size_changed().is_some());
+    }
 }

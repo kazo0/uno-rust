@@ -1069,6 +1069,494 @@
         "target_type": "Microsoft.UI.Xaml.FrameworkElement"
       },
       "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes2.idl:895 declares `static Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.VisualStateGroup> GetVisualStateGroups(FrameworkElement)`; XamlOM types the attached property as the internal Microsoft.UI.Xaml.Internal.VisualStateGroupCollection, which the model does not carry, so no value could be stored. Typed as object so the code-built group collection (a DependencyObjectCollection of VisualStateGroups) can be set on a template root (TMPL-04, plan 04-11)."
+    },
+    {
+      "type": "Microsoft.UI.Input.PointerPoint",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Input.PointerPoint",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "FrameId",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsInContact",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "PointerDeviceType",
+            "value_type": "Microsoft.UI.Input.PointerDeviceType",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "PointerId",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Position",
+            "value_type": "Windows.Foundation.Point",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Properties",
+            "value_type": "Microsoft.UI.Input.PointerPointProperties",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Timestamp",
+            "value_type": "i64",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetCurrentPoint",
+            "is_static": true,
+            "params": [
+              {
+                "name": "pointerId",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Input.PointerPoint"
+          },
+          {
+            "name": "GetTransformedPoint",
+            "params": [
+              {
+                "name": "transform",
+                "type": "Microsoft.UI.Input.IPointerPointTransform"
+              }
+            ],
+            "returns": "Microsoft.UI.Input.PointerPoint"
+          }
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c (XamlOM declares Microsoft.UI.Input.PointerPoint at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Input.cs:31-33 as [Imported(\"microsoft.ui.input.idl\")] with members coming from the external IDL, outside the extraction scope). Members and read-only flags copied from Uno src/Uno.WinRT/Generated/3.0.0.0/Microsoft.UI.Input/PointerPoint.cs and src/Uno.WinRT/UI/Input/PointerPoint.cs; the model already references this type in UIElement methods (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Input.PointerPointProperties",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Input.PointerPointProperties",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "ContactRect",
+            "value_type": "Windows.Foundation.Rect",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsBarrelButtonPressed",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsCanceled",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsEraser",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsHorizontalMouseWheel",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsInRange",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsInverted",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsLeftButtonPressed",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsMiddleButtonPressed",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsPrimary",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsRightButtonPressed",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsXButton1Pressed",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsXButton2Pressed",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "MouseWheelDelta",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Orientation",
+            "value_type": "f32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "PointerUpdateKind",
+            "value_type": "Microsoft.UI.Input.PointerUpdateKind",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Pressure",
+            "value_type": "f32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "TouchConfidence",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Twist",
+            "value_type": "f32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "XTilt",
+            "value_type": "f32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "YTilt",
+            "value_type": "f32",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c (Microsoft.UI.Input.PointerPointProperties comes from the external microsoft.ui.input.idl, outside the XamlOM extraction scope). Full property list, types and read-only flags copied from Uno src/Uno.WinRT/Generated/3.0.0.0/Microsoft.UI.Input/PointerPointProperties.cs and src/Uno.WinRT/UI/Input/PointerPointProperties.cs (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Input.PointerUpdateKind",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Input.PointerUpdateKind",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Other",
+            "value": 0
+          },
+          {
+            "name": "LeftButtonPressed",
+            "value": 1
+          },
+          {
+            "name": "LeftButtonReleased",
+            "value": 2
+          },
+          {
+            "name": "RightButtonPressed",
+            "value": 3
+          },
+          {
+            "name": "RightButtonReleased",
+            "value": 4
+          },
+          {
+            "name": "MiddleButtonPressed",
+            "value": 5
+          },
+          {
+            "name": "MiddleButtonReleased",
+            "value": 6
+          },
+          {
+            "name": "XButton1Pressed",
+            "value": 7
+          },
+          {
+            "name": "XButton1Released",
+            "value": 8
+          },
+          {
+            "name": "XButton2Pressed",
+            "value": 9
+          },
+          {
+            "name": "XButton2Released",
+            "value": 10
+          }
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c (external microsoft.ui.input.idl, outside the XamlOM extraction scope). Member names and numeric values copied exactly from Uno src/Uno.WinRT/Generated/3.0.0.0/Microsoft.UI.Input/PointerUpdateKind.cs and src/Uno.WinRT/UI/Input/PointerUpdateKind.cs (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Input.InputCursor",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Input.InputCursor",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "methods": [
+          {
+            "name": "CreateFromCoreCursor",
+            "is_static": true,
+            "params": [
+              {
+                "name": "coreCursor",
+                "type": "Windows.UI.Core.CoreCursor"
+              }
+            ],
+            "returns": "Microsoft.UI.Input.InputCursor"
+          },
+          {
+            "name": "Dispose",
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c (XamlOM declares Microsoft.UI.Input.InputCursor at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Input.cs:81-84 as [Imported(\"microsoft.ui.input.idl\")], outside the extraction scope). Members copied from Uno src/Uno.UI/Generated/3.0.0.0/Microsoft.UI.Input/InputCursor.cs; the model references it from UIElement.ProtectedCursor (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Input.InputSystemCursor",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Input.InputSystemCursor",
+        "kind": "class",
+        "base": "Microsoft.UI.Input.InputCursor",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "CursorShape",
+            "value_type": "Microsoft.UI.Input.InputSystemCursorShape",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "Create",
+            "is_static": true,
+            "params": [
+              {
+                "name": "type",
+                "type": "Microsoft.UI.Input.InputSystemCursorShape"
+              }
+            ],
+            "returns": "Microsoft.UI.Input.InputSystemCursor"
+          }
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c (external microsoft.ui.input.idl, outside the XamlOM extraction scope). Base class, read-only CursorShape and static Create copied from Uno src/Uno.UI/Generated/3.0.0.0/Microsoft.UI.Input/InputSystemCursor.cs (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Input.InputSystemCursorShape",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Input.InputSystemCursorShape",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Arrow",
+            "value": 0
+          },
+          {
+            "name": "Cross",
+            "value": 1
+          },
+          {
+            "name": "Hand",
+            "value": 3
+          },
+          {
+            "name": "Help",
+            "value": 4
+          },
+          {
+            "name": "IBeam",
+            "value": 5
+          },
+          {
+            "name": "SizeAll",
+            "value": 6
+          },
+          {
+            "name": "SizeNortheastSouthwest",
+            "value": 7
+          },
+          {
+            "name": "SizeNorthSouth",
+            "value": 8
+          },
+          {
+            "name": "SizeNorthwestSoutheast",
+            "value": 9
+          },
+          {
+            "name": "SizeWestEast",
+            "value": 10
+          },
+          {
+            "name": "UniversalNo",
+            "value": 11
+          },
+          {
+            "name": "UpArrow",
+            "value": 12
+          },
+          {
+            "name": "Wait",
+            "value": 13
+          },
+          {
+            "name": "Pin",
+            "value": 14
+          },
+          {
+            "name": "Person",
+            "value": 15
+          },
+          {
+            "name": "AppStarting",
+            "value": 16
+          }
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c (external microsoft.ui.input.idl, outside the XamlOM extraction scope). Member names and numeric values copied exactly from Uno src/Uno.UI/UI/Input/InputSystemCursorShape.cs and src/Uno.UI/Generated/3.0.0.0/Microsoft.UI.Input/InputSystemCursorShape.cs (value 2 is unused, matching WinUI CoreCursorType.Custom) (D-14, D-19)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Input.KeyboardAcceleratorCollection",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Input.KeyboardAcceleratorCollection",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c: XamlOM declares the internal collection at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Input.cs:1647-1661 (sealed, internal ctor), so the public extraction excluded it, while the model already types UIElement.KeyboardAccelerators with it (D-19). Added so the referenced collection type resolves."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Input.PointerCollection",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Input.PointerCollection",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c: XamlOM declares the internal collection at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Input.cs:706-720 (sealed, internal ctor), so the public extraction excluded it, while the model already types UIElement.PointerCaptures with it (D-19). Added so the referenced collection type resolves."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Input.InputScopeNameCollection",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Input.InputScopeNameCollection",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c: XamlOM declares the internal collection at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Input.cs:1589-1603 (sealed, internal ctor), so the public extraction excluded it, while the model already types InputScope.Names with it (D-19). Added so the referenced collection type resolves."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.UIElement",
+      "op": "set_member",
+      "member": "ProtectedCursor",
+      "value": {
+        "name": "ProtectedCursor",
+        "value_type": "Microsoft.UI.Input.InputCursor",
+        "flags": []
+      },
+      "reason": "WinUI IDL at winui@14364e6c src/dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes.idl:2339 declares `protected Microsoft.UI.Input.InputCursor ProtectedCursor;` and XamlOM declares it at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.cs:1161; the extractor omits protected members. Added as a property following the Control.DefaultStyleKey precedent so cursor resolution has a model entry (D-14, D-19)."
     }
   ]
 }

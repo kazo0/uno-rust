@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "2fcb4a55d32308ce",
+  "fingerprint": "331accc07a430a24",
   "types": [
     {
       "id": 22,
@@ -1084,6 +1084,41 @@
       "template_parts": []
     },
     {
+      "id": 981,
+      "name": "Microsoft.UI.Input.InputCursor",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [
+        {
+          "id": 4731,
+          "name": "CreateFromCoreCursor",
+          "is_static": true,
+          "params": [
+            {
+              "name": "coreCursor",
+              "type": "Windows.UI.Core.CoreCursor"
+            }
+          ],
+          "returns": "Microsoft.UI.Input.InputCursor"
+        },
+        {
+          "id": 4732,
+          "name": "Dispose",
+          "params": [],
+          "returns": "void"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 26,
       "name": "Microsoft.UI.Input.InputPointerSourceDeviceKinds",
       "kind": "enum",
@@ -1094,6 +1129,139 @@
       "methods": [],
       "overridables": [],
       "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 982,
+      "name": "Microsoft.UI.Input.InputSystemCursor",
+      "kind": "class",
+      "base": "Microsoft.UI.Input.InputCursor",
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4733,
+          "name": "CursorShape",
+          "value_type": "Microsoft.UI.Input.InputSystemCursorShape",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4734,
+          "name": "Create",
+          "is_static": true,
+          "params": [
+            {
+              "name": "type",
+              "type": "Microsoft.UI.Input.InputSystemCursorShape"
+            }
+          ],
+          "returns": "Microsoft.UI.Input.InputSystemCursor"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 983,
+      "name": "Microsoft.UI.Input.InputSystemCursorShape",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 4735,
+          "name": "AppStarting",
+          "value": 16
+        },
+        {
+          "id": 4736,
+          "name": "Arrow",
+          "value": 0
+        },
+        {
+          "id": 4737,
+          "name": "Cross",
+          "value": 1
+        },
+        {
+          "id": 4738,
+          "name": "Hand",
+          "value": 3
+        },
+        {
+          "id": 4739,
+          "name": "Help",
+          "value": 4
+        },
+        {
+          "id": 4740,
+          "name": "IBeam",
+          "value": 5
+        },
+        {
+          "id": 4741,
+          "name": "Person",
+          "value": 15
+        },
+        {
+          "id": 4742,
+          "name": "Pin",
+          "value": 14
+        },
+        {
+          "id": 4743,
+          "name": "SizeAll",
+          "value": 6
+        },
+        {
+          "id": 4744,
+          "name": "SizeNorthSouth",
+          "value": 8
+        },
+        {
+          "id": 4745,
+          "name": "SizeNortheastSouthwest",
+          "value": 7
+        },
+        {
+          "id": 4746,
+          "name": "SizeNorthwestSoutheast",
+          "value": 9
+        },
+        {
+          "id": 4747,
+          "name": "SizeWestEast",
+          "value": 10
+        },
+        {
+          "id": 4748,
+          "name": "UniversalNo",
+          "value": 11
+        },
+        {
+          "id": 4749,
+          "name": "UpArrow",
+          "value": 12
+        },
+        {
+          "id": 4750,
+          "name": "Wait",
+          "value": 13
+        }
+      ],
       "fields": [],
       "template_parts": []
     },
@@ -1150,6 +1318,358 @@
           "id": 194,
           "name": "Touch",
           "value": 0
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 984,
+      "name": "Microsoft.UI.Input.PointerPoint",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4751,
+          "name": "FrameId",
+          "value_type": "i32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4752,
+          "name": "IsInContact",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4753,
+          "name": "PointerDeviceType",
+          "value_type": "Microsoft.UI.Input.PointerDeviceType",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4754,
+          "name": "PointerId",
+          "value_type": "i32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4755,
+          "name": "Position",
+          "value_type": "Windows.Foundation.Point",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4756,
+          "name": "Properties",
+          "value_type": "Microsoft.UI.Input.PointerPointProperties",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4757,
+          "name": "Timestamp",
+          "value_type": "i64",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [
+        {
+          "id": 4758,
+          "name": "GetCurrentPoint",
+          "is_static": true,
+          "params": [
+            {
+              "name": "pointerId",
+              "type": "i32"
+            }
+          ],
+          "returns": "Microsoft.UI.Input.PointerPoint"
+        },
+        {
+          "id": 4759,
+          "name": "GetTransformedPoint",
+          "params": [
+            {
+              "name": "transform",
+              "type": "Microsoft.UI.Input.IPointerPointTransform"
+            }
+          ],
+          "returns": "Microsoft.UI.Input.PointerPoint"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 985,
+      "name": "Microsoft.UI.Input.PointerPointProperties",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 4760,
+          "name": "ContactRect",
+          "value_type": "Windows.Foundation.Rect",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4761,
+          "name": "IsBarrelButtonPressed",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4762,
+          "name": "IsCanceled",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4763,
+          "name": "IsEraser",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4764,
+          "name": "IsHorizontalMouseWheel",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4765,
+          "name": "IsInRange",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4766,
+          "name": "IsInverted",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4767,
+          "name": "IsLeftButtonPressed",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4768,
+          "name": "IsMiddleButtonPressed",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4769,
+          "name": "IsPrimary",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4770,
+          "name": "IsRightButtonPressed",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4771,
+          "name": "IsXButton1Pressed",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4772,
+          "name": "IsXButton2Pressed",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4773,
+          "name": "MouseWheelDelta",
+          "value_type": "i32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4774,
+          "name": "Orientation",
+          "value_type": "f32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4775,
+          "name": "PointerUpdateKind",
+          "value_type": "Microsoft.UI.Input.PointerUpdateKind",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4776,
+          "name": "Pressure",
+          "value_type": "f32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4777,
+          "name": "TouchConfidence",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4778,
+          "name": "Twist",
+          "value_type": "f32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4779,
+          "name": "XTilt",
+          "value_type": "f32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4780,
+          "name": "YTilt",
+          "value_type": "f32",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 986,
+      "name": "Microsoft.UI.Input.PointerUpdateKind",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 4781,
+          "name": "LeftButtonPressed",
+          "value": 1
+        },
+        {
+          "id": 4782,
+          "name": "LeftButtonReleased",
+          "value": 2
+        },
+        {
+          "id": 4783,
+          "name": "MiddleButtonPressed",
+          "value": 5
+        },
+        {
+          "id": 4784,
+          "name": "MiddleButtonReleased",
+          "value": 6
+        },
+        {
+          "id": 4785,
+          "name": "Other",
+          "value": 0
+        },
+        {
+          "id": 4786,
+          "name": "RightButtonPressed",
+          "value": 3
+        },
+        {
+          "id": 4787,
+          "name": "RightButtonReleased",
+          "value": 4
+        },
+        {
+          "id": 4788,
+          "name": "XButton1Pressed",
+          "value": 7
+        },
+        {
+          "id": 4789,
+          "name": "XButton1Released",
+          "value": 8
+        },
+        {
+          "id": 4790,
+          "name": "XButton2Pressed",
+          "value": 9
+        },
+        {
+          "id": 4791,
+          "name": "XButton2Released",
+          "value": 10
         }
       ],
       "fields": [],
@@ -35936,6 +36456,22 @@
       "template_parts": []
     },
     {
+      "id": 987,
+      "name": "Microsoft.UI.Xaml.Input.InputScopeNameCollection",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 615,
       "name": "Microsoft.UI.Xaml.Input.InputScopeNameValue",
       "kind": "enum",
@@ -36333,6 +36869,22 @@
           "args_type": "Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs"
         }
       ],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 988,
+      "name": "Microsoft.UI.Xaml.Input.KeyboardAcceleratorCollection",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
       "methods": [],
       "overridables": [],
       "enum_values": [],
@@ -37102,6 +37654,22 @@
           ]
         }
       ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 989,
+      "name": "Microsoft.UI.Xaml.Input.PointerCollection",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
       "events": [],
       "methods": [],
       "overridables": [],
@@ -49400,6 +49968,12 @@
           "flags": [
             "dp_handle_public"
           ]
+        },
+        {
+          "id": 4792,
+          "name": "ProtectedCursor",
+          "value_type": "Microsoft.UI.Input.InputCursor",
+          "flags": []
         },
         {
           "id": 4275,
