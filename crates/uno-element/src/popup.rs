@@ -95,6 +95,9 @@ pub(crate) struct PopupState {
     /// `DesiredPlacement`/`PlacementTarget` change or the popup closes (Popup_Partial.cpp:
     /// 1062-1067, 1163-1166, 189-191).
     calculated_placement: Option<(MajorPlacement, PreferredJustification)>,
+    /// `m_associatedFlyoutWeakRef` (`CPopup::AssociatedFlyout`, Popup.cpp:3803): the flyout
+    /// this popup belongs to, held weakly so the popup does not keep the flyout alive.
+    associated_flyout: Option<Weak<DependencyObject>>,
 }
 
 /// `Popup::MajorPlacementMode` (Popup_Partial.h:18-25).
@@ -133,6 +136,25 @@ fn create_popup(type_index: TypeIndex) -> Strong<DependencyObject> {
 /// Whether `element` is a `Popup`.
 pub(crate) fn is_popup(element: &DependencyObject) -> bool {
     element.type_index() == TypeIndex(TYPE_POPUP)
+}
+
+/// `CPopup::AssociatedFlyout` (Popup.cpp:3803): links the popup to the flyout that owns it.
+pub(crate) fn set_associated_flyout(
+    popup: &DependencyObject,
+    flyout: Option<&Strong<DependencyObject>>,
+) {
+    popup.class_data_mut::<PopupState, _>(|state| {
+        state.associated_flyout = flyout.map(|flyout| flyout.downgrade());
+    });
+}
+
+/// The flyout associated with `popup`, if it is still alive.
+pub(crate) fn associated_flyout(popup: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    popup
+        .class_data::<PopupState, _>(|state| {
+            state.associated_flyout.as_ref().and_then(Weak::upgrade)
+        })
+        .flatten()
 }
 
 fn open_root_state(popup: &DependencyObject) -> Option<Rc<ContentRootState>> {
@@ -280,8 +302,14 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 if !suppress {
                     raise_popup_event(&popup, EVENT_POPUP_OPENED);
                 }
+                if let Some(flyout) = associated_flyout(&popup) {
+                    crate::flyout_base::on_popup_opened(&flyout);
+                }
             } else {
                 close_popup(&popup, suppress);
+                if let Some(flyout) = associated_flyout(&popup) {
+                    crate::flyout_base::on_popup_closed(&flyout, suppress);
+                }
             }
         }
         PROP_POPUP_CHILD => popup_child_changed(&popup, change),
