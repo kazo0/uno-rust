@@ -9,7 +9,7 @@
       "name": "When_Projection_Shared_By_Style_Then_Discarded_Elements_Collected"
     },
     {
-      "disposition": "awaiting:05-25:popup: needs Popup style RenderTransform forwarding and popup lifetime/release on close (remaining popup tests, plan 05-25)",
+      "disposition": "n/a:uno-only GC regression (#25099) for Popup forwarding RenderTransform to its internal PopupPanel through a weak registration; the port has no PopupPanel, reads the Popup's RenderTransform through TransformToVisual when placing the child (crates/uno-element/tests/popup.rs popup_offsets_follow_popup_render_transform_at_scale), and Rust ownership replaces GC collection",
       "name": "When_RenderTransform_Shared_By_Popup_Style_Then_Discarded_Popups_Collected"
     },
     {

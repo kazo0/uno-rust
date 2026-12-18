@@ -305,6 +305,16 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
     let mut handled_should_not_impede_text_input = false;
     if accelerator_key_valid {
         let mut class_handler = |element: &Strong<DependencyObject>, args: &mut RoutedEventArgs| {
+            // `CPopup::OnKeyDown` -> `ClosePopupOnKeyEventIfNecessary` (Popup.cpp:3435-3445,
+            // 3558-3578; Uno `Popup.OnKeyDown`, Popup.cs:96-110): Escape raised on the popup
+            // closes it and is handled, regardless of light dismiss.
+            if event.key == VIRTUAL_KEY_ESCAPE
+                && crate::popup::is_popup(element)
+                && crate::popup::handle_escape_key_down(element)
+            {
+                args.set_handled(true);
+                return;
+            }
             let (handled, should_not_impede) =
                 crate::keyboard_accelerator_utility::process_keyboard_accelerators(
                     event.key,

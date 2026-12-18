@@ -92,6 +92,33 @@ impl VisualTreeHelper {
         results.retain(|element| is_self_or_descendant(element, subtree));
         results
     }
+
+    /// `VisualTreeHelper.GetOpenPopups(Window)` (`VisualTreeHelper.cpp:168-187`,
+    /// `GetOpenPopupsStatic` :658-693): the open popups of the root's popup root, most recently
+    /// opened first. WinUI takes a `Window`; the port has no `Window` type yet, so the content
+    /// root (the window's one visual tree) is the argument.
+    pub fn get_open_popups(root: &crate::content_root::ContentRoot) -> Vec<Strong<DependencyObject>> {
+        open_popups_topmost_first(root.state())
+    }
+
+    /// `VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot)` (`VisualTreeHelper.cpp:191-207`):
+    /// the open popups of `xaml_root`'s popup root, most recently opened first.
+    pub fn get_open_popups_for_xaml_root(
+        xaml_root: &crate::xaml_root::XamlRoot,
+    ) -> Vec<Strong<DependencyObject>> {
+        open_popups_topmost_first(xaml_root.state())
+    }
+}
+
+/// `CPopupRoot::GetOpenPopups` (Popup.cpp) returns `m_pOpenPopups` most recent first
+/// (`VisualTreeHelper.cpp:681-691` appends them in that order); the popup root's open list is
+/// kept in opening order (oldest first), so it is reversed here.
+fn open_popups_topmost_first(
+    state: &crate::content_root::ContentRootState,
+) -> Vec<Strong<DependencyObject>> {
+    let mut popups = crate::popup_root::open_popups(state);
+    popups.reverse();
+    popups
 }
 
 /// The top of `element`'s parent chain: the visual root the host coordinates are relative to.
