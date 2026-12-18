@@ -2,6 +2,7 @@
 //! uno-binding and uno-element. Objects are code-built; the loader-driven versions arrive in
 //! 06-04.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -14,14 +15,18 @@ use uno_element::{
     Border, ContentControl, Control, ControlTemplate, TemplateBinding, TemplateContext,
     TemplateFactory,
 };
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::dynamic_metadata::{register_property, register_type};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_info};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_CONTROL_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_FRAMEWORKELEMENT_NAME, PROP_FRAMEWORKELEMENT_TAG, PROP_SETTER_VALUE,
-    PROP_SOLIDCOLORBRUSH_COLOR, TYPE_BUTTON, TYPE_CONTROL,
+    PROP_SOLIDCOLORBRUSH_COLOR, TYPE_BUTTON, TYPE_CONTROL, TYPE_MARKUPEXTENSION, VALUE_KIND_STRING,
 };
 use uno_props::namescope;
-use uno_props::{DependencyObject, MarkupExtensionError, SolidColorBrush, StructValue, Theme, Value};
+use uno_props::{
+    ClassVTable, DependencyObject, MarkupExtensionError, MarkupServiceProvider, SolidColorBrush,
+    StructValue, Theme, Value,
+};
 use uno_styling::framework_theming::{self, FixedSystemSettings, register_theme_root};
 use uno_styling::{ResourceDictionary, ResourceKey, ResourceScope, Setter};
 use uno_types::Color;
@@ -440,5 +445,153 @@ fn malformed_markup_returns_positioned_errors() {
     assert_eq!(
         resolve_markup_extension(&parse("{UnknownExtension X}"), &mut ctx),
         Err(MarkupExtensionError::UnknownExtension("UnknownExtension".to_owned()))
+    );
+}
+
+// --- custom MarkupExtension --------------------------------------------------------------
+
+/// What the test extension saw through its service provider.
+#[derive(Default)]
+struct Seen {
+    target: Option<Strong<DependencyObject>>,
+    property: Option<PropertyIndex>,
+    root: Option<Strong<DependencyObject>>,
+    named: Option<Strong<DependencyObject>>,
+}
+
+thread_local! {
+    static SEEN: RefCell<Seen> = RefCell::new(Seen::default());
+}
+
+/// `UpperExtension.ProvideValue`: upper-cases its positional argument and appends `Suffix`;
+/// `fail` is an error and `unset` is `DependencyProperty.UnsetValue`.
+fn upper_provide_value(
+    extension: &DependencyObject,
+    services: &mut dyn MarkupServiceProvider,
+) -> Result<Option<Value>, MarkupExtensionError> {
+    SEEN.with(|seen| {
+        *seen.borrow_mut() = Seen {
+            target: services.target_object(),
+            property: services.target_property(),
+            root: services.root_object(),
+            named: services.resolve_name("root"),
+        };
+    });
+    let argument = match services.positional_arguments().first() {
+        Some(Value::Str(text)) => text.to_string(),
+        _ => String::new(),
+    };
+    match argument.as_str() {
+        "fail" => return Err(MarkupExtensionError::ProvideValueFailed("boom".to_owned())),
+        "unset" => return Ok(None),
+        _ => {}
+    }
+    let suffix = property_by_name(extension.type_index(), "Suffix")
+        .map(|suffix| extension.get_value(suffix));
+    let suffix = match suffix {
+        Some(Value::Str(text)) => text.to_string(),
+        _ => String::new(),
+    };
+    Ok(Some(str_value(&format!("{}{suffix}", argument.to_uppercase()))))
+}
+
+static UPPER_EXTENSION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_MARKUPEXTENSION),
+    provide_value: Some(upper_provide_value),
+    ..ClassVTable::EMPTY
+};
+
+/// The host's activation hook: test types ending in `UpperExtension` get the test vtable.
+fn activate_test_type(type_index: TypeIndex) -> Option<Strong<DependencyObject>> {
+    let info = type_info(type_index)?;
+    info.name()
+        .ends_with("UpperExtension")
+        .then(|| DependencyObject::with_type(type_index, &UPPER_EXTENSION_VTABLE))
+}
+
+fn register_upper_extension(name: &str) {
+    let ty = register_type(name, TypeIndex(TYPE_MARKUPEXTENSION)).expect("type");
+    register_property(ty, "Suffix", VALUE_KIND_STRING, 0, 0).expect("Suffix");
+}
+
+#[test]
+fn custom_extension_receives_the_service_provider_and_arguments() {
+    register_upper_extension("Tests.Markup.UpperExtension");
+    let root = Border::create();
+    namescope::ensure_name_scope(&root);
+    namescope::register_name(&root, "root", &root).expect("register");
+    let target = Border::create();
+    target.set_parent(Some(&root));
+    let namespaces = [("local".to_owned(), "using:Tests.Markup".to_owned())];
+    let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
+    ctx.root = Some(root.clone());
+    ctx.namespaces = &namespaces;
+    ctx.activate_host_type = Some(activate_test_type);
+    apply_markup_extension(&parse("{local:Upper hello, Suffix=!}"), &mut ctx).expect("applies");
+    assert_eq!(target.get_value(tag()), str_value("HELLO!"));
+
+    SEEN.with(|seen| {
+        let seen = seen.borrow();
+        assert!(seen.target.as_ref().is_some_and(|t| t.ptr_eq(&target)));
+        assert_eq!(seen.property, Some(tag()));
+        assert!(seen.root.as_ref().is_some_and(|r| r.ptr_eq(&root)));
+        assert!(seen.named.as_ref().is_some_and(|n| n.ptr_eq(&root)));
+    });
+
+    // The full type name with its `Extension` suffix resolves too.
+    apply_markup_extension(&parse("{local:UpperExtension again}"), &mut ctx).expect("applies");
+    assert_eq!(target.get_value(tag()), str_value("AGAIN"));
+}
+
+#[test]
+fn custom_extension_in_the_default_namespace_resolves_by_bare_name() {
+    register_upper_extension("Microsoft.UI.Xaml.Markup.BareUpperExtension");
+    let target = Border::create();
+    let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
+    ctx.activate_host_type = Some(activate_test_type);
+    apply_markup_extension(&parse("{BareUpper x}"), &mut ctx).expect("applies");
+    assert_eq!(target.get_value(tag()), str_value("X"));
+}
+
+#[test]
+fn custom_extension_errors_and_unset_values() {
+    register_upper_extension("Tests.Errors.UpperExtension");
+    let target = Border::create();
+    target.set_value(tag(), str_value("before")).expect("Tag");
+    let namespaces = [("local".to_owned(), "using:Tests.Errors".to_owned())];
+    let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
+    ctx.namespaces = &namespaces;
+    ctx.activate_host_type = Some(activate_test_type);
+    assert_eq!(
+        apply_markup_extension(&parse("{local:Upper fail}"), &mut ctx),
+        Err(MarkupExtensionError::ProvideValueFailed("boom".to_owned()))
+    );
+    apply_markup_extension(&parse("{local:Upper unset}"), &mut ctx).expect("unset is not an error");
+    assert_eq!(target.get_value(tag()), str_value("before"), "UnsetValue leaves the property");
+    assert!(matches!(
+        apply_markup_extension(&parse("{local:Upper x, NoSuchArgument=1}"), &mut ctx),
+        Err(MarkupExtensionError::InvalidArgument(_))
+    ));
+}
+
+#[test]
+fn types_that_are_not_markup_extensions_are_typed_errors() {
+    let mut ctx = MarkupContext::new(Border::create(), Some(tag()));
+    assert_eq!(
+        apply_markup_extension(&parse("{Border}"), &mut ctx),
+        Err(MarkupExtensionError::NotAMarkupExtension("Border".to_owned()))
+    );
+
+    // A MarkupExtension subclass with no provide_value slot (no host vtable).
+    register_type("Tests.NoSlot.PlainExtension", TypeIndex(TYPE_MARKUPEXTENSION)).expect("type");
+    let namespaces = [("local".to_owned(), "using:Tests.NoSlot".to_owned())];
+    ctx.namespaces = &namespaces;
+    assert_eq!(
+        apply_markup_extension(&parse("{local:Plain}"), &mut ctx),
+        Err(MarkupExtensionError::NotAMarkupExtension("local:Plain".to_owned()))
+    );
+    assert_eq!(
+        apply_markup_extension(&parse("{local:Missing}"), &mut ctx),
+        Err(MarkupExtensionError::UnknownExtension("local:Missing".to_owned()))
     );
 }

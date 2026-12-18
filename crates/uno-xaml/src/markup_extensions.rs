@@ -326,6 +326,11 @@ pub struct MarkupContext<'a> {
     pub target_type: Option<TypeIndex>,
     /// `(prefix, uri)` declarations in scope (an empty prefix is the default namespace).
     pub namespaces: &'a [(String, String)],
+    /// The host's activation hook for its own types (a Rust or foreign `MarkupExtension`
+    /// subclass with its own vtable), tried before `uno_element::activate_type`.
+    // ponytail: per-context fn pointer until ABI-04 adds the foreign-vtable hook to
+    // `activation::find_vtable`; then this field can go.
+    pub activate_host_type: Option<fn(TypeIndex) -> Option<Strong<DependencyObject>>>,
 }
 
 impl<'a> MarkupContext<'a> {
@@ -340,6 +345,7 @@ impl<'a> MarkupContext<'a> {
             template: None,
             target_type: None,
             namespaces: &[],
+            activate_host_type: None,
         }
     }
 

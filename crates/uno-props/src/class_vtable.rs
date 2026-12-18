@@ -23,6 +23,7 @@ use uno_types::{PointF, RectF, SizeF};
 use crate::collection::CollectionSource;
 use crate::dependency_object::DependencyObject;
 use crate::dependency_property::{PropertyChange, PropertyError};
+use crate::markup_service::ProvideValueFn;
 use crate::value::Value;
 
 /// Allocates an instance of a class for a given object type index.
@@ -166,6 +167,10 @@ pub struct ClassVTable {
     /// against the element's own content. Not chained automatically;
     /// [`ClassVTable::find_hit_test_local`] finds the nearest override on the base chain.
     pub hit_test_local: Option<HitTestLocalFn>,
+    /// `MarkupExtension.ProvideValue(IXamlServiceProvider)` (XAML-02): a `MarkupExtension`
+    /// subclass provides its value from a minimal service provider. Not chained automatically;
+    /// [`ClassVTable::find_provide_value`] finds the nearest override on the base chain.
+    pub provide_value: Option<ProvideValueFn>,
 }
 
 impl ClassVTable {
@@ -194,6 +199,7 @@ impl ClassVTable {
         collection: None,
         overrides: None,
         hit_test_local: None,
+        provide_value: None,
     };
 
     /// Every `T` overrides table on this class and its base chain, most derived first. A
@@ -319,6 +325,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.hit_test_local {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `provide_value` slot on this class or its base chain.
+    pub fn find_provide_value(&self) -> Option<ProvideValueFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.provide_value {
                 return Some(hook);
             }
             class = class.base?;
