@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::node::SourcePos;
+
 /// A XAML parse failure with its position. `Display` is `file:line:column: message`.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct XamlParseError {
@@ -9,6 +11,18 @@ pub struct XamlParseError {
     pub line: u32,
     pub column: u32,
     pub message: String,
+}
+
+impl XamlParseError {
+    /// An error at `pos` in `file`.
+    pub fn new(file: &str, pos: SourcePos, message: impl Into<String>) -> XamlParseError {
+        XamlParseError {
+            file: file.to_owned(),
+            line: pos.line,
+            column: pos.column,
+            message: message.into(),
+        }
+    }
 }
 
 impl fmt::Display for XamlParseError {

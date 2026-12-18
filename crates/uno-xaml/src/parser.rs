@@ -13,13 +13,18 @@
 //! - bare children and text of an object go to its content property, opened implicitly;
 //! - `x:` attributes become `Directive` nodes;
 //! - anything the schema cannot resolve keeps its raw name and is recorded in
-//!   `XamlDocument::unknowns` (D-04).
+//!   `XamlDocument::unknowns` (D-04);
+//! - conditional XAML (XAML-03) is decided first: an element or attribute in a skipped
+//!   namespace (a false conditional predicate, or a `mc:Ignorable` namespace) is dropped with
+//!   its subtree before any type or property lookup.
 
 use uno_meta::metadata_api::TypeIndex;
 
 use crate::context::ParseOptions;
 use crate::error::XamlParseError;
-use crate::namespace::{self, XamlNamespace};
+use crate::namespace::{
+    self, ConditionalScope, Inclusion, MARKUP_COMPATIBILITY_NAMESPACE, XamlNamespace,
+};
 use crate::node::{DirectiveKind, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode};
 use crate::scanner::{self, Token};
 use crate::type_registry;
@@ -37,17 +42,55 @@ pub fn parse_with_options(
     opts: &ParseOptions,
 ) -> Result<XamlDocument, XamlParseError> {
     let tokens = scanner::scan(text, file, opts)?;
+    let mut scope = ConditionalScope::new(opts.profile);
+    root_ignorable(&tokens, &mut scope);
     let mut parser = Parser {
         doc: XamlDocument {
             file: file.to_owned(),
             ..XamlDocument::default()
         },
         stack: Vec::new(),
+        scope,
+        skipping: 0,
     };
     for token in tokens {
-        parser.token(token);
+        parser.token(token)?;
     }
     Ok(parser.doc)
+}
+
+/// Reads the root element's `mc:Ignorable` before anything is resolved: WinUI's scanner
+/// pre-processes the first element's attributes for the same reason.
+fn root_ignorable(tokens: &[Token], scope: &mut ConditionalScope) {
+    let Some(start) = tokens
+        .iter()
+        .position(|t| matches!(t, Token::StartTag { .. }))
+    else {
+        return;
+    };
+    let Token::StartTag { decls, .. } = &tokens[start] else {
+        return;
+    };
+    for token in &tokens[start + 1..] {
+        let Token::Attribute {
+            ns, local, value, ..
+        } = token
+        else {
+            break;
+        };
+        if is_ignorable_attribute(ns.as_deref(), local) {
+            scope.ignore_prefixes(value, decls);
+        }
+    }
+}
+
+fn is_ignorable_attribute(ns: Option<&str>, local: &str) -> bool {
+    ns == Some(MARKUP_COMPATIBILITY_NAMESPACE) && local == "Ignorable"
+}
+
+/// The prefix of a qualified name as written (`win` in `win:Margin`).
+fn prefix_of(raw: &str) -> Option<&str> {
+    raw.split_once(':').map(|(p, _)| p)
 }
 
 /// An open element.
@@ -65,6 +108,9 @@ enum Frame {
 struct Parser {
     doc: XamlDocument,
     stack: Vec<Frame>,
+    scope: ConditionalScope,
+    /// Depth inside a skipped element; while non-zero every token is dropped.
+    skipping: usize,
 }
 
 impl Parser {
@@ -76,7 +122,19 @@ impl Parser {
         });
     }
 
-    fn token(&mut self, token: Token) {
+    fn error(&self, pos: SourcePos, message: String) -> XamlParseError {
+        XamlParseError::new(&self.doc.file, pos, message)
+    }
+
+    fn token(&mut self, token: Token) -> Result<(), XamlParseError> {
+        if self.skipping > 0 {
+            match token {
+                Token::StartTag { .. } => self.skipping += 1,
+                Token::EndTag => self.skipping -= 1,
+                _ => {}
+            }
+            return Ok(());
+        }
         match token {
             Token::StartTag {
                 ns,
@@ -86,8 +144,24 @@ impl Parser {
                 decls,
                 ..
             } => {
+                // A malformed conditional namespace fails at its declaration, used or not.
+                for decl in &decls {
+                    self.scope
+                        .evaluate_uri(&decl.uri)
+                        .map_err(|m| self.error(decl.pos, m))?;
+                }
+                let ns = match self
+                    .scope
+                    .decide(prefix_of(&raw), ns.as_deref())
+                    .map_err(|m| self.error(pos, m))?
+                {
+                    Inclusion::Skip => {
+                        self.skipping = 1;
+                        return Ok(());
+                    }
+                    Inclusion::Keep(uri) => namespace::classify(uri),
+                };
                 self.doc.namespaces.extend(decls);
-                let ns = namespace::classify(ns.as_deref());
                 let in_object = matches!(self.stack.last(), Some(Frame::Object { .. }));
                 match local.split_once('.') {
                     Some((owner, member)) if in_object => {
@@ -107,7 +181,20 @@ impl Parser {
                 value,
                 pos,
                 ..
-            } => self.attribute(ns.as_deref(), &local, raw, value, pos),
+            } => {
+                // `mc:Ignorable` on the root was consumed by `root_ignorable`.
+                if self.stack.len() == 1 && is_ignorable_attribute(ns.as_deref(), &local) {
+                    return Ok(());
+                }
+                match self
+                    .scope
+                    .decide(prefix_of(&raw), ns.as_deref())
+                    .map_err(|m| self.error(pos, m))?
+                {
+                    Inclusion::Skip => {}
+                    Inclusion::Keep(uri) => self.attribute(uri, &local, raw, value, pos),
+                }
+            }
             Token::Text { text, pos, .. } => {
                 let text = collapse_whitespace(&text);
                 if !text.is_empty() {
@@ -127,6 +214,7 @@ impl Parser {
             },
             Token::Comment { .. } => {}
         }
+        Ok(())
     }
 
     fn start_object(&mut self, ns: XamlNamespace<'_>, local: &str, raw: String, pos: SourcePos) {
@@ -261,8 +349,9 @@ impl Parser {
                 type_registry::resolve_type(class, owner_name)
                     .and_then(|t| type_registry::resolve_property(t, member))
             }
-            // A plain member of the element's own type; only unprefixed attributes qualify.
-            (None, XamlNamespace::Presentation) if ns.is_none() => {
+            // A plain member of the element's own type: unprefixed, or prefixed with a (kept
+            // conditional) alias of the presentation namespace (`contract7Present:Margin`).
+            (None, XamlNamespace::Presentation) => {
                 owner.and_then(|o| type_registry::resolve_property(o, local))
             }
             _ => None,
