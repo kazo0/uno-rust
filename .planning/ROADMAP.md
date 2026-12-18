@@ -219,7 +219,7 @@ Plans:
   3. A storyboard on the fake clock honours BeginTime, Duration, AutoReverse, RepeatBehavior, FillBehavior, SpeedRatio, Pause, Seek and Completed; animated values sit at the animation precedence level and revert to the base value when the animation stops; the theme animations and transitions used by the Fluent templates run.
   4. A templated control built from code shows `TemplateBinding` flow, `OnApplyTemplate` after first Measure, `GetTemplateChild` by WinUI part name and `TemplateSettings` values. `GoToState` applies the state's setters, storyboards and transitions and raises CurrentStateChanging and CurrentStateChanged. A missing part or state degrades as WinUI does and fails the build in strict CI mode. A DataTemplate chosen by a DataTemplateSelector realises content for a bound item.
   5. `{Binding}` with dotted paths, indexers, all modes, converters, `RelativeSource` (Self, TemplatedParent), FallbackValue, TargetNullValue and UpdateSourceTrigger follows property-change and observable-collection notifications, and a broken path reports a binding diagnostic instead of failing silently.
-**Plans**: 14/14 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files)
+**Plans**: 14/18 plans executed (wave-parallelised; the workspace `Cargo.toml` and the shared `uno-props`/`uno-element` seams land once in 04-01 so later plans touch disjoint files; gap closure 04-15..04-18 after verification and review)
 
 Plans:
 **Wave 1**
@@ -255,6 +255,12 @@ Plans:
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [x] 04-14-PLAN.md — Phase integration suites: template-internal theme flips, state-change suite with transitions and theme animations, strict-diagnostics suites (D-06), full phase gate + VALIDATION map (RES-02, RES-05, TMPL-04, ANIM-03)
+
+**Gap closure** *(from 04-VERIFICATION.md and 04-REVIEW.md; owner decisions G-01, G-02; wave 1 = 04-15, 04-16, 04-18; wave 2 = 04-17)*
+- [ ] 04-15-PLAN.md — Fix CR-01: animated ThemeResource setter unregisters by its own theme-listener token, with a token-sweeping regression test (RES-02, RES-05)
+- [ ] 04-16-PLAN.md — Fix WR-01, WR-04, WR-05: Storyboard non-timeline guard and failed-Begin unenrolment; BindingExpression DataContext observer release on drop/unparent (BIND-01, ANIM-01)
+- [ ] 04-17-PLAN.md — Raise the windows size budget to the measured 4,011,008 bytes (G-01), re-run the full gate, flip review dispositions (RES-02, RES-05)
+- [ ] 04-18-PLAN.md — Fix WR-02, WR-03: cancel an in-flight delete leave on re-add; prune dead PointerUp completion links (ANIM-03)
 
 ### Phase 5: Input, Focus, Gestures and Popups
 **Goal**: Pointer, touch, pen, keyboard, focus and IME input reach elements through hit testing and routed events exactly as in WinUI, with a manipulation engine and a popup layer ready for the controls, and the pump-driven host contract complete.
