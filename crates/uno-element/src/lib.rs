@@ -293,6 +293,7 @@ pub mod input_cursor;
 pub mod input_manager;
 pub mod keyboard;
 pub mod keyboard_accelerator;
+pub mod key_tip_automatic_placement_algorithm;
 pub(crate) mod key_tip_manager;
 pub mod keyboard_accelerator_utility;
 pub mod key_state;

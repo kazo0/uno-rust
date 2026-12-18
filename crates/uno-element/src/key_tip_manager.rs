@@ -38,54 +38,27 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
-    PROP_BORDER_PADDING, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
-    PROP_TEXTBLOCK_FOREGROUND, PROP_UIELEMENT_ACCESSKEY, PROP_UIELEMENT_ISHITTESTVISIBLE,
-    PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_KEYTIPPLACEMENTMODE,
+    PROP_BORDER_PADDING, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_TEXTBLOCK_FONTFAMILY,
+    PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND, PROP_UIELEMENT_ACCESSKEY,
+    PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_ISTABSTOP,
+    PROP_UIELEMENT_KEYTIPHORIZONTALOFFSET, PROP_UIELEMENT_KEYTIPPLACEMENTMODE,
+    PROP_UIELEMENT_KEYTIPTARGET, PROP_UIELEMENT_KEYTIPVERTICALOFFSET,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{SizeF, Thickness};
 
 use crate::border::Border;
 use crate::content_root::{ContentRoot, ContentRootState, root_state_for_element};
+use crate::focus_properties;
 use crate::font_family::FontFamily;
 use crate::framework_element::FrameworkElement;
+use crate::key_tip_automatic_placement_algorithm::{
+    self as algorithm, AUTO, HIDDEN, KeyTipPlacement, RectBounds,
+};
+use crate::live_tree::children_of;
 use crate::popup::{self, Popup};
 use crate::text_block::TextBlock;
-use crate::ui_element::UIElement;
-
-/// `KeyTipPlacementMode.Auto` (API model enum value 0).
-pub(crate) const PLACEMENT_AUTO: i64 = 0;
-/// `KeyTipPlacementMode.Bottom`.
-pub(crate) const PLACEMENT_BOTTOM: i64 = 1;
-/// `KeyTipPlacementMode.Top`.
-pub(crate) const PLACEMENT_TOP: i64 = 2;
-/// `KeyTipPlacementMode.Left`.
-pub(crate) const PLACEMENT_LEFT: i64 = 3;
-/// `KeyTipPlacementMode.Right`.
-pub(crate) const PLACEMENT_RIGHT: i64 = 4;
-/// `KeyTipPlacementMode.Center`.
-pub(crate) const PLACEMENT_CENTER: i64 = 5;
-/// `KeyTipPlacementMode.Hidden`.
-pub(crate) const PLACEMENT_HIDDEN: i64 = 6;
-
-/// `XRECTF_RB` (minxcptypes.h:242-250): a left/top/right/bottom rectangle in DIPs.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct RectBounds {
-    pub(crate) left: f32,
-    pub(crate) top: f32,
-    pub(crate) right: f32,
-    pub(crate) bottom: f32,
-}
-
-impl RectBounds {
-    /// The zero rectangle (`{}` / `EmptyRectF`).
-    pub(crate) const ZERO: RectBounds = RectBounds {
-        left: 0.0,
-        top: 0.0,
-        right: 0.0,
-        bottom: 0.0,
-    };
-}
+use crate::ui_element::{UIElement, is_ui_element};
 
 /// The seven `KeyTip*` theme values resolved for one theme dictionary (D-11).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -189,6 +162,11 @@ struct KeyTipEntry {
     object_bounds: RectBounds,
     keytip_bounds: RectBounds,
     placement_mode: i64,
+    horizontal_offset: f32,
+    vertical_offset: f32,
+    is_right_to_left: bool,
+    manually_positioned: bool,
+    aligned_with_manually_positioned: bool,
     placement_mode_initialized: bool,
     /// Whether a popup was shown for this entry before it was hidden (the port's stand-in for
     /// upstream's `it.Popup != nullptr` when a filtering show inherits the placement mode).
@@ -203,7 +181,12 @@ impl Default for KeyTipEntry {
             state: EntryState::Normal,
             object_bounds: RectBounds::ZERO,
             keytip_bounds: RectBounds::ZERO,
-            placement_mode: PLACEMENT_AUTO,
+            placement_mode: AUTO,
+            horizontal_offset: 0.0,
+            vertical_offset: 0.0,
+            is_right_to_left: false,
+            manually_positioned: false,
+            aligned_with_manually_positioned: false,
             placement_mode_initialized: false,
             had_popup: false,
         }
@@ -262,7 +245,7 @@ pub(crate) fn show_auto_key_tip_for_element(
     let Some(root_state) = root_state_for_element(element) else {
         return;
     };
-    let mut old_placement_mode = PLACEMENT_AUTO;
+    let mut old_placement_mode = AUTO;
     let mut placement_mode_from_filtering = false;
     let mut manager = root_state.key_tip_manager().borrow_mut();
     for entry in manager.key_tips.iter_mut() {
@@ -361,6 +344,9 @@ enum CreatedKeyTip {
         placement_mode: i64,
         object_bounds: RectBounds,
         keytip_bounds: RectBounds,
+        horizontal_offset: f32,
+        vertical_offset: f32,
+        is_right_to_left: bool,
     },
 }
 
@@ -377,12 +363,13 @@ fn create_key_tip(
     } else {
         placement_mode_of(owner)
     };
-    if placement_mode == PLACEMENT_HIDDEN {
+    if placement_mode == HIDDEN {
         // Don't show a KeyTip, no need to make the popup.
         return CreatedKeyTip::Hidden { placement_mode };
     }
 
-    let object_bounds = element_root_bounds(owner);
+    let target = key_tip_target(owner);
+    let object_bounds = element_root_bounds(&target);
     if object_bounds.right <= object_bounds.left || object_bounds.bottom <= object_bounds.top {
         // The element is clipped out, don't show a KeyTip.
         return CreatedKeyTip::NotShown { placement_mode };
@@ -464,14 +451,45 @@ fn create_key_tip(
         placement_mode,
         object_bounds,
         keytip_bounds,
+        horizontal_offset: f64_property(owner, PROP_UIELEMENT_KEYTIPHORIZONTALOFFSET) as f32,
+        vertical_offset: f64_property(owner, PROP_UIELEMENT_KEYTIPVERTICALOFFSET) as f32,
+        is_right_to_left: is_right_to_left(owner),
     }
+}
+
+/// Reads an `f64` dependency property, defaulting to `0.0`.
+fn f64_property(element: &DependencyObject, property: u32) -> f64 {
+    match element.get_value(PropertyIndex(property)) {
+        Value::F64(value) => value,
+        _ => 0.0,
+    }
+}
+
+/// `CUIElement::IsRightToLeft`: the element's effective `FlowDirection` is RightToLeft.
+fn is_right_to_left(element: &DependencyObject) -> bool {
+    matches!(
+        element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1)
+    )
+}
+
+/// `BoundsHelper::GetKeyTipTargetNoRef` (KeyTipManager.cpp:303-335): `KeyTipTarget` when set,
+/// else the owner itself. (WinUI also checks `Control.TemplateKeyTipTarget`; Phase 5 has no
+/// templates, D-11.)
+fn key_tip_target(owner: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    if let Value::Object(target) = owner.get_value(PropertyIndex(PROP_UIELEMENT_KEYTIPTARGET))
+        && is_ui_element(&target)
+    {
+        return target;
+    }
+    owner.clone()
 }
 
 /// `UIElement.KeyTipPlacementMode` (default `Auto`).
 fn placement_mode_of(owner: &DependencyObject) -> i64 {
     match owner.get_value(PropertyIndex(PROP_UIELEMENT_KEYTIPPLACEMENTMODE)) {
         Value::Enum(mode) => mode,
-        _ => PLACEMENT_AUTO,
+        _ => AUTO,
     }
 }
 
@@ -535,41 +553,25 @@ fn element_root_bounds(element: &Strong<DependencyObject>) -> RectBounds {
     bounds
 }
 
-/// Default (non-Auto) placement: the KeyTip rectangle relative to the owner's bounds
-/// (`GetKeyTipPosition`, KeytipAutomaticPlacementAlgorithm.cpp:176-249, for the explicit modes).
-fn place_explicit(owner: RectBounds, keytip: RectBounds, position: i64) -> RectBounds {
-    let keytip_width = keytip.right - keytip.left;
-    let keytip_height = keytip.bottom - keytip.top;
-    if keytip_width == 0.0 || keytip_height == 0.0 {
-        return RectBounds::ZERO;
+/// `BoundsHelper::GetFocusableElementBounds` (KeyTipManager.cpp:213-301): the root-space
+/// bounds of every focusable element in the tree (the automatic placement algorithm avoids
+/// occluding them). TextElement bounds are not collected: Phase 5 has no text-element owners.
+fn focusable_element_bounds(root_visual: &Strong<DependencyObject>) -> Vec<RectBounds> {
+    let mut bounds = Vec::new();
+    let mut stack: Vec<Strong<DependencyObject>> = vec![root_visual.clone()];
+    while let Some(element) = stack.pop() {
+        let children = children_of(&element);
+        for child in children.into_iter().rev() {
+            let child_is_ui_element = is_ui_element(&child);
+            if child_is_ui_element && focus_properties::is_focusable(&child) {
+                bounds.push(element_root_bounds(&child));
+            }
+            if !child_is_ui_element || focus_properties::is_visible(&child) {
+                stack.push(child);
+            }
+        }
     }
-    let mut result = RectBounds::ZERO;
-    match position {
-        PLACEMENT_LEFT => {
-            result.left = owner.left - keytip_width;
-            result.top = (owner.top + owner.bottom) / 2.0 - keytip_height / 2.0;
-        }
-        PLACEMENT_RIGHT => {
-            result.left = owner.right;
-            result.top = (owner.top + owner.bottom) / 2.0 - keytip_height / 2.0;
-        }
-        PLACEMENT_TOP => {
-            result.left = (owner.left + owner.right) / 2.0 - keytip_width / 2.0;
-            result.top = owner.top - keytip_height;
-        }
-        PLACEMENT_BOTTOM => {
-            result.left = (owner.left + owner.right) / 2.0 - keytip_width / 2.0;
-            result.top = owner.bottom;
-        }
-        PLACEMENT_CENTER => {
-            result.left = (owner.left + owner.right) / 2.0 - keytip_width / 2.0;
-            result.top = (owner.top + owner.bottom) / 2.0 - keytip_height / 2.0;
-        }
-        _ => return RectBounds::ZERO,
-    }
-    result.right = result.left + keytip_width;
-    result.bottom = result.top + keytip_height;
-    result
+    bounds
 }
 
 /// Creates and places this root's KeyTips (`KeyTipManager::Execute`, KeyTipManager.cpp:458-568):
@@ -660,6 +662,9 @@ pub(crate) fn update_key_tips(root: &ContentRoot) -> bool {
                 placement_mode,
                 object_bounds,
                 keytip_bounds,
+                horizontal_offset,
+                vertical_offset,
+                is_right_to_left,
             } => {
                 entry.popup = Some(popup);
                 entry.state = EntryState::Normal;
@@ -667,18 +672,66 @@ pub(crate) fn update_key_tips(root: &ContentRoot) -> bool {
                 entry.placement_mode = placement_mode;
                 entry.object_bounds = object_bounds;
                 entry.keytip_bounds = keytip_bounds;
+                entry.horizontal_offset = horizontal_offset;
+                entry.vertical_offset = vertical_offset;
+                entry.is_right_to_left = is_right_to_left;
                 changed = true;
             }
         }
     }
 
-    // Place each KeyTip and apply the resulting popup offsets (KeyTipManager.cpp:508-566).
+    // Refresh each shown KeyTip's owner bounds from the current layout (the KeyTip follows its
+    // owner when layout moves it) and snapshot the placement inputs.
+    let mut placements: Vec<KeyTipPlacement> = {
+        let mut manager = root_state.key_tip_manager().borrow_mut();
+        let mut placements = Vec::with_capacity(manager.key_tips.len());
+        for entry in manager.key_tips.iter_mut() {
+            if entry.popup.is_some()
+                && let Some(owner) = entry.object.as_ref().and_then(Weak::upgrade)
+            {
+                let target = key_tip_target(&owner);
+                let bounds = element_root_bounds(&target);
+                if bounds.right > bounds.left && bounds.bottom > bounds.top {
+                    entry.object_bounds = bounds;
+                }
+            }
+            placements.push(KeyTipPlacement {
+                object_bounds: entry.object_bounds,
+                keytip_bounds: entry.keytip_bounds,
+                placement_mode: entry.placement_mode,
+                horizontal_offset: entry.horizontal_offset,
+                vertical_offset: entry.vertical_offset,
+                is_right_to_left: entry.is_right_to_left,
+                manually_positioned: entry.manually_positioned,
+                aligned_with_manually_positioned: entry.aligned_with_manually_positioned,
+            });
+        }
+        placements
+    };
+
+    // Place each KeyTip (`KeytipAutomaticPlacementAlgorithm::PositionKeyTips`): the root's
+    // visible bounds are the screen bounds (in-window popups, D-10) and the focusable elements
+    // are avoided.
+    let root_size = root_state.size();
+    let screen_bounds = RectBounds {
+        left: 0.0,
+        top: 0.0,
+        right: root_size.width,
+        bottom: root_size.height,
+    };
+    let focusable_bounds = root_state
+        .root_visual()
+        .map(|root_visual| focusable_element_bounds(&root_visual))
+        .unwrap_or_default();
+    algorithm::position_key_tips(&mut placements, screen_bounds, &focusable_bounds);
+
+    // Apply the resulting popup offsets (KeyTipManager.cpp:508-566).
     let mut closes = Vec::new();
     let mut offset_updates = Vec::new();
     {
         let mut manager = root_state.key_tip_manager().borrow_mut();
-        for entry in manager.key_tips.iter_mut() {
-            if entry.placement_mode == PLACEMENT_HIDDEN {
+        for (entry, placement) in manager.key_tips.iter_mut().zip(placements.iter()) {
+            if placement.placement_mode == HIDDEN {
                 if let Some(popup) = entry.popup.take() {
                     closes.push(popup);
                 }
@@ -686,15 +739,17 @@ pub(crate) fn update_key_tips(root: &ContentRoot) -> bool {
                 changed = true;
                 continue;
             }
-            let Some(popup) = entry.popup.clone() else {
+            entry.keytip_bounds = placement.keytip_bounds;
+            entry.placement_mode = placement.placement_mode;
+            entry.manually_positioned = placement.manually_positioned;
+            entry.aligned_with_manually_positioned = placement.aligned_with_manually_positioned;
+            let Some(popup) = &entry.popup else {
                 continue;
             };
-            let placed = place_explicit(entry.object_bounds, entry.keytip_bounds, entry.placement_mode);
-            entry.keytip_bounds = placed;
-            let x = f64::from(placed.left);
-            let y = f64::from(placed.top);
-            if Popup::horizontal_offset(&popup) != x || Popup::vertical_offset(&popup) != y {
-                offset_updates.push((popup, x, y));
+            let x = f64::from(placement.keytip_bounds.left);
+            let y = f64::from(placement.keytip_bounds.top);
+            if Popup::horizontal_offset(popup) != x || Popup::vertical_offset(popup) != y {
+                offset_updates.push((popup.clone(), x, y));
                 changed = true;
             }
         }
