@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/components/focus/inc/XYFocus.h
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/Internal/XYFocus.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/Internal/XYFocusOptions.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FocusManagerDirection_UITest.cs
 //!
 //! One file per upstream file: `algorithms` (XYFocusAlgorithms.cpp), `algorithm_helper`
 //! (AlgorithmHelper.cpp), `proximity_strategy` (ProximityStrategy.cpp), `tree_walker`

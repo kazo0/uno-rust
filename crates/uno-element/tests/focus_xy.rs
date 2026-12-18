@@ -520,3 +520,373 @@ fn no_candidate_returns_none_and_try_move_focus_raises_event() {
         vec![(addr(&a), FocusNavigationDirection::Right)]
     );
 }
+
+// ---- Task 3: ported Uno runtime tests ----
+
+use uno_element::xy_focus::bubbling::{get_direction_override, try_xy_focus_bubble};
+use uno_element::xy_focus::tree_walker::find_elements;
+use uno_element::Grid;
+use uno_meta::tables::{
+    PROP_UIELEMENT_XYFOCUSDOWN, PROP_UIELEMENT_XYFOCUSLEFT, PROP_UIELEMENT_XYFOCUSUP,
+};
+
+fn elements_of(list: &[uno_element::xy_focus::XyFocusParams]) -> Vec<usize> {
+    list.iter().map(|params| addr(&params.element)).collect()
+}
+
+// ---- Given_XYFocusTreeWalker (5 ported; 3 ScrollViewer rows await phase 7) ----
+
+#[test]
+fn verify_find_element() {
+    let root_panel = StackPanel::create();
+    let current = ContentControl::create();
+    let candidate = ContentControl::create();
+    append(&root_panel, &candidate);
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let candidate_list = find_elements(&root_panel, Some(&current), false);
+    assert_eq!(candidate_list.len(), 1);
+    assert!(candidate_list[0].element.ptr_eq(&candidate));
+}
+
+#[test]
+fn verify_find_element_ignores_non_focusable_children() {
+    let root_panel = StackPanel::create();
+    let current = ContentControl::create();
+    let candidate = ContentControl::create();
+    let non_focusable_candidate = StackPanel::create();
+    append(&root_panel, &candidate);
+    append(&root_panel, &non_focusable_candidate);
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let candidate_list = find_elements(&root_panel, Some(&current), false);
+    assert_eq!(candidate_list.len(), 1);
+    assert!(candidate_list[0].element.ptr_eq(&candidate));
+}
+
+#[test]
+fn verify_recursive_search_of_elements() {
+    let root_panel = StackPanel::create();
+    let sub_root = StackPanel::create();
+    let current = ContentControl::create();
+    let candidate = ContentControl::create();
+    let candidate_b = ContentControl::create();
+    let candidate_c = ContentControl::create();
+
+    append(&root_panel, &candidate);
+    append(&root_panel, &sub_root);
+    append(&sub_root, &candidate_b);
+    ContentControl::set_content(&candidate_b, Value::Object(candidate_c.clone())).expect("content");
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let candidate_list = find_elements(&root_panel, Some(&current), false);
+    assert_eq!(
+        elements_of(&candidate_list),
+        vec![addr(&candidate), addr(&candidate_b), addr(&candidate_c)]
+    );
+}
+
+#[test]
+fn verify_only_elements_within_root_selected() {
+    let root_panel = StackPanel::create();
+    let sub_root = StackPanel::create();
+    let current = ContentControl::create();
+    let candidate = ContentControl::create();
+    let candidate_b = ContentControl::create();
+    let candidate_c = ContentControl::create();
+
+    append(&root_panel, &candidate);
+    append(&root_panel, &sub_root);
+    append(&sub_root, &candidate_b);
+    ContentControl::set_content(&candidate_b, Value::Object(candidate_c.clone())).expect("content");
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let candidate_list = find_elements(&sub_root, Some(&current), false);
+    assert_eq!(
+        elements_of(&candidate_list),
+        vec![addr(&candidate_b), addr(&candidate_c)]
+    );
+}
+
+#[test]
+fn verify_current_element_not_included_in_list() {
+    let root_panel = StackPanel::create();
+    let current = ContentControl::create();
+    append(&root_panel, &current);
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let candidate_list = find_elements(&root_panel, Some(&current), false);
+    assert!(candidate_list.is_empty());
+}
+
+// ---- Given_XYFocusBubbling (8) ----
+
+#[test]
+fn verify_xyfocus_property_retrieval() {
+    let element = ContentControl::create();
+    let element_left = ContentControl::create();
+    let element_right = ContentControl::create();
+    let element_up = ContentControl::create();
+    let element_down = ContentControl::create();
+
+    set_object(&element, PROP_UIELEMENT_XYFOCUSLEFT, &element_left);
+    set_object(&element, PROP_UIELEMENT_XYFOCUSRIGHT, &element_right);
+    set_object(&element, PROP_UIELEMENT_XYFOCUSDOWN, &element_down);
+    set_object(&element, PROP_UIELEMENT_XYFOCUSUP, &element_up);
+
+    let root_panel = StackPanel::create();
+    for child in [&element, &element_left, &element_right, &element_up, &element_down] {
+        append(&root_panel, child);
+    }
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let left = get_direction_override(&element, None, FocusNavigationDirection::Left, false);
+    assert!(left.is_some_and(|found| found.ptr_eq(&element_left)));
+    let right = get_direction_override(&element, None, FocusNavigationDirection::Right, false);
+    assert!(right.is_some_and(|found| found.ptr_eq(&element_right)));
+    let up = get_direction_override(&element, None, FocusNavigationDirection::Up, false);
+    assert!(up.is_some_and(|found| found.ptr_eq(&element_up)));
+    let down = get_direction_override(&element, None, FocusNavigationDirection::Down, false);
+    assert!(down.is_some_and(|found| found.ptr_eq(&element_down)));
+}
+
+#[test]
+fn verify_null_when_xyfocus_property_retrieval_failed() {
+    let element = ContentControl::create();
+    assert!(get_direction_override(&element, None, FocusNavigationDirection::Left, false).is_none());
+}
+
+#[test]
+fn verify_correct_override_chosen_when_target_element_has_override() {
+    let element = ContentControl::create();
+    let candidate = ContentControl::create();
+    let parent = Grid::create();
+    let direction_override_of_parent = ContentControl::create();
+    let override_element = ContentControl::create();
+
+    append(&parent, &element);
+    set_object(&parent, PROP_UIELEMENT_XYFOCUSRIGHT, &direction_override_of_parent);
+    set_object(&element, PROP_UIELEMENT_XYFOCUSRIGHT, &override_element);
+
+    let root_panel = StackPanel::create();
+    for child in [&parent, &override_element, &direction_override_of_parent] {
+        append(&root_panel, child);
+    }
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let retrieved = try_xy_focus_bubble(
+        Some(&element),
+        Some(candidate),
+        None,
+        FocusNavigationDirection::Right,
+    );
+    assert!(retrieved.is_some_and(|found| found.ptr_eq(&override_element)));
+}
+
+#[test]
+fn verify_correct_override_chosen_when_bubbling() {
+    let element = ContentControl::create();
+    let candidate = ContentControl::create();
+    let parent = Grid::create();
+    let direction_override_of_parent = ContentControl::create();
+
+    append(&parent, &element);
+    set_object(&parent, PROP_UIELEMENT_XYFOCUSRIGHT, &direction_override_of_parent);
+
+    let root_panel = StackPanel::create();
+    append(&root_panel, &parent);
+    append(&root_panel, &direction_override_of_parent);
+    let root = new_root();
+    root.set_content(&root_panel);
+
+    let retrieved = try_xy_focus_bubble(
+        Some(&element),
+        Some(candidate),
+        None,
+        FocusNavigationDirection::Right,
+    );
+    assert!(retrieved.is_some_and(|found| found.ptr_eq(&direction_override_of_parent)));
+}
+
+#[test]
+fn verify_candidate_chosen_when_descendant() {
+    let element = ContentControl::create();
+    let candidate = ContentControl::create();
+    let parent = Grid::create();
+    let direction_override_of_parent = ContentControl::create();
+
+    append(&parent, &element);
+    append(&parent, &candidate);
+    set_object(&parent, PROP_UIELEMENT_XYFOCUSRIGHT, &direction_override_of_parent);
+
+    let retrieved = try_xy_focus_bubble(
+        Some(&element),
+        Some(candidate.clone()),
+        None,
+        FocusNavigationDirection::Right,
+    );
+    assert!(retrieved.is_some_and(|found| found.ptr_eq(&candidate)));
+}
+
+#[test]
+fn verify_null_when_candidate_null() {
+    let element = ContentControl::create();
+    assert!(try_xy_focus_bubble(
+        Some(&element),
+        None,
+        None,
+        FocusNavigationDirection::Right
+    )
+    .is_none());
+}
+
+#[test]
+fn verify_override_ancestor_of_search_root() {
+    let element = ContentControl::create();
+    let candidate = ContentControl::create();
+    let parent = Grid::create();
+    let direction_override_of_parent = ContentControl::create();
+    let override_element = ContentControl::create();
+    let search_root = ContentControl::create();
+
+    append(&parent, &element);
+    set_object(&parent, PROP_UIELEMENT_XYFOCUSRIGHT, &direction_override_of_parent);
+    set_object(&element, PROP_UIELEMENT_XYFOCUSRIGHT, &override_element);
+
+    let retrieved = try_xy_focus_bubble(
+        Some(&element),
+        Some(candidate.clone()),
+        Some(&search_root),
+        FocusNavigationDirection::Right,
+    );
+    assert!(retrieved.is_some_and(|found| found.ptr_eq(&candidate)));
+}
+
+#[test]
+fn verify_non_focusable_direction_override_chosen() {
+    let element = ContentControl::create();
+    let element_left = ContentControl::create();
+    set_object(&element, PROP_UIELEMENT_XYFOCUSLEFT, &element_left);
+
+    let retrieved = get_direction_override(&element, None, FocusNavigationDirection::Left, true);
+    assert!(retrieved.is_some_and(|found| found.ptr_eq(&element_left)));
+}
+
+// ---- Given_FocusManagerDirection_UITest (6) ----
+
+/// 3x3 grid of controls (index = row * 3 + col), laid out.
+fn setup_grid() -> (support::TestRoot, Vec<Strong<DependencyObject>>) {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 400.0,
+        },
+        1.0,
+    );
+    let stack = StackPanel::create();
+    let mut boxes = Vec::new();
+    for _row in 0..3 {
+        let row_panel = StackPanel::create();
+        set_enum(&row_panel, PROP_STACKPANEL_ORIENTATION, ORIENTATION_HORIZONTAL);
+        for _col in 0..3 {
+            let cell = ContentControl::create();
+            set_f64(&cell, PROP_FRAMEWORKELEMENT_WIDTH, 75.0);
+            set_f64(&cell, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+            set_enum(&cell, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+            set_enum(&cell, uno_meta::tables::PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+            boxes.push(cell.clone());
+            append(&row_panel, &cell);
+        }
+        append(&stack, &row_panel);
+    }
+    root.set_content(&stack);
+    root.layout().expect("layout");
+    (root, boxes)
+}
+
+fn try_move_focus_in_grid(
+    root: &support::TestRoot,
+    direction: FocusNavigationDirection,
+) -> bool {
+    let options = root_options(root);
+    FocusManager::try_move_focus_with_options(direction, FocusState::Programmatic, &options)
+}
+
+#[test]
+fn when_focus_direction_next() {
+    let (root, boxes) = setup_grid();
+    assert!(UIElement::focus(&boxes[0], FocusState::Programmatic));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Next));
+    assert_eq!(focused(&root), Some(addr(&boxes[1])));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Next));
+    assert_eq!(focused(&root), Some(addr(&boxes[2])));
+}
+
+#[test]
+fn when_focus_direction_previous() {
+    let (root, boxes) = setup_grid();
+    assert!(UIElement::focus(&boxes[5], FocusState::Programmatic));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Previous));
+    assert_eq!(focused(&root), Some(addr(&boxes[4])));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Previous));
+    assert_eq!(focused(&root), Some(addr(&boxes[3])));
+}
+
+#[test]
+fn when_focus_direction_up() {
+    let (root, boxes) = setup_grid();
+    assert!(UIElement::focus(&boxes[7], FocusState::Programmatic));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Up));
+    assert_eq!(focused(&root), Some(addr(&boxes[4])));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Up));
+    assert_eq!(focused(&root), Some(addr(&boxes[1])));
+}
+
+#[test]
+fn when_focus_direction_down() {
+    let (root, boxes) = setup_grid();
+    assert!(UIElement::focus(&boxes[1], FocusState::Programmatic));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Down));
+    assert_eq!(focused(&root), Some(addr(&boxes[4])));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Down));
+    assert_eq!(focused(&root), Some(addr(&boxes[7])));
+}
+
+#[test]
+fn when_focus_direction_left() {
+    let (root, boxes) = setup_grid();
+    assert!(UIElement::focus(&boxes[5], FocusState::Programmatic));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Left));
+    assert_eq!(focused(&root), Some(addr(&boxes[4])));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Left));
+    assert_eq!(focused(&root), Some(addr(&boxes[3])));
+}
+
+#[test]
+fn when_focus_direction_right() {
+    let (root, boxes) = setup_grid();
+    assert!(UIElement::focus(&boxes[0], FocusState::Programmatic));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Right));
+    assert_eq!(focused(&root), Some(addr(&boxes[1])));
+
+    assert!(try_move_focus_in_grid(&root, FocusNavigationDirection::Right));
+    assert_eq!(focused(&root), Some(addr(&boxes[2])));
+}

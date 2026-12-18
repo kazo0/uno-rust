@@ -1,0 +1,32 @@
+{
+  "blob": "003e9c43b6cb9966a6e4501a1262028331648cac",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FocusManagerDirection_UITest.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_FocusDirection_Down"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FocusDirection_Left"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FocusDirection_Next"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FocusDirection_Previous"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FocusDirection_Right"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FocusDirection_Up"
+    }
+  ]
+}
