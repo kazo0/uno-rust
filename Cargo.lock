@@ -2174,6 +2174,8 @@ dependencies = [
 name = "uno-input"
 version = "0.0.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "uno-dispatch",
  "uno-types",
 ]

@@ -1,0 +1,1012 @@
+{
+  "device": "touch",
+  "events": [
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "kind": "manipulation_started",
+      "position": [
+        10,
+        10
+      ],
+      "time": 10000
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          40,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": false,
+      "kind": "manipulation_updated",
+      "position": [
+        50,
+        10
+      ],
+      "time": 20000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          60,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": false,
+      "kind": "manipulation_updated",
+      "position": [
+        70,
+        10
+      ],
+      "time": 30000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          80,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": false,
+      "kind": "manipulation_updated",
+      "position": [
+        90,
+        10
+      ],
+      "time": 40000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          100,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": false,
+      "kind": "manipulation_updated",
+      "position": [
+        110,
+        10
+      ],
+      "time": 50000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "contact_count": 1,
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          120,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "kind": "manipulation_inertia_starting",
+      "position": [
+        130,
+        10
+      ],
+      "time": 60000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          198.39999389648438,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          78.39999389648438,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        328.3999938964844,
+        10
+      ],
+      "time": 100000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.9599997997283936,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          273.6000061035156,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          75.20001220703125,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        403.6000061035156,
+        10
+      ],
+      "time": 140000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.880000352859497,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          345.6000061035156,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          72,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        475.6000061035156,
+        10
+      ],
+      "time": 180000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.7999999523162842,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          345.6000061035156,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_completed",
+      "position": [
+        475.6000061035156,
+        10
+      ],
+      "time": 190000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.7999999523162842,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "touch",
+      "kind": "manipulation_started",
+      "position": [
+        50,
+        50
+      ],
+      "time": 200000
+    },
+    {
+      "contact_count": 1,
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          0,
+          0
+        ]
+      },
+      "device": "touch",
+      "kind": "manipulation_inertia_starting",
+      "position": [
+        70,
+        50
+      ],
+      "time": 210000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          58.400001525878906,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          38.400001525878906,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        128.39999389648438,
+        50
+      ],
+      "time": 250000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.9600000381469727,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          93.5999984741211,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          35.19999694824219,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        163.60000610351562,
+        50
+      ],
+      "time": 290000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.8799999356269836,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          125.5999984741211,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          32,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        195.60000610351562,
+        50
+      ],
+      "time": 330000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.800000011920929,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          154.39999389648438,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          28.79999542236328,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        224.39999389648438,
+        50
+      ],
+      "time": 370000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.7199999094009399,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          180,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          25.600006103515625,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        250,
+        50
+      ],
+      "time": 410000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.6400001645088196,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          202.39999389648438,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          22.399993896484375,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        272.3999938964844,
+        50
+      ],
+      "time": 450000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.5599998235702515,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          221.60000610351562,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          19.20001220703125,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        291.6000061035156,
+        50
+      ],
+      "time": 490000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.4800003170967102,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          237.60000610351562,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          16,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        307.6000061035156,
+        50
+      ],
+      "time": 530000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.4000000059604645,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          250.39999389648438,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          12.79998779296875,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        320.3999938964844,
+        50
+      ],
+      "time": 570000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.31999969482421875,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          260,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          9.600006103515625,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        330,
+        50
+      ],
+      "time": 610000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.2400001585483551,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          266.3999938964844,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          6.399993896484375,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        336.3999938964844,
+        50
+      ],
+      "time": 650000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.15999984741210938,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          269.6000061035156,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          3.20001220703125,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        339.6000061035156,
+        50
+      ],
+      "time": 690000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.08000030368566513,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          269.6000061035156,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          0,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        339.6000061035156,
+        50
+      ],
+      "time": 730000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.08000030368566513,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          269.6000061035156,
+          0
+        ]
+      },
+      "device": "touch",
+      "is_inertial": true,
+      "kind": "manipulation_completed",
+      "position": [
+        339.6000061035156,
+        50
+      ],
+      "time": 730000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.08000030368566513,
+          0
+        ]
+      }
+    }
+  ],
+  "samples": [
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "down",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 0,
+      "x": 10,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 10000,
+      "x": 30,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 20000,
+      "x": 50,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 30000,
+      "x": 70,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 40000,
+      "x": 90,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 50000,
+      "x": 110,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": false,
+      "kind": "up",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 60000,
+      "x": 130,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "down",
+      "left": true,
+      "pointer_id": 2,
+      "pressure": 0.5,
+      "right": false,
+      "time": 190000,
+      "x": 50,
+      "y": 50
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 2,
+      "pressure": 0.5,
+      "right": false,
+      "time": 200000,
+      "x": 70,
+      "y": 50
+    },
+    {
+      "barrel": false,
+      "contact": false,
+      "kind": "up",
+      "left": true,
+      "pointer_id": 2,
+      "pressure": 0.5,
+      "right": false,
+      "time": 210000,
+      "x": 70,
+      "y": 50
+    }
+  ],
+  "script": "flick-then-touch-down",
+  "settings": 4288,
+  "uno_commit": "2644c82a6f5ab02a9693c756fb7183c38c9b3217"
+}

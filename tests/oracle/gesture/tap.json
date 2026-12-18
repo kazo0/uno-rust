@@ -1,0 +1,45 @@
+{
+  "device": "touch",
+  "events": [
+    {
+      "device": "touch",
+      "kind": "tapped",
+      "pointer_id": 1,
+      "position": [
+        25,
+        25
+      ],
+      "tap_count": 1,
+      "time": 50000
+    }
+  ],
+  "samples": [
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "down",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 0,
+      "x": 25,
+      "y": 25
+    },
+    {
+      "barrel": false,
+      "contact": false,
+      "kind": "up",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 50000,
+      "x": 27,
+      "y": 27
+    }
+  ],
+  "script": "tap",
+  "settings": 1,
+  "uno_commit": "2644c82a6f5ab02a9693c756fb7183c38c9b3217"
+}
