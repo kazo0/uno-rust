@@ -60,8 +60,77 @@ pub(crate) static SHAPE_VTABLE: ClassVTable = ClassVTable {
     default_value: Some(shape_default_value),
     on_property_changed: Some(shape_property_changed),
     record: Some(shape_record),
+    hit_test_local: Some(shape_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `CShape::HitTestLocalInternalImpl` (shape.cpp:1447-1513): the fill geometry is tested only
+/// when `Fill` is set, then the stroke when `Stroke` is set and `StrokeThickness` is positive.
+/// The geometry is the same stretched and offset outline `shape_record` paints.
+fn shape_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
+    let Some(render) = element.class_data::<ShapeData, _>(|data| data.render.clone()).flatten()
+    else {
+        return false;
+    };
+    let has_fill = matches!(
+        element.get_value(PropertyIndex(PROP_SHAPE_FILL)),
+        Value::Object(_)
+    );
+    if has_fill
+        && let Some(path) = fill_path_in_local(&render)
+        && path.fill_contains(point, path.fill_rule)
+    {
+        return true;
+    }
+    let has_stroke = matches!(
+        element.get_value(PropertyIndex(PROP_SHAPE_STROKE)),
+        Value::Object(_)
+    );
+    let thickness = actual_stroke_thickness(element);
+    if has_stroke
+        && thickness > 0.0
+        && let Some(path) = outline_path_in_local(&render)
+        && path.stroke_contains(point, thickness)
+    {
+        return true;
+    }
+    false
+}
+
+/// Applies the render's stretch scale and layout-rounded offset to a path in shape-local space
+/// (`shape_record`'s `scaled` plus `session.translate`).
+fn local_path(mut path: PathData, render: &ShapeRender) -> PathData {
+    if let Some((sx, sy)) = render.scale
+        && (sx, sy) != (1.0, 1.0)
+    {
+        path = path.transform(&[sx, 0.0, 0.0, sy, 0.0, 0.0]);
+    }
+    if render.offset.x != 0.0 || render.offset.y != 0.0 {
+        path = path.transform(&[1.0, 0.0, 0.0, 1.0, render.offset.x, render.offset.y]);
+    }
+    path
+}
+
+/// The outline the shape draws, as plain path data in shape-local coordinates.
+fn outline_path_in_local(render: &ShapeRender) -> Option<PathData> {
+    let path = match &render.outline {
+        Outline::Path(path) => path.clone(),
+        Outline::Ellipse {
+            center,
+            radius_x,
+            radius_y,
+        } => crate::ellipse_geometry::ellipse_cubics(*center, *radius_x, *radius_y, 1),
+    };
+    Some(local_path(path, render))
+}
+
+/// The fill-only path (`Path.Data`'s filled geometry) when it differs, else the outline.
+fn fill_path_in_local(render: &ShapeRender) -> Option<PathData> {
+    match &render.fill_outline {
+        Some(path) => Some(local_path(path.clone(), render)),
+        None => outline_path_in_local(render),
+    }
+}
 
 /// The outline a shape draws, in shape coordinates before the stretch scale.
 #[derive(Clone, Debug, PartialEq)]

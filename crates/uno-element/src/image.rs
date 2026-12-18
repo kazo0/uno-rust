@@ -41,7 +41,7 @@ use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueueTimer};
-use uno_gfx::{DrawingFactory, DrawingSession, ImageFrames, ImageSampling, RectF};
+use uno_gfx::{DrawingFactory, DrawingSession, ImageFrames, ImageSampling, PointF, RectF};
 use uno_imaging::{AnimatedFrames, BitmapImage, ImageFailedEventArgs, ImageHandlerToken};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
@@ -76,8 +76,24 @@ static IMAGE_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(image_measure),
     arrange_override: Some(image_arrange),
     record: Some(image_record),
+    hit_test_local: Some(image_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `CImageBase` content hit test: the arranged box when a `Source` is set.
+fn image_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return false;
+    }
+    if !matches!(
+        element.get_value(PropertyIndex(PROP_IMAGE_SOURCE)),
+        Value::Object(_)
+    ) {
+        return false;
+    }
+    point.x >= 0.0 && point.y >= 0.0 && point.x < size.width && point.y < size.height
+}
 
 /// What the source reported since the last measure (Uno `_pendingImageData`).
 #[derive(Clone, Debug, PartialEq)]

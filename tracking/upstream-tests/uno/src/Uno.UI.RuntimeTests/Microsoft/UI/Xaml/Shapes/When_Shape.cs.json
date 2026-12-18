@@ -1,0 +1,160 @@
+{
+  "blob": "4e0cbe6520464c8df5fdffae207b438b85b548b9",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/When_Shape.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_DashCap_Matches_EndCaps_No_Correction"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_DashCap_Round_EndCap_Square"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_DashCap_Round_Endpoint_In_Gap_EndCap_Flat"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_DashCap_Round_Endpoints_Are_Flat"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_DashCap_Round_Path_Endpoints_Are_Flat"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_EllipseGeometry_Dashed_Then_Pattern_Starts_At_Three_OClock"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_At_DashEnd_DashRound_EndFlat_Swaps_Cap"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_In_Gap_AllFlat_No_ZeroLengthDash"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_In_Gap_AllRound_Shows_ZeroLengthDash"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_In_Gap_DashFlat_EndRound_Shows_ForwardCapOnly"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_In_Gap_DashRound_EndFlat_Shows_BackwardCapOnly"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_In_Gap_DashSquare_EndRound_Shows_MixedCaps"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Endpoint_In_Gap_Short_Line_No_ZeroLengthDash"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Fill_Default_Is_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Fill_Null_Or_Transparent_HitTesting"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Fill_Set_On_One_Shape_Others_Stay_Unfilled"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Fill_Set_To_Null_Explicitly"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Rectangle_Rounded_Dashed_Then_Pattern_Starts_At_Top_Left_Arc"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Shape_Stretch_None"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_Shape_Stretch_UniformToFill"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Shapes_HitTesting"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeDashArray_Then_Relative_To_StrokeThickness"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeDashCap_Round_Renders"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeDashOffset_Changes_Pattern"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeDashOffset_Default"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineCap_Default"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineCap_Flat_Does_Not_Extend"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineCap_Properties_Are_Set"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineCap_Round_Extends_Beyond_Endpoint"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Bevel_Renders"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Bevel_SharpAngle_NoProtrusion"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Default"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Miter_ClosedShape_ShowsClippedProtrusion"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Miter_SharpAngle_ShowsClippedProtrusion"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Miter_WithinLimit_ShowsFullMiter"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeLineJoin_Round_Renders"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeMiterLimit_Default"
+    },
+    {
+      "disposition": "n/a:not a hit-testing case \u2014 When_Shape.cs is cited here for its hit-testing rows; this row asserts shape property defaults or stroke/dash rendering (crates/uno-element/tests/shapes.rs owns shape layout and painting)",
+      "name": "When_StrokeThickness_Fractional_Then_Dashes_Use_Declared_Thickness"
+    }
+  ]
+}

@@ -61,8 +61,21 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(text_block_measure),
     arrange_override: Some(text_block_arrange),
     record: Some(text_block_record),
+    hit_test_local: Some(text_block_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `CTextBlock::HitTestLocalInternal` (TextBlock.cpp:2762-2774): the text block is hit inside
+/// its arranged box.
+fn text_block_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
+    let size = UIElement::render_size(element);
+    size.width > 0.0
+        && size.height > 0.0
+        && point.x >= 0.0
+        && point.y >= 0.0
+        && point.x < size.width
+        && point.y < size.height
+}
 
 /// Per-TextBlock layout state: the last parsed `UnicodeText` and its shaping cache
 /// (`TextBlock.ParsedText` and the shaping it reuses across sizes).

@@ -46,8 +46,25 @@ pub(crate) static PANEL_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(panel_property_changed),
     for_each_child: Some(panel_for_each_child),
     record: Some(panel_record),
+    hit_test_local: Some(panel_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `CPanel::HitTestLocalInternal` -> `CBorder::HitTestLocalInternalImpl` (panel.cpp:334-340):
+/// a Panel is hit in its arranged box only when it has a `Background`.
+fn panel_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return false;
+    }
+    if !matches!(
+        element.get_value(PropertyIndex(PROP_PANEL_BACKGROUND)),
+        Value::Object(_)
+    ) {
+        return false;
+    }
+    point.x >= 0.0 && point.y >= 0.0 && point.x < size.width && point.y < size.height
+}
 
 fn panel_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = PANEL_VTABLE

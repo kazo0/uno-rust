@@ -20,6 +20,7 @@
 
 use uno_base::Strong;
 use uno_props::{DependencyObject, Value};
+use uno_types::{Point, RectF};
 
 use crate::panel::Panel;
 use crate::ui_element_collection::UIElementCollection;
@@ -61,4 +62,58 @@ impl VisualTreeHelper {
             _ => None,
         }
     }
+
+    /// `VisualTreeHelper.FindElementsInHostCoordinates(Point, UIElement)` and its
+    /// `includeAllElements` overload (VisualTreeHelper.cpp:37-47, 210-243): the elements under
+    /// `point` in host coordinates, top-most first followed by their ancestors, restricted to
+    /// `subtree` and its descendants. `include_all_elements` is WinUI's
+    /// `InvisibleHitTestMode` (invisible elements test their bounds too).
+    pub fn find_elements_in_host_coordinates_point(
+        point: Point,
+        subtree: &Strong<DependencyObject>,
+        include_all_elements: bool,
+    ) -> Vec<Strong<DependencyObject>> {
+        let root = top_most_ancestor(subtree);
+        let mut results =
+            crate::hit_test::hit_test_element_point(&root, point, include_all_elements);
+        results.retain(|element| is_self_or_descendant(element, subtree));
+        results
+    }
+
+    /// `VisualTreeHelper.FindElementsInHostCoordinates(Rect, UIElement)` and its
+    /// `includeAllElements` overload (VisualTreeHelper.cpp:53-63, 250-302).
+    pub fn find_elements_in_host_coordinates_rect(
+        rect: RectF,
+        subtree: &Strong<DependencyObject>,
+        include_all_elements: bool,
+    ) -> Vec<Strong<DependencyObject>> {
+        let root = top_most_ancestor(subtree);
+        let mut results = crate::hit_test::hit_test_element_rect(&root, rect, include_all_elements);
+        results.retain(|element| is_self_or_descendant(element, subtree));
+        results
+    }
+}
+
+/// The top of `element`'s parent chain: the visual root the host coordinates are relative to.
+fn top_most_ancestor(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let mut current = element.clone();
+    while let Some(parent) = current.parent() {
+        current = parent;
+    }
+    current
+}
+
+/// Whether `element` is `ancestor` itself or one of its descendants.
+fn is_self_or_descendant(
+    element: &Strong<DependencyObject>,
+    ancestor: &Strong<DependencyObject>,
+) -> bool {
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if node.ptr_eq(ancestor) {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
 }

@@ -42,6 +42,7 @@ pub mod gradient_stop;
 pub mod gradient_stop_collection;
 pub mod grid;
 pub mod group_style;
+pub mod hit_test;
 pub mod image;
 pub mod image_brush;
 pub mod grid_definitions;
@@ -156,6 +157,7 @@ pub use visual_state_manager::VisualStateManager;
 pub use visual_transition::VisualTransition;
 pub use grid::Grid;
 pub use group_style::GroupStyle;
+pub use hit_test::{hit_test_point, hit_test_rect, top_most_element_at};
 pub use image::Image;
 pub use image_brush::ImageBrush;
 pub use grid_definitions::{
