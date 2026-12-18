@@ -271,6 +271,14 @@ pub(crate) fn captures_of(element: &Strong<DependencyObject>) -> Vec<Pointer> {
     root.input_state().borrow().captures.captures_of(element)
 }
 
+/// Releases every capture held by `element` when it is collapsed or disabled (it is still live,
+/// so `PointerCaptureLost` is raised once per pointer and the host capture is cleared, T-05-13).
+pub(crate) fn release_all_for(element: &DependencyObject) {
+    if let Some(element) = Weak::from_ref(element).upgrade() {
+        release_all(&element);
+    }
+}
+
 /// Releases every capture held by `element` without raising `PointerCaptureLost` (the element
 /// is leaving the live tree; the host capture is still cleared, T-05-13).
 pub(crate) fn release_all_for_leaving(element: &Strong<DependencyObject>) {

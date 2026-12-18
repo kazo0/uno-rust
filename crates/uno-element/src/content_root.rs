@@ -277,6 +277,9 @@ impl ContentRoot {
         }
         let old = self.state.root_visual.replace(root.clone());
         if let Some(old) = &old {
+            // Release pointer captures before the root is unregistered, so the leaving subtree
+            // still resolves its owning root (T-05-13).
+            crate::pointer_capture::release_all_in_subtree(old);
             unregister_root(old);
             uno_styling::framework_theming::unregister_theme_root(old);
             live_tree::leave(old);

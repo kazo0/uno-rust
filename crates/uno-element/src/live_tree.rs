@@ -143,6 +143,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
             event_manager::queue_unloaded(&element);
         }
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        // A leaving element loses its pointer captures (T-05-13); no PointerCaptureLost is
+        // raised on a dead element (WinUI CleanPointerElementObject, InputServices.cpp:371).
+        crate::pointer_capture::release_all_for_leaving(&element);
         uno_props::expression::on_leave_all(&element);
         // `CFrameworkElement::LeaveImpl`: a leaving element unapplies the implicit style it
         // picked up from its parent (the explicit and built-in styles stay applied).

@@ -66,6 +66,17 @@ pub(crate) static UI_ELEMENT_VTABLE: ClassVTable = ClassVTable {
 /// measure so layout algorithms that inspect child visibility (StackPanel spacing) re-evaluate
 /// (Uno `UIElement.OnVisibilityChanged`, UIElement.cs:573-581).
 fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    // A collapsed or disabled element loses its pointer captures (TREE-04, T-05-13).
+    if change.property == PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)
+        && matches!(change.new_value, Value::Enum(1))
+    {
+        crate::pointer_capture::release_all_for(object);
+    }
+    if change.property == PropertyIndex(uno_meta::tables::PROP_CONTROL_ISENABLED)
+        && matches!(change.new_value, Value::Bool(false))
+    {
+        crate::pointer_capture::release_all_for(object);
+    }
     if is_ui_element(object)
         && let Some(prop) = property_info(change.property)
     {

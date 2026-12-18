@@ -33,7 +33,7 @@ use std::cell::RefCell;
 
 use uno_base::{Strong, Weak};
 use uno_host::input_event::{
-    InputEvent, InputKind, UNO_INPUT_FLAG_BARREL, UNO_INPUT_FLAG_ERASER, UNO_INPUT_FLAG_IN_CONTACT,
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_BARREL, UNO_INPUT_FLAG_ERASER, UNO_INPUT_FLAG_IN_CONTACT,
     UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_INVERTED, UNO_INPUT_FLAG_LEFT_BUTTON,
     UNO_INPUT_FLAG_MIDDLE_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
     UNO_INPUT_FLAG_X1_BUTTON, UNO_INPUT_FLAG_X2_BUTTON,
@@ -362,6 +362,40 @@ fn update_captured_enter_exit(
     handled
 }
 
+/// Recomputes the cursor for a mouse or pen pointer after an event and tells the host only when
+/// the resolved shape changes (WinUI `UpdateCursor`; TREE-04). Touch pointers never set a cursor.
+/// While a pointer is captured the capture owner supplies the cursor even outside its bounds.
+fn update_cursor(
+    root: &ContentRoot,
+    state: &RefCell<RootInputState>,
+    event: &InputEvent<'_>,
+    owner: Option<&Strong<DependencyObject>>,
+    hit: Option<&Strong<DependencyObject>>,
+) {
+    if event.device == PointerDeviceKind::Touch {
+        return;
+    }
+    let shape = match owner {
+        Some(owner) => crate::input_cursor::resolve_cursor(owner),
+        None => match hit {
+            Some(hit) => crate::input_cursor::resolve_cursor(hit),
+            None => crate::input_cursor::ARROW,
+        },
+    };
+    let changed = {
+        let mut input = state.borrow_mut();
+        if input.cursor_shape == Some(shape) {
+            false
+        } else {
+            input.cursor_shape = Some(shape);
+            true
+        }
+    };
+    if changed {
+        uno_host::services::set_cursor(root.host_window(), shape);
+    }
+}
+
 /// Releases the capture held for `event.pointer_id`, raising `PointerCaptureLost` once on the
 /// former owner and telling the host. Returns whether a capture was released.
 fn release_capture(
@@ -405,9 +439,15 @@ fn process_enter(
     event: &InputEvent<'_>,
 ) -> InputResult {
     let point = pointer_point_from_event(event);
+    let owner = capture_owner(state, event.pointer_id);
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
     let new_chain = chain_at(root, event_point(event));
-    let handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
+    let handled = match &owner {
+        Some(owner) => update_captured_enter_exit(state, event, point, owner, &new_chain),
+        None => update_enter_exit(state, event, point, &old_chain, &new_chain),
+    };
+    let hit = new_chain.first().filter(|element| can_receive(element)).cloned();
+    update_cursor(root, state, event, owner.as_ref(), hit.as_ref());
     InputResult { handled }
 }
 
@@ -430,6 +470,7 @@ fn process_leave(
         if let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point) {
             handled |= released;
         }
+        update_cursor(root, state, event, None, None);
         return InputResult { handled };
     }
     let old_chain = {
@@ -444,6 +485,7 @@ fn process_leave(
             handled |= raise_direct(element, EXITED, event, point);
         }
     }
+    update_cursor(root, state, event, None, None);
     InputResult { handled }
 }
 
@@ -462,20 +504,19 @@ fn process_move(
         } else {
             enter_exit_handled
         };
+        update_cursor(root, state, event, Some(&owner), None);
         return InputResult { handled };
     }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
     let new_chain = chain_at(root, event_point(event));
     let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
-    match new_chain.first() {
-        Some(hit) if can_receive(hit) => {
-            let handled = raise_bubbling(hit, MOVED, event, point);
-            InputResult { handled }
-        }
-        _ => InputResult {
-            handled: enter_exit_handled,
-        },
-    }
+    let hit = new_chain.first().filter(|element| can_receive(element)).cloned();
+    let handled = match &hit {
+        Some(hit) => raise_bubbling(hit, MOVED, event, point),
+        None => enter_exit_handled,
+    };
+    update_cursor(root, state, event, None, hit.as_ref());
+    InputResult { handled }
 }
 
 fn process_down(
@@ -495,21 +536,20 @@ fn process_down(
         } else {
             enter_exit_handled
         };
+        update_cursor(root, state, event, Some(&owner), None);
         return InputResult { handled };
     }
     let old_chain = stored_chain(&state.borrow(), event.pointer_id);
     let new_chain = chain_at(root, event_point(event));
     let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
     set_pressed(&mut state.borrow_mut(), event.pointer_id, device, true);
-    match new_chain.first() {
-        Some(hit) if can_receive(hit) => {
-            let handled = raise_bubbling(hit, PRESSED, event, point);
-            InputResult { handled }
-        }
-        _ => InputResult {
-            handled: enter_exit_handled,
-        },
-    }
+    let hit = new_chain.first().filter(|element| can_receive(element)).cloned();
+    let handled = match &hit {
+        Some(hit) => raise_bubbling(hit, PRESSED, event, point),
+        None => enter_exit_handled,
+    };
+    update_cursor(root, state, event, None, hit.as_ref());
+    InputResult { handled }
 }
 
 fn process_up(
@@ -565,6 +605,8 @@ fn process_up(
         handled |= update_enter_exit(state, event, point, &old_chain, &new_chain);
     }
 
+    let hit_after = top_most_element_at(root, event_point(event)).filter(can_receive);
+    update_cursor(root, state, event, None, hit_after.as_ref());
     InputResult { handled }
 }
 
@@ -576,13 +618,15 @@ fn process_wheel(root: &ContentRoot, state: &RefCell<RootInputState>, event: &In
         } else {
             false
         };
+        update_cursor(root, state, event, Some(&owner), None);
         return InputResult { handled };
     }
-    let hit = top_most_element_at(root, event_point(event));
-    let Some(hit) = hit.filter(can_receive) else {
-        return InputResult::default();
+    let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
+    let handled = match &hit {
+        Some(hit) => raise_bubbling(hit, WHEEL_CHANGED, event, point),
+        None => false,
     };
-    let handled = raise_bubbling(&hit, WHEEL_CHANGED, event, point);
+    update_cursor(root, state, event, None, hit.as_ref());
     InputResult { handled }
 }
 
@@ -602,18 +646,18 @@ fn process_cancel(
     let source = owner
         .clone()
         .or_else(|| old_chain.first().cloned());
-    let Some(leaf) = source.filter(|element| can_receive(element)) else {
-        if owner.is_some() {
-            release_capture(state, root.host_window(), event.pointer_id, point);
-        }
-        return InputResult::default();
-    };
-    let mut handled = raise_bubbling(&leaf, CANCELED, event, point);
-    if owner.is_some() {
-        if let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point) {
-            handled |= released;
-        }
+    let leaf = source.filter(can_receive);
+    let mut handled = false;
+    if let Some(leaf) = &leaf {
+        handled = raise_bubbling(leaf, CANCELED, event, point);
     }
+    if owner.is_some()
+        && let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point)
+    {
+        handled |= released;
+    }
+    let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
+    update_cursor(root, state, event, None, hit.as_ref());
     InputResult { handled }
 }
 
@@ -626,5 +670,7 @@ fn process_host_capture_lost(
 ) -> InputResult {
     let point = pointer_point_from_event(event);
     let handled = release_capture(state, root.host_window(), event.pointer_id, point).unwrap_or(false);
+    let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
+    update_cursor(root, state, event, None, hit.as_ref());
     InputResult { handled }
 }
