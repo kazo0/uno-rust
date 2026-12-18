@@ -16,6 +16,7 @@ uno-types.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
 uno-dispatch.workspace = true
+uno-host.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
 slotmap.workspace = true

@@ -8,5 +8,6 @@ cpp_compat = true
 usize_is_size_t = true
 
 [export]
-# Functions and status constants only: the ABI passes no structs by value.
-item_types = ["functions", "constants"]
+# Functions, status/input constants and wire struct definitions. Structs cross the ABI by
+# pointer only, never by value (each carries a leading `size` for append-only growth).
+item_types = ["functions", "constants", "structs"]

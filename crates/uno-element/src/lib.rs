@@ -116,7 +116,7 @@ pub use brush_paint::{
 };
 pub use canvas::Canvas;
 pub use composite_transform::CompositeTransform;
-pub use composition_target::{frame, layout_is_clean};
+pub use composition_target::{frame, layout_is_clean, prepare_frame};
 pub use content_root::ContentRoot;
 pub use content_control::ContentControl;
 pub use content_presenter::ContentPresenter;

@@ -10,6 +10,176 @@
 #include <stdbool.h>
 
 /**
+ * `InputKind::PointerEnter` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_ENTER 1
+
+/**
+ * `InputKind::PointerLeave` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_LEAVE 2
+
+/**
+ * `InputKind::PointerMove` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_MOVE 3
+
+/**
+ * `InputKind::PointerDown` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_DOWN 4
+
+/**
+ * `InputKind::PointerUp` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_UP 5
+
+/**
+ * `InputKind::PointerWheel` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_WHEEL 6
+
+/**
+ * `InputKind::PointerHWheel` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_HWHEEL 7
+
+/**
+ * `InputKind::PointerCancel` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_CANCEL 8
+
+/**
+ * `InputKind::PointerCaptureLost` wire discriminant.
+ */
+#define UNO_INPUT_POINTER_CAPTURE_LOST 9
+
+/**
+ * `InputKind::KeyDown` wire discriminant.
+ */
+#define UNO_INPUT_KEY_DOWN 10
+
+/**
+ * `InputKind::KeyUp` wire discriminant.
+ */
+#define UNO_INPUT_KEY_UP 11
+
+/**
+ * `InputKind::Character` wire discriminant.
+ */
+#define UNO_INPUT_CHARACTER 12
+
+/**
+ * `InputKind::CompositionStart` wire discriminant.
+ */
+#define UNO_INPUT_COMPOSITION_START 13
+
+/**
+ * `InputKind::CompositionUpdate` wire discriminant.
+ */
+#define UNO_INPUT_COMPOSITION_UPDATE 14
+
+/**
+ * `InputKind::CompositionCommit` wire discriminant.
+ */
+#define UNO_INPUT_COMPOSITION_COMMIT 15
+
+/**
+ * `InputKind::CompositionCancel` wire discriminant.
+ */
+#define UNO_INPUT_COMPOSITION_CANCEL 16
+
+/**
+ * `InputKind::Resize` wire discriminant.
+ */
+#define UNO_INPUT_RESIZE 17
+
+/**
+ * `InputKind::ScaleChanged` wire discriminant.
+ */
+#define UNO_INPUT_SCALE_CHANGED 18
+
+/**
+ * `InputKind::Activated` wire discriminant.
+ */
+#define UNO_INPUT_ACTIVATED 19
+
+/**
+ * `InputKind::Deactivated` wire discriminant.
+ */
+#define UNO_INPUT_DEACTIVATED 20
+
+/**
+ * Pointer is in contact with the digitizer (pressed or touching).
+ */
+#define UNO_INPUT_FLAG_IN_CONTACT (1 << 0)
+
+/**
+ * Pointer is in range of the digitizer (hover).
+ */
+#define UNO_INPUT_FLAG_IN_RANGE (1 << 1)
+
+/**
+ * Pointer is the primary pointer.
+ */
+#define UNO_INPUT_FLAG_PRIMARY (1 << 2)
+
+/**
+ * Left button is pressed.
+ */
+#define UNO_INPUT_FLAG_LEFT_BUTTON (1 << 3)
+
+/**
+ * Right button is pressed.
+ */
+#define UNO_INPUT_FLAG_RIGHT_BUTTON (1 << 4)
+
+/**
+ * Middle button is pressed.
+ */
+#define UNO_INPUT_FLAG_MIDDLE_BUTTON (1 << 5)
+
+/**
+ * XButton1 is pressed.
+ */
+#define UNO_INPUT_FLAG_X1_BUTTON (1 << 6)
+
+/**
+ * XButton2 is pressed.
+ */
+#define UNO_INPUT_FLAG_X2_BUTTON (1 << 7)
+
+/**
+ * Pen barrel button is pressed.
+ */
+#define UNO_INPUT_FLAG_BARREL (1 << 8)
+
+/**
+ * Pen is in eraser mode.
+ */
+#define UNO_INPUT_FLAG_ERASER (1 << 9)
+
+/**
+ * Pen is inverted.
+ */
+#define UNO_INPUT_FLAG_INVERTED (1 << 10)
+
+/**
+ * Key event carries an extended-key flag.
+ */
+#define UNO_INPUT_FLAG_KEY_EXTENDED (1 << 11)
+
+/**
+ * Key event: the key was already down (auto-repeat).
+ */
+#define UNO_INPUT_FLAG_KEY_WAS_DOWN (1 << 12)
+
+/**
+ * Key event: the menu (Alt) key was down.
+ */
+#define UNO_INPUT_FLAG_KEY_MENU (1 << 13)
+
+/**
  * Success.
  */
 #define UNO_OK 0
@@ -78,6 +248,182 @@
  * First ID of the runtime-allocated type and property ranges (`uno_meta::DYNAMIC_BASE`).
  */
 #define UNO_DYNAMIC_BASE 1073741824
+
+/**
+ * Host services table passed by pointer to `uno_host_services_install` (ABI-05).
+ *
+ * Mirrors `uno_host::services::HostServices`: `size` must be at least the core's table size
+ * and `abi_version` must be `1`; a larger host table is accepted and its tail ignored. The
+ * host keeps `ctx` alive while the table is installed.
+ */
+typedef struct UnoHostServices {
+  /**
+   * Byte size of the host's table.
+   */
+  uint32_t size;
+  /**
+   * Major ABI version; must equal `1`.
+   */
+  uint32_t abi_version;
+  /**
+   * Host context passed to every entry.
+   */
+  void *ctx;
+  /**
+   * Ask the host to schedule a frame for `window`.
+   */
+  void (*request_frame)(void *ctx, uint64_t window);
+  /**
+   * Ask the host to show cursor `shape` over `window`.
+   */
+  void (*set_cursor)(void *ctx, uint64_t window, uint32_t shape);
+  /**
+   * Ask the host to capture (`capture != 0`) or release pointer `pointer_id` on `window`.
+   */
+  void (*set_pointer_capture)(void *ctx, uint64_t window, uint32_t pointer_id, uint32_t capture);
+  /**
+   * Tell the host the focused element's IME state: on/off, caret rectangle and input scope.
+   */
+  void (*set_ime_state)(void *ctx,
+                        uint64_t window,
+                        uint32_t enabled,
+                        double caret_x,
+                        double caret_y,
+                        double caret_width,
+                        double caret_height,
+                        uint32_t input_scope);
+  /**
+   * Read the host's hover time in milliseconds; `0` or absent means the default.
+   */
+  uint32_t (*get_hover_time_ms)(void *ctx);
+} UnoHostServices;
+
+/**
+ * Wire event passed by pointer to `uno_window_input` (ABI-05).
+ *
+ * `size` is the first member and must be at least `sizeof(UnoInputEvent)`; a larger host
+ * struct is accepted and its tail ignored. `text`/`text_len` is UTF-8 (null is allowed only
+ * with `text_len == 0`, which is at most 65536 bytes). `clauses` is `clause_count` triples
+ * of `start, len, attribute` (UTF-16 code-unit offsets, `clause_count` at most 1024).
+ */
+typedef struct UnoInputEvent {
+  /**
+   * Byte size of the host's event struct; at least `sizeof(UnoInputEvent)`.
+   */
+  uint32_t size;
+  /**
+   * `UNO_INPUT_*` event kind.
+   */
+  uint32_t kind;
+  /**
+   * Host timestamp in nanoseconds.
+   */
+  uint64_t timestamp_ns;
+  /**
+   * Pointer identifier from the host.
+   */
+  uint32_t pointer_id;
+  /**
+   * Pointer device kind (`0` touch, `1` pen, `2` mouse).
+   */
+  uint32_t device;
+  /**
+   * Pointer X in window-relative DIPs.
+   */
+  double x;
+  /**
+   * Pointer Y in window-relative DIPs.
+   */
+  double y;
+  /**
+   * Bitmask of the `UNO_INPUT_FLAG_*` constants.
+   */
+  uint32_t flags;
+  /**
+   * `Microsoft.UI.Input.PointerUpdateKind` value for pointer transitions.
+   */
+  uint32_t update_kind;
+  /**
+   * `Windows.System.VirtualKeyModifiers` bits.
+   */
+  uint32_t modifiers;
+  /**
+   * Wheel delta (vertical or horizontal, per `kind`).
+   */
+  int32_t wheel_delta;
+  /**
+   * Pen/touch pressure (`0.0..=1.0`).
+   */
+  float pressure;
+  /**
+   * Pen X tilt.
+   */
+  float tilt_x;
+  /**
+   * Pen Y tilt.
+   */
+  float tilt_y;
+  /**
+   * Pen twist.
+   */
+  float twist;
+  /**
+   * Contact rectangle width in DIPs.
+   */
+  double contact_width;
+  /**
+   * Contact rectangle height in DIPs.
+   */
+  double contact_height;
+  /**
+   * `Windows.System.VirtualKey` value for key events.
+   */
+  uint32_t key;
+  /**
+   * Host scan code for key events.
+   */
+  uint32_t scan_code;
+  /**
+   * Auto-repeat count for key events.
+   */
+  uint32_t repeat_count;
+  /**
+   * IME caret start in UTF-16 code units of `text`.
+   */
+  uint32_t caret_start;
+  /**
+   * IME caret length in UTF-16 code units of `text`.
+   */
+  uint32_t caret_len;
+  /**
+   * Number of composition clauses (triples) at `clauses`.
+   */
+  uint32_t clause_count;
+  /**
+   * UTF-8 text for `Character` and composition events (null only when `text_len == 0`).
+   */
+  const uint8_t *text;
+  /**
+   * Byte length of `text`.
+   */
+  size_t text_len;
+  /**
+   * Composition clauses: `clause_count` triples of start, length, attribute.
+   */
+  const uint32_t *clauses;
+  /**
+   * Surface width in DIPs for `Resize` events.
+   */
+  double width;
+  /**
+   * Surface height in DIPs for `Resize` events.
+   */
+  double height;
+  /**
+   * Rasterization scale for `ScaleChanged` events.
+   */
+  double scale;
+} UnoInputEvent;
 
 #ifdef __cplusplus
 extern "C" {
@@ -485,6 +831,95 @@ int32_t uno_subscribe_property_changed(uint64_t handle,
  * Removes a property-change subscription registered with `uno_subscribe_property_changed`.
  */
 int32_t uno_unsubscribe(uint64_t handle, uint64_t token);
+
+/**
+ * Installs the calling thread's host services table; a null pointer clears it.
+ *
+ * UI thread only. The host keeps the table's `ctx` alive until it clears the table with a
+ * null call or replaces it. A table smaller than the core's or with another `abi_version` is
+ * rejected (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
+ *
+ * # Safety
+ * `services` must be null or valid for reads of its `size` bytes (at least
+ * `sizeof(UnoHostServices)`) for the duration of the call.
+ */
+int32_t uno_host_services_install(const struct UnoHostServices *services);
+
+/**
+ * Writes the absolute host time of the next required pump: `0` when posted work is pending,
+ * the next timer deadline otherwise, or `UINT64_MAX` when idle.
+ *
+ * UI thread only.
+ *
+ * # Safety
+ * `out_next_wake_ns` must be valid for one `u64` write.
+ */
+int32_t uno_next_wake(uint64_t *out_next_wake_ns);
+
+/**
+ * Posts `work(ctx)` to the UI thread's dispatcher. Callable from any thread.
+ *
+ * The work item runs exactly once during a later `uno_pump` on the UI thread, and the host's
+ * wake callback is invoked. The poster keeps `ctx` alive until the work item has run. A null
+ * `work` pointer is `UNO_ERR_NULL_POINTER`; calling before `uno_init` is
+ * `UNO_ERR_NOT_INITIALIZED`.
+ */
+int32_t uno_post(void (*work)(void*), void *ctx);
+
+/**
+ * Creates a window with a `ContentRoot` of `width` x `height` DIPs at `scale`, and writes its
+ * handle to `out_window` (the same value is set as the root's host-window token).
+ *
+ * UI thread only. `width`/`height` must be finite and non-negative and `scale` finite and
+ * positive (`UNO_ERR_INVALID_ARGUMENT`). Release the window with `uno_window_destroy`.
+ *
+ * # Safety
+ * `out_window` must be valid for one `u64` write.
+ */
+int32_t uno_window_create(double width, double height, double scale, uint64_t *out_window);
+
+/**
+ * Destroys a window created with `uno_window_create`; its handle becomes stale.
+ *
+ * UI thread only. A zero, stale or non-window handle is `UNO_ERR_STALE_HANDLE` or
+ * `UNO_ERR_TYPE_MISMATCH`.
+ */
+int32_t uno_window_destroy(uint64_t window);
+
+/**
+ * Sets the window's root content element; `element == 0` clears it.
+ *
+ * UI thread only. The element must be a `UIElement` with no parent (`UNO_ERR_TYPE_MISMATCH`
+ * / `UNO_ERR_INVALID_ARGUMENT`).
+ */
+int32_t uno_window_set_content(uint64_t window, uint64_t element);
+
+/**
+ * Sends one input event to a window, writing whether a handler marked it handled to
+ * `out_handled` (`0` or `1`).
+ *
+ * UI thread only. The event's `size`, `kind`, `device`, pointer/length pairs, text and clause
+ * caps, UTF-8 and numeric fields are validated before dispatch (T-05-16); a malformed event
+ * returns a negative status with `uno_last_error()` set and changes no state. A zero, stale
+ * or non-window handle is `UNO_ERR_STALE_HANDLE` / `UNO_ERR_TYPE_MISMATCH` (T-05-18).
+ *
+ * # Safety
+ * `event` must be valid for reads of its `size` bytes; `out_handled` must be valid for one
+ * `i32` write.
+ */
+int32_t uno_window_input(uint64_t window, const struct UnoInputEvent *event, int32_t *out_handled);
+
+/**
+ * Runs one frame for the window: ticks animations, runs layout and syncs the composition
+ * tree, writing whether another frame is needed to `out_needs_frame` (`0` or `1`).
+ *
+ * UI thread only. Draws nothing (ABI-05 names no render export). A zero, stale or non-window
+ * handle is `UNO_ERR_STALE_HANDLE` / `UNO_ERR_TYPE_MISMATCH`.
+ *
+ * # Safety
+ * `out_needs_frame` must be valid for one `i32` write.
+ */
+int32_t uno_window_frame(uint64_t window, uint64_t now_ns, int32_t *out_needs_frame);
 
 #ifdef __cplusplus
 }  // extern "C"

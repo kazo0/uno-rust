@@ -13,22 +13,26 @@
 //! cross-thread entry; it routes the handle to the owning UI thread's `uno_pump`.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::thread::ThreadId;
 
 use slotmap::{DefaultKey, Key, KeyData, SlotMap, SparseSecondaryMap};
 use uno_base::Strong;
 use uno_composition::CompositionObject;
+use uno_element::ContentRoot;
 use uno_props::DependencyObject;
 
 use crate::status::{UNO_ERR_STALE_HANDLE, UNO_ERR_TYPE_MISMATCH, fail};
 
-/// What a handle owns: a `DependencyObject` from the object model, or a lean composition
-/// object (D-22). One handle table serves both; a call of the wrong kind is a type error.
+/// What a handle owns: a `DependencyObject` from the object model, a lean composition
+/// object (D-22), or a window's `ContentRoot` (ABI-05). One handle table serves all; a call
+/// of the wrong kind is a type error.
 #[derive(Clone)]
 pub enum HandleObject {
     DependencyObject(Strong<DependencyObject>),
     Composition(Strong<CompositionObject>),
+    Window(Rc<ContentRoot>),
 }
 
 /// One live handle: the strong reference owned by the handle table and the subscription
@@ -155,21 +159,33 @@ pub fn get(handle: u64) -> Result<HandleObject, i32> {
 pub fn get_dependency_object(handle: u64) -> Result<Strong<DependencyObject>, i32> {
     match get(handle)? {
         HandleObject::DependencyObject(object) => Ok(object),
-        HandleObject::Composition(_) => Err(fail(
+        HandleObject::Composition(_) | HandleObject::Window(_) => Err(fail(
             UNO_ERR_TYPE_MISMATCH,
             "handle is not a DependencyObject",
         )),
     }
 }
 
-/// Looks up a live handle that must own a composition object; a `DependencyObject` handle is
-/// `UNO_ERR_TYPE_MISMATCH` (T-03-17).
+/// Looks up a live handle that must own a composition object; a `DependencyObject` or window
+/// handle is `UNO_ERR_TYPE_MISMATCH` (T-03-17).
 pub fn get_composition(handle: u64) -> Result<Strong<CompositionObject>, i32> {
     match get(handle)? {
         HandleObject::Composition(object) => Ok(object),
-        HandleObject::DependencyObject(_) => Err(fail(
+        HandleObject::DependencyObject(_) | HandleObject::Window(_) => Err(fail(
             UNO_ERR_TYPE_MISMATCH,
             "handle is not a composition object",
+        )),
+    }
+}
+
+/// Looks up a live handle that must own a window's `ContentRoot`; any other handle kind is
+/// `UNO_ERR_TYPE_MISMATCH` (ABI-05, T-05-18).
+pub fn get_window(handle: u64) -> Result<Rc<ContentRoot>, i32> {
+    match get(handle)? {
+        HandleObject::Window(root) => Ok(root),
+        HandleObject::DependencyObject(_) | HandleObject::Composition(_) => Err(fail(
+            UNO_ERR_TYPE_MISMATCH,
+            "handle is not a window",
         )),
     }
 }

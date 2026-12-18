@@ -34,6 +34,31 @@ pub(crate) fn shared_compositor() -> Compositor {
     SHARED_COMPOSITOR.with(Clone::clone)
 }
 
+/// Runs the tick, layout and composition-tree sync part of a frame on `root`:
+/// time manager tick -> `update_layout` -> visual sync.
+///
+/// Returns whether another frame is needed: an active timeline or layout that is not clean.
+/// `frame` calls this before recording render-dirty elements and committing; the C ABI's
+/// `uno_window_frame` calls it directly (ABI-05, tick/layout/sync only, no drawing).
+///
+/// `now_ns` is the host-supplied time; the pipeline reads no clock (D-18). Returns
+/// [`LayoutError::Cycle`] when the layout pass cannot settle.
+pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutError> {
+    // Animations write their values before layout reads them (xcpcore.cpp Tick order).
+    uno_anim::time_manager::tick(now_ns);
+    update_layout(root)?;
+    let container = root.composition_root();
+    if let Some(content) = root.root_visual() {
+        // Leaving elements held by transition targets render on top of the live tree (WinUI's
+        // TransitionRoot, D-07).
+        let transition_targets = crate::transition_target::TransitionTarget::active_elements();
+        sync_visual_tree(&content, &container, &transition_targets);
+    } else {
+        container.children().remove_all();
+    }
+    Ok(uno_anim::time_manager::has_active_timelines() || !layout_is_clean(root))
+}
+
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
 /// time manager tick -> `update_layout` -> visual sync -> record render-dirty elements ->
 /// `Compositor::commit`.
@@ -45,25 +70,18 @@ pub fn frame(
     factory: &dyn DrawingFactory,
     now_ns: u64,
 ) -> Result<FrameSnapshot, LayoutError> {
-    // Animations write their values before layout reads them (xcpcore.cpp Tick order).
-    uno_anim::time_manager::tick(now_ns);
-    update_layout(root)?;
+    prepare_frame(root, now_ns)?;
     root.reset_recorded_element_count();
     let container = root.composition_root();
     if let Some(content) = root.root_visual() {
-        // Leaving elements held by transition targets render on top of the live tree (WinUI's
-        // TransitionRoot, D-07).
         let transition_targets = crate::transition_target::TransitionTarget::active_elements();
         let mut elements = Vec::new();
         collect_elements(&content, &mut elements);
         for target in &transition_targets {
             collect_elements(target, &mut elements);
         }
-        sync_visual_tree(&content, &container, &transition_targets);
         let recorded = record_dirty_elements(&elements, factory);
         root.set_recorded_element_count(recorded);
-    } else {
-        container.children().remove_all();
     }
     let size = root.size();
     let scale = root.rasterization_scale();

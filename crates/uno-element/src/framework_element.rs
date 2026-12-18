@@ -34,7 +34,8 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
     EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
-    EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALTHEME,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT,
+    PROP_FRAMEWORKELEMENT_ACTUALTHEME, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
@@ -44,6 +45,25 @@ use uno_meta::tables::{
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
+
+/// Updates the read-only `ActualWidth`/`ActualHeight` properties from the element's render
+/// size after arrange (`CFrameworkElement::ArrangeCore` writes the actual size; Uno exposes
+/// `ActualWidth => RenderSize.Width`). Written through the internal read-only setter so the
+/// change callouts fire without opening a public write path.
+pub(crate) fn update_actual_size(element: &DependencyObject, render_size: SizeF) {
+    for (property, value) in [
+        (PROP_FRAMEWORKELEMENT_ACTUALWIDTH, f64::from(render_size.width)),
+        (PROP_FRAMEWORKELEMENT_ACTUALHEIGHT, f64::from(render_size.height)),
+    ] {
+        let current = match element.get_value(PropertyIndex(property)) {
+            Value::F64(current) => current,
+            _ => f64::NAN,
+        };
+        if current != value {
+            let _ = element.set_value_internal(PropertyIndex(property), Value::F64(value));
+        }
+    }
+}
 
 use crate::content_root::rasterization_scale_for;
 use crate::layout_storage::LayoutStorage;

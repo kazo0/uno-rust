@@ -2047,6 +2047,7 @@ dependencies = [
  "uno-composition",
  "uno-dispatch",
  "uno-element",
+ "uno-host",
  "uno-meta",
  "uno-props",
  "uno-types",

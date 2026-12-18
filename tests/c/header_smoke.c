@@ -22,6 +22,10 @@ _Static_assert(UNO_ERR_READ_ONLY == -10, "read-only status is appended");
 _Static_assert(UNO_ERR_INVALID_ARGUMENT == -11, "invalid argument status is appended");
 _Static_assert(UNO_ERR_NOT_INITIALIZED == -12, "not initialised status is appended");
 _Static_assert(UNO_DYNAMIC_BASE == 0x40000000u, "dynamic ID base is fixed");
+_Static_assert(UNO_INPUT_RESIZE == 17u, "input kind wire discriminants are fixed");
+_Static_assert(UNO_INPUT_FLAG_IN_CONTACT == 1u, "input flag bits are fixed");
+_Static_assert(offsetof(UnoInputEvent, size) == 0, "size is the first member of UnoInputEvent");
+_Static_assert(sizeof(((UnoHostServices *)0)->abi_version) == sizeof(uint32_t), "services carries abi_version");
 
 /* Declared, not linked: the generic surface uses only scalars and pointers. */
 int uno_smoke_fingerprint_matches(void) { return uno_api_fingerprint() == UNO_API_FINGERPRINT; }
@@ -32,4 +36,16 @@ int uno_smoke_grid_row_kind(void) {
 
 int uno_smoke_type_name(char *buf, size_t len) {
     return uno_type_name(UNO_TYPE_UIELEMENT, (uint8_t *)buf, len) >= UNO_OK && uno_type_count() > 0u;
+}
+
+/* Host contract (ABI-05): both wire structs and every new export compile together.
+ * Declared, not linked: capi_harness.c exercises the calls at runtime. */
+int uno_smoke_host_contract(UnoInputEvent *event, UnoHostServices *services, uint64_t *window,
+                            int32_t *out) {
+    (void)event->size;
+    (void)services->abi_version;
+    return uno_host_services_install(services) + uno_next_wake(window) +
+           uno_post(NULL, NULL) + uno_window_create(0.0, 0.0, 1.0, window) +
+           uno_window_destroy(*window) + uno_window_set_content(*window, 0) +
+           uno_window_input(*window, event, out) + uno_window_frame(*window, 0, out);
 }

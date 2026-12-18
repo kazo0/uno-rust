@@ -453,6 +453,9 @@ impl UIElement {
                 // size queues the element for SizeChanged; the layout loop raises it after
                 // arrange.
                 let new_render_size = Self::render_size(element);
+                if is_framework_element(element) {
+                    crate::framework_element::update_actual_size(element, new_render_size);
+                }
                 if old_render_size != new_render_size {
                     crate::layout_manager::enqueue_for_size_changed(element, old_render_size);
                 }
