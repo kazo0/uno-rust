@@ -2,7 +2,7 @@
 #ifndef UNO_H
 #define UNO_H
 
-#define UNO_API_FINGERPRINT 0xae787ada6891e57eULL
+#define UNO_API_FINGERPRINT 0x1fa4397d1f2159c8ULL
 #define UNO_ABI_VERSION 1u
 
 #define UNO_VALUE_KIND_F64 1
@@ -7775,5 +7775,10 @@
 
 /* Microsoft.UI.Xaml.Input.PointerCollection */
 #define UNO_TYPE_POINTERCOLLECTION 989u
+
+/* Microsoft.UI.Xaml.ElementStub */
+#define UNO_TYPE_ELEMENTSTUB 990u
+#define UNO_PROP_ELEMENTSTUB_ISMATERIALIZED 4793u
+#define UNO_PROP_ELEMENTSTUB_LOAD 4794u
 
 #endif /* UNO_H */

@@ -1827,6 +1827,37 @@
       "op": "set_content_property",
       "member": "Blocks",
       "reason": "WinUI treats RichTextBlock.Blocks as the content property but XamlOM at 14364e6c has no [ContentProperty] on it; uno@2644c82a6f declares [ContentProperty(Name = nameof(Blocks))] on RichTextBlock. Needed by the XAML parser (plan 06-01, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.ElementStub",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.ElementStub",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.FrameworkElement",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Load",
+            "value_type": "bool",
+            "default": "false",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsMaterialized",
+            "value_type": "bool",
+            "default": "false",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at 14364e6c: WinUI represents an x:Load / x:DeferLoadStrategy element with a parser-side deferred-element record (winui@14364e6c src/dxaml/xcp/components/deferral/DeferredElementCustomWriter.cpp), not a public type. Uno exposes the placeholder as Microsoft.UI.Xaml.ElementStub (uno@2644c82a6f src/Uno.UI/UI/Xaml/ElementStub.cs: FrameworkElement subclass, Load dependency property default false, IsMaterialized). crates/uno-element/src/element_stub.rs Implements it for the runtime XAML loader's deferred instantiation (plan 06-06, TMPL-06)."
     }
   ]
 }

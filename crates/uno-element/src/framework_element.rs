@@ -286,7 +286,16 @@ impl FrameworkElement {
     /// walks parents to the nearest standard namescope owner (a page root or a UserControl).
     /// Returns `None` for an empty or unknown name; names compare as exact, case-sensitive
     /// strings.
+    ///
+    /// A name that resolves to an `ElementStub` (an `x:Load="False"` element) materializes the
+    /// stub and returns the real element (Uno `ConvertFromStubToElement`; WinUI realizes the
+    /// deferred element in `TryGetElementByName`).
     pub fn find_name(element: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {
+        let found = crate::namescope::find_name(element, name)?;
+        if !crate::element_stub::ElementStub::is_element_stub(&found) {
+            return Some(found);
+        }
+        crate::element_stub::ElementStub::materialize(&found);
         crate::namescope::find_name(element, name)
     }
 }

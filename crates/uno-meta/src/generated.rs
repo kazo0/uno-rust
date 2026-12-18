@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xae787ada6891e57e;
+pub const API_FINGERPRINT: u64 = 0x1fa4397d1f2159c8;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -5886,6 +5886,9 @@ pub const ENUM_POINTERUPDATEKIND_XBUTTON2RELEASED: u32 = 4791;
 pub const TYPE_INPUTSCOPENAMECOLLECTION: u32 = 987;
 pub const TYPE_KEYBOARDACCELERATORCOLLECTION: u32 = 988;
 pub const TYPE_POINTERCOLLECTION: u32 = 989;
+pub const TYPE_ELEMENTSTUB: u32 = 990;
+pub const PROP_ELEMENTSTUB_ISMATERIALIZED: u32 = 4793;
+pub const PROP_ELEMENTSTUB_LOAD: u32 = 4794;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -26804,6 +26807,25 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 990,
+        name: "Microsoft.UI.Xaml.ElementStub",
+        base: 16,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4793, name: "IsMaterialized", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Bool(false) },
+            PropInfo { id: 4794, name: "Load", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(false) },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -27387,6 +27409,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.ElementSoundPlayer", 552),
     ("Microsoft.UI.Xaml.ElementSoundPlayerState", 553),
     ("Microsoft.UI.Xaml.ElementSpatialAudioMode", 554),
+    ("Microsoft.UI.Xaml.ElementStub", 990),
     ("Microsoft.UI.Xaml.ElementTheme", 555),
     ("Microsoft.UI.Xaml.EventTrigger", 556),
     ("Microsoft.UI.Xaml.ExceptionRoutedEventArgs", 557),
@@ -30251,6 +30274,8 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4779, 985),
     (4780, 985),
     (4792, 1),
+    (4793, 990),
+    (4794, 990),
 ];
 
 /// XAML content property name per type ID (declared on the type itself, not inherited).

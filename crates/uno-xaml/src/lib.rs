@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod context;
+pub mod deferred;
 pub mod error;
 pub mod loader;
 pub mod markup_extensions;

@@ -250,6 +250,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     crate::visual_transition::VisualTransition::class_vtable(), // 914
     RadialGradientBrush::class_vtable(),        // 974
     TemplateBinding::class_vtable(),            // 977
+    crate::element_stub::ElementStub::class_vtable(), // 990 TYPE_ELEMENTSTUB
 ];
 
 fn search_vtables(

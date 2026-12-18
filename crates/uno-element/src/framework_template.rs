@@ -102,7 +102,7 @@ pub struct TemplateContext {
 }
 
 impl TemplateContext {
-    fn new(
+    pub(crate) fn new(
         templated_parent: Option<&Strong<DependencyObject>>,
         resource_scope: ResourceScope,
         ctx: Option<Rc<dyn Any>>,
@@ -358,7 +358,7 @@ pub(crate) fn instantiate(
 
 /// WinUI's template expansion sets the templated parent on every instantiated member. Walks the
 /// fresh tree iteratively (before any TemplateBinding pushes outside content into it).
-fn mark_template_members(root: &Strong<DependencyObject>, owner: &Strong<DependencyObject>) {
+pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Strong<DependencyObject>) {
     let mut stack = vec![root.clone()];
     while let Some(element) = stack.pop() {
         if namescope::templated_parent(&element).is_none() {

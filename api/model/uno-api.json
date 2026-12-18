@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "ae787ada6891e57e",
+  "fingerprint": "1fa4397d1f2159c8",
   "types": [
     {
       "id": 22,
@@ -33468,6 +33468,41 @@
           "value": 2
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 990,
+      "name": "Microsoft.UI.Xaml.ElementStub",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4793,
+          "name": "IsMaterialized",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4794,
+          "name": "Load",
+          "value_type": "bool",
+          "default": "false",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },

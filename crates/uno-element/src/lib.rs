@@ -324,3 +324,4 @@ pub use gesture_events::{
     ManipulationStartedRoutedEventArgs, ManipulationStartingRoutedEventArgs, ManipulationVelocities,
     RightTappedRoutedEventArgs, TappedRoutedEventArgs,
 };
+pub mod element_stub;

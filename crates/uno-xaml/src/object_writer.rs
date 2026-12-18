@@ -225,7 +225,7 @@ impl DocumentInfo {
         })
     }
 
-    fn error(&self, pos: SourcePos, message: impl Into<String>) -> XamlError {
+    pub(crate) fn error(&self, pos: SourcePos, message: impl Into<String>) -> XamlError {
         XamlError::at(&self.file, pos, message)
     }
 
@@ -377,6 +377,9 @@ pub(crate) fn build_value(node: &ObjectNode, env: &mut Env<'_>) -> Result<Value,
     if matches!(ty.0, TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE) {
         return build_template(node, ty, env).map(Value::Object);
     }
+    if let Some(stub) = crate::deferred::build_stub(node, ty, env)? {
+        return Ok(Value::Object(stub));
+    }
     build_object(node, ty, env).map(Value::Object)
 }
 
@@ -428,7 +431,7 @@ fn populate(
 }
 
 /// `x:Name`: the runtime `Name` property (when the type has one) and the namescope entry.
-fn register_name(
+pub(crate) fn register_name(
     object: &Strong<DependencyObject>,
     name: &str,
     node: &ObjectNode,
@@ -1050,7 +1053,7 @@ thread_local! {
     static DEFERRED_ERRORS: RefCell<Vec<XamlError>> = const { RefCell::new(Vec::new()) };
 }
 
-fn record_deferred_error(error: XamlError) {
+pub(crate) fn record_deferred_error(error: XamlError) {
     DEFERRED_ERRORS.with(|errors| errors.borrow_mut().push(error));
 }
 
@@ -1234,7 +1237,8 @@ fn replay_template_ir(cx: &mut TemplateContext) -> Strong<DependencyObject> {
 
 /// Load-time check of a deferred subtree (template content, dictionary entry): every element
 /// names a known type that can be created, so a recipe never half-builds later (T-06-07).
-fn validate(root: &ObjectNode, doc: &DocumentInfo) -> Result<(), XamlError> {
+pub(crate) fn validate(root: &ObjectNode, doc: &DocumentInfo) -> Result<(), XamlError> {
+    crate::deferred::check_not_root(root, doc)?;
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         let intrinsic = doc.namespace(node.prefix()) == XamlNamespace::Xaml;
