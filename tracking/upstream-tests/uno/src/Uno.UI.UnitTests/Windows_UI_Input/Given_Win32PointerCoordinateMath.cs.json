@@ -1,0 +1,40 @@
+{
+  "blob": "2f180ee3b5b17dbfddb4542d2efd2b5155ebf51e",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Input/Given_Win32PointerCoordinateMath.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_DeviceRectIsEmpty_Then_MappingFails"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DisplayIsLeftOfPrimary_Then_DeviceOriginMapsToDisplayOrigin"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MessageTime_Then_ConvertsWithoutSignedOverflow"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Mouse_Then_ClientPixelsAreDividedByScale"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PanelDensityDiffersFromScale_Then_DeviceRectsDriveTheMapping"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PreciseDisagreesWithPixelLocation_Then_PixelLocationWins"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PreciseIsSubPixel_Then_FractionSurvivesClientTranslation"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SyntheticDevice_Then_MatchesPixelLocation"
+    }
+  ]
+}

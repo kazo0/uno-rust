@@ -12,14 +12,16 @@
 //! diffed against goldens, D-08). `ms-appx:///` assets load from a package root (the executable's
 //! directory by default), and each load completes through the thread's `DispatcherQueue`.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_composition::FrameSnapshot;
 use uno_dispatch::DispatcherQueue;
-use uno_element::{ContentRoot, composition_target};
+use uno_element::{ContentRoot, InputResult, composition_target, window_input};
 use uno_gfx::DrawingFactory;
+use uno_host::input_event::InputEvent;
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_imaging::install_image_decoder;
 use uno_props::DependencyObject;
@@ -46,6 +48,7 @@ pub struct ElementHostOptions {
 pub struct ElementHost {
     root: ContentRoot,
     factory: SkiaDrawingFactory,
+    host_window: Cell<u64>,
 }
 
 impl ElementHost {
@@ -71,12 +74,28 @@ impl ElementHost {
         Ok(ElementHost {
             root: ContentRoot::new(),
             factory,
+            host_window: Cell::new(0),
         })
     }
 
     /// The hosted content root.
     pub fn root(&self) -> &ContentRoot {
         &self.root
+    }
+
+    /// Records the host window token (the `HWND` value) the content root belongs to.
+    pub fn set_host_window(&self, window: u64) {
+        self.host_window.set(window);
+    }
+
+    /// Delivers one host input event to the content root through `window_input` (TREE-04),
+    /// stamping the root's host window token first.
+    pub fn input(&self, event: &InputEvent<'_>) -> Result<InputResult, String> {
+        let window = self.host_window.get();
+        if window != 0 {
+            self.root.set_host_window(window);
+        }
+        window_input(&self.root, event).map_err(|e| e.to_string())
     }
 
     /// Sets the window content (the content root's root visual).

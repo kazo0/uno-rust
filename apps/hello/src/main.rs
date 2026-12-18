@@ -95,8 +95,10 @@ mod window {
     use std::rc::Rc;
 
     use uno_composition::FrameSnapshot;
-    use uno_element::{UIElement, composition_target};
-    use uno_host_win32::{ElementHost, ElementHostOptions, FrameInfo, HostConfig, run};
+    use uno_element::{InputResult, UIElement, composition_target};
+    use uno_host_win32::{
+        ElementHost, ElementHostOptions, FrameInfo, HostConfig, InputEvent, run_with_input,
+    };
 
     use crate::Options;
     use crate::scene::{self, SharedBrush};
@@ -173,6 +175,16 @@ mod window {
         Some(snapshot)
     }
 
+    /// Delivers one pointer event from the Win32 `WM_POINTER` hook to the sample's element tree.
+    fn app_input(
+        app: &mut App,
+        window: u64,
+        event: &InputEvent<'_>,
+    ) -> Result<InputResult, String> {
+        app.host.set_host_window(window);
+        app.host.input(event)
+    }
+
     pub fn run_window(options: &Options) -> Result<(), String> {
         let element_options = ElementHostOptions {
             committed_fonts: options.committed_fonts,
@@ -203,12 +215,13 @@ mod window {
         let app_failure = failure.clone();
         let recolor_at = options.recolor_at;
         let live = options.frames.is_none() && options.capture.is_none() && options.recolor_at.is_none();
-        run(
+        run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 let (root, shared) = scene::combined_scene();
                 if live {
                     scene::add_animated_gif(&root);
+                    scene::add_pointer_inspector(&root);
                 }
                 host.set_content(root.clone())?;
                 Ok(App {
@@ -221,6 +234,7 @@ mod window {
                 })
             },
             frame,
+            Some(app_input),
             config,
         )?;
         match failure.borrow_mut().take() {
