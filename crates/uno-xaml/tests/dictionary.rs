@@ -227,3 +227,316 @@ fn application_load_component_goes_through_the_loader_seam() {
     let error = Application::load_component("ms-appx:///App/Missing.xaml").err().expect("missing file");
     assert!(error.to_string().contains("Missing.xaml"), "{error}");
 }
+
+// --- Ported: Uno Given_ResourceDictionary (XAML-backed rows) -----------------------------
+//
+// The upstream tests load Uno's compiled test app (`UnitTestsApp.App`, `Test_Control`,
+// `Test_Page_Other`). Here the same XAML goes through the runtime loader. The fixtures are the
+// pinned files from `src/Uno.UI.UnitTests/App`, trimmed of entries that need test-only host
+// types (`views:MyPoco`, `Subclassed_Dictionary`, `{CustomResource}`); every asserted key is
+// kept verbatim.
+
+const APP_XAML: &str = r#"<Application x:Class="UnitTestsApp.App"
+			 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			 xmlns:win="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			 xmlns:not_win="http://uno.ui/not_win"
+			 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+			 mc:Ignorable="not_win">
+	<Application.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.MergedDictionaries>
+				<not_win:ResourceDictionary Source="Xaml/Test_Dictionary.xaml" />
+				<win:ResourceDictionary Source="App/Xaml/Test_Dictionary.xaml" />
+				<ResourceDictionary>
+					<ResourceDictionary.MergedDictionaries>
+						<ResourceDictionary>
+							<SolidColorBrush x:Key="HangingOutInRecursiveMergedColorBrush" Color="DarkMagenta" />
+						</ResourceDictionary>
+					</ResourceDictionary.MergedDictionaries>
+					<SolidColorBrush x:Key="JustHangingOutInMergedDictColorBrush" Color="Maroon" />
+					<SolidColorBrush x:Key="HangingOutTooColorBrush" Color="Magenta" />
+					<SolidColorBrush x:Name="CadetColorBrush" Color="CadetBlue" />
+				</ResourceDictionary>
+			</ResourceDictionary.MergedDictionaries>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="LucrativeColorBrush" Color="Azure" />
+					<x:String x:Key="ThemedString1">ApplicationLevelLight</x:String>
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
+			<x:String x:Key="MultilevelString1">ApplicationLevel</x:String>
+			<x:String x:Key="MultilevelString2">ApplicationLevel</x:String>
+			<Style TargetType="RadioButton">
+				<Setter Property="Tag" Value="AppLevelImplicit" />
+				<Setter Property="Background">
+					<Setter.Value>
+						<StaticResource ResourceKey="RedoubtableColorBrush" />
+					</Setter.Value>
+				</Setter>
+			</Style>
+			<SolidColorBrush x:Name="AliceTheColorBrush" Color="AliceBlue" />
+			<Color x:Key="RedoubtableColor">OliveDrab</Color>
+			<SolidColorBrush x:Key="RedoubtableColorBrush" Color="{StaticResource RedoubtableColor}" />
+			<StaticResource x:Key="AccentColorAlias" ResourceKey="SystemAccentColor" />
+		</ResourceDictionary>
+	</Application.Resources>
+</Application>"#;
+
+const TEST_DICTIONARY: &str = r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<ResourceDictionary.MergedDictionaries>
+		<ResourceDictionary Source="Test_Dictionary_Inner.xaml" />
+	</ResourceDictionary.MergedDictionaries>
+	<ResourceDictionary.ThemeDictionaries>
+		<ResourceDictionary x:Key="Light">
+			<SolidColorBrush x:Key="PlayfulColorBrush" Color="RosyBrown" />
+			<Color x:Key="ReferenceInSameDictionaryColor">Sienna</Color>
+			<SolidColorBrush x:Key="ReferenceInSameDictionaryColorBrush" Color="{StaticResource ReferenceInSameDictionaryColor}" />
+			<SolidColorBrush x:Key="LexicallyBackwardColorBrush" Color="{StaticResource LexicallyForwardColor}" />
+			<Color x:Key="LexicallyForwardColor">Coral</Color>
+		</ResourceDictionary>
+		<ResourceDictionary x:Key="Dark" Source="Test_Dictionary_Theme.xaml" />
+	</ResourceDictionary.ThemeDictionaries>
+	<x:String x:Key="GlobalCoordinates">11.22, 33</x:String>
+	<Style TargetType="Button" x:Key="ExplicitButtonStyle">
+		<Setter Property="FontSize" Value="{StaticResource GoodSize}" />
+		<Setter Property="BorderThickness" Value="{StaticResource thicc}" />
+	</Style>
+	<x:Double x:Key="GoodSize">33</x:Double>
+	<SolidColorBrush x:Key="SuperiorColorBrush" Color="MediumSpringGreen" />
+	<Style TargetType="CheckBox">
+		<Setter Property="Foreground" Value="LightGoldenrodYellow" />
+		<Setter Property="Width" Value="{StaticResource DoubleOrNothing}" />
+	</Style>
+	<x:Double x:Key="DoubleOrNothing">256</x:Double>
+	<GridLength x:Key="GridLength256">256</GridLength>
+	<StaticResource x:Key="ResourceKeyLocalReference" ResourceKey="SuperiorColorBrush" />
+	<ControlTemplate x:Key="TemplateUsingStaticResourceAlias" TargetType="Button">
+		<Grid>
+			<TextBlock Foreground="{ThemeResource ResourceKeyLocalReference}" />
+		</Grid>
+	</ControlTemplate>
+	<SolidColorBrush x:Key="Resource With Space In Key" Color="SlateBlue" />
+</ResourceDictionary>"#;
+
+const TEST_DICTIONARY_INNER: &str = r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<ResourceDictionary.ThemeDictionaries>
+		<ResourceDictionary x:Key="Default">
+			<SolidColorBrush x:Key="MediocreColorBrush" Color="LemonChiffon" />
+		</ResourceDictionary>
+	</ResourceDictionary.ThemeDictionaries>
+	<SolidColorBrush x:Key="StrangeColorBrush" Color="Gainsboro" />
+	<Thickness x:Key="thicc">1,2,3,4</Thickness>
+</ResourceDictionary>"#;
+
+const TEST_DICTIONARY_THEME: &str = r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<SolidColorBrush x:Key="MoodyColorBrush" Color="DarkKhaki" />
+	<SolidColorBrush x:Key="PlayfulColorBrush" Color="SandyBrown" />
+	<x:String x:Key="ThemedString1">ApplicationMergedDark</x:String>
+</ResourceDictionary>"#;
+
+const TEST_DICTIONARY_ABS: &str = r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					xmlns:win="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:ext="using:Uno.UI.Tests.ViewLibrary">
+	<SolidColorBrush x:Key="BituminousColorBrush" Color="SlateGray" />
+</ResourceDictionary>"#;
+
+/// `Test_Control.xaml`'s resource-bearing elements.
+const TEST_CONTROL: &str = r#"<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<UserControl.Resources>
+		<SolidColorBrush x:Key="LocalColorBrush" Color="Linen" />
+		<x:String x:Key="MultilevelString1">OuterVisualTree</x:String>
+	</UserControl.Resources>
+	<Grid x:Name="topGrid">
+		<Grid x:Name="TestGrid">
+			<Grid.Resources>
+				<ResourceDictionary>
+					<SolidColorBrush x:Key="LocalToGridColorBrush" Color="LimeGreen" />
+				</ResourceDictionary>
+			</Grid.Resources>
+		</Grid>
+	</Grid>
+</UserControl>"#;
+
+fn test_app_package(_ctx: *mut c_void, path: &PackagePath) -> Option<&'static str> {
+    match path.as_str() {
+        "App/App.xaml" => Some(APP_XAML),
+        "App/Xaml/Test_Dictionary.xaml" => Some(TEST_DICTIONARY),
+        "App/Xaml/Test_Dictionary_Inner.xaml" => Some(TEST_DICTIONARY_INNER),
+        "App/Xaml/Test_Dictionary_Theme.xaml" => Some(TEST_DICTIONARY_THEME),
+        "Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml" => Some(TEST_DICTIONARY_ABS),
+        _ => None,
+    }
+}
+
+fn named(name: &str) -> Color {
+    uno_types::color_from_string(name).expect("known color")
+}
+
+/// `UnitTestsApp.App.EnsureApplication()`: App.xaml loaded into `Application.Current`.
+fn ensure_application() -> Strong<DependencyObject> {
+    install_package_provider(std::ptr::null_mut(), test_app_package);
+    install_styling_loader();
+    let app = Application::current();
+    if Application::existing_resources().is_none() {
+        Application::load_component_into(&app, "ms-appx:///App/App.xaml").expect("App.xaml loads");
+    }
+    Application::resources()
+}
+
+fn assert_contains_color_brush(dictionary: &Strong<DependencyObject>, key: &str, expected: &str) {
+    assert_eq!(color(get(dictionary, key, Theme::Light)), Some(named(expected)), "{key}");
+}
+
+fn source_dictionary(uri: &str) -> Strong<DependencyObject> {
+    install_package_provider(std::ptr::null_mut(), test_app_package);
+    install_styling_loader();
+    let rd = ResourceDictionary::create();
+    ResourceDictionary::set_source(&rd, uri).expect("valid Source");
+    ResourceDictionary::load_source(&rd).expect("Source loads");
+    rd
+}
+
+#[test]
+fn when_created_from_local_source_in_codebehind_app_x() {
+    let rd = source_dictionary("ms-appx:///App/Xaml/Test_Dictionary.xaml");
+    assert_contains_color_brush(&rd, "SuperiorColorBrush", "MediumSpringGreen");
+}
+
+#[test]
+fn when_created_from_source_in_codebehind() {
+    let uri = "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml";
+    let rd = source_dictionary(uri);
+    assert_contains_color_brush(&rd, "BituminousColorBrush", "SlateGray");
+    let rd2 = source_dictionary(uri);
+    ResourceDictionary::remove(&rd2, &ResourceKey::string("BituminousColorBrush"));
+    assert!(!ResourceDictionary::contains_key(&rd2, &ResourceKey::string("BituminousColorBrush"), Theme::Light, false));
+    assert!(ResourceDictionary::contains_key(&rd, &ResourceKey::string("BituminousColorBrush"), Theme::Light, false));
+}
+
+#[test]
+fn when_has_themes_inline_xaml() {
+    let resources = ensure_application();
+    assert_contains_color_brush(&resources, "PlayfulColorBrush", "RosyBrown");
+    assert_contains_color_brush(&resources, "LucrativeColorBrush", "Azure");
+}
+
+#[test]
+fn when_has_themes_merged_xaml() {
+    let resources = ensure_application();
+    let first = ResourceDictionary::merged_at(&resources, 0).expect("first merged dictionary");
+    let dark = ResourceDictionary::theme_dictionary(&first, "Dark").expect("Dark theme dictionary");
+    assert_contains_color_brush(&dark, "MoodyColorBrush", "DarkKhaki");
+}
+
+#[test]
+fn when_resource_in_merged_inline_xaml() {
+    let resources = ensure_application();
+    assert_contains_color_brush(&resources, "JustHangingOutInMergedDictColorBrush", "Maroon");
+    assert_contains_color_brush(&resources, "HangingOutInRecursiveMergedColorBrush", "DarkMagenta");
+}
+
+#[test]
+fn when_resource_in_merged_source_xaml() {
+    let resources = ensure_application();
+    assert_contains_color_brush(&resources, "SuperiorColorBrush", "MediumSpringGreen");
+    assert_contains_color_brush(&resources, "StrangeColorBrush", "Gainsboro");
+}
+
+#[test]
+fn when_resource_referencing_resource() {
+    let resources = ensure_application();
+    assert_eq!(Application::requested_theme(), uno_styling::application::APPLICATION_THEME_LIGHT);
+    assert_contains_color_brush(&resources, "ReferenceInSameDictionaryColorBrush", "Sienna");
+    assert_contains_color_brush(&resources, "LexicallyBackwardColorBrush", "Coral");
+}
+
+#[test]
+fn when_x_name_in_dictionary() {
+    let resources = ensure_application();
+    assert_contains_color_brush(&resources, "AliceTheColorBrush", "AliceBlue");
+}
+
+#[test]
+fn when_x_name_in_merged_dictionary() {
+    let resources = ensure_application();
+    assert_contains_color_brush(&resources, "CadetColorBrush", "CadetBlue");
+}
+
+#[test]
+fn when_space_in_key() {
+    ensure_application();
+    let border = uno_xaml::XamlReader::load(
+        &format!(r#"<Border {ROOT_NS} x:Name="SpaceInKeyBorder" Background="{{StaticResource Resource With Space In Key}}"/>"#),
+        None,
+    )
+    .expect("loads");
+    let background = border.get_value(PropertyIndex(PROP_BORDER_BACKGROUND));
+    assert_eq!(color(Some(background)), Some(named("SlateBlue")));
+}
+
+#[test]
+fn when_only_theme_dictionaries() {
+    let root = uno_xaml::XamlReader::load(
+        &format!(
+            r#"<Border {ROOT_NS}>
+	<Border.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Default">
+					<SolidColorBrush x:Key="KeyInDictionaryWithOnlyThemeDictionaries" Color="MediumPurple" />
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
+		</ResourceDictionary>
+	</Border.Resources>
+	<TextBlock x:Name="ThemeDictionaryOnlyTextBlock" Text="Warfarin' terrapin" Foreground="{{StaticResource KeyInDictionaryWithOnlyThemeDictionaries}}" />
+</Border>"#
+        ),
+        None,
+    )
+    .expect("loads");
+    let tb = uno_props::namescope::find_name(&root, "ThemeDictionaryOnlyTextBlock").expect("named");
+    let foreground = tb.get_value(PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_FOREGROUND));
+    assert_eq!(color(Some(foreground)), Some(named("MediumPurple")));
+}
+
+fn test_control() -> Strong<DependencyObject> {
+    uno_xaml::XamlReader::load(TEST_CONTROL, Some("ms-appx:///App/Xaml/Test_Control.xaml")).expect("Test_Control loads")
+}
+
+fn element_resources(element: &DependencyObject) -> Strong<DependencyObject> {
+    object(Some(element.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_RESOURCES))))
+}
+
+#[test]
+fn when_resource_on_top_control_xaml() {
+    let control = test_control();
+    let brush = object(get(&element_resources(&control), "LocalColorBrush", Theme::Light));
+    assert_eq!(SolidColorBrush::color(&brush), Some(named("Linen")));
+}
+
+#[test]
+fn when_resource_on_inner_control_xaml() {
+    let control = test_control();
+    let grid = uno_props::namescope::find_name(&control, "TestGrid").expect("TestGrid");
+    let brush = object(get(&element_resources(&grid), "LocalToGridColorBrush", Theme::Light));
+    assert_eq!(SolidColorBrush::color(&brush), Some(named("LimeGreen")));
+}
+
+#[test]
+fn when_different_control_instances() {
+    let key = ResourceKey::string("LocalColorBrush");
+    let control1 = element_resources(&test_control());
+    let control2 = element_resources(&test_control());
+    assert!(ResourceDictionary::contains_key(&control1, &key, Theme::Light, false));
+    assert!(ResourceDictionary::contains_key(&control2, &key, Theme::Light, false));
+    assert!(!control1.ptr_eq(&control2));
+    ResourceDictionary::remove(&control2, &key);
+    assert!(ResourceDictionary::contains_key(&control1, &key, Theme::Light, false));
+    assert!(!ResourceDictionary::contains_key(&control2, &key, Theme::Light, false));
+}

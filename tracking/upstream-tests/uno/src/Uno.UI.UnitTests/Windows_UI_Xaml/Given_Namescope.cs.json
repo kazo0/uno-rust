@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:nested x:Class UserControl pages (When_NameScope*.xaml) with generated named fields",
       "name": "When_NameScope"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:nested x:Class UserControl pages (When_NameScope*.xaml) with generated named fields",
       "name": "When_NameScope_DataTemplate"
     }
   ]

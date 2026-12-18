@@ -21,27 +21,27 @@
       "name": "When_Content_Alignment_Set_Default_Alignment_Not_Overriden"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_Content_DataContext XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_Content_DataContext XAML test page (x:Class page with named parts and bindings)",
       "name": "When_Content_Presenter_Empty"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_Content_DataContext XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_Content_DataContext XAML test page (x:Class page with named parts and bindings)",
       "name": "When_Content_Presenter_Inheritance"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_Content_DataContext XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_Content_DataContext XAML test page (x:Class page with named parts and bindings)",
       "name": "When_Content_Presenter_Null_Content_Changed"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_Content_DataContext XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_Content_DataContext XAML test page (x:Class page with named parts and bindings)",
       "name": "When_Content_Presenter_Priority"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_Content_DataContext XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_Content_DataContext XAML test page (x:Class page with named parts and bindings)",
       "name": "When_Content_Presenter_SameValue"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_Content_DataContext XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_Content_DataContext XAML test page (x:Class page with named parts and bindings)",
       "name": "When_Content_Presenter_SameValue_Changing"
     },
     {
@@ -49,11 +49,11 @@
       "name": "When_Content_Unset_Release"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_ContentBindings XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_ContentBindings XAML test page (x:Class page with named parts and bindings)",
       "name": "When_ContentPresenter_ContentBindingNonPath"
     },
     {
-      "disposition": "awaiting:phase6:xaml:ContentPresenter_ContentBindings XAML test page",
+      "disposition": "awaiting:phase7:controls:ContentPresenter_ContentBindings XAML test page (x:Class page with named parts and bindings)",
       "name": "When_ContentPresenter_ContentBindingPath"
     },
     {

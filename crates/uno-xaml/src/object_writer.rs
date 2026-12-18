@@ -3,6 +3,10 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/ObjectWriter.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlObjectBuilder.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionarySourceLocation.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_Namescope.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/EventsTests/Given_FrameworkElement_Event.cs
 //!
 //! WinUI's `ObjectWriter` consumes StartObject / StartProperty / Value / EndProperty /
 //! EndObject nodes and drives the object model: create the object, set each member, add
@@ -33,22 +37,12 @@ use uno_element::items_panel_template::ItemsPanelTemplate;
 use uno_element::{
     Border, ColumnDefinitionCollection, ControlTemplate, DataTemplate, DependencyObjectCollection,
     FontFamily, FrameworkTemplate, GradientStopCollection, InlineCollection, ItemCollection,
-    PathGeometry, RowDefinitionCollection, Run, TemplateContext, TemplateFactory,
+    RowDefinitionCollection, Run, TemplateContext, TemplateFactory,
     TransformCollection, UIElementCollection, VisualState, VisualStateGroup, VisualStateManager,
 };
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
-    PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE,
-    PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN,
-    PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS,
-    PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES,
-    PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_BRUSH,
-    TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECT, TYPE_DEPENDENCYOBJECTCOLLECTION,
-    TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_GRADIENTSTOPCOLLECTION, TYPE_INLINECOLLECTION,
-    TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE,
-    TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE,
-    TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM,
-    VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT, VALUE_KIND_STRING, VALUE_KIND_STRUCT,
+    PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE, PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN, PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS, PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES, PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FONTFAMILY, TYPE_GRADIENTSTOPCOLLECTION, TYPE_INLINECOLLECTION, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE, TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE, TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM, VALUE_KIND_STRUCT,
 };
 use uno_props::namescope;
 use uno_props::{BaseSource, DependencyObject, Value};
@@ -253,8 +247,8 @@ impl DocumentInfo {
             Some((prefix, local)) => (Some(prefix), local),
             None => (None, name),
         };
-        type_registry::resolve_type(self.namespace(prefix), local)
-            .or_else(|| metadata_api::type_by_name(name))
+        type_registry::resolve_element(self.namespace(prefix), local)
+            .or_else(|| type_registry::resolve_full_name(name))
     }
 }
 
@@ -627,15 +621,11 @@ pub(crate) fn type_name_text(text: &str, pos: SourcePos, env: &Env<'_>) -> Resul
 /// `Setter.Property="Background"` against the style's `TargetType`, or `Owner.Property`.
 fn setter_property(text: &str, env: &Env<'_>) -> Option<PropertyIndex> {
     let text = text.trim();
-    match text.trim_start_matches('(').trim_end_matches(')').rsplit_once('.') {
-        Some((owner, name)) => env
-            .doc
-            .resolve_type_name(owner)
-            .and_then(|ty| type_registry::resolve_property(ty, name)),
-        None => env
-            .target_type
-            .and_then(|ty| type_registry::resolve_property(ty, text)),
-    }
+    type_registry::resolve_member(env.doc.namespace(None), env.target_type, text).or_else(|| {
+        // `local:Owner.Property`: the owner carries a prefix.
+        let (owner, member) = text.trim_start_matches('(').trim_end_matches(')').rsplit_once('.')?;
+        env.doc.resolve_type_name(owner).and_then(|ty| type_registry::resolve_property(ty, member))
+    })
 }
 
 /// The value one member value provides: a converted string, a markup extension's value (or
@@ -668,7 +658,7 @@ fn member_value(
                     match (provided, prop) {
                         // A string from a resource or `{x:Type}` still converts to the property.
                         (Some(Value::Str(text)), Some(prop)) if !is_setter_value(prop) => {
-                            convert_text(object, prop, &text, env).map(Some).map_err(|m| env.doc.error(*pos, m))
+                            convert_text(object, prop, &text).map(Some).map_err(|m| env.doc.error(*pos, m))
                         }
                         (provided, _) => Ok(provided),
                     }
@@ -682,6 +672,18 @@ fn member_value(
             }
         }
         ValueNode::Text(text, pos) => text_value(object, prop, text, *pos, env).map(Some),
+        // `<Setter.Value><StaticResource ResourceKey="K"/></Setter.Value>`: the element form of
+        // the markup extension, dispatched the same way.
+        ValueNode::Object(node)
+            if is_alias_element(node, TYPE_STATICRESOURCE, "StaticResource")
+                || is_alias_element(node, TYPE_THEMERESOURCE, "ThemeResource") =>
+        {
+            let key = node
+                .attribute("ResourceKey")
+                .ok_or_else(|| env.doc.error(node.pos, format!("{} needs a ResourceKey", node.name)))?;
+            let markup = format!("{{{} ResourceKey='{}'}}", node.local_name(), key.replace('\\', "\\\\").replace('\'', "\\'"));
+            member_value(object, prop, &ValueNode::Attribute(markup, node.pos), env)
+        }
         ValueNode::Object(node) => build_value(node, env).map(Some),
     }
 }
@@ -705,7 +707,7 @@ fn text_value(
                 .map_err(|e| env.doc.error(pos, format!("Run.Text: {e:?}")))?;
             Ok(Value::Object(run))
         }
-        Some(p) => convert_text(object, p, text, env).map_err(|m| env.doc.error(pos, m)),
+        Some(p) => convert_text(object, p, text).map_err(|m| env.doc.error(pos, m)),
         None => Ok(Value::Str(text.into())),
     }
 }
@@ -721,9 +723,7 @@ pub(crate) fn convert_text(
     object: &DependencyObject,
     prop: PropertyIndex,
     text: &str,
-    env: &Env<'_>,
 ) -> Result<Value, String> {
-    let _ = env;
     let prop = if is_setter_value(prop) {
         match Setter::property(object) {
             Some(target) => target,
@@ -733,35 +733,7 @@ pub(crate) fn convert_text(
     } else {
         prop
     };
-    let info = metadata_api::property_info(prop).ok_or("unknown property")?;
-    let (kind, value_type) = (info.value_kind(), info.value_type());
-    let bad = || format!("'{text}' is not a valid value for {}", info.name());
-    match kind {
-        VALUE_KIND_STRING => Ok(Value::Str(text.into())),
-        VALUE_KIND_F64 | VALUE_KIND_F32 if text.trim().eq_ignore_ascii_case("auto") => {
-            Ok(Value::F64(f64::NAN))
-        }
-        VALUE_KIND_OBJECT => object_from_text(value_type, text).ok_or_else(bad),
-        _ => default_value_converter::convert(&Value::Str(text.into()), kind, value_type)
-            .map_err(|_| bad()),
-    }
-}
-
-/// The object a string denotes for an object-typed property.
-fn object_from_text(value_type: u32, text: &str) -> Option<Value> {
-    let is = |base: u32| metadata_api::is_assignable_from(TypeIndex(base), TypeIndex(value_type));
-    if value_type == 0 || !is(TYPE_DEPENDENCYOBJECT) {
-        // `System.Object` (`Content`, `Tag`) and non-DependencyObject types: the string itself.
-        Some(Value::Str(text.into()))
-    } else if is(TYPE_BRUSH) {
-        uno_props::SolidColorBrush::from_string(text).ok().map(Value::Object)
-    } else if is(TYPE_FONTFAMILY) {
-        Some(Value::Object(FontFamily::create(text)))
-    } else if is(TYPE_GEOMETRY) {
-        PathGeometry::parse(text).ok().map(Value::Object)
-    } else {
-        None
-    }
+    type_registry::convert_string(prop, text)
 }
 
 /// Assigns a value to a single-valued property.
@@ -886,6 +858,10 @@ fn populate_dictionary(
             Some(PROP_RESOURCEDICTIONARY_SOURCE) => {
                 let text = single_text(member, env)?;
                 let uri = crate::loader::resolve_uri(env.doc.base_uri.as_deref(), &text);
+                // Validate before `Uri::parse` can normalise a `..` away (T-06-06).
+                uno_imaging::ms_appx::resolve(&uri).map_err(|e| {
+                    env.doc.error(member.pos, format!("ResourceDictionary.Source '{text}': {e}"))
+                })?;
                 ResourceDictionary::set_source(dictionary, &uri)
                     .and_then(|_| ResourceDictionary::load_source(dictionary))
                     .map_err(|e| env.doc.error(member.pos, format!("ResourceDictionary.Source: {e}")))?;
@@ -965,10 +941,11 @@ fn is_alias_element(node: &ObjectNode, ty: u32, local: &str) -> bool {
     node.ty.is_some_and(|t| t.0 == ty) || (node.ty.is_none() && node.local_name() == local && node.prefix().is_none())
 }
 
-/// The key an entry is stored under: `x:Key`, else the implicit key (`Style.TargetType`,
-/// `DataTemplate.DataType`, or the element's own type).
+/// The key an entry is stored under: `x:Key`, else `x:Name`, else the implicit key
+/// (`Style.TargetType`, `DataTemplate.DataType`, or the element's own type).
 fn entry_key(node: &ObjectNode, env: &Env<'_>) -> Result<ResourceKey, XamlError> {
-    if let Some(key) = node.directive(DirectiveKind::Key) {
+    // An entry with no `x:Key` but an `x:Name` is keyed by its name (WinUI/Uno dictionaries).
+    if let Some(key) = node.directive(DirectiveKind::Key).or_else(|| node.directive(DirectiveKind::Name)) {
         return Ok(ResourceKey::string(key));
     }
     if node.ty.is_some_and(|ty| ty.0 == TYPE_STYLE)

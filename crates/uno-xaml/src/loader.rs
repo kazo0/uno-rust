@@ -4,6 +4,9 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/XamlReader.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/XamlReader.cs
 //! Implements: Microsoft.UI.Xaml.Markup.XamlReader
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/ItemsControlTests/Given_ItemsControl.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ItemsControl.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentPresenter.cs
 //!
 //! `XamlReader::load` parses with the untrusted limits (`ParseOptions::untrusted`, 06-01) and
 //! hands the node stream to [`crate::object_writer`]. URIs (`ms-appx:///`, or relative to the

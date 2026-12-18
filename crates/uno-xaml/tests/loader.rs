@@ -1,12 +1,22 @@
-//! Loader suite (XAML-04): `XamlReader::load` builds live object graphs from XAML text.
+//! Loader suite (XAML-04): `XamlReader::load` builds live object graphs from XAML text, and
+//! malformed input fails with a positioned error instead of a panic or a half-built tree.
 
-use uno_element::{Border, TextBlock};
+use std::ffi::c_void;
+
+use uno_element::{Border, Grid, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection};
+use uno_element::grid_definitions::RowDefinitionCollection;
+use uno_imaging::{PackagePath, install_package_provider};
+use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_BORDER_BACKGROUND, TYPE_BORDER, TYPE_TEXTBLOCK};
+use uno_meta::tables::{
+    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS, TYPE_BORDER,
+    TYPE_STACKPANEL, TYPE_TEXTBLOCK,
+};
 use uno_props::namescope;
 use uno_props::{SolidColorBrush, Value};
+use uno_styling::Application;
 use uno_types::Color;
-use uno_xaml::XamlReader;
+use uno_xaml::{XamlError, XamlReader, resolve_uri};
 
 const PRESENTATION: &str = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 const XAML: &str = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -33,4 +43,169 @@ fn tracer_border_with_named_text_block_loads_into_a_live_tree() {
 
     let found = namescope::find_name(&root, "label").expect("x:Name registered");
     assert!(found.ptr_eq(&child));
+}
+
+fn load_error(xaml: &str) -> XamlError {
+    XamlReader::load(&xaml.replace("NS", &format!(r#"xmlns="{PRESENTATION}" xmlns:x="{XAML}""#)), None)
+        .err()
+        .expect("load fails")
+}
+
+#[test]
+fn unknown_root_type_is_a_positioned_error() {
+    let error = load_error("<Bogus NS/>");
+    assert_eq!((error.position().line, error.position().column), (1, 1), "{error}");
+    assert!(error.message().contains("Bogus"), "{error}");
+    assert!(error.to_string().starts_with("<string>:1:1:"), "{error}");
+}
+
+#[test]
+fn unknown_nested_type_is_a_positioned_error() {
+    let error = load_error("<StackPanel NS>\n  <TextBlock/>\n  <Bogus/>\n</StackPanel>");
+    assert_eq!((error.position().line, error.position().column), (3, 3), "{error}");
+}
+
+#[test]
+fn unknown_member_is_a_positioned_error() {
+    let error = load_error("<Border NS\n  Bogosity=\"1\"/>");
+    assert_eq!(error.position().line, 2, "{error}");
+    assert!(error.message().contains("Bogosity"), "{error}");
+}
+
+#[test]
+fn value_that_does_not_convert_is_a_positioned_error() {
+    let error = load_error(r#"<Border NS Width="wide"/>"#);
+    assert!(error.message().contains("wide"), "{error}");
+    assert_eq!(error.position().line, 1);
+}
+
+#[test]
+fn unresolved_static_resource_is_a_markup_extension_error() {
+    let error = load_error(r#"<Border NS Background="{StaticResource Missing}"/>"#);
+    assert!(matches!(error, XamlError::MarkupExtension { .. }), "{error:?}");
+    assert_eq!(error.position().line, 1);
+}
+
+#[test]
+fn empty_and_malformed_documents_are_errors_not_panics() {
+    for text in ["", "   \n  ", "<Border", "<Border/><Border/>", "not xml at all"] {
+        let error = XamlReader::load(text, None).err().expect("malformed input fails");
+        assert!(error.position().line >= 1 || !error.message().is_empty(), "{text:?}: {error}");
+    }
+}
+
+#[test]
+fn auto_width_and_collections_load() {
+    let root = XamlReader::load(
+        &format!(
+            r#"<Grid xmlns="{PRESENTATION}" Width="Auto"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel/><TextBlock>hi</TextBlock></Grid>"#
+        ),
+        None,
+    )
+    .expect("loads");
+    assert!(matches!(root.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)), Value::F64(w) if w.is_nan()));
+    let Value::Object(rows) = root.get_value(PropertyIndex(PROP_GRID_ROWDEFINITIONS)) else {
+        panic!("RowDefinitions");
+    };
+    assert_eq!(RowDefinitionCollection::size(&rows), 2);
+    let children = Panel::children(&root).expect("children");
+    assert_eq!(UIElementCollection::size(&children), 2);
+    let Ok(Value::Object(first)) = UIElementCollection::get_at(&children, 0) else {
+        panic!("first child");
+    };
+    assert_eq!(first.type_index(), TypeIndex(TYPE_STACKPANEL));
+    let _ = Grid::create();
+}
+
+#[test]
+fn when_relative_path_with_leading_slash_from_non_root() {
+    // Uno `XamlFilePathHelper.ResolveAbsoluteSource`, on package URIs.
+    let with_slash = resolve_uri(Some("ms-appx:///Dictionaries/App.xaml"), "/App/Xaml/Test_Dictionary.xaml");
+    let without_slash = resolve_uri(Some("ms-appx:///Dictionaries/App.xaml"), "App/Xaml/Test_Dictionary.xaml");
+    assert_eq!(with_slash, "ms-appx:///App/Xaml/Test_Dictionary.xaml");
+    assert_eq!(without_slash, "ms-appx:///Dictionaries/App/Xaml/Test_Dictionary.xaml");
+}
+
+#[test]
+fn when_relative_path_with_leading_slash_from_root() {
+    let with_slash = resolve_uri(Some("ms-appx:///App.xaml"), "/App/Xaml/Test_Dictionary.xaml");
+    let without_slash = resolve_uri(Some("ms-appx:///App.xaml"), "App/Xaml/Test_Dictionary.xaml");
+    assert_eq!(without_slash, with_slash);
+}
+
+fn package(_ctx: *mut c_void, path: &PackagePath) -> Option<&'static str> {
+    match path.as_str() {
+        "Pages/Main.xaml" => Some(
+            r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border.Resources><ResourceDictionary Source="Shared.xaml"/></Border.Resources><TextBlock Text="{StaticResource Greeting}"/></Border>"#,
+        ),
+        "Pages/Shared.xaml" => Some(
+            r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><x:String x:Key="Greeting">hello</x:String></ResourceDictionary>"#,
+        ),
+        "Pages/Escape.xaml" => Some(
+            r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border.Resources><ResourceDictionary Source="../Secret.xaml"/></Border.Resources></Border>"#,
+        ),
+        "Pages/Panel.xaml" => Some(
+            r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="12"><TextBlock/></StackPanel>"#,
+        ),
+        _ => None,
+    }
+}
+
+#[test]
+fn relative_source_resolves_against_the_document_uri() {
+    install_package_provider(std::ptr::null_mut(), package);
+    let root = XamlReader::load_from_uri("ms-appx:///Pages/Main.xaml").expect("loads");
+    let text = Border::child(&root).expect("child");
+    assert_eq!(TextBlock::text(&text), Value::Str("hello".into()));
+}
+
+#[test]
+fn traversal_in_a_relative_source_is_refused() {
+    install_package_provider(std::ptr::null_mut(), package);
+    let error = XamlReader::load_from_uri("ms-appx:///Pages/Escape.xaml").err().expect("refused");
+    assert!(error.message().contains(".."), "{error}");
+}
+
+#[test]
+fn load_component_into_populates_the_existing_object() {
+    install_package_provider(std::ptr::null_mut(), package);
+    uno_xaml::install_styling_loader();
+    let panel = uno_element::stack_panel::StackPanel::create();
+    Application::load_component_into(&panel, "ms-appx:///Pages/Panel.xaml").expect("loads into");
+    assert_eq!(panel.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)), Value::F64(12.0));
+    let border = Border::create();
+    assert!(Application::load_component_into(&border, "ms-appx:///Pages/Panel.xaml").is_err(), "type mismatch");
+}
+
+#[test]
+fn dynamic_type_registered_at_runtime_resolves_by_name() {
+    let fancy = register_type("LoaderTests.Controls.FancyBorder", TypeIndex(TYPE_BORDER)).expect("registers");
+    let root = XamlReader::load(
+        &format!(
+            r#"<StackPanel xmlns="{PRESENTATION}" xmlns:x="{XAML}" xmlns:local="using:LoaderTests.Controls"><local:FancyBorder x:Name="Fancy" Background="Red"/><Border Tag="{{x:Type local:FancyBorder}}"/></StackPanel>"#
+        ),
+        None,
+    )
+    .expect("loads");
+    let element = namescope::find_name(&root, "Fancy").expect("named");
+    assert_eq!(element.type_index(), fancy);
+    assert!(matches!(element.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)), Value::Object(_)));
+}
+
+#[test]
+fn when_early_items() {
+    // Uno `Given_ItemsControl.When_EarlyItems`: an item declared on the ItemsControl is
+    // findable by name. Declared in XAML, its x:Name registers in the loader's namescope.
+    let root = XamlReader::load(
+        &format!(r#"<ItemsControl xmlns="{PRESENTATION}" xmlns:x="{XAML}"><Border x:Name="b1"/></ItemsControl>"#),
+        None,
+    )
+    .expect("loads");
+    let items = ItemsControl::items(&root);
+    assert_eq!(ItemCollection::size(&items), 1);
+    let Ok(Value::Object(item)) = ItemCollection::get_at(&items, 0) else {
+        panic!("one item");
+    };
+    let found = namescope::find_name(&root, "b1").expect("FindName(\"b1\")");
+    assert!(found.ptr_eq(&item));
 }

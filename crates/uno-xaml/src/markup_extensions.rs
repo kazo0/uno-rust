@@ -564,7 +564,7 @@ fn resolve_type_name(name: &str, ctx: &MarkupContext<'_>) -> Option<TypeIndex> {
         Some((prefix, local)) => (Some(prefix), local),
         None => (None, name),
     };
-    type_registry::resolve_type(ctx.namespace(prefix), local)
+    type_registry::resolve_element(ctx.namespace(prefix), local)
 }
 
 fn parse_enum<T: Copy>(

@@ -569,6 +569,21 @@ fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String>
     let completed_plans = completed_plan_ids(root);
     let mut report = CheckReport::default();
 
+    // Every crate that cites an upstream test file: a `ported` row is satisfied by a mapped
+    // test in any of them (a test file ported across layers, e.g. a resource dictionary whose
+    // code-built tests live in uno-styling and whose XAML-built tests live in uno-xaml).
+    let mut citing_crates: BTreeMap<(String, String), BTreeSet<PathBuf>> = BTreeMap::new();
+    for f in &ported {
+        if let Some(crate_dir) = crate_of(root, &f.path) {
+            for r in &f.header.tests {
+                citing_crates
+                    .entry((r.repo.clone(), r.path.clone()))
+                    .or_default()
+                    .insert(crate_dir.clone());
+            }
+        }
+    }
+
     let mut citing: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, f) in ported.iter().enumerate() {
         for t in &f.header.implements {
@@ -715,7 +730,23 @@ fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String>
                             ));
                             continue;
                         };
-                        let (exists, asserts) = crate_test_status(&crate_dir, &mapped)?;
+                        let mut status = crate_test_status(&crate_dir, &mapped)?;
+                        for other in citing_crates
+                            .get(&(r.repo.clone(), r.path.clone()))
+                            .into_iter()
+                            .flatten()
+                        {
+                            if status.0 && status.1 {
+                                break;
+                            }
+                            if *other != crate_dir {
+                                let found = crate_test_status(other, &mapped)?;
+                                if found.0 && (found.1 || !status.0) {
+                                    status = found;
+                                }
+                            }
+                        }
+                        let (exists, asserts) = status;
                         if !exists {
                             report.violations.push(format!(
                                 "{}: ported {name} has no Rust test `{mapped}` in crate {}",
@@ -1173,6 +1204,35 @@ mod tests {
         );
         let report = check(&root_missing, "test when_alpha ... ok\n");
         assert!(!report.violations.is_empty(), "missing fn must not count");
+    }
+
+    #[test]
+    fn ported_test_may_live_in_any_crate_citing_the_inventory() {
+        let tests_line = "//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Foo.cs";
+        let inv = inventory(
+            "uno",
+            "src/Uno.UI.UnitTests/Foo.cs",
+            &[("When_Alpha", "ported"), ("When_Beta", "ported")],
+        );
+        let root = fixture(
+            "multi_crate_citation",
+            &[
+                ("api/model/uno-api.json", MODEL_EMPTY),
+                ("crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.0.0\"\n"),
+                (
+                    "crates/a/src/lib.rs",
+                    &format!("//! Port of:\n//!   uno@2644c82a6f src/Foo.cs\n{tests_line}\n\n#[test]\nfn when_alpha() {{ assert_eq!(1, 1); }}\n"),
+                ),
+                ("crates/b/Cargo.toml", "[package]\nname = \"b\"\nversion = \"0.0.0\"\n"),
+                (
+                    "crates/b/src/lib.rs",
+                    &format!("//! Port of:\n//!   uno@2644c82a6f src/Bar.cs\n{tests_line}\n\n#[test]\nfn when_beta() {{ assert_eq!(2, 2); }}\n"),
+                ),
+                ("tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Foo.cs.json", &inv),
+            ],
+        );
+        let report = check(&root, "test when_alpha ... ok\ntest when_beta ... ok\n");
+        assert!(report.violations.is_empty(), "{:?}", report.violations);
     }
 
     #[test]

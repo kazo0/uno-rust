@@ -218,7 +218,7 @@ impl Parser {
     }
 
     fn start_object(&mut self, ns: XamlNamespace<'_>, local: &str, raw: String, pos: SourcePos) {
-        let ty = type_registry::resolve_type(ns, local);
+        let ty = type_registry::resolve_element(ns, local);
         if ty.is_none() {
             let kind = match ns {
                 XamlNamespace::Unresolved => UnknownKind::Prefix,
@@ -246,7 +246,7 @@ impl Parser {
         raw: String,
         pos: SourcePos,
     ) {
-        let prop = type_registry::resolve_type(ns, owner)
+        let prop = type_registry::resolve_element(ns, owner)
             .and_then(|t| type_registry::resolve_property(t, member));
         if prop.is_none() {
             let kind = match ns {
@@ -346,7 +346,7 @@ impl Parser {
         let prop = match (local.split_once('.'), class) {
             // `Grid.Row="1"`: attached or qualified, owner resolved in the attribute's namespace.
             (Some((owner_name, member)), XamlNamespace::Presentation | XamlNamespace::Using(_)) => {
-                type_registry::resolve_type(class, owner_name)
+                type_registry::resolve_element(class, owner_name)
                     .and_then(|t| type_registry::resolve_property(t, member))
             }
             // A plain member of the element's own type: unprefixed, or prefixed with a (kept
