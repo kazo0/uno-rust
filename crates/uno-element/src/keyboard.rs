@@ -29,8 +29,8 @@ use uno_host::input_event::{
     InputEvent, UNO_INPUT_FLAG_KEY_EXTENDED, UNO_INPUT_FLAG_KEY_MENU, UNO_INPUT_FLAG_KEY_WAS_DOWN,
 };
 use uno_meta::tables::{
-    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP, EVENT_UIELEMENT_PREVIEWKEYDOWN,
-    EVENT_UIELEMENT_PREVIEWKEYUP,
+    EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
+    EVENT_UIELEMENT_PREVIEWKEYDOWN, EVENT_UIELEMENT_PREVIEWKEYUP,
 };
 use uno_props::DependencyObject;
 use uno_props::events::{EventIndex, RoutedEventArgs};
@@ -53,6 +53,7 @@ const PREVIEW_KEY_DOWN: EventIndex = EventIndex(EVENT_UIELEMENT_PREVIEWKEYDOWN);
 const PREVIEW_KEY_UP: EventIndex = EventIndex(EVENT_UIELEMENT_PREVIEWKEYUP);
 const KEY_DOWN: EventIndex = EventIndex(EVENT_UIELEMENT_KEYDOWN);
 const KEY_UP: EventIndex = EventIndex(EVENT_UIELEMENT_KEYUP);
+const CHARACTER_RECEIVED: EventIndex = EventIndex(EVENT_UIELEMENT_CHARACTERRECEIVED);
 
 /// `Windows.UI.Core.CorePhysicalKeyStatus`: the physical state of the key that raised a key or
 /// character event (`PhysicalKeyStatus`, KeyboardInputProcessor.cpp:238-259).
@@ -262,4 +263,26 @@ pub(crate) fn process_key_up(root: &ContentRoot, event: &InputEvent<'_>) -> bool
     raise_routed_event(&target, KEY_UP, &mut routed_args);
 
     routed_args.handled()
+}
+
+/// `RaiseCharacterReceivedEvent` (KeyboardInputProcessor.cpp:647-735) for a `Character` host
+/// event: one `CharacterReceived` bubbling raise per UTF-16 code unit of `text`, in order,
+/// from the same target (`GetKeyRoutedSource`). Empty text raises nothing.
+pub(crate) fn process_character(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
+    if event.text.is_empty() {
+        return false;
+    }
+    let Some(target) = keyboard_target(root) else {
+        return false;
+    };
+    let key_status = key_status_from_input(event, false);
+    let mut handled = false;
+    for unit in event.text.encode_utf16() {
+        let mut routed_args = RoutedEventArgs::new();
+        routed_args.set_payload(CharacterReceivedRoutedEventArgs::new(unit, key_status));
+        // KeyboardInputProcessor.cpp:725-733: CharacterReceived is raised bubbling from the
+        // focused element (or the root visual when nothing is focused).
+        handled |= raise_routed_event(&target, CHARACTER_RECEIVED, &mut routed_args);
+    }
+    handled
 }

@@ -254,6 +254,7 @@ pub use xaml_root::{
 pub mod input_cursor;
 pub mod input_manager;
 pub mod keyboard;
+pub mod key_state;
 pub mod pointer;
 pub mod pointer_capture;
 pub mod pointer_input;
@@ -261,6 +262,7 @@ pub use input_manager::{InputError, InputResult, window_input};
 pub use keyboard::{
     CharacterReceivedRoutedEventArgs, CorePhysicalKeyStatus, KeyRoutedEventArgs,
 };
+pub use key_state::{KeyState, KeyboardStateTracker};
 pub use pointer::{
     Pointer, PointerDeviceType, PointerPoint, PointerPointProperties, PointerRoutedEventArgs,
 };

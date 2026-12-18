@@ -52,6 +52,8 @@ pub(crate) struct RootInputState {
     pub(crate) activated: bool,
     /// The root's keyboard target: the focused element (plan 05-13 reads it for key routing).
     pub(crate) keyboard_target: Option<uno_base::Weak<uno_props::DependencyObject>>,
+    /// The root's tracked keyboard state: key down/locked bits and modifier bits (plan 05-13).
+    pub(crate) key_state: crate::key_state::KeyboardStateTracker,
 }
 
 /// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue
@@ -197,6 +199,7 @@ pub fn window_input(
 }
 
 fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
+    update_key_state(root, event);
     match event.kind {
         InputKind::PointerEnter
         | InputKind::PointerLeave
@@ -234,11 +237,30 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
         InputKind::KeyUp => InputResult {
             handled: crate::keyboard::process_key_up(root, event),
         },
+        InputKind::Character => InputResult {
+            handled: crate::keyboard::process_character(root, event),
+        },
         // Plan 05-14 (text input/IME) claims the composition kinds.
-        InputKind::Character
-        | InputKind::CompositionStart
+        InputKind::CompositionStart
         | InputKind::CompositionUpdate
         | InputKind::CompositionCommit
         | InputKind::CompositionCancel => InputResult::default(),
+    }
+}
+
+/// Updates the root's tracked keyboard state before dispatching (plan 05-13): the modifier bits
+/// are repaired from every event (`InputManager.Keyboard.cs` `SyncModifierStates`), key down/up
+/// are applied to the tracker, and deactivation clears every key.
+fn update_key_state(root: &ContentRoot, event: &InputEvent<'_>) {
+    let mut state = root.input_state().borrow_mut();
+    if event.kind == InputKind::Deactivated {
+        state.key_state.reset();
+        return;
+    }
+    state.key_state.sync_modifier_bits(event.modifiers);
+    match event.kind {
+        InputKind::KeyDown => state.key_state.on_key_down(event.key),
+        InputKind::KeyUp => state.key_state.on_key_up(event.key),
+        _ => {}
     }
 }
