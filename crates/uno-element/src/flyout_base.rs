@@ -16,10 +16,10 @@
 //! whose `Child` is the presenter (`EnsurePopupAndPresenter`, FlyoutBase_partial.cpp:1352-1425).
 //! `ShowAt` validates the target and placement, raises `Opening` (which may cancel the open),
 //! places the presenter against the target inside the root bounds, then opens the popup;
-//! `Opened` follows the popup open. `Hide` raises `Closing` (which may cancel the close),
-//! closes the popup, and `Closed` follows the popup close. The popup's own light-dismiss and
-//! Escape closes run the same `Closing` gate (`CPopup::OnClosing` -> `FlyoutBase::OnClosing`,
-//! Popup.cpp:3579-3591).
+//! `Opened` follows the popup open. `Hide` raises `Closing` (whose `FlyoutBaseClosingEventArgs`
+//! may cancel the close), closes the popup, and `Closed` follows the popup close. The popup's
+//! own light-dismiss, Escape and window-deactivation closes run the same `Closing` gate
+//! (`CPopup::OnClosing` -> `FlyoutBase::OnClosing`, Popup.cpp:3579-3591).
 //!
 //! **Placement.** The presenter rectangle is computed by [`flyout_base_placement`] and written
 //! to the popup's `HorizontalOffset`/`VerticalOffset` in root coordinates; the available
@@ -27,10 +27,17 @@
 //! unconstrained before placement so the first layout pass already arranges it at its final
 //! position.
 //!
+//! **Show modes** (`UpdateStateToShowMode`, FlyoutBase_partial.cpp:3903-3957): `Standard` takes
+//! focus into the presenter and light-dismisses on an outside press; `Transient` leaves focus
+//! where it was and lets input pass through the light-dismiss layer; `TransientWithDismissOn
+//! PointerMoveAway` additionally closes when the pointer moves more than 80px from the presenter
+//! (`OnRootVisualPointerMoved`, FlyoutBase_partial.cpp:2428-2492).
+//!
 //! **Re-entrancy (T-05-44).** Handlers run with no `class_data` borrow held: state is
 //! snapshotted, the event is raised, and the state is read again afterwards. `Hide` inside
 //! `Opening` cancels the open; `ShowAt` inside `Closed` opens a fresh popup.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -38,28 +45,31 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_CLOSING, EVENT_FLYOUTBASE_OPENED,
     EVENT_FLYOUTBASE_OPENING, PROP_FLYOUTBASE_ALLOWFOCUSONINTERACTION,
-    PROP_FLYOUTBASE_ISCONSTRAINEDTOROOTBOUNDS,
-    PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FLYOUTBASE_ATTACHEDFLYOUT, PROP_FLYOUTBASE_ISCONSTRAINEDTOROOTBOUNDS,
     PROP_FLYOUTBASE_LIGHTDISMISSOVERLAYMODE, PROP_FLYOUTBASE_OVERLAYINPUTPASSTHROUGHELEMENT,
     PROP_FLYOUTBASE_PLACEMENT, PROP_FLYOUTBASE_SHOULDCONSTRAINTOROOTBOUNDS,
     PROP_FLYOUTBASE_SHOWMODE, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
-    PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_MAXWIDTH,
-    PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_FLYOUT,
-    TYPE_FLYOUTBASE, TYPE_FRAMEWORKELEMENT,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
+    PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
+    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_FLYOUT, TYPE_FLYOUTBASE,
+    TYPE_FRAMEWORKELEMENT,
 };
 use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value,
 };
-use uno_types::{RectF, SizeF};
+use uno_types::{PointF, RectF, SizeF};
 
-use crate::content_root::{ContentRootState, root_state_for_element};
+use crate::content_root::{ContentRootState, most_recent_root_state, root_state_for_element};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::flyout_base_placement::{self, MajorPlacementMode, PreferredJustification};
+use crate::focus_events::FocusState;
+use crate::focus_manager::focus_element;
+use crate::focus_properties;
 use crate::live_tree;
 use crate::popup::{self, Popup};
-use crate::ui_element::{UIElement, is_ui_element};
+use crate::ui_element::{UIElement, is_self_or_ancestor, is_ui_element};
 
 /// Creates the presenter for a flyout type (`FlyoutBase::CreatePresenterImpl` -> the derived
 /// class's `CreatePresenter`, FlyoutBase_partial.cpp:890-899).
@@ -71,6 +81,12 @@ pub(crate) type PresenterCreator = fn(&Strong<DependencyObject>) -> Strong<Depen
 static PRESENTER_CREATORS: &[(u32, PresenterCreator)] = &[
     (TYPE_FLYOUT, crate::flyout::create_presenter),
 ];
+
+thread_local! {
+    /// The open flyouts of this thread, held weakly: the popup owns the open state, this list
+    /// serves the target-leave and pointer-move-away hooks (`FlyoutBase`'s open metadata).
+    static OPEN_FLYOUTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+}
 
 pub(crate) static FLYOUT_BASE_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_FLYOUTBASE),
@@ -98,18 +114,22 @@ pub(crate) struct FlyoutBaseState {
     /// `m_isPositionedAtPoint`, `m_isTargetPositionSet` and `m_targetPoint`.
     pub(crate) is_positioned_at_point: bool,
     pub(crate) is_target_position_set: bool,
+    pub(crate) target_position: PointF,
     /// `m_exclusionRect`.
+    pub(crate) exclusion_rect: RectF,
     /// `m_hasPlacementOverride` and `m_placementOverride`.
     has_placement_override: bool,
     placement_override: i64,
     /// `m_shouldTakeFocus`, `m_shouldHideIfPointerMovesAway`, `m_shouldOverlayPassThroughAllInput`.
+    pub(crate) should_take_focus: bool,
+    pub(crate) should_hide_if_pointer_moves_away: bool,
+    pub(crate) should_overlay_pass_through_all_input: bool,
     /// `m_ownsOverlayInputPassThroughElement`.
     owns_overlay_pass_through_element: bool,
     /// `m_openingCanceled`.
     opening_canceled: bool,
     /// `m_allowPresenterResizing`.
     pub(crate) allow_presenter_resizing: bool,
-    /// `m_inputDeviceTypeUsedToOpen`.
     is_open: bool,
 }
 
@@ -125,8 +145,13 @@ impl Default for FlyoutBaseState {
             allow_placement_fallbacks: false,
             is_positioned_at_point: false,
             is_target_position_set: false,
+            target_position: PointF::default(),
+            exclusion_rect: RectF::default(),
             has_placement_override: false,
             placement_override: 0,
+            should_take_focus: true,
+            should_hide_if_pointer_moves_away: false,
+            should_overlay_pass_through_all_input: false,
             owns_overlay_pass_through_element: false,
             opening_canceled: false,
             allow_presenter_resizing: true,
@@ -160,11 +185,12 @@ fn flyout_base_default_value(_object: &DependencyObject, property: PropertyIndex
     }
 }
 
-fn flyout_base_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
+pub(crate) fn flyout_base_drain_class_data(
+    object: &DependencyObject,
+    out: &mut Vec<Strong<DependencyObject>>,
+) {
     let (popup, presenter) = object
-        .class_data_mut::<FlyoutBaseState, _>(|state| {
-            (state.popup.take(), state.presenter.take())
-        })
+        .class_data_mut::<FlyoutBaseState, _>(|state| (state.popup.take(), state.presenter.take()))
         .unwrap_or((None, None));
     if let Some(popup) = popup {
         out.push(popup);
@@ -234,7 +260,10 @@ fn state<T>(flyout: &DependencyObject, f: impl FnOnce(&FlyoutBaseState) -> T) ->
     flyout.class_data::<FlyoutBaseState, _>(f)
 }
 
-fn state_mut<T>(flyout: &DependencyObject, f: impl FnOnce(&mut FlyoutBaseState) -> T) -> Option<T> {
+fn state_mut<T>(
+    flyout: &DependencyObject,
+    f: impl FnOnce(&mut FlyoutBaseState) -> T,
+) -> Option<T> {
     flyout.class_data_mut::<FlyoutBaseState, _>(f)
 }
 
@@ -254,15 +283,39 @@ fn show_mode(flyout: &DependencyObject) -> i64 {
     prop_enum(flyout, PROP_FLYOUTBASE_SHOWMODE, 1)
 }
 
-/// `FlyoutBase::UpdateStateToShowMode` (FlyoutBase_partial.cpp:3903-3957).
+/// `FlyoutBase::UpdateStateToShowMode` (FlyoutBase_partial.cpp:3903-3957): maps `Auto` to
+/// `Standard`, stores `ShowMode`, and sets the focus / pointer-move-away / pass-through flags.
 fn update_state_to_show_mode(flyout: &DependencyObject, mode: i64) {
     let mode = if mode == 0 { 1 } else { mode };
     let _ = flyout.set_value_internal(PropertyIndex(PROP_FLYOUTBASE_SHOWMODE), Value::Enum(mode));
+    match mode {
+        1 => state_mut(flyout, |state| {
+            state.should_take_focus = true;
+            state.should_hide_if_pointer_moves_away = false;
+            state.should_overlay_pass_through_all_input = false;
+        }),
+        2 => state_mut(flyout, |state| {
+            state.should_take_focus = false;
+            state.should_hide_if_pointer_moves_away = false;
+            state.should_overlay_pass_through_all_input = true;
+        }),
+        3 => state_mut(flyout, |state| {
+            state.should_take_focus = false;
+            state.should_hide_if_pointer_moves_away = true;
+            state.should_overlay_pass_through_all_input = true;
+        }),
+        _ => None,
+    };
+    if let Some(popup) = state(flyout, |state| state.popup.clone()).flatten()
+        && popup::is_open(&popup)
+    {
+        set_popup_light_dismiss_behavior(flyout, &popup);
+        configure_popup_overlay(flyout);
+    }
 }
 
 fn is_valid_target(target: &DependencyObject) -> bool {
-    is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), target.type_index())
-        && is_ui_element(target)
+    is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), target.type_index()) && is_ui_element(target)
 }
 
 /// `CFrameworkElement::GetGlobalBoundsLogical(ignoreClipping = TRUE)`: the target's bounds
@@ -380,6 +433,37 @@ fn configure_popup_overlay(flyout: &DependencyObject) {
     );
 }
 
+/// `FlyoutBase::SetPopupLightDismissBehavior` (FlyoutBase_partial.cpp:1427-1457): enables
+/// light dismiss and, in the transient modes, makes input pass through the dismiss layer by
+/// pointing the popup's `OverlayInputPassThroughElement` at the root visual.
+fn set_popup_light_dismiss_behavior(
+    flyout: &DependencyObject,
+    popup: &DependencyObject,
+) {
+    let _ = Popup::set_is_light_dismiss_enabled(popup, true);
+    let pass_through_all =
+        state(flyout, |state| state.should_overlay_pass_through_all_input).unwrap_or(false);
+    if pass_through_all {
+        if overlay_input_pass_through_element(flyout).is_none()
+            && let Some(root_visual) = root_state_for_element(popup)
+                .or_else(most_recent_root_state)
+                .and_then(|state| state.root_visual())
+        {
+            let _ = set_overlay_input_pass_through_element(flyout, Some(&root_visual));
+            state_mut(flyout, |state| {
+                state.owns_overlay_pass_through_element = true;
+            });
+        }
+    } else if state(flyout, |state| state.owns_overlay_pass_through_element).unwrap_or(false) {
+        let _ = set_overlay_input_pass_through_element(flyout, None);
+        state_mut(flyout, |state| {
+            state.owns_overlay_pass_through_element = false;
+        });
+    }
+    let element = overlay_input_pass_through_element(flyout);
+    popup::set_overlay_input_pass_through_element(popup, element.as_ref());
+}
+
 fn min_size_of(element: &DependencyObject) -> SizeF {
     SizeF {
         width: prop_f64(element, PROP_FRAMEWORKELEMENT_MINWIDTH, 0.0) as f32,
@@ -395,38 +479,53 @@ fn max_size_of(element: &DependencyObject) -> SizeF {
 }
 
 /// `FlyoutBase::PerformPlacement` (FlyoutBase_partial.cpp:1754-1905): places the presenter
-/// against the target inside the root bounds and writes the popup offsets.
+/// against the target (or a show-options point) inside the root bounds. Returns the presenter
+/// rectangle and the popup offsets, both in root coordinates.
 fn perform_placement(
     flyout: &Strong<DependencyObject>,
     presenter_size: SizeF,
     available: RectF,
-) -> RectF {
-    let (mut major, justification, target_bounds, allow_fallbacks, allow_resizing) =
-        state(flyout, |state| {
-            (
-                state.major_placement,
-                state.preferred_justification,
-                state.placement_target_bounds,
-                state.allow_placement_fallbacks,
-                state.allow_presenter_resizing,
-            )
-        })
-        .unwrap_or((
-            MajorPlacementMode::Top,
-            PreferredJustification::Center,
-            RectF::default(),
-            false,
-            true,
-        ));
+) -> (RectF, PointF) {
+    let (
+        mut major,
+        justification,
+        target_bounds,
+        allow_fallbacks,
+        allow_resizing,
+        is_positioned_at_point,
+        is_target_position_set,
+        target_position,
+        exclusion_rect,
+    ) = state(flyout, |state| {
+        (
+            state.major_placement,
+            state.preferred_justification,
+            state.placement_target_bounds,
+            state.allow_placement_fallbacks,
+            state.allow_presenter_resizing,
+            state.is_positioned_at_point,
+            state.is_target_position_set,
+            state.target_position,
+            state.exclusion_rect,
+        )
+    })
+    .unwrap_or((
+        MajorPlacementMode::Top,
+        PreferredJustification::Center,
+        RectF::default(),
+        false,
+        true,
+        false,
+        false,
+        PointF::default(),
+        RectF::default(),
+    ));
     let presenter = state(flyout, |state| state.presenter.clone()).flatten();
     let min_size = presenter.as_deref().map(min_size_of).unwrap_or_default();
-    let max_size = presenter
-        .as_deref()
-        .map(max_size_of)
-        .unwrap_or(SizeF {
-            width: f32::NAN,
-            height: f32::NAN,
-        });
+    let max_size = presenter.as_deref().map(max_size_of).unwrap_or(SizeF {
+        width: f32::NAN,
+        height: f32::NAN,
+    });
     let rect = flyout_base_placement::calculate_placement(
         &mut major,
         justification,
@@ -439,8 +538,35 @@ fn perform_placement(
         available,
         false,
     );
+    let placement = effective_placement(flyout);
+    let rtl = target_flow_direction_rtl(flyout);
+    let (presenter_rect, popup_offset) = if is_target_position_set {
+        let (offsets, position_rect) = flyout_base_placement::update_target_position(
+            placement,
+            rtl,
+            is_positioned_at_point,
+            target_position,
+            presenter_size,
+            exclusion_rect,
+            available,
+        );
+        (position_rect, offsets)
+    } else {
+        (rect, PointF { x: rect.x, y: rect.y })
+    };
     state_mut(flyout, |state| state.major_placement = major);
-    rect
+    (presenter_rect, popup_offset)
+}
+
+fn target_flow_direction_rtl(flyout: &DependencyObject) -> bool {
+    state(flyout, |state| {
+        state
+            .target
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|target| prop_enum(&target, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0) == 1)
+    })
+    .unwrap_or(false)
 }
 
 fn raise_flyout_event(flyout: &Strong<DependencyObject>, event: u32) {
@@ -449,16 +575,110 @@ fn raise_flyout_event(flyout: &Strong<DependencyObject>, event: u32) {
     events::raise_direct_event(flyout, EventIndex(event), &mut args);
 }
 
-/// `FlyoutBase::ShowAtImpl` / `ShowAtCore` / `Open` (FlyoutBase_partial.cpp:925-949,
-/// 1125-1191, 1240-1350).
+/// `FlyoutBase::OnClosing` (FlyoutBase_partial.cpp:2081-2106): raises `Closing` with a
+/// `FlyoutBaseClosingEventArgs` payload and returns whether a handler cancelled the close.
+fn raise_closing_event(flyout: &Strong<DependencyObject>) -> bool {
+    let mut args = RoutedEventArgs::new();
+    args.set_original_source(Some(flyout.clone()));
+    args.set_payload(FlyoutBaseClosingEventArgs::new());
+    events::raise_direct_event(flyout, EventIndex(EVENT_FLYOUTBASE_CLOSING), &mut args);
+    args.payload::<FlyoutBaseClosingEventArgs>()
+        .is_some_and(FlyoutBaseClosingEventArgs::cancel)
+}
+
+/// `CPopup::OnClosing` -> `FlyoutBase::OnClosing` (Popup.cpp:3579-3591): called by the popup
+/// layer before a light-dismiss, Escape or window-deactivation close.
+pub(crate) fn on_popup_closing(flyout: &Strong<DependencyObject>) -> bool {
+    raise_closing_event(flyout)
+}
+
+/// `FlyoutBase.ShowAtImpl` (FlyoutBase_partial.cpp:925-949): shows the flyout against `target`
+/// with the flyout's `ShowMode` and no options.
 pub fn show_at(
     flyout: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
 ) -> Result<(), PropertyError> {
-    let placement = effective_placement(flyout);
-    if !flyout_base_placement::is_valid_placement(placement) {
+    show_at_impl(
+        flyout,
+        Some(target),
+        ShowOptionsData {
+            position: None,
+            exclusion_rect: None,
+            placement: flyout_base_placement::PLACEMENT_AUTO,
+            show_mode: show_mode(flyout),
+        },
+    )
+}
+
+/// The options `ShowAtWithOptions` reads from a `FlyoutShowOptions` object.
+#[derive(Clone, Copy, Default)]
+struct ShowOptionsData {
+    position: Option<PointF>,
+    exclusion_rect: Option<RectF>,
+    placement: i64,
+    show_mode: i64,
+}
+
+/// `FlyoutBase.ShowAt(target, options)` (FlyoutBase_partial.cpp:951-1123).
+pub fn show_at_with_options(
+    flyout: &Strong<DependencyObject>,
+    target: Option<&Strong<DependencyObject>>,
+    options: Option<&Strong<DependencyObject>>,
+) -> Result<(), PropertyError> {
+    let mut data = ShowOptionsData {
+        position: None,
+        exclusion_rect: None,
+        placement: flyout_base_placement::PLACEMENT_AUTO,
+        show_mode: 0,
+    };
+    if let Some(options) = options {
+        data.position = crate::flyout_show_options::FlyoutShowOptions::position(options);
+        data.exclusion_rect = crate::flyout_show_options::FlyoutShowOptions::exclusion_rect(options);
+        data.placement = crate::flyout_show_options::FlyoutShowOptions::placement(options);
+        data.show_mode = crate::flyout_show_options::FlyoutShowOptions::show_mode(options);
+    }
+    show_at_impl(flyout, target, data)
+}
+
+fn show_at_impl(
+    flyout: &Strong<DependencyObject>,
+    target: Option<&Strong<DependencyObject>>,
+    options: ShowOptionsData,
+) -> Result<(), PropertyError> {
+    // T-05-45: non-finite options are rejected before any state changes (E_INVALIDARG).
+    if let Some(position) = options.position
+        && (!position.x.is_finite() || !position.y.is_finite())
+    {
         return Err(PropertyError::InvalidValue);
     }
+    if let Some(rect) = options.exclusion_rect
+        && (!rect.x.is_finite()
+            || !rect.y.is_finite()
+            || !rect.width.is_finite()
+            || !rect.height.is_finite()
+            || rect.width < 0.0
+            || rect.height < 0.0)
+    {
+        return Err(PropertyError::InvalidValue);
+    }
+
+    // Resolve the placement target: a missing target with a `Position` uses the root visual
+    // (`ShowAtWithOptionsImpl`, FlyoutBase_partial.cpp:1083-1093); missing both is E_INVALIDARG.
+    let root_target;
+    let target = match target {
+        Some(target) => target,
+        None => {
+            if options.position.is_none() {
+                return Err(PropertyError::InvalidValue);
+            }
+            let Some(root_visual) = most_recent_root_state().and_then(|state| state.root_visual())
+            else {
+                return Err(PropertyError::InvalidValue);
+            };
+            root_target = root_visual;
+            &root_target
+        }
+    };
     if !is_valid_target(target) {
         return Err(PropertyError::InvalidValue);
     }
@@ -470,36 +690,114 @@ pub fn show_at(
     if !live_tree::is_live(target) {
         return Ok(());
     }
+
+    // `ShowAtWithOptionsImpl`: the placement override applies only to this show.
+    let has_override = options.placement != flyout_base_placement::PLACEMENT_AUTO;
+    let placement = if has_override {
+        options.placement
+    } else {
+        prop_enum(flyout, PROP_FLYOUTBASE_PLACEMENT, flyout_base_placement::PLACEMENT_TOP)
+    };
+    if !flyout_base_placement::is_valid_placement(placement) {
+        return Err(PropertyError::InvalidValue);
+    }
     let major = flyout_base_placement::major_placement_from(placement);
     let justification = flyout_base_placement::justification_from(placement);
     let target_bounds = element_root_bounds(target);
+
+    // Transform `Position` / `ExclusionRect` from target coordinates to root coordinates
+    // (`placementTarget->TransformToVisual(nullptr)`, FlyoutBase_partial.cpp:1003-1069).
+    let root_size = root_state.size();
+    let matrix = UIElement::transform_to_visual(target, None);
+    let transform_point = |point: PointF| PointF {
+        x: (matrix.m11 * f64::from(point.x)
+            + matrix.m21 * f64::from(point.y)
+            + matrix.offset_x) as f32,
+        y: (matrix.m12 * f64::from(point.x)
+            + matrix.m22 * f64::from(point.y)
+            + matrix.offset_y) as f32,
+    };
+    let position = options.position.map(|point| {
+        let transformed = transform_point(point);
+        // Clamp the target position inside the root bounds (FlyoutBase_partial.cpp:1045-1047).
+        PointF {
+            x: transformed.x.clamp(0.0, root_size.width),
+            y: transformed.y.clamp(0.0, root_size.height),
+        }
+    });
+    let exclusion_rect = options.exclusion_rect.map(|rect| {
+        let corners = [
+            (rect.x, rect.y),
+            (rect.x + rect.width, rect.y),
+            (rect.x, rect.y + rect.height),
+            (rect.x + rect.width, rect.y + rect.height),
+        ];
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for (x, y) in corners {
+            let mapped = transform_point(PointF { x, y });
+            min_x = min_x.min(mapped.x);
+            min_y = min_y.min(mapped.y);
+            max_x = max_x.max(mapped.x);
+            max_y = max_y.max(mapped.y);
+        }
+        RectF {
+            x: min_x,
+            y: min_y,
+            width: (max_x - min_x).max(0.0),
+            height: (max_y - min_y).max(0.0),
+        }
+    });
+    let is_positioned_at_point = position.is_some();
+
+    // `CheckAndHandleOpenFlyout` (FlyoutBase_partial.cpp:1691-1752): the same flyout open on
+    // the same target and point ignores the call; otherwise it closes first (cancellable).
+    if is_open(flyout) {
+        let (same_target, same_position) = state(flyout, |state| {
+            let same_target = state
+                .target
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|current| current.ptr_eq(target));
+            let same_position = is_positioned_at_point == state.is_target_position_set
+                && (!is_positioned_at_point
+                    || position.is_some_and(|position| {
+                        position.x == state.target_position.x
+                            && position.y == state.target_position.y
+                    }));
+            (same_target, same_position)
+        })
+        .unwrap_or((false, false));
+        if same_target && same_position {
+            return Ok(());
+        }
+        hide_internal(flyout);
+        if is_open(flyout) {
+            return Ok(());
+        }
+    }
+
     state_mut(flyout, |state| {
         state.target = Some(target.downgrade());
         state.major_placement = major;
         state.preferred_justification = justification;
         state.placement_target_bounds = target_bounds;
         state.allow_placement_fallbacks = true;
+        state.has_placement_override = has_override;
+        if has_override {
+            state.placement_override = options.placement;
+        }
+        state.is_positioned_at_point = is_positioned_at_point;
+        state.is_target_position_set = is_positioned_at_point;
+        if let Some(position) = position {
+            state.target_position = position;
+        }
+        state.exclusion_rect = exclusion_rect.unwrap_or_default();
     });
 
-    // `CheckAndHandleOpenFlyout` (FlyoutBase_partial.cpp:1691-1752): the same flyout already
-    // open on the same target ignores the call; on another target it closes first.
-    if is_open(flyout) {
-        let same_target = state(flyout, |state| {
-            state
-                .target
-                .as_ref()
-                .and_then(Weak::upgrade)
-                .is_some_and(|current| current.ptr_eq(target))
-        })
-        .unwrap_or(false);
-        if same_target {
-            return Ok(());
-        }
-        hide_internal(flyout, false);
-        if is_open(flyout) {
-            return Ok(());
-        }
-    }
+    update_state_to_show_mode(flyout, options.show_mode);
 
     ensure_popup_and_presenter(flyout)?;
     open_flyout(flyout, target, &root_state)
@@ -517,9 +815,10 @@ fn open_flyout(
         return Ok(());
     };
 
-    // `SetPopupLightDismissBehavior` (FlyoutBase_partial.cpp:1427-1457).
-    let _ = Popup::set_is_light_dismiss_enabled(&popup, true);
+    set_popup_light_dismiss_behavior(flyout, &popup);
     configure_popup_overlay(flyout);
+    let should_take_focus = state(flyout, |state| state.should_take_focus).unwrap_or(true);
+    popup::set_should_take_focus(&popup, should_take_focus);
 
     // `Open` -> `OnOpening` (FlyoutBase_partial.cpp:1305-1310, 2144-2183).
     state_mut(flyout, |state| state.opening_canceled = false);
@@ -545,7 +844,7 @@ fn open_flyout(
         },
     );
     let presenter_size = UIElement::desired_size(&presenter);
-    let presenter_rect = perform_placement(flyout, presenter_size, available);
+    let (presenter_rect, popup_offset) = perform_placement(flyout, presenter_size, available);
     if presenter_rect.width != presenter_size.width {
         let _ = presenter.set_value(
             PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH),
@@ -558,23 +857,20 @@ fn open_flyout(
             Value::F64(f64::from(presenter_rect.height)),
         );
     }
-    let _ = Popup::set_horizontal_offset(&popup, f64::from(presenter_rect.x));
-    let _ = Popup::set_vertical_offset(&popup, f64::from(presenter_rect.y));
+    let _ = Popup::set_horizontal_offset(&popup, f64::from(popup_offset.x));
+    let _ = Popup::set_vertical_offset(&popup, f64::from(popup_offset.y));
 
     state_mut(flyout, |state| state.is_open = true);
     Popup::set_is_open(&popup, true)?;
     Ok(())
 }
 
-/// `FlyoutBase::HideImpl` (FlyoutBase_partial.cpp:1193-1236): raises `Closing` first, then
-/// closes the popup (whose close raises `Closed`). `can_cancel` is false for the
-/// re-show-on-another-target close (`Hide(canCancel: false)`).
-fn hide_internal(flyout: &Strong<DependencyObject>, can_cancel: bool) -> bool {
-    if can_cancel && raise_closing_event(flyout) {
+/// `FlyoutBase::HideImpl` (FlyoutBase_partial.cpp:1193-1236): raises `Closing` first (which
+/// may cancel), then closes the popup (whose close raises `Closed`). Returns whether a
+/// handler cancelled the close.
+fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
+    if raise_closing_event(flyout) {
         return true;
-    }
-    if !can_cancel {
-        raise_flyout_event(flyout, EVENT_FLYOUTBASE_CLOSING);
     }
     state_mut(flyout, |state| state.opening_canceled = true);
     let popup = state(flyout, |state| state.popup.clone()).flatten();
@@ -586,22 +882,47 @@ fn hide_internal(flyout: &Strong<DependencyObject>, can_cancel: bool) -> bool {
     false
 }
 
-/// `FlyoutBase::Hide` — the public entry point.
+/// `FlyoutBase.Hide` — the public entry point.
 pub fn hide(flyout: &Strong<DependencyObject>) {
-    hide_internal(flyout, true);
+    hide_internal(flyout);
 }
 
-/// `FlyoutBase::OnClosing` (FlyoutBase_partial.cpp:2081-2106): raises `Closing` and returns
-/// whether a handler cancelled the close. Completed with `FlyoutBaseClosingEventArgs` in Task 2.
-fn raise_closing_event(flyout: &Strong<DependencyObject>) -> bool {
-    raise_flyout_event(flyout, EVENT_FLYOUTBASE_CLOSING);
-    false
+fn add_open_flyout(flyout: &Strong<DependencyObject>) {
+    OPEN_FLYOUTS.with(|open| {
+        let mut open = open.borrow_mut();
+        open.retain(|entry| entry.upgrade().is_some());
+        open.push(flyout.downgrade());
+    });
+}
+
+fn remove_open_flyout(flyout: &DependencyObject) {
+    OPEN_FLYOUTS.with(|open| {
+        open.borrow_mut()
+            .retain(|entry| entry.upgrade().is_some_and(|current| !std::ptr::eq(&*current, flyout)));
+    });
+}
+
+fn snapshot_open_flyouts() -> Vec<Strong<DependencyObject>> {
+    OPEN_FLYOUTS.with(|open| {
+        let mut open = open.borrow_mut();
+        open.retain(|entry| entry.upgrade().is_some());
+        open.iter().filter_map(Weak::upgrade).collect()
+    })
 }
 
 /// `FlyoutBase::OnPresenterLoaded` (FlyoutBase_partial.cpp:2206-2294): called after the popup
-/// opened; raises `Opened`.
+/// opened; moves focus into the presenter's first focusable element in `Standard` mode, then
+/// raises `Opened`.
 pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
     state_mut(flyout, |state| state.is_open = true);
+    add_open_flyout(flyout);
+    let should_take_focus = state(flyout, |state| state.should_take_focus).unwrap_or(true);
+    if should_take_focus
+        && let Some(presenter) = state(flyout, |state| state.presenter.clone()).flatten()
+    {
+        let focus_target = focus_properties::first_focusable_element(&presenter).unwrap_or(presenter);
+        let _ = focus_element(&focus_target, FocusState::Programmatic);
+    }
     raise_flyout_event(flyout, EVENT_FLYOUTBASE_OPENED);
 }
 
@@ -618,9 +939,77 @@ pub(crate) fn on_popup_closed(flyout: &Strong<DependencyObject>, silent: bool) {
         state.target = None;
         state.opening_canceled = false;
     });
+    remove_open_flyout(flyout);
     if !silent && was_open {
         raise_flyout_event(flyout, EVENT_FLYOUTBASE_CLOSED);
     }
+}
+
+/// A placement target leaving the live tree hides the flyout (`FlyoutBase::SetPlacementTarget`
+/// Unloaded handler, FlyoutBase_partial.cpp:2986-2990).
+pub(crate) fn on_element_leaving(element: &DependencyObject) {
+    let Some(leaving) = Weak::from_ref(element).upgrade() else {
+        return;
+    };
+    for flyout in snapshot_open_flyouts() {
+        if !is_open(&flyout) {
+            continue;
+        }
+        let Some(target) = target(&flyout) else {
+            continue;
+        };
+        if is_self_or_ancestor(&leaving, &target) {
+            hide_internal(&flyout);
+        }
+    }
+}
+
+/// `FlyoutBase::OnRootVisualPointerMoved` (FlyoutBase_partial.cpp:2428-2492): closes a flyout
+/// in `TransientWithDismissOnPointerMoveAway` mode when the pointer is more than 80px away
+/// from the presenter bounds.
+pub(crate) fn on_pointer_moved(_state: &Rc<ContentRootState>, point: PointF) {
+    if !point.x.is_finite() || !point.y.is_finite() {
+        return;
+    }
+    for flyout in snapshot_open_flyouts() {
+        if !is_open(&flyout) {
+            continue;
+        }
+        if !state(&flyout, |state| state.should_hide_if_pointer_moves_away).unwrap_or(false) {
+            continue;
+        }
+        let Some(presenter) = state(&flyout, |state| state.presenter.clone()).flatten() else {
+            continue;
+        };
+        let bounds = element_root_bounds(&presenter);
+        let left = bounds.x;
+        let top = bounds.y;
+        let right = left + bounds.width;
+        let bottom = top + bounds.height;
+        let x_distance = if point.x < left {
+            left - point.x
+        } else if point.x > right {
+            point.x - right
+        } else {
+            0.0
+        };
+        let y_distance = if point.y < top {
+            top - point.y
+        } else if point.y > bottom {
+            point.y - bottom
+        } else {
+            0.0
+        };
+        if x_distance * x_distance + y_distance * y_distance > 6400.0 {
+            hide_internal(&flyout);
+        }
+    }
+}
+
+/// The flyout's popup, if it has been created.
+#[allow(dead_code)]
+pub(crate) fn popup_of(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    state(flyout, |state| state.popup.clone()).flatten()
 }
 
 /// The flyout's presenter, if it has been created.
@@ -743,14 +1132,7 @@ fn add_event_handler(
     ctx: *mut std::ffi::c_void,
     release: Option<ReleaseFn>,
 ) -> HandlerToken {
-    events::add_handler_record(
-        flyout,
-        EventIndex(event),
-        handler,
-        ctx,
-        release,
-        false,
-    )
+    events::add_handler_record(flyout, EventIndex(event), handler, ctx, release, false)
 }
 
 /// `FlyoutBase.Opening += handler`.
@@ -798,6 +1180,65 @@ pub fn remove_handler(flyout: &DependencyObject, token: HandlerToken) -> bool {
     events::remove_handler_record(flyout, token).is_some()
 }
 
+/// `FlyoutBaseClosingEventArgs`: the payload of `FlyoutBase.Closing`; `Cancel` stops the close
+/// (`FlyoutBase::OnClosing`, FlyoutBase_partial.cpp:2081-2106).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FlyoutBaseClosingEventArgs {
+    cancel: bool,
+}
+
+impl FlyoutBaseClosingEventArgs {
+    /// Fresh args with `Cancel` false.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `FlyoutBaseClosingEventArgs.Cancel`.
+    pub fn cancel(&self) -> bool {
+        self.cancel
+    }
+
+    /// Sets `FlyoutBaseClosingEventArgs.Cancel`.
+    pub fn set_cancel(&mut self, cancel: bool) {
+        self.cancel = cancel;
+    }
+}
+
+/// `FlyoutBase.GetAttachedFlyout` (`FlyoutBase_AttachedFlyout` attached property).
+pub fn get_attached_flyout(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match element.get_value(PropertyIndex(PROP_FLYOUTBASE_ATTACHEDFLYOUT)) {
+        Value::Object(flyout) if is_flyout_base(&flyout) => Some(flyout),
+        _ => None,
+    }
+}
+
+/// `FlyoutBase.SetAttachedFlyout` (`FlyoutBase_AttachedFlyout` attached property).
+pub fn set_attached_flyout(
+    element: &DependencyObject,
+    flyout: Option<&Strong<DependencyObject>>,
+) -> Result<(), PropertyError> {
+    let value = match flyout {
+        Some(flyout) => Value::Object(flyout.clone()),
+        None => Value::Null,
+    };
+    element.set_value(PropertyIndex(PROP_FLYOUTBASE_ATTACHEDFLYOUT), value)
+}
+
+/// `FlyoutBase.TryInvokeKeyboardAccelerator` (FlyoutBase_partial.cpp:3878-3882): searches the
+/// open flyout's presenter subtree for a matching accelerator.
+pub fn try_invoke_keyboard_accelerator(
+    flyout: &Strong<DependencyObject>,
+    args: &mut crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs,
+) {
+    if !is_open(flyout) {
+        return;
+    }
+    let Some(presenter) = presenter(flyout) else {
+        return;
+    };
+    crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(&presenter, args);
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase`.
 pub struct FlyoutBase;
 
@@ -813,6 +1254,15 @@ impl FlyoutBase {
         target: &Strong<DependencyObject>,
     ) -> Result<(), PropertyError> {
         crate::flyout_base::show_at(flyout, target)
+    }
+
+    /// `FlyoutBase.ShowAt(target, options)`.
+    pub fn show_at_with_options(
+        flyout: &Strong<DependencyObject>,
+        target: Option<&Strong<DependencyObject>>,
+        options: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        crate::flyout_base::show_at_with_options(flyout, target, options)
     }
 
     /// `FlyoutBase.Hide()`.
@@ -953,5 +1403,33 @@ impl FlyoutBase {
     pub fn remove_handler(flyout: &DependencyObject, token: HandlerToken) -> bool {
         crate::flyout_base::remove_handler(flyout, token)
     }
-}
 
+    /// `FlyoutBase.GetAttachedFlyout(element)`.
+    pub fn get_attached_flyout(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        crate::flyout_base::get_attached_flyout(element)
+    }
+
+    /// `FlyoutBase.SetAttachedFlyout(element, flyout)`.
+    pub fn set_attached_flyout(
+        element: &DependencyObject,
+        flyout: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        crate::flyout_base::set_attached_flyout(element, flyout)
+    }
+
+    /// `FlyoutBaseFactory::ShowAttachedFlyout` (FlyoutBase_partial.cpp:3118-3137): shows the
+    /// element's attached flyout against it; a no-op when none is attached.
+    pub fn show_attached_flyout(element: &Strong<DependencyObject>) {
+        if let Some(flyout) = crate::flyout_base::get_attached_flyout(element) {
+            let _ = crate::flyout_base::show_at(&flyout, element);
+        }
+    }
+
+    /// `FlyoutBase.TryInvokeKeyboardAccelerator(args)`.
+    pub fn try_invoke_keyboard_accelerator(
+        flyout: &Strong<DependencyObject>,
+        args: &mut crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs,
+    ) {
+        crate::flyout_base::try_invoke_keyboard_accelerator(flyout, args);
+    }
+}

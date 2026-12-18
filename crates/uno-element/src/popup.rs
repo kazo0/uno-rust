@@ -98,6 +98,12 @@ pub(crate) struct PopupState {
     /// `m_associatedFlyoutWeakRef` (`CPopup::AssociatedFlyout`, Popup.cpp:3803): the flyout
     /// this popup belongs to, held weakly so the popup does not keep the flyout alive.
     associated_flyout: Option<Weak<DependencyObject>>,
+    /// `SetShouldTakeFocus` (`CoreImports::Popup_SetShouldTakeFocus`, FlyoutBase_partial.cpp:
+    /// 1319): whether a light-dismiss popup moves focus to itself on open (default true).
+    should_take_focus: bool,
+    /// `CPopup::OverlayInputPassThroughElement`: input over this element passes through the
+    /// light-dismiss layer (`GetOverlayInputPassThroughElementNoRef`, Popup.cpp:3849-3880).
+    overlay_input_pass_through_element: Option<Strong<DependencyObject>>,
 }
 
 /// `Popup::MajorPlacementMode` (Popup_Partial.h:18-25).
@@ -122,7 +128,10 @@ pub(crate) enum PreferredJustification {
 
 fn create_popup(type_index: TypeIndex) -> Strong<DependencyObject> {
     let popup = DependencyObject::with_type(type_index, &POPUP_VTABLE);
-    popup.set_class_data(PopupState::default());
+    popup.set_class_data(PopupState {
+        should_take_focus: true,
+        ..PopupState::default()
+    });
     // D-10: every popup is in-window and constrained to the root bounds. WinUI's
     // `Popup::get_IsConstrainedToRootBoundsImpl` (Popup_Partial.cpp:951-970) reports false only
     // for a windowed popup; the deviation is tracking/deviations/05-19-popups-in-window-only.md.
@@ -155,6 +164,38 @@ pub(crate) fn associated_flyout(popup: &DependencyObject) -> Option<Strong<Depen
             state.associated_flyout.as_ref().and_then(Weak::upgrade)
         })
         .flatten()
+}
+
+/// `Popup.SetShouldTakeFocus`: whether the popup moves focus to itself when a light-dismiss
+/// popup opens. A flyout sets it from `m_shouldTakeFocus` (`UpdateStateToShowMode`).
+pub(crate) fn set_should_take_focus(popup: &DependencyObject, take: bool) {
+    popup.class_data_mut::<PopupState, _>(|state| state.should_take_focus = take);
+}
+
+/// `CPopup::OverlayInputPassThroughElement` (`GetOverlayInputPassThroughElementNoRef`,
+/// Popup.cpp:3849-3880): the element whose input passes through the light-dismiss layer.
+pub(crate) fn set_overlay_input_pass_through_element(
+    popup: &DependencyObject,
+    element: Option<&Strong<DependencyObject>>,
+) {
+    popup.class_data_mut::<PopupState, _>(|state| {
+        state.overlay_input_pass_through_element = element.cloned();
+    });
+}
+
+/// The popup's `OverlayInputPassThroughElement`, if set.
+pub(crate) fn overlay_input_pass_through_element(
+    popup: &DependencyObject,
+) -> Option<Strong<DependencyObject>> {
+    popup
+        .class_data::<PopupState, _>(|state| state.overlay_input_pass_through_element.clone())
+        .flatten()
+}
+
+/// `CPopup::OnClosing` (Popup.cpp:3579-3591): gives an associated flyout a chance to cancel the
+/// close. Returns whether the close was cancelled.
+pub(crate) fn on_closing(popup: &DependencyObject) -> bool {
+    associated_flyout(popup).is_some_and(|flyout| crate::flyout_base::on_popup_closing(&flyout))
 }
 
 fn open_root_state(popup: &DependencyObject) -> Option<Rc<ContentRootState>> {
@@ -426,10 +467,16 @@ fn open_popup(popup: &Strong<DependencyObject>) {
                 state.saved_focus_state = saved_focus_state;
             });
         }
+        // `CoreImports::Popup_SetShouldTakeFocus`: a flyout in Transient mode opens without
+        // taking focus.
+        let should_take_focus = popup
+            .class_data::<PopupState, _>(|state| state.should_take_focus)
+            .unwrap_or(true);
         // `FocusSelection::ShouldUpdateFocus(m_pChild, m_savedFocusState)` (FocusSelection.h:18):
         // a pointer focus request is refused when the child's AllowFocusOnInteraction is false.
-        let allow = saved_focus_state != FocusState::Pointer
-            || focus_properties::allow_focus_on_interaction(&child);
+        let allow = should_take_focus
+            && (saved_focus_state != FocusState::Pointer
+                || focus_properties::allow_focus_on_interaction(&child));
         if allow {
             let movement = FocusMovement::new(
                 Some(popup.clone()),
@@ -500,6 +547,8 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
         state.saved_focus = None;
         state.saved_focus_state = FocusState::Unfocused;
         state.closing = false;
+        state.should_take_focus = true;
+        state.overlay_input_pass_through_element = None;
         // `Popup::OnPropertyChanged2` (Popup_Partial.cpp:189-191): closing invalidates the
         // calculated placement and justification.
         state.calculated_placement = None;
@@ -810,6 +859,11 @@ pub(crate) fn handle_escape_key_down(popup: &Strong<DependencyObject>) -> bool {
         return false;
     }
     if is_open(popup) {
+        // `CPopup::ClosePopupOnKeyEventIfNecessary` (Popup.cpp:3558-3577): Escape is handled
+        // even when an associated flyout cancels the close.
+        if on_closing(popup) {
+            return true;
+        }
         set_focus_state_after_closing(popup, FocusState::Keyboard);
         set_open(popup, false);
     }

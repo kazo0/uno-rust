@@ -33,6 +33,7 @@ pub(crate) static FLYOUT_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_flyout),
     validate_set: Some(flyout_validate_set),
     on_property_changed: Some(flyout_property_changed),
+    drain_class_data: Some(crate::flyout_base::flyout_base_drain_class_data),
     ..ClassVTable::EMPTY
 };
 

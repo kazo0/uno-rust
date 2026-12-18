@@ -16,8 +16,8 @@ use uno_meta::tables::{PROP_FLYOUTPRESENTER_ISDEFAULTSHADOWENABLED, TYPE_FLYOUTP
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
-use crate::content_control::{CONTENT_CONTROL_VTABLE, ContentControl};
-use crate::control::{create_control_with, template_child};
+use crate::content_control::{CONTENT_CONTROL_VTABLE, ContentControl, content_control_for_each_child};
+use crate::control::{control_drain_class_data, create_control_with, template_child};
 use crate::ui_element::{UIElement, is_ui_element};
 
 pub(crate) static FLYOUT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
@@ -26,6 +26,10 @@ pub(crate) static FLYOUT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_flyout_presenter),
     measure_override: Some(flyout_presenter_measure),
     arrange_override: Some(flyout_presenter_arrange),
+    // `for_each_child` is not inherited through the vtable base chain, so the presenter
+    // repeats `ContentControl`'s child walk; the control class data holds the template child.
+    for_each_child: Some(content_control_for_each_child),
+    drain_class_data: Some(control_drain_class_data),
     ..ClassVTable::EMPTY
 };
 

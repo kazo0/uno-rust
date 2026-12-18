@@ -174,7 +174,7 @@ pub(crate) fn content_for_each_child(
     }
 }
 
-fn content_control_for_each_child(
+pub(crate) fn content_control_for_each_child(
     object: &DependencyObject,
     f: &mut dyn FnMut(&Strong<DependencyObject>),
 ) {
