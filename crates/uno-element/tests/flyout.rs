@@ -762,6 +762,54 @@ fn show_at_with_target_not_in_live_tree_does_not_open_and_removed_target_closes(
 }
 
 #[test]
+fn removing_descendant_of_placement_target_keeps_flyout_open() {
+    reset_log();
+    let root = window(400.0, 300.0);
+    let outer = Grid::create();
+    let middle = Grid::create();
+    let target = Grid::create();
+    support::set_f64(&target, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&target, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    let child = sized_border(20.0, 10.0);
+    support::append_child(&target, &child);
+    support::append_child(&middle, &target);
+    support::append_child(&outer, &middle);
+    root.set_content(&outer);
+    root.layout().expect("layout");
+
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    attach_events(&flyout);
+    FlyoutBase::show_at(&flyout, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(FlyoutBase::is_open(&flyout));
+
+    // Removing a descendant of the placement target leaves the flyout open: only the target
+    // itself or an ancestor of it leaving hides the flyout (WinUI `Unloaded` on the target).
+    let target_children = Panel::children(&target).expect("children");
+    assert!(UIElementCollection::remove(
+        &target_children,
+        &Value::Object(child.clone())
+    ));
+    assert!(
+        FlyoutBase::is_open(&flyout),
+        "removing a descendant of the placement target leaves the flyout open"
+    );
+    assert_eq!(event_log(), vec![OPENING, OPENED]);
+
+    // Removing an ancestor of the placement target takes the target out of the live tree too.
+    let outer_children = Panel::children(&outer).expect("children");
+    assert!(UIElementCollection::remove(
+        &outer_children,
+        &Value::Object(middle.clone())
+    ));
+    assert!(
+        !FlyoutBase::is_open(&flyout),
+        "removing an ancestor of the placement target closes the flyout"
+    );
+    assert_eq!(event_log(), vec![OPENING, OPENED, CLOSING, CLOSED]);
+}
+
+#[test]
 fn hide_inside_opening_and_show_at_inside_closed_are_reentrant() {
     reset_log();
     let target = fixed_border(150.0, 200.0, 100.0, 30.0);

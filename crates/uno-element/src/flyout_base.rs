@@ -964,7 +964,8 @@ pub(crate) fn on_element_leaving(element: &DependencyObject) {
         let Some(target) = target(&flyout) else {
             continue;
         };
-        if is_self_or_ancestor(&leaving, &target) {
+        // The target leaves, or an ancestor of the target leaves (so the target leaves with it).
+        if is_self_or_ancestor(&target, &leaving) {
             hide_internal(&flyout);
         }
     }
