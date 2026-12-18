@@ -115,6 +115,16 @@ created: "2026-12-18"
 | T-05-56 | Tampering | negative `Resize` dimensions reach layout/placement and a `f32::clamp` panic | medium | mitigate | `InputEvent::validate` rejects negative width/height with `InvalidSize` (`crates/uno-host/src/input_event.rs:496,499`; tests `:630,632`); `ContentRoot::set_size` ignores negative/non-finite sizes (`content_root.rs:285-289`; test `:497`); non-panicking `max(0.0).min(root.max(0.0))` clamp (`flyout_base.rs:730-731`; test `tests/flyout.rs:435`) | closed |
 | T-05-57 | Integrity | `uno_window_destroy` releases the handle while a surviving element stays in the live tree | medium | mitigate | `set_root_visual(None)` called before handle release (`crates/uno-capi/src/host_contract.rs:574`); live-tree observer test `window_destroy_leaves_live_tree_so_element_reenters_next_window` (`tests/host_contract.rs:672`) | closed |
 | T-05-58 | Tampering | thread-local ToolTipService / FlyoutBase state shared across content roots | medium | mitigate | `seen_roots` prunes dead roots and resets only when no earlier root is alive; registrations kept while live; root-scoped close hooks (`crates/uno-element/src/tool_tip_service.rs:94,735-774,1062-1073`; tests `tests/tool_tip.rs:1402,1433,1466,1522`); `on_pointer_moved` filters by `popup::registered_root_state` (`flyout_base.rs:977,992`; test `tests/flyout.rs:609`) | closed |
+| T-05-59 | Tampering | `ContentRoot::set_root_visual` / `uno_window_set_content` | high | mitigate | reject an already-live root with `LiveTreeError::AlreadyLive` before any state change (`crates/uno-element/src/live_tree.rs:46,55`, `content_root.rs:387`), mapped to `UNO_ERR_INVALID_ARGUMENT`; `window_set_content_rejects_root_of_another_window` (`crates/uno-capi/tests/host_contract.rs:715`) proves the owning window is undisturbed | closed |
+| T-05-60 | Denial of service | `set_root_visual` same-root re-set | low | mitigate | early `Ok(())` when the new root `ptr_eq`s the current one (`crates/uno-element/src/content_root.rs:377`); `setting_the_same_root_visual_again_is_a_no_op` (`crates/uno-element/tests/loaded_order.rs:281`) | closed |
+| T-05-61 | Tampering | `uno_window_create` f64 -> f32 cast | medium | mitigate | post-cast f32 validation (finite, scale > 0) before creating the root (`crates/uno-capi/src/host_contract.rs:520`); table-driven tests in `crates/uno-capi/tests/host_contract.rs` | closed |
+| T-05-62 | Repudiation | `uno_window_destroy` | low | mitigate | propagate the `set_root_visual(None)` error through `map_live_tree_error` with `uno_last_error()` set and keep the handle valid (`crates/uno-capi/src/host_contract.rs:575`); test in `crates/uno-capi/tests/host_contract.rs` | closed |
+| T-05-63 | Denial of service | `flyout_base.rs::on_element_leaving` | medium | mitigate | `is_self_or_ancestor(&target, &leaving)` so only the target or its ancestors leaving hides the flyout (`crates/uno-element/src/flyout_base.rs:984`); `removing_descendant_of_placement_target_keeps_flyout_open` (`crates/uno-element/tests/flyout.rs:765`) | closed |
+| T-05-64 | Tampering | `flyout_base.rs::open_flyout` / `set_popup_light_dismiss_behavior`, `popup.rs::opening_root_state_for` | medium | mitigate | popup given the placement target's root via `popup::set_visual_tree_root` (WinUI `SetVisualTree`) before it opens (`crates/uno-element/src/popup.rs:86,170`, `flyout_base.rs:877`); pass-through element taken from that root state; two-root tests in `crates/uno-element/tests/flyout.rs` | closed |
+| T-05-65 | Information disclosure | `on_popup_closed` ownership flag | low | mitigate | ownership kept across close (WinUI) so a stale owned root visual is cleared on the next Standard show; Transient show in another root keeps the owned element (WinUI null-only rule); tests in `crates/uno-element/tests/flyout.rs` | closed |
+| T-05-66 | Tampering | `size-budget.toml` | low | mitigate | raised only on a red gate to the measured `actual` with a dated measurement and G-01 reason line; `cargo xtask size` exit 0 and `size-canary` still OVER BUDGET (05-30 run) | closed |
+| T-05-67 | Repudiation | `05-REVIEW-DISPOSITION.md` | low | mitigate | each `fixed` row carries its commit hash; each `skipped`/`deferred` row carries an upstream citation or reason; `open: 0` (05-30 Task 2 verify) | closed |
+| T-05-68 | Denial of service | `ContentRoot` drop vs the already-live guard | low | mitigate | `impl Drop for ContentRoot` leaves the root's live tree (`crates/uno-element/src/content_root.rs:411,426`); `HANDLES` wrapped in `ManuallyDrop` (`crates/uno-capi/src/handles.rs:65`); `dropping_a_content_root_leaves_its_root_visual` (`crates/uno-element/tests/loaded_order.rs:303`) and `window_with_content_left_at_thread_exit_does_not_abort` (`crates/uno-capi/tests/host_contract.rs:756`) | closed |
 | T-05-SC | Tampering | supply chain | high | accept | no package installs (D-20); only workspace/pinned deps (`windows-sys` 0.101.0 features, existing locked `serde`/`serde_json`, existing `cbindgen`) — see Accepted Risks Log | closed |
 
 *Status: open · closed*
@@ -127,7 +137,7 @@ created: "2026-12-18"
 
 | Risk ID | Threat Ref | Rationale | Accepted By | Date |
 |---------|------------|-----------|-------------|------|
-| R-05-01 | T-05-SC | No package installs this phase (D-20). All 27 plans declare the same supply-chain threat; only workspace crates, features of the already-pinned `windows-sys` 0.101.0, already-locked `serde`/`serde_json`, and existing `cbindgen` are used — verified in the phase crates' `Cargo.toml` files | plan owner (D-20) | 2026-12-18 |
+| R-05-01 | T-05-SC | No package installs this phase (D-20). All 30 plans declare the same supply-chain threat; only workspace crates, features of the already-pinned `windows-sys` 0.101.0, already-locked `serde`/`serde_json`, and existing `cbindgen` are used — verified in the phase crates' `Cargo.toml` files | plan owner (D-20) | 2026-12-18 |
 
 ---
 
@@ -136,6 +146,7 @@ created: "2026-12-18"
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-18 | 55 | 55 | 0 | gsd-security-auditor (ASVS L1) — 54 numbered threats T-05-01..54 plus T-05-SC declared in each of the 26 plans (80 register rows across 26 plans; 55 distinct threat IDs) |
+| 2026-12-18 | 69 | 69 | 0 | gap-closure re-audit (ASVS L1) — adds T-05-59..T-05-68 from plans 05-28..05-30; register now 68 numbered threats T-05-01..68 plus T-05-SC (69 distinct) |
 
 ---
 
@@ -146,12 +157,12 @@ created: "2026-12-18"
 - [x] `threats_open: 0` confirmed
 - [x] `status: secured` set in frontmatter
 
-**Approval:** verified 2026-12-18
+**Approval:** verified 2026-12-18; gap-closure re-audit 2026-12-18 (T-05-59..T-05-68 closed against the 05-28/05-29 fixes and the 05-30 gate run)
 
 ## Security Audit 2026-12-18
 
 | Metric | Count |
 |---|---|
-| Threats found | 59 |
-| Closed | 59 |
+| Threats found | 69 |
+| Closed | 69 |
 | Open | 0 |
