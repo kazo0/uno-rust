@@ -538,6 +538,26 @@ fn reentrant_converter_setting_target_does_not_panic() {
 }
 
 #[test]
+fn data_context_binding_drop_unregisters_parent_observer() {
+    let parent = panel("Uno.Binding.Tests.Drop.Parent");
+    let (child, _) = framework_element("Uno.Binding.Tests.Drop.Child");
+    child.set_parent(Some(&parent));
+    let before = parent.property_changed_callback_count(data_context());
+
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("Ada"));
+    parent
+        .set_value(data_context(), Value::Object(ExternalObjectReference::wrap(vm.clone())))
+        .unwrap();
+    set_binding(&child, data_context(), &Binding::with_path("Name"));
+    assert_eq!(parent.property_changed_callback_count(data_context()), before + 1);
+
+    child.set_parent(None);
+    drop(child);
+    assert_eq!(parent.property_changed_callback_count(data_context()), before);
+}
+
+#[test]
 fn two_way_binding_loop_between_two_objects_terminates() {
     // T-04-21: A.MyInt <-> B.MyInt TwoWay both ways; the BEState guards stop the ping-pong.
     let ty = dependency_object_type("Uno.Binding.Tests.Loop");

@@ -331,6 +331,15 @@ impl DependencyObject {
             .borrow_mut()
             .retain(|o| !(o.token == token && o.property == property));
     }
+
+    /// Test diagnostics: observers registered for `property`.
+    pub fn property_changed_callback_count(&self, property: PropertyIndex) -> usize {
+        self.observers
+            .borrow()
+            .iter()
+            .filter(|o| o.property == property)
+            .count()
+    }
 }
 
 impl Owner for DependencyObject {
