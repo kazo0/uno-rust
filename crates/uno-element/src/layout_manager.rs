@@ -304,6 +304,9 @@ fn clear_size_changed_queue() {
 /// iterations, with the SizeChanged queue cleared.
 pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
     let Some(content) = root.root_visual() else {
+        // A root with no content still lays out open popups (a parentless popup opens against
+        // its XamlRoot's origin).
+        crate::popup_root::layout(root);
         return Ok(());
     };
     let size: SizeF = root.size();
@@ -314,9 +317,13 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
         height: size.height,
     };
 
-    // Anything to do? (LayoutManager.cpp:254-262): a window-size change or a dirty root.
+    // Anything to do? (LayoutManager.cpp:254-262): a window-size change, a dirty root or a
+    // dirty popup child.
     let mut plugin_size_changed = root.previous_layout_size() != Some(size);
-    if !plugin_size_changed && !UIElement::requires_layout(&content) {
+    if !plugin_size_changed
+        && !UIElement::requires_layout(&content)
+        && !crate::popup_root::popups_require_layout(root)
+    {
         return Ok(());
     }
 
@@ -345,6 +352,13 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
         } else if UIElement::requires_arrange(&content) {
             UIElement::arrange(&content, arrange_rect);
         } else {
+            // Popup layer layout (`CPopupRoot::MeasureOverride`/`ArrangeOverride`, Popup.cpp:
+            // 4043-4179): measures and arranges each open popup's child at the popup's offsets.
+            crate::popup_root::layout(root);
+            if UIElement::requires_layout(&content) || crate::popup_root::popups_require_layout(root)
+            {
+                continue;
+            }
             // Effective-viewport pass: LAYT-05, Phase 7 (no-op slot; WinUI calls
             // EffectiveViewportWalk here).
             raise_size_changed_events();

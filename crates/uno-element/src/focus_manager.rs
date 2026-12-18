@@ -138,6 +138,11 @@ impl FocusRootState {
     pub(crate) fn focused_element(&self) -> Option<Strong<DependencyObject>> {
         self.focused.as_ref().and_then(Weak::upgrade)
     }
+
+    /// `CFocusManager::GetRealFocusStateForFocusedElement`.
+    pub(crate) fn real_focus_state(&self) -> FocusState {
+        self.real_focus_state
+    }
 }
 
 thread_local! {

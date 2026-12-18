@@ -51,11 +51,22 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // and attached above the content visual.
     let focus_overlay = crate::focus_rect::update_overlay(root);
     let container = root.composition_root();
+    let popup_root = root.state().popup_root();
     if let Some(content) = root.root_visual() {
         // Leaving elements held by transition targets render on top of the live tree (WinUI's
         // TransitionRoot, D-07).
         let transition_targets = crate::transition_target::TransitionTarget::active_elements();
-        sync_visual_tree(&content, &container, &transition_targets, focus_overlay.as_ref());
+        sync_visual_tree(
+            &content,
+            &container,
+            &transition_targets,
+            popup_root.as_ref(),
+            focus_overlay.as_ref(),
+        );
+    } else if let Some(popup_root) = &popup_root {
+        let desired = vec![UIElement::visual(popup_root)];
+        reconcile_children(container.as_visual(), &desired);
+        sync_subtree(popup_root);
     } else {
         container.children().remove_all();
     }
@@ -83,6 +94,9 @@ pub fn frame(
         for target in &transition_targets {
             collect_elements(target, &mut elements);
         }
+        for child in crate::popup_root::open_popup_children(root) {
+            collect_elements(&child, &mut elements);
+        }
         let recorded = record_dirty_elements(&elements, factory);
         root.set_recorded_element_count(recorded);
     }
@@ -104,13 +118,19 @@ pub fn frame(
 pub fn layout_is_clean(root: &ContentRoot) -> bool {
     root.root_visual()
         .is_none_or(|content| !UIElement::requires_layout(&content))
+        && !crate::popup_root::popups_require_layout(root)
 }
 
 /// Collects the element tree in pre-order (iterative: a 10,000-deep tree must not overflow).
+/// A popup's child is collected through the popup root (`open_popup_children`), not through the
+/// popup element, so an open popup in the tree is not collected twice.
 fn collect_elements(root: &Strong<DependencyObject>, out: &mut Vec<Strong<DependencyObject>>) {
     let mut stack = vec![root.clone()];
     while let Some(element) = stack.pop() {
         out.push(element.clone());
+        if crate::popup::is_popup(&element) {
+            continue;
+        }
         for child in children_of(&element).into_iter().rev() {
             stack.push(child);
         }
@@ -124,6 +144,7 @@ fn sync_visual_tree(
     root: &Strong<DependencyObject>,
     root_container: &ContainerVisual,
     transition_targets: &[Strong<DependencyObject>],
+    popup_root: Option<&Strong<DependencyObject>>,
     focus_overlay: Option<&ContainerVisual>,
 ) {
     let mut desired: Vec<Visual> = vec![UIElement::visual(root)];
@@ -132,6 +153,11 @@ fn sync_visual_tree(
             .iter()
             .map(|target| UIElement::visual(target)),
     );
+    // The popup layer renders above the main content and its leaving transition targets, below
+    // the focus-visual overlay (plan 05-19).
+    if let Some(popup_root) = popup_root {
+        desired.push(UIElement::visual(popup_root));
+    }
     if let Some(overlay) = focus_overlay {
         desired.push(overlay.as_visual().clone());
     }
@@ -140,13 +166,21 @@ fn sync_visual_tree(
     for target in transition_targets {
         sync_subtree(target);
     }
+    if let Some(popup_root) = popup_root {
+        sync_subtree(popup_root);
+    }
 }
 
-/// Synchronises one element and its descendants' visuals with layout.
-fn sync_subtree(root: &Strong<DependencyObject>) {
+/// Synchronises one element and its descendants' visuals with layout. A popup's child is
+/// attached under the popup root's visual (`sync_visual_tree`), never under the popup's own
+/// visual, so a popup element's children are not reconciled here.
+pub(crate) fn sync_subtree(root: &Strong<DependencyObject>) {
     let mut stack = vec![root.clone()];
     while let Some(element) = stack.pop() {
         UIElement::sync_visual(&element);
+        if crate::popup::is_popup(&element) {
+            continue;
+        }
         let visual = UIElement::visual(&element);
         let children = children_of(&element);
         let desired: Vec<Visual> = children.iter().map(|child| UIElement::visual(child)).collect();
@@ -159,7 +193,7 @@ fn sync_subtree(root: &Strong<DependencyObject>) {
 
 /// Makes `parent`'s visual children equal `desired`, in order (insertion order is render order,
 /// bottom to top, matching Uno's `Visual.Children`).
-fn reconcile_children(parent: &Visual, desired: &[Visual]) {
+pub(crate) fn reconcile_children(parent: &Visual, desired: &[Visual]) {
     let Some(collection) = container_children(parent) else {
         return;
     };

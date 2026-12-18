@@ -354,10 +354,13 @@ impl UIElement {
 
             // `GetIsOnMeasureDirtyPath` (uielement.cpp:3978-4013): bypass this element's
             // MeasureCore and measure the children on the dirty path with their previous
-            // constraint.
+            // constraint. A popup's child is measured by the popup root, not by the popup.
             element.with_layout_storage::<LayoutStorage, _>(|state| {
                 state.measure_dirty_path = false;
             });
+            if crate::popup::is_popup(element) {
+                break;
+            }
             let mut child_changed = false;
             for child in crate::live_tree::children_of(element) {
                 if !Self::requires_measure(&child) {
@@ -481,10 +484,13 @@ impl UIElement {
                 break;
             }
             // `GetIsOnArrangeDirtyPath` (uielement.cpp:4299-4319): arrange the children on the
-            // dirty path in their stored slots.
+            // dirty path in their stored slots. A popup's child is arranged by the popup root.
             element.with_layout_storage::<LayoutStorage, _>(|state| {
                 state.arrange_dirty_path = false;
             });
+            if crate::popup::is_popup(element) {
+                break;
+            }
             for child in crate::live_tree::children_of(element) {
                 if !Self::requires_arrange(&child) {
                     continue;
@@ -1065,6 +1071,12 @@ fn ancestor_chain(element: &Strong<DependencyObject>) -> Vec<Strong<DependencyOb
     let mut chain = vec![element.clone()];
     let mut current = element.parent();
     while let Some(parent) = current {
+        // A popup's child is arranged in root coordinates (its own layout offset already
+        // includes the popup's position), so the chain stops before the popup element: summing
+        // the popup's own offset on top would double-count it.
+        if crate::popup::is_popup(&parent) {
+            break;
+        }
         let next = parent.parent();
         chain.push(parent);
         current = next;

@@ -374,6 +374,56 @@ fn hit_test_from_root(
     results
 }
 
+/// `CPopupRoot::BoundsTestChildrenImpl` (Popup.cpp:4457-4600): open popups are hit-tested
+/// before the main content, most recently opened first; the first popup that yields a hit
+/// (its child, or the light-dismiss layer when a light-dismiss popup is open and the point
+/// misses its child) consumes the hit so content beneath it never receives it. A non-light-
+/// dismiss popup whose child misses lets the hit continue to older popups and the main content.
+fn popup_hit_test(
+    state: &std::rc::Rc<crate::content_root::ContentRootState>,
+    target: HitTarget,
+    include_all_elements: bool,
+    results: &mut Vec<Strong<DependencyObject>>,
+) -> bool {
+    for popup in crate::popup_root::open_popups(state).into_iter().rev() {
+        if !crate::popup::is_open(&popup) {
+            continue;
+        }
+        if let Some(child) = crate::popup::popup_child(&popup) {
+            let mut child_results = Vec::new();
+            if walk(&child, target, include_all_elements, &mut child_results) {
+                results.extend(child_results);
+                return true;
+            }
+        }
+        if crate::popup::is_light_dismiss(&popup) {
+            // `CPopupRoot::HitTestLocalInternalImpl` (Popup.cpp:4958-4985): while a light-dismiss
+            // popup is open the popup root itself is hit across the root (the dismiss layer).
+            if let Some(popup_root) = state.popup_root() {
+                results.push(popup_root);
+            }
+            return true;
+        }
+    }
+    false
+}
+
+fn hit_test_root(
+    root: &ContentRoot,
+    target: HitTarget,
+    include_all_elements: bool,
+) -> Vec<Strong<DependencyObject>> {
+    let mut results = Vec::new();
+    if popup_hit_test(root.state(), target, include_all_elements, &mut results) {
+        return results;
+    }
+    let Some(root_visual) = root.root_visual() else {
+        return Vec::new();
+    };
+    walk(&root_visual, target, include_all_elements, &mut results);
+    results
+}
+
 /// `VisualTreeHelper.FindElementsInHostCoordinates(Point, UIElement, bool)`: the elements under
 /// `point` (in host/root coordinates), top-most first followed by their ancestors.
 pub fn hit_test_point(
@@ -388,10 +438,7 @@ pub fn hit_test_point(
     if !point.x.is_finite() || !point.y.is_finite() {
         return Vec::new();
     }
-    let Some(root_visual) = root.root_visual() else {
-        return Vec::new();
-    };
-    hit_test_from_root(&root_visual, HitTarget::Point(point), include_all_elements)
+    hit_test_root(root, HitTarget::Point(point), include_all_elements)
 }
 
 /// `VisualTreeHelper.FindElementsInHostCoordinates(Rect, UIElement, bool)`: the elements
@@ -408,10 +455,7 @@ pub fn hit_test_rect(
     {
         return Vec::new();
     }
-    let Some(root_visual) = root.root_visual() else {
-        return Vec::new();
-    };
-    hit_test_from_root(&root_visual, HitTarget::Rect(rect), include_all_elements)
+    hit_test_root(root, HitTarget::Rect(rect), include_all_elements)
 }
 
 /// The top-most element at `point` (`VisualTreeHelper.HitTest`, the single-result walk).
