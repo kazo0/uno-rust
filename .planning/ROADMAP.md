@@ -388,19 +388,65 @@ Plans:
   3. A stress page with 100,000 templated items in an ItemsStackPanel and in an ItemsRepeater (StackLayout, UniformGridLayout, FlowLayout) materialises only visible containers, recycles them on scroll, and records memory and frame time for later comparison with the Phase 1 baseline.
   4. A Frame navigates forward and back between Pages with the back stack and NavigationCacheMode as upstream tests specify.
   5. The automation peer tree can be walked from the window root, exposes Scroll, Grid, Window and Text patterns where the Tier 1 controls support them, and reads `AutomationProperties.*` attached properties.
-**Plans**: 9 plans
+**Plans**: 32 plans
 **UI hint**: yes
 
 Plans:
-- [ ] 07-01: Automation peer infrastructure - peer tree, pattern interfaces, AutomationProperties attached properties (A11Y-01)
-- [ ] 07-02: Per-control module template and template-contract conformance suite generator (CTRL-04)
-- [ ] 07-03: Tier 1 content controls - Control, ContentControl, ContentPresenter, UserControl, Border, Viewbox, icon controls, TextBlock peer (CTRL-01)
+**Wave 1**
+- [ ] 07-02: Per-control module checklist and data-driven template-contract suite with `template-contract --extract/--check` (CTRL-04)
+- [ ] 07-10: Foundation - one API-model batch (Repeater family, ImageIcon, RepeaterAutomationPeer, AutomationPeer `*Core` via the extractor) and family vtable registries (A11Y-01, LAYT-04)
+- [ ] 07-11: CompositionTarget.Rendering and the phased-work hook in `prepare_frame` (LAYT-05, LAYT-04)
+- [ ] 07-12: Phase 7 test-queue triage to owning plans and `port-status --closed-phase` (CTRL-04)
+- [ ] 07-14: EffectiveViewport walk and StartBringIntoView on the base types (LAYT-05)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 07-01: Automation peer infrastructure - creation slot, AutomationPeer, FrameworkElementAutomationPeer, peer tree, AutomationProperties (A11Y-01)
+- [ ] 07-05: Page, Frame, back stack, NavigationCacheMode, navigation state (APP-02)
+- [ ] 07-07: ItemsControl generator host, ItemContainerGenerator, VirtualizingPanel (LAYT-03)
+- [ ] 07-08: ItemsRepeater core - Layout abstraction and contexts, ElementFactory, RecyclePool, ItemsSourceView (LAYT-04)
+- [ ] 07-13: Uno managed direct-manipulation seam in the input manager (LAYT-05)
+- [ ] 07-20: Panel family completion and Phase 3 composition carry-overs (CTRL-01)
+- [ ] 07-21: Icon controls and icon sources (CTRL-01)
+- [ ] 07-24: TextBlock feature rows - highlighters, direction, trimming, inlines (CTRL-01)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 07-03: Tier 1 content controls - Control, ContentControl, ContentPresenter, UserControl, Border, Viewbox (CTRL-01)
 - [ ] 07-04: Shapes and Image controls with peers and tests (CTRL-01)
-- [ ] 07-05: Page, Frame, back stack, NavigationCacheMode (APP-02)
-- [ ] 07-06: ScrollViewer family - ScrollViewer, ScrollBar, ScrollPresenter, Thumb, RepeatButton, snap points, chaining, BringIntoView, EffectiveViewport (LAYT-05, CTRL-01)
-- [ ] 07-07: ItemContainerGenerator and virtualising panels - ItemsStackPanel, ItemsWrapGrid, VirtualizingStackPanel (LAYT-03)
-- [ ] 07-08: ItemsRepeater and the Layout abstraction - StackLayout, UniformGridLayout, FlowLayout, ElementFactory, RecyclePool (LAYT-04)
+- [ ] 07-15: Automation pattern dispatch (ten patterns), event raising, ButtonBaseAutomationPeer (A11Y-01)
+- [ ] 07-31: Repeater layouts - ViewportManager, FlowLayoutAlgorithm, StackLayout, UniformGridLayout, FlowLayout (LAYT-04)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 07-09: Popup and ToolTip controls on the Phase 5 popup layer (CTRL-01)
+- [ ] 07-16: Thumb, RepeatButton, RangeBase with peers (CTRL-01, LAYT-05)
+- [ ] 07-22: TextBlock automation peer and Text pattern (A11Y-01, CTRL-01)
+- [ ] 07-23: Image surface release rows (CTRL-01)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 07-17: ScrollBar with peer and contract (CTRL-01, LAYT-05)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 07-06: ScrollViewer core - Uno managed engine, wheel/drag/keyboard/inertia, ChangeView, no-ScrollPresenter deviation (LAYT-05, CTRL-01)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 07-18: ScrollViewer EffectiveViewport, BringIntoView, focus, ScrollViewerAutomationPeer (LAYT-05, A11Y-01)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 07-25: Scroll anchoring and scroll chaining (LAYT-05)
+- [ ] 07-26: ItemsStackPanel realisation on the ModernCollectionBasePanel core (LAYT-03)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 07-19: Snap points and zoom (LAYT-05)
+- [ ] 07-27: ItemsStackPanel recycling, collection changes, snap points (LAYT-03)
+- [ ] 07-30: ItemsRepeater ScrollViewer integration, ScrollHost, phasing, RepeaterAutomationPeer (LAYT-04)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 07-28: ItemsWrapGrid (LAYT-03)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 07-29: OrientedVirtualizingPanel and VirtualizingStackPanel (LAYT-03)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 07-32: 100k-item stress harness and record, Phase 7 completion gate (LAYT-03, LAYT-04, CTRL-04)
 
 ### Phase 8: Controls Wave 2 - Interactive Controls and the Catalog
 **Goal**: Every Tier 2 control plus NavigationView and TabView behaves like WinUI under the ported Fluent theme and is shown in a control catalog on Skia Desktop that passes accessibility and theme checks.
@@ -479,7 +525,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 27/27 | In Progress | - |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 0/10 | Not started | - |
-| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/9 | Not started | - |
+| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/10 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
