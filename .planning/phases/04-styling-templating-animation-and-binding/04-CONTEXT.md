@@ -143,3 +143,4 @@ Scope is fixed by ROADMAP.md §Phase 4: RES-01..RES-05, TMPL-01..TMPL-05, BIND-0
 ### Owner decisions for gap closure (2026-12-17)
 - **G-01 (size budget):** Raise `size-budget.toml` to the measured Phase 4 hello-dist size (4,011,008 bytes) with a recorded rationale in the gap-closure plan, so `cargo xtask size` is green. Do not trim the binary.
 - **G-02 (code review):** The gap-closure plan fixes CR-01 (animated ThemeResource setter token mismatch) with a regression test, and also resolves the open warnings WR-01..WR-05 from `04-REVIEW.md`. Update `04-REVIEW-DISPOSITION.md` rows accordingly.
+- **G-01 extension (2026-12-17):** After the 04-15/04-16/04-18 gap fixes, `hello` measures **4,012,544** bytes (1,536 over the original 4,011,008). G-01 is extended to **4,012,544** — the exact measured value, no headroom. Plan 04-17 sets Windows `max_bytes = 4012544`.
