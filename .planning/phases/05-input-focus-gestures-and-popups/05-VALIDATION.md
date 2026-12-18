@@ -54,7 +54,7 @@ Audited 2026-12-18 against the merged tree (HEAD `12e141e`). `cargo test --works
 
 ### Per-task map
 
-Generated from the 26 phase plans (05-01 .. 05-26). Every task carries an `<automated>` verify; every test file it names exists.
+Generated from the 27 phase plans (05-01 .. 05-27). Every task carries an `<automated>` verify; every test file it names exists.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
@@ -124,6 +124,9 @@ Generated from the 26 phase plans (05-01 .. 05-26). Every task carries an `<auto
 | 5-24-1 | 24 | 2 | TREE-04,TREE-08 | T-05-52 | reason read from the upstream test body; `cargo xtask port-status --check` rejects an empty… | gate | `cargo xtask port-status --check` | ✅ | ✅ green |
 | 5-25-1 | 25 | 12 | TREE-08 | T-05-53 | finite checks on placement inputs; result clamped to the root bounds (D-10); table-driven… | integration+unit+gate | `cargo test -p uno-element --test popup && cargo test -p uno-element --test transforms && cargo xtask port-status --check && cargo xtask core-purity && cargo clippy -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
 | 5-26-1 | 26 | 14 | TREE-08 | T-05-54 | finite checks through the base options path; placement clamped to root bounds (D-10); corner… | integration+unit+gate | `cargo test -p uno-element --test flyout && cargo test -p uno-element --test activation && cargo xtask port-status --check && cargo xtask stub-gate && cargo clippy -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
+| 5-27-1 | 27 | 1 | TREE-04,ABI-05 | T-05-55 / T-05-56 / T-05-57 | size-first `UnoHostServices` read before the full struct; `uno_window_destroy` calls `set_root_visual(None)`; negative `Resize` rejected and `set_size` ignores negative/non-finite; non-panicking clamp; regression tests per site | integration+unit+gate | `cargo test -p uno-host --lib input_event && cargo test -p uno-capi --test host_contract && cargo test -p uno-element --test flyout && cargo clippy -p uno-host -p uno-capi -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
+| 5-27-2 | 27 | 1 | TREE-08 | T-05-58 | root-scoped ToolTipService state (`seen_roots`, live registrations kept, root-scoped close hooks); root-filtered `FlyoutBase::on_pointer_moved`; multi-root regression tests | integration+unit+gate | `cargo test -p uno-element --test tool_tip && cargo test -p uno-element --test flyout && cargo clippy -p uno-element --all-targets -- -D warnings` | ✅ | ✅ green |
+| 5-27-3 | 27 | 1 | TREE-09 | T-05-SC | size budget recorded at the measured Phase 5 value with the canary still failing; TREE-09 IMM32 and v2 TREE-12 TSF wording; WR-01..WR-05 marked fixed | gate | `cargo xtask size && out=$(cargo xtask size --features size-canary 2>&1 || true); grep -q 'OVER BUDGET' <<<"$out" && cargo xtask port-status --check` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -165,7 +168,7 @@ These are end-of-phase human checks (D-03, D-07). The behaviour behind each has 
 - [x] Feedback latency < 120s
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-18 — all 7 requirements (TREE-04..09, ABI-05) and all 26 plans covered by automated tests that exist and pass; workspace tests and `port-status --check` green. Two end-of-phase human checks (hardware touch/pen, Japanese IME) remain manual by design (D-03, D-07).
+**Approval:** validated 2026-12-18 — all 7 requirements (TREE-04..09, ABI-05) and all 27 plans (including the 05-27 gap-closure plan) covered by automated tests that exist and pass; workspace tests and `port-status --check` green. Two end-of-phase human checks (hardware touch/pen, Japanese IME) remain manual by design (D-03, D-07).
 
 ## Validation Audit 2026-12-18
 
