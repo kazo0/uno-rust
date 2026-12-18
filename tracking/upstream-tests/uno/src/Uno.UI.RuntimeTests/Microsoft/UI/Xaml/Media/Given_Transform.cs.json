@@ -9,7 +9,7 @@
       "name": "When_Projection_Shared_By_Style_Then_Discarded_Elements_Collected"
     },
     {
-      "disposition": "awaiting:phase5:popup",
+      "disposition": "awaiting:05-25:popup: needs Popup style RenderTransform forwarding and popup lifetime/release on close (remaining popup tests, plan 05-25)",
       "name": "When_RenderTransform_Shared_By_Popup_Style_Then_Discarded_Popups_Collected"
     },
     {

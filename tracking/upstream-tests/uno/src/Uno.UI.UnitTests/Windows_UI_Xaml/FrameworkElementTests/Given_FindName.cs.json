@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase5:flyout",
+      "disposition": "awaiting:05-26:flyout: needs Button.Flyout MenuFlyout and name-scope lookup of MenuFlyoutItem children (plan 05-26 ports Uno's flyout tests)",
       "name": "When_ButtonFlyout"
     },
     {
-      "disposition": "awaiting:phase5:flyout",
+      "disposition": "awaiting:05-26:flyout: needs ContextFlyout MenuFlyout and name-scope lookup of MenuFlyoutItem children (plan 05-26 ports Uno's flyout tests)",
       "name": "When_ContextFlyout"
     },
     {

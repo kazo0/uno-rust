@@ -41,7 +41,7 @@
       "name": "When_Arranged_At_Other_Size_Then_Reparses_Only_If_Layout_Depends_On_It"
     },
     {
-      "disposition": "awaiting:phase5:baseline-offset",
+      "disposition": "awaiting:phase7:baseline-offset: TextBlock.BaselineOffset (first line's font ascent, independent of Padding) is a TextBlock control feature ported with the Phase 7 TextBlock pass (07-03)",
       "name": "When_BaselineOffset_Reflects_First_Line"
     },
     {
@@ -65,15 +65,15 @@
       "name": "When_FlowDirection_Changes_Then_Text_Moves_To_Start"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:hyperlink: needs Documents.Hyperlink inline layout and rendering for an RTL TextBlock (Hyperlink is ported with the Phase 8 controls/text-input pass)",
       "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
     },
     {
-      "disposition": "awaiting:phase5:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
+      "disposition": "awaiting:phase7:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
       "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock.IsTextSelectionEnabled selection highlight rendering and clearing on focus change (Phase 8 text input, 08-03)",
       "name": "When_Focus_Changes_Selection_Is_Not_Shown"
     },
     {
@@ -93,7 +93,7 @@
       "name": "When_Font_Has_Manifest"
     },
     {
-      "disposition": "awaiting:phase5:per-run-flow-direction",
+      "disposition": "awaiting:phase7:per-run-flow-direction: Run.FlowDirection is not applied per run in the text layout; ported with the Phase 7 TextBlock/text layout pass (07-03)",
       "name": "When_Individual_Run_Has_FlowDirection_Set"
     },
     {
@@ -105,35 +105,35 @@
       "name": "When_Inlines_Transitively_Change"
     },
     {
-      "disposition": "awaiting:phase5:xamlroot-on-inlines",
+      "disposition": "awaiting:05-06:xamlroot-on-inlines: needs only Inline.XamlRoot to resolve from the containing TextBlock's live XamlRoot (headless input/tree tests, plan 05-06)",
       "name": "When_Inlines_XamlRoot"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock text selection by double-tap, CRLF word boundaries and clipboard copy (Phase 8 text input, 08-03; clipboard APP-05)",
       "name": "When_IsTextSelectionEnabled_CRLF"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock pointer selection, TextCommandBarFlyout context menu and clipboard copy (Phase 8 text input, 08-03)",
       "name": "When_IsTextSelectionEnabled_ContextMenu_Copy"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock selection highlight, Ctrl+A/Ctrl+C handling and clipboard copy (Phase 8 text input, 08-03)",
       "name": "When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock double-tap word selection over a surrogate pair and clipboard copy (Phase 8 text input, 08-03)",
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
     },
     {
-      "disposition": "awaiting:phase5:text-trimmed-state",
+      "disposition": "awaiting:phase7:text-trimmed-state: needs TextBlock.IsTextTrimmed and IsTextTrimmedChanged queued after the layout pass (Phase 7 TextBlock pass, 07-03)",
       "name": "When_IsTextTrimmedChanged_NotRaisedDuringLayout"
     },
     {
-      "disposition": "awaiting:phase5:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
+      "disposition": "awaiting:phase7:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
       "name": "When_Justify_Then_Last_Line_Follows_Text_Direction"
     },
     {
-      "disposition": "awaiting:phase5:layered-flow-direction",
+      "disposition": "awaiting:phase7:layered-flow-direction: needs FlowDirection applied through nested Border layers to the TextBlock without mirroring its Visual matrix (Phase 7 TextBlock pass, 07-03)",
       "name": "When_Layered_FlowDirection"
     },
     {
@@ -157,7 +157,7 @@
       "name": "When_Multiline_Wrapping_Word_Then_Space_Then_LongWord"
     },
     {
-      "disposition": "awaiting:phase5:segments",
+      "disposition": "awaiting:phase7:segments: needs Run.Segments (tab segment followed by a newline segment) in the text layout (Phase 7 TextBlock pass, 07-03)",
       "name": "When_NewLine_After_Tab"
     },
     {
@@ -173,7 +173,7 @@
       "name": "When_Padding"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs pointer-driven TextBlock selection on trimmed/MaxLines text (Phase 8 text input, 08-03)",
       "name": "When_Pointer_Selection_Lines_Trimmed"
     },
     {
@@ -189,27 +189,27 @@
       "name": "When_SolidColorBrush_With_Opacity"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock's default TextCommandBarFlyout ContextFlyout when IsTextSelectionEnabled (Phase 8 text input, 08-03)",
       "name": "When_TextBlock_ContextFlyout_IsTextCommandBarFlyout"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextCommandBarFlyout shown at a TextBlock and its Select All/Copy command availability (Phase 8 text input, 08-03)",
       "name": "When_TextBlock_FullText_Selected_Commands_Available"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock selection plus TextCommandBarFlyout command availability (Phase 8 text input, 08-03)",
       "name": "When_TextBlock_HasSelection_Commands_Available"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock's default TextCommandBarFlyout and the IsTextSelectionEnabled guard (Phase 8 text input, 08-03)",
       "name": "When_TextBlock_IsTextSelectionDisabled_NoContextFlyout"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextCommandBarFlyout command availability with no selection (Phase 8 text input, 08-03)",
       "name": "When_TextBlock_NoSelection_Commands_Available"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:phase8:text-selection: needs TextBlock's default TextCommandBarFlyout SelectionFlyout when IsTextSelectionEnabled (Phase 8 text input, 08-03)",
       "name": "When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout"
     },
     {
@@ -217,27 +217,27 @@
       "name": "When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
-      "disposition": "awaiting:phase5:text-highlighters",
+      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextHighlighter_Default_Brushes_Are_Overridden"
     },
     {
-      "disposition": "awaiting:phase5:text-highlighters",
+      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextHighlighter_Has_No_Brushes"
     },
     {
-      "disposition": "awaiting:phase5:text-highlighters",
+      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextHighlighter_Has_No_Brushes_Dark_Theme"
     },
     {
-      "disposition": "awaiting:phase5:text-highlighters",
+      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextHighlighter_Has_Only_Background"
     },
     {
-      "disposition": "awaiting:phase5:text-highlighters",
+      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextHighlighter_Has_Only_Foreground"
     },
     {
-      "disposition": "awaiting:phase5:text-highlighters",
+      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextHighlighter_Has_Transparent_Background"
     },
     {
@@ -245,11 +245,11 @@
       "name": "When_TextLineBounds_Trims_Line_Height"
     },
     {
-      "disposition": "awaiting:phase5:text-trimmed-state",
+      "disposition": "awaiting:phase7:text-trimmed-state: needs TextBlock.IsTextTrimmed and IsTextTrimmedChanged for TextTrimming Clip (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextTrimming"
     },
     {
-      "disposition": "awaiting:phase5:text-trimmed-state",
+      "disposition": "awaiting:phase7:text-trimmed-state: needs TextBlock.IsTextTrimmed and IsTextTrimmedChanged for TextTrimming None (Phase 7 TextBlock pass, 07-03)",
       "name": "When_TextTrimmingNone"
     },
     {
