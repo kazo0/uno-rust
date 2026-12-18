@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase5:flyout",
+      "disposition": "awaiting:05-26:flyout: needs Flyout.ShowAt, FlyoutPresenter and flow-direction forwarding to the presenter (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Flyout_Opened_From_LTR_Target"
     },
     {
-      "disposition": "awaiting:phase5:flyout",
+      "disposition": "awaiting:05-26:flyout: needs Flyout.ShowAt, FlyoutPresenter and RTL flow-direction forwarding with mirrored layout (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Flyout_Opened_From_RTL_Target"
     },
     {
-      "disposition": "awaiting:phase5:flyout",
+      "disposition": "awaiting:05-26:flyout: needs MenuFlyout.ShowAt, MenuFlyoutPresenter/MenuFlyoutItem and RTL flow-direction forwarding (plan 05-26 ports Uno's flyout tests)",
       "name": "When_MenuFlyout_Opened_From_RTL_Target"
     },
     {
@@ -29,7 +29,7 @@
       "name": "When_RTL_Element_Overflows_Nested_RTL_LTR_RTL"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:05-06:pointer injection and RTL-aware hit testing on a mirrored Grid (headless input helper, plan 05-06)",
       "name": "When_RTL_HitTesting"
     },
     {

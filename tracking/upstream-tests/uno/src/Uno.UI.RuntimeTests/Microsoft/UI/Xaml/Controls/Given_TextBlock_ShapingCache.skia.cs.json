@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase5:custom-text-layout",
+      "disposition": "awaiting:phase7:custom-text-layout: needs TextBlock.CustomTextLayout and shaping-cache invalidation when a custom layout replaces UnicodeText (Phase 7 TextBlock pass, 07-03)",
       "name": "When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:phase5:rich-edit-format",
+      "disposition": "awaiting:v2:rich-edit-format: Run rich-format fields (IsHidden) must invalidate shaping; RichEdit text format is a v2 feature",
       "name": "When_A_Run_Format_Changes_Without_Invalidation_Text_Is_Shaped_Again"
     },
     {
@@ -17,7 +17,7 @@
       "name": "When_A_Run_Is_Added_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:phase5:hit-testing",
+      "disposition": "awaiting:05-06:hit-testing: hit testing (GetIndexAt/GetHyperlinkAt) against a reused arrange-time text layout with Hyperlink inlines (headless input/tree tests, plan 05-06)",
       "name": "When_Arrange_Reuses_Layout_Hit_Testing_Matches_A_Fresh_Layout"
     },
     {
@@ -57,7 +57,7 @@
       "name": "When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn"
     },
     {
-      "disposition": "awaiting:phase5:spell-check",
+      "disposition": "awaiting:v2:spell-check: needs TextBlock.IsSpellCheckEnabled and spell-check corrections computed with the text layout; spell check is a v2 RichEdit feature",
       "name": "When_IsSpellCheckEnabled_Changes_The_Corrections_Follow"
     },
     {
@@ -69,7 +69,7 @@
       "name": "When_Padding_Is_Larger_Than_The_Arrange_Size"
     },
     {
-      "disposition": "awaiting:phase5:rich-edit-format",
+      "disposition": "awaiting:v2:rich-edit-format: Run.ParagraphAlignment/ParagraphLayoutInfo paragraph formats must invalidate layout reuse by width; RichEdit paragraph formats are a v2 feature",
       "name": "When_Paragraph_Format_Reads_The_Width_Layout_Is_Only_Reused_At_That_Width"
     },
     {

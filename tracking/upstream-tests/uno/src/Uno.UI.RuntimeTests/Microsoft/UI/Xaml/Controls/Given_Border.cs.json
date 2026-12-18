@@ -45,11 +45,11 @@
       "name": "Check_DataContext_Propagation"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:05-06:pointer injection, hit testing and Tapped/RightTapped routing on a Border over a Button child (headless input helper, plan 05-06)",
       "name": "Nested_Element_Tapped"
     },
     {
-      "disposition": "awaiting:phase5:input",
+      "disposition": "awaiting:05-06:pointer injection, hit testing and Tapped/DoubleTapped routing on nested Borders (headless input helper, plan 05-06)",
       "name": "Parent_DoubleTapped_When_Child_Has_Tapped"
     },
     {

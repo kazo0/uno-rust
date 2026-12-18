@@ -221,15 +221,15 @@
       "name": "When_Page_Theme_Changes_Runtime_Default_Column_Inherits_And_Explicit_Column_Keeps"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-25:popup-theme: needs Popup.IsOpen to propagate the owner's RequestedTheme to its Child (remaining popup tests, plan 05-25)",
       "name": "When_Popup_Child_Inherits_Theme_From_Popup_Owner"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-25:popup-theme: needs an open Popup's content to follow its owner's RequestedTheme change at runtime (remaining popup tests, plan 05-25)",
       "name": "When_Popup_Owner_Theme_Changes_At_Runtime_Popup_Content_Updates"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:phase8:combobox: needs ComboBox with its templated dropdown popup inheriting the ComboBox theme (Phase 8 drop-down controls, 08-05)",
       "name": "When_ComboBox_In_Dark_Region_Dropdown_Has_Dark_Theme"
     },
     {
@@ -237,15 +237,15 @@
       "name": "When_ComboBox_Theme_Changes_At_Runtime_Dropdown_Updates"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-26:flyout-theme: needs FlyoutBase.ForwardThemeToPresenter to apply the placement target's nearest theme (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Flyout_Opened_From_Dark_Region_Has_Dark_Theme"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-26:flyout-theme: needs FlyoutBase to follow ActualThemeChanged on the placement target while open (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Flyout_Target_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-26:flyout-theme: needs FlyoutBase.ForwardThemeToPresenter to walk up to the nearest RequestedTheme boundary (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Nested_Theme_Boundary_Flyout_Gets_Nearest_Theme"
     },
     {
@@ -293,11 +293,11 @@
       "name": "When_Theme_Default_To_Dark_Button_PointerOver_Updates"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:phase8:menuflyout-item: needs templated MenuFlyoutItem (LayoutRoot template child) and MenuFlyout theme propagation after a parent theme change (Phase 8, 08-06)",
       "name": "When_MenuFlyout_Opened_After_Theme_Change_Items_Use_New_Theme"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:phase8:menuflyout-item: needs templated MenuFlyoutItem PointerOver visual state foreground to update on a theme change (Phase 8, 08-06)",
       "name": "When_MenuFlyout_Open_During_Theme_Change_PointerOver_Updates"
     },
     {
@@ -353,7 +353,7 @@
       "name": "When_ToolTip_Owner_Is_TextElement_Theme_Forwards"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-25:popup-theme: needs a parented Popup's content to inherit and follow the parent's theme, not the PopupRoot's (remaining popup tests, plan 05-25)",
       "name": "When_PopupRoot_Skips_Parented_Popups"
     },
     {
@@ -361,7 +361,7 @@
       "name": "When_ForceRefresh_Updates_Elements_With_Same_Theme"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-26:flyout-theme: needs FlyoutBase to update an open flyout's theme when an ancestor of the placement target changes (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Flyout_PlacementTarget_Theme_Changes_Flyout_Updates"
     },
     {
@@ -377,7 +377,7 @@
       "name": "When_UseApplicationDarkTheme_Disposed_IsThemeSetExplicitly_Restored"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:05-26:flyout: needs Flyout.ShowAt/Hide lifecycle and release of the target's flyout reference after Hide; upstream asserts .NET GC collection (plan 05-26 ports Uno's flyout tests)",
       "name": "When_Flyout_Closed_Target_Does_Not_Hold_Flyout"
     },
     {
@@ -389,7 +389,7 @@
       "name": "When_ParentThemeChanges_BasicThemeResources_FullRepro"
     },
     {
-      "disposition": "awaiting:phase5:popups: needs Popup/Flyout host and its theme propagation",
+      "disposition": "awaiting:phase8:slider: needs a templated Slider (HorizontalThumb part) with its ToolTip foreground following a dynamic theme switch (Phase 8 range controls, 08-02)",
       "name": "When_Slider_Tooltip_Opens_After_Dynamic_Theme_Switch_Foreground_Matches_Theme"
     },
     {
