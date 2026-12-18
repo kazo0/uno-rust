@@ -57,7 +57,7 @@
       "name": "When_Page_Navigates_From_Page_ListViewItem"
     },
     {
-      "disposition": "awaiting:05-15:TryMoveFocus (tab navigation) not ported",
+      "disposition": "awaiting:phase8:TextBox, Button and ScrollViewer not ported",
       "name": "When_ScrollViewer_TryMoveFocus"
     },
     {
