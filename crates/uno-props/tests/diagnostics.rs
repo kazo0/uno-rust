@@ -83,3 +83,53 @@ fn record_target_is_weak() {
     assert!(records[0].upgrade_target().is_none(), "record does not keep the object alive");
     diagnostics::set_strict(false);
 }
+
+fn pos(line: u32, column: u32) -> diagnostics::XamlPosition {
+    diagnostics::XamlPosition { file: "Page.xaml".into(), line, column }
+}
+
+#[test]
+fn records_carry_the_current_position_and_format_with_it() {
+    diagnostics::set_strict(true);
+    let object = new_object();
+    diagnostics::record(DiagnosticKind::VisualStateMissing, &object, None, "Outside", "none");
+    diagnostics::with_position(Some(pos(3, 9)), || {
+        diagnostics::record(DiagnosticKind::VisualStateMissing, &object, None, "Inner", "no state");
+        diagnostics::with_position(Some(pos(4, 2)), || {
+            diagnostics::record(DiagnosticKind::VisualStateMissing, &object, None, "Nested", "x");
+        });
+        diagnostics::record_positioned(
+            DiagnosticKind::StoryboardTargetUnresolved,
+            &object,
+            None,
+            "Root",
+            "explicit",
+            Some(pos(7, 1)),
+        );
+    });
+    let records = diagnostics::take_records();
+    diagnostics::set_strict(false);
+    assert_eq!(records[0].position, None);
+    assert_eq!(records[1].position, Some(pos(3, 9)));
+    assert_eq!(records[2].position, Some(pos(4, 2)));
+    assert_eq!(records[3].position, Some(pos(7, 1)));
+    assert_eq!(records[1].to_string(), "Page.xaml:3:9: VisualStateMissing: Inner: no state");
+    assert!(records[0].to_string().starts_with("<unknown>: "));
+    assert_eq!(diagnostics::current_position(), None, "position restored");
+}
+
+#[test]
+fn record_list_is_bounded_and_messages_are_capped() {
+    diagnostics::set_strict(true);
+    let object = new_object();
+    let long = "é".repeat(1000);
+    for _ in 0..diagnostics::MAX_DIAGNOSTIC_RECORDS + 5 {
+        diagnostics::record(DiagnosticKind::ThemeResourceUnresolved, &object, None, &long, &long);
+    }
+    let records = diagnostics::take_records();
+    diagnostics::set_strict(false);
+    assert_eq!(records.len(), diagnostics::MAX_DIAGNOSTIC_RECORDS);
+    assert!(records[0].key_or_path.len() <= diagnostics::MAX_DIAGNOSTIC_MESSAGE_BYTES);
+    assert!(records[0].reason.len() <= diagnostics::MAX_DIAGNOSTIC_MESSAGE_BYTES);
+    assert!(records[0].reason.len() > diagnostics::MAX_DIAGNOSTIC_MESSAGE_BYTES - 4);
+}

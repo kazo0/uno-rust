@@ -14,6 +14,13 @@
 //! The core reads no environment or configuration for the flag.
 //!
 //! A record holds its target weakly so diagnostics never keep a dead object alive (T-04-04).
+//!
+//! XAML-07: a record carries the XAML `file:line:column` of the site that produced it. The
+//! loader runs each node under [`with_position`], and `record` attaches the current position,
+//! so the Phase 4 sites (theme resources, template bindings, storyboard targets, visual states)
+//! report positions without knowing about XAML. The list is bounded
+//! ([`MAX_DIAGNOSTIC_RECORDS`]) and strings are capped ([`MAX_DIAGNOSTIC_MESSAGE_BYTES`]) so a
+//! hostile document cannot grow it without limit (T-06-08).
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -44,6 +51,26 @@ pub enum DiagnosticKind {
     BindingSetterFailed,
 }
 
+/// Records kept per thread; further records are dropped until the next [`take_records`].
+pub const MAX_DIAGNOSTIC_RECORDS: usize = 10_000;
+
+/// `key_or_path` and `reason` are truncated to this many bytes (on a char boundary).
+pub const MAX_DIAGNOSTIC_MESSAGE_BYTES: usize = 512;
+
+/// A 1-based position in a XAML document.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct XamlPosition {
+    pub file: String,
+    pub line: u32,
+    pub column: u32,
+}
+
+impl fmt::Display for XamlPosition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}:{}", self.file, self.line, self.column)
+    }
+}
+
 /// One recorded diagnostic. `target` is weak so the record does not keep the object alive.
 #[derive(Clone)]
 pub struct DiagnosticRecord {
@@ -52,6 +79,8 @@ pub struct DiagnosticRecord {
     pub property: Option<PropertyIndex>,
     pub key_or_path: String,
     pub reason: String,
+    /// The XAML site the diagnostic came from, when it came from loaded XAML.
+    pub position: Option<XamlPosition>,
 }
 
 impl DiagnosticRecord {
@@ -68,13 +97,45 @@ impl fmt::Debug for DiagnosticRecord {
             .field("property", &self.property)
             .field("key_or_path", &self.key_or_path)
             .field("reason", &self.reason)
+            .field("position", &self.position)
             .finish()
+    }
+}
+
+/// `file:line:column: Kind: key_or_path: reason` (`<unknown>` when there is no position).
+impl fmt::Display for DiagnosticRecord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.position {
+            Some(position) => write!(f, "{position}: ")?,
+            None => f.write_str("<unknown>: ")?,
+        }
+        write!(f, "{:?}: {}: {}", self.kind, self.key_or_path, self.reason)
     }
 }
 
 thread_local! {
     static STRICT: Cell<bool> = const { Cell::new(false) };
     static RECORDS: RefCell<Vec<DiagnosticRecord>> = const { RefCell::new(Vec::new()) };
+    static POSITION: RefCell<Option<XamlPosition>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with `pos` as this thread's current XAML position; the previous position is
+/// restored afterwards, also when `f` panics.
+pub fn with_position<R>(pos: Option<XamlPosition>, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<XamlPosition>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let previous = self.0.take();
+            POSITION.with(|current| *current.borrow_mut() = previous);
+        }
+    }
+    let _restore = Restore(POSITION.with(|current| current.replace(pos)));
+    f()
+}
+
+/// The current XAML position (set by [`with_position`]).
+pub fn current_position() -> Option<XamlPosition> {
+    POSITION.with(|current| current.borrow().clone())
 }
 
 /// Sets this thread's strict-diagnostics flag. Off (permissive) by default.
@@ -95,10 +156,22 @@ pub fn record(
     key_or_path: &str,
     reason: &str,
 ) {
+    record_positioned(kind, target, property, key_or_path, reason, None);
+}
+
+/// [`record`] at an explicit position; `None` uses the current [`with_position`] position.
+pub fn record_positioned(
+    kind: DiagnosticKind,
+    target: &DependencyObject,
+    property: Option<PropertyIndex>,
+    key_or_path: &str,
+    reason: &str,
+    pos: Option<XamlPosition>,
+) {
     if !strict() {
         return;
     }
-    record_always(kind, target, property, key_or_path, reason);
+    push(kind, target, property, key_or_path, reason, pos);
 }
 
 /// Records a diagnostic regardless of the strict flag. Binding failures use this: WinUI
@@ -111,15 +184,39 @@ pub fn record_always(
     key_or_path: &str,
     reason: &str,
 ) {
+    push(kind, target, property, key_or_path, reason, None);
+}
+
+fn push(
+    kind: DiagnosticKind,
+    target: &DependencyObject,
+    property: Option<PropertyIndex>,
+    key_or_path: &str,
+    reason: &str,
+    pos: Option<XamlPosition>,
+) {
     RECORDS.with(|records| {
-        records.borrow_mut().push(DiagnosticRecord {
+        let mut records = records.borrow_mut();
+        if records.len() >= MAX_DIAGNOSTIC_RECORDS {
+            return;
+        }
+        records.push(DiagnosticRecord {
             kind,
             target: Weak::from_ref(target),
             property,
-            key_or_path: key_or_path.to_string(),
-            reason: reason.to_string(),
+            key_or_path: capped(key_or_path),
+            reason: capped(reason),
+            position: pos.or_else(current_position),
         });
     });
+}
+
+fn capped(text: &str) -> String {
+    let mut end = text.len().min(MAX_DIAGNOSTIC_MESSAGE_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_string()
 }
 
 /// Drains and returns the diagnostics recorded on this thread since the last drain.

@@ -27,7 +27,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_FRAMEWORKTEMPLATE};
-use uno_props::diagnostics::{DiagnosticKind, record};
+use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record};
 use uno_props::namescope::{self, NameScopeError, TemplateNamescope};
 use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme, Value};
 use uno_styling::{ResourceKey, ResourceScope};
@@ -212,6 +212,8 @@ pub(crate) struct FrameworkTemplateData {
     /// `ControlTemplate.TargetType` (kept in class data like `Style.TargetType`: the model's
     /// `TypeName` is a struct the value system does not model).
     pub(crate) target_type: Option<TypeIndex>,
+    /// Where the loader read the template (XAML-07): diagnostics from `GoToState` report it.
+    pub(crate) origin: Option<XamlPosition>,
 }
 
 pub(crate) static FRAMEWORK_TEMPLATE_VTABLE: ClassVTable = ClassVTable {
@@ -272,6 +274,18 @@ impl FrameworkTemplate {
         template
             .class_data::<FrameworkTemplateData, _>(|data| data.resource_scope.clone())
             .unwrap_or_default()
+    }
+
+    /// Sets the XAML position the template was loaded from (the loader calls this).
+    pub fn set_origin(template: &DependencyObject, origin: Option<XamlPosition>) {
+        template.class_data_mut::<FrameworkTemplateData, _>(|data| data.origin = origin);
+    }
+
+    /// The XAML position the template was loaded from, if it came from XAML.
+    pub fn origin(template: &DependencyObject) -> Option<XamlPosition> {
+        template
+            .class_data::<FrameworkTemplateData, _>(|data| data.origin.clone())
+            .flatten()
     }
 }
 
