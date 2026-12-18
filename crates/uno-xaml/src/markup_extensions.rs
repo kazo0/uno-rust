@@ -293,6 +293,15 @@ impl Parser {
     }
 }
 
+/// The type an `{x:Type}` value names. `{x:Type}` provides the full type name as a string,
+/// WinUI's `TypeName.Name` (the value system has no `TypeName` struct).
+pub fn type_name_index(value: &Value) -> Option<TypeIndex> {
+    match value {
+        Value::Str(name) => uno_meta::metadata_api::type_by_name(name),
+        _ => None,
+    }
+}
+
 /// What a markup extension is applied to.
 pub struct MarkupContext<'a> {
     /// The object whose property receives the value.

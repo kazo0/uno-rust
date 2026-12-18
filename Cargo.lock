@@ -2243,6 +2243,7 @@ version = "0.0.0"
 dependencies = [
  "roxmltree",
  "uno-base",
+ "uno-binding",
  "uno-element",
  "uno-meta",
  "uno-props",

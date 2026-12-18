@@ -19,7 +19,7 @@ pub use context::ParseOptions;
 pub use error::XamlParseError;
 pub use markup_extensions::{
     MarkupArgument, MarkupContext, MarkupExtensionValue, apply_markup_extension,
-    parse_markup_extension, resolve_markup_extension,
+    parse_markup_extension, resolve_markup_extension, type_name_index,
 };
 pub use node::{
     DirectiveKind, NamespaceDecl, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode,
