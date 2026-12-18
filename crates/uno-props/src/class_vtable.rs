@@ -18,7 +18,7 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_gfx::{DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_types::{RectF, SizeF};
+use uno_types::{PointF, RectF, SizeF};
 
 use crate::collection::CollectionSource;
 use crate::dependency_object::DependencyObject;
@@ -81,6 +81,11 @@ pub type CreatedFn = fn(&Strong<DependencyObject>);
 /// Collection-access hook (binding indexers): returns the object's observable collection
 /// interface when the class carries one (WinUI's `IObservableVector` QI), else `None`.
 pub type CollectionFn = fn(&DependencyObject) -> Option<Rc<dyn CollectionSource>>;
+/// Local-space hit test (`CUIElement::HitTestLocalInternal`): whether `point`, in the element's
+/// own local coordinates, hits the element's own content (background, shape geometry, text
+/// bounds). `None` means the element passes through to its children (the WinUI base
+/// implementation returns false outside InvisibleHitTestMode).
+pub type HitTestLocalFn = fn(&DependencyObject, PointF) -> bool;
 
 /// Static per-class table of overrides and construction hooks.
 ///
@@ -157,6 +162,10 @@ pub struct ClassVTable {
     /// [`ClassVTable::overrides_chain`], so the generic vtable gains one slot, not one per
     /// overridable.
     pub overrides: Option<&'static (dyn Any + Send + Sync)>,
+    /// `UIElement.HitTestLocalInternal` (TREE-07): tests a point in element-local coordinates
+    /// against the element's own content. Not chained automatically;
+    /// [`ClassVTable::find_hit_test_local`] finds the nearest override on the base chain.
+    pub hit_test_local: Option<HitTestLocalFn>,
 }
 
 impl ClassVTable {
@@ -184,6 +193,7 @@ impl ClassVTable {
         on_created: None,
         collection: None,
         overrides: None,
+        hit_test_local: None,
     };
 
     /// Every `T` overrides table on this class and its base chain, most derived first. A
@@ -298,6 +308,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.go_to_element_state_core {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` local hit-test hook on this class or its base chain.
+    pub fn find_hit_test_local(&self) -> Option<HitTestLocalFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.hit_test_local {
                 return Some(hook);
             }
             class = class.base?;

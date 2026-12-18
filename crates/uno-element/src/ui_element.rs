@@ -973,7 +973,7 @@ fn product_up_to(chain: &[Strong<DependencyObject>]) -> [f32; 6] {
 }
 
 /// The element's full local matrix: transform (render * flow * layout) then arrange offset.
-fn element_local_matrix(element: &DependencyObject) -> [f32; 6] {
+pub(crate) fn element_local_matrix(element: &DependencyObject) -> [f32; 6] {
     let offset = UIElement::layout_offset(element);
     mat3x2_mul(
         &element_transform_matrix(element),

@@ -65,8 +65,107 @@ pub(crate) static BORDER_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(border_measure),
     arrange_override: Some(border_arrange),
     record: Some(border_record),
+    hit_test_local: Some(border_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `CBorder::HitTestLocalInternalImpl` (Border.cpp:647-762): the border is hit inside its
+/// arranged rounded box when it has a `Background` or a `BorderBrush` (WinUI requires one of the
+/// two brushes; `InvisibleHitTestMode` is handled by the walk, which tests bounds for every
+/// element). The rounded corners use `CornerRadius.GetRadii` outer radii, the same shape the
+/// border paints.
+fn border_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
+    let has_background = matches!(
+        element.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)),
+        Value::Object(_)
+    );
+    let has_border = matches!(
+        element.get_value(PropertyIndex(PROP_BORDER_BORDERBRUSH)),
+        Value::Object(_)
+    );
+    if !has_background && !has_border {
+        return false;
+    }
+    rounded_bounds_contains(element, point)
+}
+
+/// Whether the border has a non-zero `CornerRadius` (WinUI `RequiresCompNodeForRoundedCorners`):
+/// the walk clips the point to the outer rounded box for this element and its descendants.
+pub(crate) fn has_rounded_corner_clip(element: &DependencyObject) -> bool {
+    !radii_are_empty(outer_corner_radii(element))
+}
+
+/// Whether `point` (element-local) is inside the border's outer rounded box
+/// (`CBorder::HitTestRoundedCornerClipImpl`, Border.cpp:785-806).
+pub(crate) fn rounded_bounds_contains(element: &DependencyObject, point: PointF) -> bool {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return false;
+    }
+    let radii = outer_corner_radii(element);
+    rounded_rect_contains(size.width, size.height, &radii, point)
+}
+
+/// The outer corner radii (`CornerRadius.GetRadii` with the rendered border thickness).
+fn outer_corner_radii(element: &DependencyObject) -> Radii {
+    let size = UIElement::render_size(element);
+    let thickness = rendered_border_thickness(element);
+    corner_radii(
+        element_corner_radius(element),
+        (f64::from(size.width), f64::from(size.height)),
+        thickness,
+        true,
+    )
+}
+
+/// Point-in-rounded-rect in plain arithmetic: inside the rect and, in a corner's quadrant,
+/// inside the corner's ellipse.
+fn rounded_rect_contains(width: f32, height: f32, radii: &Radii, point: PointF) -> bool {
+    if point.x < 0.0 || point.y < 0.0 || point.x > width || point.y > height {
+        return false;
+    }
+    let in_corner = |rx: f32, ry: f32, dx: f32, dy: f32| -> bool {
+        if rx <= 0.0 || ry <= 0.0 {
+            return true;
+        }
+        let nx = dx / rx;
+        let ny = dy / ry;
+        nx * nx + ny * ny <= 1.0
+    };
+    if point.x < radii.top_left.x && point.y < radii.top_left.y {
+        return in_corner(
+            radii.top_left.x,
+            radii.top_left.y,
+            radii.top_left.x - point.x,
+            radii.top_left.y - point.y,
+        );
+    }
+    if point.x > width - radii.top_right.x && point.y < radii.top_right.y {
+        return in_corner(
+            radii.top_right.x,
+            radii.top_right.y,
+            point.x - (width - radii.top_right.x),
+            radii.top_right.y - point.y,
+        );
+    }
+    if point.x > width - radii.bottom_right.x && point.y > height - radii.bottom_right.y {
+        return in_corner(
+            radii.bottom_right.x,
+            radii.bottom_right.y,
+            point.x - (width - radii.bottom_right.x),
+            point.y - (height - radii.bottom_right.y),
+        );
+    }
+    if point.x < radii.bottom_left.x && point.y > height - radii.bottom_left.y {
+        return in_corner(
+            radii.bottom_left.x,
+            radii.bottom_left.y,
+            radii.bottom_left.x - point.x,
+            point.y - (height - radii.bottom_left.y),
+        );
+    }
+    true
+}
 
 fn create_border(type_index: TypeIndex) -> Strong<DependencyObject> {
     DependencyObject::with_type(type_index, &BORDER_VTABLE)
