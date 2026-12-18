@@ -75,6 +75,61 @@ public static class Program
         | GestureSettings.ManipulationTranslateY
         | GestureSettings.ManipulationTranslateInertia;
 
+    private static readonly GestureSettings ScaleInertia =
+        GestureSettings.ManipulationScale
+        | GestureSettings.ManipulationScaleInertia;
+
+    private static readonly GestureSettings RotateInertia =
+        GestureSettings.ManipulationRotate
+        | GestureSettings.ManipulationRotateInertia;
+
+    private static readonly GestureSettings ScaleRotateInertia =
+        ScaleInertia
+        | RotateInertia
+        | GestureSettings.ManipulationTranslateX
+        | GestureSettings.ManipulationTranslateY
+        | GestureSettings.ManipulationTranslateInertia;
+
+    /// <summary>A five-step horizontal touch flick: down (10,10), five moves 20 px apart at 10 ms, up.</summary>
+    private static Sample[] FlickRightSamples() =>
+    [
+        new Sample(SampleKind.Down, 0, 1, 10, 10),
+        new Sample(SampleKind.Move, 10_000, 1, 30, 10),
+        new Sample(SampleKind.Move, 20_000, 1, 50, 10),
+        new Sample(SampleKind.Move, 30_000, 1, 70, 10),
+        new Sample(SampleKind.Move, 40_000, 1, 90, 10),
+        new Sample(SampleKind.Move, 50_000, 1, 110, 10),
+        new Sample(SampleKind.Up, 60_000, 1, 130, 10, Contact: false),
+    ];
+
+    /// <summary>Two-pointer samples: down both, then alternate moves, then alternate ups.</summary>
+    private static Sample[] TwoPointerSamples(
+        (double X, double Y) start1,
+        (double X, double Y) start2,
+        (double X, double Y)[] moves1,
+        (double X, double Y)[] moves2)
+    {
+        var samples = new List<Sample>
+        {
+            new(SampleKind.Down, 0, 1, start1.X, start1.Y),
+            new(SampleKind.Down, 1_000, 2, start2.X, start2.Y),
+        };
+        var time = 10_000UL;
+        for (var i = 0; i < moves1.Length; i++)
+        {
+            samples.Add(new Sample(SampleKind.Move, time, 1, moves1[i].X, moves1[i].Y));
+            time += 10_000;
+            samples.Add(new Sample(SampleKind.Move, time, 2, moves2[i].X, moves2[i].Y));
+            time += 10_000;
+        }
+        var last1 = moves1[^1];
+        var last2 = moves2[^1];
+        samples.Add(new Sample(SampleKind.Up, time, 1, last1.X, last1.Y, Contact: false));
+        time += 10_000;
+        samples.Add(new Sample(SampleKind.Up, time, 2, last2.X, last2.Y, Contact: false));
+        return samples.ToArray();
+    }
+
     // The script table (D-13). Times are microseconds; every script starts at t = 0.
     internal static readonly Script[] Scripts =
     [
@@ -83,15 +138,198 @@ public static class Program
             Name = "flick-right-touch",
             Device = "touch",
             Settings = TranslationInertia,
+            Samples = FlickRightSamples(),
+        },
+        new Script
+        {
+            Name = "flick-diagonal-touch",
+            Device = "touch",
+            Settings = TranslationInertia,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 10, 10),
+                new Sample(SampleKind.Move, 10_000, 1, 30, 30),
+                new Sample(SampleKind.Move, 20_000, 1, 50, 50),
+                new Sample(SampleKind.Move, 30_000, 1, 70, 70),
+                new Sample(SampleKind.Move, 40_000, 1, 90, 90),
+                new Sample(SampleKind.Move, 50_000, 1, 110, 110),
+                new Sample(SampleKind.Up, 60_000, 1, 130, 130, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "slow-drag-no-inertia-touch",
+            Device = "touch",
+            Settings = TranslationInertia,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 10, 10),
+                new Sample(SampleKind.Move, 80_000, 1, 11, 10),
+                new Sample(SampleKind.Move, 160_000, 1, 12, 10),
+                new Sample(SampleKind.Move, 240_000, 1, 13, 10),
+                new Sample(SampleKind.Move, 320_000, 1, 14, 10),
+                new Sample(SampleKind.Move, 400_000, 1, 15, 10),
+                new Sample(SampleKind.Move, 480_000, 1, 16, 10),
+                new Sample(SampleKind.Move, 560_000, 1, 17, 10),
+                new Sample(SampleKind.Move, 640_000, 1, 18, 10),
+                new Sample(SampleKind.Move, 720_000, 1, 19, 10),
+                new Sample(SampleKind.Move, 800_000, 1, 20, 10),
+                new Sample(SampleKind.Move, 880_000, 1, 21, 10),
+                new Sample(SampleKind.Move, 960_000, 1, 22, 10),
+                new Sample(SampleKind.Move, 1_040_000, 1, 23, 10),
+                new Sample(SampleKind.Move, 1_120_000, 1, 24, 10),
+                new Sample(SampleKind.Move, 1_200_000, 1, 25, 10),
+                new Sample(SampleKind.Up, 1_280_000, 1, 25.5, 10, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "mouse-drag",
+            Device = "mouse",
+            Settings = TranslationInertia,
             Samples =
             [
                 new Sample(SampleKind.Down, 0, 1, 10, 10),
                 new Sample(SampleKind.Move, 10_000, 1, 30, 10),
                 new Sample(SampleKind.Move, 20_000, 1, 50, 10),
                 new Sample(SampleKind.Move, 30_000, 1, 70, 10),
-                new Sample(SampleKind.Move, 40_000, 1, 90, 10),
-                new Sample(SampleKind.Move, 50_000, 1, 110, 10),
-                new Sample(SampleKind.Up, 60_000, 1, 130, 10, Contact: false),
+                new Sample(SampleKind.Up, 40_000, 1, 80, 10, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "pen-drag",
+            Device = "pen",
+            Settings = TranslationInertia,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 10, 10),
+                new Sample(SampleKind.Move, 10_000, 1, 30, 10),
+                new Sample(SampleKind.Move, 20_000, 1, 50, 10),
+                new Sample(SampleKind.Move, 30_000, 1, 70, 10),
+                new Sample(SampleKind.Up, 40_000, 1, 80, 10, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "pinch-out",
+            Device = "touch",
+            Settings = ScaleInertia,
+            Samples = TwoPointerSamples(
+                (0, 0),
+                (100, 0),
+                [(-10, 0), (-20, 0), (-30, 0)],
+                [(110, 0), (120, 0), (130, 0)]),
+        },
+        new Script
+        {
+            Name = "pinch-in",
+            Device = "touch",
+            Settings = ScaleInertia,
+            Samples = TwoPointerSamples(
+                (0, 0),
+                (100, 0),
+                [(10, 0), (20, 0), (30, 0)],
+                [(90, 0), (80, 0), (70, 0)]),
+        },
+        new Script
+        {
+            Name = "rotate-90",
+            Device = "touch",
+            Settings = RotateInertia,
+            Samples = TwoPointerSamples(
+                (50, 0),
+                (-50, 0),
+                [(43.301270189, 25), (25, 43.301270189), (0, 50)],
+                [(-43.301270189, -25), (-25, -43.301270189), (0, -50)]),
+        },
+        new Script
+        {
+            Name = "pinch-and-rotate",
+            Device = "touch",
+            Settings = ScaleRotateInertia,
+            Samples = TwoPointerSamples(
+                (50, 0),
+                (-50, 0),
+                [(53.1259, 14.2350), (51.9615, 30), (45.9619, 45.9619)],
+                [(-53.1259, -14.2350), (-51.9615, -30), (-45.9619, -45.9619)]),
+        },
+        new Script
+        {
+            Name = "flick-then-touch-down",
+            Device = "touch",
+            Settings = TranslationInertia,
+            Samples =
+            [
+                .. FlickRightSamples(),
+                // Inertia ticks run at 100, 140 and 180 ms; a new contact lands at 190 ms.
+                new Sample(SampleKind.Down, 190_000, 2, 50, 50) { TicksBefore = 3 },
+                new Sample(SampleKind.Move, 200_000, 2, 70, 50),
+                new Sample(SampleKind.Up, 210_000, 2, 70, 50, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "flick-translate-x-only",
+            Device = "touch",
+            Settings = GestureSettings.ManipulationTranslateX | GestureSettings.ManipulationTranslateInertia,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 10, 10),
+                new Sample(SampleKind.Move, 10_000, 1, 30, 15),
+                new Sample(SampleKind.Move, 20_000, 1, 50, 20),
+                new Sample(SampleKind.Move, 30_000, 1, 70, 25),
+                new Sample(SampleKind.Move, 40_000, 1, 90, 30),
+                new Sample(SampleKind.Move, 50_000, 1, 110, 35),
+                new Sample(SampleKind.Up, 60_000, 1, 130, 40, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "tap",
+            Device = "touch",
+            Settings = GestureSettings.Tap,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 25, 25),
+                new Sample(SampleKind.Up, 50_000, 1, 27, 27, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "double-tap",
+            Device = "touch",
+            Settings = GestureSettings.Tap | GestureSettings.DoubleTap,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 25, 25),
+                new Sample(SampleKind.Up, 50_000, 1, 27, 27, Contact: false),
+                new Sample(SampleKind.Down, 100_000, 1, 28, 28),
+                new Sample(SampleKind.Up, 150_000, 1, 29, 29, Contact: false),
+            ],
+        },
+        new Script
+        {
+            Name = "right-tap-mouse",
+            Device = "mouse",
+            Settings = GestureSettings.RightTap,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 25, 25, Left: false, Right: true),
+                new Sample(SampleKind.Up, 50_000, 1, 27, 27, Contact: false, Left: false, Right: true),
+            ],
+        },
+        new Script
+        {
+            Name = "hold-touch",
+            Device = "touch",
+            Settings = GestureSettings.Hold,
+            Samples =
+            [
+                new Sample(SampleKind.Down, 0, 1, 25, 25, Pressure: 0.9f),
+                // A move just past the 800 ms hold delay raises Holding; the move also carries pressure.
+                new Sample(SampleKind.Move, 800_001, 1, 25, 25, Pressure: 0.9f),
+                new Sample(SampleKind.Up, 900_000, 1, 25, 25, Contact: false, Pressure: 0.9f),
             ],
         },
     ];
@@ -176,7 +414,11 @@ public static class Program
 
         var inertiaStartUs = 0UL;
         var tickIndex = 0;
-        recorder.InertiaStarted = startUs => inertiaStartUs = startUs;
+        recorder.InertiaStarted = startUs =>
+        {
+            inertiaStartUs = startUs;
+            tickIndex = 0;
+        };
 
         var samples = new List<object>();
 

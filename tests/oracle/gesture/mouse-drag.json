@@ -1,0 +1,1015 @@
+{
+  "device": "mouse",
+  "events": [
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "mouse",
+      "kind": "manipulation_started",
+      "position": [
+        10,
+        10
+      ],
+      "time": 10000
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          40,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": false,
+      "kind": "manipulation_updated",
+      "position": [
+        50,
+        10
+      ],
+      "time": 20000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          60,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": false,
+      "kind": "manipulation_updated",
+      "position": [
+        70,
+        10
+      ],
+      "time": 30000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "contact_count": 1,
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          70,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          10,
+          0
+        ]
+      },
+      "device": "mouse",
+      "kind": "manipulation_inertia_starting",
+      "position": [
+        80,
+        10
+      ],
+      "time": 40000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.75,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          138.39999389648438,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          68.39999389648438,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        218.39999389648438,
+        10
+      ],
+      "time": 80000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.7099997997283936,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          203.60000610351562,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          65.20001220703125,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        283.6000061035156,
+        10
+      ],
+      "time": 120000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.630000352859497,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          265.6000061035156,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          62,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        345.6000061035156,
+        10
+      ],
+      "time": 160000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.5499999523162842,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          324.3999938964844,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          58.79998779296875,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        404.3999938964844,
+        10
+      ],
+      "time": 200000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.4699996709823608,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          380,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          55.600006103515625,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        460,
+        10
+      ],
+      "time": 240000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.3900001049041748,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          432.3999938964844,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          52.399993896484375,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        512.4000244140625,
+        10
+      ],
+      "time": 280000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.3099998235702515,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          481.6000061035156,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          49.20001220703125,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        561.5999755859375,
+        10
+      ],
+      "time": 320000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.2300002574920654,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          527.5999755859375,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          45.999969482421875,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        607.5999755859375,
+        10
+      ],
+      "time": 360000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.1499992609024048,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          570.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          42.800048828125,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        650.4000244140625,
+        10
+      ],
+      "time": 400000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          1.070001244544983,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          610,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          39.5999755859375,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        690,
+        10
+      ],
+      "time": 440000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.9899994134902954,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          646.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          36.4000244140625,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        726.4000244140625,
+        10
+      ],
+      "time": 480000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.9100006222724915,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          679.5999755859375,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          33.199951171875,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        759.5999755859375,
+        10
+      ],
+      "time": 520000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.829998791217804,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          709.5999755859375,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          30,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        789.5999755859375,
+        10
+      ],
+      "time": 560000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.75,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          736.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          26.800048828125,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        816.4000244140625,
+        10
+      ],
+      "time": 600000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.670001208782196,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          760,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          23.5999755859375,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        840,
+        10
+      ],
+      "time": 640000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.5899993777275085,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          780.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          20.4000244140625,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        860.4000244140625,
+        10
+      ],
+      "time": 680000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.5100005865097046,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          797.5999755859375,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          17.199951171875,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        877.5999755859375,
+        10
+      ],
+      "time": 720000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.4299987852573395,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          811.5999755859375,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          14,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        891.5999755859375,
+        10
+      ],
+      "time": 760000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.3499999940395355,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          822.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          10.800048828125,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        902.4000244140625,
+        10
+      ],
+      "time": 800000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.27000123262405396,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          830,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          7.5999755859375,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        910,
+        10
+      ],
+      "time": 840000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.18999938666820526,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          834.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          4.4000244140625,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        914.4000244140625,
+        10
+      ],
+      "time": 880000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.1100006103515625,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          834.4000244140625,
+          0
+        ]
+      },
+      "delta": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          0,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_updated",
+      "position": [
+        914.4000244140625,
+        10
+      ],
+      "time": 920000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.1100006103515625,
+          0
+        ]
+      }
+    },
+    {
+      "cumulative": {
+        "expansion": 0,
+        "rotation": 0,
+        "scale": 1,
+        "translation": [
+          834.4000244140625,
+          0
+        ]
+      },
+      "device": "mouse",
+      "is_inertial": true,
+      "kind": "manipulation_completed",
+      "position": [
+        914.4000244140625,
+        10
+      ],
+      "time": 920000,
+      "velocities": {
+        "angular": 0,
+        "expansion": 0,
+        "linear": [
+          0.1100006103515625,
+          0
+        ]
+      }
+    }
+  ],
+  "samples": [
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "down",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 0,
+      "x": 10,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 10000,
+      "x": 30,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 20000,
+      "x": 50,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": true,
+      "kind": "move",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 30000,
+      "x": 70,
+      "y": 10
+    },
+    {
+      "barrel": false,
+      "contact": false,
+      "kind": "up",
+      "left": true,
+      "pointer_id": 1,
+      "pressure": 0.5,
+      "right": false,
+      "time": 40000,
+      "x": 80,
+      "y": 10
+    }
+  ],
+  "script": "mouse-drag",
+  "settings": 4288,
+  "uno_commit": "2644c82a6f5ab02a9693c756fb7183c38c9b3217"
+}

@@ -210,16 +210,21 @@ fn replay(oracle: &OracleFile) -> Vec<TimedEvent> {
     let mut tick_index: u32 = 0;
 
     // Drain the queue's events into `out`, dropping the internal `ManipulationStarting` event
-    // (Uno's is internal and never reaches its public event stream).
-    fn drain(sut: &mut GestureRecognizer, time_us: u64, out: &mut Vec<TimedEvent>) {
+    // (Uno's is internal and never reaches its public event stream). Returns whether a new
+    // inertia run started.
+    fn drain(sut: &mut GestureRecognizer, time_us: u64, out: &mut Vec<TimedEvent>) -> bool {
         let mut events = Vec::new();
         sut.drain_events(&mut events);
+        let mut started = false;
         for event in events {
-            if matches!(event, GestureEvent::ManipulationStarting { .. }) {
-                continue;
+            match &event {
+                GestureEvent::ManipulationStarting { .. } => continue,
+                GestureEvent::ManipulationInertiaStarting { .. } => started = true,
+                _ => {}
             }
             out.push(TimedEvent { time_us, event });
         }
+        started
     }
 
     // Inertia is still coasting while the last inertia/complete event pair is an InertiaStarting
@@ -263,8 +268,7 @@ fn replay(oracle: &OracleFile) -> Vec<TimedEvent> {
 
         // Bring the pump clock to the sample time (due timers such as Holding fire first).
         queue.pump(sample.time * 1000).unwrap();
-        drain(&mut sut, sample.time, &mut out);
-        if out.last().is_some_and(|t| matches!(t.event, GestureEvent::ManipulationInertiaStarting { .. })) {
+        if drain(&mut sut, sample.time, &mut out) {
             inertia_start_us = Some(sample.time);
             tick_index = 0;
         }
@@ -289,8 +293,7 @@ fn replay(oracle: &OracleFile) -> Vec<TimedEvent> {
             "up" => sut.process_up_event(point),
             other => panic!("unknown sample kind `{other}`"),
         }
-        drain(&mut sut, sample.time, &mut out);
-        if out.last().is_some_and(|t| matches!(t.event, GestureEvent::ManipulationInertiaStarting { .. })) {
+        if drain(&mut sut, sample.time, &mut out) {
             inertia_start_us = Some(sample.time);
             tick_index = 0;
         }
@@ -566,33 +569,116 @@ fn assert_matches_oracle(script: &str) {
 
 #[test]
 fn tolerance_within_ceiling() {
-    assert!(
-        TRANSLATION_TOLERANCE_PX <= CEILING_TRANSLATION_PX,
-        "translation tolerance {TRANSLATION_TOLERANCE_PX} px exceeds the {CEILING_TRANSLATION_PX} px ceiling"
-    );
-    assert!(
-        EXPANSION_TOLERANCE_PX <= CEILING_EXPANSION_PX,
-        "expansion tolerance {EXPANSION_TOLERANCE_PX} px exceeds the {CEILING_EXPANSION_PX} px ceiling"
-    );
-    assert!(
-        ROTATION_TOLERANCE_DEG <= CEILING_ROTATION_DEG,
-        "rotation tolerance {ROTATION_TOLERANCE_DEG} deg exceeds the {CEILING_ROTATION_DEG} deg ceiling"
-    );
-    assert!(
-        SCALE_TOLERANCE <= CEILING_SCALE,
-        "scale tolerance {SCALE_TOLERANCE} exceeds the {CEILING_SCALE} (1 percent) ceiling"
-    );
-    assert!(
-        VELOCITY_RELATIVE_TOLERANCE <= CEILING_VELOCITY_RELATIVE,
-        "velocity tolerance {VELOCITY_RELATIVE_TOLERANCE} exceeds the {CEILING_VELOCITY_RELATIVE} (1 percent) ceiling"
-    );
-    assert!(
-        POSITION_TOLERANCE_PX <= CEILING_TRANSLATION_PX,
-        "position tolerance {POSITION_TOLERANCE_PX} px exceeds the {CEILING_TRANSLATION_PX} px ceiling"
-    );
+    const {
+        assert!(
+            TRANSLATION_TOLERANCE_PX <= CEILING_TRANSLATION_PX,
+            "translation tolerance exceeds the ceiling"
+        )
+    };
+    const {
+        assert!(
+            EXPANSION_TOLERANCE_PX <= CEILING_EXPANSION_PX,
+            "expansion tolerance exceeds the ceiling"
+        )
+    };
+    const {
+        assert!(
+            ROTATION_TOLERANCE_DEG <= CEILING_ROTATION_DEG,
+            "rotation tolerance exceeds the ceiling"
+        )
+    };
+    const {
+        assert!(
+            SCALE_TOLERANCE <= CEILING_SCALE,
+            "scale tolerance exceeds the 1 percent ceiling"
+        )
+    };
+    const {
+        assert!(
+            VELOCITY_RELATIVE_TOLERANCE <= CEILING_VELOCITY_RELATIVE,
+            "velocity tolerance exceeds the 1 percent ceiling"
+        )
+    };
+    const {
+        assert!(
+            POSITION_TOLERANCE_PX <= CEILING_TRANSLATION_PX,
+            "position tolerance exceeds the translation ceiling"
+        )
+    };
 }
 
 #[test]
 fn flick_right_touch() {
     assert_matches_oracle("flick-right-touch");
 }
+
+#[test]
+fn flick_diagonal_touch() {
+    assert_matches_oracle("flick-diagonal-touch");
+}
+
+#[test]
+fn slow_drag_no_inertia_touch() {
+    assert_matches_oracle("slow-drag-no-inertia-touch");
+}
+
+#[test]
+fn mouse_drag() {
+    assert_matches_oracle("mouse-drag");
+}
+
+#[test]
+fn pen_drag() {
+    assert_matches_oracle("pen-drag");
+}
+
+#[test]
+fn pinch_out() {
+    assert_matches_oracle("pinch-out");
+}
+
+#[test]
+fn pinch_in() {
+    assert_matches_oracle("pinch-in");
+}
+
+#[test]
+fn rotate_90() {
+    assert_matches_oracle("rotate-90");
+}
+
+#[test]
+fn pinch_and_rotate() {
+    assert_matches_oracle("pinch-and-rotate");
+}
+
+#[test]
+fn flick_then_touch_down() {
+    assert_matches_oracle("flick-then-touch-down");
+}
+
+#[test]
+fn flick_translate_x_only() {
+    assert_matches_oracle("flick-translate-x-only");
+}
+
+#[test]
+fn tap() {
+    assert_matches_oracle("tap");
+}
+
+#[test]
+fn double_tap() {
+    assert_matches_oracle("double-tap");
+}
+
+#[test]
+fn right_tap_mouse() {
+    assert_matches_oracle("right-tap-mouse");
+}
+
+#[test]
+fn hold_touch() {
+    assert_matches_oracle("hold-touch");
+}
+
