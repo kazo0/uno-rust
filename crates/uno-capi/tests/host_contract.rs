@@ -642,6 +642,10 @@ fn window_create_validates_size_and_scale() {
         (-1.0, 100.0, 1.0, "negative width"),
         (100.0, 100.0, 0.0, "zero scale"),
         (100.0, 100.0, f64::NAN, "NaN scale"),
+        (1e39, 100.0, 1.0, "width beyond f32"),
+        (100.0, 1e39, 1.0, "height beyond f32"),
+        (100.0, 100.0, 1e39, "scale beyond f32"),
+        (100.0, 100.0, 1e-50, "scale underflows f32"),
     ] {
         // SAFETY: `window` is a valid out pointer.
         assert_rejected(
