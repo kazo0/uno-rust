@@ -78,7 +78,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **TMPL-03**: `TemplateSettings` read-only DPs on the controls whose templates bind to them.
 - [x] **TMPL-04**: `VisualStateManager` — groups, states, storyboards, setters (incl. `Target="Name.Property"`), `StateTriggers`, `VisualTransition`s, `GoToState`, `CurrentStateChanging/Changed`, `CustomVisualStateManager`.
 - [x] **TMPL-05**: `DataTemplate`, `DataTemplateSelector`, `ItemsPanelTemplate`, `ItemTemplate`, `ItemContainerStyle`, `ContentTemplate`, `GroupStyle`.
-- [ ] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
+- [x] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
 
 ### Data Binding (BIND)
 
@@ -252,7 +252,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TMPL-03 | Phase 4 | Complete |
 | TMPL-04 | Phase 4 | Complete |
 | TMPL-05 | Phase 4 | Complete |
-| TMPL-06 | Phase 6 | Pending |
+| TMPL-06 | Phase 6 | Complete |
 | BIND-01 | Phase 4 | Complete |
 | BIND-02 | Phase 4 | Complete |
 | BIND-03 | Phase 9 | Pending |
