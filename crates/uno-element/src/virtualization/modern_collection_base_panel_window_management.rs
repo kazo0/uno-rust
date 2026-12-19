@@ -218,7 +218,7 @@ impl WindowState {
 }
 
 /// `DoubleUtil::AreClose` on `f32` window components.
-fn are_close(a: f32, b: f32) -> bool {
+pub(crate) fn are_close(a: f32, b: f32) -> bool {
     if a == b {
         return true;
     }

@@ -971,3 +971,88 @@ fn removing_the_first_visible_item_tracks_the_next_one() {
     );
     assert_realized_consistent(&control, &panel, "after removing the tracked item");
 }
+
+// --- Snap points and the layout-data provider (07-27 Task 3) -------------------------------
+
+thread_local! {
+    static SNAP_CHANGES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn count_snap_changes(_ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::events::RoutedEventArgs) {
+    SNAP_CHANGES.with(|count| count.set(count.get() + 1));
+}
+
+/// `IScrollSnapPointsInfo` on ItemsStackPanel (`ModernCollectionBasePanel_SnapPoints.cpp` at
+/// 14364e6c): the stacking strategy has no regular snap points, so the irregular ones are the
+/// arranged realized containers' starts plus the last one's end. With `CacheLength` 0 at the
+/// top, items 0..=10 give near edges 0, 30, ..., 300, far edges 30, ..., 330 and centres 15,
+/// ..., 315; the other orientation has none. After scrolling 300 px the realized items 9..=20
+/// move them to 270..=600, and `VerticalSnapPointsChanged` fires. The `ItemsPresenter` hosting
+/// the panel forwards them, as for a StackPanel (07-19).
+#[test]
+fn snap_points_follow_the_realized_containers() {
+    SNAP_CHANGES.with(|count| count.set(0));
+    let (root, sv, control, panel) = scrolled_panel(0, 0.0);
+    UIElement::add_handler(
+        &panel,
+        uno_element::StackPanel::VERTICAL_SNAP_POINTS_CHANGED,
+        count_snap_changes,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    assert!(!ModernCollectionBasePanel::are_vertical_snap_points_regular(&panel));
+    assert!(!ModernCollectionBasePanel::are_horizontal_snap_points_regular(&panel));
+    let near = ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 0).expect("vertical");
+    assert_eq!(near, (0..=10).map(|i| i as f32 * 30.0).collect::<Vec<_>>());
+    let far = ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 2).expect("vertical");
+    assert_eq!(far, (1..=11).map(|i| i as f32 * 30.0).collect::<Vec<_>>());
+    let center = ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 1).expect("vertical");
+    assert_eq!(center, (0..=10).map(|i| i as f32 * 30.0 + 15.0).collect::<Vec<_>>());
+    assert_eq!(ModernCollectionBasePanel::get_irregular_snap_points(&panel, 1, 0), None, "not the panel's orientation");
+    assert_eq!(ModernCollectionBasePanel::get_regular_snap_points(&panel, 0, 0), (0.0, 0.0), "irregular");
+
+    ScrollViewer::change_view_with_animation(&sv, None, Some(300.0), None, true).expect("ChangeView");
+    settle(&root);
+    let near = ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 0).expect("vertical");
+    assert_eq!(near, (9..=20).map(|i| i as f32 * 30.0).collect::<Vec<_>>(), "the realized range moved");
+    assert!(SNAP_CHANGES.with(std::cell::Cell::get) >= 1, "VerticalSnapPointsChanged fired");
+
+    let presenter = panel.parent().expect("the ItemsPresenter hosts the panel");
+    assert_eq!(
+        uno_element::ItemsPresenter::get_irregular_snap_points(&presenter, 0, 0),
+        Some(near),
+        "the ItemsPresenter forwards the panel's points (no header or footer)"
+    );
+    assert!(!uno_element::ItemsPresenter::are_vertical_snap_points_regular(&presenter));
+    assert_eq!(ModernCollectionBasePanel::total_item_count(&panel), 1000, "ILayoutDataInfoProvider");
+    assert_eq!(ModernCollectionBasePanel::total_group_count(&panel), 0, "no grouping");
+    let _ = control;
+}
+
+/// A horizontal ItemsStackPanel answers along X: 40 px columns give near edges 0, 40, ...;
+/// vertical queries answer `None` (`SnapPointState` keeps the virtualizing orientation).
+#[test]
+fn horizontal_snap_points_follow_the_columns() {
+    let (_root, _control, panel) = {
+        let panel = ItemsStackPanel::create();
+        set(&panel, PROP_ITEMSSTACKPANEL_ORIENTATION, Value::Enum(1));
+        let control = items_control(5, &panel);
+        ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+            .expect("ItemTemplate");
+        set_f64(&control, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);
+        set_f64(&control, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+        align_top_left(&control);
+        let root = load(&control);
+        (root, control, panel)
+    };
+    assert_eq!(
+        ModernCollectionBasePanel::get_irregular_snap_points(&panel, 1, 0),
+        Some(vec![0.0, 40.0, 80.0, 120.0, 160.0])
+    );
+    assert_eq!(
+        ModernCollectionBasePanel::get_irregular_snap_points(&panel, 1, 2),
+        Some(vec![40.0, 80.0, 120.0, 160.0, 200.0])
+    );
+    assert_eq!(ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 0), None);
+}

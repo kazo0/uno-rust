@@ -46,6 +46,7 @@ use uno_types::{RectF, SizeF};
 
 use crate::border::element_padding;
 use crate::stack_panel::StackPanel;
+use crate::virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
 use crate::content_presenter::ContentPresenter;
 use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
@@ -227,6 +228,10 @@ fn is_horizontal(element: &DependencyObject) -> bool {
             Value::Enum(value) => value,
             _ => ORIENTATION_VERTICAL,
         }
+    } else if ModernCollectionBasePanel::is_modern_collection_base_panel(&panel) {
+        // `ItemsStackPanel.PhysicalOrientation`.
+        return crate::virtualization::modern_collection_base_panel::direction(&panel)
+            == crate::virtualization::layout_strategy_base::Orientation::Horizontal;
     } else {
         return true;
     };
@@ -334,6 +339,34 @@ fn items_presenter_arrange(element: &DependencyObject, final_size: RectF) -> Siz
 
 fn is_scroll_snap_points_provider(panel: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_STACKPANEL), panel.type_index())
+        || ModernCollectionBasePanel::is_modern_collection_base_panel(panel)
+}
+
+/// The panel's `IScrollSnapPointsInfo`: a StackPanel, or a ModernCollectionBasePanel
+/// (`ItemsStackPanel`, since 07-27).
+fn panel_are_snap_points_regular(panel: &DependencyObject, horizontal: bool) -> bool {
+    match (ModernCollectionBasePanel::is_modern_collection_base_panel(panel), horizontal) {
+        (true, true) => ModernCollectionBasePanel::are_horizontal_snap_points_regular(panel),
+        (true, false) => ModernCollectionBasePanel::are_vertical_snap_points_regular(panel),
+        (false, true) => StackPanel::are_horizontal_snap_points_regular(panel),
+        (false, false) => StackPanel::are_vertical_snap_points_regular(panel),
+    }
+}
+
+fn panel_irregular_snap_points(panel: &DependencyObject, orientation: i64, alignment: i64) -> Vec<f32> {
+    if ModernCollectionBasePanel::is_modern_collection_base_panel(panel) {
+        ModernCollectionBasePanel::get_irregular_snap_points(panel, orientation, alignment).unwrap_or_default()
+    } else {
+        StackPanel::get_irregular_snap_points(panel, orientation, alignment)
+    }
+}
+
+fn panel_regular_snap_points(panel: &DependencyObject, orientation: i64, alignment: i64) -> (f32, f32) {
+    if ModernCollectionBasePanel::is_modern_collection_base_panel(panel) {
+        ModernCollectionBasePanel::get_regular_snap_points(panel, orientation, alignment)
+    } else {
+        StackPanel::get_regular_snap_points(panel, orientation, alignment)
+    }
 }
 
 fn has_header_or_template(presenter: &DependencyObject) -> bool {
@@ -353,16 +386,14 @@ fn slot_of(host: Option<Strong<DependencyObject>>) -> RectF {
 /// `IScrollSnapPointsInfo.AreHorizontalSnapPointsRegular` (`ItemsPresenter.cs:186`).
 fn are_horizontal_snap_points_regular_impl(presenter: &DependencyObject) -> bool {
     ItemsPresenter::items_panel(presenter).is_some_and(|panel| {
-        is_scroll_snap_points_provider(&panel)
-            && StackPanel::are_horizontal_snap_points_regular(&panel)
+        is_scroll_snap_points_provider(&panel) && panel_are_snap_points_regular(&panel, true)
     })
 }
 
 /// `IScrollSnapPointsInfo.AreVerticalSnapPointsRegular` (`ItemsPresenter.cs:188`).
 fn are_vertical_snap_points_regular_impl(presenter: &DependencyObject) -> bool {
     ItemsPresenter::items_panel(presenter).is_some_and(|panel| {
-        is_scroll_snap_points_provider(&panel)
-            && StackPanel::are_vertical_snap_points_regular(&panel)
+        is_scroll_snap_points_provider(&panel) && panel_are_snap_points_regular(&panel, false)
     })
 }
 
@@ -381,7 +412,7 @@ fn get_irregular_snap_points_impl(
     if !is_scroll_snap_points_provider(&panel) {
         return None;
     }
-    let panel_snap_points = StackPanel::get_irregular_snap_points(&panel, orientation, alignment);
+    let panel_snap_points = panel_irregular_snap_points(&panel, orientation, alignment);
 
     let has_header = has_header_or_template(presenter);
     let has_footer = has_footer_or_template(presenter);
@@ -485,7 +516,7 @@ fn get_regular_snap_points_impl(
     if !is_scroll_snap_points_provider(&panel) {
         return (0.0, 0.0);
     }
-    StackPanel::get_regular_snap_points(&panel, orientation, alignment)
+    panel_regular_snap_points(&panel, orientation, alignment)
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.ItemsPresenter`; instances are

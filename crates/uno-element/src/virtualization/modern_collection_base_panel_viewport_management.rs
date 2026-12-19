@@ -43,7 +43,7 @@ use crate::virtualization::modern_collection_base_panel::{
     total_item_count, with_state,
 };
 use crate::virtualization::modern_collection_base_panel_window_management::{
-    self as window_management, ScrollIntoViewAlignment, place_window_around_element_rect,
+    self as window_management, ScrollIntoViewAlignment, are_close, place_window_around_element_rect,
 };
 
 /// `ItemsUpdatingScrollMode::KeepItemsInView`.
@@ -351,8 +351,8 @@ pub(crate) fn begin_tracking_on_viewport_size_change(
 ) {
     let orientation = direction(panel);
     let size_changed = !are_close(
-        f64::from(get_rect_size_v(orientation, previous_window)),
-        f64::from(get_rect_size_v(orientation, current_window)),
+        get_rect_size_v(orientation, previous_window),
+        get_rect_size_v(orientation, current_window),
     );
     if !behavior(panel).is_tracking && items_updating_scroll_mode(panel) == KEEP_LAST_ITEM_IN_VIEW && size_changed {
         begin_tracking_first_visible_element(panel, true);
@@ -616,14 +616,4 @@ pub(crate) fn update_viewport_offset_delta(panel: &DependencyObject, old_visible
                 get_rect_point_v(orientation, new_visible_window) - get_rect_point_v(orientation, old_visible_window);
         }
     });
-}
-
-/// `DoubleUtil::AreClose`.
-fn are_close(a: f64, b: f64) -> bool {
-    if a == b {
-        return true;
-    }
-    let eps = (a.abs() + b.abs() + 10.0) * f64::EPSILON;
-    let delta = a - b;
-    -eps < delta && eps > delta
 }

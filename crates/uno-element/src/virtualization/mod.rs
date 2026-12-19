@@ -17,6 +17,8 @@ pub mod modern_collection_base_panel_container_mapper;
 pub mod modern_collection_base_panel_iicg2;
 pub mod modern_collection_base_panel_iicm;
 pub mod modern_collection_base_panel_items_lookup;
+pub mod modern_collection_base_panel_layout_data_info_provider;
+pub mod modern_collection_base_panel_snap_points;
 pub mod modern_collection_base_panel_viewport_management;
 pub mod modern_collection_base_panel_window_management;
 pub mod stacking_layout_strategy;

@@ -37,7 +37,7 @@
 //! `tracking/deviations/07-26-mcbp-listview-only-files.md`), with `EnsureRecycleHeaderCandidate`
 //! (`:1868-1944`); `SynchronousScrollByPage`, the lookup queries
 //! (`GetLastVisibleContainer`, `GetClosestElementInfo`, `GetInsertionIndex`, `:2656-3431`),
-//! snap points, transitions (`IsIgnoringTransitions`, `SetIsEntering`), the panning-direction
+//! transitions (`IsIgnoringTransitions`, `SetIsEntering`), the panning-direction
 //! tick and `VisibleIndicesUpdated` need ListViewBase, the layout tick and transition plumbing
 //! (08-04).
 //!
@@ -57,6 +57,9 @@
 //! (`:1037-1047`, `:1336-1356`), `RunVirtualization`'s `TrackLastElement` (`:601`) and
 //! `ArrangeOverride`'s `EndTrackingFirstVisibleElement` (`:2065`). `m_refreshPendingLayout` stays
 //! set until a pass has a viewport (the effective viewport arrives after the first arrange).
+//! `ArrangeElements` collects the snap-point rects and `ArrangeOverride` runs `UpdateSnapPoints`
+//! (`:2214`, `modern_collection_base_panel_snap_points.rs`); `RunVirtualization` takes the
+//! strategy's data from `modern_collection_base_panel_layout_data_info_provider.rs`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -87,7 +90,10 @@ use crate::virtualization::modern_collection_base_panel_container_mapper::{
     self as container_mapper, ContainerManager, ElementType,
 };
 use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
+use crate::virtualization::modern_collection_base_panel_layout_data_info_provider::layout_data_info;
+use crate::virtualization::modern_collection_base_panel_snap_points::{SnapPointState, update_snap_points};
 use crate::virtualization::modern_collection_base_panel_viewport_management::{self as viewport_management, ViewportBehavior};
+use crate::virtualization::modern_collection_base_panel_window_management::are_close;
 use crate::virtualization::modern_collection_base_panel_window_management::{
     self as window_management, WindowState,
 };
@@ -225,6 +231,10 @@ pub(crate) struct McbpState {
     pub(crate) pending_collection_changes: std::collections::VecDeque<(bool, CollectionChange, i32)>,
     /// `m_containerManager.m_isScrollIntoViewPending`.
     pub(crate) is_scroll_into_view_pending: bool,
+    /// `m_snapPointState`.
+    pub(crate) snap_point_state: SnapPointState,
+    /// `m_arrangeRects[ElementType_ItemContainer]`: the arranged containers with a snap point.
+    pub(crate) arrange_rects: Vec<RectF>,
 }
 
 thread_local! {
@@ -306,6 +316,8 @@ pub(crate) fn create_modern_collection_base_panel(
             in_collection_change: false,
             pending_collection_changes: std::collections::VecDeque::new(),
             is_scroll_into_view_pending: false,
+            snap_point_state: SnapPointState::new(),
+            arrange_rects: Vec::new(),
         },
     );
     object
@@ -487,12 +499,8 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
     // The cache manager's strong-reference cache: the strategy's data snapshot, and focus is
     // looked up again.
     cache_manager::guarantee_cache(panel);
-    let total = total_item_count(panel);
-    with_state(panel, |state| {
-        state
-            .strategy
-            .set_layout_data_info_provider(LayoutDataInfo { total_item_count: total });
-    });
+    let data_info = layout_data_info(panel);
+    with_state(panel, |state| state.strategy.set_layout_data_info_provider(data_info));
 
     if !window_management::is_attached(panel) {
         window_management::attach_panel_components(panel);
@@ -1034,17 +1042,6 @@ fn get_generation_anchor_information(panel: &DependencyObject) -> Option<(Layout
     ))
 }
 
-/// `DoubleUtil::AreClose` on `f32` bounds.
-fn are_close(a: f32, b: f32) -> bool {
-    if a == b {
-        return true;
-    }
-    let (a, b) = (f64::from(a), f64::from(b));
-    let eps = (a.abs() + b.abs() + 10.0) * f64::EPSILON;
-    let delta = a - b;
-    -eps < delta && eps > delta
-}
-
 /// `RectUtil::AreDisjoint`.
 pub(crate) fn are_disjoint(rect: RectF, rect2: RectF) -> bool {
     let do_intersect = !(rect.width < 0.0 || rect2.width < 0.0)
@@ -1105,6 +1102,8 @@ pub(crate) fn mcbp_arrange(element: &DependencyObject, final_rect: RectF) -> Siz
         }
     }
 
+    update_snap_points(&panel);
+
     // The window command has run by now.
     let coerced = with_state(&panel, |state| {
         state.window_state.command = None;
@@ -1162,6 +1161,19 @@ fn arrange_elements(panel: &Strong<DependencyObject>, final_size: SizeF, adjuste
     .unwrap_or_default();
 
     let (mut first_cache, mut first_visible, mut last_visible, mut last_cache) = (-1, -1, -1, -1);
+    // The arranged rects of containers with a snap point (`m_arrangeRects`, `:2335-2468`).
+    let snap_rects: Vec<RectF> = with_state(panel, |state| {
+        if !state.strategy.has_irregular_snap_points() {
+            return Vec::new();
+        }
+        elements
+            .iter()
+            .filter(|(data_index, _, _)| state.strategy.has_snap_point_on_element(*data_index))
+            .map(|(_, _, arranged)| *arranged)
+            .collect()
+    })
+    .unwrap_or_default();
+    with_state(panel, |state| state.arrange_rects = snap_rects);
     for (data_index, element, arranged) in elements {
         let mut inside_visible_window = !are_disjoint(arranged, adjusted_visible_window);
         // A first arrange sees a window without dimensions: assume inside.
