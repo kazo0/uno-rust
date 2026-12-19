@@ -4,6 +4,8 @@
 //! `tracking/upstream-tests/<repo>/<path>.json` inventories. `--check` (CI) reads only
 //! checked-in files (Pitfall 8), enforces the pins (D-13) and the disposition grammar,
 //! and requires every `ported` upstream test to have a passing, asserting Rust test.
+//! `--closed-phase <token>` (repeatable, needs `--check`) also fails every row still
+//! `awaiting:<token>:*`, where the token is a phase (`phase7`) or a plan (`07-20`).
 //! No flags: report only. Writes `target/port-status/PORTING.json` in check mode.
 //!
 //! Exit codes: 0 pass, 1 fail (violations), 3 usage or I/O error.
@@ -83,6 +85,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
     let mut winui: Option<PathBuf> = std::env::var("WINUI_REPO").ok().filter(|s| !s.is_empty()).map(PathBuf::from);
     let mut uno: Option<PathBuf> = std::env::var("UNO_REPO").ok().filter(|s| !s.is_empty()).map(PathBuf::from);
     let mut test_log: Option<PathBuf> = None;
+    let mut closed_phases: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("`{a}` needs a value"));
@@ -92,11 +95,15 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
             "--winui" => winui = Some(PathBuf::from(value()?)),
             "--uno" => uno = Some(PathBuf::from(value()?)),
             "--test-log" => test_log = Some(PathBuf::from(value()?)),
-            _ => return Err(format!("unknown argument `{a}`; usage: cargo xtask port-status [--capture [--winui DIR] [--uno DIR]] [--check [--test-log FILE]]")),
+            "--closed-phase" => closed_phases.push(value()?.clone()),
+            _ => return Err(format!("unknown argument `{a}`; usage: cargo xtask port-status [--capture [--winui DIR] [--uno DIR]] [--check [--test-log FILE] [--closed-phase TOKEN]...]")),
         }
     }
     if capture && check {
         return Err("--capture and --check are mutually exclusive".into());
+    }
+    if !closed_phases.is_empty() && !check {
+        return Err("--closed-phase needs --check".into());
     }
     if capture {
         run_capture(root, winui, uno)?;
@@ -109,7 +116,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
         }
         None => Some(run_cargo_tests(root)?),
     };
-    let report = run_check(root, log.as_deref())?;
+    let report = run_check(root, log.as_deref(), &closed_phases)?;
     println!("file | members present/total | tests ported/total | ported passing/ported");
     for row in &report.rows {
         println!(
@@ -561,7 +568,8 @@ fn completed_plan_ids(root: &Path) -> BTreeSet<String> {
     ids
 }
 
-fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String> {
+/// `closed_phases` are awaiting owner tokens (`phase7`, `07-20`) whose rows must all be gone.
+fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> Result<CheckReport, String> {
     let model = load_model(root)?;
     let deviations = deviation_files(root)?;
     let log = test_log.map(parse_test_log);
@@ -779,6 +787,11 @@ fn run_check(root: &Path, test_log: Option<&str>) -> Result<CheckReport, String>
                                 "{inv_rel}: {name}: awaiting:{token} names a completed plan ({token}-SUMMARY.md exists); port or re-disposition it"
                             ));
                         }
+                        if closed_phases.contains(&token) {
+                            report.violations.push(format!(
+                                "{inv_rel}: {name}: awaiting:{token} names closed phase {token}; port or re-disposition it"
+                            ));
+                        }
                     }
                     Ok(Disposition::NotApplicable) => {}
                 }
@@ -951,7 +964,7 @@ mod tests {
     }
 
     fn check(root: &Path, log: &str) -> CheckReport {
-        run_check(root, Some(log)).unwrap()
+        run_check(root, Some(log), &[]).unwrap()
     }
 
     fn git(dir: &Path, args: &[&str]) -> String {
@@ -1369,6 +1382,56 @@ public class Given_Foo
             extract_csharp_tests(text),
             vec!["When_Guarded", "When_OnlyUno"]
         );
+    }
+
+    fn closed_phase_fixture(name: &str, disposition: &str) -> PathBuf {
+        fixture(
+            name,
+            &[
+                ("api/model/uno-api.json", MODEL_EMPTY),
+                ("crates/demo/Cargo.toml", CRATE_TOML),
+                (
+                    "crates/demo/src/lib.rs",
+                    "//! Port of:\n//!   uno@2644c82a6f src/Foo.cs\n//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Foo.cs\n\npub fn f() {}\n",
+                ),
+                (
+                    "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Foo.cs.json",
+                    &inventory("uno", "src/Uno.UI.UnitTests/Foo.cs", &[("When_A", disposition)]),
+                ),
+            ],
+        )
+    }
+
+    fn closed(root: &Path, phases: &[&str]) -> Vec<String> {
+        let phases: Vec<String> = phases.iter().map(|p| p.to_string()).collect();
+        run_check(root, Some(""), &phases).unwrap().violations
+    }
+
+    #[test]
+    fn closed_phase_flags_awaiting_rows_for_that_phase() {
+        let root = closed_phase_fixture("closed-phase7", "awaiting:phase7:x");
+        let v = closed(&root, &["phase7"]);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!(v[0].contains("Foo.cs.json") && v[0].contains("When_A") && v[0].contains("closed phase phase7"), "{v:?}");
+        assert!(closed(&root, &[]).is_empty());
+        assert!(closed(&root, &["phase8"]).is_empty());
+    }
+
+    #[test]
+    fn closed_phase_matches_a_plan_token_exactly() {
+        let root = closed_phase_fixture("closed-plan", "awaiting:07-20:x");
+        assert_eq!(closed(&root, &["07-20"]).len(), 1);
+        assert!(closed(&root, &["07-2"]).is_empty(), "prefix must not match");
+        let moved = closed_phase_fixture("closed-moved", "awaiting:07-06:x");
+        assert!(closed(&moved, &["phase7", "07-20"]).is_empty());
+    }
+
+    #[test]
+    fn closed_phase_without_check_is_a_usage_error() {
+        let root = closed_phase_fixture("closed-usage", "awaiting:phase7:x");
+        let args = vec!["--closed-phase".to_string(), "phase7".to_string()];
+        let err = run(&args, &root).unwrap_err();
+        assert!(err.contains("--closed-phase"), "{err}");
     }
 
     #[test]
