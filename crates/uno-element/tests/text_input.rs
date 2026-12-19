@@ -2529,7 +2529,8 @@ fn password_box_paste_and_command_availability() {
 
 use uno_element::scrolling::RepeatButton;
 use uno_element::text_editing::number_box::{
-    NumberBoxInputState, NumberBoxValueChangedEventArgs, SPIN_BUTTON_PLACEMENT_INLINE, VALIDATION_MODE_DISABLED,
+    NumberBoxInputState, NumberBoxValueChangedEventArgs, SPIN_BUTTON_PLACEMENT_COMPACT, SPIN_BUTTON_PLACEMENT_INLINE,
+    VALIDATION_MODE_DISABLED,
 };
 use uno_element::text_editing::number_box_parser::{NumberBoxFormatter, NumberParseError};
 use uno_element::text_editing::NumberBox;
@@ -2957,4 +2958,145 @@ fn number_box_peer_reports_range_value() {
     patterns::range_value::set_value(&provider, 30.0).expect("SetValue");
     assert_eq!(NumberBox::value(&number_box), 30.0);
     assert!(AutomationPeer::get_pattern(&peer, PATTERN_VALUE).expect("GetPattern").is_none());
+}
+
+// ---- 08-05 Task 3: remaining PasswordBox/NumberBox behaviour, peers and edge cases ----
+
+/// Typing past `MaxLength` drops the extra characters and never splits a surrogate pair.
+#[test]
+fn password_box_typing_stops_at_max_length() {
+    let (root, password_box) = pb_tree();
+    password_box.set_value(PropertyIndex(PROP_PASSWORDBOX_MAXLENGTH), TbValue::I32(3)).expect("MaxLength");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "ab\u{1F600}cd");
+    // The pair does not fit in the one unit left, so it is dropped whole; `c` fits; `d` does not.
+    assert_eq!(PasswordBox::password(&password_box), "abc");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
+}
+
+/// PasswordBoxAutomationPeer: SetValue writes the password (raising PasswordChanged), the name
+/// falls back to the header then the placeholder, and the peer is a leaf.
+#[test]
+fn password_box_peer_set_value_name_and_children() {
+    let (_root, password_box) = pb_tree();
+    PB_CHANGED.with(|count| *count.borrow_mut() = 0);
+    UIElement::add_handler(
+        &password_box,
+        EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED),
+        pb_on_password_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let (peer, provider) = pb_value_provider(&password_box);
+    patterns::value::set_value(&provider, "abc").expect("SetValue");
+    assert_eq!(PasswordBox::password(&password_box), "abc");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 1);
+    assert_eq!(patterns::value::value(&provider), Ok("\u{2022}\u{2022}\u{2022}".to_owned()));
+    password_box
+        .set_value(PropertyIndex(uno_meta::tables::PROP_PASSWORDBOX_PLACEHOLDERTEXT), TbValue::Str("PIN".into()))
+        .expect("PlaceholderText");
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("PIN".to_owned()));
+    password_box
+        .set_value(PropertyIndex(uno_meta::tables::PROP_PASSWORDBOX_HEADER), TbValue::Str("Password".into()))
+        .expect("Header");
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Password".to_owned()));
+    assert_eq!(AutomationPeer::get_children(&peer).map(|children| children.len()), Ok(0));
+}
+
+/// `IsPasswordRevealButtonEnabled` alone (no `PasswordRevealMode`) decides the reveal button on
+/// focus, even for a pre-filled password; with `PasswordRevealMode` set it is ignored.
+#[test]
+fn password_box_is_password_reveal_button_enabled_without_reveal_mode() {
+    let password_box = pb_create();
+    tb_set_bool(&password_box, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED, true);
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    let other = Button::create();
+    let _root = tb_tree_with(&[&password_box, &other]);
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    assert!(PasswordBox::is_reveal_button_visible(&password_box));
+    assert!(UIElement::focus(&other, FocusState::Programmatic));
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_PEEK).expect("mode");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    assert!(!PasswordBox::is_reveal_button_visible(&password_box), "Peek with a pre-filled password");
+}
+
+/// Left/Right/Home/End and Shift-selection move through the masked text; Backspace deletes the
+/// selection.
+#[test]
+fn password_box_keyboard_navigation_and_delete() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "abcd");
+    tb_key(&root, TB_VK_HOME, 0);
+    assert_eq!(PasswordBox::selection(&password_box), (0, 0));
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(PasswordBox::selection(&password_box), (0, 2));
+    assert_eq!(PasswordBox::selection_highlight_range(&password_box), Some((0, 2)));
+    tb_key(&root, TB_VK_BACK, 0);
+    assert_eq!(PasswordBox::password(&password_box), "cd");
+    tb_key(&root, TB_VK_END, 0);
+    tb_key(&root, TB_VK_LEFT, 0);
+    tb_key(&root, TB_VK_DELETE, 0);
+    assert_eq!(PasswordBox::password(&password_box), "c");
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(PasswordBox::selection(&password_box), (0, 1));
+}
+
+/// `SpinButtonPlacementMode` drives `SpinButtonStates` on the NumberBox and its TextBox.
+#[test]
+fn number_box_spin_button_placement_states() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    assert_eq!(tb_current_state(&number_box, "SpinButtonStates").as_deref(), Some("SpinButtonsCollapsed"));
+    nb_set(&number_box, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, TbValue::Enum(SPIN_BUTTON_PLACEMENT_INLINE));
+    assert_eq!(tb_current_state(&number_box, "SpinButtonStates").as_deref(), Some("SpinButtonsVisible"));
+    let up = nb_part(&number_box, "UpSpinButton");
+    assert!(matches!(up.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), TbValue::Enum(0)));
+    nb_set(&number_box, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, TbValue::Enum(SPIN_BUTTON_PLACEMENT_COMPACT));
+    assert_eq!(tb_current_state(&number_box, "SpinButtonStates").as_deref(), Some("SpinButtonsPopup"));
+}
+
+/// `ValidationMode.Disabled`: an out-of-range value is kept, and stepping past a bound is
+/// allowed.
+#[test]
+fn number_box_validation_disabled_keeps_out_of_range_values() {
+    let number_box = nb_inline(0.0, 10.0);
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(VALIDATION_MODE_DISABLED));
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 50.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 50.0);
+    NumberBox::set_value(&number_box, 10.0).expect("Value");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 11.0);
+}
+
+/// Minimum above Maximum set before load, and a non-finite Minimum/Maximum pair, coerce without
+/// panicking.
+#[test]
+fn number_box_minimum_above_maximum_and_infinite_bounds() {
+    let number_box = nb_create();
+    NumberBox::set_maximum(&number_box, 5.0).expect("Maximum");
+    NumberBox::set_minimum(&number_box, 9.0).expect("Minimum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (9.0, 9.0));
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 1.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 9.0);
+    NumberBox::set_minimum(&number_box, f64::NEG_INFINITY).expect("Minimum");
+    NumberBox::set_maximum(&number_box, f64::INFINITY).expect("Maximum");
+    NumberBox::set_value(&number_box, -1e300).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), -1e300);
+}
+
+/// Without a template the NumberBox still holds and coerces its Value (no TextBox to validate).
+#[test]
+fn number_box_without_template_holds_value() {
+    let number_box = NumberBox::create();
+    NumberBox::set_maximum(&number_box, 3.0).expect("Maximum");
+    NumberBox::set_value(&number_box, 7.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 3.0);
+    assert!(NumberBox::text_box(&number_box).is_none());
+    NumberBox::validate(&number_box);
+    assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Unvalidated);
 }
