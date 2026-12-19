@@ -89,7 +89,7 @@
       "name": "When_Enumerated"
     },
     {
-      "disposition": "awaiting:06-09:XamlControlsResources theme dictionaries (Fluent theme as XAML data)",
+      "disposition": "n/a:no-keys-enumerator (the body foreach-enumerates XamlControlsResources' Light theme dictionary to find the ButtonForeground StaticResource alias; uno-styling ResourceDictionary has no enumerator, as When_Enumerated)",
       "name": "When_Enumerated_With_StaticResource_Alias"
     },
     {
@@ -277,7 +277,7 @@
       "name": "When_Theme_Dictionary_Is_Cached_Then_Add_And_Remove_Theme"
     },
     {
-      "disposition": "awaiting:06-09:XamlControlsResources implicit Button style (Fluent theme as XAML data)",
+      "disposition": "awaiting:08-02:asserts XamlControlsResources ContainsKey(typeof(Button)) with a Style value, the implicit Fluent Button style; Button lands in 08-02, and uno-xaml tests cannot build XamlControlsResources (uno-theme-fluent depends on uno-xaml)",
       "name": "When_XamlControlsResources"
     },
     {
