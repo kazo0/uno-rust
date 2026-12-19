@@ -14,7 +14,8 @@
 //! a function pointer plus an optional `Rc` context, never a stored closure.
 //!
 //! `Materialize` (Uno `SwapViews`) builds the real element and puts it in the stub's place in
-//! the parent: the same index of a Panel's `Children`, or a Border's `Child`. The stub then
+//! the parent: the same index of a Panel's `Children`, or the host's single-child content
+//! property (`Border.Child`, `ContentControl.Content`, `ContentPresenter.Content`). The stub then
 //! leaves the tree and keeps the real element in its class data. `Dematerialize` swaps the
 //! stub back. Changing the `Load` dependency property runs one or the other (Uno
 //! `OnLoadChanged`). `FrameworkElement::find_name` materializes a stub it finds (Uno
@@ -33,13 +34,15 @@
 //! builder is copied out first, and a re-entrant materialize is a no-op (T-06-09).
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_ELEMENTSTUB_ISMATERIALIZED, PROP_ELEMENTSTUB_LOAD, TYPE_ELEMENTSTUB};
+use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_ELEMENTSTUB_ISMATERIALIZED, PROP_ELEMENTSTUB_LOAD, PROP_FRAMEWORKELEMENT_NAME, TYPE_ELEMENTSTUB,
+};
+use uno_props::namescope::TemplateNamescope;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_styling::ResourceScope;
 use uno_types::{RectF, SizeF};
 
-use crate::border::Border;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::framework_template::{TemplateContext, TemplateFactory, mark_template_members};
 use crate::panel::Panel;
@@ -128,20 +131,40 @@ fn element_stub_property_changed(object: &DependencyObject, change: &PropertyCha
 enum Slot {
     /// Index in a Panel's `Children`.
     Children(Strong<DependencyObject>, u32),
-    /// A Border's `Child`.
-    BorderChild(Strong<DependencyObject>),
+    /// The single-child content property of its host (`Border.Child`, `ContentControl.Content`,
+    /// `UserControl.Content`, `ContentPresenter.Content`, `ScrollViewer.Content`, ...).
+    Content(Strong<DependencyObject>, PropertyIndex),
 }
 
-/// Uno `SwapViews`: `parentElement.GetChildren().IndexOf(oldView)`.
+/// The `[ContentProperty]` of `object`'s type or its nearest base that declares one.
+fn content_property(object: &DependencyObject) -> Option<PropertyIndex> {
+    let ty = object.type_index();
+    std::iter::once(ty)
+        .chain(metadata_api::bases(ty))
+        .find_map(|t| uno_meta::tables::content_property(t).map(|name| (t, name)))
+        .and_then(|(t, name)| metadata_api::property_by_name(t, name))
+}
+
+/// Uno `SwapViews`: `parentElement.GetChildren().IndexOf(oldView)`, generalized to the
+/// single-child hosts (06-REVIEW WR-06).
 fn slot_of(element: &Strong<DependencyObject>) -> Option<Slot> {
     let parent = element.parent()?;
     if let Some(children) = Panel::children(&parent) {
         let index = UIElementCollection::index_of(&children, &Value::Object(element.clone()));
         return u32::try_from(index).ok().map(|index| Slot::Children(children, index));
     }
-    Border::child(&parent)
-        .is_some_and(|child| child.ptr_eq(element))
-        .then_some(Slot::BorderChild(parent))
+    // A templated ContentControl's content is its presenter's visual child: swap it on the
+    // control, so the presenter's `TemplateBinding` carries the change, before the presenter.
+    let hosts = uno_props::namescope::templated_parent(&parent).into_iter().chain([parent]);
+    let value = Value::Object(element.clone());
+    for host in hosts {
+        if let Some(prop) = content_property(&host)
+            && host.get_value(prop) == value
+        {
+            return Some(Slot::Content(host, prop));
+        }
+    }
+    None
 }
 
 /// Puts `element` in `slot`, replacing what was there.
@@ -150,7 +173,33 @@ fn fill(slot: Slot, element: &Strong<DependencyObject>) -> bool {
         Slot::Children(children, index) => {
             UIElementCollection::set_at(&children, index, Value::Object(element.clone())).is_ok()
         }
-        Slot::BorderChild(border) => Border::set_child(&border, Some(element)).is_ok(),
+        Slot::Content(host, prop) => host.set_value(prop, Value::Object(element.clone())).is_ok(),
+    }
+}
+
+/// After a failed placement, gives `name` back to the stub: the built element registered it
+/// in place of the stub (in its templated parent's template namescope, or in the nearest
+/// ancestor's standard namescope that holds it).
+fn restore_name(stub: &Strong<DependencyObject>, templated_parent: Option<&Strong<DependencyObject>>) {
+    let Value::Str(name) = stub.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) else {
+        return;
+    };
+    if name.is_empty() {
+        return;
+    }
+    if let Some(owner) = templated_parent {
+        let scope = TemplateNamescope::new(owner);
+        scope.unregister_name(&name);
+        let _ = scope.register_name(&name, stub);
+        return;
+    }
+    let mut current = stub.parent();
+    while let Some(owner) = current {
+        if uno_props::namescope::unregister_name(&owner, &name) {
+            let _ = uno_props::namescope::register_name(&owner, &name, stub);
+            return;
+        }
+        current = owner.parent();
     }
 }
 
@@ -248,6 +297,7 @@ impl ElementStub {
             }
         });
         if !placed {
+            restore_name(stub, templated_parent.as_ref());
             return None;
         }
         let _ = stub.set_value_internal(PropertyIndex(PROP_ELEMENTSTUB_ISMATERIALIZED), Value::Bool(true));

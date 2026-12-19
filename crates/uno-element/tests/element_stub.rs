@@ -88,6 +88,32 @@ fn materialize_is_idempotent() {
     assert_eq!(builds() - before, 1, "the builder ran once");
 }
 
+/// 06-REVIEW WR-06: a stub that is a single-child host's content materializes in place and
+/// dematerializes back (Uno `SwapViews` is not limited to Panel and Border).
+#[test]
+fn a_stub_as_content_control_or_user_control_content_materializes() {
+    use uno_element::{ContentControl, UserControl};
+    type Content = (fn(&DependencyObject) -> Value, fn(&DependencyObject, Value) -> Result<(), uno_props::PropertyError>);
+    let hosts: [(Strong<DependencyObject>, Content); 2] = [
+        (ContentControl::create(), (ContentControl::content, ContentControl::set_content)),
+        (UserControl::create(), (UserControl::content, UserControl::set_content)),
+    ];
+    for (host, (get, set)) in hosts {
+        let stub = new_stub();
+        set(&host, Value::Object(stub.clone())).expect("stub as content");
+
+        ElementStub::set_load(&stub, true);
+        assert!(ElementStub::is_materialized(&stub));
+        let content = ElementStub::content(&stub).expect("content");
+        assert_eq!(get(&host), Value::Object(content.clone()), "the real element is the content");
+        assert!(stub.parent().is_none(), "the stub left the tree");
+
+        ElementStub::set_load(&stub, false);
+        assert!(!ElementStub::is_materialized(&stub));
+        assert_eq!(get(&host), Value::Object(stub.clone()), "the stub is the content again");
+    }
+}
+
 #[test]
 fn a_stub_without_a_parent_does_not_materialize() {
     let stub = new_stub();
