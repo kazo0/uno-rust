@@ -21,6 +21,16 @@ Out-of-scope findings logged by executors (not fixed by the plan that found them
   `uno-element` theme animation registration (the theme animation vtables are not recognised as
   timelines by the collection's validation).
 
+## Found during 07-32
+
+- **Queued routed events outlive the binding engine at thread exit:** a thread-local queue of
+  `(Strong<DependencyObject>, Vec<HandlerSnapshot>)` (the `VecDeque` destroyed after the
+  dispatcher-timer table) still held a bound TextBlock when the stress binary's main thread
+  exited after unmounting a page without pumping; dropping it touched the destroyed
+  `uno_binding` expression table and aborted (`AccessError`). The stress runner drains with
+  `run_until_idle` after unmounting; the core teardown order (the same class as the 07-30 fix)
+  is not fixed.
+
 ## Found during 07-31
 
 - **RecyclePool teardown order (07-34 code):** the shared recycle pool is torn down after the
