@@ -529,6 +529,12 @@ fn services_table(state: &FrameState) -> UnoHostServices {
         set_pointer_capture: None,
         set_ime_state: None,
         get_hover_time_ms: None,
+        clipboard_get: None,
+        clipboard_set: None,
+        launcher_launch_uri: None,
+        application_data_root: None,
+        read_file: None,
+        display_information: None,
     }
 }
 
@@ -810,4 +816,59 @@ fn window_frame_applies_resize_and_reports_settled() {
 
     assert_eq!(uno_window_destroy(window), UNO_OK);
     assert_eq!(uno_release(border), UNO_OK);
+}
+
+extern "C" fn host_launch(_ctx: *mut c_void, ptr: *const u8, len: usize) -> u32 {
+    // SAFETY: the core passes a UTF-8 buffer valid for `len` bytes.
+    let uri = unsafe { std::slice::from_raw_parts(ptr, len) };
+    u32::from(uri == b"https://platform.uno/")
+}
+
+extern "C" fn host_data_root(
+    _ctx: *mut c_void,
+    sink_ctx: *mut c_void,
+    sink: extern "C" fn(*mut c_void, *const u8, usize),
+) -> u32 {
+    let root = b"/data/app";
+    sink(sink_ctx, root.as_ptr(), root.len());
+    1
+}
+
+extern "C" fn host_display(_ctx: *mut c_void, _window: u64, out: *mut UnoDisplayInfo) -> u32 {
+    // SAFETY: the core passes a valid out pointer.
+    unsafe {
+        *out = UnoDisplayInfo {
+            screen_width_raw_pixels: 2560,
+            screen_height_raw_pixels: 1440,
+            raw_pixels_per_view_pixel: 2.0,
+            logical_dpi: 192.0,
+            current_orientation: 1,
+        };
+    }
+    1
+}
+
+/// 06-08 follow-up: the C table carries the Phase 6 (APP-05) entries through to the core.
+#[test]
+fn host_services_phase6_entries_reach_the_core() {
+    let _guard = lock();
+    init();
+    let state = FrameState::default();
+    let table = UnoHostServices {
+        launcher_launch_uri: Some(host_launch),
+        application_data_root: Some(host_data_root),
+        display_information: Some(host_display),
+        ..services_table(&state)
+    };
+    // SAFETY: `table` is valid for reads of its size for the call.
+    assert_eq!(unsafe { uno_host_services_install(&table) }, UNO_OK);
+    assert_eq!(uno_host::services::launch_uri("https://platform.uno/"), Some(true));
+    assert_eq!(uno_host::services::application_data_root().as_deref(), Some("/data/app"));
+    let display = uno_host::services::display_information(1).expect("display information");
+    assert_eq!(display.screen_width_raw_pixels, 2560);
+    assert_eq!(display.raw_pixels_per_view_pixel, 2.0);
+    assert_eq!(display.current_orientation, 1);
+    assert_eq!(uno_host::services::clipboard_get(), None, "absent entry stays absent");
+    // SAFETY: null clears the installed table.
+    assert_eq!(unsafe { uno_host_services_install(ptr::null()) }, UNO_OK);
 }

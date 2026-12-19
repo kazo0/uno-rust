@@ -214,7 +214,76 @@ pub struct UnoHostServices {
     >,
     /// Read the host's hover time in milliseconds; `0` or absent means the default.
     pub get_hover_time_ms: Option<extern "C" fn(ctx: *mut c_void) -> u32>,
+    // --- Phase 6 (APP-05): appended. ---
+    /// Read the OS clipboard's text: call `sink(sink_ctx, ptr, len)` and return 1, or return 0
+    /// when it holds no text. The core copies the bytes before `sink` returns.
+    pub clipboard_get: Option<
+        extern "C" fn(
+            ctx: *mut c_void,
+            sink_ctx: *mut c_void,
+            sink: extern "C" fn(*mut c_void, *const u8, usize),
+        ) -> u32,
+    >,
+    /// Replace the OS clipboard's text with `ptr`/`len` (UTF-8); an empty string clears it.
+    pub clipboard_set: Option<extern "C" fn(ctx: *mut c_void, ptr: *const u8, len: usize)>,
+    /// `Launcher.LaunchUriAsync`: open the absolute URI `ptr`/`len`; return 1 when launched.
+    pub launcher_launch_uri:
+        Option<extern "C" fn(ctx: *mut c_void, ptr: *const u8, len: usize) -> u32>,
+    /// The `ApplicationData` root directory: call `sink` with its absolute path and return 1.
+    pub application_data_root: Option<
+        extern "C" fn(
+            ctx: *mut c_void,
+            sink_ctx: *mut c_void,
+            sink: extern "C" fn(*mut c_void, *const u8, usize),
+        ) -> u32,
+    >,
+    /// Read the file at the absolute path `ptr`/`len` (under the application data root): call
+    /// `sink` with its bytes and return 1, or return 0 when it does not exist.
+    pub read_file: Option<
+        extern "C" fn(
+            ctx: *mut c_void,
+            ptr: *const u8,
+            len: usize,
+            sink_ctx: *mut c_void,
+            sink: extern "C" fn(*mut c_void, *const u8, usize),
+        ) -> u32,
+    >,
+    /// `DisplayInformation` for `window`: fill `out` and return 1, or return 0 when unknown.
+    pub display_information:
+        Option<extern "C" fn(ctx: *mut c_void, window: u64, out: *mut UnoDisplayInfo) -> u32>,
 }
+
+/// `DisplayInformation` values a host reports for a window; mirrors
+/// `uno_host::services::DisplayInfo`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct UnoDisplayInfo {
+    /// `ScreenWidthInRawPixels`.
+    pub screen_width_raw_pixels: u32,
+    /// `ScreenHeightInRawPixels`.
+    pub screen_height_raw_pixels: u32,
+    /// `RawPixelsPerViewPixel` (1.0 at 96 dpi).
+    pub raw_pixels_per_view_pixel: f64,
+    /// `LogicalDpi` (96 x scale).
+    pub logical_dpi: f64,
+    /// `CurrentOrientation` (`DisplayOrientations`: Landscape = 1, Portrait = 2,
+    /// LandscapeFlipped = 4, PortraitFlipped = 8).
+    pub current_orientation: u32,
+}
+
+const _: () = {
+    use uno_host::services::DisplayInfo;
+    assert!(size_of::<UnoDisplayInfo>() == size_of::<DisplayInfo>());
+    assert!(align_of::<UnoDisplayInfo>() == align_of::<DisplayInfo>());
+    assert!(
+        std::mem::offset_of!(UnoDisplayInfo, raw_pixels_per_view_pixel)
+            == std::mem::offset_of!(DisplayInfo, raw_pixels_per_view_pixel)
+    );
+    assert!(
+        std::mem::offset_of!(UnoDisplayInfo, current_orientation)
+            == std::mem::offset_of!(DisplayInfo, current_orientation)
+    );
+};
 
 /// An owned copy of the wire event, parsed and validated at the boundary.
 struct ParsedEvent {
@@ -437,8 +506,16 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
             // SAFETY: non-null and `size` is at least the core's table size; the caller
             // guarantees `services` is valid for reads of its `size` bytes.
             let raw = unsafe { std::ptr::read_unaligned(services) };
+            // SAFETY: `UnoDisplayInfo` and `DisplayInfo` have the same `repr(C)` layout (asserted
+            // above), so the two function pointer types have the same ABI.
+            let display_information = raw.display_information.map(|f| unsafe {
+                std::mem::transmute::<
+                    extern "C" fn(*mut c_void, u64, *mut UnoDisplayInfo) -> u32,
+                    extern "C" fn(*mut c_void, u64, *mut uno_host::services::DisplayInfo) -> u32,
+                >(f)
+            });
             let table = uno_host::services::HostServices {
-                size: raw.size.min(uno_host::services::HOST_SERVICES_V1_SIZE),
+                size: uno_host::services::HOST_SERVICES_SIZE,
                 abi_version: raw.abi_version,
                 ctx: raw.ctx,
                 request_frame: raw.request_frame,
@@ -446,9 +523,12 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
                 set_pointer_capture: raw.set_pointer_capture,
                 set_ime_state: raw.set_ime_state,
                 get_hover_time_ms: raw.get_hover_time_ms,
-                // The C table does not carry the Phase 6 entries yet (06-10 extends it with the
-                // header regeneration); a first-version size keeps them absent.
-                ..uno_host::services::HostServices::EMPTY
+                clipboard_get: raw.clipboard_get,
+                clipboard_set: raw.clipboard_set,
+                launcher_launch_uri: raw.launcher_launch_uri,
+                application_data_root: raw.application_data_root,
+                read_file: raw.read_file,
+                display_information,
             };
             uno_host::services::install(table)
                 .map_err(|error| fail(UNO_ERR_INVALID_ARGUMENT, error.to_string()))

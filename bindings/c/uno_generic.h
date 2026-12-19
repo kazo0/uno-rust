@@ -333,6 +333,34 @@
 #define UNO_DYNAMIC_BASE 1073741824
 
 /**
+ * `DisplayInformation` values a host reports for a window; mirrors
+ * `uno_host::services::DisplayInfo`.
+ */
+typedef struct UnoDisplayInfo {
+  /**
+   * `ScreenWidthInRawPixels`.
+   */
+  uint32_t screen_width_raw_pixels;
+  /**
+   * `ScreenHeightInRawPixels`.
+   */
+  uint32_t screen_height_raw_pixels;
+  /**
+   * `RawPixelsPerViewPixel` (1.0 at 96 dpi).
+   */
+  double raw_pixels_per_view_pixel;
+  /**
+   * `LogicalDpi` (96 x scale).
+   */
+  double logical_dpi;
+  /**
+   * `CurrentOrientation` (`DisplayOrientations`: Landscape = 1, Portrait = 2,
+   * LandscapeFlipped = 4, PortraitFlipped = 8).
+   */
+  uint32_t current_orientation;
+} UnoDisplayInfo;
+
+/**
  * Host services table passed by pointer to `uno_host_services_install` (ABI-05).
  *
  * Mirrors `uno_host::services::HostServices`: `size` must be at least the core's table size
@@ -379,6 +407,38 @@ typedef struct UnoHostServices {
    * Read the host's hover time in milliseconds; `0` or absent means the default.
    */
   uint32_t (*get_hover_time_ms)(void *ctx);
+  /**
+   * Read the OS clipboard's text: call `sink(sink_ctx, ptr, len)` and return 1, or return 0
+   * when it holds no text. The core copies the bytes before `sink` returns.
+   */
+  uint32_t (*clipboard_get)(void *ctx, void *sink_ctx, void (*sink)(void*, const uint8_t*, size_t));
+  /**
+   * Replace the OS clipboard's text with `ptr`/`len` (UTF-8); an empty string clears it.
+   */
+  void (*clipboard_set)(void *ctx, const uint8_t *ptr, size_t len);
+  /**
+   * `Launcher.LaunchUriAsync`: open the absolute URI `ptr`/`len`; return 1 when launched.
+   */
+  uint32_t (*launcher_launch_uri)(void *ctx, const uint8_t *ptr, size_t len);
+  /**
+   * The `ApplicationData` root directory: call `sink` with its absolute path and return 1.
+   */
+  uint32_t (*application_data_root)(void *ctx, void *sink_ctx, void (*sink)(void*,
+                                                                            const uint8_t*,
+                                                                            size_t));
+  /**
+   * Read the file at the absolute path `ptr`/`len` (under the application data root): call
+   * `sink` with its bytes and return 1, or return 0 when it does not exist.
+   */
+  uint32_t (*read_file)(void *ctx,
+                        const uint8_t *ptr,
+                        size_t len,
+                        void *sink_ctx,
+                        void (*sink)(void*, const uint8_t*, size_t));
+  /**
+   * `DisplayInformation` for `window`: fill `out` and return 1, or return 0 when unknown.
+   */
+  uint32_t (*display_information)(void *ctx, uint64_t window, struct UnoDisplayInfo *out);
 } UnoHostServices;
 
 /**
