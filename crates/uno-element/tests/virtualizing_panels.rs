@@ -19,10 +19,13 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_ITEMSSTACKPANEL_CACHELENGTH, TYPE_SCROLLVIEWER,
+    PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED, PROP_ITEMSSTACKPANEL_CACHELENGTH,
+    PROP_ITEMSSTACKPANEL_GROUPHEADERPLACEMENT, PROP_ITEMSSTACKPANEL_GROUPPADDING,
+    PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, PROP_ITEMSSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
 };
-use uno_props::{DependencyObject, Value};
-use uno_types::SizeF;
+use uno_element::virtualization::layout_strategy_base::Orientation;
+use uno_props::{DependencyObject, PropertyError, StructValue, Value};
+use uno_types::{SizeF, Thickness};
 
 const ITEM_HEIGHT: f64 = 30.0;
 
@@ -202,4 +205,135 @@ fn container_touching_the_window_edge_is_realized_but_not_visible() {
     assert_eq!(ItemsStackPanel::last_visible_index(&panel), 9, "item 10 is cache, not visible");
     assert_eq!(ItemsStackPanel::last_cache_index(&panel), 10);
     assert_eq!(ItemsStackPanel::first_cache_index(&panel), 0);
+}
+
+/// `<DataTemplate><TextBlock Width="40" Height="30"/></DataTemplate>`.
+fn sized_item_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    set_f64(&block, PROP_FRAMEWORKELEMENT_HEIGHT, ITEM_HEIGHT);
+    block
+}
+
+/// A 400x300 `ItemsControl` of `item_count` 40x30 items on an `ItemsStackPanel`, no ScrollViewer.
+fn stack_panel_in_items_control(
+    item_count: usize,
+) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let panel = ItemsStackPanel::create();
+    let control = items_control(item_count, &panel);
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+        .expect("ItemTemplate");
+    set_f64(&control, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);
+    set_f64(&control, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    align_top_left(&control);
+    let root = load(&control);
+    (root, control, panel)
+}
+
+fn slot_of(control: &DependencyObject, index: u32) -> (f32, f32) {
+    let container = ItemsControl::container_from_index(control, index).expect("realized container");
+    let slot = UIElement::layout_slot(&container).expect("arranged");
+    (slot.x, slot.y)
+}
+
+/// `ItemsStackPanel` defaults: `CacheLength` 4 (`GetDefaultCacheLength`), vertical,
+/// `KeepItemsInView`, sticky headers enabled, top header placement, and -1 indices before the
+/// first arrange.
+#[test]
+fn items_stack_panel_defaults() {
+    let panel = ItemsStackPanel::create();
+    assert_eq!(ItemsStackPanel::cache_length(&panel), 4.0);
+    assert_eq!(panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_ORIENTATION)), Value::Enum(0));
+    assert_eq!(panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE)), Value::Enum(0));
+    assert_eq!(
+        panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED)),
+        Value::Bool(true)
+    );
+    assert_eq!(panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_GROUPHEADERPLACEMENT)), Value::Enum(0));
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), -1);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), -1);
+    assert_eq!(ItemsStackPanel::first_cache_index(&panel), -1);
+    assert_eq!(ItemsStackPanel::last_cache_index(&panel), -1);
+    assert_eq!(ItemsStackPanel::logical_orientation(&panel), Orientation::Vertical);
+}
+
+/// Switching `Orientation` re-lays the realized containers out along the new axis
+/// (`OnPropertyChanged2` -> `SetVirtualizationDirection` + `ProcessOrientationChange`).
+#[test]
+fn orientation_switch_relays_out_the_containers() {
+    let (root, control, panel) = stack_panel_in_items_control(5);
+    assert_eq!(ModernCollectionBasePanel::realized_container_count(&panel), 5);
+    assert_eq!(slot_of(&control, 0), (0.0, 0.0));
+    assert_eq!(slot_of(&control, 3), (0.0, 90.0), "vertical: item 3 at 3 x 30");
+
+    set(&panel, PROP_ITEMSSTACKPANEL_ORIENTATION, Value::Enum(1));
+    settle(&root);
+    assert_eq!(ItemsStackPanel::physical_orientation(&panel), Orientation::Horizontal);
+    assert_eq!(slot_of(&control, 0), (0.0, 0.0));
+    assert_eq!(slot_of(&control, 3), (120.0, 0.0), "horizontal: item 3 at 3 x 40");
+    assert_eq!(UIElement::desired_size(&panel).width, 200.0, "five 40 px items");
+}
+
+/// `CacheLength` grows the realization window by WinUI's buffer formula: `CacheLength *
+/// viewport / 2` per side (`SetRealizationWindowFromVisibleWindow`), never above offset 0.
+/// At offset 0 with a 300 px viewport, `CacheLength` 1 realizes [0, 600): items 0..=20.
+#[test]
+fn cache_length_grows_the_realised_range_by_the_winui_buffer_formula() {
+    let (root, _sv, control, panel) = stack_panel_in_scroll_viewer(1000, 0.0);
+    assert_eq!(ItemsStackPanel::last_cache_index(&panel), 10);
+
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 1.0);
+    settle(&root);
+    assert_eq!(ModernCollectionBasePanel::cache_length(&panel), 1.0);
+    assert_eq!(ModernCollectionBasePanel::realized_container_count(&panel), 21);
+    assert_eq!(ItemsStackPanel::first_cache_index(&panel), 0);
+    assert_eq!(ItemsStackPanel::last_cache_index(&panel), 20, "item 20 starts at 600, the buffer's end");
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 0);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 9, "the visible range is unchanged");
+    assert!(ItemsControl::container_from_index(&control, 21).is_none());
+
+    // A negative length is E_INVALIDARG (`put_CacheLengthBase`).
+    assert_eq!(
+        panel.set_value(PropertyIndex(PROP_ITEMSSTACKPANEL_CACHELENGTH), Value::F64(-1.0)),
+        Err(PropertyError::InvalidValue)
+    );
+    assert_eq!(ItemsStackPanel::cache_length(&panel), 1.0);
+}
+
+/// The group properties are stored DPs until grouping lands (08-04,
+/// `tracking/deviations/07-26-mcbp-listview-only-files.md`); `GroupPadding` already reaches the
+/// stacking strategy, which places the first item at the padding's start
+/// (`GetPositionOfFirstElement`, `GetContainerBounds`).
+#[test]
+fn group_properties_store_and_read_back() {
+    let (root, control, panel) = stack_panel_in_items_control(3);
+    let padding = Thickness {
+        left: 10.0,
+        top: 5.0,
+        right: 0.0,
+        bottom: 0.0,
+    };
+    set(&panel, PROP_ITEMSSTACKPANEL_GROUPPADDING, Value::Struct(StructValue::Thickness(padding)));
+    set(&panel, PROP_ITEMSSTACKPANEL_GROUPHEADERPLACEMENT, Value::Enum(1));
+    set(&panel, PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED, Value::Bool(false));
+    set(&panel, PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, Value::Enum(2));
+    settle(&root);
+
+    assert_eq!(
+        panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_GROUPPADDING)),
+        Value::Struct(StructValue::Thickness(padding))
+    );
+    assert_eq!(panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_GROUPHEADERPLACEMENT)), Value::Enum(1));
+    assert_eq!(
+        panel.get_value(PropertyIndex(PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED)),
+        Value::Bool(false)
+    );
+    assert_eq!(ItemsStackPanel::items_updating_scroll_mode(&panel), 2, "KeepLastItemInView");
+    assert_eq!(ItemsStackPanel::group_padding_size_in_virtualizing_direction(&panel), 5.0);
+    // Item 0 was realized before the padding was set: `Generate` re-places it against its own
+    // bounds along the stack, while the non-virtualizing offset applies at once.
+    let (x0, y0) = slot_of(&control, 0);
+    let (_, y1) = slot_of(&control, 1);
+    assert_eq!(x0, 10.0, "the padding's left edge offsets the non-virtualizing axis");
+    assert_eq!(y1 - y0, 30.0);
 }
