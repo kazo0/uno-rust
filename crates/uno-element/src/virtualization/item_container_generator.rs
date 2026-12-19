@@ -17,22 +17,36 @@
 //!
 //! A generation loop is `StartAt` (`:208-240`), repeated `GenerateNext` (`:241-257`,
 //! `Generator::GenerateNext` `:1347-1513`) and `Stop` (`:258-275`). `GenerateNext` returns an
-//! existing container for a realized item (`isNewlyRealized = false`) or asks the host
-//! (`IGeneratorHost::GetContainerForItem`) for a container, links it to the item
-//! (`LinkContainerToItem` `:2093-2123`) and realizes the slot. `PrepareItemContainer` (`:276-297`)
-//! runs the host's `PrepareContainerForItemOverride` once the container is in the tree.
+//! existing container for a realized item (`isNewlyRealized = false`), or takes a recycled
+//! container / asks the host (`IGeneratorHost::GetContainerForItem`) for one, links it to the
+//! item (`LinkContainerToItem` `:2093-2123`) and realizes the slot. `PrepareItemContainer`
+//! (`:276-297`) runs the host's `PrepareContainerForItemOverride` once the container is in the
+//! tree.
 //!
-//! Realized entries are taken out of the generator's class data before any host callout (ADR
-//! 0003): `PrepareContainerForItemOverride`, `GetContainerForItemOverride` and
-//! `ClearContainerForItemOverride` run app code, so no `RefCell` borrow is held across them.
+//! `Remove`/`Recycle` (`:299-623`) return realized slots to unrealized ones; `Recycle` also
+//! queues the containers for reuse by the next `GenerateNext`. `RemoveAll` (`:563-621`) clears
+//! the map and unlinks every realized container. Collection changes (`OnItemCollectionChanged`
+//! `:2264-2347`) keep the map in step and raise `ItemsChanged` (`RaiseItemsChanged`
+//! `:2636-2672`): insert/remove/replace/refresh update the map and report WinUI's
+//! `ItemsChangedEventArgs` (`Action`, `Position`, `OldPosition`, `ItemCount`, `ItemUICount`).
+//!
+//! Re-entrancy (T-07-10, ADR 0003): the map is taken out of the generator's class data before
+//! any host callout or `ItemsChanged` raise, so no `RefCell` borrow is held while app code
+//! (`GetContainerForItemOverride`, `PrepareContainerForItemOverride`,
+//! `ClearContainerForItemOverride`, handlers) runs. A collection change raised while the
+//! generator is busy (for example an item added from `PrepareContainerForItemOverride`) is
+//! queued and applied after the current operation finishes, like `items_control.rs`'s queued
+//! container sync (T-04-36).
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_ITEMCONTAINERGENERATOR};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT, TYPE_ITEMCONTAINERGENERATOR,
+};
 use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -67,6 +81,29 @@ pub enum GeneratorDirection {
     Backward,
 }
 
+/// `Microsoft.UI.Xaml.Controls.Primitives.ItemsChangedEventArgs`: the payload of the
+/// generator's `ItemsChanged` event (`RaiseItemsChanged`, `:2636-2672`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemsChangedEventArgs {
+    /// The collection change that caused the event.
+    pub action: CollectionChange,
+    /// The position of the changed item(s) in the map.
+    pub position: GeneratorPosition,
+    /// `OldPosition` (always `(-1, 0)` in WinUI).
+    pub old_position: GeneratorPosition,
+    /// The number of items changed.
+    pub item_count: i32,
+    /// The number of containers involved.
+    pub item_ui_count: i32,
+}
+
+/// An `ItemsChanged` handler: `(ctx, generator, args)`.
+pub type ItemsChangedHandlerFn = fn(
+    ctx: *mut c_void,
+    sender: &Strong<DependencyObject>,
+    args: &ItemsChangedEventArgs,
+);
+
 /// One realized item and its container.
 struct RealizedEntry {
     item: Value,
@@ -87,13 +124,23 @@ struct GeneratorRun {
     done: bool,
 }
 
+#[derive(Clone, Copy)]
+struct ItemsChangedListener {
+    token: u64,
+    handler: ItemsChangedHandlerFn,
+    ctx: *mut c_void,
+}
+
 /// The generator's state in its `class_data` slot.
 struct GeneratorData {
     link: u64,
     host: Option<Weak<DependencyObject>>,
+    items: Option<(Strong<DependencyObject>, u64)>,
     slots: Vec<Slot>,
     recycled: Vec<Strong<DependencyObject>>,
     run: Option<GeneratorRun>,
+    listeners: Vec<ItemsChangedListener>,
+    next_listener_token: u64,
     busy: bool,
     pending: VecDeque<(CollectionChange, u32)>,
 }
@@ -102,9 +149,12 @@ fn empty_generator_data() -> GeneratorData {
     GeneratorData {
         link: 0,
         host: None,
+        items: None,
         slots: Vec::new(),
         recycled: Vec::new(),
         run: None,
+        listeners: Vec::new(),
+        next_listener_token: 1,
         busy: false,
         pending: VecDeque::new(),
     }
@@ -158,6 +208,38 @@ fn host_of(generator: &DependencyObject) -> Option<Strong<DependencyObject>> {
         .flatten()
 }
 
+/// Marks the generator busy; returns `false` when an operation is already running (its
+/// callouts are re-entering).
+fn enter(generator: &DependencyObject) -> bool {
+    generator
+        .class_data_mut::<GeneratorData, _>(|data| {
+            if data.busy {
+                false
+            } else {
+                data.busy = true;
+                true
+            }
+        })
+        .unwrap_or(false)
+}
+
+/// Applies every queued collection change, then clears the busy flag. A change queued by a
+/// callout made while draining runs in turn.
+fn exit_drain(generator: &DependencyObject) {
+    loop {
+        let pending = generator
+            .class_data_mut::<GeneratorData, _>(|data| data.pending.pop_front())
+            .flatten();
+        match pending {
+            Some((change, index)) => apply_collection_change(generator, change, index),
+            None => {
+                generator.class_data_mut::<GeneratorData, _>(|data| data.busy = false);
+                break;
+            }
+        }
+    }
+}
+
 /// Takes the item map out of the generator's class data, so no borrow is held across host
 /// callouts (ADR 0003).
 fn take_map(generator: &DependencyObject) -> (Vec<Slot>, Vec<Strong<DependencyObject>>) {
@@ -190,20 +272,12 @@ fn host_item(host: &DependencyObject, index: u32) -> Option<Value> {
 
 /// `LinkContainerToItem` (ItemContainerGenerator_Partial.cpp:2093-2123): the container's
 /// `DataContext` is the item for every non-own container.
-fn link_container(
-    host: &DependencyObject,
-    container: &Strong<DependencyObject>,
-    item: &Value,
-) {
+fn link_container(container: &Strong<DependencyObject>, item: &Value) {
     let own = matches!(item, Value::Object(object) if object.ptr_eq(container));
     if own {
         return;
     }
-    let _ = host;
-    if uno_meta::metadata_api::is_assignable_from(
-        TypeIndex(uno_meta::tables::TYPE_FRAMEWORKELEMENT),
-        container.type_index(),
-    ) {
+    if is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), container.type_index()) {
         let _ = container.set_value(
             PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
             item.clone(),
@@ -314,6 +388,318 @@ fn finish_run(generator: &DependencyObject) {
     });
 }
 
+/// `OnMapChanged` case B (insert): an item inserted at or before the next item shifts the loop.
+fn adjust_run_insert(generator: &DependencyObject, index: usize, len: usize) {
+    generator.class_data_mut::<GeneratorData, _>(|data| {
+        if let Some(run) = data.run.as_mut() {
+            if run.next_index >= index as i64 {
+                run.next_index += 1;
+            }
+            if run.next_index < 0 || run.next_index as usize >= len {
+                run.done = true;
+            }
+        }
+    });
+}
+
+/// `OnMapChanged` case B (remove): items removed before the next item shift the loop back.
+fn adjust_run_remove(
+    generator: &DependencyObject,
+    start: usize,
+    count: usize,
+    len: usize,
+) {
+    generator.class_data_mut::<GeneratorData, _>(|data| {
+        if let Some(run) = data.run.as_mut() {
+            let start = start as i64;
+            let count = count as i64;
+            if run.next_index >= start + count {
+                run.next_index -= count;
+            } else if run.next_index >= start {
+                run.next_index = start;
+            }
+            if run.next_index < 0 || run.next_index as usize >= len {
+                run.done = true;
+            }
+        }
+    });
+}
+
+/// `OnMapChanged` case C (refresh): all items are unrealized; the loop continues at the same
+/// item index when it is still in range.
+fn clamp_run(generator: &DependencyObject, len: usize) {
+    generator.class_data_mut::<GeneratorData, _>(|data| {
+        if let Some(run) = data.run.as_mut()
+            && (run.next_index < 0 || run.next_index as usize >= len)
+        {
+            run.done = true;
+        }
+    });
+}
+
+/// `RaiseItemsChanged` (ItemContainerGenerator_Partial.cpp:2636-2672): snapshots the listener
+/// list and raises `ItemsChanged` outside any class-data borrow.
+fn raise_items_changed(generator: &DependencyObject, args: &ItemsChangedEventArgs) {
+    let listeners = generator
+        .class_data::<GeneratorData, _>(|data| data.listeners.clone())
+        .unwrap_or_default();
+    if listeners.is_empty() {
+        return;
+    }
+    let Some(sender) = Weak::from_ref(generator).upgrade() else {
+        return;
+    };
+    for listener in listeners {
+        let registered = generator
+            .class_data::<GeneratorData, _>(|data| {
+                data.listeners.iter().any(|entry| entry.token == listener.token)
+            })
+            .unwrap_or(false);
+        if registered {
+            (listener.handler)(listener.ctx, &sender, args);
+        }
+    }
+}
+
+fn reset_args(action: CollectionChange) -> ItemsChangedEventArgs {
+    ItemsChangedEventArgs {
+        action,
+        position: GeneratorPosition::new(-1, 0),
+        old_position: GeneratorPosition::new(-1, 0),
+        item_count: 0,
+        item_ui_count: 0,
+    }
+}
+
+/// `OnItemAdded` (ItemContainerGenerator_Partial.cpp:2349-2417).
+fn on_item_added(generator: &DependencyObject, index: u32) {
+    let (mut slots, recycled) = take_map(generator);
+    let index = (index as usize).min(slots.len());
+    slots.insert(index, Slot::Unrealized);
+    let position = position_from_index_inner(&slots, index as i32)
+        .unwrap_or_else(|| GeneratorPosition::new(-1, 0));
+    let len = slots.len();
+    adjust_run_insert(generator, index, len);
+    put_map(generator, slots, recycled);
+    raise_items_changed(
+        generator,
+        &ItemsChangedEventArgs {
+            action: CollectionChange::ItemInserted,
+            position,
+            old_position: GeneratorPosition::new(-1, 0),
+            item_count: 1,
+            item_ui_count: 0,
+        },
+    );
+}
+
+/// `OnItemRemoved` (ItemContainerGenerator_Partial.cpp:2419-2474): the map drops the slot and
+/// raises `ItemsChanged`, then the removed container is unlinked from its item.
+fn on_item_removed(generator: &DependencyObject, index: u32) {
+    let (mut slots, recycled) = take_map(generator);
+    let index = index as usize;
+    if index >= slots.len() {
+        put_map(generator, slots, recycled);
+        return;
+    }
+    let position = position_from_index_inner(&slots, index as i32)
+        .unwrap_or_else(|| GeneratorPosition::new(-1, 0));
+    let removed = std::mem::replace(&mut slots[index], Slot::Unrealized);
+    slots.remove(index);
+    let len = slots.len();
+    adjust_run_remove(generator, index, 1, len);
+    put_map(generator, slots, recycled);
+    let container_count = if matches!(removed, Slot::Realized(_)) { 1 } else { 0 };
+    raise_items_changed(
+        generator,
+        &ItemsChangedEventArgs {
+            action: CollectionChange::ItemRemoved,
+            position,
+            old_position: GeneratorPosition::new(-1, 0),
+            item_count: 1,
+            item_ui_count: container_count,
+        },
+    );
+    if let Slot::Realized(entry) = removed
+        && let Some(host) = host_of(generator)
+    {
+        ItemsControl::clear_container_for_item(&host, &entry.container, &entry.item);
+    }
+}
+
+/// `OnItemReplaced` (ItemContainerGenerator_Partial.cpp:2476-2574): a realized item gets a new
+/// container and raises `ItemsChanged(ItemChanged)`; an unrealized item is left alone.
+fn on_item_replaced(generator: &DependencyObject, index: u32) {
+    let Some(host) = host_of(generator) else {
+        return;
+    };
+    let (mut slots, recycled) = take_map(generator);
+    let slot_index = index as usize;
+    if slot_index >= slots.len() || !matches!(slots[slot_index], Slot::Realized(_)) {
+        put_map(generator, slots, recycled);
+        return;
+    }
+    let position = position_from_index_inner(&slots, slot_index as i32)
+        .unwrap_or_else(|| GeneratorPosition::new(-1, 0));
+    let old = std::mem::replace(&mut slots[slot_index], Slot::Unrealized);
+    put_map(generator, slots, recycled);
+    let Slot::Realized(old_entry) = old else {
+        return;
+    };
+    let Some(new_item) = host_item(&host, index) else {
+        if let Some(host) = host_of(generator) {
+            ItemsControl::clear_container_for_item(&host, &old_entry.container, &old_entry.item);
+        }
+        return;
+    };
+    let new_container = ItemsControl::get_container_for_item_for(&host, &new_item, None);
+    link_container(&new_container, &new_item);
+    let (mut slots, recycled) = take_map(generator);
+    if slot_index < slots.len() {
+        slots[slot_index] = Slot::Realized(RealizedEntry {
+            item: new_item.clone(),
+            container: new_container.clone(),
+        });
+    }
+    put_map(generator, slots, recycled);
+    raise_items_changed(
+        generator,
+        &ItemsChangedEventArgs {
+            action: CollectionChange::ItemChanged,
+            position,
+            old_position: GeneratorPosition::new(-1, 0),
+            item_count: 1,
+            item_ui_count: 1,
+        },
+    );
+    ItemsControl::clear_container_for_item(&host, &old_entry.container, &old_entry.item);
+    ItemsControl::prepare_item_container(&host, &new_container, &new_item);
+}
+
+/// `OnRefresh` (ItemContainerGenerator_Partial.cpp:2624-2634): raises `ItemsChanged(Reset)`
+/// then removes every container.
+fn on_refresh(generator: &DependencyObject) {
+    raise_items_changed(generator, &reset_args(CollectionChange::Reset));
+    remove_all_inner(generator);
+}
+
+fn apply_collection_change(
+    generator: &DependencyObject,
+    change: CollectionChange,
+    index: u32,
+) {
+    match change {
+        CollectionChange::ItemInserted => on_item_added(generator, index),
+        CollectionChange::ItemRemoved => on_item_removed(generator, index),
+        CollectionChange::ItemChanged => on_item_replaced(generator, index),
+        CollectionChange::Reset => on_refresh(generator),
+    }
+}
+
+/// The generator's `Items` collection observer (`OnItemCollectionChanged`
+/// `:2264-2347`). A change raised while the generator is busy is queued (T-07-10).
+extern "C" fn on_items_vector_changed(
+    ctx: *mut c_void,
+    change: CollectionChange,
+    index: u32,
+) {
+    let Some(generator) = generator_for(ctx) else {
+        return;
+    };
+    if !enter(&generator) {
+        generator.class_data_mut::<GeneratorData, _>(|data| {
+            data.pending.push_back((change, index));
+        });
+        return;
+    }
+    apply_collection_change(&generator, change, index);
+    exit_drain(&generator);
+}
+
+/// `RemoveAll` (`:563-621`): unlinks every realized container, clears the recycle queue and
+/// resets the map to one unrealized slot per item in `Items`.
+fn remove_all_inner(generator: &DependencyObject) {
+    let (mut slots, _recycled) = take_map(generator);
+    let count = host_of(generator)
+        .map(|host| ItemCollection::size(&ItemsControl::items(&host)) as usize)
+        .unwrap_or(slots.len());
+    let mut removed = Vec::new();
+    for slot in slots.drain(..) {
+        if let Slot::Realized(entry) = slot {
+            removed.push(entry);
+        }
+    }
+    let slots: Vec<Slot> = (0..count).map(|_| Slot::Unrealized).collect();
+    clamp_run(generator, count);
+    put_map(generator, slots, Vec::new());
+    for entry in removed {
+        if let Some(host) = host_of(generator) {
+            ItemsControl::clear_container_for_item(&host, &entry.container, &entry.item);
+        }
+    }
+}
+
+/// `Remove(position, count, isRecycling)` (`:299-507`): returns `count` realized slots starting
+/// at `position` to unrealized; `isRecycling` queues their containers for reuse.
+fn remove_impl(
+    generator: &DependencyObject,
+    position: GeneratorPosition,
+    count: i32,
+    is_recycling: bool,
+) -> bool {
+    if position.offset != 0 || count <= 0 {
+        return false;
+    }
+    let (mut slots, mut recycled) = take_map(generator);
+    let Some(start) = item_index_of_container(&slots, position.index) else {
+        put_map(generator, slots, recycled);
+        return false;
+    };
+    let start = start as usize;
+    let count = count as usize;
+    if start + count > slots.len()
+        || (start..start + count).any(|index| !matches!(slots[index], Slot::Realized(_)))
+    {
+        put_map(generator, slots, recycled);
+        return false;
+    }
+    let mut removed = Vec::with_capacity(count);
+    for slot in slots.iter_mut().skip(start).take(count) {
+        let replaced = std::mem::replace(slot, Slot::Unrealized);
+        if let Slot::Realized(entry) = replaced {
+            removed.push(entry);
+        }
+    }
+    if is_recycling {
+        for entry in &removed {
+            recycled.push(entry.container.clone());
+        }
+    }
+    let len = slots.len();
+    adjust_run_remove(generator, start, count, len);
+    put_map(generator, slots, recycled);
+    for entry in &removed {
+        if let Some(host) = host_of(generator) {
+            ItemsControl::clear_container_for_item(&host, &entry.container, &entry.item);
+        }
+    }
+    true
+}
+
+fn remove_checked(
+    generator: &DependencyObject,
+    position: GeneratorPosition,
+    count: i32,
+    is_recycling: bool,
+) -> bool {
+    if !enter(generator) {
+        return false;
+    }
+    let result = remove_impl(generator, position, count, is_recycling);
+    exit_drain(generator);
+    result
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.ItemContainerGenerator`.
 pub struct ItemContainerGenerator;
 
@@ -334,16 +720,51 @@ impl ItemContainerGenerator {
         LINKS.with(|links| links.borrow_mut().push((link, generator.downgrade())));
         let items = ItemsControl::items(host);
         let count = ItemCollection::size(&items) as usize;
+        let token = ItemCollection::add_vector_changed(
+            &items,
+            on_items_vector_changed,
+            link_ctx(link),
+        );
         generator.set_class_data(GeneratorData {
             link,
             host: Some(host.downgrade()),
+            items: Some((items, token)),
             slots: (0..count).map(|_| Slot::Unrealized).collect(),
             recycled: Vec::new(),
             run: None,
+            listeners: Vec::new(),
+            next_listener_token: 1,
             busy: false,
             pending: VecDeque::new(),
         });
         generator
+    }
+
+    /// Subscribes an `ItemsChanged` handler; returns its token.
+    pub fn add_items_changed(
+        generator: &DependencyObject,
+        handler: ItemsChangedHandlerFn,
+        ctx: *mut c_void,
+    ) -> u64 {
+        generator
+            .class_data_mut::<GeneratorData, _>(|data| {
+                let token = data.next_listener_token;
+                data.next_listener_token += 1;
+                data.listeners.push(ItemsChangedListener {
+                    token,
+                    handler,
+                    ctx,
+                });
+                token
+            })
+            .unwrap_or(0)
+    }
+
+    /// Removes the `ItemsChanged` handler registered under `token`.
+    pub fn remove_items_changed(generator: &DependencyObject, token: u64) {
+        generator.class_data_mut::<GeneratorData, _>(|data| {
+            data.listeners.retain(|listener| listener.token != token);
+        });
     }
 
     /// `StartAt` (`:208-240`): begins a generation loop at `position`. Returns `false` when a
@@ -405,56 +826,12 @@ impl ItemContainerGenerator {
     pub fn generate_next(
         generator: &DependencyObject,
     ) -> Option<(Strong<DependencyObject>, bool)> {
-        let host = host_of(generator)?;
-        loop {
-            let (mut slots, mut recycled) = take_map(generator);
-            let Some((next_index, direction, done)) = generator
-                .class_data::<GeneratorData, _>(|data| {
-                    data.run.map(|run| (run.next_index, run.direction, run.done))
-                })
-                .flatten()
-            else {
-                put_map(generator, slots, recycled);
-                return None;
-            };
-            if done || next_index < 0 || next_index as usize >= slots.len() {
-                finish_run(generator);
-                put_map(generator, slots, recycled);
-                return None;
-            }
-            let index = next_index as usize;
-            if let Slot::Realized(entry) = &slots[index] {
-                let container = entry.container.clone();
-                advance_run(generator, next_index, direction, slots.len());
-                put_map(generator, slots, recycled);
-                return Some((container, false));
-            }
-            let Some(item) = host_item(&host, index as u32) else {
-                finish_run(generator);
-                put_map(generator, slots, recycled);
-                return None;
-            };
-            let own = ItemsControl::is_item_its_own_container(&host, &item);
-            let reused = if !own && !recycled.is_empty() {
-                Some(recycled.remove(0))
-            } else {
-                None
-            };
-            let is_newly_realized = reused.is_none();
-            let container = match reused {
-                Some(container) => container,
-                None => ItemsControl::get_container_for_item_for(&host, &item, None),
-            };
-            // App code runs inside link_container; the map is out of class data (ADR 0003).
-            link_container(&host, &container, &item);
-            slots[index] = Slot::Realized(RealizedEntry {
-                item,
-                container: container.clone(),
-            });
-            advance_run(generator, next_index, direction, slots.len());
-            put_map(generator, slots, recycled);
-            return Some((container, is_newly_realized));
+        if !enter(generator) {
+            return None;
         }
+        let result = generate_next_inner(generator);
+        exit_drain(generator);
+        result
     }
 
     /// `Stop` (`:258-275`): ends the generation loop. Returns `false` when none was in progress.
@@ -470,22 +847,49 @@ impl ItemContainerGenerator {
         generator: &DependencyObject,
         container: &Strong<DependencyObject>,
     ) {
-        let Some(host) = host_of(generator) else {
+        if !enter(generator) {
             return;
-        };
-        let item = generator
-            .class_data::<GeneratorData, _>(|data| {
-                data.slots.iter().find_map(|slot| match slot {
-                    Slot::Realized(entry) if entry.container.ptr_eq(container) => {
-                        Some(entry.item.clone())
-                    }
-                    _ => None,
-                })
-            })
-            .flatten();
-        if let Some(item) = item {
-            ItemsControl::prepare_item_container(&host, container, &item);
         }
+        prepare_item_container_inner(generator, container);
+        exit_drain(generator);
+    }
+
+    /// `Remove` (`:299-307`): returns `count` realized containers starting at `position` to
+    /// unrealized slots and unlinks them from their items. Returns whether the range applied.
+    pub fn remove(
+        generator: &DependencyObject,
+        position: GeneratorPosition,
+        count: i32,
+    ) -> bool {
+        remove_checked(generator, position, count, false)
+    }
+
+    /// `Recycle` (`:624-630`): like `Remove`, and queues the containers for the next
+    /// `GenerateNext` to reuse.
+    pub fn recycle(
+        generator: &DependencyObject,
+        position: GeneratorPosition,
+        count: i32,
+    ) -> bool {
+        remove_checked(generator, position, count, true)
+    }
+
+    /// `RemoveAll` (`:563-621`): unlinks every realized container and resets the map.
+    pub fn remove_all(generator: &DependencyObject) {
+        if !enter(generator) {
+            return;
+        }
+        remove_all_inner(generator);
+        exit_drain(generator);
+    }
+
+    /// `Refresh` (`OnRefresh` `:2624-2634`): raises `ItemsChanged(Reset)` then `RemoveAll`.
+    pub fn refresh(generator: &DependencyObject) {
+        if !enter(generator) {
+            return;
+        }
+        on_refresh(generator);
+        exit_drain(generator);
     }
 
     /// `GeneratorPositionFromIndex` (`:632-661`): the position of `item_index` in the map.
@@ -582,6 +986,81 @@ impl ItemContainerGenerator {
     }
 }
 
+fn generate_next_inner(
+    generator: &DependencyObject,
+) -> Option<(Strong<DependencyObject>, bool)> {
+    let host = host_of(generator)?;
+    let (mut slots, mut recycled) = take_map(generator);
+    let Some((next_index, direction, done)) = generator
+        .class_data::<GeneratorData, _>(|data| {
+            data.run.map(|run| (run.next_index, run.direction, run.done))
+        })
+        .flatten()
+    else {
+        put_map(generator, slots, recycled);
+        return None;
+    };
+    if done || next_index < 0 || next_index as usize >= slots.len() {
+        finish_run(generator);
+        put_map(generator, slots, recycled);
+        return None;
+    }
+    let index = next_index as usize;
+    if let Slot::Realized(entry) = &slots[index] {
+        let container = entry.container.clone();
+        advance_run(generator, next_index, direction, slots.len());
+        put_map(generator, slots, recycled);
+        return Some((container, false));
+    }
+    let Some(item) = host_item(&host, index as u32) else {
+        finish_run(generator);
+        put_map(generator, slots, recycled);
+        return None;
+    };
+    let own = ItemsControl::is_item_its_own_container(&host, &item);
+    let reused = if !own && !recycled.is_empty() {
+        Some(recycled.remove(0))
+    } else {
+        None
+    };
+    let is_newly_realized = reused.is_none();
+    let container = match reused {
+        Some(container) => container,
+        None => ItemsControl::get_container_for_item_for(&host, &item, None),
+    };
+    // App code runs inside link_container; the map is out of class data (ADR 0003).
+    link_container(&container, &item);
+    slots[index] = Slot::Realized(RealizedEntry {
+        item,
+        container: container.clone(),
+    });
+    advance_run(generator, next_index, direction, slots.len());
+    put_map(generator, slots, recycled);
+    Some((container, is_newly_realized))
+}
+
+fn prepare_item_container_inner(
+    generator: &DependencyObject,
+    container: &Strong<DependencyObject>,
+) {
+    let Some(host) = host_of(generator) else {
+        return;
+    };
+    let item = generator
+        .class_data::<GeneratorData, _>(|data| {
+            data.slots.iter().find_map(|slot| match slot {
+                Slot::Realized(entry) if entry.container.ptr_eq(container) => {
+                    Some(entry.item.clone())
+                }
+                _ => None,
+            })
+        })
+        .flatten();
+    if let Some(item) = item {
+        ItemsControl::prepare_item_container(&host, container, &item);
+    }
+}
+
 fn drain_generator_class_data(
     object: &DependencyObject,
     out: &mut Vec<Strong<DependencyObject>>,
@@ -592,6 +1071,9 @@ fn drain_generator_class_data(
         return;
     };
     LINKS.with(|links| links.borrow_mut().retain(|(id, _)| *id != data.link));
+    if let Some((items, token)) = data.items {
+        ItemCollection::remove_vector_changed(&items, token);
+    }
     for slot in data.slots {
         if let Slot::Realized(entry) = slot {
             out.push(entry.container);

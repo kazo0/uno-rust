@@ -460,8 +460,14 @@ extern "C" fn on_items_vector_changed(ctx: *mut c_void, change: CollectionChange
     sync_containers(&control, change == CollectionChange::Reset && !mirroring);
 }
 
-/// `RefreshContainers`: every container is regenerated.
+/// `RefreshContainers` (`ItemsControl_Partial.cpp:719-737`): the generator refreshes when it
+/// exists (raising `ItemsChanged(Reset)` and removing every container), otherwise the Phase 4
+/// path regenerates every container.
 fn refresh_containers(control: &Strong<DependencyObject>) {
+    if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
+        ItemContainerGenerator::refresh(&generator);
+        return;
+    }
     sync_containers(control, true);
 }
 
@@ -1008,7 +1014,7 @@ impl ItemsControl {
     /// `ItemsControl::GetItemsOwner(element)` (`ItemsControl_Partial.cpp:1447-1559`): the
     /// `ItemsControl` whose items host is `element` (a panel templated by an `ItemsControl`,
     /// directly or through an `ItemsPresenter`).
-    pub(crate) fn get_items_owner(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    pub fn get_items_owner(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
         if !is_assignable_from(TypeIndex(TYPE_PANEL), element.type_index()) {
             return None;
         }

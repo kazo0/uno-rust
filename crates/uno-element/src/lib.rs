@@ -259,7 +259,7 @@ pub use rp_node::RPNode;
 pub use scroll_content_presenter::ScrollContentPresenter;
 pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use virtualization::item_container_generator::{
-    GeneratorDirection, GeneratorPosition, ItemContainerGenerator,
+    GeneratorDirection, GeneratorPosition, ItemContainerGenerator, ItemsChangedEventArgs,
 };
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;
