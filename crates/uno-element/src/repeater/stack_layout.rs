@@ -61,6 +61,7 @@ static STACK_LAYOUT_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutO
     measure_override: Some(StackLayout::measure_override),
     arrange_override: Some(StackLayout::arrange_override),
     on_items_changed_core: Some(stack_on_items_changed),
+    create_default_item_transition_provider: None,
 };
 
 pub(crate) static STACK_LAYOUT_VTABLE: ClassVTable = ClassVTable {

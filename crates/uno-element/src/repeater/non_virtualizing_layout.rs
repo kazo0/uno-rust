@@ -32,8 +32,8 @@ use uno_props::{ClassVTable, DependencyObject};
 use uno_types::SizeF;
 
 use crate::repeater::layout::{
-    LAYOUT_VTABLE, Layout, LayoutInitializeForContextFn, LayoutUninitializeForContextFn,
-    create_layout_object,
+    CreateDefaultItemTransitionProviderFn, LAYOUT_VTABLE, Layout, LayoutInitializeForContextFn,
+    LayoutUninitializeForContextFn, create_layout_object,
 };
 
 /// `MeasureOverride(context, availableSize)`.
@@ -55,6 +55,8 @@ pub struct NonVirtualizingLayoutOverrides {
     pub uninitialize_for_context_core: Option<LayoutUninitializeForContextFn>,
     pub measure_override: Option<NonVirtualizingLayoutMeasureFn>,
     pub arrange_override: Option<NonVirtualizingLayoutArrangeFn>,
+    /// `Layout.CreateDefaultItemTransitionProvider` (inherited from `Layout`).
+    pub create_default_item_transition_provider: Option<CreateDefaultItemTransitionProviderFn>,
 }
 
 impl NonVirtualizingLayoutOverrides {
@@ -65,6 +67,7 @@ impl NonVirtualizingLayoutOverrides {
         uninitialize_for_context_core: None,
         measure_override: None,
         arrange_override: None,
+        create_default_item_transition_provider: None,
     };
 }
 
@@ -102,6 +105,7 @@ static DEFAULT_NON_VIRTUALIZING_LAYOUT_OVERRIDES: NonVirtualizingLayoutOverrides
         uninitialize_for_context_core: Some(non_virtualizing_uninitialize_default),
         measure_override: Some(non_virtualizing_measure_default),
         arrange_override: Some(non_virtualizing_arrange_default),
+        create_default_item_transition_provider: None,
     };
 
 pub(crate) static NON_VIRTUALIZING_LAYOUT_VTABLE: ClassVTable = ClassVTable {

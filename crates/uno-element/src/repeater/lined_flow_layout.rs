@@ -323,6 +323,7 @@ static LINED_FLOW_LAYOUT_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLa
     measure_override: Some(LinedFlowLayout::measure_override),
     arrange_override: Some(LinedFlowLayout::arrange_override),
     on_items_changed_core: Some(lined_on_items_changed),
+    create_default_item_transition_provider: None,
 };
 
 pub(crate) static LINED_FLOW_LAYOUT_VTABLE: ClassVTable = ClassVTable {

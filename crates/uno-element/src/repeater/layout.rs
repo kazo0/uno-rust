@@ -30,7 +30,9 @@
 //! is safe (ADR 0003: no borrow across callouts).
 //!
 //! `CreateDefaultItemTransitionProvider` defaults to none (the WinUI base default,
-//! `Layout.h:2030`); the transition manager that consumes it lands in 07-39 (D-08a).
+//! `Layout.h:2030`); a virtualizing or non-virtualizing layout overrides it in its own
+//! overrides table (`LinedFlowLayout` returns its transition provider, 07-39, D-08a), and the
+//! repeater's transition manager consumes it when no provider was set.
 //! `LayoutId` and the `LayoutsTestHooks` forced orientation are debugging/test-hook surface and
 //! are not ported.
 
@@ -365,10 +367,28 @@ impl Layout {
         final_size
     }
 
-    /// `CreateDefaultItemTransitionProvider()`: the base default is none.
+    /// `CreateDefaultItemTransitionProvider()`: the base default is none; a virtualizing or
+    /// non-virtualizing layout may override it in its own overrides table (as `Layout.cpp`'s
+    /// virtual does).
     pub fn create_default_item_transition_provider(
         layout: &DependencyObject,
     ) -> Option<Strong<DependencyObject>> {
+        if is_virtualizing_layout(layout) {
+            if let Some(hook) = layout
+                .class()
+                .overrides_chain::<VirtualizingLayoutOverrides>()
+                .find_map(|table| table.create_default_item_transition_provider)
+            {
+                return hook(layout);
+            }
+        } else if is_non_virtualizing_layout(layout)
+            && let Some(hook) = layout
+                .class()
+                .overrides_chain::<NonVirtualizingLayoutOverrides>()
+                .find_map(|table| table.create_default_item_transition_provider)
+        {
+            return hook(layout);
+        }
         layout
             .class()
             .overrides_chain::<LayoutOverrides>()

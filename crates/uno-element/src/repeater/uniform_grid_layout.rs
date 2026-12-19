@@ -73,6 +73,7 @@ static UNIFORM_GRID_LAYOUT_OVERRIDES: VirtualizingLayoutOverrides = Virtualizing
     measure_override: Some(UniformGridLayout::measure_override),
     arrange_override: Some(UniformGridLayout::arrange_override),
     on_items_changed_core: Some(grid_on_items_changed),
+    create_default_item_transition_provider: None,
 };
 
 pub(crate) static UNIFORM_GRID_LAYOUT_VTABLE: ClassVTable = ClassVTable {

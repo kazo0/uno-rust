@@ -45,7 +45,11 @@
 //! takes the `DataContext` branch. A factory error (WinUI throws during measure) realises
 //! nothing for that index.
 //!
-//! Deferred: transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement`
+//! `ClearElement` tries the unique-id reset pool, then the transition animator
+//! (`ClearElementToAnimator`, 07-39: the element stays realised under the animator until its
+//! Remove transition completes), then the pinned pool, then the element factory.
+//!
+//! Deferred: the made-anchor path of `GetElement`
 //! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus
 //! pinning (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306
 //! and :945-1013), which lands with the ScrollViewer-hosted focus rows that drive it (07-30).
@@ -69,6 +73,7 @@ use crate::repeater::items_repeater::{
 use crate::repeater::items_source_view::{
     ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
 };
+use crate::repeater::transition_manager;
 use crate::repeater::unique_id_element_pool::UniqueIdElementPool;
 use crate::repeater::virtualization_info::{ElementOwner, VirtualizationInfo};
 use crate::text_block::TextBlock;
@@ -390,6 +395,7 @@ fn get_element_from_element_factory(
     if !is_child && let Some(children) = children_of(repeater) {
         let _ = UIElementCollection::append(&children, Value::Object(element.clone()));
     }
+    transition_manager::on_element_prepared(repeater, &element);
     on_element_prepared(repeater, &element, index);
     with_repeater_data(repeater, |data| data.view.include_realized_index(index));
     Some(element)
@@ -405,6 +411,7 @@ pub(crate) fn clear_element(
         return;
     };
     let cleared = clear_element_to_unique_id_reset_pool(repeater, element)
+        || clear_element_to_animator(repeater, element)
         || clear_element_to_pinned_pool(repeater, element, is_cleared_due_to_collection_change);
     if !cleared {
         clear_element_to_element_factory(repeater, element);
@@ -453,6 +460,19 @@ fn clear_element_to_unique_id_reset_pool(
     .unwrap_or(false)
 }
 
+/// `ClearElementToAnimator` (ViewManager.cpp:895-912): the provider animates the element out;
+/// ownership moves to the animator until its Remove transition completes.
+fn clear_element_to_animator(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+) -> bool {
+    let cleared = transition_manager::clear_element(repeater, element);
+    if cleared {
+        with_info(repeater, element, |info| info.move_ownership_to_animator());
+    }
+    cleared
+}
+
 /// `ClearElementToPinnedPool` (ViewManager.cpp:914-943): a pinned element cleared by layout
 /// moves to the pinned pool; an element already there counts as cleared.
 fn clear_element_to_pinned_pool(
@@ -482,7 +502,7 @@ fn clear_element_to_pinned_pool(
 /// `DataContext` the view manager set, then recycle the element into `ItemTemplateShim()` (it
 /// stays a child, owned by the element factory) or, with no template, remove it from the
 /// children.
-fn clear_element_to_element_factory(
+pub(crate) fn clear_element_to_element_factory(
     repeater: &Strong<DependencyObject>,
     element: &Strong<DependencyObject>,
 ) {
@@ -681,6 +701,18 @@ pub(crate) fn on_owner_arranged(repeater: &Strong<DependencyObject>) {
             };
             UIElement::arrange(&element, rect);
         } else if let Some(bounds) = UIElement::layout_slot(&element) {
+            // A bounds change queues a Move transition (`ItemsRepeater.cpp:210-219`).
+            let old_bounds = info.arrange_bounds();
+            if old_bounds != crate::repeater::virtualization_info::INVALID_RECT
+                && bounds != old_bounds
+            {
+                transition_manager::on_element_bounds_changed(
+                    repeater,
+                    &element,
+                    old_bounds,
+                    bounds,
+                );
+            }
             with_info(repeater, &element, |info| info.set_arrange_bounds(bounds));
         }
     }

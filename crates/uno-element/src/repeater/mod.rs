@@ -1,6 +1,6 @@
 //! Repeater family vtables (Phase 7 plans 07-08, 07-33, 07-34, 07-31, 07-35, 07-36, 07-37,
-//! 07-38, 07-30): `ItemsRepeater`, the `Layout` family and the element-recycling machinery
-//! (LAYT-04, D-07, D-08).
+//! 07-38, 07-39, 07-30): `ItemsRepeater`, the `Layout` family, the element-recycling machinery
+//! and the item-transition family (LAYT-04, D-07, D-08, D-08a).
 //!
 //! `activation::find_vtable` consults this slice after the shared `VTABLES`, so later Phase 7
 //! plans register a type by adding its vtable here, sorted by `TypeIndex`, and touch no shared
@@ -18,6 +18,10 @@ pub mod index_path;
 pub(crate) mod index_range;
 pub mod inspecting_data_source;
 pub(crate) mod item_template_wrapper;
+pub mod item_collection_transition;
+pub mod item_collection_transition_completed_event_args;
+pub mod item_collection_transition_progress;
+pub mod item_collection_transition_provider;
 pub mod items_repeater;
 pub mod items_repeater_element_clearing_event_args;
 pub mod items_repeater_element_index_changed_event_args;
@@ -45,6 +49,7 @@ pub mod selection_model_selection_changed_event_args;
 pub(crate) mod selection_tree_helper;
 pub mod stack_layout;
 pub mod stack_layout_state;
+pub(crate) mod transition_manager;
 pub mod uniform_grid_layout;
 pub mod uniform_grid_layout_state;
 pub(crate) mod unique_id_element_pool;
@@ -67,6 +72,18 @@ pub use flow_layout_algorithm::{
 };
 pub use orientation_based_measures::{OrientationBasedMeasures, ScrollOrientation};
 pub use inspecting_data_source::{InspectingDataSource, KeyIndexMapping};
+pub use item_collection_transition::{
+    ItemCollectionTransition, TRANSITION_OPERATION_ADD, TRANSITION_OPERATION_MOVE,
+    TRANSITION_OPERATION_REMOVE, TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD,
+    TRANSITION_TRIGGER_COLLECTION_CHANGE_REMOVE, TRANSITION_TRIGGER_COLLECTION_CHANGE_RESET,
+    TRANSITION_TRIGGER_LAYOUT_TRANSITION,
+};
+pub use item_collection_transition_completed_event_args::ItemCollectionTransitionCompletedEventArgs;
+pub use item_collection_transition_progress::ItemCollectionTransitionProgress;
+pub use item_collection_transition_provider::{
+    ItemCollectionTransitionProvider, ItemCollectionTransitionProviderOverrides,
+    ShouldAnimateCoreFn, StartTransitionsFn,
+};
 pub use items_repeater::ItemsRepeater;
 pub use items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
 pub use items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;

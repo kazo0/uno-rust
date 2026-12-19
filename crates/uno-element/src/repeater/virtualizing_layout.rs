@@ -32,8 +32,8 @@ use uno_types::SizeF;
 
 use crate::repeater::items_source_view::NotifyCollectionChangedArgs;
 use crate::repeater::layout::{
-    Layout, LayoutInitializeForContextFn, LayoutUninitializeForContextFn, create_layout_object,
-    get_virtualizing_layout_context,
+    CreateDefaultItemTransitionProviderFn, Layout, LayoutInitializeForContextFn,
+    LayoutUninitializeForContextFn, create_layout_object, get_virtualizing_layout_context,
 };
 
 /// `MeasureOverride(context, availableSize)`.
@@ -63,6 +63,8 @@ pub struct VirtualizingLayoutOverrides {
     pub measure_override: Option<VirtualizingLayoutMeasureFn>,
     pub arrange_override: Option<VirtualizingLayoutArrangeFn>,
     pub on_items_changed_core: Option<VirtualizingLayoutOnItemsChangedFn>,
+    /// `Layout.CreateDefaultItemTransitionProvider` (inherited from `Layout`).
+    pub create_default_item_transition_provider: Option<CreateDefaultItemTransitionProviderFn>,
 }
 
 impl VirtualizingLayoutOverrides {
@@ -74,6 +76,7 @@ impl VirtualizingLayoutOverrides {
         measure_override: None,
         arrange_override: None,
         on_items_changed_core: None,
+        create_default_item_transition_provider: None,
     };
 }
 
@@ -121,6 +124,7 @@ static DEFAULT_VIRTUALIZING_LAYOUT_OVERRIDES: VirtualizingLayoutOverrides =
         measure_override: Some(virtualizing_measure_default),
         arrange_override: Some(virtualizing_arrange_default),
         on_items_changed_core: Some(virtualizing_on_items_changed_default),
+        create_default_item_transition_provider: None,
     };
 
 pub(crate) static VIRTUALIZING_LAYOUT_VTABLE: ClassVTable = ClassVTable {
