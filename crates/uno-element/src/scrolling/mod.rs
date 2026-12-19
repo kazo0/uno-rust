@@ -7,9 +7,15 @@
 //! file. Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent)
 //! are never registered here.
 
+pub mod thumb;
+
+pub use thumb::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};
+
 use uno_props::ClassVTable;
+
+static VTABLES: [&ClassVTable; 1] = [Thumb::class_vtable()];
 
 /// Every class vtable owned by the scrolling family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    &VTABLES
 }
