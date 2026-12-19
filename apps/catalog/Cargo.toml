@@ -1,0 +1,25 @@
+[package]
+name = "catalog"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Workspace crates only (D-10): no external dependency.
+[dependencies]
+uno-base.workspace = true
+uno-meta.workspace = true
+uno-element.workspace = true
+uno-imaging.workspace = true
+uno-props.workspace = true
+uno-styling.workspace = true
+uno-text.workspace = true
+uno-xaml.workspace = true
+uno-theme-fluent.workspace = true
+uno-host-headless.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uno-host-win32.workspace = true
+uno-composition.workspace = true

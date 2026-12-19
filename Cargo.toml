@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["tools/xtask", "tools/api-gen", "apps/hello", "crates/*"]
+members = ["tools/xtask", "tools/api-gen", "apps/hello", "apps/catalog", "crates/*"]
 # Phase 2 folded the survivors in (D-03/D-12): every core crate shares this workspace
 # and its Cargo.lock, so parallel plans never edit this file. Phase 3 joined uno-skia-sys.
 # Still standalone: the spikes, the C# oracles and the vendored bindgen.

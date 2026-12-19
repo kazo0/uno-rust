@@ -1,0 +1,49 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12">
+            <TextBlock Text="Button" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="DefaultButton" Content="Standard" />
+                <Button x:Name="AccentButton" Content="Accent" Style="{StaticResource AccentButtonStyle}" />
+                <Button x:Name="DisabledButton" Content="Disabled" IsEnabled="False" />
+            </StackPanel>
+
+            <TextBlock Text="HyperlinkButton" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <HyperlinkButton x:Name="Hyperlink" Content="Uno Platform" />
+                <HyperlinkButton x:Name="DisabledHyperlink" Content="Disabled link" IsEnabled="False" />
+            </StackPanel>
+
+            <TextBlock Text="ToggleButton" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ToggleButton x:Name="ToggleOff" Content="Off" />
+                <ToggleButton x:Name="ToggleOn" Content="On" IsChecked="True" />
+                <ToggleButton x:Name="ToggleDisabled" Content="Disabled" IsEnabled="False" />
+            </StackPanel>
+
+            <TextBlock Text="CheckBox" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox x:Name="CheckUnchecked" Content="Unchecked" />
+                <CheckBox x:Name="CheckChecked" Content="Checked" IsChecked="True" />
+                <CheckBox x:Name="CheckIndeterminate" Content="Indeterminate" IsThreeState="True" IsChecked="{x:Null}" />
+                <CheckBox x:Name="CheckDisabled" Content="Disabled" IsChecked="True" IsEnabled="False" />
+            </StackPanel>
+
+            <TextBlock Text="RadioButton" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <RadioButton x:Name="RadioFirst" Content="First" GroupName="Sample" IsChecked="True" />
+                <RadioButton x:Name="RadioSecond" Content="Second" GroupName="Sample" />
+                <RadioButton x:Name="RadioDisabled" Content="Disabled" GroupName="Sample" IsEnabled="False" />
+            </StackPanel>
+
+            <TextBlock Text="ToggleSwitch" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ToggleSwitch x:Name="SwitchOff" Header="Off" />
+                <ToggleSwitch x:Name="SwitchOn" Header="On" IsOn="True" />
+                <ToggleSwitch x:Name="SwitchDisabled" Header="Disabled" IsOn="True" IsEnabled="False" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
