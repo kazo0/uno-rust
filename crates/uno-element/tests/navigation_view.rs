@@ -819,6 +819,67 @@ fn navigation_view_item_pointer_states() {
 
 
 
+#[test]
+fn auto_pane_display_mode_follows_width_thresholds() {
+    let nav = make_nav(PANE_DISPLAY_MODE_AUTO);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    let root = support::TestRoot::new(SizeF { width: 1200.0, height: 500.0 }, 1.0);
+    root.set_content(&nav);
+    support::set_f64(&nav, PROP_FRAMEWORKELEMENT_WIDTH, 1200.0);
+    support::set_f64(&nav, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+    relayout(&root);
+    assert_eq!(NavigationView::display_mode(&nav), DISPLAY_MODE_EXPANDED);
+
+    support::set_f64(&nav, PROP_FRAMEWORKELEMENT_WIDTH, 800.0);
+    relayout(&root);
+    assert_eq!(NavigationView::display_mode(&nav), DISPLAY_MODE_COMPACT);
+
+    support::set_f64(&nav, PROP_FRAMEWORKELEMENT_WIDTH, 500.0);
+    relayout(&root);
+    assert_eq!(NavigationView::display_mode(&nav), DISPLAY_MODE_MINIMAL);
+    assert!(!NavigationView::is_pane_open(&nav), "Minimal closes the pane");
+}
+
+#[test]
+fn presenter_updates_content_left_indentation_from_depth() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let item = make_item("Nested");
+    add_menu_item(&nav, &item);
+    let _root = layout(&nav);
+    let presenter = item_presenter(&item).expect("presenter");
+    let content_grid = Control::get_template_child(&presenter, "PresenterContentRootGrid")
+        .expect("PresenterContentRootGrid");
+    NavigationViewItemBase::set_depth(&item, 2);
+    match content_grid.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_MARGIN)) {
+        Value::Struct(uno_props::StructValue::Thickness(thickness)) => {
+            assert_eq!(thickness.left, 32.0, "Depth 2 indents the content grid by 2 * 16");
+        }
+        other => panic!("expected a Thickness margin, got {other:?}"),
+    }
+}
+
+#[test]
+fn back_button_visibility_follows_display_mode_and_pane_state() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT_MINIMAL);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_VISIBLE).expect("back");
+    let _root = layout(&nav);
+    let settings = NavigationView::template_settings(&nav).expect("TemplateSettings");
+    assert!(!NavigationView::is_pane_open(&nav));
+    assert_eq!(
+        NavigationViewTemplateSettings::back_button_visibility(&settings),
+        VISIBLE,
+        "a closed minimal pane shows the back button"
+    );
+    NavigationView::set_is_pane_open(&nav, true).expect("open");
+    assert_eq!(
+        NavigationViewTemplateSettings::back_button_visibility(&settings),
+        1,
+        "an open minimal pane shows the close button instead of the back button"
+    );
+    NavigationView::set_is_pane_open(&nav, false).expect("close");
+    assert_eq!(NavigationViewTemplateSettings::back_button_visibility(&settings), VISIBLE);
+}
+
 fn assert_eq_state(control: &DependencyObject, group: &str, expected: &str) {
     assert_eq!(current_state(control, group).as_deref(), Some(expected), "{group} state");
 }
