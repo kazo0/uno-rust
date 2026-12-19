@@ -1,0 +1,107 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem",
+  "style_key": "DefaultRadioMenuFlyoutItemStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:17"
+    },
+    {
+      "name": "CheckGlyph",
+      "type": "Microsoft.UI.Xaml.Controls.FontIcon",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:95"
+    },
+    {
+      "name": "IconRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Viewbox",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:96"
+    },
+    {
+      "name": "IconContent",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:97"
+    },
+    {
+      "name": "TextBlock",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:99"
+    },
+    {
+      "name": "KeyboardAcceleratorTextBlock",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:100"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:20"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:21"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:30"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:39"
+    },
+    {
+      "group": "CheckStates",
+      "name": "Unchecked",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:49"
+    },
+    {
+      "group": "CheckStates",
+      "name": "Checked",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:50"
+    },
+    {
+      "group": "CheckStates",
+      "name": "UncheckedWithIcon",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:55"
+    },
+    {
+      "group": "CheckStates",
+      "name": "CheckedWithIcon",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:61"
+    },
+    {
+      "group": "PaddingSizeStates",
+      "name": "DefaultPadding",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:72"
+    },
+    {
+      "group": "PaddingSizeStates",
+      "name": "NarrowPadding",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:73"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:82"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:83"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml:12"
+    }
+  ],
+  "notes": "RadioMenuFlyoutItem.cs ChangeVisualState drives the same groups as ToggleMenuFlyoutItem; the Checked/CheckedWithIcon states use a DoubleAnimation on CheckGlyph.Opacity. The pinned Fluent style (RadioMenuFlyoutItem_themeresources.xaml:5) has no FocusStates group."
+}

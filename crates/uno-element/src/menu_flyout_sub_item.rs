@@ -422,13 +422,13 @@ extern "C" fn on_key_down(
     let Some(item) = Weak::from_ref(sender).upgrade() else { return };
     let Some(key_args) = args.payload::<KeyRoutedEventArgs>() else { return };
     let key = key_args.key();
-    if matches!(key, VK_UP | VK_DOWN) {
-        if let Some(presenter) = parent_presenter(&item) {
-            MenuFlyoutPresenter::handle_up_or_down_key(&presenter, key == VK_DOWN);
-            update_visual_state(&item, true);
-            args.set_handled(true);
-            return;
-        }
+    if matches!(key, VK_UP | VK_DOWN)
+        && let Some(presenter) = parent_presenter(&item)
+    {
+        MenuFlyoutPresenter::handle_up_or_down_key(&presenter, key == VK_DOWN);
+        update_visual_state(&item, true);
+        args.set_handled(true);
+        return;
     }
     if matches!(key, VK_RIGHT | VK_ENTER | VK_SPACE) {
         open(&item);

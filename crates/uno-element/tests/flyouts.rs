@@ -18,35 +18,29 @@ use std::ffi::c_void;
 
 use support::TestRoot;
 use uno_base::Strong;
-use uno_element::automation::uia_pattern_provider::{
-    PATTERN_EXPAND_COLLAPSE, PATTERN_INVOKE, PATTERN_TOGGLE, expand_collapse, invoke, toggle,
-};
+use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, PATTERN_TOGGLE, invoke, toggle};
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::{
-    Border, Button, Control, ControlTemplate, Flyout, FlyoutBase, FocusManager, FocusState, Grid,
-    ItemsControl, ItemsPresenter, MenuFlyout, MenuFlyoutItem, MenuFlyoutPresenter,
-    MenuFlyoutSeparator, MenuFlyoutSubItem, Popup, RadioMenuFlyoutItem, RoutedEventArgs,
-    SymbolIcon, TemplateContext, TemplateFactory, TextBlock, ToggleMenuFlyoutItem, UIElement,
-    VisualState, VisualStateGroup, VisualStateManager, is_live, window_input,
+    Border, Control, ControlTemplate, FlyoutBase, FocusManager, Grid, ItemsControl, ItemsPresenter,
+    MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutPresenter, MenuFlyoutSeparator,
+    MenuFlyoutSubItem, Popup, RadioMenuFlyoutItem, RoutedEventArgs, SymbolIcon, TemplateContext,
+    TemplateFactory, TextBlock, ToggleMenuFlyoutItem, UIElement, VisualState, VisualStateGroup,
+    VisualStateManager, is_live, window_input,
 };
 use uno_element::item_collection::ItemCollection;
-use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
+use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_MENUFLYOUTITEM_CLICK, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_MENUFLYOUTITEM_ICON, PROP_MENUFLYOUTITEM_TEXT,
-    TYPE_MENUFLYOUTITEM, TYPE_MENUFLYOUTPRESENTER, TYPE_MENUFLYOUTSUBITEM, TYPE_RADIOMENUFLYOUTITEM,
-    TYPE_TOGGLEMENUFLYOUTITEM,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_MENUFLYOUTITEM,
+    TYPE_MENUFLYOUTSUBITEM, TYPE_RADIOMENUFLYOUTITEM, TYPE_TOGGLEMENUFLYOUTITEM,
 };
 use uno_props::events::{add_handler_record, EventIndex};
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
 
 const TS: u64 = 1_000_000;
-const VK_ENTER: u32 = 13;
 const VK_ESCAPE: u32 = 27;
-const VK_SPACE: u32 = 32;
 const VK_LEFT: u32 = 37;
 const VK_UP: u32 = 38;
 const VK_RIGHT: u32 = 39;
@@ -83,15 +77,6 @@ fn presenter_of(root: &TestRoot) -> Strong<DependencyObject> {
 
 fn send_key(root: &TestRoot, key: u32) -> bool {
     let event = InputEvent::new(InputKind::KeyDown, TS)
-        .with_key(key, 0x01, 1)
-        .with_modifiers(0);
-    window_input(&root.content_root(), &event)
-        .expect("valid key event")
-        .handled
-}
-
-fn send_key_up(root: &TestRoot, key: u32) -> bool {
-    let event = InputEvent::new(InputKind::KeyUp, TS)
         .with_key(key, 0x01, 1)
         .with_modifiers(0);
     window_input(&root.content_root(), &event)
@@ -220,10 +205,6 @@ fn sub_item(text: &str) -> Strong<DependencyObject> {
     item
 }
 
-fn apply_presenter_template(presenter: &Strong<DependencyObject>) {
-    apply_template(presenter, TypeIndex(TYPE_MENUFLYOUTPRESENTER), presenter_template_recipe);
-}
-
 fn menu_with_target() -> (TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
     let root = window();
     let grid = Grid::create();
@@ -269,7 +250,7 @@ fn menu_flyout_uses_the_real_presenter_and_renders_its_items() {
         MenuFlyoutItem::parent_presenter(&one).is_some_and(|p| p.ptr_eq(&presenter)),
         "the presenter is the item's parent presenter"
     );
-    assert!(MenuFlyoutPresenter::contains_icon_items(&presenter) == false);
+    assert!(!MenuFlyoutPresenter::contains_icon_items(&presenter));
 
     FlyoutBase::hide(&menu);
     root.layout().expect("layout");
@@ -376,5 +357,235 @@ fn when_menu_flyout_added_in_opening() {
     );
     OPENING_MENU.with(|slot| *slot.borrow_mut() = None);
     OPENING_ITEM.with(|slot| *slot.borrow_mut() = None);
+    FlyoutBase::hide(&menu);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 2: ToggleMenuFlyoutItem, RadioMenuFlyoutItem, MenuFlyoutSubItem, MenuFlyoutSeparator
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn toggle_menu_flyout_item_toggles_checked_and_reports_the_toggle_pattern() {
+    let (root, target, menu) = menu_with_target();
+    let item = toggle_item("Toggle!");
+    add_item(&menu, &item);
+    assert!(MenuFlyoutItemBase::has_toggle(&item), "a toggle item reserves the check column");
+    assert!(!ToggleMenuFlyoutItem::is_checked(&item));
+
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&item).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "ToggleMenuFlyoutItem");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 11);
+    let pattern = AutomationPeer::get_pattern(&peer, PATTERN_TOGGLE)
+        .expect("GetPattern")
+        .expect("Toggle pattern");
+    assert_eq!(toggle::toggle_state(&pattern).expect("state"), 0, "Off");
+
+    toggle::toggle(&pattern).expect("Toggle");
+    assert!(ToggleMenuFlyoutItem::is_checked(&item), "Toggle checks the item");
+    assert_eq!(toggle::toggle_state(&pattern).expect("state"), 1, "On");
+    assert!(!FlyoutBase::is_open(&menu), "Invoke closes the menu");
+}
+
+#[test]
+fn radio_menu_flyout_item_checks_exclusively_within_a_group() {
+    let first = radio_item("First");
+    let second = radio_item("Second");
+    let other = radio_item("Other");
+    RadioMenuFlyoutItem::set_group_name(&first, "g").expect("GroupName");
+    RadioMenuFlyoutItem::set_group_name(&second, "g").expect("GroupName");
+    RadioMenuFlyoutItem::set_group_name(&other, "other").expect("GroupName");
+    assert!(MenuFlyoutItemBase::has_toggle(&first), "a radio item reserves the check column");
+
+    RadioMenuFlyoutItem::set_is_checked(&first, true).expect("IsChecked");
+    assert!(RadioMenuFlyoutItem::is_checked(&first));
+    assert!(!RadioMenuFlyoutItem::is_checked(&second));
+
+    RadioMenuFlyoutItem::set_is_checked(&other, true).expect("IsChecked");
+    MenuFlyoutItem::invoke(&second);
+    assert!(RadioMenuFlyoutItem::is_checked(&second));
+    assert!(!RadioMenuFlyoutItem::is_checked(&first), "the group's previous item is unchecked");
+    assert!(RadioMenuFlyoutItem::is_checked(&other), "another group is unaffected");
+
+    MenuFlyoutItem::invoke(&second);
+    assert!(RadioMenuFlyoutItem::is_checked(&second), "invoking a checked radio item keeps it checked");
+
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&second).expect("peer");
+    let pattern = AutomationPeer::get_pattern(&peer, PATTERN_TOGGLE)
+        .expect("GetPattern")
+        .expect("Toggle pattern");
+    assert_eq!(toggle::toggle_state(&pattern).expect("state"), 1, "On");
+}
+
+#[test]
+fn menu_flyout_sub_item_opens_a_nested_presenter_and_closes_on_escape() {
+    let (root, target, menu) = menu_with_target();
+    let sub = sub_item("Open submenu");
+    let child = menu_item("First item");
+    let child_items = MenuFlyoutSubItem::items(&sub);
+    ItemCollection::append(&child_items, Value::Object(child.clone()));
+    add_item(&menu, &sub);
+
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(!MenuFlyoutSubItem::is_open(&sub));
+
+    MenuFlyoutSubItem::open(&sub);
+    root.layout().expect("layout");
+    assert!(MenuFlyoutSubItem::is_open(&sub), "the sub-menu is open");
+    let sub_presenter = MenuFlyoutSubItem::presenter(&sub).expect("sub presenter");
+    assert!(MenuFlyoutPresenter::is_sub_presenter(&sub_presenter));
+    assert!(is_live(&child), "the sub-menu's item is realised in the nested presenter");
+    let nested_items = ItemsControl::items(&sub_presenter);
+    assert_eq!(ItemCollection::size(&nested_items), 1);
+    let (sx, sy, sw, sh) = root_rect(&sub_presenter);
+    let (ix, iy, iw, _ih) = root_rect(&sub);
+    let fits_right = (sx - (ix + iw)).abs() < 0.5;
+    let flipped_left = (sx - (ix - sw)).abs() < 0.5;
+    assert!(
+        fits_right || flipped_left,
+        "the sub presenter ({sx},{sy},{sw},{sh}) sits beside the sub item ({ix},{iy},{iw})"
+    );
+    assert!((sy - iy).abs() < 0.5, "the sub presenter aligns with the item's top");
+
+    // Escape closes the sub-menu (the nested item does not handle Escape; the sub presenter does).
+    let handled = send_key(&root, VK_ESCAPE);
+    assert!(handled);
+    assert!(!MenuFlyoutSubItem::is_open(&sub), "Escape closes the sub-menu");
+    assert!(FlyoutBase::is_open(&menu), "the top-level menu stays open");
+}
+
+#[test]
+fn menu_flyout_sub_item_keyboard_right_opens_and_left_closes() {
+    let (root, target, menu) = menu_with_target();
+    let sub = sub_item("Open submenu");
+    let child = menu_item("First item");
+    let child_items = MenuFlyoutSubItem::items(&sub);
+    ItemCollection::append(&child_items, Value::Object(child.clone()));
+    add_item(&menu, &sub);
+
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&sub)), "focus starts on the sub item");
+
+    assert!(send_key(&root, VK_RIGHT));
+    root.layout().expect("layout");
+    assert!(MenuFlyoutSubItem::is_open(&sub), "Right opens the sub-menu");
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&child)), "focus moves into the sub-menu");
+
+    assert!(send_key(&root, VK_LEFT));
+    root.layout().expect("layout");
+    assert!(!MenuFlyoutSubItem::is_open(&sub), "Left closes the sub-menu");
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&sub)), "focus returns to the sub item");
+}
+
+#[test]
+fn menu_flyout_presenter_keyboard_up_down_wraps_focus_and_skips_separators() {
+    let (root, target, menu) = menu_with_target();
+    let one = menu_item("One");
+    let separator = MenuFlyoutSeparator::create();
+    apply_template(
+        &separator,
+        TypeIndex(uno_meta::tables::TYPE_MENUFLYOUTSEPARATOR),
+        presenter_template_recipe,
+    );
+    let two = menu_item("Two");
+    add_item(&menu, &one);
+    add_item(&menu, &separator);
+    add_item(&menu, &two);
+
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(is_live(&separator));
+    assert!(Control::template_root(&separator).is_some(), "the separator's template applied");
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&one)), "focus starts on the first item");
+
+    assert!(send_key(&root, VK_DOWN));
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&two)), "Down skips the separator");
+    assert!(send_key(&root, VK_DOWN));
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&one)), "Down wraps to the first item");
+    assert!(send_key(&root, VK_UP));
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&two)), "Up wraps to the last item");
+    assert!(send_key(&root, VK_UP));
+    assert!(focused(&root).is_some_and(|element| element.ptr_eq(&one)), "Up skips the separator");
+}
+
+/// Ported from Uno `Given_MenuFlyout.When_Menu_Contains_Toggle`: the presenter reports whether
+/// any item reserves the check column as toggle items are added and removed.
+#[test]
+fn when_menu_contains_toggle() {
+    let (root, target, menu) = menu_with_target();
+    add_item(&menu, &menu_item("Text"));
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    let presenter = presenter_of(&root);
+    assert!(!MenuFlyoutPresenter::contains_toggle_items(&presenter));
+    FlyoutBase::hide(&menu);
+
+    let toggle = toggle_item("Toggle!");
+    add_item(&menu, &toggle);
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    let presenter = presenter_of(&root);
+    assert!(MenuFlyoutPresenter::contains_toggle_items(&presenter));
+    FlyoutBase::hide(&menu);
+
+    let items = MenuFlyout::items(&menu);
+    assert!(ItemCollection::remove(&items, &Value::Object(toggle)));
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    let presenter = presenter_of(&root);
+    assert!(!MenuFlyoutPresenter::contains_toggle_items(&presenter));
+    FlyoutBase::hide(&menu);
+}
+
+/// Ported from Uno `Given_MenuFlyout.When_Toggle_Item_HasToggle`.
+#[test]
+fn when_toggle_item_has_toggle() {
+    let item = ToggleMenuFlyoutItem::create();
+    assert!(MenuFlyoutItemBase::has_toggle(&item));
+    assert!(!MenuFlyoutItemBase::has_toggle(&MenuFlyoutItem::create()));
+    assert!(MenuFlyoutItemBase::has_toggle(&RadioMenuFlyoutItem::create()));
+}
+
+/// Ported from Uno `Given_MenuFlyout.When_MenuFlyoutSubItem_Should_Have_Correct_Placement`:
+/// a sub-menu at the right edge opens on its item's left.
+#[test]
+fn when_menu_flyout_sub_item_should_have_correct_placement() {
+    let root = window();
+    let grid = Grid::create();
+    let target = sized_border(100.0, 30.0);
+    // The target sits at the right edge: the sub-menu does not fit on its right.
+    support::set_thickness(
+        &target,
+        uno_meta::tables::PROP_FRAMEWORKELEMENT_MARGIN,
+        uno_types::Thickness { left: 300.0, top: 20.0, right: 0.0, bottom: 0.0 },
+    );
+    support::append_child(&grid, &target);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let menu = MenuFlyout::create();
+    let sub = sub_item("Open submenu");
+    let sub_sub = sub_item("First item");
+    let sub_items = MenuFlyoutSubItem::items(&sub);
+    ItemCollection::append(&sub_items, Value::Object(sub_sub.clone()));
+    add_item(&menu, &sub);
+
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+    MenuFlyoutSubItem::open(&sub);
+    root.layout().expect("layout");
+
+    let (sx, _sy, sw, _sh) = root_rect(&sub);
+    let (cx, _cy, cw, _ch) = root_rect(&sub_sub);
+    let difference = (sx - (cx + cw)).abs();
+    assert!(
+        difference <= 5.0,
+        "sub item x {sx} (width {sw}) and sub-sub item right {} differ by {difference}",
+        cx + cw
+    );
+    MenuFlyoutSubItem::close(&sub);
     FlyoutBase::hide(&menu);
 }

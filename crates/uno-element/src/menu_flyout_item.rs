@@ -480,7 +480,7 @@ pub(crate) fn keyboard_accelerator_text_desired_width(item: &Strong<DependencyOb
     let margin = match block.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_MARGIN))
     {
         Value::Struct(uno_props::StructValue::Thickness(thickness)) => {
-            f64::from(thickness.left) + f64::from(thickness.right)
+            thickness.left + thickness.right
         }
         _ => 0.0,
     };

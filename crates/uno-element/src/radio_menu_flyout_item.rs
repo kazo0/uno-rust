@@ -122,10 +122,8 @@ fn radio_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 &change.new_value,
             );
         }
-        PROP_RADIOMENUFLYOUTITEM_GROUPNAME => {
-            if is_checked(&item) {
-                update_checked_item_in_group(&item);
-            }
+        PROP_RADIOMENUFLYOUTITEM_GROUPNAME if is_checked(&item) => {
+            update_checked_item_in_group(&item);
         }
         _ => {}
     }
