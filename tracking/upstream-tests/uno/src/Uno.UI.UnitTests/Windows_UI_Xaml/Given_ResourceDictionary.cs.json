@@ -49,11 +49,11 @@
       "name": "When_Created_From_Source_In_Codebehind"
     },
     {
-      "disposition": "awaiting:06-10:host type subclassing ResourceDictionary with a custom Test property",
+      "disposition": "ported",
       "name": "When_Custom_Resource_Dictionary_With_Custom_Property"
     },
     {
-      "disposition": "awaiting:06-10:host control whose Resources is a ResourceDictionary subclass with a custom property",
+      "disposition": "ported",
       "name": "When_Custom_Resource_Dictionary_With_Custom_Property_in_Custom_Control"
     },
     {

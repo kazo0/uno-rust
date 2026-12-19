@@ -193,7 +193,14 @@ pub(crate) static RESOURCE_DICTIONARY_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn create_resource_dictionary(type_index: TypeIndex) -> Strong<DependencyObject> {
-    let dictionary = DependencyObject::with_type(type_index, &RESOURCE_DICTIONARY_VTABLE);
+    create_resource_dictionary_with(type_index, &RESOURCE_DICTIONARY_VTABLE)
+}
+
+fn create_resource_dictionary_with(
+    type_index: TypeIndex,
+    class: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let dictionary = DependencyObject::with_type(type_index, class);
     dictionary.set_class_data(ResourceDictionaryData::new());
     dictionary
 }
@@ -301,6 +308,12 @@ impl ResourceDictionary {
     /// Creates an empty dictionary.
     pub fn create() -> Strong<DependencyObject> {
         create_resource_dictionary(TypeIndex(TYPE_RESOURCEDICTIONARY))
+    }
+
+    /// Creates an empty instance of a `ResourceDictionary` subclass whose vtable is `class` (its
+    /// `base` chain reaches [`ResourceDictionary::class_vtable`]; ABI-02 host subclasses).
+    pub fn create_subclass(class: &'static ClassVTable) -> Strong<DependencyObject> {
+        create_resource_dictionary_with(class.type_index, class)
     }
 
     /// Whether `object` is a `ResourceDictionary`.

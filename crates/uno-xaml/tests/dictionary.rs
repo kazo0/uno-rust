@@ -571,3 +571,100 @@ fn drop_unresolved_entries_leaves_out_an_entry_with_an_unknown_type() {
     assert!(get(&loaded, "AlsoGone", Theme::Light).is_none());
     assert!(uno_xaml::take_dropped_entries().is_empty(), "taking drains the list");
 }
+
+// --- Ported: Uno Given_ResourceDictionary host-subclass rows (06-10, ABI-02/04) -----------
+//
+// Upstream compiles `Subclassed_Dictionary_With_Property` (a `ResourceDictionary` subclass whose
+// `Test` property's changed callback writes `TestKey`) into its test app. Here the subclass is a
+// host type registered at run time with its own class vtable (`register_foreign_vtable`), the
+// way a projection registers it, and the same XAML goes through the runtime loader.
+
+const SUBCLASSED_DICTIONARY: &str = "Uno.UI.Tests.App.Xaml.Subclassed_Dictionary_With_Property";
+
+thread_local! {
+    static SUBCLASSED: std::cell::Cell<Option<(TypeIndex, PropertyIndex)>> = const { std::cell::Cell::new(None) };
+}
+
+/// `Subclassed_Dictionary_With_Property.OnPropertyChanged`: add or replace `TestKey`.
+fn subclassed_dictionary_property_changed(object: &DependencyObject, change: &uno_props::PropertyChange) {
+    if SUBCLASSED.with(std::cell::Cell::get).is_some_and(|(_, test)| test == change.property) {
+        ResourceDictionary::insert(object, ResourceKey::string("TestKey"), change.new_value.clone());
+    }
+}
+
+/// Registers the host subclass on this thread (once) and returns its type.
+fn register_subclassed_dictionary() -> TypeIndex {
+    if let Some((ty, _)) = SUBCLASSED.with(std::cell::Cell::get) {
+        return ty;
+    }
+    let ty = uno_meta::dynamic_metadata::register_type(
+        SUBCLASSED_DICTIONARY,
+        TypeIndex(uno_meta::tables::TYPE_RESOURCEDICTIONARY),
+    )
+    .expect("register type");
+    let test = uno_props::DependencyProperty::register(
+        ty,
+        "Test",
+        uno_meta::tables::VALUE_KIND_STRING,
+        uno_props::PropertyMetadata::default(),
+        0,
+    )
+    .expect("Test property");
+    uno_element::register_foreign_vtable(Box::leak(Box::new(uno_props::ClassVTable {
+        type_index: ty,
+        base: Some(ResourceDictionary::class_vtable()),
+        on_property_changed: Some(subclassed_dictionary_property_changed),
+        drain_class_data: ResourceDictionary::class_vtable().drain_class_data,
+        ..uno_props::ClassVTable::EMPTY
+    })));
+    SUBCLASSED.with(|cell| cell.set(Some((ty, test))));
+    ty
+}
+
+#[test]
+fn when_custom_resource_dictionary_with_custom_property() {
+    let ty = register_subclassed_dictionary();
+    // App.xaml's merged entry `<local:Subclassed_Dictionary_With_Property Test="Test123"/>`.
+    let resources = load_dictionary_from_string(
+        r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:local="using:Uno.UI.Tests.App.Xaml">
+             <ResourceDictionary.MergedDictionaries>
+               <ResourceDictionary />
+               <local:Subclassed_Dictionary_With_Property Test="Test123"/>
+             </ResourceDictionary.MergedDictionaries>
+           </ResourceDictionary>"#,
+        None,
+    )
+    .expect("App.xaml resources load");
+    let rd = ResourceDictionary::merged_dictionaries(&resources)
+        .into_iter()
+        .find(|rd| rd.type_index() == ty);
+    let rd = rd.expect("a merged Subclassed_Dictionary_With_Property");
+    assert!(ResourceDictionary::contains_key(&rd, &ResourceKey::string("TestKey"), Theme::Light, false));
+    assert_eq!(get(&rd, "TestKey", Theme::Light), Some(Value::Str("Test123".into())));
+}
+
+#[test]
+fn when_custom_resource_dictionary_with_custom_property_in_custom_control() {
+    register_subclassed_dictionary();
+    install_styling_loader();
+    // Test_Control_With_Subclassed_ResourceDictionary_With_Custom_Property.xaml.
+    let ctrl = uno_xaml::loader::XamlReader::load(
+        r#"<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Uno.UI.Tests.App.Xaml">
+             <UserControl.Resources>
+               <local:Subclassed_Dictionary_With_Property Test="Test123"/>
+             </UserControl.Resources>
+             <Grid />
+           </UserControl>"#,
+        None,
+    )
+    .expect("control loads");
+    let resources = match ctrl.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_RESOURCES)) {
+        Value::Object(resources) => resources,
+        other => panic!("Resources is {other:?}"),
+    };
+    assert!(ResourceDictionary::contains_key(&resources, &ResourceKey::string("TestKey"), Theme::Light, false));
+    assert_eq!(get(&resources, "TestKey", Theme::Light), Some(Value::Str("Test123".into())));
+}

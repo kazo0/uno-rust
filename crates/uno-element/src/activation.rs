@@ -22,7 +22,8 @@ use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{TypeIndex, bases, type_by_name, type_info};
 use uno_meta::tables::{
     TYPE_APPLICATION, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC,
-    TYPE_ITEMSCONTROL, TYPE_PAGE, TYPE_PANEL, TYPE_SELECTOR, TYPE_USERCONTROL,
+    TYPE_ITEMSCONTROL, TYPE_PAGE, TYPE_PANEL, TYPE_RESOURCEDICTIONARY, TYPE_SELECTOR,
+    TYPE_USERCONTROL,
 };
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
 
@@ -320,7 +321,7 @@ fn create_with(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<De
 /// Creates an instance of a host class whose vtable is `vtable`. A static class's `create` hook
 /// allocates with its own vtable, so the object is allocated here by the shape of the nearest
 /// static base: a base without a `create` hook is a plain `DependencyObject`; the ABI-02 bases
-/// (and `Application`) have a `_with(type, vtable)` allocator. Any other base needs class data
+/// (and `Application`, `ResourceDictionary`) have a `_with(type, vtable)` allocator. Any other base needs class data
 /// this function cannot supply and is not activatable.
 fn create_foreign(
     type_index: TypeIndex,
@@ -337,6 +338,7 @@ fn create_foreign(
         TYPE_PANEL => crate::panel::create_panel_object(type_index, vtable),
         TYPE_ITEMSCONTROL | TYPE_SELECTOR => ItemsControl::create_derived(type_index, vtable),
         TYPE_APPLICATION => uno_styling::application::Application::create_subclass(vtable),
+        TYPE_RESOURCEDICTIONARY => uno_styling::ResourceDictionary::create_subclass(vtable),
         _ => return Err(ActivationError::NotActivatable),
     };
     Ok(object)

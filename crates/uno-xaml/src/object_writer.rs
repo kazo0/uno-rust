@@ -928,7 +928,7 @@ fn resources_dictionary(
     env: &mut Env<'_>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
     if let [ValueNode::Object(child)] = member.values.as_slice()
-        && child.ty.is_some_and(|ty| ty.0 == TYPE_RESOURCEDICTIONARY)
+        && child.ty.is_some_and(is_dictionary_type)
     {
         return match build_value(child, env)? {
             Value::Object(dictionary) => Ok(dictionary),
@@ -1005,6 +1005,11 @@ fn populate_dictionary(
                     }
                 }
             }
+            // A property of a `ResourceDictionary` subclass (a host type's own dependency
+            // property, `Subclassed_Dictionary_With_Property.Test`): an ordinary member.
+            Some(_) if dictionary.type_index().0 != TYPE_RESOURCEDICTIONARY => {
+                apply_member(dictionary, node, member, env)?;
+            }
             _ => {
                 return Err(env.doc.error(member.pos, format!("unknown member '{}' on '{}'", member.name, node.name)));
             }
@@ -1013,9 +1018,14 @@ fn populate_dictionary(
     Ok(())
 }
 
+/// `ResourceDictionary` or a subclass of it (a host `ResourceDictionary` subclass, ABI-02).
+fn is_dictionary_type(ty: TypeIndex) -> bool {
+    metadata_api::is_assignable_from(TypeIndex(TYPE_RESOURCEDICTIONARY), ty)
+}
+
 /// A nested `<ResourceDictionary>` (theme or merged dictionary).
 fn dictionary_value(node: &ObjectNode, env: &mut Env<'_>) -> Result<Strong<DependencyObject>, XamlError> {
-    if !node.ty.is_some_and(|ty| ty.0 == TYPE_RESOURCEDICTIONARY) {
+    if !node.ty.is_some_and(is_dictionary_type) {
         return Err(env.doc.error(node.pos, format!("'{}' is not a ResourceDictionary", node.name)));
     }
     match build_value(node, env)? {
