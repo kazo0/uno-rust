@@ -1,0 +1,154 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.AppBarButton",
+  "style_key": "DefaultAppBarButtonStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "KeyboardAcceleratorTextLabel",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:84"
+    },
+    {
+      "name": "Content",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarButton_themeresources.xaml:368"
+    },
+    {
+      "name": "TextLabel",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarButton_themeresources.xaml:370"
+    },
+    {
+      "name": "OverflowTextLabel",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarButton_themeresources.xaml:371"
+    }
+  ],
+  "states": [
+    {
+      "group": "ApplicationViewStates",
+      "name": "FullSize",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:187"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "Compact",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:183"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "LabelOnRight",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:175"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "LabelCollapsed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:179"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "Overflow",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:301"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "OverflowWithToggleButtons",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:293"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "OverflowWithMenuIcons",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:297"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "OverflowWithToggleButtonsAndMenuIcons",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:289"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:43"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:39"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:35"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:31"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowNormal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:330"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:326"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:322"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowSubMenuOpened",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:318"
+    },
+    {
+      "group": "InputModeStates",
+      "name": "InputModeDefault",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:191"
+    },
+    {
+      "group": "InputModeStates",
+      "name": "TouchInputMode",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:194"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextCollapsed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:210"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:206"
+    },
+    {
+      "group": "FlyoutStates",
+      "name": "NoFlyout",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:344"
+    },
+    {
+      "group": "FlyoutStates",
+      "name": "HasFlyout",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp:340"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarButton_themeresources.xaml:136"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.KeyboardAcceleratorPlacementMode",
+      "value": 1,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarButton_themeresources.xaml:139"
+    }
+  ],
+  "notes": "AppBarButton_Partial.cpp drives ApplicationViewStates (the Overflow* states when UseOverflowStyle, otherwise AppBarButtonHelpers::ChangeCommonVisualStates' FullSize/Compact/LabelOnRight/LabelCollapsed), CommonStates (Button's four, then the Overflow* states with menu icons), FlyoutStates, InputModeStates and KeyboardAcceleratorTextVisibility. KeyboardAcceleratorTextLabel is the one part the code looks up (AppBarButtonHelpers::OnApplyTemplate); Content, TextLabel and OverflowTextLabel are the template elements bound to Icon and Label. KeyboardAcceleratorPlacementMode Hidden (value 1) is the style's default for app-bar buttons, which KeyboardAcceleratorTests.ValidateKeyboardAcceleratorPlacementMode asserts. GameControllerInputMode sets the same values as TouchInputMode (the same OverflowTextLabel padding), so the state-change check cannot tell them apart; the control still requests it for gamepad-opened overflows."
+}

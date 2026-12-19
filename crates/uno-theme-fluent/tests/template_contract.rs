@@ -488,7 +488,10 @@ fn expected_value(property: PropertyIndex, json: &Json) -> Result<Value, String>
             let kind = uno_meta::metadata_api::property_info(property)
                 .map(|info| info.value_kind())
                 .unwrap_or(0);
-            if kind == uno_meta::tables::VALUE_KIND_STRUCT {
+            if kind == uno_meta::tables::VALUE_KIND_ENUM {
+                // An enum setter is written as its numeric member value.
+                Ok(Value::Enum(value as i64))
+            } else if kind == uno_meta::tables::VALUE_KIND_STRUCT {
                 Ok(Value::Struct(StructValue::Thickness(Thickness {
                     left: value,
                     top: value,

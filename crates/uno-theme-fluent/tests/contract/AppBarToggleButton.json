@@ -1,0 +1,164 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.AppBarToggleButton",
+  "style_key": "DefaultAppBarToggleButtonStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "KeyboardAcceleratorTextLabel",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:84"
+    },
+    {
+      "name": "Content",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarToggleButton_themeresources.xaml:486"
+    },
+    {
+      "name": "TextLabel",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarToggleButton_themeresources.xaml:488"
+    },
+    {
+      "name": "OverflowTextLabel",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarToggleButton_themeresources.xaml:489"
+    }
+  ],
+  "states": [
+    {
+      "group": "ApplicationViewStates",
+      "name": "FullSize",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:187"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "Compact",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:183"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "LabelOnRight",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:175"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "LabelCollapsed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:179"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "Overflow",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:166"
+    },
+    {
+      "group": "ApplicationViewStates",
+      "name": "OverflowWithMenuIcons",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:162"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:152"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:148"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:144"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:140"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Checked",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:133"
+    },
+    {
+      "group": "CommonStates",
+      "name": "CheckedPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:125"
+    },
+    {
+      "group": "CommonStates",
+      "name": "CheckedPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:129"
+    },
+    {
+      "group": "CommonStates",
+      "name": "CheckedDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:121"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowNormal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:213"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:209"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:205"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowChecked",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:198"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowCheckedPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:194"
+    },
+    {
+      "group": "CommonStates",
+      "name": "OverflowCheckedPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp:190"
+    },
+    {
+      "group": "InputModeStates",
+      "name": "InputModeDefault",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:191"
+    },
+    {
+      "group": "InputModeStates",
+      "name": "TouchInputMode",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:194"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextCollapsed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:210"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h:206"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarToggleButton_themeresources.xaml:224"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.KeyboardAcceleratorPlacementMode",
+      "value": 1,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarToggleButton_themeresources.xaml:227"
+    }
+  ],
+  "notes": "AppBarToggleButton_Partial.cpp drives ApplicationViewStates (Overflow/OverflowWithMenuIcons when UseOverflowStyle, otherwise the AppBarButtonHelpers states), CommonStates (ToggleButton's checked/unchecked states, then the Overflow*/OverflowChecked* states in the overflow), InputModeStates and KeyboardAcceleratorTextVisibility. The pinned Fluent template has no Indeterminate* states, so ToggleButton's indeterminate requests resolve to no state. KeyboardAcceleratorPlacementMode Hidden (value 1) is the style default. GameControllerInputMode sets the same values as TouchInputMode (the same OverflowTextLabel padding), so the state-change check cannot tell them apart; the control still requests it for gamepad-opened overflows."
+}

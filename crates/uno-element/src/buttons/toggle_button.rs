@@ -62,7 +62,7 @@ pub(crate) static TOGGLE_BUTTON_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-fn create_toggle_button(type_index: TypeIndex) -> Strong<DependencyObject> {
+pub(crate) fn create_toggle_button(type_index: TypeIndex) -> Strong<DependencyObject> {
     create_with_handlers(type_index, &TOGGLE_BUTTON_VTABLE)
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn toggle_button_property_changed(object: &DependencyObject, change: 
 }
 
 /// `ChangeVisualState` (ToggleButton_Partial.cpp:72-175).
-fn change_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
+pub(crate) fn change_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
     let enabled = is_enabled(button);
     let pressed = flag(button, PROP_BUTTONBASE_ISPRESSED);
     let pointer_over = flag(button, PROP_BUTTONBASE_ISPOINTEROVER);
@@ -122,7 +122,7 @@ fn change_visual_state(button: &Strong<DependencyObject>, use_transitions: bool)
 }
 
 /// `OnClick` (ToggleButton_Partial.cpp:178-186): toggle, then `ButtonBase::OnClick`.
-fn toggle_button_on_click(button: &Strong<DependencyObject>) {
+pub(crate) fn toggle_button_on_click(button: &Strong<DependencyObject>) {
     ToggleButton::on_toggle(button);
     ButtonBase::on_click_base(button);
 }

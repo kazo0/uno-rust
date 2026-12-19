@@ -432,7 +432,7 @@ fn execute_command(button: &Strong<DependencyObject>) {
 }
 
 /// `Button::OnClick` (Button_Partial.cpp:67-91).
-fn button_on_click(button: &Strong<DependencyObject>) {
+pub(crate) fn button_on_click(button: &Strong<DependencyObject>) {
     raise_invoke_pattern_on_invoked(button);
     ButtonBase::on_click_base(button);
     open_associated_flyout(button);
@@ -471,7 +471,7 @@ pub(crate) fn update_visual_state(button: &Strong<DependencyObject>, use_transit
 }
 
 /// `Button::ChangeVisualState` (Button_Partial.cpp:12-63): CommonStates, then the focus group.
-fn button_change_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
+pub(crate) fn button_change_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
     let state = if !is_enabled(button) {
         "Disabled"
     } else if flag(button, PROP_BUTTONBASE_ISPRESSED) {
