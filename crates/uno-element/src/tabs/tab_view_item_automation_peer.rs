@@ -64,7 +64,7 @@ static TAB_VIEW_ITEM_AUTOMATION_PEER_OVERRIDES: AutomationPeerOverrides =
 
 static TAB_VIEW_ITEM_AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_TABVIEWITEMAUTOMATIONPEER),
-    base: Some(&FrameworkElementAutomationPeer::class_vtable()),
+    base: Some(FrameworkElementAutomationPeer::class_vtable()),
     overrides: Some(&TAB_VIEW_ITEM_AUTOMATION_PEER_OVERRIDES),
     ..ClassVTable::EMPTY
 };

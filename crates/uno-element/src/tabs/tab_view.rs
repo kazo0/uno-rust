@@ -257,6 +257,7 @@ struct TabViewData {
     reordering: bool,
     pointer_in_tabstrip: bool,
     is_item_being_dragged: bool,
+    last_available_width: f64,
 }
 
 thread_local! {
@@ -300,6 +301,7 @@ pub(crate) static TAB_VIEW_VTABLE: ClassVTable = ClassVTable {
     for_each_child: CONTROL_VTABLE.for_each_child,
     drain_class_data: Some(tab_view_drain_class_data),
     on_apply_template: Some(tab_view_on_apply_template),
+    measure_override: Some(tab_view_measure),
     on_create_automation_peer: Some(tab_view_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
@@ -333,6 +335,7 @@ fn create_tab_view(type_index: TypeIndex) -> Strong<DependencyObject> {
             reordering: false,
             pointer_in_tabstrip: false,
             is_item_being_dragged: false,
+            last_available_width: 0.0,
         }));
     });
     add_handler_record(
@@ -427,6 +430,26 @@ fn tab_view_property_changed(object: &DependencyObject, change: &PropertyChange)
         | PROP_TABVIEW_TABITEMTEMPLATESELECTOR
         | PROP_CONTROL_PADDING => sync_list_view_template(&tab_view),
         _ => {}
+    }
+}
+
+/// `MeasureOverride` (Uno TabView.cs:1104-1112): a changed available width recomputes the
+/// equal tab widths before the template root is measured.
+fn tab_view_measure(element: &DependencyObject, available: uno_types::SizeF) -> uno_types::SizeF {
+    if let Some(tab_view) = Weak::from_ref(element).upgrade() {
+        let changed = with_data(&tab_view, |data| {
+            let changed = data.last_available_width != f64::from(available.width);
+            data.last_available_width = f64::from(available.width);
+            changed
+        })
+        .unwrap_or(false);
+        if changed {
+            update_tab_widths(&tab_view);
+        }
+    }
+    match CONTROL_VTABLE.measure_override {
+        Some(measure) => measure(element, available),
+        None => uno_types::SizeF::default(),
     }
 }
 
@@ -999,13 +1022,21 @@ pub(crate) fn update_tab_widths(tab_view: &Strong<DependencyObject>) {
         return;
     }
     if tab_width_mode(tab_view) == WIDTH_MODE_EQUAL {
-        let available = match tab_view.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALWIDTH)) {
+        let actual = match tab_view.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALWIDTH)) {
             Value::F64(value) if value.is_finite() && value > 0.0 => value,
-            _ => return,
+            _ => 0.0,
         };
+        let available = if actual > 0.0 {
+            actual
+        } else {
+            with_data(tab_view, |data| data.last_available_width).unwrap_or(0.0)
+        };
+        if available <= 0.0 {
+            return;
+        }
         let padding = match tab_view.get_value(PropertyIndex(PROP_CONTROL_PADDING)) {
             Value::Struct(StructValue::Thickness(Thickness { left, right, .. })) => {
-                f64::from(left) + f64::from(right)
+                left + right
             }
             _ => 0.0,
         };

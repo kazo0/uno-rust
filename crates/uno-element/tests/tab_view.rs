@@ -21,9 +21,9 @@ use uno_element::automation::uia_pattern_provider::{
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::tabs::{TabView, TabViewItem, TabViewListView};
 use uno_element::{
-    Border, Button, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex, Grid,
+    Border, Button, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex, FocusState, Grid,
     ItemsPresenter, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, UIElement,
-    activate, window_input,
+    VisualState, VisualStateGroup, VisualStateManager, activate, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
@@ -48,6 +48,10 @@ thread_local! {
     static ITEM_CLOSE_REQUESTS: Cell<usize> = const { Cell::new(0) };
     static SELECTION_CHANGES: Cell<usize> = const { Cell::new(0) };
     static TAB_ITEMS_CHANGED: Cell<usize> = const { Cell::new(0) };
+    static DRAG_STARTED: Cell<usize> = const { Cell::new(0) };
+    static DRAG_COMPLETED: Cell<usize> = const { Cell::new(0) };
+    static DROPPED_OUTSIDE: Cell<usize> = const { Cell::new(0) };
+    static CANCEL_DRAG: Cell<bool> = const { Cell::new(false) };
 }
 
 extern "C" fn count_add_click(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
@@ -82,8 +86,29 @@ extern "C" fn count_tab_items_changed(_ctx: *mut c_void, _sender: &DependencyObj
     TAB_ITEMS_CHANGED.with(|count| count.set(count.get() + 1));
 }
 
+extern "C" fn count_drag_started(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    DRAG_STARTED.with(|count| count.set(count.get() + 1));
+    if CANCEL_DRAG.with(Cell::get)
+        && let Some(payload) = args.payload_mut::<uno_element::tabs::TabViewTabDragStartingEventArgs>()
+    {
+        payload.cancel = true;
+    }
+}
+
+extern "C" fn count_drag_completed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    DRAG_COMPLETED.with(|count| count.set(count.get() + 1));
+}
+
+extern "C" fn count_dropped_outside(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    DROPPED_OUTSIDE.with(|count| count.set(count.get() + 1));
+}
+
 fn reset_counters() {
     ADD_CLICKS.with(|clicks| clicks.set(0));
+    DRAG_STARTED.with(|count| count.set(0));
+    DRAG_COMPLETED.with(|count| count.set(0));
+    DROPPED_OUTSIDE.with(|count| count.set(0));
+    CANCEL_DRAG.with(|cancel| cancel.set(false));
     CLOSE_REQUESTS.with(|requests| requests.borrow_mut().clear());
     ITEM_CLOSE_REQUESTS.with(|count| count.set(0));
     SELECTION_CHANGES.with(|count| count.set(0));
@@ -195,6 +220,23 @@ fn tab_item_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let container = Grid::create();
     cx.register_name("TabContainer", &container).expect("register TabContainer");
     support::append_child(&root, &container);
+    let mut groups = Vec::new();
+    for (group_name, states) in [
+        (
+            "CommonStates",
+            &["Normal", "PointerOver", "Pressed", "Selected", "PointerOverSelected", "PressedSelected"][..],
+        ),
+        ("TabWidthModes", &["StandardWidth", "Compact"][..]),
+        ("CloseIconStates", &["CloseButtonVisible", "CloseButtonCollapsed"][..]),
+        ("DragStates", &["NotDragging", "Dragging"][..]),
+    ] {
+        let group = VisualStateGroup::create_named(group_name);
+        for name in states {
+            VisualStateGroup::add_state(&group, &VisualState::create_named(name)).expect("state");
+        }
+        groups.push(group);
+    }
+    VisualStateManager::set_visual_state_groups(&root, &groups).expect("visual states");
     root
 }
 
@@ -272,6 +314,48 @@ fn click(root: &support::TestRoot, element: &DependencyObject) {
 
 fn is_selected(item: &DependencyObject) -> bool {
     TabViewItem::is_selected(item)
+}
+
+fn current_state(item: &DependencyObject, group_name: &str) -> Option<String> {
+    let root = Control::template_root(item)?;
+    VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some(group_name))
+        .and_then(|group| VisualStateGroup::current_state(&group))
+        .and_then(|state| VisualState::name(&state))
+}
+
+fn key_event(key: u32, modifiers: u32) -> InputEvent<'static> {
+    InputEvent::new(InputKind::KeyDown, TS)
+        .with_key(key, 0x0F, 1)
+        .with_modifiers(modifiers)
+}
+
+fn send_key(root: &support::TestRoot, key: u32, modifiers: u32) -> bool {
+    window_input(&root.content_root(), &key_event(key, modifiers))
+        .expect("valid input event")
+        .handled
+}
+
+fn drag_move(root: &support::TestRoot, x: f64, y: f64) {
+    let flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_IN_CONTACT
+        | UNO_INPUT_FLAG_LEFT_BUTTON;
+    let event = support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, x, y, TS)
+        .with_flags(flags);
+    send(root, event);
+}
+
+fn tab_headers(tab_view: &DependencyObject) -> Vec<String> {
+    let items = TabView::tab_items(tab_view);
+    (0..uno_element::ItemCollection::size(&items))
+        .filter_map(|index| match uno_element::ItemCollection::get_at(&items, index) {
+            Ok(Value::Object(item)) => match TabViewItem::header(&item) {
+                Value::Str(text) => Some(text.to_string()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
 }
 
 // ---- Task 1: tracer -------------------------------------------------------------------------
@@ -540,4 +624,242 @@ fn zero_tabs_has_no_selected_item() {
         add_button.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)),
         Value::Enum(1)
     ));
+}
+
+
+// ---- Task 2: drag reorder, tear-out args, keyboard, close button, sizing --------------------
+
+fn watch_drag_events(tab_view: &Strong<DependencyObject>) {
+    for (event, handler) in [
+        (uno_meta::tables::EVENT_TABVIEW_TABDRAGSTARTING, count_drag_started as uno_element::RoutedEventHandlerFn),
+        (uno_meta::tables::EVENT_TABVIEW_TABDRAGCOMPLETED, count_drag_completed as uno_element::RoutedEventHandlerFn),
+        (uno_meta::tables::EVENT_TABVIEW_TABDROPPEDOUTSIDE, count_dropped_outside as uno_element::RoutedEventHandlerFn),
+    ] {
+        UIElement::add_handler(
+            tab_view,
+            EventIndex(event),
+            handler,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+    }
+}
+
+#[test]
+fn when_tab_dragged_then_item_tracks_drag() {
+    // Ported from Given_TabView.When_Tab_Dragged_Then_Item_Tracks_Drag.
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2", "Tab 3"]);
+    TabView::set_can_drag_tabs(&tab_view, true).expect("CanDragTabs");
+    watch_drag_events(&tab_view);
+    let (start_x, start_y) = center(&tabs[0]);
+    let (end_x, end_y) = center(&tabs[2]);
+    send(&root, mouse(InputKind::PointerMove, start_x, start_y, false));
+    send(&root, mouse(InputKind::PointerDown, start_x, start_y, true));
+    const STEPS: usize = 8;
+    for step in 1..=STEPS {
+        let t = step as f64 / STEPS as f64;
+        drag_move(&root, start_x + (end_x - start_x) * t, start_y + (end_y - start_y) * t);
+    }
+
+    assert_eq!(DRAG_STARTED.with(Cell::get), 1, "TabDragStarting was raised");
+    assert!(TabViewItem::is_being_dragged(&tabs[0]), "the dragged item is tracked");
+    assert_eq!(current_state(&tabs[0], "DragStates").as_deref(), Some("Dragging"));
+    send(&root, mouse(InputKind::PointerUp, end_x, end_y, false));
+    assert_eq!(DRAG_COMPLETED.with(Cell::get), 1, "TabDragCompleted was raised");
+    assert!(!TabViewItem::is_being_dragged(&tabs[0]), "the dragged item stopped tracking");
+    assert_eq!(current_state(&tabs[0], "DragStates").as_deref(), Some("NotDragging"));
+    assert_eq!(DROPPED_OUTSIDE.with(Cell::get), 0, "dropped inside the strip");
+    assert_eq!(tab_headers(&tab_view), vec!["Tab 2", "Tab 3", "Tab 1"], "the tab moved to the drop index");
+    assert_eq!(TabView::selected_index(&tab_view), 2, "selection follows the moved tab");
+}
+
+#[test]
+fn cancelled_tab_drag_does_not_reorder_or_track() {
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2", "Tab 3"]);
+    TabView::set_can_drag_tabs(&tab_view, true).expect("CanDragTabs");
+    watch_drag_events(&tab_view);
+    CANCEL_DRAG.with(|cancel| cancel.set(true));
+    let (start_x, start_y) = center(&tabs[0]);
+    let (end_x, end_y) = center(&tabs[2]);
+    send(&root, mouse(InputKind::PointerMove, start_x, start_y, false));
+    send(&root, mouse(InputKind::PointerDown, start_x, start_y, true));
+    for step in 1..=4 {
+        let t = step as f64 / 4.0;
+        drag_move(&root, start_x + (end_x - start_x) * t, start_y + (end_y - start_y) * t);
+    }
+    send(&root, mouse(InputKind::PointerUp, end_x, end_y, false));
+    assert_eq!(DRAG_STARTED.with(Cell::get), 1);
+    assert!(!TabViewItem::is_being_dragged(&tabs[0]), "a cancelled drag never starts tracking");
+    assert_eq!(DRAG_COMPLETED.with(Cell::get), 0, "no completed event for a cancelled drag");
+    assert_eq!(tab_headers(&tab_view), vec!["Tab 1", "Tab 2", "Tab 3"]);
+}
+
+#[test]
+fn drag_released_outside_raises_tab_dropped_outside() {
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2", "Tab 3"]);
+    TabView::set_can_drag_tabs(&tab_view, true).expect("CanDragTabs");
+    watch_drag_events(&tab_view);
+    let (start_x, start_y) = center(&tabs[0]);
+    send(&root, mouse(InputKind::PointerMove, start_x, start_y, false));
+    send(&root, mouse(InputKind::PointerDown, start_x, start_y, true));
+    drag_move(&root, start_x, start_y + 10.0);
+    assert_eq!(DRAG_STARTED.with(Cell::get), 1);
+    // (350, 250) is inside the TabView but below the 96px tab strip.
+    send(&root, mouse(InputKind::PointerUp, 350.0, 250.0, false));
+    assert_eq!(DRAG_COMPLETED.with(Cell::get), 1);
+    assert_eq!(DROPPED_OUTSIDE.with(Cell::get), 1, "TabDroppedOutside was raised");
+    assert_eq!(tab_headers(&tab_view), vec!["Tab 1", "Tab 2", "Tab 3"], "no reorder outside the strip");
+}
+
+#[test]
+fn keyboard_left_right_home_end_select_tabs() {
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2", "Tab 3"]);
+    assert!(UIElement::focus(&tabs[0], FocusState::Keyboard));
+    assert!(send_key(&root, 39, 0), "Right is handled");
+    assert_eq!(TabView::selected_index(&tab_view), 1);
+    assert!(send_key(&root, 39, 0));
+    assert_eq!(TabView::selected_index(&tab_view), 2);
+    assert!(send_key(&root, 39, 0), "Right wraps");
+    assert_eq!(TabView::selected_index(&tab_view), 0);
+    assert!(send_key(&root, 37, 0), "Left wraps backwards");
+    assert_eq!(TabView::selected_index(&tab_view), 2);
+    assert!(send_key(&root, 36, 0), "Home");
+    assert_eq!(TabView::selected_index(&tab_view), 0);
+    assert!(send_key(&root, 35, 0), "End");
+    assert_eq!(TabView::selected_index(&tab_view), 2);
+    assert!(is_selected(&tabs[2]));
+}
+
+#[test]
+fn ctrl_tab_cycles_and_delete_closes_selected_tab() {
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2", "Tab 3"]);
+    UIElement::add_handler(
+        &tab_view,
+        EventIndex(EVENT_TABVIEW_TABCLOSEREQUESTED),
+        record_close_request,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    assert!(UIElement::focus(&tabs[0], FocusState::Keyboard));
+    assert!(send_key(&root, 9, 1), "Ctrl+Tab is handled");
+    assert_eq!(TabView::selected_index(&tab_view), 1);
+    assert!(send_key(&root, 9, 1 | 4), "Ctrl+Shift+Tab is handled");
+    assert_eq!(TabView::selected_index(&tab_view), 0);
+    assert!(send_key(&root, 46, 0), "Delete closes the selected tab");
+    assert_eq!(close_requests(), vec![Value::Object(tabs[0].clone())]);
+    TabViewItem::set_is_closable(&tabs[0], false).expect("IsClosable");
+    assert!(!send_key(&root, 46, 0), "a non-closable tab ignores Delete");
+    assert_eq!(close_requests().len(), 1);
+    TabViewItem::set_is_closable(&tabs[0], true).expect("IsClosable");
+    assert!(send_key(&root, 115, 1), "Ctrl+F4 closes the selected tab");
+    assert_eq!(close_requests().len(), 2);
+}
+
+#[test]
+fn tab_width_mode_equal_sizes_tabs_and_other_modes_clear_the_width() {
+    let (_root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2"]);
+    assert_eq!(TabView::tab_width_mode(&tab_view), uno_element::tabs::tab_view_item::WIDTH_MODE_EQUAL);
+    let width = |item: &DependencyObject| match item.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)) {
+        Value::F64(value) => value,
+        _ => f64::NAN,
+    };
+    assert_eq!(width(&tabs[0]), 200.0, "400px / 2 tabs");
+    assert_eq!(width(&tabs[1]), 200.0);
+    TabView::set_tab_width_mode(&tab_view, uno_element::tabs::tab_view_item::WIDTH_MODE_SIZE_TO_CONTENT)
+        .expect("TabWidthMode");
+    assert_eq!(tabs[0].read_local_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)), uno_props::LocalValue::Unset);
+    assert_eq!(current_state(&tabs[0], "TabWidthModes").as_deref(), Some("StandardWidth"));
+    TabView::set_tab_width_mode(&tab_view, uno_element::tabs::tab_view_item::WIDTH_MODE_COMPACT)
+        .expect("TabWidthMode");
+    assert_eq!(current_state(&tabs[0], "TabWidthModes").as_deref(), Some("StandardWidth"), "the selected tab stays standard");
+    assert_eq!(current_state(&tabs[1], "TabWidthModes").as_deref(), Some("Compact"), "an unselected tab compacts");
+}
+
+#[test]
+fn close_button_overlay_mode_controls_the_close_button_state() {
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2"]);
+    TabView::set_close_button_overlay_mode(&tab_view, uno_element::tabs::tab_view::CLOSE_OVERLAY_ON_POINTER_OVER)
+        .expect("CloseButtonOverlayMode");
+    assert_eq!(current_state(&tabs[0], "CloseIconStates").as_deref(), Some("CloseButtonVisible"), "selected tab shows close");
+    assert_eq!(current_state(&tabs[1], "CloseIconStates").as_deref(), Some("CloseButtonCollapsed"), "unselected tab hides close");
+    let (x, y) = center(&tabs[1]);
+    send(&root, mouse(InputKind::PointerMove, x, y, false));
+    assert_eq!(current_state(&tabs[1], "CloseIconStates").as_deref(), Some("CloseButtonVisible"), "hover shows close");
+    assert_eq!(current_state(&tabs[1], "CommonStates").as_deref(), Some("PointerOver"));
+    TabViewItem::set_is_closable(&tabs[0], false).expect("IsClosable");
+    assert_eq!(current_state(&tabs[0], "CloseIconStates").as_deref(), Some("CloseButtonCollapsed"), "non-closable hides close");
+    send(&root, mouse(InputKind::PointerMove, 399.0, 299.0, false));
+    assert_eq!(current_state(&tabs[1], "CloseIconStates").as_deref(), Some("CloseButtonCollapsed"));
+}
+
+#[test]
+fn tear_out_events_raise_typed_args_without_opening_a_window() {
+    use std::cell::RefCell;
+    thread_local! {
+        static TEAR_OUT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+    extern "C" fn record_window_requested(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        if let Some(payload) = args.payload::<uno_element::tabs::TabViewTabTearOutWindowRequestedEventArgs>() {
+            TEAR_OUT.with(|log| log.borrow_mut().push(format!("window:{}", payload.items.len())));
+        }
+    }
+    extern "C" fn record_tear_out(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        if let Some(payload) = args.payload::<uno_element::tabs::TabViewTabTearOutRequestedEventArgs>() {
+            TEAR_OUT.with(|log| log.borrow_mut().push(format!("tearout:{}:{}", payload.items.len(), payload.new_window_id)));
+        }
+    }
+    extern "C" fn record_dropping(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        if let Some(payload) = args.payload_mut::<uno_element::tabs::TabViewExternalTornOutTabsDroppingEventArgs>() {
+            payload.allow_drop = payload.drop_index >= 0;
+            TEAR_OUT.with(|log| log.borrow_mut().push(format!("dropping:{}", payload.drop_index)));
+        }
+    }
+    extern "C" fn record_dropped(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        if let Some(payload) = args.payload::<uno_element::tabs::TabViewExternalTornOutTabsDroppedEventArgs>() {
+            TEAR_OUT.with(|log| log.borrow_mut().push(format!("dropped:{}", payload.drop_index)));
+        }
+    }
+    let (_root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2"]);
+    for (event, handler) in [
+        (uno_meta::tables::EVENT_TABVIEW_TABTEAROUTWINDOWREQUESTED, record_window_requested as uno_element::RoutedEventHandlerFn),
+        (uno_meta::tables::EVENT_TABVIEW_TABTEAROUTREQUESTED, record_tear_out as uno_element::RoutedEventHandlerFn),
+        (uno_meta::tables::EVENT_TABVIEW_EXTERNALTORNOUTTABSDROPPING, record_dropping as uno_element::RoutedEventHandlerFn),
+        (uno_meta::tables::EVENT_TABVIEW_EXTERNALTORNOUTTABSDROPPED, record_dropped as uno_element::RoutedEventHandlerFn),
+    ] {
+        UIElement::add_handler(&tab_view, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+    }
+    uno_element::tabs::tab_view::raise_tab_tear_out_window_requested(
+        &tab_view,
+        vec![Value::Object(tabs[0].clone())],
+        vec![tabs[0].clone()],
+    );
+    uno_element::tabs::tab_view::raise_tab_tear_out_requested(
+        &tab_view,
+        vec![Value::Object(tabs[0].clone())],
+        vec![tabs[0].clone()],
+        7,
+    );
+    assert!(uno_element::tabs::tab_view::raise_external_torn_out_tabs_dropping(
+        &tab_view,
+        vec![Value::Object(tabs[1].clone())],
+        vec![tabs[1].clone()],
+        1,
+    ));
+    assert!(!uno_element::tabs::tab_view::raise_external_torn_out_tabs_dropping(
+        &tab_view,
+        vec![Value::Object(tabs[1].clone())],
+        vec![tabs[1].clone()],
+        -1,
+    ));
+    uno_element::tabs::tab_view::raise_external_torn_out_tabs_dropped(
+        &tab_view,
+        vec![Value::Object(tabs[1].clone())],
+        vec![tabs[1].clone()],
+        1,
+    );
+    let log = TEAR_OUT.with(|log| log.borrow().clone());
+    assert_eq!(log, vec!["window:1", "tearout:1:7", "dropping:1", "dropping:-1", "dropped:1"]);
+    assert_eq!(uno_element::ItemCollection::size(&TabView::tab_items(&tab_view)), 2, "tear-out args do not remove tabs or open windows");
 }
