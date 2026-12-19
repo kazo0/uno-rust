@@ -516,6 +516,40 @@ fn range_base_rejects_nan_and_infinity_and_has_winui_defaults() {
 }
 
 thread_local! {
+    static OTHER_RANGE: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+/// A ValueChanged handler that writes an out-of-range Value on a different RangeBase.
+extern "C" fn write_other_range(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(other) = OTHER_RANGE.with(|other| other.borrow().clone()) {
+        set(&other, PROP_RANGEBASE_VALUE, 200.0);
+    }
+}
+
+/// WR-02 regression: the SetDoubleValueHelper bypass is scoped to the object being written, so
+/// a handler that runs during one RangeBase's raw write still has its write to another clamped.
+#[test]
+fn raw_write_bypass_does_not_leak_to_another_range_base() {
+    let other = range_base();
+    set(&other, PROP_RANGEBASE_MAXIMUM, 100.0);
+    OTHER_RANGE.with(|slot| *slot.borrow_mut() = Some(other.clone()));
+
+    let range = RangeBase::create_with_vtable(TypeIndex(TYPE_RANGEBASE), RangeBase::class_vtable());
+    set(&range, PROP_RANGEBASE_MAXIMUM, 10.0);
+    set(&range, PROP_RANGEBASE_VALUE, 5.0);
+    UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), write_other_range, std::ptr::null_mut(), None, false);
+    // A contracting Minimum raw-writes Maximum and Value; ValueChanged runs inside that write.
+    set(&range, PROP_RANGEBASE_MINIMUM, 20.0);
+    OTHER_RANGE.with(|slot| *slot.borrow_mut() = None);
+
+    assert_eq!(values(&range), (20.0, 20.0, 20.0));
+    assert_eq!(RangeBase::value(&other), 100.0, "the other RangeBase's Value is clamped to its Maximum");
+    // Its uncoerced value was recorded too: expanding Maximum re-coerces to the requested 200.
+    set(&other, PROP_RANGEBASE_MAXIMUM, 300.0);
+    assert_eq!(RangeBase::value(&other), 200.0);
+}
+
+thread_local! {
     static OVERRIDE_CALLS: RefCell<Vec<(&'static str, f64, f64)>> = const { RefCell::new(Vec::new()) };
 }
 

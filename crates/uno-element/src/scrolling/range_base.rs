@@ -31,8 +31,6 @@
 //! `OnCreateAutomationPeer` (:185-208) returns a `RangeBaseAutomationPeer`
 //! (`range_base_automation_peer.rs`).
 
-use std::cell::Cell;
-
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -97,6 +95,11 @@ impl RangeBaseOverrides {
 pub(crate) struct RangeBaseData {
     /// `m_uncoercedValue`: the last requested `Value` before clamping.
     uncoerced_value: f64,
+    /// Depth of `SetDoubleValueHelper` writes in progress on this object: they bypass its
+    /// coercion. Per object, so a handler writing another RangeBase is still coerced.
+    /// ponytail: a handler re-writing this same object during its own raw write still bypasses
+    /// (WinUI's bypass is per call); track the bypassed call itself if that case shows up.
+    raw_write_depth: u32,
     /// A subclass's own state (`ScrollBar`'s template parts), since `ControlData::extra`
     /// holds this struct.
     pub(crate) subclass: Option<Box<dyn std::any::Any>>,
@@ -114,11 +117,6 @@ pub(crate) fn with_subclass_data<T: 'static, R>(object: &DependencyObject, f: im
                 .map(f)
         })
         .flatten()
-}
-
-thread_local! {
-    /// Depth of `SetDoubleValueHelper` writes in progress: they bypass the coercion.
-    static RAW_WRITES: Cell<u32> = const { Cell::new(0) };
 }
 
 fn create_range_base(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -155,7 +153,7 @@ fn set_uncoerced(object: &DependencyObject, value: f64) {
 /// `SetDoubleValueHelper(nullptr, ...)` (RangeBase.cpp:18-48): a write at the property's
 /// current base source that skips `CRangeBase::SetValue`.
 fn set_raw(object: &DependencyObject, property: u32, value: f64) {
-    RAW_WRITES.with(|depth| depth.set(depth.get() + 1));
+    let _raw = RawWriteGuard::enter(object);
     let property = PropertyIndex(property);
     let _ = match object.base_value_source(property) {
         source @ (BaseSource::Style | BaseSource::BuiltInStyle) => {
@@ -169,11 +167,41 @@ fn set_raw(object: &DependencyObject, property: u32, value: f64) {
         }
         _ => object.set_value(property, Value::F64(value)),
     };
-    RAW_WRITES.with(|depth| depth.set(depth.get() - 1));
 }
 
-fn raw_write_in_progress() -> bool {
-    RAW_WRITES.with(|depth| depth.get() > 0)
+fn adjust_raw_depth(object: &DependencyObject, enter: bool) {
+    object.class_data_mut::<ControlData, _>(|data| {
+        if let Some(data) = data.extra.as_mut().and_then(|extra| extra.downcast_mut::<RangeBaseData>()) {
+            data.raw_write_depth = if enter { data.raw_write_depth + 1 } else { data.raw_write_depth.saturating_sub(1) };
+        }
+    });
+}
+
+/// Scopes a `set_raw` write to one object and restores the depth on unwind.
+struct RawWriteGuard<'a>(&'a DependencyObject);
+
+impl<'a> RawWriteGuard<'a> {
+    fn enter(object: &'a DependencyObject) -> Self {
+        adjust_raw_depth(object, true);
+        RawWriteGuard(object)
+    }
+}
+
+impl Drop for RawWriteGuard<'_> {
+    fn drop(&mut self) {
+        adjust_raw_depth(self.0, false);
+    }
+}
+
+fn raw_write_in_progress(object: &DependencyObject) -> bool {
+    object
+        .class_data::<ControlData, _>(|data| {
+            data.extra
+                .as_ref()
+                .and_then(|extra| extra.downcast_ref::<RangeBaseData>())
+                .is_some_and(|data| data.raw_write_depth > 0)
+        })
+        .unwrap_or(false)
 }
 
 /// `CoerceAndSetValue` (RangeBase.cpp:50-63): the uncoerced value clamped to `[min, max]`.
@@ -205,7 +233,7 @@ fn range_base_validate_set(object: &DependencyObject, property: PropertyIndex, v
 /// contracting range makes first.
 fn range_base_coerce_value(object: &DependencyObject, property: PropertyIndex, value: Value) -> Value {
     let Value::F64(requested) = value else { return value };
-    if raw_write_in_progress() {
+    if raw_write_in_progress(object) {
         return value;
     }
     match property.0 {
@@ -301,7 +329,7 @@ fn range_base_property_changed(object: &DependencyObject, change: &PropertyChang
             &range, old, new,
         ),
     }
-    if property != PROP_RANGEBASE_VALUE && !raw_write_in_progress() {
+    if property != PROP_RANGEBASE_VALUE && !raw_write_in_progress(object) {
         let (min, max) = (get(object, PROP_RANGEBASE_MINIMUM), get(object, PROP_RANGEBASE_MAXIMUM));
         coerce_and_set_value(object, min, max);
     }
@@ -332,7 +360,7 @@ impl RangeBase {
     ) -> Strong<DependencyObject> {
         let range = create_control_with(type_index, vtable);
         range.class_data_mut::<ControlData, _>(|data| {
-            data.extra = Some(Box::new(RangeBaseData { uncoerced_value: 0.0, subclass }));
+            data.extra = Some(Box::new(RangeBaseData { uncoerced_value: 0.0, raw_write_depth: 0, subclass }));
         });
         range
     }
