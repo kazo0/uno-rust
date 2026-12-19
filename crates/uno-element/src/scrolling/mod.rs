@@ -14,6 +14,8 @@ pub mod repeat_button_automation_peer;
 pub mod scroll_bar;
 pub mod scroll_bar_automation_peer;
 pub(crate) mod scroll_content_presenter_managed;
+pub(crate) mod scroll_fling_simulation;
+pub(crate) mod scroll_velocity_tracker;
 pub mod scroll_viewer;
 pub(crate) mod scroll_wheel_simulation;
 pub mod thumb;

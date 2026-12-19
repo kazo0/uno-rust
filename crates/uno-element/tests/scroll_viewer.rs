@@ -24,7 +24,9 @@ use uno_element::{
     RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
     prepare_frame, window_input,
 };
-use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_RANGE};
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_PRIMARY,
+};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_COLUMNDEFINITION_WIDTH, PROP_CONTROL_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -201,6 +203,81 @@ fn tracer_wheel_notch_scrolls_content_and_raises_final_view_changed() {
     assert_eq!(log.last(), Some(&false), "the motion ends with a final ViewChanged: {log:?}");
     assert!(log[..log.len() - 1].iter().all(|intermediate| *intermediate), "{log:?}");
     assert!(!ScrollViewer::is_wheel_motion_running(&sv), "the Rendering subscription ended (T-07-09)");
+}
+
+// ---- Touch (07-40) ----
+
+/// A touch contact event at `ts_ms` of input time.
+fn touch(kind: InputKind, x: f64, y: f64, ts_ms: f64) -> InputEvent<'static> {
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    if kind != InputKind::PointerUp {
+        flags |= UNO_INPUT_FLAG_IN_CONTACT;
+    }
+    let event = InputEvent::new(kind, (ts_ms * 1_000_000.0) as u64)
+        .with_pointer(1, PointerDeviceKind::Touch, x, y)
+        .with_flags(flags);
+    if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) }
+}
+
+/// A finger drag along `(x, from_y)` to `(x, to_y)` in `steps` moves, timed
+/// `(start_ms, step_ms, rest_ms)`: pressed at `start_ms`, moves `step_ms` apart, lifted at the
+/// last position `rest_ms` after the last move. Returns the release time.
+fn drag(root: &support::TestRoot, (x, from_y, to_y): (f64, f64, f64), steps: u32, (start_ms, step_ms, rest_ms): (f64, f64, f64)) -> f64 {
+    send(root, touch(InputKind::PointerDown, x, from_y, start_ms));
+    for i in 1..=steps {
+        let y = from_y + (to_y - from_y) * f64::from(i) / f64::from(steps);
+        send(root, touch(InputKind::PointerMove, x, y, start_ms + step_ms * f64::from(i)));
+    }
+    let release = start_ms + step_ms * f64::from(steps) + rest_ms;
+    send(root, touch(InputKind::PointerUp, x, to_y, release));
+    release
+}
+
+/// Runs 60 Hz frames until no fling, wheel motion or posted work is left; returns the count.
+fn settle(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>) -> usize {
+    let mut count = 0;
+    loop {
+        frames(root, now, 1);
+        count += 1;
+        if !ScrollViewer::is_fling_running(sv) && !ScrollViewer::is_wheel_motion_running(sv) && !root.has_posted_work() {
+            return count;
+        }
+        assert!(count < 1200, "the motion never settled");
+    }
+}
+
+/// Tracer (07-40 Task 1): a 100 px finger drag (past the start threshold) over a 200 px ScrollViewer on 1,000 px content
+/// moves `VerticalOffset` by 100 through `window_input` and the direct-manipulation seam; a
+/// fast flick then coasts on pump time to `ScrollableHeight` and ends its Rendering subscription.
+#[test]
+fn tracer_touch_drag_scrolls_and_flick_coasts_to_the_extent() {
+    let content = tall_border(180.0, 1000.0);
+    let sv = scroll_viewer(200.0, 200.0, &content);
+    let root = load(&sv);
+    record(&sv);
+    let mut now = 0;
+
+    // Slow drag, resting before the lift: no fling. The first 10 px are the touch start
+    // threshold, absorbed rather than replayed as a delta (Uno #20473), so 110 px of finger
+    // travel scroll 100 px.
+    drag(&root, (100.0, 190.0, 80.0), 22, (1000.0, 16.0, 100.0));
+    settle(&root, &mut now, &sv);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 100.0, "the drag moved the content with the finger");
+    assert_eq!(UIElement::layout_offset(&content).y, -100.0);
+    assert_eq!(view_changed().last(), Some(&false), "the drag ends with a final ViewChanged");
+    assert!(!ScrollViewer::is_fling_running(&sv));
+
+    // Fast flick upwards: 150 px in 40 ms, lifted at once.
+    drag(&root, (100.0, 190.0, 40.0), 5, (3000.0, 8.0, 0.0));
+    assert!(ScrollViewer::is_fling_running(&sv), "the flick launches a fling");
+    let at_release = ScrollViewer::vertical_offset(&sv);
+    let count = settle(&root, &mut now, &sv);
+    assert!(count > 2, "the fling coasts over several frames ({count})");
+    assert!(at_release < 800.0);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), ScrollViewer::scrollable_height(&sv), "the fling stops at the extent");
+    assert_eq!(view_changed().last(), Some(&false));
+    assert!(!ScrollViewer::is_fling_running(&sv), "the fling's Rendering subscription ended (T-07-43)");
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
 }
 
 // ---- Given_ScrollViewer rows ----

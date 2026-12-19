@@ -51,7 +51,7 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_POINTERWHEELCHANGED, PROP_FRAMEWORKELEMENT_HEIGHT,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_POINTERWHEELCHANGED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL,
     PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL, PROP_SCROLLVIEWER_COMPUTEDHORIZONTALSCROLLBARVISIBILITY,
@@ -70,6 +70,7 @@ use crate::content_control::{
     CONTENT_CONTROL_VTABLE, ContentControl, content_control_for_each_child, content_control_validate_set,
 };
 use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
+use crate::direct_manipulation::DmHandlerId;
 use crate::event_manager::add_handler_record;
 use crate::routed_event::EventIndex;
 use crate::scrolling::scroll_content_presenter_managed;
@@ -82,7 +83,7 @@ pub(crate) static SCROLL_VIEWER_VTABLE: ClassVTable = ClassVTable {
     validate_set: Some(content_control_validate_set),
     on_property_changed: Some(scroll_viewer_property_changed),
     for_each_child: Some(content_control_for_each_child),
-    drain_class_data: Some(control_drain_class_data),
+    drain_class_data: Some(scroll_viewer_drain_class_data),
     on_apply_template: Some(scroll_viewer_on_apply_template),
     arrange_override: Some(scroll_viewer_arrange),
     ..ClassVTable::EMPTY
@@ -116,6 +117,8 @@ struct ScrollViewerData {
     has_pending_update: bool,
     pending_horizontal_offset: f64,
     pending_vertical_offset: f64,
+    /// The presenter's direct-manipulation handler (`HookScrollEvents`'s touch half).
+    dm_handler: Option<DmHandlerId>,
 }
 
 thread_local! {
@@ -144,7 +147,24 @@ fn create_scroll_viewer(type_index: TypeIndex) -> Strong<DependencyObject> {
         None,
         false,
     );
+    add_handler_record(&scroll_viewer, EventIndex(EVENT_FRAMEWORKELEMENT_UNLOADED), on_unloaded, std::ptr::null_mut(), None, false);
     scroll_viewer
+}
+
+/// Unregisters the presenter's direct-manipulation handler with the ScrollViewer's state.
+fn scroll_viewer_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
+    if let Some(Some(id)) = with_data(object, |data| data.dm_handler.take()) {
+        scroll_content_presenter_managed::unhook_direct_manipulation(id);
+    }
+    control_drain_class_data(object, out);
+}
+
+/// The presenter's `OnUnloaded` (`ScrollContentPresenter.Managed.cs:215-232`): the presenter
+/// unloads with its ScrollViewer.
+extern "C" fn on_unloaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(presenter) = presenter(sender) {
+        scroll_content_presenter_managed::on_unloaded(&presenter);
+    }
 }
 
 fn get_f64(object: &DependencyObject, property: u32) -> f64 {
@@ -195,7 +215,16 @@ fn scroll_viewer_property_changed(object: &DependencyObject, change: &PropertyCh
 fn scroll_viewer_on_apply_template(scroll_viewer: &Strong<DependencyObject>) {
     let presenter = Control::get_template_child(scroll_viewer, "ScrollContentPresenter")
         .filter(|part| is_assignable_from(TypeIndex(TYPE_SCROLLCONTENTPRESENTER), part.type_index()));
-    with_data(scroll_viewer, |data| data.presenter = presenter.as_ref().map(|p| p.downgrade()));
+    // `HookScrollEvents` (`ScrollContentPresenter.Managed.cs:239-264`): the touch handler moves to
+    // the new presenter.
+    let handler = presenter.as_ref().map(scroll_content_presenter_managed::hook_direct_manipulation);
+    let old = with_data(scroll_viewer, |data| {
+        data.presenter = presenter.as_ref().map(|p| p.downgrade());
+        std::mem::replace(&mut data.dm_handler, handler)
+    });
+    if let Some(Some(old)) = old {
+        scroll_content_presenter_managed::unhook_direct_manipulation(old);
+    }
     // Set the presenter's scrollability before its first measure.
     update_computed_scrollability(scroll_viewer, true);
     update_computed_scrollability(scroll_viewer, false);
@@ -444,6 +473,17 @@ impl ScrollViewer {
     /// The template's `ScrollContentPresenter`, once the template is applied.
     pub fn presenter(scroll_viewer: &DependencyObject) -> Option<Strong<DependencyObject>> {
         presenter(scroll_viewer)
+    }
+
+    /// Whether the presenter's touch fling is subscribed to `CompositionTarget.Rendering`.
+    pub fn is_fling_running(scroll_viewer: &DependencyObject) -> bool {
+        presenter(scroll_viewer).is_some_and(|p| scroll_content_presenter_managed::is_fling_running(&p))
+    }
+
+    /// Whether a touch manipulation, a fling, a wheel motion or an animated scroll owns the
+    /// offsets (`IsInManipulation`).
+    pub fn is_in_manipulation(scroll_viewer: &DependencyObject) -> bool {
+        presenter(scroll_viewer).is_some_and(|p| scroll_content_presenter_managed::is_in_motion(&p))
     }
 
     /// Whether the presenter's wheel motion is subscribed to `CompositionTarget.Rendering`.
