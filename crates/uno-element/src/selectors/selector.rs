@@ -435,6 +435,14 @@ pub fn set_selected_index(
     control: &DependencyObject,
     index: i32,
 ) -> Result<(), PropertyError> {
+    // An explicit -1 cancels a pending index/item even when `SelectedIndex` already reads -1
+    // (`When_Index_Is_Explicitly_Set_To_Negative_After_Out_Of_Range_Value`).
+    if index == -1 {
+        with_state(control, |state| {
+            state.pending_index = None;
+            state.pending_selection = None;
+        });
+    }
     control.set_value(PropertyIndex(PROP_SELECTOR_SELECTEDINDEX), Value::I32(index))
 }
 
@@ -473,11 +481,19 @@ fn on_selected_index_changed(control: &Strong<DependencyObject>, change: &Proper
     };
     let count = item_values(control).len();
     if new_index == -1 {
+        // An explicit -1 cancels any pending index/item (`When_Index_Is_Explicitly_Set_To_Negative_After_Out_Of_Range_Value`).
+        with_state(control, |state| {
+            state.pending_index = None;
+            state.pending_selection = None;
+        });
         request(control, Op::SetIndex(-1));
     } else if count == 0 {
         // No items yet: store the index and apply it when items arrive (`m_selectedIndexValueSetBeforeItemsAvailable`).
         write_property(control, PROP_SELECTOR_SELECTEDINDEX, Value::I32(-1));
-        with_state(control, |state| state.pending_index = Some(new_index));
+        with_state(control, |state| {
+            state.pending_index = Some(new_index);
+            state.pending_selection = None;
+        });
     } else if new_index < -1 || new_index as usize >= count {
         // Out of range while items exist: undo the change (`E_INVALIDARG` in WinUI; a refused
         // property write in this port).
@@ -502,7 +518,10 @@ fn on_selected_item_changed(control: &Strong<DependencyObject>, change: &Propert
     if items.is_empty()
         && control.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMSSOURCE)) == Value::Null
     {
-        with_state(control, |state| state.pending_selection = Some(new_item));
+        with_state(control, |state| {
+            state.pending_selection = Some(new_item);
+            state.pending_index = None;
+        });
         write_property(control, PROP_SELECTOR_SELECTEDITEM, Value::Null);
     } else {
         write_property(control, PROP_SELECTOR_SELECTEDITEM, change.old_value.clone());
@@ -651,16 +670,20 @@ fn revalidate(control: &Strong<DependencyObject>) {
         .iter()
         .filter_map(|value| items.iter().position(|item| item == value))
         .collect();
-    let pending_index = with_state(control, |state| state.pending_index.take()).flatten();
-    let pending_item = with_state(control, |state| state.pending_selection.take()).flatten();
+    let pending_index = with_state(control, |state| state.pending_index).flatten();
+    let pending_item = with_state(control, |state| state.pending_selection.clone()).flatten();
+    // A pending index/item stays pending until the items make it valid
+    // (`When_Index_Is_Out_Of_Range_And_Later_Becomes_Valid`).
     if let Some(index) = pending_index
         && index >= 0
         && (index as usize) < items.len()
     {
+        with_state(control, |state| state.pending_index = None);
         selected = vec![index as usize];
     } else if let Some(item) = pending_item
         && let Some(index) = items.iter().position(|value| *value == item)
     {
+        with_state(control, |state| state.pending_selection = None);
         selected = vec![index];
     }
     apply_selection(control, selected, true);
@@ -884,6 +907,11 @@ pub(crate) fn on_item_clicked(item: &Strong<DependencyObject>, modifiers: u32) {
                 request(&selector, Op::SetIndex(index as i32));
             }
         }
+    }
+    // `ComboBox::OnItemClicked` (ComboBox.custom.cs:287-291): a click selects and closes the
+    // dropdown.
+    if crate::dropdowns::combo_box::is_combo_box(&selector) {
+        crate::dropdowns::combo_box::on_item_clicked(&selector);
     }
 }
 

@@ -55,6 +55,7 @@ use uno_anim::{ClockState, Storyboard, register_completed_callback, unregister_c
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_meta::tables::{
+    PROP_STORYBOARD_TARGETNAME, PROP_STORYBOARD_TARGETPROPERTY,
     PROP_VISUALSTATEMANAGER_CUSTOMVISUALSTATEMANAGER, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS,
     TYPE_VISUALSTATEMANAGER,
 };
@@ -705,7 +706,72 @@ pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Str
             stack.extend(Storyboard::children(&timeline));
         }
     }
+    // WinUI's storyboard ignores a timeline whose target element or property does not resolve
+    // in the template namescope (the ComboBox Disabled state targets the deferred
+    // `HeaderContentPresenter` stub, which has no `Foreground`) instead of failing the whole
+    // storyboard; drop those timelines before starting.
+    prune_unresolved_timelines(storyboard, root);
     let _ = Storyboard::begin_with_first_frame(storyboard);
+}
+
+/// Removes from `storyboard` (and its nested storyboards) every timeline whose
+/// `Storyboard.TargetName`/`TargetProperty` cannot resolve on the template namescope, recording
+/// the same strict-mode diagnostic the animation begin would have.
+fn prune_unresolved_timelines(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+    let mut stack = vec![storyboard.clone()];
+    while let Some(parent) = stack.pop() {
+        for child in Storyboard::children(&parent) {
+            if let Some((name, path)) = storyboard_target_parts(&child) {
+                match namescope::find_name(root, &name) {
+                    None => {
+                        record(
+                            DiagnosticKind::StoryboardTargetUnresolved,
+                            &child,
+                            None,
+                            &name,
+                            "Storyboard.TargetName did not resolve in the namescope",
+                        );
+                        let _ = Storyboard::remove_child(&parent, &child);
+                        continue;
+                    }
+                    Some(target) => {
+                        let property_name = path
+                            .rsplit('.')
+                            .next()
+                            .unwrap_or(&path)
+                            .trim_start_matches('(')
+                            .trim_end_matches(')');
+                        if property_by_name(target.type_index(), property_name).is_none() {
+                            record(
+                                DiagnosticKind::StoryboardTargetUnresolved,
+                                &child,
+                                None,
+                                &path,
+                                "Storyboard.TargetProperty did not resolve on the target",
+                            );
+                            let _ = Storyboard::remove_child(&parent, &child);
+                            continue;
+                        }
+                    }
+                }
+            }
+            stack.push(child);
+        }
+    }
+}
+
+/// The timeline's `(TargetName, TargetProperty)` when it names a target through the template
+/// namescope (`None` for a timeline that uses an object target or inherits nothing).
+fn storyboard_target_parts(timeline: &DependencyObject) -> Option<(String, String)> {
+    let name = match timeline.get_value(PropertyIndex(PROP_STORYBOARD_TARGETNAME)) {
+        Value::Str(name) if !name.is_empty() => name.to_string(),
+        _ => return None,
+    };
+    let property = match timeline.get_value(PropertyIndex(PROP_STORYBOARD_TARGETPROPERTY)) {
+        Value::Str(property) if !property.is_empty() => property.to_string(),
+        _ => return None,
+    };
+    Some((name, property))
 }
 
 // ---- State triggers -------------------------------------------------------------------------

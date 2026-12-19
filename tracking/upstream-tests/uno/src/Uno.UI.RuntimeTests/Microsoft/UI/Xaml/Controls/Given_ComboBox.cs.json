@@ -1,0 +1,176 @@
+{
+  "blob": "459370aafdc43ab01df6f48e1b9a7f637dd4df1d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ComboBox.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:counts ItemTemplate creation and binding through Uno's test CounterGrid resources and UseTemplatePooling; the port has no template-pool counters",
+      "name": "Check_Creation_Count_Few_Items"
+    },
+    {
+      "disposition": "n/a:asserts fewer than 30 of 500 item templates are created in the virtualising CarouselPanel; the port has no CarouselPanel (deferred-v2) and falls back to a StackPanel items panel",
+      "name": "Check_Creation_Count_Many_Items"
+    },
+    {
+      "disposition": "n/a:uses the test's custom MeasureCountCarouselPanel ItemsPanel and counts its measure/arrange calls; CarouselPanel is deferred-v2",
+      "name": "Check_Dropdown_Measure_Count"
+    },
+    {
+      "disposition": "n/a:sets Binding paths (ItemsSource, TwoWay SelectedItem) against an anonymous DataContext object and clears it; not expressible with the port's Value-typed binding sources",
+      "name": "When_Binding_Change"
+    },
+    {
+      "disposition": "n/a:asserts the Fluent ComboBox PlaceholderTextBlock's ThemeResource foreground (#9E000000 / #C5FFFFFF) after a theme change; uno-element tests have no embedded Fluent corpus (the template contract suite covers the style)",
+      "name": "When_CB_Fluent_And_Theme_Changed"
+    },
+    {
+      "disposition": "n/a:uses ObservableCollection.BatchUpdate to raise a Reset notification; the port's collection-change bridge is ItemCollection/ObservableVector (no INotifyCollectionChanged batch Reset)",
+      "name": "When_Collection_Reset"
+    },
+    {
+      "disposition": "n/a:asserts an item container's DataContextChanged never reports the parent StackPanel's DataContext across close/reopen and ItemsSource replacement; the port's container DataContext inheritance through the popup item generation is not implemented",
+      "name": "When_ComboBoxItem_DataContext_Cleared"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_Constrained_By_Parent"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_IsTextSearchEnabled_DropDown_Closed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_IsTextSearchEnabled_DropDown_Opened"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_MinWidth"
+    },
+    {
+      "disposition": "n/a:upstream [Ignore]d (issue 25835: the dropdown does not bring the selected item into view on open) and needs the same dropdown scrolling",
+      "name": "When_ComboBox_Opened_With_Selection_ScrollIntoView"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_Popup_Dismissed"
+    },
+    {
+      "disposition": "n/a:asserts the selected item is scrolled fully into view inside the dropdown's ScrollViewer via SelectedIndex; needs BringIntoView scrolling in the CarouselPanel/virtualising dropdown",
+      "name": "When_ComboBox_ScrollIntoView_SelectedIndex"
+    },
+    {
+      "disposition": "n/a:asserts the selected item is scrolled fully into view inside the dropdown's ScrollViewer; needs BringIntoView scrolling in the CarouselPanel/virtualising dropdown",
+      "name": "When_ComboBox_ScrollIntoView_SelectedItem"
+    },
+    {
+      "disposition": "n/a:asserts the dropdown ScrollViewer's VerticalOffset survives a child InvalidateArrange; needs ScrollViewer.ChangeView and the virtualising CarouselPanel dropdown",
+      "name": "When_ComboPopup_Rearrange_ScrollShouldNotReset"
+    },
+    {
+      "disposition": "n/a:uses a test-only PopupPlacementComboBox subclass (DesiredPlacement/VerticalOffset/ApplyPlacement) around an Uno popup placement sample",
+      "name": "When_Customized_Popup_Placement"
+    },
+    {
+      "disposition": "n/a:builds a binding DataTemplate that names generated TextBlocks and asserts FindName across a Reset; needs the template binding/FindName reset path",
+      "name": "When_Full_Collection_Reset"
+    },
+    {
+      "disposition": "n/a:uses the Uno-only DropDownPlacement API (ComboBox.Uno.cs SetDropDownPreferredPlacement) which is not in WinUI; the port follows WinUI placement",
+      "name": "When_Header_Or_Description_DropDown_Aligns_With_Background"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Index_Is_Explicitly_Set_To_Negative_After_Out_Of_Range_Value"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Index_Is_Out_Of_Range_And_Later_Becomes_Valid"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Index_Set_Negative_Out_Of_Range_When_Items_Do_Not_Exist"
+    },
+    {
+      "disposition": "n/a:asserts ArgumentException on a negative out-of-range SelectedIndex write; the port's Selector reverts the write instead (08-07 selection model)",
+      "name": "When_Index_Set_Negative_Out_Of_Range_When_Items_Exist"
+    },
+    {
+      "disposition": "n/a:asserts ArgumentException on an out-of-range SelectedIndex write; the port's Selector reverts the write instead (08-07 selection model)",
+      "name": "When_Index_Set_Out_Of_Range_When_Items_Exist"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Index_Set_With_No_Items_Repeated"
+    },
+    {
+      "disposition": "n/a:the EditableText template part is a TextBox (ported by plan 08-04 in parallel; this worktree has no TextBox type), so the row's EditableText.Visibility assert cannot run",
+      "name": "When_IsEditable_False"
+    },
+    {
+      "disposition": "n/a:the EditableText template part is a TextBox (ported by plan 08-04 in parallel; this worktree has no TextBox type), so the row's EditableText.Visibility assert cannot run",
+      "name": "When_IsEditable_False_Changes_To_True"
+    },
+    {
+      "disposition": "n/a:the EditableText template part is a TextBox (ported by plan 08-04 in parallel; this worktree has no TextBox type), so the row's EditableText.Visibility assert cannot run",
+      "name": "When_IsEditable_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Items_Are_Enum_Values"
+    },
+    {
+      "disposition": "n/a:upstream [Ignore]d: the popup is not rendered in the screenshots",
+      "name": "When_Mouse_Opened_And_Closed"
+    },
+    {
+      "disposition": "n/a:upstream [Ignore]d: the popup is not rendered in the screenshots (wraps When_Mouse_Opened_And_Closed with UseUwpStyles)",
+      "name": "When_Mouse_Opened_And_Closed_Uwp"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PointerWheel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Popup_Open_Tabbed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ReOpened_Remains_Selected_VisualState"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Recycling_Explicit_Items"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SelectedItem_Active_VisualState"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SelectedItem_Set_Before_ItemsSource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SelectedItem_Set_Then_SelectedIndex_Then_ItemsSource"
+    },
+    {
+      "disposition": "n/a:builds an ItemsControl DataTemplate containing a ComboBox with TwoWay SelectedItem/ItemsSource bindings to a view model",
+      "name": "When_SelectedItem_TwoWay_Binding"
+    },
+    {
+      "disposition": "n/a:binds TwoWay SelectedItem to a view model that counts getters/setters and clears the DataContext",
+      "name": "When_SelectedItem_TwoWay_Binding_Clear"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tabbed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tap_Twice"
+    }
+  ]
+}

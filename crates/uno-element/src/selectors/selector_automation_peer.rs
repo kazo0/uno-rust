@@ -170,7 +170,7 @@ pub(crate) fn selection_pattern_applicable(owner: &DependencyObject) -> bool {
 }
 
 /// `SelectorAutomationPeer::GetPatternCore` (:55-76).
-fn selector_get_pattern_core(peer: &Peer, pattern: i64) -> R<Option<Peer>> {
+pub(crate) fn selector_get_pattern_core(peer: &Peer, pattern: i64) -> R<Option<Peer>> {
     if pattern == PATTERN_SELECTION {
         let owner = FrameworkElementAutomationPeer::owner(peer)?;
         if selection_pattern_applicable(&owner) {
@@ -242,7 +242,7 @@ fn item_index(peer: &Peer) -> R<(Strong<DependencyObject>, usize)> {
 }
 
 /// `SelectorItemAutomationPeer::IsSelectedImpl`.
-fn item_is_selected(peer: &Peer) -> R<bool> {
+pub(crate) fn item_is_selected(peer: &Peer) -> R<bool> {
     let owner = item_owner(peer)?;
     Ok(SelectorItem::is_selected(&owner))
 }
@@ -258,7 +258,7 @@ fn item_select(peer: &Peer) -> R<()> {
 }
 
 /// `SelectorItemAutomationPeer::AddToSelectionImpl`.
-fn item_add_to_selection(peer: &Peer) -> R<()> {
+pub(crate) fn item_add_to_selection(peer: &Peer) -> R<()> {
     let (selector, index) = item_index(peer)?;
     if matches!(
         selector::selection_mode(&selector),
@@ -273,7 +273,7 @@ fn item_add_to_selection(peer: &Peer) -> R<()> {
 }
 
 /// `SelectorItemAutomationPeer::RemoveFromSelectionImpl`.
-fn item_remove_from_selection(peer: &Peer) -> R<()> {
+pub(crate) fn item_remove_from_selection(peer: &Peer) -> R<()> {
     let (selector, index) = item_index(peer)?;
     if selector::selected_indices(&selector).contains(&index) {
         selector::request_toggle(&selector, index);
@@ -282,7 +282,7 @@ fn item_remove_from_selection(peer: &Peer) -> R<()> {
 }
 
 /// `SelectorItemAutomationPeer::get_SelectionContainerImpl`.
-fn item_selection_container(peer: &Peer) -> R<Option<Peer>> {
+pub(crate) fn item_selection_container(peer: &Peer) -> R<Option<Peer>> {
     let owner = item_owner(peer)?;
     Ok(selector::parent_selector(&owner)
         .and_then(|selector| FrameworkElementAutomationPeer::from_element(&selector)))

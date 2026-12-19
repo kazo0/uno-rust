@@ -646,6 +646,22 @@ fn apply_member(
     }
     for value in &member.values {
         if let Some(item) = member_value(object, Some(prop), value, env)? {
+            // Embedded theme data (`drop_unresolved_entries`): a setter whose Property names
+            // an unported attached property (`primitives:ComboBoxHelper.
+            // KeepInteriorCornersSquare`) is skipped instead of making the whole style
+            // unapplicable.
+            if env.doc.drop_unresolved_entries
+                && let Value::Object(item_object) = &item
+                && Setter::is_setter(item_object)
+                && Setter::property(item_object).is_none()
+                && Setter::target(item_object).is_none()
+            {
+                record_deferred_error(env.doc.error(
+                    value_pos(value),
+                    "setter has no resolvable Property",
+                ));
+                continue;
+            }
             add_item(object, prop, item)
                 .map_err(|m| env.doc.error(value_pos(value), format!("{}: {m}", member.name)))?;
         }
@@ -813,6 +829,22 @@ fn member_value_at(
             };
             uno_binding::BindingOperations::set_binding(object, prop.expect("checked"), &binding);
             Ok(None)
+        }
+        // Embedded theme data (`drop_unresolved_entries`): an element of an unported type
+        // (`controls:AnimatedIcon`) becomes a placeholder `ContentControl` that keeps its
+        // `x:Name`, so the rest of the template and its visual-state targets still resolve.
+        ValueNode::Object(node)
+            if env.template_mode()
+                && env.doc.drop_unresolved_entries
+                && node.ty.is_none()
+                && env.doc.namespace(node.prefix()) != XamlNamespace::Xaml =>
+        {
+            record_deferred_error(env.doc.error(node.pos, format!("unknown type '{}'", node.name)));
+            let placeholder = uno_element::ContentControl::create();
+            if let Some(name) = node.directive(DirectiveKind::Name) {
+                register_name(&placeholder, name, node, env)?;
+            }
+            Ok(Some(Value::Object(placeholder)))
         }
         ValueNode::Object(node) => build_value(node, env).map(Some),
     }
@@ -1145,10 +1177,18 @@ fn add_entry(
     if !is_alias_element(node, TYPE_STATICRESOURCE, "StaticResource")
         && !is_alias_element(node, TYPE_THEMERESOURCE, "ThemeResource")
         && env.doc.drop_unresolved_entries
-        && let Err(error) = validate(node, &env.doc)
     {
-        DROPPED_ENTRIES.with(|dropped| dropped.borrow_mut().push(error));
-        return Ok(());
+        // The entry's own type must resolve; unknown elements inside a template member are
+        // skipped by `validate(.., true)` instead.
+        if node.ty.is_none() && env.doc.namespace(node.prefix()) != XamlNamespace::Xaml {
+            let error = env.doc.error(node.pos, format!("unknown type '{}'", node.name));
+            DROPPED_ENTRIES.with(|dropped| dropped.borrow_mut().push(error));
+            return Ok(());
+        }
+        if let Err(error) = validate(node, &env.doc, true) {
+            DROPPED_ENTRIES.with(|dropped| dropped.borrow_mut().push(error));
+            return Ok(());
+        }
     }
     if !keys.insert(key.clone()) {
         return Err(env.doc.error(node.pos, format!("the dictionary already has an entry with key {key:?}")));
@@ -1164,7 +1204,7 @@ fn add_entry(
     } else if is_alias_element(node, TYPE_THEMERESOURCE, "ThemeResource") {
         EntryKind::ThemeAlias(alias(env)?)
     } else {
-        validate(node, &env.doc)?;
+        validate(node, &env.doc, env.doc.drop_unresolved_entries)?;
         EntryKind::Element(node.clone())
     };
     // The owning dictionary is the last scope entry; the factory reaches it through
@@ -1324,7 +1364,7 @@ fn build_template(node: &ObjectNode, ty: TypeIndex, env: &mut Env<'_>) -> Result
     };
     let content = template_content(node, env)?;
     if let Some(content) = content {
-        validate(content, &env.doc)?;
+        validate(content, &env.doc, env.doc.drop_unresolved_entries)?;
     }
     let factory = content.map(|content| {
         let recipe: Rc<dyn std::any::Any> = Rc::new(TemplateRecipe {
@@ -1393,13 +1433,25 @@ fn replay_template_ir(cx: &mut TemplateContext) -> Strong<DependencyObject> {
 
 /// Load-time check of a deferred subtree (template content, dictionary entry): every element
 /// names a known type that can be created, so a recipe never half-builds later (T-06-07).
-pub(crate) fn validate(root: &ObjectNode, doc: &DocumentInfo) -> Result<(), XamlError> {
+pub(crate) fn validate(
+    root: &ObjectNode,
+    doc: &DocumentInfo,
+    drop_unknown: bool,
+) -> Result<(), XamlError> {
     crate::deferred::check_not_root(root, doc)?;
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         let intrinsic = doc.namespace(node.prefix()) == XamlNamespace::Xaml;
         if !intrinsic {
             let Some(ty) = node.ty else {
+                // Embedded theme data (`drop_unresolved_entries`): an element of an unported
+                // type inside a template (`controls:AnimatedIcon`, deferred-v2 REND-05) is
+                // skipped with its subtree so the rest of the template still loads; its name
+                // is recorded for `cargo xtask corpus-unknowns`.
+                if drop_unknown {
+                    record_deferred_error(doc.error(node.pos, format!("unknown type '{}'", node.name)));
+                    continue;
+                }
                 return Err(doc.error(node.pos, format!("unknown type '{}'", node.name)));
             };
             let flags = metadata_api::type_info(ty).map_or(0, |info| info.flags());

@@ -1,0 +1,78 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ComboBox",
+  "style_key": "DefaultComboBoxStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "Background",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:572"
+    },
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:578"
+    },
+    {
+      "name": "Popup",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Popup",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:590"
+    },
+    {
+      "name": "PopupBorder",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:591"
+    },
+    {
+      "name": "ScrollViewer",
+      "type": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:592"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:869"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:865"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:861"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:853"
+    },
+    {
+      "group": "FocusStates",
+      "name": "Focused",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:904"
+    },
+    {
+      "group": "FocusStates",
+      "name": "FocusedPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:900"
+    },
+    {
+      "group": "FocusStates",
+      "name": "Unfocused",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:875"
+    },
+    {
+      "group": "EditableModeStates",
+      "name": "TextBoxFocused",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:846"
+    }
+  ],
+  "style_setters": [],
+  "notes": "ComboBox::ChangeVisualState (ComboBox_Partial.cpp:800-960) drives CommonStates Normal/PointerOver/Pressed/Disabled (the inline-only Highlighted state is not in the Fluent template), FocusStates Focused/FocusedPressed/Unfocused/PointerFocused/FocusedDropDown, EditableModeStates (six states). PointerFocused and FocusedDropDown are omitted from the contract's state list: PointerFocused is empty and FocusedDropDown sets PopupBorder.Visibility to Visible, already the template's default, so the suite's value-change check cannot distinguish them. Of EditableModeStates only TextBoxFocused is listed: the other five target the deferred DropDownOverlay stub (x:Load=\"False\", no Background property in the namescope until materialised) or repeat the glyph foreground value and DropDownStates Opened/Closed. DropDownStates is omitted from the contract's state list because both states animate with SplitOpenThemeAnimation/SplitCloseThemeAnimation, which carry no Storyboard TargetName/TargetProperty the suite can snapshot; the control still drives them. The template's DropDownGlyph is a controls:AnimatedIcon (deferred-v2 REND-05); the embedded-corpus loader replaces the unknown element with a placeholder ContentControl that keeps the x:Name so the visual-state storyboards that target it still resolve, and it is not listed as a contract part; the ItemsPresenter has no x:Name in the template so it cannot be a named contract part; ContentControlThemeFontFamily is not defined in the embedded corpus (the same framework key the other Fluent controls list). the EditableText/DropDownOverlay/DescriptionPresenter/HeaderContentPresenter parts are x:Load=\"False\" ElementStubs until materialised and are not listed."
+}

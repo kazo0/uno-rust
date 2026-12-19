@@ -35,8 +35,8 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
     EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTROL_ISENABLED,
-    PROP_SELECTORITEM_ISSELECTED, PROP_UIELEMENT_VISIBILITY, TYPE_GRIDVIEWITEM,
-    TYPE_LISTVIEWITEM, TYPE_SELECTORITEM,
+    PROP_SELECTORITEM_ISSELECTED, PROP_UIELEMENT_VISIBILITY, TYPE_COMBOBOXITEM,
+    TYPE_GRIDVIEWITEM, TYPE_LISTVIEWITEM, TYPE_SELECTORITEM,
 };
 use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
@@ -58,6 +58,9 @@ use crate::visual_state_manager::VisualStateManager;
 struct SelectorItemData {
     pointer_over: bool,
     pressed: bool,
+    /// `ComboBoxItem.m_appearSelected`: a keyboard-navigated or search-result item shown
+    /// selected without being the selection.
+    appear_selected: Option<bool>,
 }
 
 static SELECTOR_ITEM_OVERRIDES: ControlOverrides = ControlOverrides {
@@ -150,9 +153,29 @@ fn is_list_view_item(item: &DependencyObject) -> bool {
         || is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index())
 }
 
+/// The item's pointer state `(pointer_over, pressed)` (the `ComboBoxItem` state walk reads it).
+pub(crate) fn pointer_state(item: &DependencyObject) -> (bool, bool) {
+    with_data(item, |data| (data.pointer_over, data.pressed)).unwrap_or((false, false))
+}
+
+/// `ComboBoxItem.OverrideSelectedVisualState` / `ClearSelectedVisualState`.
+pub(crate) fn set_appear_selected(item: &DependencyObject, appear_selected: Option<bool>) {
+    with_data(item, |data| data.appear_selected = appear_selected);
+}
+
+/// `ComboBoxItem.m_appearSelected`.
+pub(crate) fn appear_selected(item: &DependencyObject) -> Option<bool> {
+    with_data(item, |data| data.appear_selected).flatten()
+}
+
 /// `ChangeVisualState(useTransitions)` for the item. Public so tests and the item controls can
 /// resync the template states after a property change.
 pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: bool) {
+    // `ComboBoxItem` has its own state walk (`ComboBoxItem.cs`).
+    if is_assignable_from(TypeIndex(TYPE_COMBOBOXITEM), item.type_index()) {
+        crate::dropdowns::combo_box_item::change_visual_state(item, use_transitions);
+        return;
+    }
     let enabled = is_enabled(item);
     let selected = is_selected(item);
     let (pointer_over, pressed) = with_data(item, |data| (data.pointer_over, data.pressed))
