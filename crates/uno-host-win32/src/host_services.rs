@@ -297,6 +297,14 @@ extern "C" fn on_launch_uri(_ctx: *mut c_void, ptr: *const u8, len: usize) -> u3
     let Some(uri) = core_str(ptr, len) else {
         return 0;
     };
+    // Defence in depth behind the core's `Launcher` check: `open` on a drive path or a `file:`
+    // URI runs or opens local files (06-REVIEW WR-02).
+    let Some((scheme, _)) = uri.split_once(':') else {
+        return 0;
+    };
+    if scheme.len() < 2 || scheme.eq_ignore_ascii_case("file") {
+        return 0;
+    }
     let file = wide(&uri);
     let verb = wide("open");
     // SAFETY: both strings are NUL-terminated UTF-16 buffers alive for the call.

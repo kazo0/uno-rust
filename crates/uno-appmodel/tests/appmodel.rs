@@ -305,9 +305,24 @@ fn launcher_validates_the_uri_and_calls_the_host() {
     install_fake_host();
     assert_eq!(Launcher::launch_uri_async("https://platform.uno/"), Ok(true));
     assert_eq!(LAUNCHED.with(|l| l.borrow().clone()), vec!["https://platform.uno/".to_string()]);
-    for bad in ["", "no-scheme", "1http://x", "://x"] {
+    for bad in [
+        "",
+        "no-scheme",
+        "1http://x",
+        "://x",
+        // 06-REVIEW WR-02: drive paths and `file:` URIs never reach the host's launcher.
+        "C:\\Windows\\System32\\cmd.exe",
+        "c:/Windows/System32/cmd.exe",
+        "file:///C:/Windows/System32/cmd.exe",
+        "FILE://server/share/x.exe",
+    ] {
         assert!(matches!(Launcher::launch_uri_async(bad), Err(ApiError::InvalidArgument(_))), "{bad}");
     }
+    assert_eq!(
+        LAUNCHED.with(|l| l.borrow().len()),
+        1,
+        "refused URIs are not passed to the host"
+    );
     let file = StorageFile::get_file_from_path_async("C:/apps/demo/LocalState/notes/a.txt").unwrap();
     assert_eq!(Launcher::launch_file_async(&file), Err(not_supported("Launcher.LaunchFileAsync")));
     services::uninstall();
