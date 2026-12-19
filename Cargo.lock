@@ -2255,6 +2255,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "uno-theme-fluent"
+version = "0.0.0"
+dependencies = [
+ "roxmltree",
+ "uno-base",
+ "uno-element",
+ "uno-imaging",
+ "uno-meta",
+ "uno-props",
+ "uno-styling",
+ "uno-xaml",
+]
+
+[[package]]
 name = "uno-types"
 version = "0.0.0"
 

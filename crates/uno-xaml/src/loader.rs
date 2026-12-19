@@ -116,7 +116,7 @@ impl XamlReader {
         install_styling_loader();
         let file = base_uri.unwrap_or(STRING_DOCUMENT);
         let doc = parser::parse_with_options(text, file, options)?;
-        object_writer::write_document(&doc, base_uri, None)
+        object_writer::write_document_with(&doc, base_uri, None, options.drop_unresolved_entries)
     }
 
     /// Loads the XAML file at `uri` (`ms-appx:///...`) from the registered package provider.

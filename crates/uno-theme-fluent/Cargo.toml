@@ -1,0 +1,23 @@
+[package]
+name = "uno-theme-fluent"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+uno-base.workspace = true
+uno-props.workspace = true
+uno-styling.workspace = true
+uno-imaging.workspace = true
+uno-xaml.workspace = true
+
+[build-dependencies]
+# Already a workspace dependency (D-15, plan 06-01); build.rs folds the corpus with it.
+roxmltree.workspace = true
+
+[dev-dependencies]
+uno-meta.workspace = true
+uno-element.workspace = true

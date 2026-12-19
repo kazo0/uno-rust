@@ -540,3 +540,31 @@ fn when_different_control_instances() {
     assert!(ResourceDictionary::contains_key(&control1, &key, Theme::Light, false));
     assert!(!ResourceDictionary::contains_key(&control2, &key, Theme::Light, false));
 }
+
+#[test]
+fn drop_unresolved_entries_leaves_out_an_entry_with_an_unknown_type() {
+    let text = format!(
+        r#"<ResourceDictionary {ROOT_NS}>
+  <SolidColorBrush x:Key="Kept" Color="Red"/>
+  <NotAType x:Key="Gone"/>
+  <Style TargetType="NotAControl"/>
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light"><NotAType x:Key="AlsoGone"/></ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>"#
+    );
+    // The default is a positioned load error.
+    let Err(error) = load_dictionary_from_string(&text, None) else { panic!("unknown type fails by default") };
+    assert!(error.message().contains("NotAType"), "{error}");
+
+    let options = uno_xaml::ParseOptions { drop_unresolved_entries: true, ..uno_xaml::ParseOptions::untrusted() };
+    let loaded = uno_xaml::XamlReader::load_with_options(&text, None, &options).expect("loads with the gaps dropped");
+    let dropped = uno_xaml::take_dropped_entries();
+    let messages: Vec<&str> = dropped.iter().map(|e| e.message()).collect();
+    assert_eq!(dropped.len(), 3, "{messages:?}");
+    assert!(messages[0].contains("NotAType") && messages[1].contains("NotAControl") && messages[2].contains("NotAType"));
+    assert_eq!(color(get(&loaded, "Kept", Theme::Light)), Some(RED));
+    assert!(get(&loaded, "Gone", Theme::Light).is_none());
+    assert!(get(&loaded, "AlsoGone", Theme::Light).is_none());
+    assert!(uno_xaml::take_dropped_entries().is_empty(), "taking drains the list");
+}

@@ -18,6 +18,10 @@ pub struct ParseOptions {
     pub max_depth: usize,
     /// Platform conditional XAML is evaluated for (`PlatformProfile::current()`).
     pub profile: PlatformProfile,
+    /// Embedded theme data only: a dictionary entry whose element names a type that is not
+    /// ported yet (or whose implicit key cannot resolve) is left out of the dictionary instead
+    /// of failing the load. Each dropped entry is reported by `take_dropped_entries`.
+    pub drop_unresolved_entries: bool,
 }
 
 impl ParseOptions {
@@ -30,6 +34,7 @@ impl ParseOptions {
             max_document_bytes: 1024 * 1024,
             max_depth: 128,
             profile: PlatformProfile::current(),
+            drop_unresolved_entries: false,
         }
     }
 

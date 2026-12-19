@@ -33,5 +33,5 @@ pub use markup_extensions::{
 pub use node::{
     DirectiveKind, NamespaceDecl, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode,
 };
-pub use object_writer::take_deferred_errors;
+pub use object_writer::{take_deferred_errors, take_dropped_entries};
 pub use parser::{parse, parse_with_options};

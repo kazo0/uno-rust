@@ -210,10 +210,12 @@ pub(crate) struct DocumentInfo {
     pub(crate) namespaces: Rc<[(String, String)]>,
     /// The URI relative `Source` values resolve against.
     pub(crate) base_uri: Option<Rc<str>>,
+    /// `ParseOptions::drop_unresolved_entries`.
+    pub(crate) drop_unresolved_entries: bool,
 }
 
 impl DocumentInfo {
-    pub(crate) fn new(doc: &XamlDocument, base_uri: Option<&str>) -> Rc<DocumentInfo> {
+    pub(crate) fn new(doc: &XamlDocument, base_uri: Option<&str>, drop_unresolved_entries: bool) -> Rc<DocumentInfo> {
         let namespaces: Vec<(String, String)> = doc
             .namespaces
             .iter()
@@ -223,6 +225,7 @@ impl DocumentInfo {
             file: Rc::from(doc.file.as_str()),
             namespaces: namespaces.into(),
             base_uri: base_uri.map(Rc::from),
+            drop_unresolved_entries,
         })
     }
 
@@ -299,13 +302,23 @@ pub(crate) fn write_document(
     base_uri: Option<&str>,
     into: Option<&Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
+    write_document_with(doc, base_uri, into, false)
+}
+
+/// [`write_document`] with `ParseOptions::drop_unresolved_entries`.
+pub(crate) fn write_document_with(
+    doc: &XamlDocument,
+    base_uri: Option<&str>,
+    into: Option<&Strong<DependencyObject>>,
+    drop_unresolved_entries: bool,
+) -> Result<Strong<DependencyObject>, XamlError> {
     let mut roots = fold(&doc.nodes, &doc.file)?;
     let root = match roots.len() {
         1 => roots.remove(0),
         0 => return Err(XamlError::at(&doc.file, SourcePos::default(), "the document has no root element")),
         _ => return Err(XamlError::at(&doc.file, roots[1].pos, "the document has more than one root element")),
     };
-    let mut env = Env::new(DocumentInfo::new(doc, base_uri));
+    let mut env = Env::new(DocumentInfo::new(doc, base_uri, drop_unresolved_entries));
     if let Some(component) = into {
         let Some(ty) = root.ty else {
             return Err(env.doc.error(root.pos, format!("unknown type '{}'", root.name)));
@@ -1046,7 +1059,21 @@ fn add_entry(
     keys: &mut HashSet<ResourceKey>,
     env: &mut Env<'_>,
 ) -> Result<(), XamlError> {
-    let key = entry_key(node, env)?;
+    let key = match entry_key(node, env) {
+        Err(error) if env.doc.drop_unresolved_entries => {
+            DROPPED_ENTRIES.with(|dropped| dropped.borrow_mut().push(error));
+            return Ok(());
+        }
+        key => key?,
+    };
+    if !is_alias_element(node, TYPE_STATICRESOURCE, "StaticResource")
+        && !is_alias_element(node, TYPE_THEMERESOURCE, "ThemeResource")
+        && env.doc.drop_unresolved_entries
+        && let Err(error) = validate(node, &env.doc)
+    {
+        DROPPED_ENTRIES.with(|dropped| dropped.borrow_mut().push(error));
+        return Ok(());
+    }
     if !keys.insert(key.clone()) {
         return Err(env.doc.error(node.pos, format!("the dictionary already has an entry with key {key:?}")));
     }
@@ -1087,6 +1114,14 @@ thread_local! {
     static MATERIALIZING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     /// Errors from work the loader defers past `load` (lazy entries, template instances).
     static DEFERRED_ERRORS: RefCell<Vec<XamlError>> = const { RefCell::new(Vec::new()) };
+    /// Entries left out under `ParseOptions::drop_unresolved_entries`.
+    static DROPPED_ENTRIES: RefCell<Vec<XamlError>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Takes the dictionary entries this thread's loads left out under
+/// `ParseOptions::drop_unresolved_entries`: each is the load error the entry would have raised.
+pub fn take_dropped_entries() -> Vec<XamlError> {
+    DROPPED_ENTRIES.with(|dropped| std::mem::take(&mut *dropped.borrow_mut()))
 }
 
 pub(crate) fn record_deferred_error(error: XamlError) {

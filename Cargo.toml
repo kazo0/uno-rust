@@ -57,6 +57,7 @@ uno-input = { path = "crates/uno-input" }
 roxmltree = "=0.21.3"
 uno-xaml = { path = "crates/uno-xaml" }
 uno-appmodel = { path = "crates/uno-appmodel" }
+uno-theme-fluent = { path = "crates/uno-theme-fluent" }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check
