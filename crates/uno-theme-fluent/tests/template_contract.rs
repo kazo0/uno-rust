@@ -988,6 +988,32 @@ fn when_accent_button_style_has_same_height_as_default() {
     assert_eq!(height(&default_button), height(&accent_button), "ActualHeight should match");
 }
 
+/// Ported from uno@2644c82a6f Given_Button.cs `When_NavigationViewButtonStyles`: both
+/// NavigationView back-button styles share the 40x36 metrics; Small differs only by the right
+/// margin.
+#[test]
+fn when_navigation_view_button_styles() {
+    use uno_meta::tables::PROP_FRAMEWORKELEMENT_MARGIN;
+    let normal = Button::create();
+    set_style(&normal, "NavigationBackButtonNormalStyle");
+    let small = Button::create();
+    set_style(&small, "NavigationBackButtonSmallStyle");
+    let (_queue, _root) = live_stack(&[normal.clone(), small.clone()]);
+    for (button, margin) in [
+        (&normal, Thickness { left: 4.0, top: 2.0, right: 4.0, bottom: 2.0 }),
+        (&small, Thickness { left: 4.0, top: 2.0, right: 0.0, bottom: 2.0 }),
+    ] {
+        let size = UIElement::render_size(button);
+        assert!((size.width - 40.0).abs() <= 0.5, "width should be 40, was {}", size.width);
+        assert!((size.height - 36.0).abs() <= 0.5, "height should be 36, was {}", size.height);
+        assert_eq!(
+            button.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)),
+            Value::Struct(StructValue::Thickness(margin)),
+            "margin"
+        );
+    }
+}
+
 /// The real Fluent ScrollBar (07-17 tracer): a vertical 24x200 bar, 0..100 with ViewportSize 10,
 /// `IndicatorMode=MouseIndicator` (the state whose setters make `VerticalRoot` hit-testable).
 /// Dragging its thumb 50 px down changes `Value` and raises `Scroll(ThumbTrack)` then

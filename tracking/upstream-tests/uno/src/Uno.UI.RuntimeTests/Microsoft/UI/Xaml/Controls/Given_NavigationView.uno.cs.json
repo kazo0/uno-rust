@@ -1,0 +1,36 @@
+{
+  "blob": "c819e77a7311b271e1ceaa7dacb4808b84a3f98a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.uno.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:asserts OperatingSystem.IsTvOS()-specific back-button visibility; the port has no TV platform",
+      "name": "When_BackButtonVisible_Auto_Then_Hidden_Only_On_TV"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NavigationViewItem_Tapped_Multiple_Times_Event_Fires_Each_Time"
+    },
+    {
+      "disposition": "n/a:Uno-only MyNavigationView subclass and MenuItemsHost.ItemsPanelRoot, compiled out for WinUI",
+      "name": "When_NavView"
+    },
+    {
+      "disposition": "n/a:ignored upstream (Failing on CI due to animations); RenderTargetBitmap pixel assertions",
+      "name": "MUX_When_MinimalHierarchicalAndSelectItem_Then_RemoveOverState"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NavigationViewItem_MenuSource_VectorChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NavigationView_MenuItems_Clear"
+    },
+    {
+      "disposition": "n/a:time-based idle assertion (LayoutUpdated count over 500ms Task.Delay while the ItemsRepeater realization cache settles); the headless layout loop is pump-driven, not wall-clock idle",
+      "name": "When_Idle_Then_Layout_Settles"
+    }
+  ]
+}

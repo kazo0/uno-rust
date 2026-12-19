@@ -65,7 +65,7 @@
       "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {
-      "disposition": "awaiting:08-16:loads a Button with the NavigationView back-button styles (NavigationBackButtonNormalStyle/SmallStyle) through XamlReader.Load; the styles now load with the Fluent theme (08-15) and the test belongs with NavigationView completion (08-16)",
+      "disposition": "ported",
       "name": "When_NavigationViewButtonStyles"
     },
     {

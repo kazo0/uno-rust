@@ -57,11 +57,11 @@
       "name": "When_Theme_Changes_NVItem_Foreground"
     },
     {
-      "disposition": "awaiting:08-16:top pane mode and overflow menu",
+      "disposition": "ported",
       "name": "When_TopNav_Resize_SelectedItem_Moves_To_Overflow_Does_Not_Throw"
     },
     {
-      "disposition": "awaiting:08-16:top pane mode and overflow menu",
+      "disposition": "ported",
       "name": "When_TopNav_Select_Overflow_Item_Overflow_Button_Remains"
     }
   ]
