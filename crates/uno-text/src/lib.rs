@@ -32,8 +32,8 @@ pub use text_run_properties::{
     TextRunProperties, TextTrimming, TextWrapping, set_text_scale_factor, text_scale_factor,
 };
 pub use unicode_text::{
-    SHAPING_CACHE_MAX_ENTRIES, SHAPING_CACHE_MAX_GLYPHS, SYMBOLS_FONT, ShapingCache, TextLineInfo,
-    UnicodeText, scale_font_size,
+    SHAPING_CACHE_MAX_ENTRIES, SHAPING_CACHE_MAX_GLYPHS, SYMBOLS_FONT, ShapingCache, TextHighlight,
+    TextLineInfo, UnicodeText, scale_font_size,
 };
 pub use unicode_text_icu::{
     BidiParagraph, BidiRun, FlowDirection, bidi_paragraph, bidi_paragraph_with_base,

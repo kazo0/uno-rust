@@ -31,8 +31,9 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_INLINES, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
     PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
-    PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTLINEBOUNDS, PROP_TEXTBLOCK_TEXTTRIMMING,
-    PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTELEMENT_CHARACTERSPACING, PROP_TEXTELEMENT_FONTFAMILY,
+    PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTHIGHLIGHTERS, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTELEMENT_CHARACTERSPACING,
+    PROP_TEXTELEMENT_FONTFAMILY,
     PROP_TEXTELEMENT_FONTSIZE, PROP_TEXTELEMENT_FONTSTRETCH, PROP_TEXTELEMENT_FONTSTYLE,
     PROP_TEXTELEMENT_FONTWEIGHT, PROP_TEXTELEMENT_FOREGROUND,
     PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED, PROP_TEXTELEMENT_TEXTDECORATIONS, TYPE_FONTFAMILY,
@@ -40,12 +41,14 @@ use uno_meta::tables::{
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
 use uno_text::{
-    FlowDirection, LineStackingStrategy, ShapingCache, TextAlignment, TextLineBounds,
+    FlowDirection, LineStackingStrategy, ShapingCache, TextAlignment, TextHighlight, TextLineBounds,
     TextParagraphProperties, TextRunProperties, TextTrimming, TextWrapping, UnicodeText,
 };
 use uno_types::{RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
+use crate::documents::text_highlighter::TextHighlighter;
+use crate::documents::text_highlighter_collection::TextHighlighterCollection;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::inline_collection::{InlineCollection, create_inline_collection_with_owner};
 use crate::line_break::LineBreak;
@@ -107,6 +110,11 @@ fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {
     object
         .set_value(PropertyIndex(PROP_TEXTBLOCK_INLINES), Value::Object(inlines))
         .expect("TextBlock.Inlines");
+    let highlighters = TextHighlighterCollection::create_with_owner(&object);
+    let _ = object.set_value_internal(
+        PropertyIndex(PROP_TEXTBLOCK_TEXTHIGHLIGHTERS),
+        Value::Object(highlighters),
+    );
     object
 }
 
@@ -133,7 +141,7 @@ fn text_block_property_changed(object: &DependencyObject, change: &PropertyChang
         }
     }
     match change.property.0 {
-        PROP_TEXTBLOCK_FOREGROUND => {
+        PROP_TEXTBLOCK_FOREGROUND | PROP_TEXTBLOCK_TEXTHIGHLIGHTERS => {
             mark_foreground_stale(object);
             UIElement::invalidate_render(object);
         }
@@ -253,6 +261,73 @@ fn foreground_color(element: &DependencyObject, property: u32) -> Color {
         Value::Object(brush) => crate::brush_paint::text_color(&brush),
         _ => 0xFF00_0000,
     }
+}
+
+/// `TextHighlightRenderer.GetDefaultHighlighterBrushes`: the application's
+/// `TextControlHighlighterBackground` / `TextControlHighlighterForeground` resources, falling
+/// back to WinUI's yellow and black.
+fn default_highlighter_brushes(element: &DependencyObject) -> (Color, Color) {
+    let theme = uno_props::theming::effective_theme(element);
+    let resolve = |name: &str, fallback: Color| -> Color {
+        match uno_styling::lookup(element, &uno_styling::ResourceKey::string(name), theme, false) {
+            Some(Value::Object(brush)) => crate::brush_paint::text_color(&brush),
+            _ => fallback,
+        }
+    };
+    (
+        resolve("TextControlHighlighterBackground", 0xFFFF_FF00),
+        resolve("TextControlHighlighterForeground", 0xFF00_0000),
+    )
+}
+
+/// The `TextBlock.TextHighlighters` ranges resolved to colors for the current text
+/// (`UnicodeText.Draw`'s `RangeSlicer` input): out-of-range and empty ranges are ignored and
+/// every range is clamped to the text length in UTF-16 units (T-07-30).
+fn text_highlight_ranges(element: &DependencyObject) -> Vec<TextHighlight> {
+    let collection = match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTHIGHLIGHTERS)) {
+        Value::Object(collection) => collection,
+        _ => return Vec::new(),
+    };
+    let count = TextHighlighterCollection::size(&collection);
+    if count == 0 {
+        return Vec::new();
+    }
+    let text_len = inlines_text(element).encode_utf16().count();
+    if text_len == 0 {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let mut defaults: Option<(Color, Color)> = None;
+    for index in 0..count {
+        let Some(highlighter) = TextHighlighterCollection::get_at(&collection, index) else {
+            continue;
+        };
+        let background = TextHighlighter::background(&highlighter)
+            .map(|brush| crate::brush_paint::text_color(&brush));
+        let foreground = TextHighlighter::foreground(&highlighter)
+            .map(|brush| crate::brush_paint::text_color(&brush));
+        let (default_background, default_foreground) =
+            *defaults.get_or_insert_with(|| default_highlighter_brushes(element));
+        let background = background.unwrap_or(default_background);
+        let foreground = foreground.unwrap_or(default_foreground);
+        for range in TextHighlighter::ranges_of(&highlighter) {
+            if range.length <= 0 || range.start_index < 0 {
+                continue;
+            }
+            let start = (range.start_index as usize).min(text_len);
+            let end = start.saturating_add(range.length as usize).min(text_len);
+            if end <= start {
+                continue;
+            }
+            ranges.push(TextHighlight {
+                start,
+                end,
+                background,
+                foreground,
+            });
+        }
+    }
+    ranges
 }
 
 fn text_alignment(element: &DependencyObject) -> TextAlignment {
@@ -563,14 +638,16 @@ fn text_block_record(
         layout_text_block(element, available);
     }
     let (left, top, _, _) = padding(element);
+    let highlights = text_highlight_ranges(element);
     element.class_data::<TextBlockData, _>(|data| {
         if let Some(layout) = &data.layout {
-            layout.draw(
+            layout.draw_with_highlighters(
                 session,
                 PointF {
                     x: left,
                     y: top,
                 },
+                &highlights,
             );
         }
     });
@@ -594,6 +671,14 @@ impl TextBlock {
     /// The TextBlock's `InlineCollection`.
     pub fn inlines(block: &DependencyObject) -> Strong<DependencyObject> {
         inlines_collection(block)
+    }
+
+    /// The TextBlock's `TextHighlighters` collection (`TextHighlighterCollection`).
+    pub fn text_highlighters(block: &DependencyObject) -> Strong<DependencyObject> {
+        match block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTHIGHLIGHTERS)) {
+            Value::Object(collection) => collection,
+            _ => panic!("a TextBlock always carries its TextHighlighters collection"),
+        }
     }
 
     /// The `Text` property (default empty string).

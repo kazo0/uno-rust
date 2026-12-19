@@ -16,13 +16,15 @@ use serde::Deserialize;
 use uno_base::Strong;
 use uno_element::{
     Border, Bold, Canvas, FontFamily, InlineCollection, Italic, LineBreak, Run, Span, TextBlock,
-    UIElement, UserControl, composition_target,
+    TextHighlighter, TextHighlighterCollection, UIElement, UserControl, composition_target,
 };
+use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_CONTROL_ISTEXTSCALEFACTORENABLED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBLOCK_CHARACTERSPACING, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
     PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
     PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
@@ -32,6 +34,7 @@ use uno_meta::tables::{
     PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED, PROP_UIELEMENT_VISIBILITY,
 };
 use uno_props::{DependencyObject, PropertyChange, SolidColorBrush, StructValue, Value};
+use uno_styling::{Application, ResourceDictionary, ResourceKey};
 use uno_text::{set_text_scale_factor, text_scale_factor};
 use uno_types::{Color, SizeF, Thickness};
 
@@ -1511,4 +1514,147 @@ fn when_width_changes_text_is_not_shaped_again() {
     set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 60.0);
     root.layout().expect("relayout");
     assert!(UIElement::desired_size(&block).height > initial_height);
+}
+
+// --- TextHighlighters (Given_TextBlock.cs) ------------------------------------------------
+
+/// A rendered frame cropped to one element: RGBA8 rows of `width` pixels.
+struct Shot {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+impl Shot {
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let index = ((y * self.width + x) * 4) as usize;
+        [
+            self.rgba[index],
+            self.rgba[index + 1],
+            self.rgba[index + 2],
+            self.rgba[index + 3],
+        ]
+    }
+
+    /// Whether any pixel in `[x0, x1) x [y0, y1)` is within `tolerance` of `argb`.
+    fn has_color(&self, (x0, y0, x1, y1): (u32, u32, u32, u32), argb: u32, tolerance: i32) -> bool {
+        let expected = [
+            (argb >> 16) as u8,
+            (argb >> 8) as u8,
+            argb as u8,
+            (argb >> 24) as u8,
+        ];
+        (y0..y1.min(self.height)).any(|y| {
+            (x0..x1.min(self.width)).any(|x| {
+                self.pixel(x, y)
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, e)| (i32::from(*a) - i32::from(e)).abs() <= tolerance)
+            })
+        })
+    }
+}
+
+/// Lays out and renders `element` at the window origin, cropping to its rendered size.
+fn render_shot(element: &Strong<DependencyObject>, width: f32, height: f32) -> Shot {
+    support::install_committed_fonts();
+    let root = support::TestRoot::new(size(width, height), 1.0);
+    root.set_content(element);
+    root.pump();
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    let snapshot = composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
+    let (full_width, full_height) = snapshot.size_px;
+    let mut target = factory
+        .create_software_target(full_width, full_height)
+        .expect("software target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    let full = target.read_pixels();
+    let render = UIElement::render_size(element);
+    let crop_width = (render.width.round() as u32).min(full_width);
+    let crop_height = (render.height.round() as u32).min(full_height);
+    let mut rgba = Vec::with_capacity((crop_width * crop_height * 4) as usize);
+    for y in 0..crop_height {
+        let start = ((y * full_width) * 4) as usize;
+        rgba.extend_from_slice(&full[start..start + (crop_width * 4) as usize]);
+    }
+    Shot {
+        width: crop_width,
+        height: crop_height,
+        rgba,
+    }
+}
+
+/// Uno `RenderHighlighter`: "MMMMMMMMMM MMMMMMMMMM" in red at 24px with the first word
+/// highlighted, laid out top-left and rendered on its own.
+fn render_highlighter(highlighter: &Strong<DependencyObject>) -> Shot {
+    let block = TextBlock::create();
+    set_family(&block, "Noto Sans");
+    set_font_size(&block, 24.0);
+    set_enum(&block, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    set_enum(&block, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    block
+        .set_value(
+            PropertyIndex(PROP_TEXTBLOCK_FOREGROUND),
+            Value::Object(solid(0xFFFF_0000)),
+        )
+        .expect("Foreground");
+    set_text(&block, "MMMMMMMMMM MMMMMMMMMM");
+    TextHighlighter::add_range(highlighter, 0, 10).expect("range");
+    TextHighlighterCollection::append(&TextBlock::text_highlighters(&block), highlighter)
+        .expect("append highlighter");
+    render_shot(&block, 800.0, 200.0)
+}
+
+/// Uno `When_TextHighlighter_Default_Brushes_Are_Overridden`: WinUI looks the default brushes
+/// up through the application's resources, so an app can restyle them.
+#[test]
+fn when_text_highlighter_default_brushes_are_overridden() {
+    let resources = Application::resources();
+    ResourceDictionary::insert(
+        &resources,
+        ResourceKey::string("TextControlHighlighterBackground"),
+        Value::Object(solid(0xFF00_FF00)),
+    );
+    ResourceDictionary::insert(
+        &resources,
+        ResourceKey::string("TextControlHighlighterForeground"),
+        Value::Object(solid(0xFF00_00FF)),
+    );
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let highlighter = TextHighlighter::create();
+        let shot = render_highlighter(&highlighter);
+        let highlighted = (0, 0, shot.width / 4, shot.height);
+        let unhighlighted = (shot.width * 3 / 4, 0, shot.width, shot.height);
+        assert!(
+            shot.has_color(highlighted, 0xFF00_FF00, 5),
+            "the highlighted range has the overridden Lime background"
+        );
+        assert!(
+            shot.has_color(highlighted, 0xFF00_00FF, 5),
+            "the highlighted range has the overridden Blue foreground"
+        );
+        assert!(
+            !shot.has_color(highlighted, 0xFFFF_FF00, 5),
+            "the default Yellow background is not used"
+        );
+        assert!(
+            !shot.has_color(highlighted, 0xFFFF_0000, 5),
+            "the run's Red foreground is not used in the highlighted range"
+        );
+        assert!(
+            !shot.has_color(unhighlighted, 0xFF00_FF00, 5),
+            "the unhighlighted range has no Lime background"
+        );
+    }));
+    ResourceDictionary::remove(
+        &resources,
+        &ResourceKey::string("TextControlHighlighterBackground"),
+    );
+    ResourceDictionary::remove(
+        &resources,
+        &ResourceKey::string("TextControlHighlighterForeground"),
+    );
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
 }

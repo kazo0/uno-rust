@@ -108,6 +108,21 @@ struct LineVisual {
     prefix_widths: Vec<f32>,
 }
 
+/// One `TextBlock.TextHighlighters` range resolved to concrete colors, in collection order
+/// (`TextHighlighter.Ranges` clamped to the text length; later entries win on overlap, as
+/// Uno's `RangeSlicer.Mark`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextHighlight {
+    /// Start offset in UTF-16 code units.
+    pub start: usize,
+    /// End offset (exclusive) in UTF-16 code units.
+    pub end: usize,
+    /// Background color painted behind the range's clusters.
+    pub background: Color,
+    /// Foreground color used for the range's glyphs.
+    pub foreground: Color,
+}
+
 /// Public per-line metrics of the last layout (for tests and callers).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLineInfo {
@@ -138,6 +153,8 @@ struct Layout {
     line_visuals: Vec<LineVisual>,
     line_tops: Vec<f32>,
     run_breaks: Vec<RunBreak>,
+    text_len: usize,
+    terminal_baseline: f32,
     size: SizeF,
     rtl: bool,
     resolved_alignment: TextAlignment,
@@ -315,14 +332,38 @@ impl UnicodeText {
         })
     }
 
+    /// The baseline offset of the first line from the content top, or the terminal line's
+    /// baseline for empty text (`TextBlock.BaselineOffset`, `CTextBlock::GetBaselineOffset`).
+    pub fn baseline_offset(&self) -> f32 {
+        self.layout.as_ref().map_or(0.0, |layout| {
+            layout
+                .lines
+                .first()
+                .map_or(layout.terminal_baseline, |line| line.baseline_offset)
+        })
+    }
+
     /// Draws the last layout's glyph runs into `session`, offset by `origin`.
     ///
     /// Underline/strikethrough decorations are filled rects at the font's decoration metrics,
     /// drawn before the glyphs (`UnicodeText.Draw`'s `textDecorationLines`).
     pub fn draw(&self, session: &mut dyn DrawingSession, origin: PointF) {
+        self.draw_with_highlighters(session, origin, &[]);
+    }
+
+    /// [`UnicodeText::draw`] with `TextBlock.TextHighlighters` ranges: each range's background
+    /// rects are painted from the cluster geometry before the glyphs, and its foreground
+    /// replaces the run's glyph color (`UnicodeText.Draw`'s highlighter slices).
+    pub fn draw_with_highlighters(
+        &self,
+        session: &mut dyn DrawingSession,
+        origin: PointF,
+        highlights: &[TextHighlight],
+    ) {
         let Some(layout) = &self.layout else {
             return;
         };
+        let highlight_slices = build_highlight_slices(layout.text_len, highlights);
         let mut decoration_lines: Vec<(f32, f32, f32, f32, Color)> = Vec::new();
         for (line_index, line) in layout.lines.iter().enumerate() {
             let line_top = layout.line_tops[line_index];
@@ -419,6 +460,24 @@ impl UnicodeText {
                 let cluster = &layout.clusters[cluster_index];
                 let cluster_x = previous_prefix + alignment_offset;
                 previous_prefix = visual.prefix_widths[position];
+                let highlight = highlight_slice_at(&highlight_slices, cluster.start);
+                if let Some((background, _)) = highlight {
+                    // Uno floors every edge and +1s the trailing edges so adjacent background
+                    // rects overlap by 1 px (no antialiased-edge seams).
+                    let left = (origin.x + cluster_x).floor();
+                    let right = (origin.x + cluster_x + cluster.width).floor() + 1.0;
+                    let top = (origin.y + line_top).floor();
+                    let bottom = (origin.y + line_top + line.line_height).floor() + 1.0;
+                    session.draw_rect_color(
+                        &uno_gfx::RectF {
+                            x: left,
+                            y: top,
+                            width: right - left,
+                            height: bottom - top,
+                        },
+                        background,
+                    );
+                }
                 if cluster.contains_tab || cluster.contains_only_whitespace {
                     // FeatureConfiguration.TextBlock.RenderWhiteSpace defaults to false.
                     continue;
@@ -429,10 +488,11 @@ impl UnicodeText {
                 {
                     continue;
                 }
-                let color = cluster
+                let run_foreground = cluster
                     .run_index
                     .and_then(|index| layout.run_breaks.get(index))
                     .map_or(layout.default_foreground, |run| run.foreground);
+                let color = highlight.map_or(run_foreground, |(_, foreground)| foreground);
                 let baseline_y = origin.y + line_top + line.baseline_offset;
                 let mut glyphs = Vec::with_capacity(cluster.glyphs.len());
                 let mut positions = Vec::with_capacity(cluster.glyphs.len());
@@ -533,7 +593,7 @@ impl UnicodeText {
         };
 
         if text.is_empty() {
-            let (natural_height, _) =
+            let (natural_height, natural_baseline) =
                 line_height_and_baseline(paragraph, &default_font, false, true);
             return Layout {
                 available,
@@ -542,6 +602,8 @@ impl UnicodeText {
                 line_visuals: Vec::new(),
                 line_tops: Vec::new(),
                 run_breaks,
+                text_len: 0,
+                terminal_baseline: natural_baseline,
                 size: SizeF {
                     width: 0.0,
                     height: natural_height,
@@ -812,7 +874,7 @@ impl UnicodeText {
         );
 
         let text_ends_in_line_break = is_hard_line_break_at(&text, text.len());
-        let (terminal_natural_height, _) =
+        let (terminal_natural_height, terminal_natural_baseline) =
             line_height_and_baseline(paragraph, &default_font, false, true);
         let terminal_block_height = terminal_natural_height;
         let mut total_height = 0.0f32;
@@ -1074,6 +1136,8 @@ impl UnicodeText {
             line_visuals,
             line_tops,
             run_breaks,
+            text_len: text.len(),
+            terminal_baseline: terminal_natural_baseline,
             size: SizeF {
                 width: max_line_width,
                 height: final_height,
@@ -1086,6 +1150,64 @@ impl UnicodeText {
             default_foreground: paragraph.default_foreground,
         }
     }
+}
+
+/// `RangeSlicer.Mark`: overlays each highlight on the `[0, text_len)` segmentation; later
+/// entries replace earlier ones on overlap. Segments are `(start, end, value)`.
+fn build_highlight_slices(
+    text_len: usize,
+    highlights: &[TextHighlight],
+) -> Vec<(usize, usize, Option<(Color, Color)>)> {
+    let mut segments: Vec<(usize, usize, Option<(Color, Color)>)> = vec![(0, text_len, None)];
+    for highlight in highlights {
+        let start = highlight.start.min(text_len);
+        let end = highlight.end.min(text_len);
+        if start >= end {
+            continue;
+        }
+        let value = Some((highlight.background, highlight.foreground));
+        let mut next = Vec::with_capacity(segments.len() + 2);
+        let mut inserted = false;
+        for &(segment_start, segment_end, segment_value) in &segments {
+            if segment_end <= start {
+                next.push((segment_start, segment_end, segment_value));
+                continue;
+            }
+            if segment_start >= end {
+                if !inserted {
+                    next.push((start, end, value));
+                    inserted = true;
+                }
+                next.push((segment_start, segment_end, segment_value));
+                continue;
+            }
+            if segment_start < start {
+                next.push((segment_start, start, segment_value));
+            }
+            if !inserted {
+                next.push((start, end, value));
+                inserted = true;
+            }
+            if segment_end > end {
+                next.push((end, segment_end, segment_value));
+            }
+        }
+        if !inserted {
+            next.push((start, end, value));
+        }
+        segments = next;
+    }
+    segments
+}
+
+fn highlight_slice_at(
+    slices: &[(usize, usize, Option<(Color, Color)>)],
+    offset: usize,
+) -> Option<(Color, Color)> {
+    slices
+        .iter()
+        .find(|(start, end, _)| *start <= offset && offset < *end)
+        .and_then(|(_, _, value)| *value)
 }
 
 fn make_line(

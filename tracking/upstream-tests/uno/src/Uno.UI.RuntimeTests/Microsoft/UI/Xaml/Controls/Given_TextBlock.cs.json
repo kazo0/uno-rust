@@ -217,7 +217,7 @@
       "name": "When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
-      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
+      "disposition": "ported",
       "name": "When_TextHighlighter_Default_Brushes_Are_Overridden"
     },
     {

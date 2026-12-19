@@ -225,6 +225,8 @@ pub use grid_definitions::{
 };
 pub use inline::Inline;
 pub use inline_collection::InlineCollection;
+pub use documents::text_highlighter::{TextHighlighter, TextRange};
+pub use documents::text_highlighter_collection::TextHighlighterCollection;
 pub use item_collection::ItemCollection;
 pub use items_control::{ItemsControl, ItemsControlOverrides};
 pub use items_panel_template::{ItemsPanelTemplate, ItemsPanelTemplateError};

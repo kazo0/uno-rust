@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x8e3f90a78b6050ba;
+pub const API_FINGERPRINT: u64 = 0x8faff40ed3cdb0e7;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6274,6 +6274,8 @@ pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_ITEMCOUNTCORE: u32 = 5116;
 pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_REALIZATIONRECTCORE: u32 = 5117;
 pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_RECYCLEELEMENTCORE: u32 = 5118;
 pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_VISIBLERECTCORE: u32 = 5119;
+pub const TYPE_TEXTHIGHLIGHTERCOLLECTION: u32 = 1050;
+pub const TYPE_TEXTRANGECOLLECTION: u32 = 1051;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -6768,7 +6770,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 98, name: "Text", value_kind: 6, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 99, name: "TextAlignment", value_kind: 9, value_type: 892, flags: 40, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 2606, name: "TextDecorations", value_kind: 9, value_type: 947, flags: 28, target_type: 0, default: DefaultValue::Enum(0) },
-            PropInfo { id: 2607, name: "TextHighlighters", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2607, name: "TextHighlighters", value_kind: 7, value_type: 1050, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2608, name: "TextLineBounds", value_kind: 9, value_type: 893, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2609, name: "TextReadingOrder", value_kind: 9, value_type: 894, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 100, name: "TextTrimming", value_kind: 9, value_type: 895, flags: 24, target_type: 0, default: DefaultValue::Zero },
@@ -15432,7 +15434,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 2196, name: "SelectionStart", value_kind: 7, value_type: 532, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2197, name: "TextAlignment", value_kind: 9, value_type: 892, flags: 40, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 2198, name: "TextDecorations", value_kind: 9, value_type: 947, flags: 28, target_type: 0, default: DefaultValue::Enum(0) },
-            PropInfo { id: 2199, name: "TextHighlighters", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2199, name: "TextHighlighters", value_kind: 7, value_type: 1050, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2200, name: "TextIndent", value_kind: 1, value_type: 0, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2201, name: "TextLineBounds", value_kind: 9, value_type: 893, flags: 24, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2202, name: "TextReadingOrder", value_kind: 9, value_type: 894, flags: 24, target_type: 0, default: DefaultValue::Zero },
@@ -17941,7 +17943,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 2944, name: "Background", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 2945, name: "Foreground", value_kind: 7, value_type: 767, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 2946, name: "Ranges", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 2946, name: "Ranges", value_kind: 7, value_type: 1051, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -28381,6 +28383,40 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1050,
+        name: "Microsoft.UI.Xaml.Documents.TextHighlighterCollection",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1051,
+        name: "Microsoft.UI.Xaml.Documents.TextRangeCollection",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -28987,8 +29023,10 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Documents.TextElement", 529),
     ("Microsoft.UI.Xaml.Documents.TextHighlighter", 530),
     ("Microsoft.UI.Xaml.Documents.TextHighlighterBase", 531),
+    ("Microsoft.UI.Xaml.Documents.TextHighlighterCollection", 1050),
     ("Microsoft.UI.Xaml.Documents.TextPointer", 532),
     ("Microsoft.UI.Xaml.Documents.TextRange", 533),
+    ("Microsoft.UI.Xaml.Documents.TextRangeCollection", 1051),
     ("Microsoft.UI.Xaml.Documents.Typography", 534),
     ("Microsoft.UI.Xaml.Documents.Underline", 535),
     ("Microsoft.UI.Xaml.Documents.UnderlineStyle", 536),
