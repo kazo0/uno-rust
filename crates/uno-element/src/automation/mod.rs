@@ -6,9 +6,22 @@
 //! file. Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent)
 //! are never registered here.
 
+pub mod automation_peer;
+pub mod framework_element_automation_peer;
+
+pub use automation_peer::{
+    AutomationError, AutomationPeer, AutomationPeerOverrides, AutomationResult, PeerList,
+};
+pub use framework_element_automation_peer::{FrameworkElementAutomationPeer, window_root_children};
+
 use uno_props::ClassVTable;
+
+static VTABLES: [&ClassVTable; 2] = [
+    AutomationPeer::class_vtable(),
+    FrameworkElementAutomationPeer::class_vtable(),
+];
 
 /// Every class vtable owned by the automation family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    &VTABLES
 }
