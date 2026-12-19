@@ -10,6 +10,7 @@ pub(crate) mod access_key_string_builder;
 pub mod automation_peer;
 pub mod automation_properties;
 pub mod framework_element_automation_peer;
+pub mod uia_pattern_provider;
 
 pub use automation_peer::{
     AutomationError, AutomationPeer, AutomationPeerOverrides, AutomationResult, PeerList,

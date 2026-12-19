@@ -27,6 +27,7 @@ use uno_props::{ClassVTable, DependencyObject};
 use uno_types::{Point, Rect};
 
 use super::automation_properties;
+use super::uia_pattern_provider::{self, PatternProviders};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 
 /// `AutomationControlType.Custom` (the base `GetAutomationControlTypeCore` result).
@@ -42,6 +43,11 @@ pub enum AutomationError {
     /// `E_FAIL`: a value the method cannot map (`GetLocalizedControlTypeCore` for a control
     /// type outside the enum).
     Failed,
+    /// `UIA_E_ELEMENTNOTENABLED`: a pattern action on a disabled element.
+    ElementNotEnabled,
+    /// `E_INVALIDARG` / `E_POINTER`: an argument the method rejects (a non-finite number, a value
+    /// outside its enum, a required peer that is null).
+    InvalidArgument,
 }
 
 /// The result of a peer call.
@@ -65,17 +71,21 @@ macro_rules! automation_overrides {
         /// a subclass that wants the base behaviour calls the base class's matching function.
         pub struct AutomationPeerOverrides {
             $( $(#[$doc])* pub $slot: Option<fn(&Strong<DependencyObject> $(, $ty)*) -> AutomationResult<$ret>>, )*
+            /// The UIA pattern interfaces this class implements (`I*Provider`), for objects
+            /// returned from `GetPatternCore`; `None` inherits the base class's.
+            pub patterns: Option<&'static PatternProviders>,
         }
 
         impl AutomationPeerOverrides {
             /// A table that overrides nothing (subclasses name their slots and finish with
             /// `..AutomationPeerOverrides::NONE`).
-            pub const NONE: AutomationPeerOverrides = AutomationPeerOverrides { $( $slot: None, )* };
+            pub const NONE: AutomationPeerOverrides =
+                AutomationPeerOverrides { $( $slot: None, )* patterns: None };
         }
 
         /// WinUI's `AutomationPeer::*CoreImpl` defaults.
         static DEFAULT_OVERRIDES: AutomationPeerOverrides =
-            AutomationPeerOverrides { $( $slot: Some($default), )* };
+            AutomationPeerOverrides { $( $slot: Some($default), )* patterns: None };
 
         impl AutomationPeer {
             $(
@@ -463,9 +473,20 @@ impl AutomationPeer {
         Self::element_owner(peer)?.ok_or(AutomationError::ElementNotAvailable)
     }
 
+    /// `GetPattern` (AutomationPeer_Partial.cpp:148): the `GetPatternCore` provider. For the ten
+    /// patterns with a provider table (`uia_pattern_provider`), an object whose class does not
+    /// implement that pattern is no provider and yields `None`, as UIA's interface query does.
+    pub fn get_pattern(
+        peer: &Strong<DependencyObject>,
+        pattern: i64,
+    ) -> AutomationResult<Option<Strong<DependencyObject>>> {
+        Ok(Self::get_pattern_core(peer, pattern)?
+            .filter(|provider| uia_pattern_provider::provides(provider, pattern)))
+    }
+
     /// `None` for a peer that was created without an owner; the owner for an element peer, or
     /// `ElementNotAvailable` once that owner is gone.
-    fn element_owner(
+    pub(crate) fn element_owner(
         peer: &DependencyObject,
     ) -> AutomationResult<Option<Strong<DependencyObject>>> {
         match peer
@@ -541,8 +562,6 @@ forward_to_core! {
     get_name() -> String => get_name_core;
     /// `GetOrientation`.
     get_orientation() -> i64 => get_orientation_core;
-    /// `GetPattern`: the provider for a `PatternInterface`, or `None`.
-    get_pattern(pattern: i64) -> Option<Strong<DependencyObject>> => get_pattern_core;
     /// `GetPeerFromPoint` (AutomationPeer_Partial.cpp:204-212).
     get_peer_from_point(point: Point) -> Option<Strong<DependencyObject>> => get_peer_from_point_core;
     /// `GetPositionInSet`.

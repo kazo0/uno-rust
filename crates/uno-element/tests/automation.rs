@@ -575,3 +575,174 @@ fn when_relation_collection_outlives_owner_owner_is_collectible() {
     );
     assert_eq!(DependencyObjectCollection::size(&described_by), 0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// 07-15 Task 1: pattern dispatch (UIAPatternProvider.cpp). A test peer implements Invoke and
+// Scroll; its GetPatternCore returns itself for every pattern, so GetPattern's interface check
+// is what keeps the unimplemented ones null.
+// ---------------------------------------------------------------------------------------------
+
+mod pattern_peer {
+    use std::cell::Cell;
+
+    use uno_base::Strong;
+    use uno_element::automation::uia_pattern_provider::{
+        InvokeProviderFns, PatternProviders, ScrollProviderFns,
+    };
+    use uno_element::automation::{AutomationPeerOverrides, AutomationResult};
+    use uno_props::DependencyObject;
+
+    thread_local! {
+        pub static INVOKED: Cell<u32> = const { Cell::new(0) };
+        pub static SCROLLED: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
+    }
+
+    type Peer = Strong<DependencyObject>;
+
+    fn invoke(_: &Peer) -> AutomationResult<()> {
+        INVOKED.with(|n| n.set(n.get() + 1));
+        Ok(())
+    }
+
+    fn yes(_: &Peer) -> AutomationResult<bool> {
+        Ok(true)
+    }
+
+    fn zero(_: &Peer) -> AutomationResult<f64> {
+        Ok(0.0)
+    }
+
+    fn scroll(_: &Peer, _: i64, _: i64) -> AutomationResult<()> {
+        Ok(())
+    }
+
+    fn set_scroll_percent(_: &Peer, h: f64, v: f64) -> AutomationResult<()> {
+        SCROLLED.with(|s| s.set((h, v)));
+        Ok(())
+    }
+
+    static INVOKE: InvokeProviderFns = InvokeProviderFns { invoke };
+    static SCROLL: ScrollProviderFns = ScrollProviderFns {
+        horizontally_scrollable: yes,
+        horizontal_scroll_percent: zero,
+        horizontal_view_size: zero,
+        scroll,
+        set_scroll_percent,
+        vertically_scrollable: yes,
+        vertical_scroll_percent: zero,
+        vertical_view_size: zero,
+    };
+    static PATTERNS: PatternProviders = PatternProviders {
+        invoke: Some(&INVOKE),
+        scroll: Some(&SCROLL),
+        ..PatternProviders::NONE
+    };
+
+    fn get_pattern_core(peer: &Peer, _: i64) -> AutomationResult<Option<Peer>> {
+        Ok(Some(peer.clone()))
+    }
+
+    pub static OVERRIDES: AutomationPeerOverrides = AutomationPeerOverrides {
+        get_pattern_core: Some(get_pattern_core),
+        patterns: Some(&PATTERNS),
+        ..AutomationPeerOverrides::NONE
+    };
+}
+
+static PATTERN_PEER_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(uno_meta::tables::TYPE_AUTOMATIONPEER),
+    base: Some(AutomationPeer::class_vtable()),
+    overrides: Some(&pattern_peer::OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+static PATTERN_FE_PEER_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_FRAMEWORKELEMENTAUTOMATIONPEER),
+    base: Some(FrameworkElementAutomationPeer::class_vtable()),
+    overrides: Some(&pattern_peer::OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn tracer_get_pattern_finds_invoke_and_dispatch_calls_it() {
+    use uno_element::automation::uia_pattern_provider::{self as uia, invoke};
+    let peer = AutomationPeer::create_with_vtable(&PATTERN_PEER_VTABLE);
+    let provider = AutomationPeer::get_pattern(&peer, uia::PATTERN_INVOKE)
+        .expect("GetPattern")
+        .expect("the peer implements Invoke");
+    assert!(
+        provider.ptr_eq(&peer),
+        "GetPatternCore returned the peer itself"
+    );
+    invoke::invoke(&provider).expect("Invoke");
+    assert_eq!(pattern_peer::INVOKED.with(std::cell::Cell::get), 1);
+
+    for unimplemented in [
+        uia::PATTERN_GRID,
+        uia::PATTERN_TOGGLE,
+        uia::PATTERN_SELECTION,
+        uia::PATTERN_VALUE,
+        uia::PATTERN_EXPAND_COLLAPSE,
+        uia::PATTERN_RANGE_VALUE,
+        uia::PATTERN_WINDOW,
+        uia::PATTERN_TEXT,
+    ] {
+        assert!(
+            matches!(AutomationPeer::get_pattern(&peer, unimplemented), Ok(None)),
+            "pattern {unimplemented}: no provider table, no provider"
+        );
+    }
+    assert!(matches!(
+        uia::toggle::toggle(&peer),
+        Err(AutomationError::NotSupported)
+    ));
+}
+
+#[test]
+fn pattern_dispatch_checks_owner_enabled_and_arguments() {
+    use uno_element::automation::uia_pattern_provider::{invoke, scroll};
+    let element = ContentControl::create();
+    let peer =
+        FrameworkElementAutomationPeer::create_with_vtable(&element, &PATTERN_FE_PEER_VTABLE);
+
+    scroll::set_scroll_percent(&peer, 25.0, 50.0).expect("SetScrollPercent");
+    assert_eq!(
+        pattern_peer::SCROLLED.with(std::cell::Cell::get),
+        (25.0, 50.0)
+    );
+    assert_eq!(
+        scroll::set_scroll_percent(&peer, f64::NAN, 0.0),
+        Err(AutomationError::InvalidArgument)
+    );
+    assert_eq!(
+        scroll::scroll(&peer, 5, 0),
+        Err(AutomationError::InvalidArgument)
+    );
+    assert_eq!(scroll::scroll(&peer, 4, 2), Ok(()));
+
+    element
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_CONTROL_ISENABLED),
+            Value::Bool(false),
+        )
+        .expect("IsEnabled");
+    assert_eq!(
+        invoke::invoke(&peer),
+        Err(AutomationError::ElementNotEnabled)
+    );
+    assert_eq!(
+        scroll::horizontally_scrollable(&peer),
+        Ok(true),
+        "getters still answer"
+    );
+
+    drop(element);
+    assert_eq!(
+        invoke::invoke(&peer),
+        Err(AutomationError::ElementNotAvailable)
+    );
+    assert_eq!(
+        scroll::vertical_view_size(&peer),
+        Err(AutomationError::ElementNotAvailable)
+    );
+}
