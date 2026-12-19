@@ -23,7 +23,7 @@
 
 use std::ffi::c_void;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_composition::{Compositor, ContainerVisual, Visual};
 use uno_gfx::{GeometryFillRule, PathData};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info};
@@ -134,6 +134,17 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     // A focused element (or focused descendant) that is collapsed or disabled hands focus to
     // the next focusable element (TREE-06; uielement.cpp:6481, Control.cpp:1503).
     crate::focus_manager::on_element_property_changed(object, change);
+    // `UIElement_CanBeScrollAnchor` (uielement.cpp:861): auto-register/unregister with the
+    // nearest IScrollAnchorProvider ancestor.
+    if change.property == PropertyIndex(uno_meta::tables::PROP_UIELEMENT_CANBESCROLLANCHOR)
+        && let Some(element) = Weak::from_ref(object).upgrade()
+    {
+        crate::repeater::viewport_manager_with_platform_features::
+            update_anchor_candidate_on_parent_scroll_provider(
+                &element,
+                matches!(change.new_value, Value::Bool(true)),
+            );
+    }
     if is_ui_element(object)
         && let Some(prop) = property_info(change.property)
     {

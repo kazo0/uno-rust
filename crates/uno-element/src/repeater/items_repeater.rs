@@ -83,7 +83,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
     EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH,
@@ -206,6 +206,10 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) owns_transition_provider: bool,
     /// `m_transitionManager`: item-transition context and provider subscription.
     pub(crate) transition: TransitionManager,
+    /// `m_loadedCounter` / `m_unloadedCounter` (ItemsRepeater.h:212-213): detect an
+    /// unload/reload that skipped an Unloaded.
+    pub(crate) loaded_counter: u64,
+    pub(crate) unloaded_counter: u64,
 }
 
 thread_local! {
@@ -270,8 +274,12 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         item_template_shim: None,
         owns_transition_provider: true,
         transition: TransitionManager::default(),
+        loaded_counter: 0,
+        unloaded_counter: 0,
     });
-    // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40).
+    // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40). `OnLoaded`/`OnUnloaded`
+    // (ItemsRepeater.cpp:38-39) are the live-tree enter/leave hooks below: subscribing them as
+    // `Loaded`/`Unloaded` event handlers made an unpumped Unloaded raise retain the repeater.
     UIElement::add_handler(
         &object,
         FrameworkElement::LAYOUT_UPDATED,
@@ -825,6 +833,44 @@ extern "C" fn on_layout_arrange_invalidated(ctx: *mut c_void) {
 
 /// `s_maxStackLayoutIterations` (ItemsRepeater.h:29).
 const MAX_STACK_LAYOUT_ITERATIONS: u8 = 60;
+
+/// `OnLoaded` (ItemsRepeater.cpp:494-508): a reload that skipped an Unloaded resets the
+/// scrollers and cache buffer now, and invalidates measure so the new layout pass hooks up
+/// the scrollers again. Called from the live-tree enter walk (`live_tree::enter`).
+pub(crate) fn on_enter_live_tree(element: &Strong<DependencyObject>) {
+    if !is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), element.type_index()) {
+        return;
+    }
+    let skipped_unload = with_repeater_data(element, |data| {
+        let skipped = data.loaded_counter > data.unloaded_counter;
+        data.loaded_counter = data.loaded_counter.saturating_add(1);
+        skipped
+    })
+    .unwrap_or(false);
+    if skipped_unload {
+        UIElement::invalidate_measure(element);
+        viewport_manager::reset_scrollers(element);
+        viewport_manager::reset_layout_realization_window_cache_buffer(element);
+    }
+}
+
+/// `OnUnloaded` (ItemsRepeater.cpp:510-521): reset the scrollers only when the unload is
+/// in sync with the load counter. Called from the live-tree leave walk (`live_tree::leave`).
+pub(crate) fn on_leave_live_tree(element: &Strong<DependencyObject>) {
+    if !is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), element.type_index()) {
+        return;
+    }
+    let in_sync = with_repeater_data(element, |data| {
+        data.stack_layout_measure_counter = 0;
+        data.unloaded_counter = data.unloaded_counter.saturating_add(1);
+        data.unloaded_counter == data.loaded_counter
+    })
+    .unwrap_or(false);
+    if in_sync {
+        viewport_manager::reset_scrollers(element);
+        viewport_manager::reset_layout_realization_window_cache_buffer(element);
+    }
+}
 
 /// `OnLayoutUpdated` (ItemsRepeater.cpp:523-529): the layout settled, so the StackLayout cycle
 /// counter restarts.

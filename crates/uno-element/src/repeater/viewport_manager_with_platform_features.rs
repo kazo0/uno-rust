@@ -30,30 +30,39 @@
 //!   `:917-967`), `OnBringIntoViewRequested` (`:528-564`) and its
 //!   `CompositionTarget.Rendering` reset (`:584-622`, 07-11 `add_rendering_handler`).
 //!
+//! - **Scroll anchor provider (07-30).** `EnsureScroller` walks the visual parents for an
+//!   `IScrollAnchorProvider` (the managed `ScrollViewer`). `SuggestedAnchor` falls back to the
+//!   provider's `CurrentAnchor`, mapped to the repeater's direct child. `CanBeScrollAnchor`
+//!   changes register/unregister the element with the nearest provider
+//!   (`CUIElement::UpdateAnchorCandidateOnParentScrollProvider`, uielement.cpp:934); entering
+//!   and leaving the live tree does the same. `HasScroller()` is true once a ScrollViewer
+//!   ancestor exists, so the cache buffer grows.
+//!
 //! Deviations:
 //!
-//! - **Scroll anchor provider.** `EnsureScroller` walks the visual parents for an
-//!   `IScrollAnchorProvider` (ScrollViewer or ScrollPresenter). Neither exists before 07-30, so
-//!   the walk finds none and `HasScroller()` is false; `SuggestedAnchor` therefore never reads
-//!   `IScrollAnchorProvider.CurrentAnchor`, and the ScrollPresenter `ScrollStarting`/
-//!   `ZoomStarting` anticipation (`:650-748`) has nothing to subscribe to. 07-30 owns both.
+//! - **ScrollPresenter anticipation.** WinUI's `ScrollStarting`/`ZoomStarting` anticipation
+//!   (`:650-748`) has nothing to subscribe to: ScrollPresenter is not ported (D-01, D-19). The
+//!   `ScrollViewer.ViewChanging`/`ViewChanged` subscriptions (`:980-981`) are debug tracing in
+//!   WinUI and have no behavioural counterpart.
 //! - **Invalid cache length.** WinUI throws `hresult_invalid_argument` for a negative, infinite
 //!   or NaN cache length (`:909-915`); the port keeps the previous maximum.
 //! - **Bring-into-view target outside the repeater.** WinUI throws `E_FAIL`
 //!   (`GetImmediateChildOfRepeater`, `:566-582`); the port leaves the candidates unchanged.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
-use uno_meta::tables::{PROP_UIELEMENT_CANBESCROLLANCHOR, TYPE_SCROLLVIEWER};
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_UIELEMENT_CANBESCROLLANCHOR;
 use uno_props::events::{HandlerToken, RoutedEventArgs};
 use uno_props::{DependencyObject, Value};
 use uno_types::{PointF, RectF};
 
 use crate::composition_target::{RenderingToken, add_rendering_handler, remove_rendering_handler};
 use crate::framework_element::FrameworkElement;
+use crate::scrolling::IScrollAnchorProvider;
 use crate::repeater::items_repeater::{
     CLEARED_ELEMENTS_ARRANGE_POSITION, link_ctx, repeater_for, with_repeater_data,
 };
@@ -189,8 +198,23 @@ fn link_of(repeater: &DependencyObject) -> u64 {
 /// `SuggestedAnchor` (`:25-74`): the element made the anchor by `GetOrCreateElement` wins;
 /// otherwise the scroller's current anchor, mapped to the repeater's child that contains it.
 pub(crate) fn suggested_anchor(repeater: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    // `IScrollAnchorProvider.CurrentAnchor` is 07-30's; without a scroller there is none.
-    with_vm(repeater, |vm| vm.make_anchor()).flatten()
+    if let Some(anchor) = with_vm(repeater, |vm| vm.make_anchor()).flatten() {
+        return Some(anchor);
+    }
+    let scroller = with_vm(repeater, |vm| vm.scroller.as_ref().and_then(Weak::upgrade)).flatten()?;
+    let anchor = IScrollAnchorProvider::current_anchor(&scroller)?;
+    // In case of nested ItemsRepeaters the anchor may not be a direct child: walk up from it to
+    // the child of this repeater.
+    let mut child = anchor;
+    let mut parent = VisualTreeHelper::get_parent(&child);
+    while let Some(current) = parent {
+        if std::ptr::eq(&*current, repeater) {
+            return Some(child);
+        }
+        parent = VisualTreeHelper::get_parent(&current);
+        child = current;
+    }
+    None
 }
 
 /// `GetLayoutVisibleWindow`, the context's `VisibleRect`.
@@ -366,6 +390,83 @@ fn can_be_scroll_anchor(element: &DependencyObject) -> bool {
 
 fn set_can_be_scroll_anchor(element: &DependencyObject, value: bool) {
     let _ = element.set_value(PropertyIndex(PROP_UIELEMENT_CANBESCROLLANCHOR), Value::Bool(value));
+}
+
+thread_local! {
+    /// The provider each element last registered with (`UIElement._registeredScrollAnchorProvider`,
+    /// Uno `UIElement.mux.cs:1975`), so an element can unregister even after its parent link
+    /// was cleared.
+    // ponytail: linear scan with dead-entry pruning; key by element id if candidate counts grow.
+    static REGISTERED_PROVIDERS: RefCell<Vec<(Weak<DependencyObject>, Weak<DependencyObject>)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// `CUIElement::UpdateAnchorCandidateOnParentScrollProvider` (uielement.cpp:934): registers or
+/// unregisters `element` as an anchor candidate with the nearest `IScrollAnchorProvider`
+/// ancestor. Called when `CanBeScrollAnchor` flips and when an element enters or leaves the
+/// live tree with the property set.
+pub(crate) fn update_anchor_candidate_on_parent_scroll_provider(
+    element: &Strong<DependencyObject>,
+    add: bool,
+) {
+    let provider = if add {
+        find_nearest_scroll_anchor_provider(element)
+    } else {
+        REGISTERED_PROVIDERS.with(|registered| {
+            registered
+                .borrow()
+                .iter()
+                .find(|(candidate, _)| candidate.upgrade().is_some_and(|c| c.ptr_eq(element)))
+                .and_then(|(_, provider)| provider.upgrade())
+        })
+        .or_else(|| find_nearest_scroll_anchor_provider(element))
+    };
+    let Some(provider) = provider else {
+        return;
+    };
+    if add {
+        IScrollAnchorProvider::register_anchor_candidate(&provider, element);
+        REGISTERED_PROVIDERS.with(|registered| {
+            let mut registered = registered.borrow_mut();
+            registered.retain(|(candidate, _)| candidate.upgrade().is_some());
+            registered.push((element.downgrade(), provider.downgrade()));
+        });
+    } else {
+        IScrollAnchorProvider::unregister_anchor_candidate(&provider, element);
+        REGISTERED_PROVIDERS.with(|registered| {
+            registered
+                .borrow_mut()
+                .retain(|(candidate, _)| !candidate.upgrade().is_some_and(|c| c.ptr_eq(element)));
+        });
+    }
+}
+
+fn find_nearest_scroll_anchor_provider(
+    element: &DependencyObject,
+) -> Option<Strong<DependencyObject>> {
+    let mut current = VisualTreeHelper::get_parent(element);
+    while let Some(parent) = current {
+        if IScrollAnchorProvider::is_implemented_by(&parent) {
+            return Some(parent);
+        }
+        current = VisualTreeHelper::get_parent(&parent);
+    }
+    None
+}
+
+/// `UIElement.EnterImpl` (uielement.cpp:1485) anchor registration: an entering element that
+/// can be a scroll anchor registers with its provider.
+pub(crate) fn on_element_entering_live_tree(element: &Strong<DependencyObject>) {
+    if can_be_scroll_anchor(element) {
+        update_anchor_candidate_on_parent_scroll_provider(element, true);
+    }
+}
+
+/// `UIElement.LeaveImpl` (uielement.cpp:1625) anchor unregistration.
+pub(crate) fn on_element_leaving_live_tree(element: &Strong<DependencyObject>) {
+    if can_be_scroll_anchor(element) {
+        update_anchor_candidate_on_parent_scroll_provider(element, false);
+    }
 }
 
 fn rects_intersect(a: RectF, b: RectF) -> bool {
@@ -607,6 +708,10 @@ pub(crate) fn reset_scrollers(repeater: &Strong<DependencyObject>) {
         vm.skip_scroll_anchor_registrations_during_next_measure_pass = false;
         vm.skip_scroll_anchor_registrations_during_next_arrange_pass = false;
         vm.ensured_scroller = false;
+        vm.is_anchor_outside_realized_range = false;
+        vm.expected_viewport_shift = PointF::default();
+        vm.pending_viewport_shift = PointF::default();
+        vm.unshiftable_shift = PointF::default();
         vm.effective_viewport_changed_token.take()
     })
     .flatten();
@@ -682,10 +787,9 @@ extern "C" fn on_effective_viewport_changed(
     }
 }
 
-/// Whether `element` implements `IScrollAnchorProvider` (ScrollViewer, ScrollPresenter). The
-/// Rust ScrollViewer is 07-30's; until then no element matches.
+/// Whether `element` implements `IScrollAnchorProvider` (the managed ScrollViewer).
 fn is_scroll_anchor_provider(element: &DependencyObject) -> bool {
-    is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), element.type_index())
+    IScrollAnchorProvider::is_implemented_by(element)
 }
 
 /// `EnsureScroller` (`:797-829`).
