@@ -114,6 +114,8 @@ const MAX_VIRTUALIZATION_PASSES: i32 = 100;
 pub trait LayoutStrategy {
     /// `spStrategy.Cast<StackingLayoutStrategy>()`: the concrete strategy.
     fn as_any(&self) -> &dyn std::any::Any;
+    /// The mutable downcast, for the strategy's configuration setters.
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
     fn set_layout_data_info_provider(&mut self, data_info: LayoutDataInfo);
     fn begin_measure(&mut self);
     fn end_measure(&mut self);

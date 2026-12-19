@@ -61,6 +61,9 @@ impl LayoutStrategy for StackingLayoutStrategy {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
     fn set_layout_data_info_provider(&mut self, data_info: LayoutDataInfo) {
         self.layout_strategy_impl.data_info = data_info;
     }
