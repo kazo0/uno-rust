@@ -81,7 +81,8 @@ impl TextAdapter {
     /// `ActivateAutomationInstance(KnownTypeIndex::TextAdapter, ...)` + `put_Owner`
     /// (TextAdapter_partial.cpp:40-49): a provider for `owner`, held weakly.
     pub(super) fn create(owner: &Peer) -> Peer {
-        let adapter = DependencyObject::with_type(TEXT_ADAPTER_VTABLE.type_index, &TEXT_ADAPTER_VTABLE);
+        let adapter =
+            DependencyObject::with_type(TEXT_ADAPTER_VTABLE.type_index, &TEXT_ADAPTER_VTABLE);
         adapter.set_class_data(AutomationPeerData {
             owner: Some(owner.downgrade()),
             ..AutomationPeerData::default()
