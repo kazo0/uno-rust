@@ -17,6 +17,15 @@
 //! - `Given_ListViewBaseAutomationPeer.cs`: When_GetChildrenCore_Overridden_With_WinUI_Signature
 //! - `Given_AccessibleListView.cs`: When_ListView_Created_Then_Has_List_ControlType,
 //!   When_Space_Pressed_Then_Item_Selected, When_Item_Is_Selected_Then_Item_Peer_Reports_IsSelected
+//! - `Given_FlipView.cs` (08-08): When_Observable_ItemsSource_And_Added,
+//!   When_Inline_Items_SelectedIndex, When_Decimal_Size, When_Navigate_Skips_An_Item,
+//!   When_ScrollWheel, When_TouchMoveLessThanHalfItem_Then_DoNotFlip,
+//!   When_TouchMoveMoreThanHalfItem_Then_FlipOneItem, When_TouchFlick_Then_FlipOneItem
+//! - `Given_ItemsControl.cs` (08-08): When_CollectionViewSource, When_GroupedCollectionViewSource
+//!
+//! 08-08 also covers FlipView navigation/peer, the ModernCollectionBasePanel ListViewBase
+//! carry-over (reorder, navigation targets, sticky headers, ContainerContentChanging) and
+//! grouping over a `CollectionViewSource`.
 
 mod support;
 
@@ -1541,6 +1550,46 @@ mod flip_view {
     }
 
     #[test]
+    fn when_decimal_size() {
+        // Given_FlipView.cs: When_Decimal_Size
+        let flip = FlipView::create();
+        let items: Vec<Value> = ["First item", "Second item", "Third item"]
+            .iter()
+            .map(|content| {
+                let item = FlipViewItem::create();
+                ContentControl::set_content(&item, text(content)).expect("Content");
+                Value::Object(item)
+            })
+            .collect();
+        let (root, mut now) = load(&flip, items);
+        support::set_f64(&flip, PROP_FRAMEWORKELEMENT_WIDTH, 301.333);
+        root.layout().expect("layout");
+        settle(&root, &mut now);
+        Selector::set_selected_index(&flip, 2).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 2, "the offset->index mapping lands on the requested page");
+    }
+
+    #[test]
+    fn when_navigate_skips_an_item() {
+        // Given_FlipView.cs: When_Navigate_Skips_An_Item (the radio buttons set SelectedIndex
+        // and follow SelectionChanged; the FlipView must not settle back on an in-between item).
+        let flip = FlipView::create();
+        UIElement::add_handler(&flip, EventIndex(EVENT_SELECTOR_SELECTIONCHANGED), record_selection, std::ptr::null_mut(), None, false);
+        let (root, mut now) = load(&flip, vec![colored("#FFF0FFFF"), colored("#FF0000FF"), colored("#FFFFFF00"), colored("#FFFF00FF")]);
+        support::set_f64(&flip, PROP_FRAMEWORKELEMENT_WIDTH, 500.0);
+        support::set_f64(&flip, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+        root.layout().expect("layout");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 0);
+        take_events();
+        Selector::set_selected_index(&flip, 2).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 2);
+        assert_eq!(take_events().last().map(|(added, _)| added.len()), Some(1), "the last SelectionChanged selected the target");
+    }
+
+    #[test]
     fn flip_view_animated_navigation_reaches_the_new_item() {
         // UseTouchAnimationsForAllNavigation (default true): an adjacent index animates the view.
         let flip = FlipView::create();
@@ -1787,5 +1836,172 @@ mod mcbp_list_view_base {
         root.layout().expect("layout");
         let recycled = take_ccc();
         assert!(!recycled.is_empty() && recycled.iter().all(|(_, _, in_recycle)| *in_recycle), "{recycled:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Grouping (08-08 Task 3): CollectionViewSource, grouped ListView data, GroupStyle.
+// ---------------------------------------------------------------------------------------------
+
+mod grouping {
+    use super::*;
+    use uno_element::selectors::collection_view_source::{CollectionViewGroup, CollectionViewSource};
+    use uno_element::{DataTemplate, GroupStyle, ItemsStackPanel};
+    use uno_types::RectF;
+
+    thread_local! {
+        static TEMPLATE_COUNT: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn counting_border(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        TEMPLATE_COUNT.with(|count| count.set(count.get() + 1));
+        Border::create()
+    }
+
+    /// `new ItemsControl { ItemsPanelRoot = new StackPanel(), ItemTemplate = <counting> }`.
+    fn counting_items_control() -> Strong<DependencyObject> {
+        TEMPLATE_COUNT.with(|count| count.set(0));
+        let sut = ItemsControl::create();
+        ItemsControl::set_item_template(&sut, Some(&DataTemplate::create(TemplateFactory::new(counting_border))))
+            .expect("ItemTemplate");
+        UIElement::measure(&sut, SizeF { width: 300.0, height: 300.0 });
+        sut
+    }
+
+    fn count() -> u32 {
+        TEMPLATE_COUNT.with(Cell::get)
+    }
+
+    fn collection(values: &[Value]) -> Strong<DependencyObject> {
+        let collection = ItemCollection::create();
+        for value in values {
+            ItemCollection::append(&collection, value.clone());
+        }
+        collection
+    }
+
+    #[test]
+    fn when_collection_view_source() {
+        // Given_ItemsControl.cs: When_CollectionViewSource
+        let sut = counting_items_control();
+        let cvs = activate("Microsoft.UI.Xaml.Data.CollectionViewSource").expect("CollectionViewSource activates");
+        ItemsControl::set_items_source(&sut, Value::Object(cvs.clone())).expect("ItemsSource = cvs");
+        assert_eq!(count(), 0);
+        CollectionViewSource::set_source(&cvs, Value::Object(collection(&[Value::I32(42)]))).expect("Source");
+        assert_eq!(count(), 1, "setting Source generates the item");
+    }
+
+    #[test]
+    fn when_grouped_collection_view_source() {
+        // Given_ItemsControl.cs: When_GroupedCollectionViewSource
+        let ungrouped = ["Arg", "Aought", "Crab", "Crump", "Dart", "Fish", "Flash", "Fork", "Lion", "Louse", "Lemur"];
+        let mut groups: Vec<(char, Vec<Value>)> = Vec::new();
+        for word in ungrouped {
+            let key = word.chars().next().expect("first letter");
+            match groups.iter_mut().find(|(group, _)| *group == key) {
+                Some((_, items)) => items.push(text(word)),
+                None => groups.push((key, vec![text(word)])),
+            }
+        }
+        let source = collection(&groups.iter().map(|(_, items)| Value::Object(collection(items))).collect::<Vec<_>>());
+        let cvs = CollectionViewSource::create();
+        CollectionViewSource::set_source(&cvs, Value::Object(source)).expect("Source");
+        CollectionViewSource::set_is_source_grouped(&cvs, true).expect("IsSourceGrouped");
+        let view = CollectionViewSource::view(&cvs);
+        let sut = counting_items_control();
+        ItemsControl::set_items_source(&sut, Value::Object(view)).expect("ItemsSource = cvs.View");
+        assert_eq!(count(), 11, "every group's items are generated");
+        assert_eq!(CollectionViewSource::groups(&cvs).len(), 5);
+    }
+
+    /// A ListView over a grouped CVS: groups "A" (2 items), "B" (empty) and "C" (3 items).
+    fn grouped_list_view() -> (TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Vec<Strong<DependencyObject>>) {
+        let group_items = vec![
+            collection(&[text("a1"), text("a2")]),
+            collection(&[]),
+            collection(&[text("c1"), text("c2"), text("c3")]),
+        ];
+        let source = collection(&group_items.iter().map(|items| Value::Object(items.clone())).collect::<Vec<_>>());
+        let cvs = CollectionViewSource::create();
+        CollectionViewSource::set_is_source_grouped(&cvs, true).expect("IsSourceGrouped");
+        CollectionViewSource::set_source(&cvs, Value::Object(source)).expect("Source");
+        let (root, list) = list_view_like_with("list", 0, |_| ItemsStackPanel::create(), TypeIndex(TYPE_LISTVIEWITEM));
+        ItemsControl::set_items_source(&list, Value::Object(cvs.clone())).expect("ItemsSource");
+        root.layout().expect("layout");
+        (root, list, cvs, group_items)
+    }
+
+    #[test]
+    fn list_view_groups_from_a_grouped_collection_view_source() {
+        let (root, list, _cvs, group_items) = grouped_list_view();
+        assert!(ItemsControl::is_grouping(&list), "a grouped source turns IsGrouping on");
+        assert_eq!(
+            selector::item_values(&list),
+            vec![text("a1"), text("a2"), text("c1"), text("c2"), text("c3")],
+            "the items are the groups' items in order"
+        );
+        let groups = ListViewBase::groups(&list);
+        assert_eq!(groups.iter().map(|group| (group.start, group.count)).collect::<Vec<_>>(), vec![(0, 2), (2, 0), (2, 3)]);
+        assert_eq!(ListViewBase::group_index_from_item_index(&list, 1), 0);
+        assert_eq!(ListViewBase::group_index_from_item_index(&list, 2), 2, "the empty group holds nothing");
+        assert_eq!(ListViewBase::group_index_from_item_index(&list, 9), -1);
+
+        // Group-aware selection: indices run over every group.
+        Selector::set_selected_index(&list, 3).expect("SelectedIndex");
+        assert_eq!(Selector::selected_item(&list), text("c2"));
+        assert!(UIElement::focus(&container_at(&list, 1), FocusState::Keyboard));
+        ListViewBase::set_single_selection_follows_focus(&list, true).expect("SingleSelectionFollowsFocus");
+        send(&root, &key_event(VK_DOWN, 0));
+        assert_eq!(Selector::selected_item(&list), text("c1"), "the keyboard crosses into the next non-empty group");
+
+        // A group's collection changing updates the view and the groups.
+        ItemCollection::append(&group_items[1], text("b1"));
+        assert_eq!(selector::item_values(&list)[2], text("b1"));
+        assert_eq!(ListViewBase::groups(&list)[1], CollectionViewGroup {
+            group: Value::Object(group_items[1].clone()),
+            start: 2,
+            count: 1,
+        });
+        assert_eq!(Selector::selected_item(&list), text("c1"), "the selection follows its item");
+
+        ItemsControl::set_items_source(&list, Value::Null).expect("ItemsSource");
+        assert!(!ItemsControl::is_grouping(&list), "no grouped source, no grouping");
+    }
+
+    #[test]
+    fn group_style_hides_empty_group_headers_only_when_asked() {
+        let (_root, list, _cvs, _) = grouped_list_view();
+        assert!(ListViewBase::group_style_for_group(&list, 0).is_none(), "no GroupStyle yet");
+        assert!(ListViewBase::is_group_header_visible(&list, 1), "an empty group keeps its header by default");
+        let style = GroupStyle::create();
+        GroupStyle::set_header_template(&style, Some(&DataTemplate::create(TemplateFactory::new(|_| Border::create()))))
+            .expect("HeaderTemplate");
+        uno_element::DependencyObjectCollection::append(&ItemsControl::group_style(&list), Value::Object(style.clone())).expect("GroupStyle");
+        assert!(ListViewBase::group_style_for_group(&list, 0).is_some_and(|found| found.ptr_eq(&style)));
+        assert!(GroupStyle::header_template(&style).is_some());
+        assert!(ListViewBase::is_group_header_visible(&list, 1));
+        GroupStyle::set_hides_if_empty(&style, true).expect("HidesIfEmpty");
+        assert!(!ListViewBase::is_group_header_visible(&list, 1), "HidesIfEmpty hides the empty group's header");
+        assert!(ListViewBase::is_group_header_visible(&list, 0));
+        assert!(ListViewBase::group_style_for_group(&list, 7).is_none());
+    }
+
+    #[test]
+    fn group_headers_configured_through_the_list_view_stick() {
+        let (_root, list, _cvs, _) = grouped_list_view();
+        let header = Border::create();
+        assert!(ListViewBase::configure_group_header(
+            &list,
+            &header,
+            0,
+            RectF { x: 0.0, y: 0.0, width: 200.0, height: 20.0 },
+            Some(100.0),
+        ));
+        let panel = ItemsControl::items_panel_root(&list).expect("panel");
+        uno_element::virtualization::modern_collection_base_panel_sticky_headers::update_sticky_headers(&panel, 50.0);
+        assert_eq!(
+            uno_element::virtualization::modern_collection_base_panel_sticky_headers::sticky_offset(&header),
+            50.0
+        );
     }
 }

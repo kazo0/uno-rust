@@ -35,6 +35,20 @@
 //! - `ListViewBaseAutomationPeer` (`list_view_base_automation_peer.rs`), subclassed by
 //!   `ListViewAutomationPeer` and `GridViewAutomationPeer`.
 //!
+//! - Grouping (`ListViewBase_Partial.cpp` grouping paths, `ItemsControl::SetIsGrouping`):
+//!   a grouped `CollectionViewSource` (or its `View`) as `ItemsSource` turns `IsGrouping` on;
+//!   the items are the view's flattened group items, so selection and keyboard indices run over
+//!   every group in order. [`ListViewBase::groups`], [`ListViewBase::group_index_from_item_index`]
+//!   and [`ListViewBase::group_style_for_group`] (`GetGroupStyle(group, 0)`; the
+//!   `GroupStyleSelector` path is not ported) expose the groups;
+//!   [`ListViewBase::is_group_header_visible`] applies `GroupStyle.HidesIfEmpty`;
+//!   [`ListViewBase::configure_group_header`] hands a realised group header to the
+//!   `ModernCollectionBasePanel` sticky-header module. Generating the header containers inside
+//!   the panel's virtualised grouped layout is not ported yet
+//!   (`tracking/deviations/08-08-mcbp-listview-only-files.md`).
+//! - `ContainerContentChanging` on container preparation and clearing
+//!   (`virtualization::modern_collection_base_panel_container_content_changing`).
+//!
 //! Container preparation and selection callbacks never run under a held borrow (ADR 0003,
 //! T-08-10): the selection engine lives in `selector.rs` with a re-entrancy queue, and
 //! `PrepareContainerForItemOverride` reads the selection out before touching the container.
@@ -59,6 +73,7 @@ use crate::items_control::{ItemsControl, ItemsControlOverrides};
 use crate::keyboard::KeyRoutedEventArgs;
 use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
 use crate::selectors::grid_view_item::GridViewItem;
+use crate::selectors::collection_view_source::{self, CollectionViewGroup};
 use crate::selectors::list_view_base_automation_peer;
 use crate::selectors::list_view_item::ListViewItem;
 use crate::selectors::selector::{self, SELECTOR_VTABLE};
@@ -80,6 +95,7 @@ static LIST_VIEW_BASE_OVERRIDES: ItemsControlOverrides = ItemsControlOverrides {
     is_item_its_own_container_override: Some(is_item_its_own_container),
     prepare_container_for_item_override: Some(prepare_container),
     clear_container_for_item_override: Some(clear_container),
+    on_items_changed: Some(on_items_changed),
     ..ItemsControlOverrides::NONE
 };
 
@@ -170,6 +186,7 @@ fn list_view_base_property_changed(object: &DependencyObject, change: &PropertyC
     };
     match change.property.0 {
         PROP_LISTVIEWBASE_SELECTIONMODE => selector::on_selection_mode_changed(&control),
+        uno_meta::tables::PROP_ITEMSCONTROL_ITEMSSOURCE => update_grouping(&control),
         PROP_CONTROL_ISENABLED => {
             let enabled = matches!(
                 control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)),
@@ -183,6 +200,26 @@ fn list_view_base_property_changed(object: &DependencyObject, change: &PropertyC
         }
         _ => {}
     }
+}
+
+/// The groups of the `ItemsSource`, when it is a grouped `CollectionViewSource` or its view.
+fn source_groups(control: &DependencyObject) -> Option<Vec<CollectionViewGroup>> {
+    match control.get_value(PropertyIndex(uno_meta::tables::PROP_ITEMSCONTROL_ITEMSSOURCE)) {
+        Value::Object(source) => collection_view_source::groups(&source),
+        _ => None,
+    }
+}
+
+/// `SetIsGrouping`: grouping follows the `ItemsSource`'s grouped view.
+fn update_grouping(control: &DependencyObject) {
+    let grouped = source_groups(control).is_some();
+    if ItemsControl::is_grouping(control) != grouped {
+        ItemsControl::set_is_grouping(control, grouped);
+    }
+}
+
+fn on_items_changed(control: &Strong<DependencyObject>, _change: uno_props::CollectionChange, _index: u32) {
+    update_grouping(control);
 }
 
 extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
@@ -360,5 +397,60 @@ impl ListViewBase {
     /// `ListViewBase.DeselectRange` over the whole collection.
     pub fn deselect_all(control: &Strong<DependencyObject>) {
         selector::request_deselect_all(control);
+    }
+
+    /// The `CollectionViewGroup`s of a grouped `ItemsSource` (empty when not grouping).
+    pub fn groups(control: &DependencyObject) -> Vec<CollectionViewGroup> {
+        source_groups(control).unwrap_or_default()
+    }
+
+    /// The group holding the item at `index`, or -1 (not grouping, or out of range).
+    pub fn group_index_from_item_index(control: &DependencyObject, index: u32) -> i32 {
+        Self::groups(control)
+            .iter()
+            .position(|group| group.start <= index && index < group.start + group.count)
+            .map_or(-1, |position| position as i32)
+    }
+
+    /// `GetGroupStyle(group, level 0)` for `group_index`.
+    pub fn group_style_for_group(control: &DependencyObject, group_index: u32) -> Option<Strong<DependencyObject>> {
+        Self::groups(control).get(group_index as usize)?;
+        ItemsControl::get_group_style(control, 0)
+    }
+
+    /// Whether the header of `group_index` is shown: an empty group hides its header only when
+    /// its `GroupStyle.HidesIfEmpty` is set.
+    pub fn is_group_header_visible(control: &DependencyObject, group_index: u32) -> bool {
+        let Some(group) = Self::groups(control).get(group_index as usize).cloned() else {
+            return false;
+        };
+        let hides = Self::group_style_for_group(control, group_index)
+            .is_some_and(|style| crate::group_style::GroupStyle::hides_if_empty(&style));
+        group.count > 0 || !hides
+    }
+
+    /// Configures `header` (a realised header for `group_index`, at `bounds` in the items
+    /// panel) as a sticky header of the `ModernCollectionBasePanel` host; the group's bottom is
+    /// the next group's header top when given.
+    pub fn configure_group_header(
+        control: &DependencyObject,
+        header: &Strong<DependencyObject>,
+        group_index: u32,
+        bounds: uno_types::RectF,
+        group_bottom: Option<f64>,
+    ) -> bool {
+        let Some(panel) = ItemsControl::items_panel_root(control).filter(|panel| {
+            crate::virtualization::modern_collection_base_panel::ModernCollectionBasePanel::is_modern_collection_base_panel(panel)
+        }) else {
+            return false;
+        };
+        crate::virtualization::modern_collection_base_panel_sticky_headers::configure_sticky_header(
+            &panel,
+            header,
+            group_index as i32,
+            bounds,
+            group_bottom,
+        );
+        true
     }
 }
