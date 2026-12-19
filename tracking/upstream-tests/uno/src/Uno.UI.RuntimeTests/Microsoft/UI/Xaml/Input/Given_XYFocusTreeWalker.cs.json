@@ -9,11 +9,11 @@
       "name": "VerifyCurrentElementNotIncludedInList"
     },
     {
-      "disposition": "awaiting:phase7:ScrollViewer not ported (scroll participation)",
+      "disposition": "awaiting:07-18:XY focus candidate collection inside a ScrollViewer (scroll participation); needs ScrollViewer focus/viewport integration",
       "name": "VerifyElementInNonActiveScrollviewerAddedToList"
     },
     {
-      "disposition": "awaiting:phase7:ScrollViewer not ported (scroll participation)",
+      "disposition": "awaiting:07-18:XY focus candidate collection inside a ScrollViewer (scroll participation); needs ScrollViewer focus/viewport integration",
       "name": "VerifyElementParticipatingInScrollAddedToList"
     },
     {
@@ -25,7 +25,7 @@
       "name": "VerifyFindElementIgnoresNonFocusableChildren"
     },
     {
-      "disposition": "awaiting:phase7:ScrollViewer and occlusion testing not ported",
+      "disposition": "awaiting:07-18:an element occluded by a non-active ScrollViewer viewport is excluded from XY focus candidates; needs ScrollViewer viewport occlusion",
       "name": "VerifyOccludedElementInNonActiveScrollviewerNotAddedToList"
     },
     {

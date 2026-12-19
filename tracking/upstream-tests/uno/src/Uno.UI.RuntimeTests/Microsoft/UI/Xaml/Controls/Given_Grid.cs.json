@@ -21,7 +21,7 @@
       "name": "Change_Grid_Row_After_Load"
     },
     {
-      "disposition": "awaiting:phase7:grid-add-child-during-measure",
+      "disposition": "awaiting:07-20:grid-add-child-during-measure: a child added to a Grid during its measure pass must be measured and arranged visibly in the same layout",
       "name": "When_Child_Added_Measure_And_Visible_Arrange"
     },
     {

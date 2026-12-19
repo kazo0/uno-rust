@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:07-18:SetupTripleScrollViewerScenarioAsync nests three scrolled ScrollViewers and asserts TransformToVisual includes each scroll offset/padding",
       "name": "When_Basic_Triple_Nesting"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:07-18:TransformToVisual through a scrolled/padded ScrollViewer viewport (Border/Grid content); needs the ScrollViewer viewport transform",
       "name": "When_Double_Nesting_Scroll_Offsets"
     },
     {
@@ -17,7 +17,7 @@
       "name": "When_Not_InLiveVisualTree"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:07-18:TransformToVisual through a scrolled/padded ScrollViewer viewport (Border/Grid content); needs the ScrollViewer viewport transform",
       "name": "When_PaddedElementInScrollViewer_Then_TransformToVisual"
     },
     {
@@ -25,15 +25,15 @@
       "name": "When_PaddedElement_Then_TransformToVisual"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:07-18:TransformToVisual through a scrolled/padded ScrollViewer viewport (Border/Grid content); needs the ScrollViewer viewport transform",
       "name": "When_TransformToVisual_From_ScrollViewer"
     },
     {
-      "disposition": "awaiting:phase7:controls:ListView items host",
+      "disposition": "awaiting:08-04:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
       "name": "When_TransformToVisual_ThroughListView"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:08-04:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
       "name": "When_TransformToVisual_Through_ListView_Scrolled"
     },
     {
@@ -45,11 +45,11 @@
       "name": "When_TransformToVisual_WithTransformOrigin"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:07-18:SetupTripleScrollViewerScenarioAsync nests three scrolled ScrollViewers and asserts TransformToVisual includes each scroll offset/padding",
       "name": "When_Triple_Nesting_Margin_Item"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer",
+      "disposition": "awaiting:07-18:SetupTripleScrollViewerScenarioAsync nests three scrolled ScrollViewers and asserts TransformToVisual includes each scroll offset/padding",
       "name": "When_Triple_Nesting_Scroll_Paddings"
     }
   ]

@@ -9,11 +9,11 @@
       "name": "When_ShapeVisual_Has_Many_Moving_Shapes_Then_Frames_Stay_Fast"
     },
     {
-      "disposition": "awaiting:phase7:composition-viewbox",
+      "disposition": "awaiting:07-20:composition-viewbox: ShapeVisual.ViewBox scaling of composition shapes hosted in Border/StackPanel; panel composition carry-over",
       "name": "When_ShapeVisual_ViewBox_Shape_Combinations"
     },
     {
-      "disposition": "awaiting:phase7:composition-viewbox",
+      "disposition": "awaiting:07-20:composition-viewbox: ShapeVisual.ViewBox scaling of composition shapes hosted in Border/StackPanel; panel composition carry-over",
       "name": "When_ShapeVisual_ViewBox_Then_Children_Not_Scaled"
     }
   ]

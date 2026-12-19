@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:collection-view-source:CollectionViewSource is not ported in Phase 4",
+      "disposition": "awaiting:08-04:collection-view-source: ItemsControl bound to a CollectionViewSource; CollectionViewSource lands with ListView grouping",
       "name": "When_CollectionViewSource"
     },
     {
@@ -25,7 +25,7 @@
       "name": "When_EarlyItems"
     },
     {
-      "disposition": "awaiting:phase7:grouping:grouped CollectionViewSource and IsGrouping data (IVIC)",
+      "disposition": "awaiting:08-04:grouping: grouped CollectionViewSource (IsSourceGrouped) drives ItemsControl groups; lands with ListView grouping",
       "name": "When_GroupedCollectionViewSource"
     },
     {

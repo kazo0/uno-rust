@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:custom-text-layout: needs TextBlock.CustomTextLayout and shaping-cache invalidation when a custom layout replaces UnicodeText (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:custom-text-layout: setting TextBlock.CustomTextLayout must invalidate the shaping cache so the text is shaped again",
       "name": "When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again"
     },
     {
@@ -77,11 +77,11 @@
       "name": "When_Parent_Width_Changes_Text_Is_Not_Shaped_Again"
     },
     {
-      "disposition": "awaiting:phase7:richeditbox",
+      "disposition": "awaiting:v2:richeditbox: compares a RichEditBox's reused layout with a fresh editor; RichEditBox is outside milestone one",
       "name": "When_RichEditBox_Format_Changes_Layout_Matches_A_Fresh_Editor"
     },
     {
-      "disposition": "awaiting:phase7:richeditbox",
+      "disposition": "awaiting:v2:richeditbox: compares a RichEditBox's reused layout with a fresh editor; RichEditBox is outside milestone one",
       "name": "When_RichEditBox_Width_Changes_Layout_Matches_A_Fresh_Editor"
     },
     {
@@ -97,15 +97,15 @@
       "name": "When_SymbolsFont_Changes_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:phase7:textbox",
+      "disposition": "awaiting:08-03:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
       "name": "When_TextBox_Default_Alignment_Comes_From_The_Text"
     },
     {
-      "disposition": "awaiting:phase7:textbox",
+      "disposition": "awaiting:08-03:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
       "name": "When_TextBox_IsSpellCheckEnabled_Changes_The_Corrections_Follow"
     },
     {
-      "disposition": "awaiting:phase7:textbox",
+      "disposition": "awaiting:08-03:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
       "name": "When_TextBox_Narrows_Layout_Matches_A_Fresh_TextBox"
     },
     {

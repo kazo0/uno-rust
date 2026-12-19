@@ -5,19 +5,19 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:controls",
+      "disposition": "awaiting:08-04:loads a ListView/GridView with SelectionMode Multiple and asserts the SelectorItem container visual state",
       "name": "SelectorItem_MultiSelectState_GV"
     },
     {
-      "disposition": "awaiting:phase7:controls",
+      "disposition": "awaiting:08-04:loads a ListView/GridView with SelectionMode Multiple and asserts the SelectorItem container visual state",
       "name": "SelectorItem_MultiSelectState_LV"
     },
     {
-      "disposition": "awaiting:phase7:controls",
+      "disposition": "awaiting:08-04:loads a ListView/GridView with SelectionMode Multiple and asserts the SelectorItem container visual state",
       "name": "SelectorItem_SelectedState"
     },
     {
-      "disposition": "awaiting:phase7:live-tree-host: the StateTrigger fixture only initialises once loaded into a live tree (UITestHelper.Load); the uno-xaml tests load XAML without a XamlRoot host",
+      "disposition": "awaiting:07-03:live-tree-host: the custom StateTrigger fixture applies its initial state only once loaded into a live tree (UITestHelper.Load); needs Control/UserControl hosting in the content-control pass",
       "name": "When_Custom_StateTriggers_Initial_State"
     },
     {
@@ -37,15 +37,15 @@
       "name": "When_GoToState_Current_State_Without_Transitions_During_Transition"
     },
     {
-      "disposition": "awaiting:phase7:xaml-binding-in-visual-state-setter: the BoundSetter Setter.Value is a {Binding Tag, RelativeSource={RelativeSource TemplatedParent}}; VisualState setters apply that value as data, not as a live binding (checked against the 06-05 runtime loader)",
+      "disposition": "awaiting:07-03:xaml-binding-in-visual-state-setter: the custom states Control's BoundSetter Setter.Value is a TemplatedParent Tag binding that must be re-evaluated on GoToState to the current state",
       "name": "When_GoToState_Current_State_Without_Transitions_Setter_Binding_Is_Reevaluated"
     },
     {
-      "disposition": "awaiting:phase7:xaml-binding-in-animation-to: the BoundAnimation DoubleAnimation.To is a {Binding Tag, RelativeSource={RelativeSource TemplatedParent}}, which needs binding on animation properties",
+      "disposition": "awaiting:07-03:xaml-binding-in-animation-to: the custom states Control's BoundAnimation DoubleAnimation.To is a TemplatedParent Tag binding re-read on GoToState to the current state",
       "name": "When_GoToState_Current_State_Without_Transitions_Storyboard_Completes_With_New_Values"
     },
     {
-      "disposition": "awaiting:phase7:live-tree-host: the StateTrigger fixture only initialises once loaded into a live tree (UITestHelper.Load); the uno-xaml tests load XAML without a XamlRoot host",
+      "disposition": "awaiting:07-03:live-tree-host: the custom StateTrigger fixture applies its initial state only once loaded into a live tree (UITestHelper.Load); needs Control/UserControl hosting in the content-control pass",
       "name": "When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins"
     },
     {

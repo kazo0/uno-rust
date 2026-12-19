@@ -41,11 +41,11 @@
       "name": "When_Arranged_At_Other_Size_Then_Reparses_Only_If_Layout_Depends_On_It"
     },
     {
-      "disposition": "awaiting:phase7:baseline-offset: TextBlock.BaselineOffset (first line's font ascent, independent of Padding) is a TextBlock control feature ported with the Phase 7 TextBlock pass (07-03)",
+      "disposition": "awaiting:07-24:baseline-offset: asserts TextBlock.BaselineOffset is the first line's font ascent, independent of Padding",
       "name": "When_BaselineOffset_Reflects_First_Line"
     },
     {
-      "disposition": "awaiting:phase7:textbox-and-binding",
+      "disposition": "awaiting:08-03:textbox-and-binding: a TextBlock bound to a TextBox's Text; needs TextBox",
       "name": "When_Bound_To_TextBox_Text"
     },
     {
@@ -69,7 +69,7 @@
       "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
     },
     {
-      "disposition": "awaiting:phase7:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
+      "disposition": "awaiting:07-24:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
       "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
@@ -93,11 +93,11 @@
       "name": "When_Font_Has_Manifest"
     },
     {
-      "disposition": "awaiting:phase7:per-run-flow-direction: Run.FlowDirection is not applied per run in the text layout; ported with the Phase 7 TextBlock/text layout pass (07-03)",
+      "disposition": "awaiting:07-24:per-run-flow-direction: a Run with its own FlowDirection must lay out in that direction inside the TextBlock",
       "name": "When_Individual_Run_Has_FlowDirection_Set"
     },
     {
-      "disposition": "awaiting:phase7:inline-ui-container",
+      "disposition": "awaiting:07-24:inline-ui-container",
       "name": "When_InlineUIContainer_Added_To_TextBlock_Throws"
     },
     {
@@ -105,7 +105,7 @@
       "name": "When_Inlines_Transitively_Change"
     },
     {
-      "disposition": "awaiting:phase7:inline-xamlroot: Inline.XamlRoot is a TextBlock document-inline feature owned by the Phase 7 text-control pass (D-15)",
+      "disposition": "awaiting:07-24:inline-xamlroot: asserts a TextBlock's Inline.XamlRoot matches the TextBlock's once loaded",
       "name": "When_Inlines_XamlRoot"
     },
     {
@@ -125,15 +125,15 @@
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
     },
     {
-      "disposition": "awaiting:phase7:text-trimmed-state: needs TextBlock.IsTextTrimmed and IsTextTrimmedChanged queued after the layout pass (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-trimmed-state: IsTextTrimmedChanged must be queued after the layout pass, not raised during it",
       "name": "When_IsTextTrimmedChanged_NotRaisedDuringLayout"
     },
     {
-      "disposition": "awaiting:phase7:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
+      "disposition": "awaiting:07-24:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
       "name": "When_Justify_Then_Last_Line_Follows_Text_Direction"
     },
     {
-      "disposition": "awaiting:phase7:layered-flow-direction: needs FlowDirection applied through nested Border layers to the TextBlock without mirroring its Visual matrix (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:layered-flow-direction: FlowDirection applied through nested Border layers to the TextBlock without mirroring its Visual matrix",
       "name": "When_Layered_FlowDirection"
     },
     {
@@ -157,7 +157,7 @@
       "name": "When_Multiline_Wrapping_Word_Then_Space_Then_LongWord"
     },
     {
-      "disposition": "awaiting:phase7:segments: needs Run.Segments (tab segment followed by a newline segment) in the text layout (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:segments: a Run with a tab followed by a newline must produce a tab segment then a line break",
       "name": "When_NewLine_After_Tab"
     },
     {
@@ -181,7 +181,7 @@
       "name": "When_RenderTransform_Rearrange"
     },
     {
-      "disposition": "awaiting:phase7:richeditbox",
+      "disposition": "awaiting:v2:richeditbox: builds a RichEditBox and mixes paragraph alignments; RichEditBox is outside milestone one",
       "name": "When_RichEditBox_Paragraph_Alignments_Become_Mixed_Then_Side_Is_Unchanged"
     },
     {
@@ -213,31 +213,31 @@
       "name": "When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout"
     },
     {
-      "disposition": "awaiting:phase7:textbox",
+      "disposition": "awaiting:08-03:textbox: asserts TextBox TextAlignment relative to its FlowDirection; needs TextBox",
       "name": "When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
-      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
       "name": "When_TextHighlighter_Default_Brushes_Are_Overridden"
     },
     {
-      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
       "name": "When_TextHighlighter_Has_No_Brushes"
     },
     {
-      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
       "name": "When_TextHighlighter_Has_No_Brushes_Dark_Theme"
     },
     {
-      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
       "name": "When_TextHighlighter_Has_Only_Background"
     },
     {
-      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
       "name": "When_TextHighlighter_Has_Only_Foreground"
     },
     {
-      "disposition": "awaiting:phase7:text-highlighters: needs TextHighlighter (Ranges, Background/Foreground and default TextControlHighlighter brushes) rendered by TextBlock (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
       "name": "When_TextHighlighter_Has_Transparent_Background"
     },
     {
@@ -245,11 +245,11 @@
       "name": "When_TextLineBounds_Trims_Line_Height"
     },
     {
-      "disposition": "awaiting:phase7:text-trimmed-state: needs TextBlock.IsTextTrimmed and IsTextTrimmedChanged for TextTrimming Clip (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-trimmed-state: asserts TextBlock.IsTextTrimmed/IsTextTrimmedChanged for the TextTrimming value in a narrow Border",
       "name": "When_TextTrimming"
     },
     {
-      "disposition": "awaiting:phase7:text-trimmed-state: needs TextBlock.IsTextTrimmed and IsTextTrimmedChanged for TextTrimming None (Phase 7 TextBlock pass, 07-03)",
+      "disposition": "awaiting:07-24:text-trimmed-state: asserts TextBlock.IsTextTrimmed/IsTextTrimmedChanged for the TextTrimming value in a narrow Border",
       "name": "When_TextTrimmingNone"
     },
     {
@@ -261,7 +261,7 @@
       "name": "When_Text_Contains_Tabs_Does_Not_Throw"
     },
     {
-      "disposition": "awaiting:phase7:listview-scrollviewer",
+      "disposition": "awaiting:08-04:listview-scrollviewer: a TextBlock in a ListView item inside a ScrollViewer; needs ListView",
       "name": "When_Text_Does_Not_Fit"
     },
     {

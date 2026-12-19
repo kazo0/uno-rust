@@ -17,7 +17,7 @@
       "name": "When_Focused_Element_Transformed"
     },
     {
-      "disposition": "awaiting:phase7:rotated focus visual follows the element transform (axis-aligned bounds placement differs)",
+      "disposition": "awaiting:07-20:rotated focus visual: focuses a plain Button (06-09 minimal Button suffices) under nested Scale/Rotate Border transforms; the focus visual must follow the transformed bounds, not axis-aligned ones",
       "name": "When_Focused_Element_With_Multiple_Parent_Transforms"
     },
     {

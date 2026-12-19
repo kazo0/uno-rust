@@ -5,23 +5,23 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_Child_Inherits_Parent_RequestedTheme_Light_Primary_Brush_Is_Light"
     },
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_Element_RequestedTheme_Dark_App_Light_Primary_Brush_Is_Dark"
     },
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_Element_RequestedTheme_Dark_App_Light_Secondary_Brush_Is_Dark"
     },
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_Element_RequestedTheme_Light_App_Dark_Primary_Brush_Is_Light"
     },
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_Element_RequestedTheme_Light_App_Dark_Secondary_Brush_Is_Light"
     },
     {
@@ -29,7 +29,7 @@
       "name": "When_Margin_Default"
     },
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_PrimaryBrush_Default"
     },
     {
@@ -37,7 +37,7 @@
       "name": "When_PrimaryThickness_Default"
     },
     {
-      "disposition": "awaiting:phase7:Application theme resources (SystemControlFocusVisualPrimaryBrush/SecondaryBrush) not ported; the WinUI C++ fallback colours are used",
+      "disposition": "awaiting:07-03:asserts FocusVisualPrimary/SecondaryBrush resolve from the theme resources SystemControlFocusVisualPrimaryBrush/SecondaryBrush per RequestedTheme on a Border; the port still uses the WinUI C++ fallback colours",
       "name": "When_SecondaryBrush_Default"
     },
     {

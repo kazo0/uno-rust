@@ -33,19 +33,19 @@
       "name": "When_BitmapImage_Should_Have_Correct_Event_Sequence"
     },
     {
-      "disposition": "awaiting:phase7:exif-orientation:stream sources and EXIF orientation are not ported yet",
+      "disposition": "awaiting:07-04:exif-orientation:stream sources and EXIF orientation are not ported yet",
       "name": "When_Exif_Rotated_From_Stream"
     },
     {
-      "disposition": "awaiting:phase7:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual); also needs ms-appdata",
+      "disposition": "awaiting:07-04:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual); also needs ms-appdata",
       "name": "When_Exif_Rotated_MsAppData"
     },
     {
-      "disposition": "awaiting:phase7:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual)",
+      "disposition": "awaiting:07-04:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual)",
       "name": "When_Exif_Rotated_MsAppx"
     },
     {
-      "disposition": "awaiting:phase7:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual)",
+      "disposition": "awaiting:07-04:exif-orientation:the Skia decoder does not apply EXIF orientation yet (03-10 residual)",
       "name": "When_Exif_Rotated_MsAppx_Unequal_Dimensions"
     },
     {
@@ -65,7 +65,7 @@
       "name": "When_Image_Is_Loaded_From_URL"
     },
     {
-      "disposition": "awaiting:phase7:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
       "name": "When_Image_Never_In_Tree_Then_Source_Not_Opened"
     },
     {
@@ -77,7 +77,7 @@
       "name": "When_Loaded_From_AppData_LocalFolder"
     },
     {
-      "disposition": "awaiting:phase7:panel-border-painting:the image sits in a Grid whose BorderBrush/BorderThickness are painted (Grid border painting is not ported yet)",
+      "disposition": "awaiting:07-04:panel-border-painting:the image sits in a Grid whose BorderBrush/BorderThickness are painted (Grid border painting is not ported yet)",
       "name": "When_Parent_Has_BorderThickness"
     },
     {
@@ -153,7 +153,7 @@
       "name": "When_SVGImageSource_Uri_Is_Set_Null"
     },
     {
-      "disposition": "awaiting:phase7:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
       "name": "When_Source_Shown_Again_While_It_Opens_Again_Then_AutoSized_Image_Keeps_Its_Size"
     },
     {

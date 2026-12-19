@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:image-surface-release:asserts Uno's BitmapImage decode cache (FeatureConfiguration.Image.EnableBitmapImageCache / IgnoreImageCache), which the port does not have: every BitmapImage decodes its own source",
+      "disposition": "awaiting:07-23:image-surface-release:asserts Uno's BitmapImage decode cache (FeatureConfiguration.Image.EnableBitmapImageCache / IgnoreImageCache), which the port does not have: every BitmapImage decodes its own source",
       "name": "When_IgnoreImageCache_Then_Not_Added_To_Cache"
     },
     {

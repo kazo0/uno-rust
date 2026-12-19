@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:scroll-viewer",
+      "disposition": "awaiting:07-06:measures a collapsed Ellipse inside a small ScrollViewer; needs the ScrollViewer core",
       "name": "When_Collapsed_Shape_In_Small_ScrollViewer"
     }
   ]
