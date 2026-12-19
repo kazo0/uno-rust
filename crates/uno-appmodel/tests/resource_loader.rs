@@ -109,6 +109,22 @@ fn ms_resource_get_string_for_uri_handles_short_and_path_forms() {
 }
 
 #[test]
+fn a_deep_slash_ms_resource_key_does_not_recurse() {
+    // 06-REVIEW CR-01: each leading `/` used to cost one stack frame, so this key overflowed
+    // the stack (an abort, not a panic). Run on a small stack so a regression fails loudly.
+    let worker = std::thread::Builder::new().stack_size(256 * 1024).spawn(|| {
+        install_package_provider(std::ptr::null_mut(), cultured);
+        let uri = format!("ms-resource:///Other/{}Title", "/".repeat(200_000));
+        assert_eq!(ResourceLoader::get_string_for_uri(&uri).as_deref(), Ok(""));
+        let key = format!("/Other{}", "/".repeat(200_000));
+        assert_eq!(ResourceLoader::new(None).lookup(&key), Ok(None));
+        // The single-level "/[file]/[name]" form still resolves.
+        assert_eq!(ResourceLoader::new(None).get_string("/Other/Title"), "other map");
+    });
+    worker.expect("spawn").join().expect("lookup finished without overflow");
+}
+
+#[test]
 fn ms_resource_uri_errors_are_typed() {
     use uno_appmodel::{ResourceUri, ResourceUriError, resolve_resource_uri};
     use uno_imaging::ResolveError;

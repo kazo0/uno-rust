@@ -84,13 +84,26 @@ impl ResourceLoader {
     /// [`ResourceLoader::get_string`] that tells a missing key (`Ok(None)`) and a malformed
     /// table (`Err`) apart.
     pub fn lookup(&self, key: &str) -> Result<Option<String>, ReswError> {
-        if let Some(rest) = key.strip_prefix('/') {
-            // Uno: "/[file]/[name]".
+        // Uno: "/[file]/[name]", which Uno resolves by recursing on `name`. A loop keeps the
+        // same result without one stack frame per `/` (a hostile `ms-resource:` key of
+        // thousands of slashes would otherwise overflow the stack, 06-REVIEW CR-01).
+        let mut loader = self.name.as_str();
+        let mut key = key;
+        while let Some(rest) = key.strip_prefix('/') {
             let Some((file, name)) = rest.split_once('/') else {
                 return Ok(None);
             };
-            return ResourceLoader::new(Some(file)).lookup(name);
+            loader = file;
+            key = name;
         }
+        if loader != self.name {
+            return ResourceLoader::new(Some(loader)).lookup_in_tables(key);
+        }
+        self.lookup_in_tables(key)
+    }
+
+    /// `key` (or its `Uid/Property` dotted form) in this loader's tables.
+    fn lookup_in_tables(&self, key: &str) -> Result<Option<String>, ReswError> {
         let dotted = key.contains('/').then(|| key.replace('/', "."));
         for table in self.tables()? {
             if let Some(value) = table.get(key).or_else(|| dotted.as_deref().and_then(|k| table.get(k))) {
