@@ -63,9 +63,15 @@ pub fn folder_paths() -> Result<[String; 4], AppDataError> {
     Ok([LOCAL_FOLDER, ROAMING_FOLDER, LOCAL_CACHE_FOLDER, TEMPORARY_FOLDER].map(|name| format!("{root}/{name}")))
 }
 
-/// Joins `relative` (`/`-separated) under `folder`, refusing empty, `.` and `..` segments.
+/// Joins `relative` (`/`-separated) under `folder`, refusing empty, `.` and `..` segments, a
+/// `\` (Windows path APIs read it as a separator, so `..\x` would escape), a `:` (drive letters,
+/// alternate streams) and control characters (06-REVIEW CR-02, same rules as `ms_appx::resolve`).
 fn join_checked(folder: &str, relative: &str) -> Result<String, AppDataError> {
-    if relative.is_empty() || relative.split('/').any(|segment| matches!(segment, "" | "." | "..")) {
+    if relative.is_empty()
+        || relative.contains(['\\', ':'])
+        || relative.chars().any(char::is_control)
+        || relative.split('/').any(|segment| matches!(segment, "" | "." | ".."))
+    {
         return Err(AppDataError::Escapes(relative.to_string()));
     }
     Ok(format!("{folder}/{relative}"))
@@ -147,5 +153,31 @@ extern "C" fn complete_pending(_ctx: *mut std::ffi::c_void) {
     let completed = COMPLETIONS.with(|completions| std::mem::take(&mut *completions.borrow_mut()));
     for (request_id, result) in completed {
         crate::asset_loader::complete_load(request_id, result);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::join_checked;
+
+    #[test]
+    fn join_checked_refuses_backslash_drive_and_control_forms() {
+        assert_eq!(join_checked("R/LocalState", "a/b.png").as_deref(), Ok("R/LocalState/a/b.png"));
+        for bad in [
+            "..\\..\\..\\Windows\\win.ini",
+            "a\\..\\..\\x",
+            "a/..\\x",
+            "C:/Windows/win.ini",
+            "C:x",
+            "a.txt:stream",
+            "a\0b",
+            "a\nb",
+            "../x",
+            "a//b",
+            "./x",
+            "",
+        ] {
+            assert!(join_checked("R/LocalState", bad).is_err(), "{bad:?}");
+        }
     }
 }

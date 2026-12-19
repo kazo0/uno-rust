@@ -283,7 +283,14 @@ fn ms_appdata_uris_map_to_the_four_folders_and_reject_traversal() {
     assert_eq!(resolve_app_data_uri("ms-appdata:///roaming/x").as_deref(), Ok("C:/apps/demo/RoamingState/x"));
     assert_eq!(resolve_app_data_uri("ms-appdata:///temp/x").as_deref(), Ok("C:/apps/demo/TempState/x"));
     assert_eq!(resolve_app_data_uri("MS-APPDATA:///LocalCache/x").as_deref(), Ok("C:/apps/demo/LocalCache/x"));
-    for bad in ["ms-appdata:///local/../x", "ms-appdata:///other/x", "ms-appdata:///local/", "ms-appx:///x"] {
+    for bad in [
+        "ms-appdata:///local/../x",
+        "ms-appdata:///other/x",
+        "ms-appdata:///local/",
+        "ms-appx:///x",
+        "ms-appdata:///local/..\\..\\..\\Windows\\win.ini",
+        "ms-appdata:///local/C:/Windows/win.ini",
+    ] {
         assert!(resolve_app_data_uri(bad).is_err(), "{bad}");
     }
     services::uninstall();
