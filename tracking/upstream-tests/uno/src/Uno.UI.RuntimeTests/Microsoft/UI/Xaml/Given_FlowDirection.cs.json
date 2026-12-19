@@ -21,11 +21,11 @@
       "name": "When_RTL"
     },
     {
-      "disposition": "awaiting:phase7:layout-clip",
+      "disposition": "awaiting:07-20:layout-clip: an RTL element overflowing its Grid slot must be clipped to the slot on the mirrored side; needs the panel layout-clip carry-over",
       "name": "When_RTL_Element_Overflows_LTR_Slot"
     },
     {
-      "disposition": "awaiting:phase7:layout-clip",
+      "disposition": "awaiting:07-20:layout-clip: an RTL element overflowing its Grid slot must be clipped to the slot on the mirrored side; needs the panel layout-clip carry-over",
       "name": "When_RTL_Element_Overflows_Nested_RTL_LTR_RTL"
     },
     {
@@ -33,7 +33,7 @@
       "name": "When_RTL_HitTesting"
     },
     {
-      "disposition": "awaiting:phase7:layout-clip",
+      "disposition": "awaiting:07-20:layout-clip: an RTL element overflowing its Grid slot must be clipped to the slot on the mirrored side; needs the panel layout-clip carry-over",
       "name": "When_RTL_Panel_Overflows_LTR_Slot"
     },
     {
@@ -49,7 +49,7 @@
       "name": "When_RTL_RenderTransform_Translation"
     },
     {
-      "disposition": "awaiting:phase7:layout-clip",
+      "disposition": "awaiting:07-20:layout-clip: an RTL element overflowing its Grid slot must be clipped to the slot on the mirrored side; needs the panel layout-clip carry-over",
       "name": "When_RTL_TextBlock_Overflows_Slot"
     }
   ]

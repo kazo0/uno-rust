@@ -17,7 +17,7 @@
       "name": "When_InsertingChildren_Then_ResultIsInRightOrder"
     },
     {
-      "disposition": "awaiting:phase7:snap-points",
+      "disposition": "awaiting:07-19:snap-points: asserts StackPanel IScrollSnapPointsInfo (GetIrregularSnapPoints, SnapPointsChanged, orientation) on Border children",
       "name": "When_Many_Children_IrregularSnapPoints_Capped"
     },
     {
@@ -29,15 +29,15 @@
       "name": "When_MaxWidth_IsApplied"
     },
     {
-      "disposition": "awaiting:phase7:snap-points",
+      "disposition": "awaiting:07-19:snap-points: asserts StackPanel IScrollSnapPointsInfo (GetIrregularSnapPoints, SnapPointsChanged, orientation) on Border children",
       "name": "When_No_Children_SnapPoints"
     },
     {
-      "disposition": "awaiting:phase7:snap-points",
+      "disposition": "awaiting:07-19:snap-points: asserts StackPanel IScrollSnapPointsInfo (GetIrregularSnapPoints, SnapPointsChanged, orientation) on Border children",
       "name": "When_One_Of_Two_SnapPointsChanged_Handlers_Removed"
     },
     {
-      "disposition": "awaiting:phase7:snap-points",
+      "disposition": "awaiting:07-19:snap-points: asserts StackPanel IScrollSnapPointsInfo (GetIrregularSnapPoints, SnapPointsChanged, orientation) on Border children",
       "name": "When_Orientation_Changes_Before_SnapPoints_Queried"
     },
     {

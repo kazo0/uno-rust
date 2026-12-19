@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:Button templated control and asynchronous focus event delivery",
+      "disposition": "awaiting:08-01:asserts GotFocus/LostFocus ordering across templated Buttons with asynchronous focus event delivery",
       "name": "GotLostFocus"
     },
     {
@@ -13,7 +13,7 @@
       "name": "IsTabStop_False_Check_Inner"
     },
     {
-      "disposition": "awaiting:phase7:ScrollViewer and ToggleSwitch not ported",
+      "disposition": "awaiting:08-01:focuses a ToggleSwitch inside a ScrollViewer with FocusState.Programmatic and preventScroll; needs ToggleSwitch",
       "name": "When_FocusChanged_PreventScroll"
     },
     {
@@ -25,35 +25,35 @@
       "name": "When_Focus_TextBox_Inside_NavigationView"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Back_With_Outer_After"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Back_With_Outer_Before"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:07-05:Frame.Navigate/GoBack between the TwoButton pages (plain Buttons) and asserts the focus sequence after navigation; needs Frame navigation",
       "name": "When_Page_Navigates_Back_Without_Outer_Wrapper"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Focus_Outside_Frame"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Focus_With_Outer_After"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Focus_With_Outer_Before"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation not ported",
+      "disposition": "awaiting:07-05:Frame.Navigate/GoBack between the TwoButton pages (plain Buttons) and asserts the focus sequence after navigation; needs Frame navigation",
       "name": "When_Page_Navigates_Focus_Without_Outer_Wrapper"
     },
     {
-      "disposition": "awaiting:phase7:Frame navigation and ListView containers not ported",
+      "disposition": "awaiting:08-04:navigates from a page whose focused element is a ListViewItem; needs ListView containers besides Frame navigation",
       "name": "When_Page_Navigates_From_Page_ListViewItem"
     },
     {
@@ -61,7 +61,7 @@
       "name": "When_ScrollViewer_TryMoveFocus"
     },
     {
-      "disposition": "awaiting:phase7:Button tap and Uno-only pointer focus on empty space",
+      "disposition": "awaiting:08-01:taps a Button then empty space and asserts Uno's pointer focus handling; needs Button tap/press behaviour",
       "name": "When_Tapped_Empty_Space"
     }
   ]

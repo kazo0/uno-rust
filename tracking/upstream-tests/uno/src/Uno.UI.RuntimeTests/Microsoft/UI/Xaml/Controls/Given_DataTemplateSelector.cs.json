@@ -13,11 +13,11 @@
       "name": "When_Custom_Container_Is_Null"
     },
     {
-      "disposition": "awaiting:phase7:element-factory:IElementFactory GetElement/RecycleElement (ItemsRepeater recycling)",
+      "disposition": "awaiting:07-34:element-factory: DataTemplateSelector used as an IElementFactory (GetElement/RecycleElement)",
       "name": "When_GetElement_Then_Selected_Template_Is_Used_And_Element_Is_Recycled_Into_It"
     },
     {
-      "disposition": "awaiting:phase7:element-factory:IElementFactory GetElement/RecycleElement (ItemsRepeater recycling)",
+      "disposition": "awaiting:07-34:element-factory: DataTemplateSelector used as an IElementFactory (GetElement/RecycleElement)",
       "name": "When_Only_Container_Overload_Is_Implemented_Then_GetElement_Uses_It"
     }
   ]

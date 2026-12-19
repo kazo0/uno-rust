@@ -5,23 +5,23 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "disposition": "awaiting:07-03:TestControl/HandlingTestControl derive the 06-09 minimal Button and override Control.OnRightTappedUnhandled; asserts only the override-slot dispatch and bubbling, no Button behaviour",
       "name": "When_InvokeRightTappedUnhandled_Called_Virtual_Method_Executes"
     },
     {
-      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "disposition": "awaiting:07-03:TestControl/HandlingTestControl derive the 06-09 minimal Button and override Control.OnRightTappedUnhandled; asserts only the override-slot dispatch and bubbling, no Button behaviour",
       "name": "When_OnRightTappedUnhandled_Does_Not_Handle_Bubbles_To_Parent"
     },
     {
-      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "disposition": "awaiting:07-03:TestControl/HandlingTestControl derive the 06-09 minimal Button and override Control.OnRightTappedUnhandled; asserts only the override-slot dispatch and bubbling, no Button behaviour",
       "name": "When_OnRightTappedUnhandled_Sets_Handled_Bubbling_Stops"
     },
     {
-      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "disposition": "awaiting:07-03:TestControl/HandlingTestControl derive the 06-09 minimal Button and override Control.OnRightTappedUnhandled; asserts only the override-slot dispatch and bubbling, no Button behaviour",
       "name": "When_RightTapped_Handled_OnRightTappedUnhandled_Not_Called"
     },
     {
-      "disposition": "awaiting:phase7:needs the Control.OnRightTappedUnhandled override slot and Button (control pass)",
+      "disposition": "awaiting:07-03:TestControl/HandlingTestControl derive the 06-09 minimal Button and override Control.OnRightTappedUnhandled; asserts only the override-slot dispatch and bubbling, no Button behaviour",
       "name": "When_RightTapped_Not_Handled_OnRightTappedUnhandled_Is_Called"
     }
   ]

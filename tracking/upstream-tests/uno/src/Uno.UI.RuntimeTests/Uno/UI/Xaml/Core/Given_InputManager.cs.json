@@ -57,7 +57,7 @@
       "name": "When_DirectManipulation_Then_AllTreeSetOverAndPressedFalse"
     },
     {
-      "disposition": "awaiting:phase7:needs ComboBoxItem control and PointerOver visual states (control pass)",
+      "disposition": "awaiting:08-05:hovers a ComboBoxItem and asserts its PointerOver visual state updates without delay; needs ComboBoxItem",
       "name": "When_Hover_No_Delay_For_VisualState_Update"
     },
     {
@@ -77,7 +77,7 @@
       "name": "When_ProtectedCursor_Basic"
     },
     {
-      "disposition": "awaiting:phase7:cursor-dispose: InputSystemCursor.Dispose (IClosable) and platform null-cursor handling are not modelled in Phase 5 (control pass owns cursor lifecycle)",
+      "disposition": "awaiting:07-03:cursor-dispose: sets ProtectedCursor on plain Buttons (06-09 minimal Button) and disposes the InputSystemCursor; needs InputSystemCursor.Dispose and null-cursor handling",
       "name": "When_ProtectedCursor_Disposed"
     },
     {
@@ -85,11 +85,11 @@
       "name": "When_ProtectedCursor_PointerCaptured"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer: needs ScrollViewer scrolling and post-scroll hit testing (control pass)",
+      "disposition": "awaiting:07-18:scrolls a ScrollViewer of plain Buttons (06-09 minimal Button) under the pointer and asserts the cursor follows post-scroll hit testing (with and without capture)",
       "name": "When_ProtectedCursor_Scrolled"
     },
     {
-      "disposition": "awaiting:phase7:scrollviewer: needs ScrollViewer scrolling, pointer capture and post-scroll hit testing (control pass)",
+      "disposition": "awaiting:07-18:scrolls a ScrollViewer of plain Buttons (06-09 minimal Button) under the pointer and asserts the cursor follows post-scroll hit testing (with and without capture)",
       "name": "When_ProtectedCursor_Scrolled_PointerCaptured"
     },
     {
@@ -101,15 +101,15 @@
       "name": "When_ReleaseOnSibling_Then_GetLeave"
     },
     {
-      "disposition": "awaiting:phase7:needs ScrollViewer and Button controls and scroll animation (control pass)",
+      "disposition": "awaiting:08-01:scrolls Buttons under the pointer and asserts the Button PointerOver visual state updates without delay; needs Button visual states",
       "name": "When_Scroll_No_Delay_For_VisualState_Update"
     },
     {
-      "disposition": "awaiting:phase7:needs SwipeControl, ListView and ScrollViewer controls (control pass)",
+      "disposition": "awaiting:08-04:a SwipeControl in a ListView must not block vertical scrolling; needs ListView (SwipeControl ownership is decided by 08-01)",
       "name": "When_SwipeControlInListView_Then_VerticalScrollStillWorks"
     },
     {
-      "disposition": "awaiting:phase7:needs ToggleSwitch, ScrollViewer and scrolling controls (control pass)",
+      "disposition": "awaiting:08-01:toggling a ToggleSwitch in a ScrollViewer must not break scrolling; needs ToggleSwitch",
       "name": "When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks"
     },
     {

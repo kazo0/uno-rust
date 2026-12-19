@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase7:panel-border-painting",
+      "disposition": "awaiting:07-20:panel-border-painting: the screenshot samples a Grid/Border BorderBrush whose SolidColorBrush.Color changes; needs Panel border painting",
       "name": "When_SolidColorBrush_Color_Changed"
     }
   ]
