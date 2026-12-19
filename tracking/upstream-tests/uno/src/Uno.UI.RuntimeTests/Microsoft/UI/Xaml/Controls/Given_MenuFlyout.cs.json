@@ -13,7 +13,7 @@
       "name": "When_Add_MenuFlyoutSeparator_To_MenuBarItem"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution, Application theme pin and Flyout theme forwarding",
+      "disposition": "awaiting:08-11:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter (FlyoutBase does not forward the owner subtree's theme)",
       "name": "When_Flyout_Menu_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
@@ -29,15 +29,15 @@
       "name": "When_MenuFlyout_Added_In_Opening"
     },
     {
-      "disposition": "awaiting:06-04:needs XamlReader page, MenuFlyoutItem and Button.Flyout",
+      "disposition": "awaiting:08-11:needs XamlReader page, MenuFlyoutItem and Button.Flyout (MenuFlyoutItem is not ported; tests cannot reach the XAML loader without a cyclic dev-dependency)",
       "name": "When_MenuFlyout_DataContext_Changes_In_Opening"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution, MenuFlyoutItem and Flyout theme forwarding",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem and FlyoutBase theme forwarding from the owner subtree (MenuFlyoutItem is not ported; FlyoutBase does not forward theme)",
       "name": "When_MenuFlyout_Item_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and MenuFlyoutItem",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem, ThemeResource resolution and FlyoutBase theme forwarding before the first frame (MenuFlyoutItem is not ported; FlyoutBase does not forward theme)",
       "name": "When_MenuFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme"
     },
     {

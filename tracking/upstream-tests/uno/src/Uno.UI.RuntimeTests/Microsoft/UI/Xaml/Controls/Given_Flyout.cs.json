@@ -33,7 +33,7 @@
       "name": "Test_Flyout_Binding_With_SetAttachedFlyout"
     },
     {
-      "disposition": "awaiting:06-08:needs FlyoutBase.XamlRoot and Popup/Child XamlRoot properties (not ported in Phase 5)",
+      "disposition": "awaiting:08-11:needs FlyoutBase.XamlRoot populated from the placement target (PROP_FLYOUTBASE_XAMLROOT is never set; Popup and Child XamlRoot resolve while open)",
       "name": "When_AttachedFlyout_Popup_XamlRoot"
     },
     {
@@ -73,15 +73,15 @@
       "name": "When_Flyout_Has_Focusable_Child"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter",
+      "disposition": "awaiting:08-11:needs XamlReader and FlyoutBase theme forwarding from the placement target's nearest RequestedTheme boundary to the presenter (FlyoutBase does not forward theme)",
       "name": "When_Flyout_Opened_From_Inner_Light_Boundary_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter",
+      "disposition": "awaiting:08-11:needs XamlReader and FlyoutBase theme forwarding from the placement target's nearest RequestedTheme boundary to the presenter (FlyoutBase does not forward theme)",
       "name": "When_Flyout_Opened_From_Light_Subtree_Under_Dark_App_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "awaiting:06-08:needs FlyoutBase.XamlRoot and Popup/Child XamlRoot properties",
+      "disposition": "awaiting:08-11:needs FlyoutBase.XamlRoot populated from the placement target (PROP_FLYOUTBASE_XAMLROOT is never set; Popup and Child XamlRoot resolve while open)",
       "name": "When_Flyout_Popup_XamlRoot"
     },
     {
@@ -117,11 +117,11 @@
       "name": "When_Opening_Canceled"
     },
     {
-      "disposition": "awaiting:06-08:needs FlyoutBase.XamlRoot property set from the placement target during Opening",
+      "disposition": "awaiting:08-11:needs FlyoutBase.XamlRoot set from the placement target before Opening is raised (PROP_FLYOUTBASE_XAMLROOT is never set)",
       "name": "When_Opening_XamlRootIsSet"
     },
     {
-      "disposition": "awaiting:06-04:needs XamlReader-loaded When_PlacementTarget_Binding page and ContextFlyout",
+      "disposition": "awaiting:08-11:needs XamlReader-loaded When_PlacementTarget_Binding page, Button.ContextFlyout and DataContext binding on Button.Content (ContextFlyout is table-only; tests cannot reach the XAML loader without a cyclic dev-dependency)",
       "name": "When_PlacementTarget_Binding"
     },
     {
