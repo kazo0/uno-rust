@@ -118,11 +118,11 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Application, Hosts, Non-UI (APP)
 
-- [ ] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
+- [x] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
 - [ ] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
 - [x] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
 - [x] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
-- [ ] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
+- [x] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
 - [ ] **APP-06**: WASM host (Emscripten) — WebGL/software renderer, requestAnimationFrame frame source, gated on SPIKE-02/03.
 
 ### Projection Readiness (ABI)
@@ -274,11 +274,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Pending |
 | A11Y-02 | Phase 8 | Pending |
-| APP-01 | Phase 6 | Pending |
+| APP-01 | Phase 6 | Complete |
 | APP-02 | Phase 7 | Pending |
 | APP-03 | Phase 3 | Complete |
 | APP-04 | Phase 3 | Complete |
-| APP-05 | Phase 6 | Pending |
+| APP-05 | Phase 6 | Complete |
 | APP-06 | Phase 10 | Pending |
 | ABI-01 | Phase 2 | Complete |
 | ABI-02 | Phase 6 | Pending |
