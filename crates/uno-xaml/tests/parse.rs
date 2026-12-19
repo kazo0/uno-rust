@@ -382,3 +382,26 @@ fn oversized_document_is_rejected_before_tokenizing() {
     let err = parse(&text, "big.xaml").unwrap_err();
     assert_eq!((err.line, err.column), (1, 1));
 }
+
+#[test]
+fn initialization_text_intrinsics_and_template_roots_are_not_unknowns() {
+    let doc = parse(
+        r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Double x:Key="d">4</x:Double>
+  <x:String x:Key="s">a</x:String>
+  <x:Boolean x:Key="b">True</x:Boolean>
+  <x:Int32 x:Key="i">1</x:Int32>
+  <Thickness x:Key="t">1,2</Thickness>
+  <Visibility x:Key="v">Collapsed</Visibility>
+  <FontFamily x:Key="f">Segoe UI</FontFamily>
+  <ControlTemplate x:Key="ct"><Border/></ControlTemplate>
+  <DataTemplate x:Key="dt"><Border/></DataTemplate>
+  <ItemsPanelTemplate x:Key="ip"><StackPanel/></ItemsPanelTemplate>
+  <x:Decimal x:Key="unknown">1</x:Decimal>
+</ResourceDictionary>"#,
+        "t.xaml",
+    )
+    .expect("parses");
+    let names: Vec<&str> = doc.unknowns.iter().map(|u| u.raw_name.as_str()).collect();
+    assert_eq!(names, ["x:Decimal"], "{:?}", doc.unknowns);
+}

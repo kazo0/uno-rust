@@ -106,6 +106,24 @@ pub fn is_collection_type(ty: TypeIndex) -> bool {
         })
 }
 
+/// Whether an element of type `ty` legitimately holds text or a single element without a content
+/// property: a struct or enum written as text (`<Thickness>8</Thickness>`), `FontFamily` and
+/// `ImageSource` text, and a template's content. The object writer builds all of these.
+pub fn takes_initialization_content(ty: TypeIndex) -> bool {
+    use uno_meta::tables::{TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_ITEMSPANELTEMPLATE};
+    let kind = metadata_api::type_info(ty).map(|info| info.kind());
+    matches!(kind, Some(uno_meta::tables::TypeKind::Struct | uno_meta::tables::TypeKind::Enum))
+        || matches!(
+            ty.0,
+            TYPE_FONTFAMILY | TYPE_IMAGESOURCE | TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE
+        )
+}
+
+/// XAML intrinsic types written as elements (`<x:Double>`) that the object writer builds.
+pub fn is_intrinsic_element(local: &str) -> bool {
+    matches!(local, "String" | "Double" | "Single" | "Int32" | "Int64" | "Boolean")
+}
+
 /// The string converter a property's value takes (WinUI `ConvertStringToTypedCValue`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Converter {

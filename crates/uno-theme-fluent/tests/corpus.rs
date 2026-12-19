@@ -62,3 +62,76 @@ fn the_merge_folds_theme_dictionaries_and_drops_shadowed_top_level_entries() {
     assert_eq!(themes.matches("x:Key=\"ExpanderHeaderBackground\"").count(), 3, "Default, Light, HighContrast");
     assert!(!top_level.contains("x:Key=\"ExpanderHeaderBackground\""));
 }
+
+#[test]
+fn every_vendored_file_parses_under_the_default_profile() {
+    let entries = uno_entries();
+    assert_eq!(entries.len(), UNO_FILES);
+    for (path, text) in entries {
+        assert!(text.len() < 1024 * 1024, "{path} fits the untrusted cap");
+        if let Err(error) = uno_xaml::parse_with_options(text, path, &uno_xaml::ParseOptions::untrusted()) {
+            panic!("{path}: {error}");
+        }
+    }
+}
+
+/// Element names in the parsed node stream (conditional elements keep their prefix).
+fn element_names(path: &str) -> Vec<String> {
+    let text = uno_theme_fluent::lookup(path).expect("embedded");
+    let doc = uno_xaml::parse_with_options(text, path, &uno_xaml::ParseOptions::untrusted()).expect("parses");
+    doc.nodes
+        .iter()
+        .filter_map(|node| match node {
+            uno_xaml::XamlNode::StartObject { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn conditional_namespace_files_keep_the_expected_branch() {
+    // UniversalApiContract 7 is present on the Skia desktop profile (06-03: level 14), so the
+    // `contract7Present:` branch is kept and `contract7NotPresent:` is skipped.
+    for path in [
+        "Uno.UI.FluentTheme/Resources/PriorityDefault/CommandBar_themeresources.xaml",
+        "Uno.UI.FluentTheme/Resources/PriorityDefault/CalendarView_themeresources.xaml",
+    ] {
+        let names = element_names(path);
+        assert!(names.iter().any(|n| n.starts_with("contract7Present:")), "{path} keeps contract7Present");
+        assert!(!names.iter().any(|n| n.starts_with("contract7NotPresent:")), "{path} skips contract7NotPresent");
+    }
+    // `IsTypePresent(Microsoft.UI.Xaml.Media.RevealBrush)` follows the API model, which has no
+    // RevealBrush (REND-04 is v2): the `revealBrushPresent:` setters are skipped.
+    assert!(uno_meta::metadata_api::type_by_name("Microsoft.UI.Xaml.Media.RevealBrush").is_none());
+    for path in [
+        "Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml",
+        "Uno.UI.FluentTheme/Resources/Priority02/RevealBrush_themeresources.xaml",
+    ] {
+        let names = element_names(path);
+        assert!(!names.is_empty(), "{path} parses");
+        assert!(!names.iter().any(|n| n.starts_with("revealBrushPresent:")), "{path} skips revealBrushPresent");
+    }
+}
+
+#[test]
+fn dropped_entries_only_name_types_the_registry_does_not_have() {
+    uno_theme_fluent::install().expect("installs");
+    let dropped = uno_theme_fluent::dropped_entries();
+    assert!(!dropped.is_empty(), "the corpus styles controls that are not ported yet");
+    for error in &dropped {
+        let name = error
+            .message()
+            .strip_prefix("unknown type '")
+            .and_then(|rest| rest.strip_suffix('\''))
+            .unwrap_or_else(|| panic!("a dropped entry is only ever an unknown type: {error}"));
+        let local = name.rsplit(':').next().unwrap_or(name);
+        for namespace in ["Microsoft.UI.Xaml.Controls", "Microsoft.UI.Xaml.Controls.Primitives", "Microsoft.UI.Xaml.Media"] {
+            assert!(
+                uno_meta::metadata_api::type_by_name(&format!("{namespace}.{local}")).is_none(),
+                "{name} exists, so its entry must not be dropped"
+            );
+        }
+    }
+    // Nothing the Button path needs is dropped.
+    assert!(!dropped.iter().any(|e| e.message().ends_with("'Button'")), "{dropped:?}");
+}

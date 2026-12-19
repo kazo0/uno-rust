@@ -2860,6 +2860,7 @@ dependencies = [
  "uno-element",
  "uno-meta",
  "uno-props",
+ "uno-theme-fluent",
  "uno-xaml",
 ]
 

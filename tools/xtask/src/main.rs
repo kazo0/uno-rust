@@ -7,9 +7,11 @@
 //! `cargo xtask skia-gate`: see `skia_gate.rs`.
 //! `cargo xtask core-purity`: see `core_purity.rs`.
 //! `cargo xtask xaml-strict`: see `xaml_strict.rs`.
+//! `cargo xtask corpus-unknowns [--check]`: see `corpus_unknowns.rs`.
 
 mod capi;
 mod core_purity;
+mod corpus_unknowns;
 mod image_diff;
 mod port_status;
 mod skia_gate;
@@ -31,10 +33,11 @@ fn main() -> ExitCode {
         Some("core-purity") => core_purity::run(&args[1..], &workspace_root()),
         Some("port-status") => port_status::run(&args[1..], &workspace_root()),
         Some("xaml-strict") => xaml_strict::run(&args[1..], &workspace_root()),
+        Some("corpus-unknowns") => corpus_unknowns::run(&args[1..], &workspace_root()),
         Some("capi-header-check") => capi::header_check(&workspace_root()),
         Some("capi-harness") => capi::harness(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-strict | capi-header-check | capi-harness"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-strict | corpus-unknowns [--check] | capi-header-check | capi-harness"
                 .into(),
         ),
     };

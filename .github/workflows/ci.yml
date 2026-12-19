@@ -50,6 +50,11 @@ jobs:
       - name: Strict XAML gate
         run: cargo xtask xaml-strict
 
+      # RES-06/D-04: unknown names in the embedded Fluent corpus are gated by a checked-in
+      # baseline; a new or stale name fails CI.
+      - name: Fluent corpus unknowns gate
+        run: cargo xtask corpus-unknowns --check
+
       - name: Fetch and verify libSkiaSharp
         shell: pwsh
         run: ./tools/fetch-skia.ps1

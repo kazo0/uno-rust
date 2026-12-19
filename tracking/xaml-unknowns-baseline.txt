@@ -1,0 +1,161 @@
+# Allowed unknown names in the embedded Fluent corpus (RES-06, D-04).
+#
+# Gate: `cargo xtask corpus-unknowns --check` fails when the corpus has an unknown name that is not
+# listed here (new) or a listed name is no longer unknown (stale: delete the line). Regenerate the
+# ranked report with `cargo xtask corpus-unknowns`.
+#
+# Format: `Kind Name  # class reason`. Kind is the parser's UnknownKind (Type, Property, Prefix);
+# Name is exactly as written in the corpus. Every Property entry is a member (or attached property)
+# of an unknown type in the same corpus; the comment names the first such owner.
+#
+# Classes:
+# - deferred-v2: owned by a v2 requirement (CTRL-05 Tier 3 controls, REND-04 acrylic,
+#   REND-05 animated visuals, TREE-10 drag and drop). These stay until v2.
+# - phase-7 / phase-8: types the control wave (CTRL-01..03) adds to the API model. They are not
+#   deferred-v2; they are listed so the gate ratchets: each goes stale when its type lands.
+# - unscheduled: types no CTRL tier names (Pivot, WinUI ScrollView).
+# See tracking/deviations/06-09-unknowns-baseline-scope.md for why the baseline is not
+# deferred-v2 only.
+
+Type AcrylicBrush  # deferred-v2 REND-04 acrylic/backdrop brushes
+Property FallbackColor  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
+Property TintColor  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
+Property TintOpacity  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
+Property VerticalAlignment  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property Height  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property TintLuminosityOpacity  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
+Property HorizontalAlignment  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property local:AnimatedIcon.State  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property Margin  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property IsHitTestVisible  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Type controls:AnimatedIcon  # deferred-v2 REND-05 animated visuals (Lottie)
+Property controls:AnimatedIcon.FallbackIconSource  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property ReplacementColor  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)
+Property SourceElement  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)
+Property Width  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Type primitives:MonochromaticOverlayPresenter  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts
+Type controls:ItemsRepeater  # phase-8 CTRL-03 NavigationView items host
+Property Background  # unscheduled WinUI ScrollView is in no CTRL tier (member of controls:ScrollView)
+Property Filter  # phase-7 CTRL-01/02 template converters (member of primitives:CornerRadiusFilterConverter)
+Type controls:StackLayout  # phase-8 CTRL-03 NavigationView items host
+Type primitives:CornerRadiusFilterConverter  # phase-7 CTRL-01/02 template converters
+Property CornerRadius  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property Foreground  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property controls:ItemsRepeater.Layout  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Property Orientation  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
+Property Opacity  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedVisualPlayer)
+Property Visibility  # phase-8 CTRL-02 ProgressBar (member of ProgressBar)
+Property ConversionKind  # phase-7 CTRL-01/02 template converters (member of primitives:CornerRadiusToThicknessConverter)
+Type primitives:CornerRadiusToThicknessConverter  # phase-7 CTRL-01/02 template converters
+Property ItemsSource  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Property RenderTransformOrigin  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Type animatedvisuals:AnimatedChevronUpDownSmallVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
+Property controls:AnimatedIcon.RenderTransform  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property Scale  # phase-7 CTRL-01/02 template converters (member of primitives:CornerRadiusFilterConverter)
+Property controls:AnimatedIcon.State  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Type controls:ItemsRepeaterScrollHost  # phase-8 CTRL-03 NavigationView items host
+Type DesktopAcrylicBackdrop  # deferred-v2 REND-04 acrylic/backdrop brushes
+Property Glyph  # deferred-v2 CTRL-05 RatingControl (member of controls:RatingItemFontInfo)
+Property ItemTemplate  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Property Maximum  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
+Property Minimum  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
+Property Padding  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property TabIndex  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property UnsetGlyph  # deferred-v2 CTRL-05 RatingControl (member of controls:RatingItemFontInfo)
+Type controls:RatingItemFontInfo  # deferred-v2 CTRL-05 RatingControl
+Property primitives:InfoBarPanel.HorizontalOrientationMargin  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
+Property primitives:InfoBarPanel.VerticalOrientationMargin  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
+Property AllowDrop  # deferred-v2 TREE-10 drag and drop (on primitives:TabViewListView)
+Property BorderBrush  # unscheduled WinUI ScrollView is in no CTRL tier (member of controls:ScrollView)
+Property BorderThickness  # unscheduled WinUI ScrollView is in no CTRL tier (member of controls:ScrollView)
+Property CanDragItems  # deferred-v2 TREE-10 drag and drop (on primitives:TabViewListView)
+Property CanReorderItems  # deferred-v2 TREE-10 drag and drop (on primitives:TabViewListView)
+Property ColorChannel  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
+Property Content  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property HorizontalAnchorRatio  # unscheduled WinUI ScrollView is in no CTRL tier (member of controls:ScrollView)
+Property IsThumbToolTipEnabled  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
+Property ItemTemplateSelector  # phase-8 CTRL-03 TabView (member of primitives:TabViewListView)
+Property MaxHeight  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MaxWidth  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MinHeight  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property Multiplier  # phase-7 CTRL-01/02 template converters (member of primitives:CornerRadiusToThicknessConverter)
+Type PivotHeaderPanel  # unscheduled Pivot is in no CTRL tier
+Property PivotHeaderPanel.RenderTransform  # unscheduled Pivot is in no CTRL tier (member of PivotHeaderPanel)
+Property Placement  # deferred-v2 CTRL-05 CommandBarFlyout (member of controls:TextCommandBarFlyout)
+Property Style  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
+Property TabNavigation  # unscheduled WinUI ScrollView is in no CTRL tier (member of controls:ScrollView)
+Property XYFocusKeyboardNavigation  # unscheduled WinUI ScrollView is in no CTRL tier (member of controls:ScrollView)
+Type animatedvisuals:AnimatedAcceptVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
+Type animatedvisuals:AnimatedBackVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
+Type animatedvisuals:AnimatedChevronDownSmallVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
+Type animatedvisuals:AnimatedGlobalNavigationButtonVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
+Type controls:TextCommandBarFlyout  # deferred-v2 CTRL-05 CommandBarFlyout
+Type primitives:ColorPickerSlider  # deferred-v2 CTRL-05 ColorPicker
+Property AutoPlay  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedVisualPlayer)
+Property ColumnSpacing  # deferred-v2 CTRL-05 RadioButtons (member of primitives:ColumnMajorUniformToLargestGridLayout)
+Property Components  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property ContentOrientation  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property ContentTemplate  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property ContentTemplateSelector  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property ContentTransitions  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property HorizontalCacheLength  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Property HorizontalContentAlignment  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property HorizontalOrientationPadding  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
+Property HorizontalScrollChainMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property HorizontalScrollMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property HorizontalScrollRailMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property Icon  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property IgnoredInputKinds  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property InfoBadge  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property IsIndeterminate  # phase-8 CTRL-02 ProgressBar (member of ProgressBar)
+Property IsTabStop  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property ItemContainerStyle  # deferred-v2 CTRL-05 TreeView (member of controls:TreeViewList)
+Property ItemContainerStyleSelector  # deferred-v2 CTRL-05 TreeView (member of controls:TreeViewList)
+Property ItemContainerTransitions  # deferred-v2 CTRL-05 TreeView (member of controls:TreeViewList)
+Property ItemTransitionProvider  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Property LargeChange  # phase-8 CTRL-02 NumberBox (member of controls:NumberBox)
+Property Layout  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Property MaxColumns  # deferred-v2 CTRL-05 RadioButtons (member of primitives:ColumnMajorUniformToLargestGridLayout)
+Property MaxHue  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MaxSaturation  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MaxValue  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MaxZoomFactor  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property MinHue  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MinSaturation  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MinValue  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MinWidth  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property MinZoomFactor  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property MirroredWhenRightToLeft  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Type PivotPanel  # unscheduled Pivot is in no CTRL tier
+Type ProgressBar  # phase-8 CTRL-02 ProgressBar
+Property RowSpacing  # deferred-v2 CTRL-05 RadioButtons (member of primitives:ColumnMajorUniformToLargestGridLayout)
+Property Shape  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
+Property ShowPaused  # phase-8 CTRL-02 ProgressBar (member of ProgressBar)
+Property SmallChange  # phase-8 CTRL-02 NumberBox (member of controls:NumberBox)
+Property Spacing  # phase-8 CTRL-03 NavigationView items host (member of controls:StackLayout)
+Property State  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
+Property Stretch  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedVisualPlayer)
+Property UseSystemFocusVisuals  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property VerticalAnchorRatio  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property VerticalContentAlignment  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
+Property VerticalOrientationPadding  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
+Property VerticalScrollChainMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property VerticalScrollMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property VerticalScrollRailMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property ZoomChainMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Property ZoomMode  # unscheduled WinUI ScrollView is in no CTRL tier (member of primitives:ScrollPresenter)
+Type animatedVisuals:AnimatedChevronDownSmallVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
+Type controls:AnimatedVisualPlayer  # deferred-v2 REND-05 animated visuals (Lottie)
+Property controls:ItemsRepeater.ItemTemplate  # phase-8 CTRL-03 NavigationView items host (member of controls:ItemsRepeater)
+Type controls:ItemsView  # deferred-v2 CTRL-05 SelectorBar (its ItemsView)
+Property controls:ItemsView.Layout  # deferred-v2 CTRL-05 SelectorBar (its ItemsView) (member of controls:ItemsView)
+Type controls:NavigationViewItemSeparator  # phase-8 CTRL-03 NavigationView
+Type controls:NumberBox  # phase-8 CTRL-02 NumberBox
+Type controls:ScrollView  # unscheduled WinUI ScrollView is in no CTRL tier
+Type controls:TreeViewList  # deferred-v2 CTRL-05 TreeView
+Type primitives:ColorSpectrum  # deferred-v2 CTRL-05 ColorPicker
+Type primitives:ColumnMajorUniformToLargestGridLayout  # deferred-v2 CTRL-05 RadioButtons
+Type primitives:InfoBarPanel  # phase-8 CTRL-02 InfoBar
+Type primitives:NavigationViewItemPresenter  # phase-8 CTRL-03 NavigationView
+Type primitives:ScrollPresenter  # unscheduled WinUI ScrollView is in no CTRL tier
+Type primitives:TabViewListView  # phase-8 CTRL-03 TabView

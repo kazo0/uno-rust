@@ -219,7 +219,8 @@ impl Parser {
 
     fn start_object(&mut self, ns: XamlNamespace<'_>, local: &str, raw: String, pos: SourcePos) {
         let ty = type_registry::resolve_element(ns, local);
-        if ty.is_none() {
+        let intrinsic = ns == XamlNamespace::Xaml && type_registry::is_intrinsic_element(local);
+        if ty.is_none() && !intrinsic {
             let kind = match ns {
                 XamlNamespace::Unresolved => UnknownKind::Prefix,
                 _ => UnknownKind::Type,
@@ -292,8 +293,9 @@ impl Parser {
             // A collection or dictionary type takes its children as items (`_Items`).
             (None, Some(t)) if type_registry::is_collection_type(t) => ("_Items".to_owned(), true),
             (None, known) => {
-                // An unknown type is already reported; report a known type with no content.
-                if known.is_some() {
+                // An unknown type is already reported; report a known type with no content
+                // unless its content is initialization text or a template's root.
+                if known.is_some_and(|t| !type_registry::takes_initialization_content(t)) {
                     self.unknown(
                         UnknownKind::Property,
                         &format!("{element}._UnknownContent"),
