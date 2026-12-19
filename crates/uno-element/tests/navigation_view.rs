@@ -26,11 +26,11 @@ use uno_element::navigation::{
     BACK_BUTTON_VISIBLE_COLLAPSED, BACK_BUTTON_VISIBLE_VISIBLE, DISPLAY_MODE_COMPACT,
     DISPLAY_MODE_EXPANDED, DISPLAY_MODE_MINIMAL, NavigationView, NavigationViewBackRequestedEventArgs,
     NavigationViewDisplayModeChangedEventArgs, NavigationViewItem, NavigationViewItemBase,
-    NavigationViewItemInvokedEventArgs, NavigationViewItemPresenter,
-    NavigationViewItemPresenterTemplateSettings,
+    NavigationViewItemHeader, NavigationViewItemInvokedEventArgs, NavigationViewItemPresenter,
+    NavigationViewItemPresenterTemplateSettings, NavigationViewItemSeparator,
     NavigationViewSelectionChangedEventArgs, NavigationViewTemplateSettings, PANE_DISPLAY_MODE_AUTO,
     PANE_DISPLAY_MODE_LEFT,
-    PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_LEFT_MINIMAL,
+    PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_LEFT_MINIMAL, POSITION_TOP_PRIMARY,
     VISIBLE,
 };
 use uno_element::{
@@ -411,6 +411,8 @@ fn activate_navigation_view_family_by_name() {
             .type_index(),
         TypeIndex(TYPE_NAVIGATIONVIEWITEMPRESENTER),
     );
+    assert!(activate("Microsoft.UI.Xaml.Controls.NavigationViewItemHeader").is_ok());
+    assert!(activate("Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator").is_ok());
     assert!(activate("Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings").is_ok());
     assert!(
         activate("Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings").is_ok()
@@ -702,6 +704,48 @@ fn when_negative_pane_length_set_via_set_value_coerced_to_zero() {
     assert_eq!(NavigationView::expanded_mode_threshold_width(&nav), 0.0);
 }
 
+#[test]
+fn when_menu_items_removed_while_selected_does_not_throw() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let sale = make_item("Sale");
+    let separator = NavigationViewItemSeparator::create();
+    let header = NavigationViewItemHeader::create();
+    ContentControl::set_content(&header, Value::Str("Sales".into())).expect("header content");
+    add_menu_item(&nav, &sale);
+    add_menu_item(&nav, &separator);
+    add_menu_item(&nav, &header);
+    let _root = layout(&nav);
+    let items = menu_items(&nav);
+    assert_eq!(ItemCollection::size(&items), 3);
+
+    for _ in 0..2 {
+        let item = make_item("Page");
+        NavigationViewItemBase::set_is_selected(&item, true);
+        add_menu_item(&nav, &item);
+        NavigationView::set_selected_item(&nav, Value::Object(item)).expect("SelectedItem");
+    }
+    assert_eq!(ItemCollection::size(&items), 5);
+
+    let last_index = ItemCollection::size(&items) - 1;
+    ItemCollection::remove_at(&items, last_index).expect("remove last");
+    let remaining_index = ItemCollection::size(&items) - 1;
+    let remaining = match ItemCollection::get_at(&items, remaining_index).expect("remaining") {
+        Value::Object(object) => object,
+        _ => panic!("a NavigationViewItem"),
+    };
+    NavigationView::set_selected_item(&nav, Value::Object(remaining.clone())).expect("SelectedItem");
+    ItemCollection::remove_at(&items, remaining_index).expect("remove remaining");
+    NavigationView::set_selected_item(&nav, Value::Object(sale.clone())).expect("SelectedItem");
+
+    assert_eq!(ItemCollection::size(&items), 3);
+    assert!(matches!(
+        NavigationView::selected_item(&nav),
+        Value::Object(object) if object.ptr_eq(&sale)
+    ));
+    assert!(NavigationViewItemBase::is_selected(&sale));
+}
 
 #[test]
 fn when_pane_reopened_after_close_expanded_state_restored() {
@@ -777,6 +821,34 @@ fn when_split_view_compact_pane_length_changes_then_menu_item_follows() {
     assert_eq!(NavigationViewItem::compact_pane_length(&item), 72.0);
 }
 
+#[test]
+fn when_menu_item_removed_then_not_rooted_by_split_view() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    add_menu_item(&nav, &make_item("Kept"));
+    let _root = layout(&nav);
+    let items = menu_items(&nav);
+
+    for kind in ["item", "header", "separator"] {
+        let removed: Strong<DependencyObject> = match kind {
+            "item" => make_item("Removed"),
+            "header" => NavigationViewItemHeader::create(),
+            _ => NavigationViewItemSeparator::create(),
+        };
+        let weak = removed.downgrade();
+        ItemCollection::append(&items, Value::Object(removed.clone()));
+        let filler = make_item("Filler");
+        ItemCollection::append(&items, Value::Object(filler));
+        assert!(weak.upgrade().is_some());
+        ItemCollection::remove_at(&items, 1).expect("remove removed");
+        ItemCollection::remove_at(&items, 1).expect("remove filler");
+        drop(removed);
+        assert!(
+            weak.upgrade().is_none(),
+            "a removed {kind} is not rooted by the NavigationView"
+        );
+    }
+}
 
 #[test]
 fn navigation_view_item_presenter_settings_follow_compact_pane_length() {
@@ -814,10 +886,53 @@ fn navigation_view_item_pointer_states() {
     );
 }
 
+#[test]
+fn navigation_view_item_header_and_separator_states() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let header = NavigationViewItemHeader::create();
+    let separator = NavigationViewItemSeparator::create();
+    // Give them the Fluent templates' root grids.
+    for (element, name) in [(&header, "NavigationViewItemHeaderRootGrid"), (&separator, "NavigationViewItemSeparatorRootGrid")] {
+        let template = ControlTemplate::create_for_target(
+            element.type_index(),
+            TemplateFactory::new(header_or_separator_template),
+        );
+        let _ = name;
+        Control::set_template(element, Some(&template)).expect("template");
+    }
+    add_menu_item(&nav, &header);
+    add_menu_item(&nav, &separator);
+    let _root = layout(&nav);
+    assert_eq!(
+        item_state(&header, "PaneStates"),
+        Some("HeaderTextVisible".into()),
+        "an expanded left pane shows the header text"
+    );
+    assert_eq!(item_state(&header, "DisplayModeStates"), Some("LeftMode".into()));
+    assert_eq!(
+        item_state(&separator, "NavigationSeparatorLineStates"),
+        Some("HorizontalLine".into())
+    );
+    NavigationViewItemBase::set_position(&separator, POSITION_TOP_PRIMARY);
+    assert_eq!(
+        item_state(&separator, "NavigationSeparatorLineStates"),
+        Some("VerticalLine".into())
+    );
+}
 
-
-
-
+fn header_or_separator_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let pane = VisualStateGroup::create_named("PaneStates");
+    add_states(&pane, &["HeaderTextVisible", "HeaderTextCollapsed"]);
+    let display = VisualStateGroup::create_named("DisplayModeStates");
+    add_states(&display, &["LeftMode", "TopMode"]);
+    let line = VisualStateGroup::create_named("NavigationSeparatorLineStates");
+    add_states(&line, &["HorizontalLine", "HorizontalLineCompact", "VerticalLine"]);
+    VisualStateManager::set_visual_state_groups(&root, &[pane, display, line]).expect("groups");
+    cx.register_name("NavigationViewItemHeaderRootGrid", &root).expect("header root");
+    cx.register_name("NavigationViewItemSeparatorRootGrid", &root).expect("separator root");
+    root
+}
 
 #[test]
 fn auto_pane_display_mode_follows_width_thresholds() {

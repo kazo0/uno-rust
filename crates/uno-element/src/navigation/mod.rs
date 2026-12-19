@@ -12,7 +12,8 @@ use std::fmt;
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMPRESENTER,
+    TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMHEADER,
+    TYPE_NAVIGATIONVIEWITEMPRESENTER, TYPE_NAVIGATIONVIEWITEMSEPARATOR,
 };
 use uno_props::{ClassVTable, DependencyObject, Value};
 
@@ -22,8 +23,10 @@ pub mod navigation_history;
 pub mod navigation_view;
 pub mod navigation_view_item;
 pub mod navigation_view_item_base;
+pub mod navigation_view_item_header;
 pub mod navigation_view_item_presenter;
 pub mod navigation_view_item_presenter_template_settings;
+pub mod navigation_view_item_separator;
 pub mod navigation_view_template_settings;
 pub mod page_stack_entry;
 pub mod page_stack_entry_tracker_collection;
@@ -48,8 +51,10 @@ pub use navigation_view_item_base::{
     NavigationViewItemBase, POSITION_LEFT_FOOTER, POSITION_LEFT_NAV, POSITION_TOP_FOOTER,
     POSITION_TOP_OVERFLOW, POSITION_TOP_PRIMARY,
 };
+pub use navigation_view_item_header::NavigationViewItemHeader;
 pub use navigation_view_item_presenter::NavigationViewItemPresenter;
 pub use navigation_view_item_presenter_template_settings::NavigationViewItemPresenterTemplateSettings;
+pub use navigation_view_item_separator::NavigationViewItemSeparator;
 pub use navigation_view_template_settings::{COLLAPSED, VISIBLE, NavigationViewTemplateSettings};
 pub use page_stack_entry::PageStackEntry;
 pub use page_stack_entry_tracker_collection::PageStackEntryTrackerCollection;
@@ -81,7 +86,13 @@ pub(crate) fn find_item_ancestor(element: &DependencyObject) -> Option<Strong<De
 /// Recomputes an item's visual state after a position/depth/closed-compact change.
 pub(crate) fn refresh_item_visual_state(item: &Strong<DependencyObject>) {
     let type_index = item.type_index();
-    if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), type_index) {
+    if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMHEADER), type_index) {
+        navigation_view_item_header::update_header_visual_state(item);
+        navigation_view_item_header::update_header_indentation(item);
+    } else if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMSEPARATOR), type_index) {
+        navigation_view_item_separator::update_separator_visual_state(item);
+        navigation_view_item_separator::update_separator_indentation(item);
+    } else if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), type_index) {
         navigation_view_item::update_item_indentation(item);
         navigation_view_item::update_visual_state(item, false);
     } else if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMPRESENTER), type_index) {
@@ -212,12 +223,14 @@ impl FrameNavigationOptions {
     }
 }
 
-static NAVIGATION_VTABLES: [&ClassVTable; 8] = [
+static NAVIGATION_VTABLES: [&ClassVTable; 10] = [
     Frame::class_vtable(),                                    // 281 TYPE_FRAME
     PageStackEntry::class_vtable(),                           // 861 TYPE_PAGESTACKENTRY
     NavigationView::class_vtable(),                           // 1076 TYPE_NAVIGATIONVIEW
     NavigationViewItem::class_vtable(),                       // 1081 TYPE_NAVIGATIONVIEWITEM
     NavigationViewItemBase::class_vtable(),                   // 1082 TYPE_NAVIGATIONVIEWITEMBASE
+    NavigationViewItemHeader::class_vtable(),                 // 1085 TYPE_NAVIGATIONVIEWITEMHEADER
+    NavigationViewItemSeparator::class_vtable(),              // 1087 TYPE_NAVIGATIONVIEWITEMSEPARATOR
     NavigationViewTemplateSettings::class_vtable(),           // 1094 TYPE_NAVIGATIONVIEWTEMPLATESETTINGS
     NavigationViewItemPresenter::class_vtable(),              // 1100 TYPE_NAVIGATIONVIEWITEMPRESENTER
     NavigationViewItemPresenterTemplateSettings::class_vtable(), // 1101 TYPE_NAVIGATIONVIEWITEMPRESENTERTEMPLATESETTINGS

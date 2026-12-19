@@ -21,11 +21,11 @@
       "name": "When_IsBackButtonVisible_Toggled"
     },
     {
-      "disposition": "awaiting:08-15:needs NavigationViewItemHeader and NavigationViewItemSeparator (Task 3)",
+      "disposition": "ported",
       "name": "When_MenuItem_Removed_Then_Not_Rooted_By_SplitView"
     },
     {
-      "disposition": "awaiting:08-15:needs NavigationViewItemHeader and NavigationViewItemSeparator (Task 3)",
+      "disposition": "ported",
       "name": "When_MenuItems_Removed_While_Selected_Does_Not_Throw"
     },
     {

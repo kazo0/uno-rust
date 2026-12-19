@@ -89,15 +89,15 @@
       "name": "When_Hosting_TextBlock_With_Margin"
     },
     {
-      "disposition": "awaiting:08-15:needs NavigationView with NavigationViewItem focus; the ScrollViewer keyboard and XY-navigation half it exercises is ported (when_arrow_keys_pressed)",
+      "disposition": "awaiting:08-16:drives keyboard Down through NavigationViewItems in a ScrollViewer; NavigationView keyboard/focus traversal is 08-16",
       "name": "When_Key_Press_Can_Scroll"
     },
     {
-      "disposition": "awaiting:08-15:needs NavigationView with NavigationViewItem focus; the ScrollViewer keyboard and XY-navigation half it exercises is ported (when_arrow_keys_pressed)",
+      "disposition": "awaiting:08-16:drives keyboard Down through NavigationViewItems in a ScrollViewer; NavigationView keyboard/focus traversal is 08-16",
       "name": "When_Key_Press_Cannot_Scroll"
     },
     {
-      "disposition": "awaiting:08-15:needs NavigationView with 100 NavigationViewItems and focus moves; the ScrollViewer keyboard and XY-navigation half it exercises is ported (when_arrow_keys_pressed)",
+      "disposition": "awaiting:08-16:drives keyboard Down through NavigationViewItems in a ScrollViewer; NavigationView keyboard/focus traversal is 08-16",
       "name": "When_Key_Press_Must_Scroll"
     },
     {

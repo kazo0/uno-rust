@@ -47,7 +47,8 @@ pub(crate) static NAVIGATION_VIEW_ITEM_BASE_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-/// Per-item state (`NavigationViewItemBase` members).
+/// Per-item state (`NavigationViewItemBase` members, plus the shared template state the header
+/// and separator use).
 #[derive(Default)]
 pub(crate) struct NavigationViewItemBaseData {
     /// `m_position` (`NavigationViewRepeaterPosition`; default `LeftNav`).
@@ -56,7 +57,11 @@ pub(crate) struct NavigationViewItemBaseData {
     depth: i32,
     /// `m_navigationView`: the owning NavigationView, held weakly.
     navigation_view: Option<Weak<DependencyObject>>,
-    /// `m_isClosedCompact`: the pane is closed in a compact display mode.
+    /// `m_appliedTemplate` (header/separator).
+    pub(crate) applied_template: bool,
+    /// `m_rootGrid` (header/separator): the template's root grid for indentation.
+    pub(crate) root_grid: Option<Weak<DependencyObject>>,
+    /// `m_isClosedCompact` (header/separator).
     pub(crate) is_closed_compact: bool,
 }
 
