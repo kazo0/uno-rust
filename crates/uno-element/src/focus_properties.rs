@@ -123,7 +123,7 @@ pub fn is_potential_tab_stop(element: &DependencyObject) -> bool {
 /// `FocusProperties::CanHaveFocusableChildren` (FocusProperties.cpp:175): whether any visible
 /// descendant is focusable.
 pub fn can_have_focusable_children(parent: &DependencyObject) -> bool {
-    for child in children_of(parent) {
+    for child in children_in_tab_order(parent) {
         if !is_visible(&child) {
             continue;
         }
@@ -132,6 +132,17 @@ pub fn can_have_focusable_children(parent: &DependencyObject) -> bool {
         }
     }
     false
+}
+
+/// `FocusProperties::GetFocusChildrenInTabOrderIterator` (FocusProperties.cpp:333): the focus
+/// children of `parent`. A class that overrides `UIElement.GetChildrenInTabFocusOrder` (the
+/// `children_in_tab_focus_order` vtable slot; `ItemsRepeater` sorts by data index) replaces
+/// the default child order.
+pub(crate) fn children_in_tab_order(parent: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    if let Some(hook) = parent.class().find_children_in_tab_focus_order() {
+        return hook(parent);
+    }
+    children_of(parent)
 }
 
 /// Whether `element` has a focusable descendant (the focusable-child query used by
@@ -210,7 +221,7 @@ fn first_focusable_element_internal(
     first: Option<Strong<DependencyObject>>,
 ) -> Option<Strong<DependencyObject>> {
     let mut first = first;
-    for child in children_of(search_start) {
+    for child in children_in_tab_order(search_start) {
         if !is_visible(&child) {
             continue;
         }
@@ -260,7 +271,7 @@ fn last_focusable_element_internal(
     last: Option<Strong<DependencyObject>>,
 ) -> Option<Strong<DependencyObject>> {
     let mut last = last;
-    for child in children_of(search_start) {
+    for child in children_in_tab_order(search_start) {
         if !is_visible(&child) {
             continue;
         }

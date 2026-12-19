@@ -14,10 +14,15 @@
 //!
 //! Deviations: `AddPin`/`RemovePin` on an unrealised element and an unbalanced `RemovePin`
 //! throw `E_FAIL` in WinUI; the port has no exception channel, so they leave the counter
-//! unchanged and return it. The phasing fields (`Phase`, `Data`, `DataTemplateComponent`)
-//! belong to the `x:Phase` path and land with the `Phaser` (07-30).
+//! unchanged and return it. The `x:Phase` fields (`Data`, `DataTemplateComponent`) live in
+//! the `Phaser`'s side tables (07-30); this struct carries the phase number.
 
 use uno_types::RectF;
+
+/// `VirtualizationInfo::PhaseNotSpecified` (VirtualizationInfo.h:55).
+pub const PHASE_NOT_SPECIFIED: i32 = i32::MIN;
+/// `VirtualizationInfo::PhaseReachedEnd` (VirtualizationInfo.h:56).
+pub const PHASE_REACHED_END: i32 = -1;
 
 /// `ItemsRepeater::InvalidRect` (ItemsRepeater.cpp:25): the arrange bounds of an element that
 /// has not been arranged since it was realised.
@@ -54,6 +59,9 @@ pub struct VirtualizationInfo {
     keep_alive: bool,
     auto_recycle_candidate: bool,
     must_clear_data_context: bool,
+    /// `m_phase` (`VirtualizationInfo.h:106`): the next x:Phase to run, `PHASE_NOT_SPECIFIED`
+    /// before phasing starts.
+    phase: i32,
 }
 
 impl Default for VirtualizationInfo {
@@ -75,11 +83,22 @@ impl VirtualizationInfo {
             keep_alive: false,
             auto_recycle_candidate: false,
             must_clear_data_context: false,
+            phase: PHASE_NOT_SPECIFIED,
         }
     }
 
     /// `MustClearDataContext`: the view manager set the element's `DataContext` when it was
     /// realised and clears it when the element goes back to the element factory.
+    /// `Phase` (`VirtualizationInfo.h:47-48`).
+    pub fn phase(&self) -> i32 {
+        self.phase
+    }
+
+    /// Sets `Phase`.
+    pub fn set_phase(&mut self, phase: i32) {
+        self.phase = phase;
+    }
+
     pub fn must_clear_data_context(&self) -> bool {
         self.must_clear_data_context
     }

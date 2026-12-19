@@ -1,0 +1,12 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/RepeaterFocusTests.mux.cs",
+  "blob": "c482162c5e41e0e6c14c7fe644abd97ed9514da5",
+  "tests": [
+    {
+      "name": "ValidateTabNavigation",
+      "disposition": "ported"
+    }
+  ]
+}

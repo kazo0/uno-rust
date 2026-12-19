@@ -81,10 +81,18 @@ fn addr(object: &DependencyObject) -> usize {
     std::ptr::from_ref(object).addr()
 }
 
+type PoolTable = Vec<(Key, Vec<Pooled>)>;
+type SelectedTable = Vec<(Key, Weak<DependencyObject>)>;
+
 thread_local! {
     // ponytail: linear scans; key by address in a map if apps hold thousands of templates.
-    static POOLS: RefCell<Vec<(Key, Vec<Pooled>)>> = const { RefCell::new(Vec::new()) };
-    static SELECTED: RefCell<Vec<(Key, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
+    // Never dropped at thread exit: a pooled element can carry bindings whose drop touches the
+    // binding engine's thread-locals, already destroyed by the time TLS destructors run
+    // (the 07-34 teardown-order bug, 07-30). Entries are pruned and dropped on every access.
+    static POOLS: std::mem::ManuallyDrop<RefCell<PoolTable>> =
+        const { std::mem::ManuallyDrop::new(RefCell::new(Vec::new())) };
+    static SELECTED: std::mem::ManuallyDrop<RefCell<SelectedTable>> =
+        const { std::mem::ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 /// `VirtualizationInformation::SetSelectedTemplate`.

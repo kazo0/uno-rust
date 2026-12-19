@@ -1,0 +1,24 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/EffectiveViewportScrollPresenterTests.mux.cs",
+  "blob": "f332bcad244ffcce4fa446b25f6fb7eb45a191f3",
+  "tests": [
+    {
+      "name": "ValidateOneScrollPresenterScenario",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "ValidateTwoScrollPresentersScenario",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "CanGrowCacheBuffer",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "CanBringIntoViewElements",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    }
+  ]
+}

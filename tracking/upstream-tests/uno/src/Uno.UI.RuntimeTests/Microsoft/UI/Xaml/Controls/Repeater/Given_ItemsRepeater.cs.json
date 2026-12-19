@@ -1,0 +1,140 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/Given_ItemsRepeater.cs",
+  "blob": "99d7c677928c819f7b4aaca26b20d89e96716fb9",
+  "tests": [
+    {
+      "name": "When_NoScrollViewer_Then_ShowMoreThanFirstItem",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_NestedInSVAndOutOfViewportOnInitialLoad_Then_MaterializedEvenWhenScrollingOnMinorAxis",
+      "disposition": "n/a:upstream nested-ScrollViewer + 8192 px spacer fixture not ported"
+    },
+    {
+      "name": "When_NestedIRSlowlyChangeViewport_Then_MaterializedNeededItems",
+      "disposition": "n/a:upstream [Ignore] on Skia (uno#9080); slow baby-step nested-scroll harness not ported"
+    },
+    {
+      "name": "When_UnloadAndReload_Then_UnsubscribeAndResubscribeToEffectiveViewportChanged",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_UnloadAndReload_Then_StillListenToCollectionChanged",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_UnloadAndReload_Then_ReMaterializeItems",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_AddItemWhileUnloaded_Then_MaterializeItems",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_RemoveItemWhileUnloaded_Then_MaterializeItems",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_EditItemWhileUnloaded_Then_MaterializeItems",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ClearItemsWhileUnloaded_Then_MaterializeItems",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemSignificantlyTaller_Then_VirtualizeProperly",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_UnloadReload_Then_MaterializeItemsForCurrentViewport",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Repeater_ChangedView",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_No_Layout_Set_Then_Uses_Default_StackLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_No_Layout_Set_Then_Default_StackLayout_Grows_Cache",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_NumberBox_In_Repeater_Then_CanFocus_And_Edit",
+      "disposition": "awaiting:08-02:NumberBox (Tier 2 control) not ported yet"
+    },
+    {
+      "name": "When_Two_UniformGridLayout_Repeaters_Share_ItemTemplate_Then_Layout_Settles",
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+    },
+    {
+      "name": "When_Two_UniformGridLayout_Repeaters_Use_Distinct_ItemTemplates_Then_Layout_Settles",
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+    },
+    {
+      "name": "When_Item_Removed_Then_Recycled_Element_DataContext_Is_Cleared",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Item_Removed_Then_Recycled_Element_Raises_DataContextChanged",
+      "disposition": "n/a:FrameworkElement.DataContextChanged is not raised by the port (no EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED raise; deferred-items.md)"
+    },
+    {
+      "name": "When_Recycled_Element_Reused_For_Same_Item_Then_DataContext_Is_ReApplied",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemsSource_Cleared_After_UnloadAndReload_Then_Does_Not_Throw",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Bound_ItemsSource_Goes_Null_After_UnloadAndReload_Then_Does_Not_Throw",
+      "disposition": "awaiting:phase9:needs a CLR data object and binding path to the Items property (Phase 9 XAML/binding projection)"
+    },
+    {
+      "name": "When_ItemTemplate_Is_Custom_ElementFactory_Then_Items_Are_Realized",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemTemplate_Changes_From_Custom_ElementFactory_Then_Its_Elements_Go_Back_To_It",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemTemplate_Is_Custom_ElementFactory_Then_Args_Are_Cleared_After_Each_Call",
+      "disposition": "n/a:the port passes Get/Recycle args as parameters, not reused args objects (element_factory.rs deviation)"
+    },
+    {
+      "name": "When_NonVirtualizing_Layout_Resets_Then_Custom_ElementFactory_Recycles_Without_Parent",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemsView_ItemTemplate_Is_Custom_ElementFactory_Then_Items_Are_Realized",
+      "disposition": "awaiting:08-02:ItemsView control not ported"
+    },
+    {
+      "name": "When_Custom_ElementFactory_Delegates_To_DataTemplate_Then_Items_Are_Realized",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemsView_ItemTemplate_Is_RecyclingElementFactory_Then_Items_Are_Realized",
+      "disposition": "awaiting:08-02:ItemsView control not ported"
+    },
+    {
+      "name": "When_ItemTemplate_Is_ElementFactoryShim_Then_Items_Are_Realized_And_Recycled",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemTemplate_Set_To_Custom_ElementFactory_During_Layout_Then_It_Realizes_The_Next_Items",
+      "disposition": "n/a:the port ignores ItemTemplate changes during layout (items_repeater.rs re-entrancy deviation)"
+    },
+    {
+      "name": "When_CachedPage_NavigatedBack_Then_RealizedItemsFillViewport",
+      "disposition": "awaiting:08-02:needs Frame navigation cache over a Page XAML template"
+    }
+  ]
+}

@@ -518,28 +518,58 @@ pub(crate) fn on_scroll_content_presenter_measured(scroll_viewer: &DependencyObj
 pub struct IScrollAnchorProvider;
 
 impl IScrollAnchorProvider {
-    /// Whether `element` implements the interface.
+    /// Whether `element` implements the interface: the managed `ScrollViewer` or
+    /// `ItemsRepeaterScrollHost`.
     pub fn is_implemented_by(element: &DependencyObject) -> bool {
         is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), element.type_index())
+            || is_assignable_from(
+                TypeIndex(uno_meta::tables::TYPE_ITEMSREPEATERSCROLLHOST),
+                element.type_index(),
+            )
+    }
+
+    /// Whether `element` is the `ItemsRepeaterScrollHost` implementation.
+    fn is_host(element: &DependencyObject) -> bool {
+        is_assignable_from(
+            TypeIndex(uno_meta::tables::TYPE_ITEMSREPEATERSCROLLHOST),
+            element.type_index(),
+        )
     }
 
     /// `RegisterAnchorCandidate`; ignored when `provider` does not implement the interface.
     pub fn register_anchor_candidate(provider: &DependencyObject, element: &Strong<DependencyObject>) {
-        if Self::is_implemented_by(provider) {
+        if !Self::is_implemented_by(provider) {
+            return;
+        }
+        if Self::is_host(provider) {
+            crate::repeater::items_repeater_scroll_host::register_anchor_candidate(provider, element);
+        } else {
             register_anchor_candidate(provider, element);
         }
     }
 
     /// `UnregisterAnchorCandidate`; ignored when `provider` does not implement the interface.
     pub fn unregister_anchor_candidate(provider: &DependencyObject, element: &DependencyObject) {
-        if Self::is_implemented_by(provider) {
+        if !Self::is_implemented_by(provider) {
+            return;
+        }
+        if Self::is_host(provider) {
+            crate::repeater::items_repeater_scroll_host::unregister_anchor_candidate(provider, element);
+        } else {
             unregister_anchor_candidate(provider, element);
         }
     }
 
     /// `CurrentAnchor`; `None` when `provider` does not implement the interface.
     pub fn current_anchor(provider: &DependencyObject) -> Option<Strong<DependencyObject>> {
-        Self::is_implemented_by(provider).then(|| current_anchor(provider)).flatten()
+        if !Self::is_implemented_by(provider) {
+            return None;
+        }
+        if Self::is_host(provider) {
+            crate::repeater::items_repeater_scroll_host::current_anchor(provider)
+        } else {
+            current_anchor(provider)
+        }
     }
 }
 

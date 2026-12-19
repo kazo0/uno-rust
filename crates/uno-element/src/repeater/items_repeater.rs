@@ -83,7 +83,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
     EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH,
@@ -105,6 +105,7 @@ use crate::repeater::item_collection_transition_provider::ItemCollectionTransiti
 use crate::repeater::items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
 use crate::repeater::items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
 use crate::repeater::items_repeater_element_prepared_event_args::ItemsRepeaterElementPreparedEventArgs;
+use crate::repeater::phaser;
 use crate::repeater::items_source_view::{
     ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
     is_items_source_view,
@@ -113,6 +114,8 @@ use crate::repeater::layout::{Layout, is_layout, is_virtualizing_layout};
 use crate::repeater::layout_context::LayoutContext;
 use crate::repeater::repeater_layout_context;
 use crate::repeater::stack_layout::StackLayout;
+use crate::repeater::children_in_tab_focus_order_iterable;
+use crate::repeater::repeater_automation_peer;
 use crate::repeater::transition_manager::{self, TransitionManager};
 use crate::repeater::viewport_manager_with_platform_features::{self as viewport_manager, ViewportManagerState};
 use crate::repeater::view_manager::{self, ViewManagerState};
@@ -154,12 +157,12 @@ impl ItemTemplateShim {
     pub(crate) fn recycle_element(
         &self,
         element: &Strong<DependencyObject>,
-        parent: &Strong<DependencyObject>,
+        parent: Option<&Strong<DependencyObject>>,
     ) -> Result<(), ElementFactoryError> {
         match self {
-            ItemTemplateShim::Wrapper(wrapper) => wrapper.recycle_element(element, Some(parent)),
+            ItemTemplateShim::Wrapper(wrapper) => wrapper.recycle_element(element, parent),
             ItemTemplateShim::Factory(factory) => {
-                ElementFactory::recycle_element(factory, element, Some(parent))
+                ElementFactory::recycle_element(factory, element, parent)
             }
         }
     }
@@ -206,6 +209,12 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) owns_transition_provider: bool,
     /// `m_transitionManager`: item-transition context and provider subscription.
     pub(crate) transition: TransitionManager,
+    /// `m_loadedCounter` / `m_unloadedCounter` (ItemsRepeater.h:212-213): detect an
+    /// unload/reload that skipped an Unloaded.
+    pub(crate) loaded_counter: u64,
+    pub(crate) unloaded_counter: u64,
+    /// `ViewManager::m_phaser`: the pending x:Phase elements.
+    pub(crate) phaser: phaser::PhaserState,
 }
 
 thread_local! {
@@ -270,8 +279,26 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         item_template_shim: None,
         owns_transition_provider: true,
         transition: TransitionManager::default(),
+        loaded_counter: 0,
+        unloaded_counter: 0,
+        phaser: phaser::PhaserState::default(),
     });
-    // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40).
+    // ItemsRepeater.cpp:34-36: AccessibilityView Raw, TabFocusNavigation Once, XY focus enabled.
+    let _ = object.set_value(
+        PropertyIndex(uno_meta::tables::PROP_AUTOMATIONPROPERTIES_ACCESSIBILITYVIEW),
+        Value::Enum(0),
+    );
+    let _ = object.set_value(
+        PropertyIndex(uno_meta::tables::PROP_UIELEMENT_TABFOCUSNAVIGATION),
+        Value::Enum(2),
+    );
+    let _ = object.set_value(
+        PropertyIndex(uno_meta::tables::PROP_UIELEMENT_XYFOCUSKEYBOARDNAVIGATION),
+        Value::Enum(1),
+    );
+    // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40). `OnLoaded`/`OnUnloaded`
+    // (ItemsRepeater.cpp:38-39) are the live-tree enter/leave hooks below: subscribing them as
+    // `Loaded`/`Unloaded` event handlers made an unpumped Unloaded raise retain the repeater.
     UIElement::add_handler(
         &object,
         FrameworkElement::LAYOUT_UPDATED,
@@ -294,6 +321,10 @@ pub(crate) static ITEMS_REPEATER_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(items_repeater_measure),
     arrange_override: Some(items_repeater_arrange),
     on_bring_into_view_requested: Some(items_repeater_bring_into_view_requested),
+    on_create_automation_peer: Some(repeater_automation_peer::on_create_automation_peer),
+    children_in_tab_focus_order: Some(
+        children_in_tab_focus_order_iterable::children_in_tab_focus_order,
+    ),
     ..ClassVTable::EMPTY
 };
 
@@ -368,6 +399,8 @@ fn items_repeater_drain_class_data(
         out.push(provider);
     }
     object.class_data_mut::<ItemsRepeaterData, _>(|data| {
+        data.phaser.pending.clear();
+        data.phaser.registered_for_callback = false;
         out.push(data.children.clone());
         out.extend(data.view.records.drain(..).map(|record| record.element));
         out.extend(data.deferred_changes.drain(..).map(|(view, _)| view));
@@ -650,10 +683,13 @@ fn on_items_source_changed(repeater: &Strong<DependencyObject>, new_value: &Valu
             let context = get_layout_context(repeater);
             VirtualizingLayout::on_items_changed(&layout, &context, &view_value, &args);
         } else {
-            // NonVirtualizingLayout: clear every realised element, then the children (`:572-585`).
+            // NonVirtualizingLayout: clear every realised element without an owner, then the
+            // children (`:572-585`; Uno `ViewManager.RecycleWithoutOwner`).
+            with_repeater_data(repeater, |data| data.view.recycle_without_owner = true);
             for element in view_manager::realized_elements(repeater) {
                 clear_element_impl(repeater, &element);
             }
+            with_repeater_data(repeater, |data| data.view.recycle_without_owner = false);
             view_manager::clear_children(repeater);
         }
         with_repeater_data(repeater, |data| data.processing_change = None);
@@ -825,6 +861,44 @@ extern "C" fn on_layout_arrange_invalidated(ctx: *mut c_void) {
 
 /// `s_maxStackLayoutIterations` (ItemsRepeater.h:29).
 const MAX_STACK_LAYOUT_ITERATIONS: u8 = 60;
+
+/// `OnLoaded` (ItemsRepeater.cpp:494-508): a reload that skipped an Unloaded resets the
+/// scrollers and cache buffer now, and invalidates measure so the new layout pass hooks up
+/// the scrollers again. Called from the live-tree enter walk (`live_tree::enter`).
+pub(crate) fn on_enter_live_tree(element: &Strong<DependencyObject>) {
+    if !is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), element.type_index()) {
+        return;
+    }
+    let skipped_unload = with_repeater_data(element, |data| {
+        let skipped = data.loaded_counter > data.unloaded_counter;
+        data.loaded_counter = data.loaded_counter.saturating_add(1);
+        skipped
+    })
+    .unwrap_or(false);
+    if skipped_unload {
+        UIElement::invalidate_measure(element);
+        viewport_manager::reset_scrollers(element);
+        viewport_manager::reset_layout_realization_window_cache_buffer(element);
+    }
+}
+
+/// `OnUnloaded` (ItemsRepeater.cpp:510-521): reset the scrollers only when the unload is
+/// in sync with the load counter. Called from the live-tree leave walk (`live_tree::leave`).
+pub(crate) fn on_leave_live_tree(element: &Strong<DependencyObject>) {
+    if !is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), element.type_index()) {
+        return;
+    }
+    let in_sync = with_repeater_data(element, |data| {
+        data.stack_layout_measure_counter = 0;
+        data.unloaded_counter = data.unloaded_counter.saturating_add(1);
+        data.unloaded_counter == data.loaded_counter
+    })
+    .unwrap_or(false);
+    if in_sync {
+        viewport_manager::reset_scrollers(element);
+        viewport_manager::reset_layout_realization_window_cache_buffer(element);
+    }
+}
 
 /// `OnLayoutUpdated` (ItemsRepeater.cpp:523-529): the layout settled, so the StackLayout cycle
 /// counter restarts.

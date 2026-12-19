@@ -1,0 +1,28 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/EffectiveViewportScrollViewerTests.mux.cs",
+  "blob": "3241d3938d400e0b245de65e3adb52201ac0a9d1",
+  "tests": [
+    {
+      "name": "ValidateBasicScrollViewerScenario",
+      "disposition": "awaiting:phase8:zoom assertion needs EffectiveViewport divided by the visual zoom scale (deferred-items.md); non-zoom realization rects are covered by validate_items_repeater_scroll_host_scenario"
+    },
+    {
+      "name": "ValidateOneScrollViewerScenarioAsync",
+      "disposition": "awaiting:phase8:zoom assertion needs EffectiveViewport divided by the visual zoom scale (deferred-items.md)"
+    },
+    {
+      "name": "ValidateTwoScrollViewerScenarioAsync",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanGrowCacheBufferWithScrollViewerAsync",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanBringIntoViewElementsAsync",
+      "disposition": "ported"
+    }
+  ]
+}

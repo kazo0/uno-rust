@@ -1,0 +1,16 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/PhasingTests.mux.cs",
+  "blob": "8a49086e19d69fec63f1e455eacb751276585966",
+  "tests": [
+    {
+      "name": "ValidatePhaseInvokeAndOrdering",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateXBindWithoutPhasing",
+      "disposition": "ported"
+    }
+  ]
+}

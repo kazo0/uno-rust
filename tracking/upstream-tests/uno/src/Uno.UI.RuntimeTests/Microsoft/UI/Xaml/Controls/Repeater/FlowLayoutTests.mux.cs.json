@@ -34,27 +34,27 @@
     },
     {
       "name": "ValidateEstimations_Flow_Horizontal",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateEstimations_Flow_Vertical",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateEstimations_Grid_Horizontal",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateEstimations_Grid_Vertical",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateEstimations_Stack_Horizontal",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateEstimations_Stack_Vertical",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateFlowLayout",
@@ -90,23 +90,23 @@
     },
     {
       "name": "ValidateGridLayoutWithSameOrientationAsScrolling",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView scrolling in the flow direction"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateIntersectionWithRealizationWindow",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView to move the realization window"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateLayoutSharing",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting two repeaters that share one layout"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateLayoutWithInfiniteMeasureSizeInNonVirtualizingDirection",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost measuring the repeater with an infinite minor size"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateMakeAnchor",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (CreateAndInitializeRepeater) to virtualise 1000 items before GetOrCreateElement makes an anchor"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateResizingFirstItemResizesOtherItemsInGridLayout",
@@ -118,11 +118,11 @@
     },
     {
       "name": "ValidateStackLayoutArrangeWithInsertion",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView around a StackLayout repeater"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateStackLayoutArrangeWithStretch",
-      "disposition": "awaiting:07-30:needs a ScrollViewer of fixed width hosting the repeater"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateUniformGridWithAvailableWidthNarrowerThanOneItem",
@@ -130,7 +130,7 @@
     },
     {
       "name": "ValidateUniformGridWithItemsRelyingOnAspectRatio",
-      "disposition": "awaiting:07-30:needs a ScrollViewer host (and the AspectRatioRespectingControl test control)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateUniformGridWithNoItems",
@@ -146,7 +146,7 @@
     },
     {
       "name": "VerifyUnconstrainedUniformGridLayout",
-      "disposition": "awaiting:07-30:needs a ScrollViewer around the LayoutPanel (unconstrained minor size)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     }
   ]
 }

@@ -1363,11 +1363,10 @@ fn popup_subtree_root(element: &Strong<DependencyObject>) -> Option<Strong<Depen
     None
 }
 
-/// `FocusProperties::GetFocusChildrenInTabOrderIterator` (FocusProperties.cpp:333): the focus
-/// children of `parent`. The `GetChildrenInTabFocusOrder` override is not ported (no control
-/// overrides it in this phase).
+/// `FocusProperties::GetFocusChildrenInTabOrderIterator` (FocusProperties.cpp:333), honouring
+/// the `GetChildrenInTabFocusOrder` override (`ItemsRepeater` sorts by data index).
 fn children_in_tab_order(parent: &DependencyObject) -> Vec<Strong<DependencyObject>> {
-    children_of(parent)
+    focus_properties::children_in_tab_order(parent)
 }
 
 /// `CFocusManager::CanHaveChildren` (focusmgr.cpp:1621): a `UIElement` can have children.

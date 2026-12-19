@@ -109,6 +109,12 @@ pub type BringIntoViewRequestedFn = fn(&Strong<DependencyObject>, &mut crate::ev
 /// UIElement_Partial.cpp:1641).
 pub type OnCreateAutomationPeerFn = fn(&Strong<DependencyObject>) -> Option<Strong<DependencyObject>>;
 
+/// `UIElement.GetChildrenInTabFocusOrder()` (CTRL-04): the element's children in tab order,
+/// replacing the default `children_of` order during tab-stop searches
+/// (`FocusProperties::GetFocusChildrenInTabOrderIterator`, FocusProperties.cpp:333). `None`
+/// uses the default child order.
+pub type ChildrenInTabFocusOrderFn = fn(&DependencyObject) -> Vec<Strong<DependencyObject>>;
+
 /// A scroll container's viewport as the effective-viewport walk and BringIntoView see it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ScrollerViewport {
@@ -246,6 +252,9 @@ pub struct ClassVTable {
     /// `UIElement.OnCreateAutomationPeer` (A11Y-01). Not chained automatically;
     /// [`ClassVTable::find_on_create_automation_peer`] finds the nearest override.
     pub on_create_automation_peer: Option<OnCreateAutomationPeerFn>,
+    /// `UIElement.GetChildrenInTabFocusOrder` (CTRL-04). Not chained automatically;
+    /// [`ClassVTable::find_children_in_tab_focus_order`] finds the nearest override.
+    pub children_in_tab_focus_order: Option<ChildrenInTabFocusOrderFn>,
     /// Value coercion before the store mutates (`CRangeBase::SetValue`). The nearest hook on
     /// the base chain runs (a derived hook chains to `base` explicitly); see
     /// [`CoerceValueFn`].
@@ -284,6 +293,7 @@ impl ClassVTable {
         on_launched: None,
         unhandled_exception: None,
         on_create_automation_peer: None,
+        children_in_tab_focus_order: None,
         coerce_value: None,
     };
 
@@ -421,6 +431,18 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.on_create_automation_peer {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `GetChildrenInTabFocusOrder` override on this class or its base
+    /// chain.
+    pub fn find_children_in_tab_focus_order(&self) -> Option<ChildrenInTabFocusOrderFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.children_in_tab_focus_order {
                 return Some(hook);
             }
             class = class.base?;

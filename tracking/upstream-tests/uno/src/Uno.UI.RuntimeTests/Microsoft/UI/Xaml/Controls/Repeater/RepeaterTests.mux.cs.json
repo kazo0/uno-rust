@@ -1,0 +1,76 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/RepeaterTests.mux.cs",
+  "blob": "515a58629b64d863eee7ee017d87d512ebd45e84",
+  "tests": [
+    {
+      "name": "ValidateElementToIndexMapping",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateRepeaterDefaults",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanSetItemsSource",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGetSetItemsSource",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateNullItemsSource",
+      "disposition": "n/a:the port has no exception channel; GetOrCreateElement returns None for an unset ItemsSource (items_repeater.rs deviation)"
+    },
+    {
+      "name": "VerifyClearingItemsSourceClearsElements",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGetSetBackground",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyCurrentAnchor",
+      "disposition": "ported"
+    },
+    {
+      "name": "NestedRepeaterWithDataTemplateScenario",
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+    },
+    {
+      "name": "VerifyFocusedItemIsRecycledOnCollectionReset",
+      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
+    },
+    {
+      "name": "VerifyCorrectionsInNonScrollableDirection",
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+    },
+    {
+      "name": "VerifyStoreScenarioCache",
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+    },
+    {
+      "name": "VerifyUIElementsInItemsSource",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyRepeaterDoesNotLeakItemContainers",
+      "disposition": "n/a:upstream uses MUXControlsTestApp DisposableUserControl and GC-based leak counting; leak rows ported with weak references in items_repeater_scroll.rs"
+    },
+    {
+      "name": "BringIntoViewOfExistingItemsDoesNotChangeScrollOffset",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyRepeaterWithRecycledElementsDoesNotLeak",
+      "disposition": "n/a:upstream [Ignore] uno#24478 (GC-based cycle breaking not wired)"
+    },
+    {
+      "name": "VerifyRepeaterWithRecyclingElementFactoryDoesNotLeak",
+      "disposition": "n/a:upstream [Ignore] uno#24478 (GC-based cycle breaking not wired)"
+    }
+  ]
+}

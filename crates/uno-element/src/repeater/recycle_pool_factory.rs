@@ -55,7 +55,12 @@ struct Entry {
 
 thread_local! {
     // ponytail: linear scan; a hash map keyed by address if pools grow to thousands of entries.
-    static ATTACHED: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+    // Never dropped at thread exit (the 07-34 teardown-order bug): `PoolInstance` holds the pool
+    // strongly, and a pool still holding bound elements would drop them from a TLS destructor
+    // after the binding engine's own thread-locals are gone (TLS drop panic, 07-30). Entries are
+    // still pruned and dropped on every write during the thread's life.
+    static ATTACHED: std::mem::ManuallyDrop<RefCell<Vec<Entry>>> =
+        const { std::mem::ManuallyDrop::new(RefCell::new(Vec::new())) };
 }
 
 fn addr(object: &DependencyObject) -> usize {

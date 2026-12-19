@@ -143,6 +143,12 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         }
         // An entering Image subscribes to its source (Uno `Image.OnLoaded`).
         crate::image::on_enter_live_tree(&element);
+        // An entering ItemsRepeater runs `OnLoaded` (ItemsRepeater.cpp:494): a reload that
+        // skipped an Unloaded resets its scrollers.
+        crate::repeater::items_repeater::on_enter_live_tree(&element);
+        // `CUIElement::EnterImpl` anchor registration: an element that can be a scroll anchor
+        // registers with its nearest IScrollAnchorProvider ancestor.
+        crate::repeater::viewport_manager_with_platform_features::on_element_entering_live_tree(&element);
         let children = children_of(&element);
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
@@ -192,6 +198,10 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         crate::brush_paint::release_owner(&element);
         // A leaving Image ends its source subscription (Uno `Image.OnUnloaded`).
         crate::image::on_leave_live_tree(&element);
+        // A leaving ItemsRepeater runs `OnUnloaded` (ItemsRepeater.cpp:510): reset its scrollers.
+        crate::repeater::items_repeater::on_leave_live_tree(&element);
+        // `CUIElement::LeaveImpl` anchor unregistration.
+        crate::repeater::viewport_manager_with_platform_features::on_element_leaving_live_tree(&element);
         notify(&element, false);
         let children = children_of(&element);
         stack.extend(children.into_iter().rev());
