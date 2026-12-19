@@ -14,7 +14,8 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_HEIGHT, TYPE_ITEMCOLLECTIONTRANSITIONPROVIDER,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    TYPE_ITEMCOLLECTIONTRANSITIONPROVIDER, TYPE_LINEDFLOWLAYOUTITEMCOLLECTIONTRANSITIONPROVIDER,
 };
 use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, Value};
@@ -23,9 +24,11 @@ use uno_types::{RectF, SizeF};
 use uno_element::repeater::{
     ElementOwner, ItemCollectionTransition, ItemCollectionTransitionCompletedEventArgs,
     ItemCollectionTransitionProgress, ItemCollectionTransitionProvider,
-    ItemCollectionTransitionProviderOverrides, ItemsRepeater, StackLayout,
+    ItemCollectionTransitionProviderOverrides, ItemsRepeater, Layout,
+    LinedFlowLayout, LinedFlowLayoutItemCollectionTransitionProvider, StackLayout,
     TRANSITION_OPERATION_ADD, TRANSITION_OPERATION_MOVE, TRANSITION_OPERATION_REMOVE,
     TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD, TRANSITION_TRIGGER_COLLECTION_CHANGE_REMOVE,
+    TRANSITION_TRIGGER_COLLECTION_CHANGE_RESET, TRANSITION_TRIGGER_LAYOUT_TRANSITION,
 };
 use uno_element::{Border, ItemCollection, UIElement, UIElementCollection, composition_target};
 
@@ -188,6 +191,13 @@ fn completed() -> Vec<CompletedEntry> {
 
 fn border(height: f64) -> Strong<DependencyObject> {
     let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    border
+}
+
+fn sized_border(width: f64, height: f64) -> Strong<DependencyObject> {
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, width);
     support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, height);
     border
 }
@@ -446,6 +456,255 @@ fn provider_never_completing_is_released_after_unload() {
         !composition_target::has_rendering_handlers(),
         "the provider's Rendering subscription is removed"
     );
+}
+
+// --- Task 2: LinedFlowLayout provider ---------------------------------------------------------
+
+#[test]
+fn lined_flow_layout_installs_its_default_transition_provider() {
+    COMPLETED.with(|log| log.borrow_mut().clear());
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 600.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let collection = ItemCollection::create();
+    let item0 = sized_border(100.0, 100.0);
+    let item1 = sized_border(100.0, 100.0);
+    ItemCollection::append(&collection, Value::Object(item0.clone()));
+    ItemCollection::append(&collection, Value::Object(item1.clone()));
+    let layout = LinedFlowLayout::create();
+    LinedFlowLayout::set_line_height(&layout, 100.0).expect("LineHeight");
+    assert_eq!(
+        Layout::create_default_item_transition_provider(&layout)
+            .expect("CreateDefaultItemTransitionProvider returns the provider")
+            .type_index(),
+        TypeIndex(TYPE_LINEDFLOWLAYOUTITEMCOLLECTIONTRANSITIONPROVIDER)
+    );
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection.clone()))
+        .expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    // Flush the LayoutTransition Add transitions of the initial realization.
+    pump_frame(&root, 16 * MS);
+
+    let new_item = sized_border(100.0, 100.0);
+    ItemCollection::append(&collection, Value::Object(new_item.clone()));
+    root.layout().expect("relayout");
+    assert_eq!(
+        UIElement::layout_slot(&new_item),
+        Some(RectF {
+            x: 200.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        }),
+        "the final layout is the untransformed line position (D-24 option B)"
+    );
+    pump_frame(&root, 32 * MS);
+
+    // The installed default provider animates a removal out: the element stays realised as the
+    // animator's until the next Rendering frame, when the provider completes the transition.
+    ItemCollection::remove_at(&collection, 1).expect("remove");
+    assert_eq!(
+        ItemsRepeater::virtualization_info(&repeater, &item1)
+            .expect("virtualization info")
+            .owner(),
+        ElementOwner::Animator,
+        "a default provider was installed for the repeater"
+    );
+    root.layout().expect("relayout");
+    pump_frame(&root, 48 * MS);
+    assert!(
+        item1.parent().is_none(),
+        "the LinedFlowLayout provider completed the Remove transition on the Rendering frame"
+    );
+    assert_eq!(
+        UIElement::layout_slot(&new_item),
+        Some(RectF {
+            x: 100.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        }),
+        "the surviving item reflows to its new line position"
+    );
+
+    // An explicit provider is not replaced by the layout's default.
+    let explicit = test_provider(ProviderState {
+        should_animate: true,
+        auto_complete: true,
+        ..ProviderState::default()
+    });
+    let repeater2 = ItemsRepeater::create();
+    ItemsRepeater::set_item_transition_provider(&repeater2, Some(&explicit)).expect("provider");
+    let layout2 = LinedFlowLayout::create();
+    LinedFlowLayout::set_line_height(&layout2, 100.0).expect("LineHeight");
+    ItemsRepeater::set_layout(&repeater2, Some(&layout2)).expect("Layout");
+    assert!(
+        ItemsRepeater::item_transition_provider(&repeater2)
+            .is_some_and(|installed| installed.ptr_eq(&explicit)),
+        "an explicit ItemTransitionProvider is kept across a layout change"
+    );
+}
+
+#[test]
+fn lined_flow_layout_provider_partitions_add_remove_move_and_completes_immediately() {
+    COMPLETED.with(|log| log.borrow_mut().clear());
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let provider = LinedFlowLayoutItemCollectionTransitionProvider::create();
+    let token = ItemCollectionTransitionProvider::add_transition_completed(
+        &provider,
+        on_completed,
+        std::ptr::null_mut(),
+        None,
+    );
+    let move_element = Border::create();
+    let remove_element = Border::create();
+    let add_element = Border::create();
+    let move_transition = ItemCollectionTransition::create_move(
+        &provider,
+        &move_element,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        },
+        RectF {
+            x: 0.0,
+            y: 50.0,
+            width: 100.0,
+            height: 50.0,
+        },
+    );
+    let remove_transition = ItemCollectionTransition::create(
+        &provider,
+        &remove_element,
+        TRANSITION_OPERATION_REMOVE,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_REMOVE,
+    );
+    let add_transition = ItemCollectionTransition::create(
+        &provider,
+        &add_element,
+        TRANSITION_OPERATION_ADD,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD,
+    );
+    assert!(ItemCollectionTransitionProvider::should_animate(&provider, &add_transition));
+
+    // Queued Move, Remove, Add: StartTransitions starts them in Add, Remove, Move order.
+    ItemCollectionTransitionProvider::queue_transition(&provider, &move_transition);
+    ItemCollectionTransitionProvider::queue_transition(&provider, &remove_transition);
+    ItemCollectionTransitionProvider::queue_transition(&provider, &add_transition);
+    pump_frame(&root, 16 * MS);
+
+    let done = completed();
+    assert_eq!(done.len(), 3);
+    let completed_element = |index: usize| done[index].1.clone();
+    assert!(completed_element(0).is_some_and(|element| element.ptr_eq(&add_element)));
+    assert!(completed_element(1).is_some_and(|element| element.ptr_eq(&remove_element)));
+    assert!(completed_element(2).is_some_and(|element| element.ptr_eq(&move_element)));
+    assert!(ItemCollectionTransition::has_started(&add_transition));
+    assert!(ItemCollectionTransition::has_started(&remove_transition));
+    assert!(ItemCollectionTransition::has_started(&move_transition));
+    assert_eq!(ItemCollectionTransition::old_bounds(&move_transition).y, 0.0);
+    assert_eq!(ItemCollectionTransition::new_bounds(&move_transition).y, 50.0);
+    ItemCollectionTransitionProvider::remove_transition_completed(&provider, token);
+}
+
+#[test]
+fn lined_flow_layout_provider_skips_reset_remove_with_adds_and_layout_move() {
+    COMPLETED.with(|log| log.borrow_mut().clear());
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let provider = LinedFlowLayoutItemCollectionTransitionProvider::create();
+    let token = ItemCollectionTransitionProvider::add_transition_completed(
+        &provider,
+        on_completed,
+        std::ptr::null_mut(),
+        None,
+    );
+    let add_element = Border::create();
+    let reset_remove_element = Border::create();
+    let layout_move_element = Border::create();
+    let remove_element = Border::create();
+    let add_transition = ItemCollectionTransition::create(
+        &provider,
+        &add_element,
+        TRANSITION_OPERATION_ADD,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_ADD,
+    );
+    let reset_remove = ItemCollectionTransition::create(
+        &provider,
+        &reset_remove_element,
+        TRANSITION_OPERATION_REMOVE,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_RESET,
+    );
+    let layout_move = ItemCollectionTransition::create_move(
+        &provider,
+        &layout_move_element,
+        TRANSITION_TRIGGER_LAYOUT_TRANSITION,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        },
+        RectF {
+            x: 100.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        },
+    );
+    let remove_transition = ItemCollectionTransition::create(
+        &provider,
+        &remove_element,
+        TRANSITION_OPERATION_REMOVE,
+        TRANSITION_TRIGGER_COLLECTION_CHANGE_REMOVE,
+    );
+    ItemCollectionTransitionProvider::queue_transition(&provider, &add_transition);
+    ItemCollectionTransitionProvider::queue_transition(&provider, &reset_remove);
+    ItemCollectionTransitionProvider::queue_transition(&provider, &layout_move);
+    ItemCollectionTransitionProvider::queue_transition(&provider, &remove_transition);
+    pump_frame(&root, 16 * MS);
+
+    assert!(ItemCollectionTransition::has_started(&add_transition));
+    assert!(ItemCollectionTransition::has_started(&remove_transition));
+    assert!(
+        !ItemCollectionTransition::has_started(&reset_remove),
+        "a Reset Remove is skipped when the batch has Add transitions"
+    );
+    assert!(
+        !ItemCollectionTransition::has_started(&layout_move),
+        "a Move with LayoutTransition is skipped"
+    );
+    let done = completed();
+    assert_eq!(done.len(), 4, "every queued transition receives TransitionCompleted");
+    let completed_element = |index: usize| done[index].1.clone();
+    // Started transitions complete in Add, Remove, Move partition order; skipped ones are
+    // completed by the base provider in batch order afterwards.
+    assert!(completed_element(0).is_some_and(|element| element.ptr_eq(&add_element)));
+    assert!(completed_element(1).is_some_and(|element| element.ptr_eq(&remove_element)));
+    assert!(completed_element(2).is_some_and(|element| element.ptr_eq(&reset_remove_element)));
+    assert!(completed_element(3).is_some_and(|element| element.ptr_eq(&layout_move_element)));
+    ItemCollectionTransitionProvider::remove_transition_completed(&provider, token);
 }
 
 // --- ported rows: Given_ItemCollectionTransitionProvider.cs ---------------------------------

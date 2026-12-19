@@ -17,7 +17,8 @@
 //! `ComputeFrozenItemsAndLayout`, `ComputeFrozenItemsRange`, `ComputeItemsLayoutDrawback`,
 //! `ComputeItemsLayoutFastPath`, `ComputeItemsLayoutWithLockedItems`,
 //! `ComputeItemsLayoutRegularPath`, `ComputeLineExpandFactor`, `ComputeLineShrinkFactor`,
-//! `CopyItemsInfo`, `EnsureAndMeasureItemRange`, `EnsureAndResizeItemAspectRatios`,
+//! `CopyItemsInfo`, `CreateDefaultItemTransitionProvider`, `EnsureAndMeasureItemRange`,
+//! `EnsureAndResizeItemAspectRatios`,
 //! `EnsureElementAvailableWidths`, `EnsureElementDesiredWidths`, `EnsureElementRealized`,
 //! `EnsureItemAspectRatios`, `EnsureItemRange`, `EnsureItemRangeFastPath`,
 //! `EnsureItemsInfoDesiredAspectRatios/MinWidths/MaxWidths/ArrangeWidths`,
@@ -51,8 +52,9 @@
 //! callers (`UpdateItemsInfo`, `RequestItemsInfo`, `CopyItemsInfo`).
 //!
 //! 07-38 ports `LockItemToLine`, `GetFrozenLineIndexFromFrozenItemIndex`, the `ItemsUnlocked`
-//! event raised by `UnlockItems`, and the upstream tests;
-//! `CreateDefaultItemTransitionProvider` lands with its provider type in 07-39. The
+//! event raised by `UnlockItems`, and the upstream tests; 07-39 ports
+//! `CreateDefaultItemTransitionProvider`, which returns a
+//! `LinedFlowLayoutItemCollectionTransitionProvider`. The
 //! `LayoutsTestHooks` (`*Dbg`, including `IsFastPathSupportedDbg`) and `DBG` tracing are not
 //! ported (`tracking/deviations/07-38-lined-flow-layout-test-hooks.md`): the fast path is
 //! attempted whenever an `ItemsInfoRequested` handler is attached.
@@ -103,6 +105,7 @@ use crate::repeater::layout::{Layout, create_layout_object_with_fields, layout_f
 use crate::repeater::lined_flow_layout_item_aspect_ratios::{
     ItemAspectRatio, LinedFlowLayoutItemAspectRatios,
 };
+use crate::repeater::lined_flow_layout_item_collection_transition_provider::LinedFlowLayoutItemCollectionTransitionProvider;
 use crate::repeater::lined_flow_layout_items_info_requested_event_args::{
     ItemsInfoArray, LinedFlowLayoutItemsInfoRequestedEventArgs,
 };
@@ -323,7 +326,7 @@ static LINED_FLOW_LAYOUT_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLa
     measure_override: Some(LinedFlowLayout::measure_override),
     arrange_override: Some(LinedFlowLayout::arrange_override),
     on_items_changed_core: Some(lined_on_items_changed),
-    create_default_item_transition_provider: None,
+    create_default_item_transition_provider: Some(lined_create_default_item_transition_provider),
 };
 
 pub(crate) static LINED_FLOW_LAYOUT_VTABLE: ClassVTable = ClassVTable {
@@ -448,6 +451,14 @@ fn with_engine<R>(layout: &DependencyObject, default: R, f: impl FnOnce(&mut Eng
     };
     *fields.state.borrow_mut() = state;
     result
+}
+
+/// `CreateDefaultItemTransitionProvider` (LinedFlowLayout.cpp:201-204): the layout's default
+/// item transition provider.
+fn lined_create_default_item_transition_provider(
+    _layout: &DependencyObject,
+) -> Option<Strong<DependencyObject>> {
+    Some(LinedFlowLayoutItemCollectionTransitionProvider::create())
 }
 
 /// `InitializeForContextCore` (LinedFlowLayout.cpp:210-226).

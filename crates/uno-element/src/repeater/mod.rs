@@ -31,6 +31,7 @@ pub mod layout;
 pub mod layout_context;
 pub mod lined_flow_layout;
 pub mod lined_flow_layout_item_aspect_ratios;
+pub mod lined_flow_layout_item_collection_transition_provider;
 pub mod lined_flow_layout_items_info_requested_event_args;
 pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
@@ -96,6 +97,7 @@ pub use layout::{Layout, LayoutOverrides};
 pub use layout_context::{LayoutContext, LayoutContextOverrides};
 pub use lined_flow_layout::{LinedFlowLayout, LinedFlowLayoutError};
 pub use lined_flow_layout_item_aspect_ratios::{ItemAspectRatio, LinedFlowLayoutItemAspectRatios};
+pub use lined_flow_layout_item_collection_transition_provider::LinedFlowLayoutItemCollectionTransitionProvider;
 pub use lined_flow_layout_items_info_requested_event_args::{
     ItemsInfoError, LinedFlowLayoutItemsInfoRequestedEventArgs,
 };
@@ -134,12 +136,16 @@ pub use virtualizing_layout_context::{
 ///
 /// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
 /// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 27] = [
+static REPEATER_VTABLES: [&ClassVTable; 32] = [
     ItemsRepeater::class_vtable(),                              // 1004
     ElementFactory::class_vtable(),                             // 1006
     FlowLayout::class_vtable(),                                 // 1008
     FlowLayoutState::class_vtable(),                            // 1011
     IndexPath::class_vtable(),                                  // 1015
+    ItemCollectionTransition::class_vtable(),                   // 1016
+    ItemCollectionTransitionCompletedEventArgs::class_vtable(), // 1017
+    ItemCollectionTransitionProgress::class_vtable(),           // 1019
+    ItemCollectionTransitionProvider::class_vtable(),           // 1020
     ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
     ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
     ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
@@ -147,6 +153,7 @@ static REPEATER_VTABLES: [&ClassVTable; 27] = [
     Layout::class_vtable(),                        // 1027
     LayoutContext::class_vtable(),                 // 1028
     LinedFlowLayout::class_vtable(),               // 1029
+    LinedFlowLayoutItemCollectionTransitionProvider::class_vtable(), // 1030
     LinedFlowLayoutItemsInfoRequestedEventArgs::class_vtable(), // 1031
     NonVirtualizingLayout::class_vtable(),         // 1034
     NonVirtualizingLayoutContext::class_vtable(),  // 1035

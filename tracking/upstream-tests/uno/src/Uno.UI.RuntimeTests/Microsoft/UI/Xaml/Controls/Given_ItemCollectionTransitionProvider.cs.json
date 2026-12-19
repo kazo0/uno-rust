@@ -1,0 +1,16 @@
+{
+  "blob": "0a1d6683ce13cd91d29bdf4024f3e093e20c1f44",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ItemCollectionTransitionProvider.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Items_Changed_TransitionProvider_Receives_Correct_Calls"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Progress_Complete_TransitionCompleted_Is_Raised"
+    }
+  ]
+}
