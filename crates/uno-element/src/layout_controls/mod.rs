@@ -7,8 +7,20 @@
 
 use uno_props::ClassVTable;
 
-/// Sorted by `TypeIndex`. Empty until the first control of the family lands.
-static LAYOUT_CONTROL_VTABLES: &[&ClassVTable] = &[];
+pub mod split_view;
+pub mod split_view_light_dismiss_automation_peer;
+
+pub use split_view::{
+    SplitView, SplitViewDisplayMode, SplitViewPaneClosingEventArgs, SplitViewPanePlacement,
+    SplitViewTemplateSettings,
+};
+pub use split_view_light_dismiss_automation_peer::SplitViewLightDismissAutomationPeer;
+
+/// Sorted by `TypeIndex`: SplitViewTemplateSettings 405, SplitView 440.
+static LAYOUT_CONTROL_VTABLES: &[&ClassVTable] = &[
+    SplitViewTemplateSettings::class_vtable(), // 405 TYPE_SPLITVIEWTEMPLATESETTINGS
+    SplitView::class_vtable(),                  // 440 TYPE_SPLITVIEW
+];
 
 /// Every class vtable owned by the layout controls family, sorted by `TypeIndex` for binary
 /// search.

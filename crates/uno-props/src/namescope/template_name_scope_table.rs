@@ -58,4 +58,11 @@ impl NameScopeTable for TemplateNameScopeTable {
     fn try_get_element(&self, name: &str) -> Option<Strong<DependencyObject>> {
         lookup_in_map(&self.entries, name)
     }
+
+    fn elements(&self) -> Vec<Strong<DependencyObject>> {
+        self.entries
+            .values()
+            .filter_map(NameScopeTableEntry::try_get_element)
+            .collect()
+    }
 }

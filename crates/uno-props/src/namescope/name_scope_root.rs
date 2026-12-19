@@ -136,6 +136,15 @@ impl NameScopeRoot {
             .and_then(|entry| entry.table.try_get_element(name))
     }
 
+    /// Every live element registered in `owner`'s template namescope table.
+    pub fn template_scope_elements(&mut self, owner: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+        self.prune_dead();
+        self.tables
+            .get(&(Self::owner_key(owner), NameScopeType::TemplateNameScope))
+            .map(|entry| entry.table.elements())
+            .unwrap_or_default()
+    }
+
     /// `RemoveNameScope`: drops `owner`'s table of `scope_type`.
     pub fn remove_name_scope(
         &mut self,

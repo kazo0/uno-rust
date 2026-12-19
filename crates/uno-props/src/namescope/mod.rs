@@ -105,6 +105,12 @@ pub fn templated_parent(element: &DependencyObject) -> Option<Strong<DependencyO
     with_root(|root| root.templated_parent(element))
 }
 
+/// Every live element registered in `owner`'s template namescope (the named template members,
+/// including non-visual ones such as a Grid's `ColumnDefinition`s).
+pub fn template_scope_elements(owner: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    with_root(|root| root.template_scope_elements(owner))
+}
+
 /// Records `element` as a template member of `templated_parent` (WinUI template expansion sets
 /// the templated parent on every instantiated member, not only the named ones).
 pub fn set_templated_parent(

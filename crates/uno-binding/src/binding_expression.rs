@@ -705,6 +705,27 @@ pub fn set_binding(
     expression
 }
 
+/// Re-resolves `RelativeSource TemplatedParent` bindings attached to `element`, a template
+/// member that has just been recorded as a member of its templated parent. A binding attaches
+/// while the template is built, before `mark_template_members` records the templated parent, so
+/// its first source pass found none; this runs that pass again.
+pub fn resolve_templated_parent_bindings(element: &DependencyObject) {
+    let expressions: Vec<Rc<BindingExpression>> = EXPRESSIONS.with(|map| {
+        map.borrow().values().filter_map(RcWeak::upgrade).collect()
+    });
+    for expression in expressions {
+        if expression.source_type.get() != EffectiveSourceType::TemplatedParent {
+            continue;
+        }
+        let Some(target) = expression.target.upgrade() else {
+            continue;
+        };
+        if std::ptr::eq(&*target, element) {
+            expression.calculate_effective_source(&target);
+        }
+    }
+}
+
 /// The binding expression attached to `property` of `target`
 /// (`FrameworkElement.GetBindingExpression`).
 pub fn get_binding_expression(

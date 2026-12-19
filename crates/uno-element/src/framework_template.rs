@@ -360,9 +360,15 @@ pub(crate) fn instantiate(
 /// fresh tree iteratively (before any TemplateBinding pushes outside content into it).
 pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Strong<DependencyObject>) {
     let mut stack = vec![root.clone()];
+    // Named template members that are not visual children (a Grid's `ColumnDefinition`s, a
+    // `VisualStateGroup`) are registered in the template namescope; walk them too.
+    stack.extend(namescope::template_scope_elements(owner));
     while let Some(element) = stack.pop() {
         if namescope::templated_parent(&element).is_none() {
             namescope::set_templated_parent(&element, owner);
+            // A `RelativeSource TemplatedParent` binding attached while the template was built
+            // found no parent yet; resolve it now.
+            uno_binding::resolve_templated_parent_bindings(&element);
         }
         stack.extend(crate::live_tree::children_of(&element));
     }

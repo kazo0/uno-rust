@@ -1,0 +1,114 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.SplitView",
+  "style_key": "DefaultSplitViewStyle",
+  "framework_keys": [
+    "SystemControlForegroundTransparentBrush",
+    "SystemControlPageBackgroundChromeLowBrush"
+  ],
+  "parts": [
+    {
+      "name": "PaneRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:701"
+    },
+    {
+      "name": "ContentRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:719"
+    },
+    {
+      "name": "PaneClipRectangle",
+      "type": "Microsoft.UI.Xaml.Media.RectangleGeometry",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:706"
+    },
+    {
+      "name": "LightDismissLayer",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:724"
+    },
+    {
+      "name": "ColumnDefinition1",
+      "type": "Microsoft.UI.Xaml.Controls.ColumnDefinition",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:697"
+    },
+    {
+      "name": "ColumnDefinition2",
+      "type": "Microsoft.UI.Xaml.Controls.ColumnDefinition",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:698"
+    },
+    {
+      "name": "PaneTransform",
+      "type": "Microsoft.UI.Xaml.Media.CompositeTransform",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:713"
+    },
+    {
+      "name": "ContentTransform",
+      "type": "Microsoft.UI.Xaml.Media.CompositeTransform",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:721"
+    },
+    {
+      "name": "PaneClipRectangleTransform",
+      "type": "Microsoft.UI.Xaml.Media.CompositeTransform",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/SplitView_themeresources.xaml:708"
+    }
+  ],
+  "states": [
+    {
+      "group": "DisplayModeStates",
+      "name": "Closed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:38"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "ClosedCompactLeft",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:50"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "ClosedCompactRight",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:51"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "OpenOverlayLeft",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:38"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "OpenOverlayRight",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:39"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "OpenInlineLeft",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:44"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "OpenInlineRight",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:45"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "OpenCompactOverlayLeft",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:50"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "OpenCompactOverlayRight",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:51"
+    },
+    {
+      "group": "OverlayVisibilityStates",
+      "name": "OverlayNotVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:464"
+    },
+    {
+      "group": "OverlayVisibilityStates",
+      "name": "OverlayVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp:464"
+    }
+  ],
+  "style_setters": [],
+  "notes": "SplitView_Partial.cpp looks up PaneRoot (:98), LightDismissLayer (:106) and ContentRoot (:116) and the DisplayModeStates group (:750); SplitView.cpp looks up PaneClipRectangle, ContentRoot, PaneRoot and LightDismissLayer in OnApplyTemplate (:124-134). g_visualStateTable (:34-59) names the nine DisplayModeStates cells (Closed, ClosedCompactLeft, ClosedCompactRight, OpenOverlayLeft, OpenOverlayRight, OpenInlineLeft, OpenInlineRight, OpenCompactOverlayLeft, OpenCompactOverlayRight) and ChangeVisualState (:464) goes to OverlayVisible/OverlayNotVisible. PaneToggleButtonStyle and IsPaneToggleButtonVisible are not members of SplitView at the 1.6 pin (SplitView_Partial.h) and are absent from the API model. HCPaneBorder is x:DeferLoadStrategy=\"Lazy\" so its template part is an ElementStub until materialized; it is not listed as a part."
+}
