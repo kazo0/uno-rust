@@ -1,0 +1,36 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/ViewportTests.mux.cs",
+  "blob": "48d527c176367ac9e93d7667a12f4834fd681216",
+  "tests": [
+    {
+      "name": "ValidateNoScrollingSurfaceScenario",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateOneScrollPresenterScenario",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "ValidateTwoScrollPresentersScenario",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "ValidateSupportForScrollPresenterConfigurationChanges",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "CanGrowCacheBuffer",
+      "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
+    },
+    {
+      "name": "CanRegisterElementsWithScrollingSurfaces",
+      "disposition": "n/a:pre-RS5 IRepeaterScrollingSurface path (D-01; effective viewport is used instead)"
+    },
+    {
+      "name": "ValidateSuggestedElement",
+      "disposition": "n/a:pre-RS5 IRepeaterScrollingSurface path (D-01; SuggestedAnchor reads ScrollViewer.CurrentAnchor instead)"
+    }
+  ]
+}

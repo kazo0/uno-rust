@@ -18,7 +18,7 @@
     },
     {
       "name": "ValidateRecycledElementOwnerAffinity",
-      "disposition": "awaiting:07-30:needs two StackLayout repeaters in a ScrollViewer/ItemsRepeaterScrollHost sharing one RecyclePool"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     }
   ]
 }

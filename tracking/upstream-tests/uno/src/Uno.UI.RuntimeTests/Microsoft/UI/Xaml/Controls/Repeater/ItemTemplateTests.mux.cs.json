@@ -6,7 +6,7 @@
   "tests": [
     {
       "name": "ValidateBindingAndTemplateSelection",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateCorrectSizeWhenEmptyDataTemplateInSelector",
@@ -14,19 +14,19 @@
     },
     {
       "name": "ValidateCustomElementFactory",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateCustomRecyclingElementFactory",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateDataTemplateAsItemTemplate",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateDataTemplateSelectorAsItemTemplate",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateDataTemplateWithElementNameBinding",
@@ -42,7 +42,7 @@
     },
     {
       "name": "ValidateNullItemTemplateAndContainerInItems",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateRecycling",
@@ -50,7 +50,7 @@
     },
     {
       "name": "ValidateRecyclingElementFactoryWithSingleTemplate",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateReyclingElementFactoryWithNoTemplate",
@@ -58,19 +58,19 @@
     },
     {
       "name": "ValidateTemplateSwitchingRefreshesElementsNonVirtualizingLayout",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateTemplateSwitchingRefreshesElementsVirtualizingLayout",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "VerifyNullTemplateGivesMeaningfullError",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "VerifySelectTemplateLayoutFallback",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     }
   ]
 }

@@ -18,11 +18,11 @@
     },
     {
       "name": "ValidateSwitchingItemsSourceRefreshesElementsNonVirtualLayout",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting the NonVirtualStackLayout repeater; ignored upstream (uno#10167)"
+      "disposition": "n/a:upstream [Ignore] (uno#10167); needs ItemsRepeaterScrollHost + NonVirtualStackLayout harness"
     },
     {
       "name": "ValidateSwitchingItemsSourceRefreshesElementsVirtualLayout",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and the default StackLayout (07-31); ignored upstream (uno#10167)"
+      "disposition": "n/a:upstream [Ignore] (uno#10167); needs ItemsRepeaterScrollHost + NonVirtualStackLayout harness"
     },
     {
       "name": "VerifyCallingResetMultipleTimesOnUniqueIdItemsSource",

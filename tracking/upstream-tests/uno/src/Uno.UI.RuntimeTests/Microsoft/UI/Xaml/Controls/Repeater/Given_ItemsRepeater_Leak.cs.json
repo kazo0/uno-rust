@@ -1,0 +1,52 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/Given_ItemsRepeater_Leak.cs",
+  "blob": "cf9d33ac5bd21729ab9bf6c42b8e9b46ad42a058",
+  "tests": [
+    {
+      "name": "When_Never_Loaded_Then_Not_Rooted_By_ItemsSource",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Never_Loaded_Then_Not_Rooted_By_ItemsSourceView",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Screen_With_Unopened_Flyout_Dropped_Then_Not_Rooted_By_ItemsSource",
+      "disposition": "n/a:upstream screen is built with Uno-only DataTemplate(owner, factory); never-loaded and loaded teardown are covered by the ported leak rows"
+    },
+    {
+      "name": "When_Repeater_Collected_Then_Subscription_Removed_From_Source",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Repeater_Collected_Then_Raising_CollectionChanged_Is_Safe_And_Subscription_Removed",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Loaded_Then_Source_Changes_Are_Applied",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemsSourceView_Dropped_Then_Subscription_Removed_From_Source",
+      "disposition": "n/a:upstream counts subscribers via reflection over Uno's ItemsSourceView event delegate; subscription teardown is covered by when_repeater_collected_then_subscription_removed_from_source"
+    },
+    {
+      "name": "When_Subscribed_ItemsSourceView_Dropped_Then_Collected_And_Subscriber_No_Longer_Notified",
+      "disposition": "n/a:upstream counts subscribers via reflection over Uno's ItemsSourceView event delegate; no subscriber-count surface in the port"
+    },
+    {
+      "name": "When_Repeater_And_Source_Dropped_Together_Then_Source_Collected_Without_Dispatcher",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Repeaters_Collected_Then_Handlers_Removed_From_Shared_ItemsSourceView_Without_Raise",
+      "disposition": "n/a:upstream counts handlers via reflection over Uno's ItemsSourceView event delegate; no handler-count surface in the port"
+    },
+    {
+      "name": "When_Never_Loaded_Then_Not_Rooted_By_Shared_ItemTransitionProvider",
+      "disposition": "ported"
+    }
+  ]
+}

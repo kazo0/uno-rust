@@ -1,0 +1,72 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/Given_ItemsRepeater_FastScroll.cs",
+  "blob": "05f7ebe997cebeb2649bad0aca94efc66e441807",
+  "tests": [
+    {
+      "name": "When_FastScrollWithHighVarianceItems_Then_NoOverlap",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_ScrollIncrementallyToBottomAndBack_Then_FirstItemFlushAtZero",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_TallItemReRealizedAfterScrollCycle_Then_PositionIsStable",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_RealizedItemGrows_Then_LayoutRemainsConsistent",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_FastScrollHorizontal_WithHighVarianceItems_Then_NoOverlap",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_ScrolledThroughList_Then_ExtentAccommodatesRealContent",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_BottomClickedFromInitialState_Then_LastItemFlushAtViewportBottom",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_WheelScrollDownThroughVarianceList_Then_OffsetMonotonicallyAdvances",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_SmallWheelFlicksOnMultiTemplateContent_Then_EachAdvancesOffset",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_SlowWheelOnMultiTemplate_Then_ItemsDoNotJumpInIRLocalSpace",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_ScrollingForward_Then_ExtentOriginRemainsStable",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_ItemsSourceReplaced_Then_ExtentOriginIsReset",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_OrientationChanges_Then_ExtentOriginUsesNewConfiguration",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_LayoutStateReusedForNewContext_Then_ExtentOriginIsReset",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_ScrollBarThumbDragged_Then_OffsetTracksRequestMonotonically",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    },
+    {
+      "name": "When_ProgrammaticScrollArmsIntent_Then_ThumbDragHolds",
+      "disposition": "n/a:upstream FastScroll harness (variable-height item models, MUXControlsTestApp SUT, Uno-internal StackLayoutState extent-origin fields) not ported; scroll virtualization covered by items_repeater_scroll.rs"
+    }
+  ]
+}

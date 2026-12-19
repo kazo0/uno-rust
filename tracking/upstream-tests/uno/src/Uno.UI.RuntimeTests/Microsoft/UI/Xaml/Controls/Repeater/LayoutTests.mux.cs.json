@@ -6,11 +6,11 @@
   "tests": [
     {
       "name": "ValidateMappingAndAutoRecycling",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost around a StackLayout repeater with DataTemplate items"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateNonVirtualLayoutDoesNotGetMeasuredForViewportChanges",
-      "disposition": "awaiting:07-30:needs ScrollViewer to observe viewport-driven measure passes"
+      "disposition": "n/a:upstream body uses MUXControlsTestApp MockItemsSource/MockElementFactory helpers not ported; non-virtualizing layout measures are covered by items_repeater.rs"
     },
     {
       "name": "ValidateNonVirtualLayoutWithItemsRepeater",
@@ -18,7 +18,7 @@
     },
     {
       "name": "ValidateStackLayoutDisabledVirtualizationWithItemsRepeater",
-      "disposition": "awaiting:07-30:needs the ScrollViewer the upstream body hosts the non-virtualizing StackLayout repeater in"
+      "disposition": "ported"
     },
     {
       "name": "VerifyItemsRepeaterNullLayoutIsTreatedAsStackLayout",
@@ -34,11 +34,11 @@
     },
     {
       "name": "VerifyUniformGridLayoutDoesntCrashWhenTryingToScrollToEnd",
-      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView to scroll a UniformGridLayout repeater to its end"
+      "disposition": "ported"
     },
     {
       "name": "VerifyUniformGridLayoutDoesntHangWhenTryingToScrollToStart",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView over a nested repeater"
+      "disposition": "n/a:upstream nested-repeater hang harness with MockItemsSource/MockElementFactory not ported"
     }
   ]
 }

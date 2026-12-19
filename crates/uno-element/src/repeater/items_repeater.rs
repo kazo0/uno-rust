@@ -157,12 +157,12 @@ impl ItemTemplateShim {
     pub(crate) fn recycle_element(
         &self,
         element: &Strong<DependencyObject>,
-        parent: &Strong<DependencyObject>,
+        parent: Option<&Strong<DependencyObject>>,
     ) -> Result<(), ElementFactoryError> {
         match self {
-            ItemTemplateShim::Wrapper(wrapper) => wrapper.recycle_element(element, Some(parent)),
+            ItemTemplateShim::Wrapper(wrapper) => wrapper.recycle_element(element, parent),
             ItemTemplateShim::Factory(factory) => {
-                ElementFactory::recycle_element(factory, element, Some(parent))
+                ElementFactory::recycle_element(factory, element, parent)
             }
         }
     }
@@ -683,10 +683,13 @@ fn on_items_source_changed(repeater: &Strong<DependencyObject>, new_value: &Valu
             let context = get_layout_context(repeater);
             VirtualizingLayout::on_items_changed(&layout, &context, &view_value, &args);
         } else {
-            // NonVirtualizingLayout: clear every realised element, then the children (`:572-585`).
+            // NonVirtualizingLayout: clear every realised element without an owner, then the
+            // children (`:572-585`; Uno `ViewManager.RecycleWithoutOwner`).
+            with_repeater_data(repeater, |data| data.view.recycle_without_owner = true);
             for element in view_manager::realized_elements(repeater) {
                 clear_element_impl(repeater, &element);
             }
+            with_repeater_data(repeater, |data| data.view.recycle_without_owner = false);
             view_manager::clear_children(repeater);
         }
         with_repeater_data(repeater, |data| data.processing_change = None);

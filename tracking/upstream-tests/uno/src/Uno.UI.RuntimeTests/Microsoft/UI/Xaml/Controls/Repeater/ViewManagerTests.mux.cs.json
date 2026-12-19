@@ -6,11 +6,11 @@
   "tests": [
     {
       "name": "CanChangeFocusAfterUniqueIdReset",
-      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost, and ViewManager focus pinning (UpdateFocusedElement)"
+      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
     },
     {
       "name": "CanPinFocusedElements",
-      "disposition": "awaiting:07-30:needs ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex), ported with the ScrollViewer focus rows; ignored upstream"
+      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
     },
     {
       "name": "CanQueryElementFactory",
@@ -18,15 +18,15 @@
     },
     {
       "name": "CanResetLayoutAfterUniqueIdReset",
-      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CanReuseElementsDuringUniqueIdReset",
-      "disposition": "awaiting:07-30:needs ViewManager focus pinning (the focused element survives the unique-id reset), ported with the ScrollViewer focus rows; ignored upstream"
+      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
     },
     {
       "name": "ValidateBringIntoViewOperations",
-      "disposition": "awaiting:07-30:needs ScrollViewer StartBringIntoView with cache-buffer growth over StackLayout"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateDataContextDoesNotGetOverwritten",
@@ -42,27 +42,27 @@
     },
     {
       "name": "ValidateElementClearingOrderFromFlowLayout",
-      "disposition": "awaiting:07-30:needs StackLayout panning in a ScrollViewer (ChangeView) to clear elements from the edges"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateElementCreationUponRemovals",
-      "disposition": "awaiting:07-30:needs ScrollViewer vertical cache growth over StackLayout with DataTemplate items"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateElementEvents",
-      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateElementIndexChangedEventOnStableReset",
-      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateFocusMoveOnElementCleared",
-      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost, and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
+      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
     },
     {
       "name": "ValidateFocusMoveOnElementClearedWithUniqueIds",
-      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost, and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
+      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
     },
     {
       "name": "ValidateGetElementAtCachingForLayout",

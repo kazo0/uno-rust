@@ -1,0 +1,12 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/AccessibilityTests.mux.cs",
+  "blob": "5a862351f522486957f52971c133b894a6f13096",
+  "tests": [
+    {
+      "name": "ValidateChildrenPeers",
+      "disposition": "ported"
+    }
+  ]
+}

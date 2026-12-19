@@ -6,27 +6,27 @@
   "tests": [
     {
       "name": "CanMoveItem",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CanRemoveAndInsertItemsInRealizedRange",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CanRemoveItemsAfterRealizedRange",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CanRemoveItemsStartingBeforeRealizedRangeAsync",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CanRemoveItemsStartingInRealizedRange",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CanReplaceSingleItem",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "CollectionChangeWithoutLayoutStateDoesNotThrow",
@@ -34,7 +34,7 @@
     },
     {
       "name": "EnsureReplaceOfAnchorDoesNotResetAllContainers",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ReplaceMultipleItems",
@@ -42,27 +42,27 @@
     },
     {
       "name": "ValidateClear",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateInserts",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateRegularResets",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateSentinelsDuringInserts",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "ValidateStableResets",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     },
     {
       "name": "VerifyElement0OwnershipInUniformGridLayout",
-      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater); also compiled out upstream (#if false)"
+      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
     }
   ]
 }

@@ -103,6 +103,9 @@ pub(crate) struct ViewManagerState {
     is_data_source_stable_reset_pending: bool,
     first_realized_element_index_held_by_layout: i32,
     last_realized_element_index_held_by_layout: i32,
+    /// `m_recycleWithoutOwner` (Uno `ViewManager.RecycleWithoutOwner`): a non-virtualizing
+    /// layout reset recycles its elements without passing the repeater as `Parent`.
+    pub(crate) recycle_without_owner: bool,
 }
 
 impl Default for ViewManagerState {
@@ -114,6 +117,7 @@ impl Default for ViewManagerState {
             is_data_source_stable_reset_pending: false,
             first_realized_element_index_held_by_layout: FIRST_REALIZED_ELEMENT_INDEX_DEFAULT,
             last_realized_element_index_held_by_layout: LAST_REALIZED_ELEMENT_INDEX_DEFAULT,
+            recycle_without_owner: false,
         }
     }
 }
@@ -541,8 +545,11 @@ pub(crate) fn clear_element_to_element_factory(
     if must_clear_data_context {
         let _ = element.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), Value::Null);
     }
+    let recycle_without_owner = with_repeater_data(repeater, |data| data.view.recycle_without_owner)
+        .unwrap_or(false);
     if let Some(shim) = item_template_shim(repeater) {
-        let _ = shim.recycle_element(element, repeater);
+        let parent = (!recycle_without_owner).then_some(repeater);
+        let _ = shim.recycle_element(element, parent);
     } else {
         // No ItemTemplate to recycle to: remove the element from the children collection.
         detach_recycled_element(repeater, element);
