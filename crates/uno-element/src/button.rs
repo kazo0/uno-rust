@@ -27,30 +27,51 @@
 //! (`Focused`/`PointerFocused`/`Unfocused`, which the Fluent template does not define; focus
 //! visuals come from the style's `UseSystemFocusVisuals`/`FocusVisualMargin` setters).
 //!
+//! `Command`/`CommandParameter` (ButtonBase_Partial.cpp:245-371): `OnCommandChanged` subscribes
+//! `CanExecuteChanged` on the new command, `UpdateCanExecute` disables the button while
+//! `CanExecute(CommandParameter)` is false (`CControl::SuppressIsEnabled`), and `OnClick` runs
+//! `ExecuteCommand` after `Click`. The API model records no interface implementations, so an
+//! object is an `ICommand` when its class carries an [`ICommandFns`] table (the
+//! `overrides`-slot precedent of `ButtonBaseOverrides`). `XamlUICommand`'s label/accelerator/
+//! access-key/description bindings (`CommandingHelpers`) arrive with `XamlUICommand`.
+//! `SuppressIsEnabled` folds into the button's effective enabled state (input, visual states,
+//! peers' Invoke); WinUI's tree-wide `IsEnabled` coercion (`CUIElement::CoerceIsEnabled`) is not
+//! ported, so `Control.IsEnabled` keeps the app's value (`tracking/deviations/08-02-button-is-enabled-coercion.md`).
+//!
+//! `Button` (Button_Partial.cpp): `OnClick` (:67-91) raises `InvokePatternOnInvoked` for listening
+//! clients, then `ButtonBase::OnClick`, then `OpenAssociatedFlyout` (:136-155, `Flyout.ShowAt(this)`);
+//! `OnCreateAutomationPeer` (:93-112) returns a `ButtonAutomationPeer`
+//! (`buttons/button_automation_peer.rs`). `m_suppressFlyoutOpening` (`SuppressFlyoutOpening`,
+//! :167-179) is set by the core when a click dismisses the flyout the button opened; no caller
+//! exists in this port, so the flag and its pointer-exit/capture-lost resets are not carried.
+//! `OnProcessKeyboardAcceleratorsImplLocal` (:157-165) arrives with `FlyoutBase.
+//! TryInvokeKeyboardAccelerator` (08-06).
+//!
 //! Not ported yet: `IsPressed` tracking while a captured pointer moves off the button
-//! (`OnPointerMoved`), `Command` execution, `Flyout`, and the automation peer. See
+//! (`OnPointerMoved`, `IsValidPointerPosition`) and the right-tap pending path
+//! (`GestureFollowing::RightTapped`, `OnRightTappedUnhandled`). See
 //! `tracking/deviations/06-09-minimal-button.md`.
 //!
 //! Plan 07-16 adds [`ButtonBaseOverrides`] so `RepeatButton` (`scrolling/repeat_button.rs`)
 //! replaces the virtual `OnClick` and `ChangeVisualState` and reuses these pointer class handlers
 //! from its own; Button's behaviour is unchanged.
 //!
-//! Automation: WinUI's `ButtonBase` has no `OnCreateAutomationPeer`, so neither vtable here
-//! fills `on_create_automation_peer`. `Button::OnCreateAutomationPeer` (Button_Partial.cpp:93)
-//! returns a `ButtonAutomationPeer`, which derives from `ButtonBaseAutomationPeer`
-//! (`automation/button_base_automation_peer.rs`) and arrives with the Phase 8 Button (08-02);
-//! until then `CreatePeerForElement(Button)` returns `None`.
+//! Automation: WinUI's `ButtonBase` has no `OnCreateAutomationPeer`; `Button`'s vtable fills the
+//! slot with `ButtonAutomationPeer`, which derives from `ButtonBaseAutomationPeer`.
 
 use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
+    EVENT_BUTTONBASE_CLICK, EVENT_ICOMMAND_CANEXECUTECHANGED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERENTERED,
     EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
-    PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_ISPOINTEROVER, PROP_BUTTONBASE_ISPRESSED, PROP_CONTROL_ISENABLED,
+    PROP_BUTTON_FLYOUT, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND, PROP_BUTTONBASE_COMMANDPARAMETER,
+    PROP_BUTTONBASE_ISPOINTEROVER, PROP_BUTTONBASE_ISPRESSED, PROP_CONTROL_ISENABLED,
     PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON, TYPE_BUTTONBASE,
 };
 use uno_props::events::raise_direct_event;
@@ -58,11 +79,13 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, RoutedEventArgs, 
 
 use crate::content_control::{CONTENT_CONTROL_VTABLE, content_control_for_each_child, content_control_validate_set};
 use crate::control::{ControlData, control_drain_class_data, create_control_with};
-use crate::event_manager::add_handler_record;
+use crate::automation::automation_event_sink::EVENT_INVOKE_PATTERN_ON_INVOKED;
+use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::focus_events::FocusState;
 use crate::keyboard::KeyRoutedEventArgs;
 use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
-use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
+use crate::routed_event::{EventIndex, HandlerToken, RoutedEventHandlerFn};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 
@@ -73,10 +96,12 @@ pub(crate) static BUTTON_BASE_VTABLE: ClassVTable = ClassVTable {
     validate_set: Some(content_control_validate_set),
     on_property_changed: Some(button_base_property_changed),
     for_each_child: Some(content_control_for_each_child),
-    drain_class_data: Some(control_drain_class_data),
+    drain_class_data: Some(button_base_drain_class_data),
     on_apply_template: Some(button_base_on_apply_template),
     ..ClassVTable::EMPTY
 };
+
+static BUTTON_OVERRIDES: ButtonBaseOverrides = ButtonBaseOverrides { on_click: Some(button_on_click), ..ButtonBaseOverrides::NONE };
 
 pub(crate) static BUTTON_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_BUTTON),
@@ -84,7 +109,9 @@ pub(crate) static BUTTON_VTABLE: ClassVTable = ClassVTable {
     create: Some(create_button),
     validate_set: Some(content_control_validate_set),
     for_each_child: Some(content_control_for_each_child),
-    drain_class_data: Some(control_drain_class_data),
+    drain_class_data: Some(button_base_drain_class_data),
+    overrides: Some(&BUTTON_OVERRIDES),
+    on_create_automation_peer: Some(crate::buttons::button_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
@@ -127,6 +154,10 @@ pub(crate) struct ButtonBaseData {
     /// `m_bKeyboardNavigationAcceptsReturn` (`SetAcceptsReturn`): true for ButtonBase, false for
     /// CheckBox and RadioButton.
     accepts_return: bool,
+    /// `CControl::m_fSuppressIsEnabled`, set by `UpdateCanExecute`.
+    suppress_is_enabled: bool,
+    /// `m_epCanExecuteChangedHandler`: the command, its handler token and the registry key.
+    can_execute_changed: Option<(Weak<DependencyObject>, HandlerToken, usize)>,
     /// A subclass's own state (RepeatButton's timer, ToggleSwitch-free; HyperlinkButton's URI).
     pub(crate) sub: Option<Box<dyn Any>>,
 }
@@ -146,6 +177,8 @@ pub(crate) fn init_button_data(button: &DependencyObject, accepts_return: bool, 
             is_pointer_captured: false,
             should_perform_actions: false,
             accepts_return,
+            suppress_is_enabled: false,
+            can_execute_changed: None,
             sub,
         }));
     });
@@ -219,8 +252,10 @@ pub(crate) fn is_hover(button: &DependencyObject) -> bool {
     click_mode(button) == CLICK_MODE_HOVER
 }
 
+/// The button's effective enabled state: `IsEnabled`, unless `UpdateCanExecute` suppressed it.
 pub(crate) fn is_enabled(button: &DependencyObject) -> bool {
     !matches!(button.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(false))
+        && !with_data(button, |data| data.suppress_is_enabled).unwrap_or(false)
 }
 
 pub(crate) fn button_base_property_changed(object: &DependencyObject, change: &PropertyChange) {
@@ -242,6 +277,164 @@ pub(crate) fn button_base_property_changed(object: &DependencyObject, change: &P
     ) && let Some(button) = Weak::from_ref(object).upgrade()
     {
         update_visual_state(&button, true);
+    }
+    if matches!(property, PROP_BUTTONBASE_COMMAND | PROP_BUTTONBASE_COMMANDPARAMETER)
+        && let Some(button) = Weak::from_ref(object).upgrade()
+    {
+        if property == PROP_BUTTONBASE_COMMAND {
+            on_command_changed(&button, &change.new_value);
+        }
+        update_can_execute(&button);
+    }
+}
+
+/// The `ButtonBase` class-data drain: detaches the `CanExecuteChanged` handler
+/// (`~ButtonBase` releasing `m_epCanExecuteChangedHandler`), then the Control drain.
+pub(crate) fn button_base_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
+    detach_can_execute_changed(object);
+    control_drain_class_data(object, out);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Command
+
+/// `Microsoft.UI.Xaml.Input.ICommand` as a function table on the command object's class
+/// `overrides` slot. An object whose class chain carries no table is not an `ICommand`.
+pub struct ICommandFns {
+    /// `CanExecute(parameter)`.
+    pub can_execute: fn(&Strong<DependencyObject>, &Value) -> bool,
+    /// `Execute(parameter)`.
+    pub execute: fn(&Strong<DependencyObject>, &Value),
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Input.ICommand` objects.
+pub struct ICommand;
+
+impl ICommand {
+    fn fns(command: &DependencyObject) -> Option<&'static ICommandFns> {
+        command.class().overrides_chain::<ICommandFns>().next()
+    }
+
+    /// Whether `command`'s class implements `ICommand`.
+    pub fn is_command(command: &DependencyObject) -> bool {
+        Self::fns(command).is_some()
+    }
+
+    /// `ICommand.CanExecute(parameter)`; `None` when `command` is not an `ICommand`.
+    pub fn can_execute(command: &Strong<DependencyObject>, parameter: &Value) -> Option<bool> {
+        Self::fns(command).map(|fns| (fns.can_execute)(command, parameter))
+    }
+
+    /// `ICommand.Execute(parameter)`; false when `command` is not an `ICommand`.
+    pub fn execute(command: &Strong<DependencyObject>, parameter: &Value) -> bool {
+        Self::fns(command).map(|fns| (fns.execute)(command, parameter)).is_some()
+    }
+
+    /// Raises `ICommand.CanExecuteChanged` on `command` (the implementer's notification).
+    pub fn raise_can_execute_changed(command: &Strong<DependencyObject>) {
+        let mut args = RoutedEventArgs::new();
+        raise_direct_event(command, EventIndex(EVENT_ICOMMAND_CANEXECUTECHANGED), &mut args);
+    }
+}
+
+thread_local! {
+    /// `CanExecuteChanged` subscription key -> button: the handler context is a plain integer.
+    static COMMAND_SUBSCRIBERS: RefCell<HashMap<usize, Weak<DependencyObject>>> = RefCell::new(HashMap::new());
+    static NEXT_SUBSCRIBER_KEY: Cell<usize> = const { Cell::new(1) };
+}
+
+fn command_of(button: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match button.get_value(PropertyIndex(PROP_BUTTONBASE_COMMAND)) {
+        Value::Object(command) => Some(command),
+        _ => None,
+    }
+}
+
+fn detach_can_execute_changed(button: &DependencyObject) {
+    if let Some(Some((command, token, key))) = with_data(button, |data| data.can_execute_changed.take()) {
+        COMMAND_SUBSCRIBERS.with(|subscribers| subscribers.borrow_mut().remove(&key));
+        if let Some(command) = command.upgrade() {
+            remove_handler_record(&command, token);
+        }
+    }
+}
+
+/// `OnCommandChanged` (ButtonBase_Partial.cpp:245-302): move the `CanExecuteChanged` handler from
+/// the old command to the new one.
+fn on_command_changed(button: &Strong<DependencyObject>, new_value: &Value) {
+    detach_can_execute_changed(button);
+    let Value::Object(command) = new_value else { return };
+    if !ICommand::is_command(command) {
+        return;
+    }
+    let key = NEXT_SUBSCRIBER_KEY.with(|next| next.replace(next.get() + 1));
+    COMMAND_SUBSCRIBERS.with(|subscribers| subscribers.borrow_mut().insert(key, button.downgrade()));
+    let token = add_handler_record(
+        command,
+        EventIndex(EVENT_ICOMMAND_CANEXECUTECHANGED),
+        on_can_execute_changed,
+        key as *mut c_void,
+        None,
+        false,
+    );
+    with_data(button, |data| data.can_execute_changed = Some((command.downgrade(), token, key)));
+}
+
+extern "C" fn on_can_execute_changed(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let key = ctx as usize;
+    let button = COMMAND_SUBSCRIBERS.with(|subscribers| subscribers.borrow().get(&key).and_then(Weak::upgrade));
+    if let Some(button) = button {
+        update_can_execute(&button);
+    }
+}
+
+/// `UpdateCanExecute` (ButtonBase_Partial.cpp:311-337): a present command that cannot execute
+/// suppresses the button's enabled state. The `CanExecute` call runs with no borrow held.
+fn update_can_execute(button: &Strong<DependencyObject>) {
+    let parameter = button.get_value(PropertyIndex(PROP_BUTTONBASE_COMMANDPARAMETER));
+    let can_execute = command_of(button).and_then(|command| ICommand::can_execute(&command, &parameter)).unwrap_or(true);
+    let changed = with_data(button, |data| std::mem::replace(&mut data.suppress_is_enabled, !can_execute) == can_execute)
+        .unwrap_or(false);
+    if changed {
+        // The coerced `IsEnabled` change: `ButtonBase::OnIsEnabledChanged` clears the state flags.
+        if !can_execute {
+            set_flag(button, PROP_BUTTONBASE_ISPRESSED, false);
+            set_flag(button, PROP_BUTTONBASE_ISPOINTEROVER, false);
+        }
+        update_visual_state(button, true);
+    }
+}
+
+/// `ExecuteCommand` (ButtonBase_Partial.cpp:345-371).
+fn execute_command(button: &Strong<DependencyObject>) {
+    let Some(command) = command_of(button) else { return };
+    let parameter = button.get_value(PropertyIndex(PROP_BUTTONBASE_COMMANDPARAMETER));
+    if ICommand::can_execute(&command, &parameter) == Some(true) {
+        ICommand::execute(&command, &parameter);
+    }
+}
+
+/// `Button::OnClick` (Button_Partial.cpp:67-91).
+fn button_on_click(button: &Strong<DependencyObject>) {
+    raise_invoke_pattern_on_invoked(button);
+    ButtonBase::on_click_base(button);
+    open_associated_flyout(button);
+}
+
+/// The `InvokePatternOnInvoked` raise every invoking button's `OnClick` starts with.
+pub(crate) fn raise_invoke_pattern_on_invoked(button: &Strong<DependencyObject>) {
+    if AutomationPeer::listener_exists(EVENT_INVOKE_PATTERN_ON_INVOKED)
+        && let Some(peer) = FrameworkElementAutomationPeer::create_peer_for_element(button)
+    {
+        AutomationPeer::raise_automation_event(&peer, EVENT_INVOKE_PATTERN_ON_INVOKED);
+    }
+}
+
+/// `OpenAssociatedFlyout` (Button_Partial.cpp:136-155): `Flyout.ShowAt(this)`.
+fn open_associated_flyout(button: &Strong<DependencyObject>) {
+    if let Value::Object(flyout) = button.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) {
+        // ShowAt fails only for a target outside a live tree, where WinUI's call fails too.
+        let _ = crate::flyout_base::show_at(&flyout, button);
     }
 }
 
@@ -276,8 +469,14 @@ fn button_change_visual_state(button: &Strong<DependencyObject>, use_transitions
 }
 
 /// The focus-group tail every button `ChangeVisualState` shares (Button_Partial.cpp:45-60):
-/// `PointerFocused`/`Focused` while focused and enabled, else `Unfocused`.
+/// `PointerFocused`/`Focused` while focused and enabled, else `Unfocused`. The pinned Fluent
+/// button templates define no focus group (focus visuals come from `UseSystemFocusVisuals`), so
+/// the request is skipped when the template has no `Unfocused` state rather than recording a
+/// strict-mode `VisualStateMissing` for every button (`tracking/deviations/06-09-minimal-button.md`).
 pub(crate) fn go_to_focus_state(button: &Strong<DependencyObject>, use_transitions: bool) {
+    if !template_has_state(button, "Unfocused") {
+        return;
+    }
     let state = match UIElement::focus_state(button) {
         FocusState::Unfocused => "Unfocused",
         _ if !is_enabled(button) => "Unfocused",
@@ -285,6 +484,17 @@ pub(crate) fn go_to_focus_state(button: &Strong<DependencyObject>, use_transitio
         _ => "Focused",
     };
     VisualStateManager::go_to_state(button, state, use_transitions);
+}
+
+/// Whether the applied template's root declares a visual state named `name`.
+pub(crate) fn template_has_state(control: &DependencyObject, name: &str) -> bool {
+    crate::control::Control::template_root(control).is_some_and(|root| {
+        VisualStateManager::visual_state_groups(&root).iter().any(|group| {
+            crate::visual_state_group::VisualStateGroup::states(group)
+                .iter()
+                .any(|state| crate::visual_state::VisualState::name(state).as_deref() == Some(name))
+        })
+    })
 }
 
 fn sender_button(sender: &DependencyObject) -> Option<Strong<DependencyObject>> {
@@ -530,12 +740,24 @@ impl ButtonBase {
     }
 
     /// `ButtonBase::OnClick` (ButtonBase_Partial.cpp:876-898): raises `Click` on the button (a
-    /// direct event whose `OriginalSource` is the button). `Command` execution and the invoke
-    /// sound are not ported (see the module header).
+    /// direct event whose `OriginalSource` is the button), then `ExecuteCommand`. No borrow is
+    /// held across the handlers or the command (ADR 0003). The invoke sound
+    /// (`ElementSoundPlayerService`) is not ported.
     pub fn on_click_base(button: &Strong<DependencyObject>) {
         let mut args = RoutedEventArgs::new();
         args.set_original_source(Some(button.clone()));
         raise_direct_event(button, EventIndex(EVENT_BUTTONBASE_CLICK), &mut args);
+        execute_command(button);
+    }
+
+    /// `ProgrammaticClick` (ButtonBase_Partial.cpp:900-903): the virtual `OnClick`.
+    pub fn programmatic_click(button: &Strong<DependencyObject>) {
+        Self::on_click(button);
+    }
+
+    /// `Command`.
+    pub fn command(button: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        command_of(button)
     }
 }
 

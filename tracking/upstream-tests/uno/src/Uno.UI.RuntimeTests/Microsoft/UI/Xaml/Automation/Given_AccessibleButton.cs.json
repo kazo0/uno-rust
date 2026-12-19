@@ -1,0 +1,64 @@
+{
+  "blob": "8d4853b02452715432e89be81bd32c03c059f460",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleButton.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Button_Created_Then_Has_Button_ControlType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Button_Created_Then_Supports_Invoke_Pattern"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_Has_AutomationName_Then_Dom_AriaLabel_Is_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Button_Has_AutomationName_Then_Name_Is_Exposed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Button_Is_Disabled_Then_AriaDisabled_Is_True"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_Is_Disabled_Then_Dom_AriaDisabled_Is_True"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_Is_Focusable_Then_Dom_Is_Button_With_Tabindex"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Button_Is_Focusable_Then_Has_Tabindex"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Button_Is_Invoked_Then_Click_Handler_Fires"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_Mapped_Then_AriaRole_Is_Button"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_Mapped_Then_PatternCapabilities_CanInvoke_Is_True"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_Mapped_Then_SemanticElementType_Is_Button"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_With_PathIcon_And_AutomationName_Then_Dom_AriaLabel_Is_Set"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Button_With_PathIcon_Gets_AutomationName_Then_Dom_AriaLabel_Is_Updated"
+    }
+  ]
+}

@@ -45,12 +45,13 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Ro
 use crate::automation::automation_event_sink::EVENT_INVOKE_PATTERN_ON_INVOKED;
 use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::button::{
-    BUTTON_BASE_VTABLE, ButtonBase, ButtonBaseOverrides, CLICK_MODE_PRESS, button_base_property_changed,
+    BUTTON_BASE_VTABLE, ButtonBase, ButtonBaseOverrides, CLICK_MODE_PRESS, button_base_drain_class_data,
+    button_base_property_changed,
     init_button_data, is_enabled, is_hover, on_pointer_capture_lost, on_pointer_entered, on_pointer_exited,
     on_pointer_pressed, on_pointer_released, update_visual_state, with_sub_data,
 };
 use crate::content_control::{content_control_for_each_child, content_control_validate_set};
-use crate::control::{control_drain_class_data, create_control_with};
+use crate::control::create_control_with;
 use crate::event_manager::add_handler_record;
 use crate::focus_events::FocusState;
 use crate::keyboard::KeyRoutedEventArgs;
@@ -131,7 +132,7 @@ fn create_repeat_button(type_index: TypeIndex) -> Strong<DependencyObject> {
 }
 
 fn repeat_button_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
-    control_drain_class_data(object, out);
+    button_base_drain_class_data(object, out);
     if let Some((Some(timer), key)) = with_data(object, |data| (data.timer.take(), data.timer_key)) {
         let _ = timer.stop();
         TIMER_OWNERS.with(|owners| owners.borrow_mut().remove(&key));

@@ -5,75 +5,75 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "ported",
       "name": "When_AccentButtonStyle_Has_Same_Height_As_Default"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-20:compares screenshots of Button, ToggleButton and RepeatButton with BorderThickness 0 against the collapsed button; needs the golden/screenshot pipeline",
       "name": "When_BorderThickness_Zero"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "ported",
       "name": "When_Button_Does_Not_Stay_Pressed_During_Async_Click_Handler"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-11:a XAML-loaded page whose Button.Flyout MenuFlyout item text is a TemplateBinding; needs MenuFlyoutPresenter/MenuFlyoutItem and XamlReader-loaded pages",
       "name": "When_Button_Flyout_TemplateBinding"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "n/a:asserts a data-bound ICommand whose CanExecute throws a .NET exception keeps its binding; a Rust ICommand table cannot throw",
       "name": "When_Command_CanExecute_Throws"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "n/a:uno-only, excluded on NativeWinUI; asserts Uno keeps focus on a button whose command toggles CanExecute while executing asynchronously",
       "name": "When_Command_Executing_IsEnabled"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "n/a:uno-only, excluded on NativeWinUI; asserts Uno keeps focus on a button whose command toggles CanExecute while executing asynchronously",
       "name": "When_Command_Executing_With_Delay_IsEnabled"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "n/a:uno-only, excluded on NativeWinUI; asserts Uno focus behaviour for a button whose async command never completes",
       "name": "When_Command_Never_Stops"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a touch hold inside a ScrollViewer; needs the ContextFlyout retrofit",
       "name": "When_ContextFlyout_In_ScrollViewer_Touch_Held_Until_Delayed_Flyout_Opens"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a touch hold inside a ScrollViewer; needs the ContextFlyout retrofit",
       "name": "When_ContextFlyout_In_ScrollViewer_Touch_Released_Before_Delayed_Flyout"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a right click without Click; needs the ContextFlyout retrofit",
       "name": "When_ContextFlyout_RightClick_Opens_Flyout_Without_Click"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a long press without Click; needs the ContextFlyout retrofit",
       "name": "When_ContextFlyout_Touch_LongPress_Opens_Flyout_Without_Click"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "ported",
       "name": "When_DoubleTap_Timing"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-21:asserts Button.IsEnabled follows a disabled ContentControl parent; needs the tree-wide IsEnabled coercion (CUIElement::CoerceIsEnabled), not ported",
       "name": "When_Enabled_Inside_Disabled_Control"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-21:asserts Button.IsEnabled reads false while its command cannot execute; the CanExecute suppression is ported but the coerced IsEnabled value needs CUIElement::CoerceIsEnabled",
       "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "awaiting:08-15:loads NavigationBackButtonNormalStyle/SmallStyle, which the Fluent dictionary carries with the NavigationView resources",
       "name": "When_NavigationViewButtonStyles"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "ported",
       "name": "When_Tapped_PointerPressed_Is_Not_Raised"
     },
     {
-      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "disposition": "ported",
       "name": "When_Touch_Hold_Without_ContextFlyout_Then_Click"
     }
   ]

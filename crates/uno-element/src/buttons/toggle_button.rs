@@ -39,7 +39,7 @@ use crate::button::{
     go_to_focus_state, is_enabled, update_visual_state,
 };
 use crate::content_control::{content_control_for_each_child, content_control_validate_set};
-use crate::control::control_drain_class_data;
+use crate::button::button_base_drain_class_data;
 use crate::routed_event::EventIndex;
 use crate::visual_state_manager::VisualStateManager;
 
@@ -56,7 +56,7 @@ pub(crate) static TOGGLE_BUTTON_VTABLE: ClassVTable = ClassVTable {
     validate_set: Some(content_control_validate_set),
     on_property_changed: Some(toggle_button_property_changed),
     for_each_child: Some(content_control_for_each_child),
-    drain_class_data: Some(control_drain_class_data),
+    drain_class_data: Some(button_base_drain_class_data),
     overrides: Some(&TOGGLE_BUTTON_OVERRIDES),
     on_create_automation_peer: Some(toggle_button_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY

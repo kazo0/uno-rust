@@ -882,6 +882,55 @@ fn toggle_button_click_drives_the_fluent_checked_states() {
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("PointerOver"));
 }
 
+/// A live tree whose root is a StackPanel holding `children` at their natural sizes.
+fn live_stack(children: &[Strong<DependencyObject>]) -> (DispatcherQueue, Rc<ContentRoot>) {
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme installs");
+    let resources = Application::resources();
+    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    }
+    let queue =
+        DispatcherQueue::create_on_current_thread(HostCallbacks { ctx: std::ptr::null_mut(), wake: noop, request_frame: noop });
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 400.0, height: 400.0 });
+    root.set_rasterization_scale(1.0);
+    let panel = uno_element::StackPanel::create();
+    let items = uno_element::Panel::children(&panel).expect("children");
+    for child in children {
+        uno_element::UIElementCollection::append(&items, Value::Object(child.clone())).expect("append");
+    }
+    root.set_root_visual(Some(panel)).expect("root visual");
+    update_layout(&root).expect("layout");
+    (queue, root)
+}
+
+fn set_style(element: &DependencyObject, style_key: &str) {
+    let style = lookup_style(style_key).expect("style");
+    element
+        .set_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+        .expect("Style");
+}
+
+/// Ported from uno@2644c82a6f Given_Button.cs `When_AccentButtonStyle_Has_Same_Height_As_Default`.
+#[test]
+fn when_accent_button_style_has_same_height_as_default() {
+    use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_PADDING};
+    let default_button = Button::create();
+    default_button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Str("Default".into())).expect("Content");
+    let accent_button = Button::create();
+    accent_button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Str("Accent".into())).expect("Content");
+    set_style(&accent_button, "AccentButtonStyle");
+    let (_queue, _root) = live_stack(&[default_button.clone(), accent_button.clone()]);
+    assert_eq!(
+        default_button.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        accent_button.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        "Padding should match between default and AccentButtonStyle buttons"
+    );
+    let height = |button: &DependencyObject| UIElement::render_size(button).height;
+    assert!(height(&default_button) > 0.0);
+    assert_eq!(height(&default_button), height(&accent_button), "ActualHeight should match");
+}
+
 /// The real Fluent ScrollBar (07-17 tracer): a vertical 24x200 bar, 0..100 with ViewportSize 10,
 /// `IndicatorMode=MouseIndicator` (the state whose setters make `VerticalRoot` hit-testable).
 /// Dragging its thumb 50 px down changes `Value` and raises `Scroll(ThumbTrack)` then

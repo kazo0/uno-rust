@@ -1,0 +1,50 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.HyperlinkButton",
+  "style_key": "DefaultHyperlinkButtonStyle",
+  "framework_keys": [
+    "HyperlinkButtonForeground",
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/HyperLinkButton_Partial.cpp:15"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/HyperLinkButton_Partial.cpp:89"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/HyperLinkButton_Partial.cpp:85"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/HyperLinkButton_Partial.cpp:81"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/HyperLinkButton_Partial.cpp:77"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/HyperlinkButton_themeresources.xaml:63"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/HyperlinkButton_themeresources.xaml:64"
+    }
+  ],
+  "notes": "HyperLinkButton_Partial.cpp looks up ContentPresenter (c_ContentPresenterName) to underline its generated TextBlock; the legacy TextBlockButtonStyle part name Text (:16) is only a fallback for the back-plate override, which is not ported. The pinned Fluent template has no FocusStates group, so ChangeVisualState's PointerFocused (:97), Focused (:101) and Unfocused (:106) resolve to no state. The extractor cannot read this file (the pinned name is HyperLinkButton_Partial.cpp, not HyperlinkButton_Partial.cpp), so the contract was curated by hand. HyperlinkButtonForeground resolves to AccentTextFillColorPrimaryBrush, whose Color is the system accent (SystemAccentColorDark2/Light3), a framework-supplied key the corpus does not define."
+}
