@@ -150,6 +150,11 @@ pub fn insert(object: HandleObject) -> u64 {
     key.data().as_ffi()
 }
 
+/// Number of live handles owned by the calling thread.
+pub fn live_count() -> usize {
+    HANDLES.with(|table| table.borrow().len())
+}
+
 /// Looks up a live handle, cloning its strong reference, or returns `UNO_ERR_STALE_HANDLE`.
 pub fn get(handle: u64) -> Result<HandleObject, i32> {
     let key = key_of(handle)?;

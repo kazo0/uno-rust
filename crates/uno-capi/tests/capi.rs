@@ -1081,3 +1081,80 @@ fn foreign_bindable_view_model_binds_through_data_context() {
     assert_eq!(uno_release(text_block), UNO_OK);
     assert_eq!(vm.releases.get(), 1, "released once when the last reference goes");
 }
+
+/// Rust counterpart of the C readiness gate's teardown (ROADMAP SC5): after releasing every
+/// handle, no handle is live and the object count is back to its value before the scenario.
+#[test]
+fn teardown_leaves_no_live_handles_or_objects() {
+    use uno_meta::tables::{
+        EVENT_BUTTONBASE_CLICK, PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_BUTTON,
+    };
+    init();
+    // The first frame with a Control creates the thread's framework caches; warm them first.
+    let warm = create(TYPE_CONTENTCONTROL);
+    layout(warm);
+    assert_eq!(uno_release(warm), UNO_OK);
+    assert_eq!(uno_live_handle_count(), 0);
+    let objects_before = uno_live_object_count();
+
+    let ty = register_class(TYPE_CONTROL, "Host.Teardown.Control");
+    let measures = Cell::new(0u32);
+    set_callback(
+        ty,
+        UNO_SLOT_MEASURE_OVERRIDE,
+        as_callback(count_measure as extern "C" fn(_, _, _, _, _, _)),
+        &measures as *const Cell<u32> as *mut c_void,
+    );
+    let control = xaml_load(
+        r#"<local:Control xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:local="using:Host.Teardown" Tag="{Binding Name}" />"#,
+    )
+    .unwrap_or_else(|status| panic!("load failed {status}: {}", last_error()));
+    let vm = HostViewModel {
+        name: std::cell::RefCell::new("v".to_owned()),
+        observer: Cell::new(None),
+        releases: Cell::new(0),
+    };
+    let mut vm_handle = 0u64;
+    // SAFETY: `vm` outlives the handle; `vm_handle` is a valid out pointer.
+    let status = unsafe {
+        uno_create_foreign_bindable(
+            Some(vm_get),
+            Some(vm_set),
+            Some(vm_subscribe),
+            Some(vm_unsubscribe),
+            &vm as *const HostViewModel as *mut c_void,
+            Some(vm_release),
+            &mut vm_handle,
+        )
+    };
+    assert_eq!(status, UNO_OK);
+    assert_eq!(uno_set_object(control, PROP_FRAMEWORKELEMENT_DATACONTEXT, vm_handle), UNO_OK);
+    layout(control);
+    assert!(measures.get() >= 1);
+    let button = create(TYPE_BUTTON);
+    let state = EventState { count: Cell::new(0), handle: Cell::new(0), event: Cell::new(0) };
+    let mut token = 0u64;
+    // SAFETY: `state` outlives the subscription; `token` is a valid out pointer.
+    let status = unsafe {
+        uno_subscribe_event(
+            button,
+            EVENT_BUTTONBASE_CLICK,
+            Some(record_event),
+            &state as *const EventState as *mut c_void,
+            None,
+            &mut token,
+        )
+    };
+    assert_eq!(status, UNO_OK);
+    assert_eq!(uno_raise_event(button, EVENT_BUTTONBASE_CLICK), UNO_OK);
+    assert_eq!(state.count.get(), 1);
+    assert!(uno_live_handle_count() >= 3);
+
+    for handle in [button, vm_handle, control] {
+        assert_eq!(uno_release(handle), UNO_OK);
+    }
+    assert_eq!(vm.releases.get(), 1);
+    assert_eq!(uno_live_handle_count(), 0);
+    assert_eq!(uno_live_object_count(), objects_before);
+}

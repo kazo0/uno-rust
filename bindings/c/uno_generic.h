@@ -1115,6 +1115,36 @@ int32_t uno_create_foreign_bindable(int32_t (*get_value)(void*,
                                     uint64_t *out_handle);
 
 /**
+ * Number of live handles on the calling UI thread (handles issued and not yet released). A
+ * host checks it reaches zero at teardown.
+ */
+uint64_t uno_live_handle_count(void);
+
+/**
+ * Number of live core objects on the calling thread (every `DependencyObject` and composition
+ * object not yet freed).
+ */
+uint64_t uno_live_object_count(void);
+
+/**
+ * `Application.Current`: writes a new handle to the running application, or 0 when no
+ * application has started on this thread. Release it with `uno_release`.
+ *
+ * # Safety
+ * `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_application_current(uint64_t *out_handle);
+
+/**
+ * Writes a new handle to the `Window` the running application owns (created by
+ * `uno_application_start`), or 0 when there is none. Release it with `uno_release`.
+ *
+ * # Safety
+ * `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_application_window(uint64_t *out_handle);
+
+/**
  * Installs the calling thread's host services table; a null pointer clears it.
  *
  * UI thread only. The host keeps the table's `ctx` alive until it clears the table with a

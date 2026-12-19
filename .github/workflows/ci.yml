@@ -158,6 +158,11 @@ jobs:
       - name: C harness
         run: cargo xtask capi-harness
 
+      # ABI-02/04: the projection-readiness gate (ROADMAP Phase 6 SC5), the Phase 7 go/no-go. A C
+      # host subclasses core classes, loads XAML, binds a foreign view-model and handles Click.
+      - name: C readiness gate
+        run: cargo xtask capi-readiness-gate
+
   # TOOL-06/APP-04: render the headless golden candidates through the real renderer and diff every
   # golden in tests/golden against its candidate (tolerance frozen in image-diff-policy.toml).
   # windows-latest is the gate; ubuntu-latest is informational until cross-OS raster differences are

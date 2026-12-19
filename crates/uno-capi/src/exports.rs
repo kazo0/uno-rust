@@ -1656,3 +1656,55 @@ pub unsafe extern "C" fn uno_create_foreign_bindable(
         finish(run())
     })
 }
+
+/// Number of live handles on the calling UI thread (handles issued and not yet released). A
+/// host checks it reaches zero at teardown.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_live_handle_count() -> u64 {
+    handles::live_count() as u64
+}
+
+/// Number of live core objects on the calling thread (every `DependencyObject` and composition
+/// object not yet freed).
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_live_object_count() -> u64 {
+    uno_base::live_objects() as u64
+}
+
+fn write_object_handle(object: Option<Strong<DependencyObject>>, out_handle: *mut u64) -> i32 {
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            if out_handle.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_handle"));
+            }
+            let handle = object
+                .map(|object| handles::insert(HandleObject::DependencyObject(object)))
+                .unwrap_or(0);
+            // SAFETY: non-null checked above; the caller guarantees one u64 write.
+            unsafe { *out_handle = handle };
+            Ok(())
+        };
+        finish(run())
+    })
+}
+
+/// `Application.Current`: writes a new handle to the running application, or 0 when no
+/// application has started on this thread. Release it with `uno_release`.
+///
+/// # Safety
+/// `out_handle` must be valid for one `u64` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_application_current(out_handle: *mut u64) -> i32 {
+    write_object_handle(uno_styling::application::Application::existing(), out_handle)
+}
+
+/// Writes a new handle to the `Window` the running application owns (created by
+/// `uno_application_start`), or 0 when there is none. Release it with `uno_release`.
+///
+/// # Safety
+/// `out_handle` must be valid for one `u64` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_application_window(out_handle: *mut u64) -> i32 {
+    write_object_handle(uno_styling::application::Application::window(), out_handle)
+}
