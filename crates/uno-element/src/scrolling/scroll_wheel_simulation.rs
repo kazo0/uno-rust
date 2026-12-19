@@ -95,29 +95,105 @@ impl ScrollWheelSimulation {
     }
 }
 
+/// Ported `Given_ScrollViewer` rows on the simulation (uno@2644c82a6f
+/// src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer.cs:3067-3189). Times are
+/// .NET ticks (100 ns) converted to nanoseconds.
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const TICKS_PER_SECOND: u64 = 10_000_000;
+    const NS_PER_TICK: u64 = 100;
+    /// `TimeSpan.TicksPerSecond / 120`, in nanoseconds.
+    const FRAME_NS: u64 = TICKS_PER_SECOND / 120 * NS_PER_TICK;
+
     #[test]
-    fn first_frame_covers_a_fifth_and_the_curve_lands_on_the_target() {
-        let mut motion = ScrollWheelSimulation::default();
-        motion.start(0.0);
-        motion.add_distance(100.0);
-        assert!(motion.tick(1_000, 0.0, 1_000.0));
-        assert!((motion.position() - 22.0).abs() < 1e-9);
-        assert!(!motion.tick(1_000 + 220_000_000, 0.0, 1_000.0));
-        assert_eq!(motion.position(), 100.0);
+    fn when_wheel_notch_then_follows_the_win_ui_curve() {
+        const DISTANCE: f64 = 100.0;
+        let mut wheel = ScrollWheelSimulation::default();
+        wheel.start(0.0);
+        wheel.add_distance(DISTANCE);
+        assert_eq!(wheel.projected_end(), DISTANCE, "the notch should target the distance it carries");
+
+        let start = TICKS_PER_SECOND * NS_PER_TICK;
+        let mut timestamp = start;
+        let mut positions = Vec::new();
+        while wheel.tick(timestamp, 0.0, 10_000.0) {
+            positions.push(((timestamp - start) as f64 / 1e6, wheel.position()));
+            timestamp += FRAME_NS;
+        }
+
+        let frame_ms = FRAME_NS as f64 / 1e6;
+        let first_at = |share: f64| positions.iter().find(|(_, p)| *p >= DISTANCE * share).expect("reached").0;
+        assert!((positions[0].1 - 0.22 * DISTANCE).abs() < 0.001, "the first frame should cover 22% of the distance");
+        assert!((first_at(0.5) - 47.0).abs() <= frame_ms, "half-way time {}", first_at(0.5));
+        assert!((first_at(0.9) - 145.0).abs() <= frame_ms, "90% time {}", first_at(0.9));
+        assert!(positions.len() as f64 * frame_ms <= 225.0, "the curve took {:.0}ms to settle", positions.len() as f64 * frame_ms);
+        assert_eq!(wheel.position(), DISTANCE, "the curve should land exactly on the target");
     }
 
     #[test]
-    fn a_target_past_the_extent_clamps_and_stops() {
-        let mut motion = ScrollWheelSimulation::default();
-        motion.start(90.0);
-        motion.add_distance(100.0);
-        motion.tick(0, 0.0, 100.0);
-        assert!(!motion.tick(200_000_000, 0.0, 100.0));
-        assert_eq!(motion.position(), 100.0);
-        assert_eq!(motion.projected_end(), 100.0);
+    fn when_wheel_notch_mid_motion_then_restarts_from_the_current_position() {
+        let mut wheel = ScrollWheelSimulation::default();
+        wheel.start(0.0);
+        wheel.add_distance(100.0);
+        let mut timestamp = TICKS_PER_SECOND * NS_PER_TICK;
+        for _ in 0..5 {
+            wheel.tick(timestamp, 0.0, 10_000.0);
+            timestamp += FRAME_NS;
+        }
+        let before = wheel.position();
+        wheel.add_distance(100.0);
+        wheel.tick(timestamp, 0.0, 10_000.0);
+
+        assert_eq!(wheel.projected_end(), 200.0, "the second notch should add to the target");
+        assert!(
+            (wheel.position() - (before + 0.22 * (200.0 - before))).abs() < 0.001,
+            "the curve should restart from where the motion was"
+        );
+    }
+
+    #[test]
+    fn when_wheel_first_frame_at_zero_timestamp_then_progresses() {
+        let mut wheel = ScrollWheelSimulation::default();
+        wheel.start(0.0);
+        wheel.add_distance(100.0);
+        wheel.tick(0, 0.0, 10_000.0);
+        wheel.tick(FRAME_NS, 0.0, 10_000.0);
+        assert!(wheel.position() > 0.22 * 100.0, "the curve did not advance past its first frame (at {})", wheel.position());
+    }
+
+    #[test]
+    fn when_wheel_notches_then_land_on_whole_pixels() {
+        for frames_per_second in [30u64, 60, 144] {
+            let interval = TICKS_PER_SECOND / frames_per_second * NS_PER_TICK;
+            let mut timestamp = 0u64;
+            let mut settle = |wheel: &mut ScrollWheelSimulation, max: f64| {
+                let mut frames = 0;
+                loop {
+                    timestamp += interval;
+                    frames += 1;
+                    if !wheel.tick(timestamp, 0.0, max) || frames >= 1000 {
+                        break;
+                    }
+                }
+            };
+
+            let mut wheel = ScrollWheelSimulation::default();
+            wheel.start(0.0);
+            for _ in 0..5 {
+                wheel.add_distance(4.0);
+            }
+            settle(&mut wheel, 1000.0);
+            assert_eq!(wheel.position(), 20.0, "Five 4px notches did not land on 20 ({frames_per_second} fps).");
+
+            wheel.start(wheel.position());
+            for _ in 0..3 {
+                wheel.add_distance(20.0);
+            }
+            assert_eq!(wheel.projected_end(), 80.0, "Three 20px notches from 20 do not project to 80.");
+            settle(&mut wheel, 80.0);
+            assert_eq!(wheel.position(), 80.0, "The notches that reach the end of the extent did not land on it.");
+        }
     }
 }
