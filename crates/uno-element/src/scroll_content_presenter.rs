@@ -50,10 +50,14 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, ScrollerViewport,
 use uno_types::{RectF, SizeF};
 
 use crate::content_presenter::{
-    CONTENT_PRESENTER_VTABLE, content_presenter_drain_class_data, content_presenter_extra,
-    content_presenter_extra_mut, content_presenter_for_each_child, content_presenter_validate_set,
-    create_content_presenter_with, hosted_ui_element_content, set_content_presenter_extra,
+    CONTENT_PRESENTER_VTABLE, content_presenter_arrange, content_presenter_drain_class_data,
+    content_presenter_extra, content_presenter_extra_mut, content_presenter_for_each_child,
+    content_presenter_measure, content_presenter_validate_set, create_content_presenter_with,
+    hosted_ui_element_content, set_content_presenter_extra,
 };
+use crate::items_control::ItemsControl;
+use crate::items_presenter::ItemsPresenter;
+use crate::virtualization::oriented_virtualizing_panel::{self, OrientedVirtualizingPanel};
 use crate::scrolling::scroll_content_presenter_managed::ManagedScrollState;
 use crate::ui_element::{UIElement, is_framework_element};
 
@@ -66,8 +70,8 @@ pub(crate) struct ScrollState {
     pub(crate) extent: SizeF,
     pub(crate) offset_x: f64,
     pub(crate) offset_y: f64,
-    computed_x: f64,
-    computed_y: f64,
+    pub(crate) computed_x: f64,
+    pub(crate) computed_y: f64,
     /// Uno's managed scrolling fields (`ScrollContentPresenter.Managed.cs:34-69`).
     pub(crate) managed: ManagedScrollState,
 }
@@ -145,6 +149,64 @@ pub(crate) fn can_horizontally_scroll(element: &DependencyObject) -> bool {
 
 pub(crate) fn can_vertically_scroll(element: &DependencyObject) -> bool {
     bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL)
+}
+
+/// The `IScrollInfo` provider hosted by this presenter (WinUI `HookupScrollingComponents`,
+/// `ScrollContentPresenter_Partial.cpp:2649-2755`): the content itself when it is an
+/// `OrientedVirtualizingPanel`, or the panel of an `ItemsPresenter` / `ItemsControl` content.
+pub(crate) fn scroll_info_provider(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let content = hosted_ui_element_content(presenter)?;
+    if OrientedVirtualizingPanel::is_oriented_virtualizing_panel(&content) {
+        return Some(content);
+    }
+    if crate::items_presenter::is_items_presenter(&content) {
+        return ItemsPresenter::items_panel(&content)
+            .filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
+    }
+    if crate::items_control::is_items_control(&content) {
+        return ItemsControl::items_panel_root(&content)
+            .filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
+    }
+    None
+}
+
+/// Introduces the presenter and the provider to each other (the `put_ScrollOwner` half of
+/// `HookupScrollingComponents`), and mirrors the presenter's `Can*Scroll` onto the provider
+/// (`ScrollViewer::MeasureOverride` `:1963-1964`).
+fn hook_scroll_info_provider(presenter: &DependencyObject, provider: &Strong<DependencyObject>) {
+    let Some(presenter_strong) = uno_base::Weak::from_ref(presenter).upgrade() else {
+        return;
+    };
+    let hooked = OrientedVirtualizingPanel::scroll_owner(provider)
+        .is_some_and(|owner| owner.ptr_eq(&presenter_strong));
+    if !hooked {
+        OrientedVirtualizingPanel::set_scroll_owner(provider, Some(&presenter_strong));
+    }
+    OrientedVirtualizingPanel::set_can_horizontally_scroll(provider, can_horizontally_scroll(presenter));
+    OrientedVirtualizingPanel::set_can_vertically_scroll(provider, can_vertically_scroll(presenter));
+}
+
+/// Mirrors the provider's logical scroll data into the presenter's `ScrollState` so the
+/// presenter's read-only `IScrollInfo` properties answer from it.
+fn sync_state_from_provider(presenter: &DependencyObject, provider: &DependencyObject) {
+    let viewport = SizeF {
+        width: oriented_virtualizing_panel::viewport_width(provider) as f32,
+        height: oriented_virtualizing_panel::viewport_height(provider) as f32,
+    };
+    let extent = SizeF {
+        width: oriented_virtualizing_panel::extent_width(provider) as f32,
+        height: oriented_virtualizing_panel::extent_height(provider) as f32,
+    };
+    let horizontal = oriented_virtualizing_panel::horizontal_offset(provider);
+    let vertical = oriented_virtualizing_panel::vertical_offset(provider);
+    scroll_state_mut(presenter, |state| {
+        state.viewport = viewport;
+        state.extent = extent;
+        state.offset_x = horizontal;
+        state.offset_y = vertical;
+        state.computed_x = horizontal;
+        state.computed_y = vertical;
+    });
 }
 
 fn flow_direction(element: &DependencyObject) -> i64 {
@@ -266,6 +328,15 @@ fn scroll_content_presenter_default_value(
 
 /// `ScrollContentPresenter::MeasureOverride` (`ScrollContentPresenter_Partial.cpp:1610-2110`).
 fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    if let Some(provider) = scroll_info_provider(element) {
+        // The presenter is not the scroll client: the content's `IScrollInfo` is
+        // (`IsScrollClient` false, `:1669-1680`), so the child is measured with the real
+        // available size and the provider computes the extent/viewport itself.
+        hook_scroll_info_provider(element, &provider);
+        let size = content_presenter_measure(element, available);
+        sync_state_from_provider(element, &provider);
+        return size;
+    }
     let Some(child) = hosted_ui_element_content(element) else {
         let viewport = scroll_state(element, |state| state.viewport);
         verify_scroll_data(element, viewport, SizeF::default());
@@ -304,6 +375,15 @@ fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF
 
 /// `ScrollContentPresenter::ArrangeOverride` (`ScrollContentPresenter_Partial.cpp:2112-2530`).
 fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+    if let Some(provider) = scroll_info_provider(element) {
+        // The provider arranges its own children at its logical offset; the presenter only
+        // arranges the content at the origin.
+        hook_scroll_info_provider(element, &provider);
+        let size = content_presenter_arrange(element, final_size);
+        update_clip(element);
+        sync_state_from_provider(element, &provider);
+        return size;
+    }
     let extent = scroll_state(element, |state| state.extent);
     verify_scroll_data(
         element,
@@ -371,8 +451,15 @@ impl ScrollContentPresenter {
     }
 
     /// `IScrollInfo.SetHorizontalOffset`: stores the offset clamped to `[0, extent - viewport]`
-    /// when horizontal scrolling is enabled.
+    /// when horizontal scrolling is enabled. With an `IScrollInfo` provider the call is
+    /// delegated to it (logical units).
     pub fn set_horizontal_offset(presenter: &DependencyObject, offset: f64) {
+        if let Some(provider) = scroll_info_provider(presenter) {
+            oriented_virtualizing_panel::set_horizontal_offset(&provider, offset);
+            sync_state_from_provider(presenter, &provider);
+            UIElement::invalidate_arrange(presenter);
+            return;
+        }
         if !can_horizontally_scroll(presenter) {
             return;
         }
@@ -392,8 +479,15 @@ impl ScrollContentPresenter {
         }
     }
 
-    /// `IScrollInfo.SetVerticalOffset`.
+    /// `IScrollInfo.SetVerticalOffset`. With an `IScrollInfo` provider the call is delegated
+    /// to it (logical units).
     pub fn set_vertical_offset(presenter: &DependencyObject, offset: f64) {
+        if let Some(provider) = scroll_info_provider(presenter) {
+            oriented_virtualizing_panel::set_vertical_offset(&provider, offset);
+            sync_state_from_provider(presenter, &provider);
+            UIElement::invalidate_arrange(presenter);
+            return;
+        }
         if !can_vertically_scroll(presenter) {
             return;
         }

@@ -281,6 +281,12 @@ pub use virtualization::virtualizing_panel::{
 };
 pub use virtualization::items_stack_panel::ItemsStackPanel;
 pub use virtualization::items_wrap_grid::ItemsWrapGrid;
+pub use virtualization::oriented_virtualizing_panel::{
+    CleanUpVirtualizedItemEventArgs, OrientedVirtualizingPanel, OrientedVirtualizingPanelOverrides,
+};
+pub use virtualization::virtualizing_stack_panel::{
+    VirtualizingStackPanel, VirtualizingStackPanelOverrides,
+};
 pub use virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;

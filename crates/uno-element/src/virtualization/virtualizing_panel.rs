@@ -39,7 +39,7 @@ use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
 use crate::items_control::ItemsControl;
 use crate::panel::{
     PANEL_VTABLE, Panel, PanelData, create_panel_object, drain_panel_class_data,
-    panel_default_value, panel_extra_mut, panel_for_each_child, set_panel_extra,
+    panel_default_value, panel_extra, panel_extra_mut, panel_for_each_child, set_panel_extra,
 };
 use crate::ui_element::UIElement;
 use crate::ui_element_collection::UIElementCollection;
@@ -77,6 +77,9 @@ static DEFAULT_OVERRIDES: VirtualizingPanelOverrides = VirtualizingPanelOverride
 struct VirtualizingPanelData {
     link: u64,
     hooked_generator: Option<Weak<DependencyObject>>,
+    /// A derived class's own state (`OrientedVirtualizingPanel`, 07-29). Kept beside the
+    /// base's fields so both share the one `PanelData::extra` slot.
+    subclass: Option<Box<dyn std::any::Any>>,
 }
 
 pub(crate) static VIRTUALIZING_PANEL_VTABLE: ClassVTable = ClassVTable {
@@ -106,6 +109,7 @@ fn create_virtualizing_panel_with(
         VirtualizingPanelData {
             link,
             hooked_generator: None,
+            subclass: None,
         },
     );
     object
@@ -150,7 +154,7 @@ fn panel_link(panel: &DependencyObject) -> Option<u64> {
         .flatten()
 }
 
-fn drain_virtualizing_panel_class_data(
+pub(crate) fn drain_virtualizing_panel_class_data(
     object: &DependencyObject,
     out: &mut Vec<Strong<DependencyObject>>,
 ) {
@@ -158,6 +162,43 @@ fn drain_virtualizing_panel_class_data(
         PANEL_LINKS.with(|links| links.borrow_mut().retain(|(id, _)| *id != link));
     }
     drain_panel_class_data(object, out);
+}
+
+/// Stores a derived class's own state in the panel's shared `extra` slot.
+pub(crate) fn set_vp_subclass<T: std::any::Any>(panel: &DependencyObject, extra: T) {
+    panel_extra_mut::<VirtualizingPanelData, _>(panel, |state| {
+        state.subclass = Some(Box::new(extra));
+    });
+}
+
+/// Reads a derived class's state.
+pub(crate) fn vp_subclass<T: std::any::Any, R>(
+    panel: &DependencyObject,
+    f: impl FnOnce(&T) -> R,
+) -> Option<R> {
+    panel_extra::<VirtualizingPanelData, _>(panel, |state| {
+        state.subclass.as_ref().and_then(|extra| extra.downcast_ref::<T>()).map(f)
+    })
+    .flatten()
+}
+
+/// Mutates a derived class's state.
+pub(crate) fn vp_subclass_mut<T: std::any::Any, R>(
+    panel: &DependencyObject,
+    f: impl FnOnce(&mut T) -> R,
+) -> Option<R> {
+    panel_extra_mut::<VirtualizingPanelData, _>(panel, |state| {
+        state.subclass.as_mut().and_then(|extra| extra.downcast_mut::<T>()).map(f)
+    })
+    .flatten()
+}
+
+/// Takes the derived class's state out (object teardown), returning it.
+pub(crate) fn take_vp_subclass<T: std::any::Any>(panel: &DependencyObject) -> Option<T> {
+    panel_extra_mut::<VirtualizingPanelData, _>(panel, |state| state.subclass.take())
+        .flatten()
+        .and_then(|extra| extra.downcast::<T>().ok())
+        .map(|extra| *extra)
 }
 
 /// `VirtualizingPanel::OnItemsChangedHandler` (`:108-127`) through

@@ -430,8 +430,26 @@ pub(crate) fn set(
     success
 }
 
-/// Moves the layout half's offsets, which arranges the content at `-offset`.
+
+
+/// Moves the layout half's offsets, which arranges the content at `-offset`. With an
+/// `IScrollInfo` provider the offsets are logical and are delegated to it instead.
 fn apply_offsets(presenter: &DependencyObject, h: f64, v: f64) {
+    if let Some(provider) = crate::scroll_content_presenter::scroll_info_provider(presenter) {
+        use crate::virtualization::oriented_virtualizing_panel as ovp;
+        ovp::set_horizontal_offset(&provider, h);
+        ovp::set_vertical_offset(&provider, v);
+        let ph = ovp::horizontal_offset(&provider);
+        let pv = ovp::vertical_offset(&provider);
+        scroll_state_mut(presenter, |state| {
+            state.offset_x = ph;
+            state.offset_y = pv;
+            state.computed_x = ph;
+            state.computed_y = pv;
+        });
+        UIElement::invalidate_arrange(presenter);
+        return;
+    }
     let changed = scroll_state_mut(presenter, |state| {
         let changed = state.offset_x != h || state.offset_y != v;
         state.offset_x = h;
@@ -445,7 +463,9 @@ fn apply_offsets(presenter: &DependencyObject, h: f64, v: f64) {
 
 /// `Update(view, h, v, zoom, options)` (`Managed.cs:491-636`).
 fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) {
-    if options.disable_animation || options.is_touch {
+    // An IScrollInfo provider scrolls synchronously (WinUI calls its Set*Offset directly).
+    let provider = crate::scroll_content_presenter::scroll_info_provider(presenter).is_some();
+    if options.disable_animation || options.is_touch || provider {
         // `_isReplacingScrollAnimation`: the animation cut short publishes nothing.
         stop_animation(presenter);
         apply_offsets(presenter, h, v);
@@ -457,6 +477,13 @@ fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) 
 
 /// `Updated`/`UpdateOffsets` (`Managed.cs:454-489`); always on the UI thread here.
 fn updated(presenter: &DependencyObject, h: f64, v: f64, is_intermediate: bool) {
+    let (h, v) = match crate::scroll_content_presenter::scroll_info_provider(presenter) {
+        Some(provider) => (
+            crate::virtualization::oriented_virtualizing_panel::horizontal_offset(&provider),
+            crate::virtualization::oriented_virtualizing_panel::vertical_offset(&provider),
+        ),
+        None => (h, v),
+    };
     let event = (h, v, is_intermediate);
     let publish = scroll_state_mut(presenter, |state| {
         let publish = state.managed.last_scrolled_event != Some(event);
@@ -549,6 +576,20 @@ pub(crate) fn pointer_wheel_scroll(presenter: &DependencyObject, args: &mut Rout
         scroll_viewer::clear_offset_intents(&scroller);
     }
     let delta = f64::from(properties.mouse_wheel_delta);
+    if let Some(provider) = crate::scroll_content_presenter::scroll_info_provider(presenter) {
+        // The ScrollViewer forwards the wheel to the IScrollInfo provider's MouseWheel methods.
+        use crate::virtualization::oriented_virtualizing_panel as ovp;
+        let magnitude = delta.abs() as u32;
+        if properties.is_horizontal_mouse_wheel || modifiers == VIRTUAL_KEY_MODIFIER_SHIFT {
+            if delta > 0.0 { ovp::mouse_wheel_right(&provider, magnitude) } else { ovp::mouse_wheel_left(&provider, magnitude) }
+        } else if delta > 0.0 {
+            ovp::mouse_wheel_up(&provider, magnitude)
+        } else {
+            ovp::mouse_wheel_down(&provider, magnitude)
+        }
+        args.set_handled(true);
+        return;
+    }
     let desired: SizeF = UIElement::desired_size(presenter);
 
     let success = if modifiers == VIRTUAL_KEY_MODIFIER_CONTROL {
