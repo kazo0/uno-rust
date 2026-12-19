@@ -31,7 +31,7 @@ use uno_meta::tables::{
     EVENT_SCROLLBAR_SCROLL, PROP_BORDER_BACKGROUND, PROP_COLUMNDEFINITION_WIDTH, PROP_CONTROL_BACKGROUND,
     PROP_FRAMEWORKELEMENT_ACTUALHEIGHT, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN, PROP_GRID_ROW, PROP_RANGEBASE_MAXIMUM,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN, PROP_GRID_ROW, PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_SMALLCHANGE,
     PROP_REPEATBUTTON_INTERVAL, PROP_ROWDEFINITION_HEIGHT, PROP_SCROLLBAR_INDICATORMODE, PROP_SCROLLBAR_ORIENTATION,
     PROP_SCROLLBAR_VIEWPORTSIZE, PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY,
     TYPE_REPEATBUTTON, TYPE_SCROLLBAR,
@@ -402,4 +402,140 @@ fn touch_presses_on_the_thumb_are_ignored() {
     send(&root, touch(InputKind::PointerUp, 12.0, 77.0, false));
     assert_eq!(RangeBase::value(&scroll_bar), 0.0);
     assert!(take_scrolls().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Track clicks, small-change buttons, indicator modes and conscious states
+
+const MS: u64 = 1_000_000;
+
+#[test]
+fn small_change_buttons_step_value_and_repeat_on_pump_time() {
+    let (root, scroll_bar) = laid_out(false);
+    set(&scroll_bar, PROP_RANGEBASE_SMALLCHANGE, Value::F64(1.0));
+    root.pump_at(0);
+    // SmallDecrease at the Minimum changes nothing and raises nothing (:1133-1138).
+    send(&root, mouse(InputKind::PointerDown, 12.0, 6.0, true));
+    send(&root, mouse(InputKind::PointerUp, 12.0, 6.0, false));
+    assert_eq!(RangeBase::value(&scroll_bar), 0.0);
+    assert!(take_scrolls().is_empty());
+
+    // SmallIncrease (the 12 px button at the bottom): ClickMode.Press clicks on the press, then
+    // RepeatButton repeats after Delay (500 ms) every Interval (50 ms, the Fluent template's).
+    send(&root, mouse(InputKind::PointerMove, 12.0, 194.0, false));
+    send(&root, mouse(InputKind::PointerDown, 12.0, 194.0, true));
+    assert_eq!(RangeBase::value(&scroll_bar), 1.0);
+    for ms in 1..=600 {
+        root.pump_at(ms * MS);
+    }
+    send(&root, mouse(InputKind::PointerUp, 12.0, 194.0, false));
+    // Repeats at 500, 550 and 600 ms.
+    assert_eq!(RangeBase::value(&scroll_bar), 4.0);
+    assert_eq!(scroll_types(), [ScrollEventType::SmallIncrement; 4]);
+    let scrolls_new_value = RangeBase::value(&scroll_bar);
+
+    send(&root, mouse(InputKind::PointerDown, 12.0, 6.0, true));
+    send(&root, mouse(InputKind::PointerUp, 12.0, 6.0, false));
+    assert_eq!(RangeBase::value(&scroll_bar), scrolls_new_value - 1.0);
+    let scrolls = take_scrolls();
+    assert_eq!(scrolls.len(), 1);
+    assert_eq!(scrolls[0], ScrollEventArgs { scroll_event_type: ScrollEventType::SmallDecrement, new_value: 3.0 });
+}
+
+#[test]
+fn track_clicks_page_by_large_change_and_clamp_at_the_range() {
+    let (root, scroll_bar) = laid_out(false);
+    set(&scroll_bar, uno_meta::tables::PROP_RANGEBASE_LARGECHANGE, Value::F64(40.0));
+    // Below the thumb (y 12..42) is VerticalLargeIncrease.
+    send(&root, mouse(InputKind::PointerDown, 12.0, 150.0, true));
+    send(&root, mouse(InputKind::PointerUp, 12.0, 150.0, false));
+    assert_eq!(RangeBase::value(&scroll_bar), 40.0);
+    root.layout().expect("layout");
+    // The thumb moved: above it is now VerticalLargeDecrease (12 + 0.4 * 146 = 70.4).
+    send(&root, mouse(InputKind::PointerDown, 12.0, 30.0, true));
+    send(&root, mouse(InputKind::PointerUp, 12.0, 30.0, false));
+    assert_eq!(RangeBase::value(&scroll_bar), 0.0);
+    RangeBase::set_value(&scroll_bar, 80.0).expect("Value");
+    root.layout().expect("layout");
+    send(&root, mouse(InputKind::PointerDown, 12.0, 185.0, true));
+    send(&root, mouse(InputKind::PointerUp, 12.0, 185.0, false));
+    assert_eq!(RangeBase::value(&scroll_bar), 100.0, "LargeIncrement clamps at Maximum (:1211)");
+    assert_eq!(
+        scroll_types(),
+        [ScrollEventType::LargeIncrement, ScrollEventType::LargeDecrement, ScrollEventType::LargeIncrement]
+    );
+}
+
+#[test]
+fn indicator_mode_selects_the_scrolling_indicator_state() {
+    let (_root, scroll_bar) = laid_out(false);
+    let indicator = || current_state(&scroll_bar, "ScrollingIndicatorStates");
+    assert_eq!(indicator().as_deref(), Some("MouseIndicator"));
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(1));
+    assert_eq!(indicator().as_deref(), Some("TouchIndicator"));
+    assert_eq!(
+        template_part(&scroll_bar, "VerticalRoot").get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+        Value::Enum(1),
+        "the TouchIndicator setters collapse the mouse root"
+    );
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(0));
+    assert_eq!(indicator().as_deref(), Some("NoIndicator"));
+
+    // Without auto-hiding scrollbars the mouse indicator always shows (:722).
+    ScrollBar::set_auto_hide_scroll_bars(false);
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(1));
+    assert_eq!(indicator().as_deref(), Some("MouseIndicator"));
+    ScrollBar::set_auto_hide_scroll_bars(true);
+
+    // BlockIndicatorFromShowing forces NoIndicator until the next state change after the reset.
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(MOUSE_INDICATOR));
+    ScrollBar::block_indicator_from_showing(&scroll_bar);
+    assert_eq!(indicator().as_deref(), Some("NoIndicator"));
+    ScrollBar::reset_block_indicator_from_showing(&scroll_bar);
+    assert_eq!(indicator().as_deref(), Some("NoIndicator"), "the reset does not change the state");
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(1));
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(MOUSE_INDICATOR));
+    assert_eq!(indicator().as_deref(), Some("MouseIndicator"));
+}
+
+#[test]
+fn pointer_over_expands_and_disabling_collapses() {
+    let (root, scroll_bar) = laid_out(false);
+    let conscious = || current_state(&scroll_bar, "ConsciousStates");
+    assert_eq!(conscious().as_deref(), Some("Collapsed"));
+    send(&root, mouse(InputKind::PointerMove, 12.0, 150.0, false));
+    assert_eq!(conscious().as_deref(), Some("Expanded"));
+    assert_eq!(current_state(&scroll_bar, "CommonStates").as_deref(), Some("Normal"), "no PointerOver state: Normal");
+    send(&root, mouse(InputKind::PointerMove, 200.0, 150.0, false));
+    assert_eq!(conscious().as_deref(), Some("Collapsed"));
+
+    // With animations off, the *WithoutAnimation states (:756-777).
+    ScrollBar::set_animations_enabled(false);
+    send(&root, mouse(InputKind::PointerMove, 12.0, 150.0, false));
+    assert_eq!(conscious().as_deref(), Some("ExpandedWithoutAnimation"));
+    send(&root, mouse(InputKind::PointerMove, 200.0, 150.0, false));
+    assert_eq!(conscious().as_deref(), Some("CollapsedWithoutAnimation"));
+    ScrollBar::set_animations_enabled(true);
+
+    // Not auto-hiding: Expanded while enabled, Collapsed when disabled (:746-749).
+    ScrollBar::set_auto_hide_scroll_bars(false);
+    set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(0));
+    assert_eq!(conscious().as_deref(), Some("Expanded"));
+    set(&scroll_bar, uno_meta::tables::PROP_CONTROL_ISENABLED, Value::Bool(false));
+    assert_eq!(current_state(&scroll_bar, "CommonStates").as_deref(), Some("Disabled"));
+    assert_eq!(conscious().as_deref(), Some("Collapsed"));
+    ScrollBar::set_auto_hide_scroll_bars(true);
+}
+
+#[test]
+fn leaving_during_a_thumb_drag_keeps_the_expanded_state() {
+    let (root, scroll_bar) = laid_out(false);
+    send(&root, mouse(InputKind::PointerMove, 12.0, 27.0, false));
+    send(&root, mouse(InputKind::PointerDown, 12.0, 27.0, true));
+    assert_eq!(current_state(&scroll_bar, "ConsciousStates").as_deref(), Some("Expanded"));
+    // The thumb holds the capture; an exit while dragging does not update the states (:557).
+    send(&root, mouse(InputKind::PointerMove, 200.0, 60.0, true));
+    assert_eq!(current_state(&scroll_bar, "ConsciousStates").as_deref(), Some("Expanded"));
+    send(&root, mouse(InputKind::PointerUp, 200.0, 60.0, false));
+    assert!(RangeBase::value(&scroll_bar) > 0.0);
 }

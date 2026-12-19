@@ -24,6 +24,14 @@
 //!   rounded, at least the thumb's `MinHeight`/`MinWidth`; every thumb is collapsed when one does
 //!   not fit. The large-decrease button and the panning root's margin place the thumbs. These run
 //!   on `Value`/`Minimum`/`Maximum`/orientation changes and on `SizeChanged`.
+//! - `SmallDecrement`/`SmallIncrement`/`LargeDecrement`/`LargeIncrement` (:1119-1220): a part's
+//!   `Click` (repeating through RepeatButton's pump-driven timer) moves `Value` by
+//!   `SmallChange`/`LargeChange`, clamped, and raises the matching `Scroll` type when it moved.
+//! - The pointer overrides (:528-657): Entered/Exited track `m_isPointerOver` (and update the
+//!   states unless a thumb drag is in progress), an unhandled left press is handled and captures
+//!   the pointer, an unhandled release is handled, capture loss updates the states, and
+//!   Tapped/DoubleTapped are handled. `OnIsEnabledChanged`/`OnVisibilityChanged` (:86-103,
+//!   :507-525) clear `m_isPointerOver` and update the states.
 //! - `OnOrientationChanged` (:1251-1295) shows the roots of the current orientation.
 //! - `ChangeVisualState` (:683-782): CommonStates, then the indicator group (`MouseIndicator`
 //!   when scrollbars are not auto-hiding or `IndicatorMode` is `MouseIndicator`, else
@@ -41,7 +49,9 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_SCROLLBAR_SCROLL, EVENT_THUMB_DRAGCOMPLETED, EVENT_THUMB_DRAGDELTA, EVENT_THUMB_DRAGSTARTED,
+    EVENT_BUTTONBASE_CLICK, EVENT_SCROLLBAR_SCROLL, EVENT_UIELEMENT_DOUBLETAPPED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_TAPPED, PROP_CONTROL_ISENABLED, EVENT_THUMB_DRAGCOMPLETED, EVENT_THUMB_DRAGDELTA, EVENT_THUMB_DRAGSTARTED,
     PROP_FRAMEWORKELEMENT_ACTUALHEIGHT, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLBAR_INDICATORMODE, PROP_SCROLLBAR_ORIENTATION,
@@ -57,6 +67,7 @@ use crate::control::{CONTROL_VTABLE, Control, control_drain_class_data};
 use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::framework_element::FrameworkElement;
 use crate::layout_storage::LayoutStorage;
+use crate::pointer::PointerRoutedEventArgs;
 use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
 use crate::scrolling::range_base::{RangeBase, RangeBaseOverrides, with_subclass_data};
 use crate::scrolling::repeat_button::RepeatButton;
@@ -174,8 +185,21 @@ fn part(scroll_bar: &DependencyObject, pick: fn(&Parts) -> &Option<Weak<Dependen
 fn create_scroll_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
     let scroll_bar =
         RangeBase::create_with_subclass_data(type_index, &SCROLL_BAR_VTABLE, Some(Box::new(ScrollBarData::default())));
-    // `Initialize` (:33-54): the ScrollBar listens to its own SizeChanged.
+    // `Initialize` (:33-54): the ScrollBar listens to its own SizeChanged. The pointer and
+    // gesture overrides (:528-657) are its first instance handlers (the `thumb.rs` pattern); they
+    // see handled events too and check `Handled` themselves, as the virtuals do.
     add_handler_record(&scroll_bar, FrameworkElement::SIZE_CHANGED, on_size_changed, std::ptr::null_mut(), None, false);
+    for (event, handler) in [
+        (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERRELEASED, on_pointer_released as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERCAPTURELOST, on_pointer_capture_lost as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_TAPPED, on_tapped as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_DOUBLETAPPED, on_tapped as RoutedEventHandlerFn),
+    ] {
+        add_handler_record(&scroll_bar, EventIndex(event), handler, std::ptr::null_mut(), None, true);
+    }
     scroll_bar
 }
 
@@ -225,6 +249,14 @@ fn scroll_bar_property_changed(object: &DependencyObject, change: &PropertyChang
     match change.property.0 {
         PROP_SCROLLBAR_ORIENTATION => on_orientation_changed(&scroll_bar),
         PROP_SCROLLBAR_INDICATORMODE => refresh_track_layout(&scroll_bar),
+        // `OnVisibilityChanged` (:87-103) and `OnIsEnabledChanged` (:507-525).
+        PROP_UIELEMENT_VISIBILITY | PROP_CONTROL_ISENABLED => {
+            let hidden = get_enum(&scroll_bar, PROP_UIELEMENT_VISIBILITY) != VISIBLE;
+            if hidden || !crate::focus_properties::is_enabled(&scroll_bar) {
+                with_data(&scroll_bar, |data| data.is_pointer_over = false);
+            }
+            change_visual_state(&scroll_bar, true);
+        }
         _ => {}
     }
 }
@@ -297,16 +329,17 @@ fn scroll_bar_on_apply_template(scroll_bar: &Strong<DependencyObject>) {
             Thumb::set_ignore_touch_input(&thumb, true);
         }
     }
-    for button in [
-        &parts.horizontal_large_decrease,
-        &parts.vertical_large_decrease,
-        &parts.horizontal_large_increase,
-        &parts.vertical_large_increase,
-        &parts.horizontal_small_decrease,
-        &parts.vertical_small_decrease,
-        &parts.horizontal_small_increase,
-        &parts.vertical_small_increase,
+    for (button, handler) in [
+        (&parts.horizontal_large_decrease, large_decrement as RoutedEventHandlerFn),
+        (&parts.vertical_large_decrease, large_decrement as RoutedEventHandlerFn),
+        (&parts.horizontal_large_increase, large_increment as RoutedEventHandlerFn),
+        (&parts.vertical_large_increase, large_increment as RoutedEventHandlerFn),
+        (&parts.horizontal_small_decrease, small_decrement as RoutedEventHandlerFn),
+        (&parts.vertical_small_decrease, small_decrement as RoutedEventHandlerFn),
+        (&parts.horizontal_small_increase, small_increment as RoutedEventHandlerFn),
+        (&parts.vertical_small_increase, small_increment as RoutedEventHandlerFn),
     ] {
+        attach(button, EVENT_BUTTONBASE_CLICK, handler);
         if let Some(button) = button.as_ref().and_then(Weak::upgrade) {
             RepeatButton::set_ignore_touch_input(&button, true);
         }
@@ -495,6 +528,85 @@ extern "C" fn on_thumb_drag_completed(_ctx: *mut c_void, sender: &DependencyObje
     if let Some(scroll_bar) = owner_of(sender) {
         raise_scroll_event(&scroll_bar, ScrollEventType::EndScroll);
     }
+}
+
+/// `SmallDecrement`/`SmallIncrement`/`LargeDecrement`/`LargeIncrement` (:1119-1220): `Value`
+/// moves by `change` toward `edge` and the `Scroll` event is raised when it moved.
+fn step(sender: &DependencyObject, change: fn(&DependencyObject) -> f64, increase: bool, scroll_event_type: ScrollEventType) {
+    let Some(scroll_bar) = owner_of(sender) else { return };
+    let value = RangeBase::value(&scroll_bar);
+    let new_value = if increase {
+        (value + change(&scroll_bar)).min(RangeBase::maximum(&scroll_bar))
+    } else {
+        (value - change(&scroll_bar)).max(RangeBase::minimum(&scroll_bar))
+    };
+    if new_value != value {
+        let _ = RangeBase::set_value(&scroll_bar, new_value);
+        raise_scroll_event(&scroll_bar, scroll_event_type);
+    }
+}
+
+extern "C" fn small_decrement(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    step(sender, RangeBase::small_change, false, ScrollEventType::SmallDecrement);
+}
+
+extern "C" fn small_increment(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    step(sender, RangeBase::small_change, true, ScrollEventType::SmallIncrement);
+}
+
+extern "C" fn large_decrement(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    step(sender, RangeBase::large_change, false, ScrollEventType::LargeDecrement);
+}
+
+extern "C" fn large_increment(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    step(sender, RangeBase::large_change, true, ScrollEventType::LargeIncrement);
+}
+
+/// `OnPointerEntered`/`OnPointerExited` (:528-565).
+fn set_pointer_over(sender: &DependencyObject, value: bool) {
+    let Some(scroll_bar) = upgrade(sender) else { return };
+    with_data(&scroll_bar, |data| data.is_pointer_over = value);
+    if !ScrollBar::is_dragging(&scroll_bar) {
+        change_visual_state(&scroll_bar, true);
+    }
+}
+
+extern "C" fn on_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    set_pointer_over(sender, true);
+}
+
+extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    set_pointer_over(sender, false);
+}
+
+/// `OnPointerPressed` (:568-601): an unhandled left press is handled and captured.
+extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(scroll_bar) = upgrade(sender) else { return };
+    let Some(pointer_args) = args.payload::<PointerRoutedEventArgs>() else { return };
+    if pointer_args.current_point().properties.is_left_button_pressed && !args.handled() {
+        let pointer = pointer_args.pointer();
+        args.set_handled(true);
+        UIElement::capture_pointer(&scroll_bar, &pointer);
+    }
+}
+
+/// `OnPointerReleased` (:604-620).
+extern "C" fn on_pointer_released(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if !args.handled() {
+        args.set_handled(true);
+    }
+}
+
+/// `OnPointerCaptureLost` (:623-633).
+extern "C" fn on_pointer_capture_lost(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(scroll_bar) = upgrade(sender) {
+        change_visual_state(&scroll_bar, true);
+    }
+}
+
+/// `OnTapped`/`OnDoubleTapped` (:635-657).
+extern "C" fn on_tapped(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    args.set_handled(true);
 }
 
 /// `RaiseScrollEvent` (:1224-1247).
@@ -740,6 +852,20 @@ impl ScrollBar {
     /// mid-drag.
     pub fn adjust_drag_value(scroll_bar: &DependencyObject, delta: f64) {
         with_data(scroll_bar, |data| data.drag_value += delta);
+    }
+
+    /// `BlockIndicatorFromShowing` (:1626-1638): SemanticZoom hides the indicators during a view
+    /// change without touching `IndicatorMode`.
+    pub fn block_indicator_from_showing(scroll_bar: &Strong<DependencyObject>) {
+        if with_data(scroll_bar, |data| !std::mem::replace(&mut data.block_indicators, true)).unwrap_or(false) {
+            change_visual_state(scroll_bar, false);
+        }
+    }
+
+    /// `ResetBlockIndicatorFromShowing` (:1641-1650): stays in `NoIndicator`; the next
+    /// `ScrollViewer` indicator update drives the state.
+    pub fn reset_block_indicator_from_showing(scroll_bar: &DependencyObject) {
+        with_data(scroll_bar, |data| data.block_indicators = false);
     }
 
     /// `StartUseOfActualSizeAsExtent` (ScrollBar_Partial.h:188-191).
