@@ -2267,3 +2267,43 @@ fn when_inlines_xaml_root() {
         );
     }
 }
+
+/// T-07-30: highlighter ranges are clamped to the text length in UTF-16 units, and
+/// negative or empty ranges are ignored.
+#[test]
+fn text_highlighter_ranges_are_clamped_and_out_of_range_ignored() {
+    let block = TextBlock::create();
+    set_family(&block, "Noto Sans");
+    set_font_size(&block, 24.0);
+    set_enum(&block, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    set_enum(&block, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    set_text(&block, "MMMMMMMMMM MMMMMMMMMM");
+    block
+        .set_value(
+            PropertyIndex(PROP_TEXTBLOCK_FOREGROUND),
+            Value::Object(solid(0xFFFF_0000)),
+        )
+        .expect("Foreground");
+    let highlighter = TextHighlighter::create();
+    TextHighlighter::add_range(&highlighter, -2, 4).expect("negative range");
+    TextHighlighter::add_range(&highlighter, 0, 0).expect("empty range");
+    TextHighlighter::add_range(&highlighter, 1000, 5).expect("beyond end");
+    TextHighlighter::add_range(&highlighter, 15, 1000).expect("clamped range");
+    TextHighlighterCollection::append(&TextBlock::text_highlighters(&block), &highlighter)
+        .expect("append highlighter");
+    let shot = render_shot(&block, 800.0, 200.0);
+    let left_quarter = (0, 0, shot.width / 4, shot.height);
+    let right_quarter = (shot.width * 3 / 4, 0, shot.width, shot.height);
+    assert!(
+        !shot.has_color(left_quarter, 0xFFFF_FF00, 5),
+        "negative and empty ranges paint nothing"
+    );
+    assert!(
+        shot.has_color(right_quarter, 0xFFFF_FF00, 5),
+        "the range clamped to the text end paints its background"
+    );
+    assert!(
+        shot.has_color(right_quarter, 0xFF00_0000, 5),
+        "the clamped range uses the default foreground"
+    );
+}
