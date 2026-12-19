@@ -848,18 +848,29 @@ fn decode_frames(
     if target_width.is_none() && target_height.is_none() {
         return Ok(frames);
     }
-    let native_width = i64::from(frames.frames()[0].width());
-    let native_height = i64::from(frames.frames()[0].height());
+    let first = frames.frames().first().ok_or(GfxError::Decode)?;
+    let native_width = i64::from(first.width());
+    let native_height = i64::from(first.height());
+    // A zero-sized frame would divide by zero in the aspect ratio and underflow in the scaler.
+    if native_width == 0 || native_height == 0 {
+        return Err(GfxError::Decode);
+    }
     let (dst_width, dst_height) =
         compute_target_dimensions(native_width, native_height, target_width, target_height);
     if dst_width == native_width && dst_height == native_height {
         return Ok(frames);
     }
+    // One target scales the other by the (untrusted) aspect ratio: apply the same caps the
+    // decoder applies to the native size before allocating the scaled frames (WR-04).
+    let (Ok(dst_width), Ok(dst_height)) = (u32::try_from(dst_width), u32::try_from(dst_height)) else {
+        return Err(GfxError::TooLarge);
+    };
+    uno_gfx::check_image_caps(dst_width, dst_height, u32::try_from(frames.frames().len()).unwrap_or(u32::MAX))?;
     let scaled: Vec<Arc<dyn Image>> = frames
         .frames()
         .iter()
         .map(|frame| {
-            Arc::new(scale_image(frame.as_ref(), dst_width as u32, dst_height as u32))
+            Arc::new(scale_image(frame.as_ref(), dst_width, dst_height))
                 as Arc<dyn Image>
         })
         .collect();

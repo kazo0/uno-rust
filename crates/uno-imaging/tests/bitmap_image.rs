@@ -185,6 +185,31 @@ fn decode_pixel_width_scales_height_by_aspect_ratio() {
     assert_eq!(frames.frames()[0].height(), expected_h as u32);
 }
 
+/// WR-04 regression: one decode dimension scaled by an extreme (untrusted) aspect ratio is held
+/// to the decoder's caps and raises ImageFailed instead of allocating a multi-terabyte buffer.
+#[test]
+fn decode_pixel_width_with_extreme_aspect_ratio_raises_image_failed() {
+    support::install_skia_decoder();
+    support::reset();
+    // A 1x30000 image: inside the native caps, but DecodePixelWidth=10000 scales the height to
+    // 300 million pixels.
+    support::serve_bytes("Assets/tall.gif", synthetic_gif_header(1, 30_000));
+    let image = BitmapImage::create();
+    image
+        .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(10_000))
+        .expect("DecodePixelWidth is writable");
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(
+        &image,
+        Some(Uri::parse("ms-appx:///Assets/tall.gif").expect("valid uri")),
+    );
+    assert_eq!(support::opened(), 0, "ImageOpened does not fire");
+    let failed = support::failed();
+    assert_eq!(failed.len(), 1, "ImageFailed fires once");
+    assert!(failed[0].contains("caps"), "the scaled size is reported as too large: {failed:?}");
+    assert_eq!(BitmapImage::pixel_width(&image), 0);
+}
+
 #[test]
 fn decode_pixel_type_logical_scales_by_display_scale() {
     support::install_skia_decoder();
