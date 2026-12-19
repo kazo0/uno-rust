@@ -20,3 +20,10 @@ Out-of-scope findings logged by executors (not fixed by the plan that found them
   `contract/ToolTip.json` lists no states. Owner: the `uno-anim` timeline collection /
   `uno-element` theme animation registration (the theme animation vtables are not recognised as
   timelines by the collection's validation).
+
+## Found during 07-31
+
+- **RecyclePool teardown order (07-34 code):** the shared recycle pool is torn down after the
+  binding engine when a thread exits. A test that leaves bound elements in a template's pool
+  crashes the test process on exit; 07-31 dropped one upstream cleanup step to avoid it.
+  Needs a fix in the 07-34 recycle-pool teardown order.
