@@ -57,7 +57,7 @@
       "name": "When_Page_Navigates_From_Page_ListViewItem"
     },
     {
-      "disposition": "awaiting:08-04:needs TextBox and Button inside a ScrollViewer (ScrollViewer is ported in Phase 7); TextBox lands in 08-04",
+      "disposition": "ported",
       "name": "When_ScrollViewer_TryMoveFocus"
     },
     {

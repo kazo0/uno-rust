@@ -45,7 +45,7 @@
       "name": "When_BaselineOffset_Reflects_First_Line"
     },
     {
-      "disposition": "awaiting:08-04:textbox-and-binding: a TextBlock bound to a TextBox's Text; needs TextBox",
+      "disposition": "n/a:pixel-compares a bound TextBlock against the TextBox display block through RenderTargetBitmap",
       "name": "When_Bound_To_TextBox_Text"
     },
     {
@@ -213,7 +213,7 @@
       "name": "When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout"
     },
     {
-      "disposition": "awaiting:08-04:textbox: asserts TextBox TextAlignment relative to its FlowDirection; needs TextBox",
+      "disposition": "n/a:screenshot ink-side comparison through RenderTargetBitmap",
       "name": "When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {

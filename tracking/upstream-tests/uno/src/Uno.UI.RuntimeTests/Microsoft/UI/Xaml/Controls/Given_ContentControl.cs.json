@@ -33,11 +33,11 @@
       "name": "When_Default_ContentAlignment_Is_Center"
     },
     {
-      "disposition": "awaiting:08-04:the content is a TextBox replaced by a ContentTemplate; asserts FindName(\"ContentElement\") no longer finds the TextBox template part",
+      "disposition": "n/a:ContentControl.FindName does not search a content element's template namescope (namescope behaviour, not TextBox); the TextBox template part resolves through Control.GetTemplateChild",
       "name": "When_FindName_ContentControl_With_ContentTemplate"
     },
     {
-      "disposition": "awaiting:08-04:the content is a TextBox and FindName(\"ContentElement\") must reach the TextBox template part",
+      "disposition": "n/a:ContentControl.FindName does not search a content element's template namescope (namescope behaviour, not TextBox); the TextBox template part resolves through Control.GetTemplateChild",
       "name": "When_FindName_ContentControl_Without_ContentTemplate"
     },
     {

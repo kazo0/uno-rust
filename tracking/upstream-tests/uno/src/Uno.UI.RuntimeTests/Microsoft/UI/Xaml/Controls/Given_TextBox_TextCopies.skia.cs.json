@@ -1,0 +1,16 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBox_TextCopies.skia.cs",
+  "blob": "b7607a3024394d4f13c30efa122bf352be390f4b",
+  "tests": [
+    {
+      "name": "When_A_Character_Is_Typed_Then_The_Text_Is_Copied_Once",
+      "disposition": "n/a:measures GC allocations of Uno native notification copies (TextBox.SetNotificationsProviderForTesting)"
+    },
+    {
+      "name": "When_Text_With_Line_Endings_Enters_Then_It_Is_Normalized_As_Before",
+      "disposition": "ported"
+    }
+  ]
+}

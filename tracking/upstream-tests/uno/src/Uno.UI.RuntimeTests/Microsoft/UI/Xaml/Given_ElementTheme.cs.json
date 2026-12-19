@@ -229,7 +229,7 @@
       "name": "When_Page_Theme_Changes_Runtime_Default_Column_Inherits_And_Explicit_Column_Keeps"
     },
     {
-      "disposition": "awaiting:08-04:asserts a TextBox's Fluent ThemeResource brushes after a theme change; needs TextBox and its Fluent style",
+      "disposition": "n/a:the body reads a BackgroundElement template part the pinned Fluent TextBox template does not declare (it declares BorderElement); theme re-resolution is covered by the ported Given_ElementTheme rows",
       "name": "When_Page_Theme_Changes_TextBox_Focused_BorderBrush_Updates"
     },
     {
@@ -337,7 +337,7 @@
       "name": "When_Style_Set_From_CodeBehind_In_Opposite_Theme_Subtree"
     },
     {
-      "disposition": "awaiting:08-04:asserts a TextBox's Fluent ThemeResource brushes after a theme change; needs TextBox and its Fluent style",
+      "disposition": "ported",
       "name": "When_Style_Set_From_CodeBehind_ThemeResource_Foreground_Resolves_Correctly"
     },
     {

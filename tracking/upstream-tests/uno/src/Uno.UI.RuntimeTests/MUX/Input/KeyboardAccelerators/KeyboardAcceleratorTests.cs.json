@@ -125,7 +125,7 @@
       "name": "ValidateTextBoxInContentDialogReceivesInput"
     },
     {
-      "disposition": "awaiting:08-04:TextBox text-input priority not ported",
+      "disposition": "ported",
       "name": "ValidateTextInputAndKeyboardAccelerator"
     },
     {
@@ -181,7 +181,7 @@
       "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
     },
     {
-      "disposition": "awaiting:08-04:TextBox control accelerator not ported",
+      "disposition": "ported",
       "name": "VerifyKeyboardAcceleratorCanOverrideControlAccelerator"
     },
     {

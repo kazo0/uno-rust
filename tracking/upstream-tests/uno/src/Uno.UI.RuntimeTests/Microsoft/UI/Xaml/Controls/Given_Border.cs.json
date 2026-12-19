@@ -29,7 +29,7 @@
       "name": "Border_CornerRadius_GradientBrush"
     },
     {
-      "disposition": "awaiting:08-04:textbox: the Border_LinearGradientBrush page samples colours at its TextBox (MyTextBox) bounds; needs TextBox",
+      "disposition": "n/a:the Border_LinearGradientBrush page samples pixel colours at its TextBox through RenderTargetBitmap and the XAML loader; TextBox rendering is covered by the template contract",
       "name": "Border_LinearGradient"
     },
     {
