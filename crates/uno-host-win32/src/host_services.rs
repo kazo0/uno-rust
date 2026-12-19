@@ -30,11 +30,13 @@ use uno_host::services::{
     ServicesError, StrSink,
 };
 use windows_sys::core::PCWSTR;
-use windows_sys::Win32::Foundation::{HANDLE, HWND};
+use windows_sys::Win32::Foundation::{GlobalFree, HANDLE, HWND};
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
-use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows_sys::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
@@ -251,8 +253,11 @@ extern "C" fn on_clipboard_get(_ctx: *mut c_void, sink_ctx: *mut c_void, sink: S
         if !handle.is_null() {
             let data = GlobalLock(handle).cast::<u16>();
             if !data.is_null() {
+                // Another process wrote the block and the system does not enforce its NUL, so
+                // the scan stops at the allocation's end (06-REVIEW WR-03).
+                let capacity = GlobalSize(handle) / 2;
                 let mut len = 0;
-                while *data.add(len) != 0 {
+                while len < capacity && *data.add(len) != 0 {
                     len += 1;
                 }
                 let text = String::from_utf16_lossy(std::slice::from_raw_parts(data, len));
@@ -285,7 +290,12 @@ extern "C" fn on_clipboard_set(_ctx: *mut c_void, ptr: *const u8, len: usize) {
                 if !data.is_null() {
                     std::ptr::copy_nonoverlapping(units.as_ptr(), data, units.len());
                     GlobalUnlock(block);
-                    SetClipboardData(CF_UNICODETEXT, block as HANDLE);
+                    if SetClipboardData(CF_UNICODETEXT, block as HANDLE).is_null() {
+                        // Ownership passes to the clipboard only on success.
+                        GlobalFree(block);
+                    }
+                } else {
+                    GlobalFree(block);
                 }
             }
         }
