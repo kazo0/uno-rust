@@ -119,7 +119,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Application, Hosts, Non-UI (APP)
 
 - [x] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
-- [ ] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
+- [x] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
 - [x] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
 - [x] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
 - [x] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
@@ -275,7 +275,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | A11Y-01 | Phase 7 | Pending |
 | A11Y-02 | Phase 8 | Pending |
 | APP-01 | Phase 6 | Complete |
-| APP-02 | Phase 7 | Pending |
+| APP-02 | Phase 7 | Complete |
 | APP-03 | Phase 3 | Complete |
 | APP-04 | Phase 3 | Complete |
 | APP-05 | Phase 6 | Complete |
