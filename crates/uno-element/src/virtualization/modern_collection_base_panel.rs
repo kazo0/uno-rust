@@ -35,15 +35,20 @@
 //! Not ported yet: grouping (`UpdateGroupStyle`, `OnGroupStyleChanged`,
 //! `ReevaluateGroupHeaderStrategy`, the header branches of `Generate`, sticky headers,
 //! `EstimateFloatingHeaderLocation`) lands with ListView grouping in 08-04 (see
-//! `tracking/deviations/07-26-mcbp-listview-only-files.md`); recycling candidates
-//! (`EnsureRecycleContainerCandidate`/`EnsureRecycleHeaderCandidate`, `:1557-1944`), viewport
-//! tracking (`ApplyTrackedElementShift`, `TrackLastElement`, `BeginTrackingOnMeasureChange`),
-//! focus pinning and the collection-change paths land with 07-27; `CorrectForEstimationErrors`,
-//! the coerced-window hand-back to the ScrollViewer, `SynchronousScrollByPage`, the lookup
-//! queries (`GetLastVisibleContainer`, `GetClosestElementInfo`, `GetInsertionIndex`, `:2656-3431`)
-//! and snap points land with 07-41; transitions (`IsIgnoringTransitions`,
-//! `SetIsEntering`), the panning-direction tick and `VisibleIndicesUpdated` need the layout
-//! tick and transition plumbing and land with 07-41.
+//! `tracking/deviations/07-26-mcbp-listview-only-files.md`), with `EnsureRecycleHeaderCandidate`
+//! (`:1868-1944`); viewport tracking (`ApplyTrackedElementShift`, `TrackLastElement`,
+//! `BeginTrackingOnMeasureChange`), focus pinning (`VerifyStoredFocusedContainer`, the focused
+//! and `CanRecycleContainer` branches of `EnsureRecycleContainerCandidate`) and the
+//! collection-change paths land with 07-27; `SynchronousScrollByPage`, the lookup queries
+//! (`GetLastVisibleContainer`, `GetClosestElementInfo`, `GetInsertionIndex`, `:2656-3431`),
+//! snap points, transitions (`IsIgnoringTransitions`, `SetIsEntering`), the panning-direction
+//! tick and `VisibleIndicesUpdated` need ListViewBase, the layout tick and transition plumbing
+//! (08-04).
+//!
+//! Ported in 07-41: `EnsureRecycleContainerCandidate` without grouping or a recycling context
+//! (`:1557-1866`) and its two calls in `Generate`, the `CorrectForEstimationErrors` step of
+//! `RunVirtualization` (`:597`), and the coerced-window hand-back to the ScrollViewer in
+//! `ArrangeOverride` (`:2221-2238`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -452,6 +457,7 @@ pub(crate) fn mcbp_measure(element: &DependencyObject, available: SizeF) -> Size
     with_state(&panel, |state| {
         state.estimated_size = extent;
         state.layout_in_progress = false;
+        state.window_state.scroll_requested_measure = false;
     });
     extent
 }
@@ -478,6 +484,9 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
     measure_special_elements(panel);
     window_management::determine_window_and_anchors(panel);
     run_generate(panel);
+    // Estimates are going to be wrong: shift the elements (and window) back so item 0 sits
+    // at the start.
+    window_management::correct_for_estimation_errors(panel, true);
     measure_elements_in_garbage_section(panel);
 }
 
@@ -705,7 +714,21 @@ fn generate(panel: &Strong<DependencyObject>, mut item_index: i32, mut reference
             let container = match current {
                 Some(container) => container,
                 None => {
-                    // The recycle queue may hold a candidate; otherwise a new container.
+                    // Hopefully the recycle queue gets a candidate; if not, a new container.
+                    // Candidates are at the front of the generation direction.
+                    ensure_recycle_container_candidate(panel, item_index, go_forward);
+                    let still_filling_sentinels = with_state(panel, |state| {
+                        let cm = &state.container_manager;
+                        cm.is_valid_element_index_within_bounds(
+                            ElementType::ItemContainer,
+                            cm.get_valid_container_index_from_item_index(item_index),
+                        )
+                    })
+                    .unwrap_or(false);
+                    if still_filling_sentinels {
+                        // Recycle future elements from the end we are generating to.
+                        ensure_recycle_container_candidate(panel, item_index, !go_forward);
+                    }
                     let Some(container) = iicg2::generate_container_at_index(panel, item_index) else {
                         break;
                     };
@@ -755,6 +778,95 @@ fn generate(panel: &Strong<DependencyObject>, mut item_index: i32, mut reference
         remove_measure_left_overs(panel, item_index, go_forward);
     }
     with_state(panel, |state| state.container_manager.trim_edge_sentinels());
+}
+
+/// `ValidContainersBeforeFallback` (`:36`): how far `EnsureRecycleContainerCandidate` looks.
+const VALID_CONTAINERS_BEFORE_FALLBACK: i32 = 30;
+
+/// `EnsureRecycleContainerCandidate` (`:1557-1866`) without grouping and without a recycling
+/// context: when the recycle queue is empty, recycle the valid containers at the `from_front`
+/// end that lie outside the realization window, up to the first recyclable one, so the next
+/// generation reuses it. Pinned containers are skipped. Focused containers and
+/// `IGeneratorHost::CanRecycleContainer` pinning land with 07-27's focus work.
+fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i32, from_front: bool) {
+    let last_valid_container_index =
+        with_state(panel, |state| state.container_manager.get_valid_container_count() - 1).unwrap_or(-1);
+    if iicg2::find_recycling_candidate(panel, index) || last_valid_container_index < 0 {
+        return;
+    }
+
+    // Valid indices are walked from 0 up or from the last one down.
+    let index_first_recycle_candidate = if from_front { 0 } else { last_valid_container_index };
+    let increment = if from_front { 1 } else { -1 };
+    let mut index_recycle_candidate = index_first_recycle_candidate;
+    let mut current_position = 0;
+    let mut found_position = None;
+    let mut disjoint = true;
+    while disjoint && found_position.is_none() && current_position < VALID_CONTAINERS_BEFORE_FALLBACK {
+        let Some((candidate, window)) = with_state(panel, |state| {
+            let cm = &state.container_manager;
+            if !cm.is_valid_element_index_within_bounds(ElementType::ItemContainer, index_recycle_candidate) {
+                return None;
+            }
+            Some((
+                cm.get_container_at_valid_index(index_recycle_candidate),
+                state.window_state.get_realization_window(),
+            ))
+        })
+        .flatten() else {
+            break;
+        };
+        // A sentinel (not realized yet) is not disjoint.
+        disjoint = candidate
+            .as_ref()
+            .is_some_and(|candidate| are_disjoint(get_bounds_from_element(panel, candidate), window));
+        if !disjoint {
+            // The start of the realization window: no candidate past it.
+            break;
+        }
+        let is_pinned = candidate.as_ref().is_some_and(|candidate| {
+            with_state(panel, |state| {
+                state
+                    .container_manager
+                    .get_is_element_pinned(ElementType::ItemContainer, candidate)
+                    .is_some()
+            })
+            .unwrap_or(false)
+        });
+        if is_pinned {
+            // Not eligible: try the next one.
+            current_position += 1;
+            index_recycle_candidate += increment;
+        } else {
+            found_position = Some(current_position);
+        }
+    }
+
+    let Some(found_position) = found_position else {
+        return;
+    };
+    // Recycle the containers between positions 0 and `found_position`. From the front,
+    // removing one slides the others down; from the end, the index moves.
+    let increment2 = if from_front { 0 } else { -1 };
+    let mut index_recycle_candidate = index_first_recycle_candidate;
+    for _ in 0..=found_position {
+        let candidate = with_state(panel, |state| {
+            state.container_manager.get_container_at_valid_index(index_recycle_candidate)
+        })
+        .flatten();
+        // `TryRecycleContainer` no-ops on a pinned container.
+        if let Some(candidate) = &candidate {
+            iicg2::recycle_container(panel, candidate);
+        }
+        container_mapper::remove_from_valid_elements(
+            panel,
+            ElementType::ItemContainer,
+            index_recycle_candidate,
+            false,
+            index,
+        );
+        index_recycle_candidate += increment2;
+    }
 }
 
 /// `GetGenerationAnchorInformation` (`:3432-3534`) without grouping: the first valid container
@@ -838,13 +950,19 @@ pub(crate) fn mcbp_arrange(element: &DependencyObject, final_rect: RectF) -> Siz
         }
     }
 
-    // A coerced window would be handed to the ScrollViewer here (07-41); clear it.
-    with_state(&panel, |state| {
+    // The window command has run by now.
+    let coerced = with_state(&panel, |state| {
         state.window_state.command = None;
-        if state.window_state.has_coerced_window() {
-            state.window_state.clear_coerced_window();
-        }
-    });
+        state.window_state.get_coerced_visible_window()
+    })
+    .flatten();
+    // A coerced window goes to the ScrollViewer; when it lands where we asked, its
+    // EffectiveViewportChanged does not invalidate measure. Clear it once issued.
+    if let Some(coerced) = coerced
+        && window_management::set_scroll_viewer_offsets_to(&panel, coerced)
+    {
+        with_state(&panel, |state| state.window_state.clear_coerced_window());
+    }
 
     // Our desired size is the estimated extent; stretch takes more when given.
     let desired = UIElement::desired_size(&panel);

@@ -25,15 +25,25 @@
 //! (`:2828-2906`), `CanIncreaseCacheLength` (`:2908-2991`), `IsBuildTreeSuspendedImpl`
 //! (`:2993-2997`) and `BuildTreeImpl` (`:2999-3052`).
 //!
-//! Not ported yet: scroll-driven window commands (`ScrollItemIntoView`, `GenerateAnchorForItem`,
-//! `ScrollGroupHeaderIntoView`, `PlaceWindowAroundElementRect`, `SetScrollViewerOffsetsTo`,
-//! `CorrectForEstimationErrors`, `CoerceWindowToExtent`, `:1646-2226`, `:2291-2826`, `:3054-3095`)
-//! land with 07-41; viewport tracking (`BeginTracking*`, the `ViewportManagement` file) lands
-//! with 07-27, so `DoProcessOrientation` does not keep the first visible element in place yet
-//! and `DetermineWindowAndAnchors` has no refresh tracking; the grouped branches land with
-//! 08-04. `CanIncreaseCacheLength`'s manipulation, tree-builder, budget and frame-priority
-//! checks have no source here (the ScrollViewer is not referenced, there is no budget manager)
-//! and pass.
+//! Ported in 07-41: `WindowState::GetCoercedVisibleWindow`/`ApplyAdjustment` (`:336-349`),
+//! `CorrectForEstimationErrors` without grouping (`:1646-1825`), `SetScrollViewerOffsetsTo`
+//! without animation (`:1827-1885`), its no-op command, and `CanIncreaseCacheLength`'s
+//! high-priority-frame check as "the measure was requested by a scroll". With
+//! `EnsureRecycleContainerCandidate` (ModernCollectionBasePanel_Partial.cpp) this moves the
+//! realization window while scrolling: `OnScrollViewChanged` shifts the window,
+//! `DetectAndHandleDisconnectedView` re-anchors far jumps, `Generate` unlinks containers that
+//! left the window and reuses them, and arrange publishes the visible/cache indices.
+//!
+//! Not ported yet: the bring-into-view commands (`ScrollRectIntoView`, `ScrollItemIntoView`,
+//! `GenerateAnchorForItem`, `ScrollGroupHeaderIntoView`, `DoScrollItemIntoView`,
+//! `PlaceWindowAroundElementRect` and the `m_estimationCorrectionPending` they set, `:1369-1474`,
+//! `:1962-2226`, `:2291-2826`) and `CoerceWindowToExtent` (`:3054-3095`, used only by them)
+//! have no caller until ListViewBase's ScrollIntoView and keyboard navigation (08-04);
+//! viewport tracking (`BeginTracking*`, the `ViewportManagement` file) lands with 07-27, so
+//! `DoProcessOrientation` does not keep the first visible element in place yet and
+//! `DetermineWindowAndAnchors` has no refresh tracking; the grouped branches land with 08-04.
+//! `CanIncreaseCacheLength`'s manipulation, tree-builder and budget checks have no source here
+//! (there is no tree-builder registration or budget manager) and pass.
 
 use std::ffi::c_void;
 
@@ -41,18 +51,21 @@ use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_props::DependencyObject;
 use uno_props::events::RoutedEventArgs;
-use uno_types::{RectF, SizeF};
+use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
+use uno_meta::tables::TYPE_SCROLLVIEWER;
+use uno_types::{PointF, RectF, SizeF};
 
 use crate::framework_element::FrameworkElement;
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event_args::EffectiveViewportChangedEventArgs;
+use crate::scrolling::ScrollViewer;
 use crate::ui_element::UIElement;
 use crate::virtualization::layout_strategy_base::{
     EstimationReference, LayoutReference, Orientation, ReferenceIdentity, RelativePosition,
-    get_rect_point_v, get_rect_size_v, reference_direction_from_window, rect_point_v, rect_size_v,
+    get_rect_point_v, get_rect_size_v, point_v, reference_direction_from_window, rect_point_v, rect_size_v,
 };
 use crate::virtualization::modern_collection_base_panel::{
-    direction, get_bounds_from_element, items_host, link_ctx, panel_for, set_bounds_for_element,
+    direction, element_key, get_bounds_from_element, items_host, link_ctx, panel_for, set_bounds_for_element,
     set_index_properties, total_item_count, with_state,
 };
 use crate::virtualization::modern_collection_base_panel_container_mapper::{self as container_mapper};
@@ -66,6 +79,9 @@ pub(crate) const CACHE_BUFFER_PER_SIDE_INFLATION_PIXEL_DELTA: f64 = 40.0;
 pub(crate) enum WindowCommand {
     /// `ProcessOrientationChange`'s deferred `DoProcessOrientation` (`:1909-1917`).
     ProcessOrientation,
+    /// `CorrectForEstimationErrors`'s no-op command (`:1806-1814`): returns the visible window
+    /// so another pass generates up to the edge after the elements shifted.
+    KeepVisibleWindow,
 }
 
 /// `ModernCollectionBasePanel::WindowState` (`ModernCollectionBasePanel_Partial.h`, `:303-394`).
@@ -83,6 +99,10 @@ pub(crate) struct WindowState {
     /// The latest effective viewport (the scroll state this port reads instead of the
     /// ScrollViewer's offsets).
     pub(crate) last_effective_viewport: Option<RectF>,
+    /// Set while the pending measure was requested by a scroll (WinUI: a high-priority frame
+    /// following input); `CanIncreaseCacheLength` declines then, so the cache only grows in
+    /// the idle BuildTree passes. Cleared when the measure completes.
+    pub(crate) scroll_requested_measure: bool,
 }
 
 impl WindowState {
@@ -102,6 +122,7 @@ impl WindowState {
             allow_window_shift_on_estimation_error_correction: false,
             command: None,
             last_effective_viewport: None,
+            scroll_requested_measure: false,
         }
     }
 
@@ -127,14 +148,26 @@ impl WindowState {
         self.visible_window_coerced = Some(window);
     }
 
-    /// `HasCoercedWindow` (`:386-389`).
-    pub(crate) fn has_coerced_window(&self) -> bool {
-        self.visible_window_coerced.is_some()
-    }
-
     /// `ClearCoercedWindow` (`:391-394`).
     pub(crate) fn clear_coerced_window(&mut self) {
         self.visible_window_coerced = None;
+    }
+
+    /// `GetCoercedVisibleWindow`.
+    pub(crate) fn get_coerced_visible_window(&self) -> Option<RectF> {
+        self.visible_window_coerced
+    }
+
+    /// `ApplyAdjustment` (`:336-349`): shifts the realization window and coerces the visible
+    /// window by `correction` (starting from the scroll state when no command coerced it).
+    pub(crate) fn apply_adjustment(&mut self, correction: PointF) {
+        self.current_realization_window.x += correction.x;
+        self.current_realization_window.y += correction.y;
+        let coerced = self
+            .visible_window_coerced
+            .get_or_insert(self.visible_window_from_scroll_state);
+        coerced.x += correction.x;
+        coerced.y += correction.y;
     }
 
     /// `GetRealizationWindow`.
@@ -336,6 +369,7 @@ extern "C" fn on_effective_viewport_changed(
                 state.window_state.allow_window_shift_on_estimation_error_correction = true;
             });
         }
+        with_state(&panel, |state| state.window_state.scroll_requested_measure = true);
         UIElement::invalidate_measure(&panel);
     }
 }
@@ -515,6 +549,117 @@ pub(crate) fn estimate_panel_extent(panel: &DependencyObject) -> SizeF {
     .unwrap_or_default()
 }
 
+/// `CorrectForEstimationErrors` (`:1646-1825`) without grouping: estimates are inevitably
+/// wrong, so when item 0 is realized away from the start, or another first container sits
+/// before the position of the first element, every valid element shifts so item 0 lands
+/// exactly at the start. With `adjust_window`, the window follows the shift (coercing the
+/// visible window, handed to the ScrollViewer in arrange) when the shift is allowed, else a
+/// no-op command runs another pass so generation reaches the edge. `m_estimationCorrectionPending`
+/// is only set by `DoScrollItemIntoView`, which is not ported (see the header).
+pub(crate) fn correct_for_estimation_errors(panel: &Strong<DependencyObject>, adjust_window: bool) {
+    let orientation = direction(panel);
+    let first = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        if cm.get_valid_container_count() > 0 {
+            let index = cm.get_item_index_from_valid_index(0);
+            Some((index, cm.get_container_at_item_index(index)))
+        } else {
+            None
+        }
+    })
+    .flatten();
+
+    let mut needed_correction = 0.0_f32;
+    if let Some((realized_item_index, container)) = first {
+        let first_container_rect = container
+            .map(|container| get_bounds_from_element(panel, &container))
+            .unwrap_or_default();
+        if realized_item_index == 0 {
+            needed_correction = -get_rect_point_v(orientation, first_container_rect);
+        } else {
+            needed_correction = with_state(panel, |state| {
+                let mut position_of_first_element = state.strategy.get_position_of_first_element();
+                if get_rect_point_v(orientation, first_container_rect)
+                    < *point_v(orientation, &mut position_of_first_element)
+                {
+                    let container_reference = EstimationReference {
+                        element_index: realized_item_index,
+                        element_bounds: first_container_rect,
+                    };
+                    // Ask the strategy how far we are off.
+                    let estimated_bounds_of_first_unrealized_container = state.strategy.estimate_element_bounds(
+                        0,
+                        EstimationReference::default(),
+                        container_reference,
+                        state.window_state.get_realization_window(),
+                    );
+                    (-get_rect_point_v(orientation, first_container_rect))
+                        .max(-get_rect_point_v(orientation, estimated_bounds_of_first_unrealized_container))
+                } else {
+                    0.0
+                }
+            })
+            .unwrap_or(0.0);
+        }
+    }
+
+    // A non-zero correction shifts every valid element's bounds.
+    if needed_correction != 0.0 {
+        let mut correction = PointF::default();
+        *point_v(orientation, &mut correction) = needed_correction;
+        with_state(panel, |state| {
+            let cm = &state.container_manager;
+            for valid_index in 0..cm.get_valid_container_count() {
+                if let Some(container) = cm.get_container_at_valid_index(valid_index)
+                    && let Some(info) = state.virtualization_information.get_mut(&element_key(&container))
+                {
+                    info.bounds.x += correction.x;
+                    info.bounds.y += correction.y;
+                }
+            }
+            if adjust_window {
+                let ws = &mut state.window_state;
+                if ws.allow_window_shift_on_estimation_error_correction {
+                    // Adjust our viewing rect.
+                    ws.apply_adjustment(correction);
+                } else if (correction.x.abs() > 1.0 || correction.y.abs() > 1.0) && ws.command.is_none() {
+                    // The elements moved but the window did not, which could leave a gap: run
+                    // another pass to keep generating to the edge.
+                    ws.command = Some(WindowCommand::KeepVisibleWindow);
+                }
+            }
+        });
+    }
+    with_state(panel, |state| {
+        state.window_state.allow_window_shift_on_estimation_error_correction = false;
+    });
+}
+
+/// `SetScrollViewerOffsetsTo` (`:1827-1885`) without animation: scrolls the nearest ScrollViewer
+/// ancestor (`m_wrScrollViewer`) so the visible window becomes `target_rect` in the
+/// virtualizing direction. The visible window from the scroll state is the effective viewport,
+/// so the new offset is the current one moved by the difference (`m_originFromItemsPresenter`
+/// cancels out; zoom is 1). Returns whether a ScrollViewer took the request.
+pub(crate) fn set_scroll_viewer_offsets_to(panel: &Strong<DependencyObject>, target_rect: RectF) -> bool {
+    let mut current = panel.parent();
+    let scroll_viewer = loop {
+        match current {
+            Some(node) if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), node.type_index()) => break node,
+            Some(node) => current = node.parent(),
+            None => return false,
+        }
+    };
+    let orientation = direction(panel);
+    let from_scroll_state =
+        with_state(panel, |state| state.window_state.visible_window_from_scroll_state).unwrap_or_default();
+    let delta = f64::from(get_rect_point_v(orientation, target_rect) - get_rect_point_v(orientation, from_scroll_state));
+    let (horizontal, vertical) = match orientation {
+        Orientation::Horizontal => (Some(ScrollViewer::horizontal_offset(&scroll_viewer) + delta), None),
+        Orientation::Vertical => (None, Some(ScrollViewer::vertical_offset(&scroll_viewer) + delta)),
+    };
+    ScrollViewer::change_view_with_animation(&scroll_viewer, horizontal, vertical, None, true).is_ok()
+}
+
 /// `ProcessOrientationChange` (`:1887-1960`): invalidates the window, queues
 /// `DoProcessOrientation`, and invalidates measure up to the items host.
 pub(crate) fn process_orientation_change(panel: &Strong<DependencyObject>) {
@@ -544,6 +689,10 @@ pub(crate) fn determine_window_and_anchors(panel: &Strong<DependencyObject>) {
     let command = with_state(panel, |state| state.window_state.command.take()).flatten();
     let new_visible_window = match command {
         Some(WindowCommand::ProcessOrientation) => do_process_orientation(panel),
+        Some(WindowCommand::KeepVisibleWindow) => with_state(panel, |state| {
+            state.window_state.allow_window_shift_on_estimation_error_correction = false;
+            state.window_state.get_visible_window()
+        }),
         None => None,
     };
     if let Some(window) = new_visible_window {
@@ -569,9 +718,11 @@ pub(crate) fn recycle_all_containers_and_headers(panel: &Strong<DependencyObject
     set_index_properties(panel, [-1, -1, -1, -1]);
 }
 
-/// `CanIncreaseCacheLength` (`:2908-2991`); see the module header.
-pub(crate) fn can_increase_cache_length(_panel: &DependencyObject) -> bool {
-    true
+/// `CanIncreaseCacheLength` (`:2908-2991`): check 4 (no cache work in a high-priority frame,
+/// i.e. a layout requested by input) is the scroll-requested measure; see the module header
+/// for the others.
+pub(crate) fn can_increase_cache_length(panel: &DependencyObject) -> bool {
+    !with_state(panel, |state| state.window_state.scroll_requested_measure).unwrap_or(false)
 }
 
 /// `IsBuildTreeSuspendedImpl` (`:2993-2997`).
