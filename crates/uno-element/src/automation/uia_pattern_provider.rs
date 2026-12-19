@@ -230,9 +230,10 @@ fn window_visual_state(value: i64) -> bool {
     (0..=2).contains(&value)
 }
 
-/// One wrapper per interface member: `name(args) -> ret = slot, guard [if valid]`.
+/// One wrapper per interface member: `fn name(args) -> ret, guard [, if valid]`; the wrapper
+/// calls the table slot of the same name.
 macro_rules! wrappers {
-    ($pattern:ident: $( $(#[$doc:meta])* $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty, $guard:ident $(, if $valid:expr)?; )*) => {
+    ($pattern:ident: $( $(#[$doc:meta])* fn $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty, $guard:ident $(, if $valid:expr)?; )*) => {
         $(
             $(#[$doc])*
             pub fn $name(provider: &Peer $(, $arg: $ty)*) -> R<$ret> {
@@ -250,7 +251,7 @@ pub mod invoke {
     use super::*;
     wrappers! { invoke:
         /// `Invoke` (method 0).
-        invoke() -> (), enabled;
+        fn invoke() -> (), enabled;
     }
 }
 
@@ -259,9 +260,9 @@ pub mod toggle {
     use super::*;
     wrappers! { toggle:
         /// `Toggle` (method 0).
-        toggle() -> (), enabled;
+        fn toggle() -> (), enabled;
         /// `ToggleState` (method 1).
-        toggle_state() -> i64, alive;
+        fn toggle_state() -> i64, alive;
     }
 }
 
@@ -270,11 +271,11 @@ pub mod selection {
     use super::*;
     wrappers! { selection:
         /// `CanSelectMultiple` (method 0).
-        can_select_multiple() -> bool, alive;
+        fn can_select_multiple() -> bool, alive;
         /// `GetSelection` (method 1).
-        get_selection() -> PeerList, alive;
+        fn get_selection() -> PeerList, alive;
         /// `IsSelectionRequired` (method 2).
-        is_selection_required() -> bool, alive;
+        fn is_selection_required() -> bool, alive;
     }
 }
 
@@ -283,11 +284,11 @@ pub mod value {
     use super::*;
     wrappers! { value:
         /// `IsReadOnly` (method 0).
-        is_read_only() -> bool, alive;
+        fn is_read_only() -> bool, alive;
         /// `SetValue` (method 1).
-        set_value(value: &str) -> (), enabled;
+        fn set_value(value: &str) -> (), enabled;
         /// `Value` (method 2).
-        value() -> String, alive;
+        fn value() -> String, alive;
     }
 }
 
@@ -296,19 +297,19 @@ pub mod range_value {
     use super::*;
     wrappers! { range_value:
         /// `IsReadOnly` (method 0).
-        is_read_only() -> bool, alive;
+        fn is_read_only() -> bool, alive;
         /// `LargeChange` (method 1).
-        large_change() -> f64, alive;
+        fn large_change() -> f64, alive;
         /// `Maximum` (method 2).
-        maximum() -> f64, alive;
+        fn maximum() -> f64, alive;
         /// `Minimum` (method 3).
-        minimum() -> f64, alive;
+        fn minimum() -> f64, alive;
         /// `SetValue` (method 4).
-        set_value(value: f64) -> (), enabled, if finite(value);
+        fn set_value(value: f64) -> (), enabled, if finite(value);
         /// `SmallChange` (method 5).
-        small_change() -> f64, alive;
+        fn small_change() -> f64, alive;
         /// `Value` (method 6).
-        value() -> f64, alive;
+        fn value() -> f64, alive;
     }
 }
 
@@ -317,11 +318,11 @@ pub mod expand_collapse {
     use super::*;
     wrappers! { expand_collapse:
         /// `Collapse` (method 0).
-        collapse() -> (), enabled;
+        fn collapse() -> (), enabled;
         /// `Expand` (method 1).
-        expand() -> (), enabled;
+        fn expand() -> (), enabled;
         /// `ExpandCollapseState` (method 2).
-        expand_collapse_state() -> i64, alive;
+        fn expand_collapse_state() -> i64, alive;
     }
 }
 
@@ -330,23 +331,23 @@ pub mod scroll {
     use super::*;
     wrappers! { scroll:
         /// `HorizontallyScrollable` (method 0).
-        horizontally_scrollable() -> bool, alive;
+        fn horizontally_scrollable() -> bool, alive;
         /// `HorizontalScrollPercent` (method 1).
-        horizontal_scroll_percent() -> f64, alive;
+        fn horizontal_scroll_percent() -> f64, alive;
         /// `HorizontalViewSize` (method 2).
-        horizontal_view_size() -> f64, alive;
+        fn horizontal_view_size() -> f64, alive;
         /// `Scroll` (method 3).
-        scroll(horizontal: i64, vertical: i64) -> (), enabled,
+        fn scroll(horizontal: i64, vertical: i64) -> (), enabled,
             if scroll_amount(horizontal) && scroll_amount(vertical);
         /// `SetScrollPercent` (method 4). The range (`[0, 100]` or `NoScroll`) is the peer's.
-        set_scroll_percent(horizontal: f64, vertical: f64) -> (), enabled,
+        fn set_scroll_percent(horizontal: f64, vertical: f64) -> (), enabled,
             if finite(horizontal) && finite(vertical);
         /// `VerticallyScrollable` (method 5).
-        vertically_scrollable() -> bool, alive;
+        fn vertically_scrollable() -> bool, alive;
         /// `VerticalScrollPercent` (method 6).
-        vertical_scroll_percent() -> f64, alive;
+        fn vertical_scroll_percent() -> f64, alive;
         /// `VerticalViewSize` (method 7).
-        vertical_view_size() -> f64, alive;
+        fn vertical_view_size() -> f64, alive;
     }
 }
 
@@ -355,11 +356,11 @@ pub mod grid {
     use super::*;
     wrappers! { grid:
         /// `ColumnCount`.
-        column_count() -> i32, alive;
+        fn column_count() -> i32, alive;
         /// `GetItem(row, column)`.
-        get_item(row: i32, column: i32) -> Option<Peer>, alive, if row >= 0 && column >= 0;
+        fn get_item(row: i32, column: i32) -> Option<Peer>, alive, if row >= 0 && column >= 0;
         /// `RowCount`.
-        row_count() -> i32, alive;
+        fn row_count() -> i32, alive;
     }
 }
 
@@ -368,23 +369,23 @@ pub mod window {
     use super::*;
     wrappers! { window:
         /// `Close`.
-        close() -> (), enabled;
+        fn close() -> (), enabled;
         /// `InteractionState`.
-        interaction_state() -> i64, alive;
+        fn interaction_state() -> i64, alive;
         /// `IsModal`.
-        is_modal() -> bool, alive;
+        fn is_modal() -> bool, alive;
         /// `IsTopmost`.
-        is_topmost() -> bool, alive;
+        fn is_topmost() -> bool, alive;
         /// `Maximizable`.
-        maximizable() -> bool, alive;
+        fn maximizable() -> bool, alive;
         /// `Minimizable`.
-        minimizable() -> bool, alive;
+        fn minimizable() -> bool, alive;
         /// `SetVisualState`.
-        set_visual_state(state: i64) -> (), enabled, if window_visual_state(state);
+        fn set_visual_state(state: i64) -> (), enabled, if window_visual_state(state);
         /// `VisualState`.
-        visual_state() -> i64, alive;
+        fn visual_state() -> i64, alive;
         /// `WaitForInputIdle(milliseconds)`.
-        wait_for_input_idle(milliseconds: i32) -> bool, alive, if milliseconds >= 0;
+        fn wait_for_input_idle(milliseconds: i32) -> bool, alive, if milliseconds >= 0;
     }
 }
 
@@ -393,16 +394,16 @@ pub mod text {
     use super::*;
     wrappers! { text:
         /// `DocumentRange`.
-        document_range() -> Option<Peer>, alive;
+        fn document_range() -> Option<Peer>, alive;
         /// `GetSelection`.
-        get_selection() -> PeerList, alive;
+        fn get_selection() -> PeerList, alive;
         /// `GetVisibleRanges`.
-        get_visible_ranges() -> PeerList, alive;
+        fn get_visible_ranges() -> PeerList, alive;
         /// `RangeFromChild(child)`.
-        range_from_child(child: &Peer) -> Option<Peer>, alive;
+        fn range_from_child(child: &Peer) -> Option<Peer>, alive;
         /// `RangeFromPoint(point)`.
-        range_from_point(point: Point) -> Option<Peer>, alive, if finite(point.x) && finite(point.y);
+        fn range_from_point(point: Point) -> Option<Peer>, alive, if finite(point.x) && finite(point.y);
         /// `SupportedTextSelection`.
-        supported_text_selection() -> i64, alive;
+        fn supported_text_selection() -> i64, alive;
     }
 }
