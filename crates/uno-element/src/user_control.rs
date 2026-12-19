@@ -11,7 +11,10 @@
 //! handled in the vtable's `on_property_changed` hook, exactly as for `ContentControl`. The
 //! property is typed `UIElement` in the API model, so a non-UIElement value is a
 //! `PropertyError::TypeMismatch` (WinUI's `UserControl.Content` is `Microsoft.UI.Xaml.UIElement`).
-//! Content is a logical child; before templates (Phase 4) it is not a visual child.
+//! `Content` is the UserControl's first and only visual child (`CUserControl::SetContent`,
+//! Control.cpp:1215-1235: the storage for the property is the children collection), measured
+//! and arranged by Control's single-child layout; there is no ContentPresenter layer. Setting
+//! `Template` on a UserControl is refused (`CUserControl::SetValue`, Control.cpp:1269-1288).
 //!
 //! A `UserControl` is a standard namescope owner (WinUI's parser marks the root it parses
 //! `IsStandardNameScopeOwner` and calls `EnsureNameScope`); here creating one ensures its
@@ -19,7 +22,7 @@
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_USERCONTROL_CONTENT, TYPE_USERCONTROL};
+use uno_meta::tables::{PROP_CONTROL_TEMPLATE, PROP_USERCONTROL_CONTENT, TYPE_USERCONTROL};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::content_control::{
@@ -61,6 +64,11 @@ fn user_control_validate_set(
     property: PropertyIndex,
     value: &Value,
 ) -> Result<(), PropertyError> {
+    // `CUserControl::SetValue` (Control.cpp:1269-1288): a UserControl takes no Template
+    // (`AG_E_USER_CONTROL_OP_UNSUPPORTED`).
+    if property == PropertyIndex(PROP_CONTROL_TEMPLATE) {
+        return Err(PropertyError::InvalidValue);
+    }
     crate::framework_element::framework_element_validate_set(object, property, value)?;
     validate_content(
         object,

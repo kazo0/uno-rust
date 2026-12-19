@@ -1,0 +1,28 @@
+{
+  "blob": "5f762c301d96723b01eb2f807268833c1ba36f12",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_UserControl.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ContentProperty_Then_Typed_UIElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Content_Reassigned_Then_Child_Swapped"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Content_Set_Then_Hosted_Without_ContentPresenter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DataContext_Then_Flows_Through_Visual_Tree"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inheritance_Then_Matches_WinUI_Hierarchy"
+    }
+  ]
+}

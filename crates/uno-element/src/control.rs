@@ -33,7 +33,9 @@
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
-use uno_meta::tables::{PROP_CONTROL_TEMPLATE, TYPE_CONTROL, TYPE_USERCONTROL};
+use uno_meta::tables::{
+    PROP_CONTROL_TEMPLATE, PROP_USERCONTROL_CONTENT, TYPE_CONTROL, TYPE_USERCONTROL,
+};
 use uno_props::diagnostics::{DiagnosticKind, record};
 use uno_props::namescope;
 use uno_props::{
@@ -207,10 +209,24 @@ fn remove_template_child(control: &DependencyObject) {
     namescope::remove_template_name_scope(control);
 }
 
+/// The first visual child: the template root, or a `UserControl`'s `Content`
+/// (`CUserControl::GetContent` is `GetFirstChildNoAddRef`, Control.cpp:1247-1258).
+fn layout_child(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    template_child(element).or_else(|| {
+        if !is_assignable_from(TypeIndex(TYPE_USERCONTROL), element.type_index()) {
+            return None;
+        }
+        match element.get_value(PropertyIndex(PROP_USERCONTROL_CONTENT)) {
+            Value::Object(content) if is_ui_element(&content) => Some(content),
+            _ => None,
+        }
+    })
+}
+
 /// `CFrameworkElement::MeasureOverride` default: the first visual child (the template root)
 /// is measured with the available size and its desired size is returned.
 fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
-    match template_child(element) {
+    match layout_child(element) {
         Some(child) => {
             UIElement::measure(&child, available);
             UIElement::desired_size(&child)
@@ -221,7 +237,7 @@ fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
 
 /// `CFrameworkElement::ArrangeOverride` default: the template root fills the final rect.
 fn control_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
-    if let Some(child) = template_child(element) {
+    if let Some(child) = layout_child(element) {
         UIElement::arrange(
             &child,
             RectF {

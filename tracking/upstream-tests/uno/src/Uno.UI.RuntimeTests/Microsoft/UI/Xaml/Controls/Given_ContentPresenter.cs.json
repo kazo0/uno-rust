@@ -21,27 +21,27 @@
       "name": "When_Content_Alignment_Set_Default_Alignment_Not_Overriden"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_Content_DataContext (named ContentPresenters with Content/DataContext bindings); ContentPresenter is owned by the content-control pass",
+      "disposition": "ported",
       "name": "When_Content_Presenter_Empty"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_Content_DataContext (named ContentPresenters with Content/DataContext bindings); ContentPresenter is owned by the content-control pass",
+      "disposition": "ported",
       "name": "When_Content_Presenter_Inheritance"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_Content_DataContext (named ContentPresenters with Content/DataContext bindings); ContentPresenter is owned by the content-control pass",
+      "disposition": "ported",
       "name": "When_Content_Presenter_Null_Content_Changed"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_Content_DataContext (named ContentPresenters with Content/DataContext bindings); ContentPresenter is owned by the content-control pass",
+      "disposition": "ported",
       "name": "When_Content_Presenter_Priority"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_Content_DataContext (named ContentPresenters with Content/DataContext bindings); ContentPresenter is owned by the content-control pass",
+      "disposition": "ported",
       "name": "When_Content_Presenter_SameValue"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_Content_DataContext (named ContentPresenters with Content/DataContext bindings); ContentPresenter is owned by the content-control pass",
+      "disposition": "ported",
       "name": "When_Content_Presenter_SameValue_Changing"
     },
     {
@@ -49,11 +49,11 @@
       "name": "When_Content_Unset_Release"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_ContentBindings: ContentControls and Buttons with explicit ControlTemplates (no Fluent style) whose ContentPresenter binds Content with and without a path",
+      "disposition": "awaiting:phase8:the page's Button_ControlTemplate_CPContentBindingPath presenter (Content=\"{Binding Text}\" in a ControlTemplate) does not settle: SetDataContext runs on every Content change (content_presenter.rs update_hosted_child) and re-points the Content binding at the string content, and WinUI's m_bInOnApplyTemplate guard (ContentPresenter.cpp:80-89, SetDataContext only inside ApplyTemplate) is not reproduced; the other five page elements are asserted by content_controls.rs content_binding_elements_without_path_match_the_winappsdk_tree",
       "name": "When_ContentPresenter_ContentBindingNonPath"
     },
     {
-      "disposition": "awaiting:07-03:the x:Class test page ContentPresenter_ContentBindings: ContentControls and Buttons with explicit ControlTemplates (no Fluent style) whose ContentPresenter binds Content with and without a path",
+      "disposition": "awaiting:08-04:the ContentPresenter_ContentBindingPath page hosts the presenter in a ListView ItemTemplate over a TestData ItemsSource; needs ListView",
       "name": "When_ContentPresenter_ContentBindingPath"
     },
     {

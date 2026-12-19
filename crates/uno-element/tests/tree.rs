@@ -478,8 +478,9 @@ fn visual_tree_helper_out_of_range_get_child_returns_none() {
     assert!(VisualTreeHelper::get_parent(&panel).is_none());
 }
 
-/// WinUI: ContentControl/UserControl content is a logical child until a template (Phase 4)
-/// hosts it in a ContentPresenter; before templates there are no visual children.
+/// WinUI: ContentControl content is a logical child until a template (Phase 4) hosts it in a
+/// ContentPresenter; before templates there are no visual children. A UserControl's content is
+/// its first and only visual child (`CUserControl::SetContent`, Control.cpp:1215-1235).
 #[test]
 fn content_control_content_is_logical_child_not_visual_child_before_templates() {
     let control = ContentControl::create();
@@ -501,6 +502,6 @@ fn content_control_content_is_logical_child_not_visual_child_before_templates() 
             .expect("logical parent")
             .ptr_eq(&user_control)
     );
-    assert_eq!(VisualTreeHelper::get_children_count(&user_control), 0);
-    assert!(VisualTreeHelper::get_child(&user_control, 0).is_none());
+    assert_eq!(VisualTreeHelper::get_children_count(&user_control), 1);
+    assert!(VisualTreeHelper::get_child(&user_control, 0).is_some_and(|child| child.ptr_eq(&content2)));
 }
