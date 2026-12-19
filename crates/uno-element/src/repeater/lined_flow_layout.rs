@@ -8,43 +8,56 @@
 //! Implements: Microsoft.UI.Xaml.Controls.LinedFlowLayout
 //!
 //! `LinedFlowLayout.cpp` is ported into this one file across three plans along its algorithm
-//! seams. This slice (07-36) is the regular path with no `ItemsInfoRequested` handler and no
-//! public item locks. Ported methods: `OnPropertyChanged`, `InitializeForContextCore`,
+//! seams. 07-36 ported the regular path; 07-37 the `ItemsInfoRequested` contract and the fast
+//! path it enables. Ported methods: `OnPropertyChanged`, `InitializeForContextCore`,
 //! `UninitializeForContextCore`, `MeasureOverride`, `ArrangeOverride`, `OnItemsChangedCore`,
 //! `ArrangeConstrainedLines`, `ArrangeUnconstrainedLine`, `ClearItemAspectRatios`,
 //! `ComputeFrozenItemsAndLayout`, `ComputeFrozenItemsRange`, `ComputeItemsLayoutDrawback`,
-//! `ComputeItemsLayoutWithLockedItems`, `ComputeItemsLayoutRegularPath`,
-//! `ComputeLineExpandFactor`, `ComputeLineShrinkFactor`, `EnsureAndMeasureItemRange`,
-//! `EnsureAndResizeItemAspectRatios`, `EnsureElementAvailableWidths`,
-//! `EnsureElementDesiredWidths`, `EnsureElementRealized`, `EnsureItemAspectRatios`,
-//! `EnsureLineItemCounts`, `GetAverageAspectRatio`, `GetAverageAspectRatioFromStorage`,
-//! `GetAverageItemsPerLine`, `GetDesiredSizeForAvailableSize`,
+//! `ComputeItemsLayoutFastPath`, `ComputeItemsLayoutWithLockedItems`,
+//! `ComputeItemsLayoutRegularPath`, `ComputeLineExpandFactor`, `ComputeLineShrinkFactor`,
+//! `CopyItemsInfo`, `EnsureAndMeasureItemRange`, `EnsureAndResizeItemAspectRatios`,
+//! `EnsureElementAvailableWidths`, `EnsureElementDesiredWidths`, `EnsureElementRealized`,
+//! `EnsureItemAspectRatios`, `EnsureItemRange`, `EnsureItemRangeFastPath`,
+//! `EnsureItemsInfoDesiredAspectRatios/MinWidths/MaxWidths/ArrangeWidths`,
+//! `EnsureLineItemCounts`, `ExitRegularPath`, `GetArrangeWidth`, `GetArrangeWidthFromItemsInfo`,
+//! `GetAverageAspectRatio`, `GetAverageAspectRatioFromStorage`, `GetAverageItemsPerLine`,
+//! `GetDesiredAspectRatioFromItemsInfo`, `GetDesiredSizeForAvailableSize`,
 //! `GetFirstAndLastDisplayedLineIndexes`, `GetFirstFullyRealizedLineIndex`,
-//! `GetItemDrawbackImprovement`, `GetItemWidthMultiplierThreshold`, `GetItemsLayout`,
-//! `GetItemsRangeArrangeWidth`, `GetLineCount`, `GetLineIndex`,
-//! `GetLineIndexFromAverageItemsPerLine`, `GetLinesDesiredWidth`, `GetNextLockedItem`,
-//! `GetRealizationRectHeightDeficit`, `GetRoundedDouble`, `GetRoundedFloat`,
-//! `GetSizedItemsRectHeight`, `InitializeForRelayout`, `InvalidateLayout`,
-//! `InvalidateMeasureAsync`, `InvalidateMeasureTimerStart/Stop/Tick`,
+//! `GetFirstItemIndexInLineIndex`, `GetItemDrawbackImprovement`, `GetItemsInfoRequestedRange`,
+//! `GetItemWidthMultiplierThreshold`, `GetItemsLayout`, `GetItemsRangeArrangeWidth`,
+//! `GetLastItemIndexInLineIndex`, `GetLineCount`, `GetLineIndex`,
+//! `GetLineIndexFromAverageItemsPerLine`, `GetLinesDesiredWidth`, `GetMaxWidthFromItemsInfo`,
+//! `GetMinWidthFromItemsInfo`, `GetNextLockedItem`, `GetRealizationRectHeightDeficit`,
+//! `GetRealizedItemsFromSizedItems`, `GetRoundedDouble`, `GetRoundedFloat`,
+//! `GetSizedItemsRectHeight`, `InitializeForRelayout`, `InvalidateItemsInfo`,
+//! `InvalidateLayout`, `InvalidateMeasureAsync`, `InvalidateMeasureTimerStart/Stop/Tick`,
 //! `IsItemsLayoutContractionWorthy`, `IsItemsLayoutEqualizationWorthy`,
 //! `IsItemsLayoutExpansionWorthy`, `IsLockedItem`, `IsVirtualizingContext`,
 //! `ItemRangesHaveNewDesiredWidths`, `LineHasInternalLockedItem`, `LineHasLockedItem`,
-//! `LineItemsCountTotal`, `LockItemToLineInternal`, `MeasureConstrainedLinesRegularPath`,
-//! `MeasureConstrainedLines`, `MeasureItemRangeRegularPath`, `MeasureUnconstrainedLine`,
-//! `ResetItemsInfo`, `ResetLinesInfo`, `ResetSizedLines`, `SetAverageItemsPerLine`,
-//! `SnapAverageItemsPerLine`, `SnapToPower`, `UnlockItems`, `UpdateActualLineHeight`,
-//! `UpdateRoundingScaleFactor`, `UsesArrangeWidthInfo`.
+//! `LineItemsCountTotal`, `LockItemToLineInternal`, `MeasureConstrainedLinesFastPath`,
+//! `MeasureConstrainedLinesRegularPath`, `MeasureConstrainedLines`, `MeasureItemRange`,
+//! `MeasureItemRangeRegularPath`, `MeasureUnconstrainedLine`, `RaiseItemsInfoRequested`,
+//! `RequestItemsInfo`, `RequestedRangeStartIndex`, `RequestedRangeLength`, `ResetItemsInfo`,
+//! `ResetItemsInfoForFastPath`, `ResetLinesInfo`, `ResetSizedLines`,
+//! `SetArrangeWidthFromItemsInfo`, `SetAverageItemsPerLine`,
+//! `SetDesiredAspectRatios/SetMinWidths/SetMaxWidths` (from the header),
+//! `SetDesiredAspectRatioFromItemsInfo`, `SetItemRangeArrangeWidth`, `SnapAverageItemsPerLine`,
+//! `SnapToPower`, `UnlockItems`, `UpdateActualLineHeight`, `UpdateAspectRatiosWithItemsInfo`,
+//! `UpdateItemsInfo`, `UpdateRoundingScaleFactor`, `UsesArrangeWidthInfo`, `UsesFastPathLayout`.
+//! The one-line `EnsureItemsInfo*` and `SetDesiredAspectRatioFromItemsInfo` are inlined at their
+//! callers (`UpdateItemsInfo`, `RequestItemsInfo`, `CopyItemsInfo`).
 //!
-//! Every `m_itemsInfoFirstIndex != -1`, `UsesArrangeWidthInfo()` and `UsesFastPathLayout()`
-//! branch inside those methods takes WinUI's "no items info" side here: with no
-//! `ItemsInfoRequested` handler `UpdateItemsInfo` reduces to `ResetItemsInfo` and returns false,
-//! so those branches are unreachable until 07-37 ports the event, `RequestItemsInfo`,
-//! `UpdateItemsInfo`, `MeasureConstrainedLinesFastPath`, `ComputeItemsLayoutFastPath`,
-//! `EnsureItemRangeFastPath`, `GetRealizedItemsFromSizedItems`, `MeasureItemRange` and the
-//! items-info getters. 07-38 ports `LockItemToLine` (the public lock map is read here and stays
-//! empty), the `ItemsUnlocked` event raised by `UnlockItems`, and the upstream tests;
+//! 07-38 ports `LockItemToLine` (the public lock map is read here and stays empty), the
+//! `ItemsUnlocked` event raised by `UnlockItems`, and the upstream tests;
 //! `CreateDefaultItemTransitionProvider` lands with its provider type in 07-39. The
-//! `LayoutsTestHooks` (`*Dbg`) and `DBG` tracing are not ported.
+//! `LayoutsTestHooks` (`*Dbg`, including `IsFastPathSupportedDbg`) and `DBG` tracing are not
+//! ported: the fast path is attempted whenever an `ItemsInfoRequested` handler is attached.
+//!
+//! The fast-path arrays (`m_itemsInfo*ForFastPath`) live in a `RefCell` beside the state: the
+//! handler fills them through the event args while the measure pass has the state moved out,
+//! and nothing holds a borrow while the handler runs. Indexes into the items-info vectors that
+//! WinUI only `MUX_ASSERT`s are bounds-checked (a value outside the supplied range reads as
+//! "no info"), so hostile handler data cannot panic the layout (T-07-48).
 //!
 //! State lives in the layout's built-in fields slot. During measure, arrange and collection
 //! changes the state is moved out of its cell so element callouts never run inside a borrow
@@ -65,15 +78,12 @@ use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherQueueTimer};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINWIDTH,
+    EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED, PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_LINEDFLOWLAYOUT_ACTUALLINEHEIGHT, PROP_LINEDFLOWLAYOUT_ITEMSJUSTIFICATION,
     PROP_LINEDFLOWLAYOUT_ITEMSSTRETCH, PROP_LINEDFLOWLAYOUT_LINEHEIGHT,
-    PROP_LINEDFLOWLAYOUT_LINESPACING, PROP_LINEDFLOWLAYOUT_MINITEMSPACING, TYPE_FRAMEWORKELEMENT,
-    TYPE_LINEDFLOWLAYOUT,
-};
-use uno_meta::tables::{
-    EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED, PROP_LINEDFLOWLAYOUT_REQUESTEDRANGELENGTH,
-    PROP_LINEDFLOWLAYOUT_REQUESTEDRANGESTARTINDEX,
+    PROP_LINEDFLOWLAYOUT_LINESPACING, PROP_LINEDFLOWLAYOUT_MINITEMSPACING,
+    PROP_LINEDFLOWLAYOUT_REQUESTEDRANGELENGTH, PROP_LINEDFLOWLAYOUT_REQUESTEDRANGESTARTINDEX,
+    TYPE_FRAMEWORKELEMENT, TYPE_LINEDFLOWLAYOUT,
 };
 use uno_props::events::{
     EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs, RoutedEventHandlerFn, add_handler_record, has_handler,
