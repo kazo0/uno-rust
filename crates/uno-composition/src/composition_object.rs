@@ -47,6 +47,7 @@ pub enum CompositionKind {
     CompositionColorBrush,
     CompositionLinearGradientBrush,
     CompositionRadialGradientBrush,
+    CompositionViewBox,
     CompositionSpriteShape,
     CompositionPathGeometry,
     CompositionRectangleGeometry,
@@ -90,6 +91,7 @@ pub(crate) enum KindData {
     SpriteShape(crate::composition_shape::SpriteShapeData),
     Geometry(crate::composition_shape::GeometryData),
     Clip(crate::composition_clip::ClipData),
+    ViewBox(crate::shape_visual::ViewBoxData),
 }
 
 /// The one lean composition object allocation shared by every composition type (D-22).
@@ -197,6 +199,7 @@ impl Owner for CompositionObject {
             KindData::SpriteShape(shape) => shape.drain_owned(out),
             KindData::Geometry(_) => {}
             KindData::Clip(clip) => clip.drain_owned(out),
+            KindData::ViewBox(_) => {}
         }
         drop(data);
         // Weak drops cannot free a value whose strong count is already zero (the value was dropped

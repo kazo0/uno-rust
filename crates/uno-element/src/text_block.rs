@@ -534,7 +534,14 @@ fn text_block_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
     let measured = element
         .class_data::<TextBlockData, _>(|data| data.measured_available)
         .flatten();
-    if measured != Some(inner) {
+    // `UnicodeText.TryReuseForSize` / `IsLayoutValidFor`: a NoWrap, untrimmed block's lines
+    // break identically at any width, so arranging it at a different size (typically the
+    // unclipped desired width when it overflows its slot) keeps the measured layout, and the
+    // right-to-left alignment stays against the width it was measured at (the slot), letting
+    // the text overflow on the left.
+    let width_dependent = text_wrapping(element) != TextWrapping::NoWrap
+        || text_trimming(element) != TextTrimming::None;
+    if measured != Some(inner) && width_dependent {
         layout_text_block(element, inner);
         UIElement::invalidate_render(element);
     }

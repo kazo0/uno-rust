@@ -209,7 +209,7 @@ fn children_in_render_order(element: &DependencyObject) -> Vec<Strong<Dependency
     children
 }
 
-fn canvas_z_index(element: &DependencyObject) -> i32 {
+pub(crate) fn canvas_z_index(element: &DependencyObject) -> i32 {
     match element.get_value(PropertyIndex(PROP_CANVAS_ZINDEX)) {
         Value::I32(value) => value,
         Value::F64(value) => value as i32,

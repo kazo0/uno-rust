@@ -51,6 +51,8 @@ pub(crate) struct VisualData {
     pub(crate) children: Vec<Strong<CompositionObject>>,
     pub(crate) parent: Option<Weak<CompositionObject>>,
     pub(crate) brush: Option<Strong<CompositionObject>>,
+    /// A `ShapeVisual`'s `CompositionViewBox`.
+    pub(crate) view_box: Option<Strong<CompositionObject>>,
     pub(crate) shapes: Vec<Strong<CompositionObject>>,
     pub(crate) children_order_dirty: bool,
     pub(crate) dirty_content: bool,
@@ -84,6 +86,7 @@ impl VisualData {
             children: Vec::new(),
             parent: None,
             brush: None,
+            view_box: None,
             shapes: Vec::new(),
             children_order_dirty: false,
             dirty_content: true,
@@ -100,6 +103,9 @@ impl VisualData {
         out.append(&mut self.shapes);
         if let Some(brush) = self.brush.take() {
             out.push(brush);
+        }
+        if let Some(view_box) = self.view_box.take() {
+            out.push(view_box);
         }
         if let Some(clip) = self.clip.take() {
             out.push(clip);

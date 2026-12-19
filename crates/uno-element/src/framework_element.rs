@@ -42,7 +42,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_STYLE,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    TYPE_FRAMEWORKELEMENT, TYPE_PANEL,
+    TYPE_CANVAS, TYPE_FRAMEWORKELEMENT, TYPE_PANEL,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
@@ -690,6 +690,11 @@ pub(crate) struct ElementLayoutClip {
 /// + clipRect.Width)`), and offset into parent coordinates for Panels (ancestor clip). `None` when
 /// `needs_clip` is not set (`GetRequiresClip`).
 pub(crate) fn layout_clip(element: &DependencyObject) -> Option<ElementLayoutClip> {
+    // `CCanvas::UpdateLayoutClip` (canvas.cpp:81-93): a Canvas does not clip to its bounds
+    // (Uno `Canvas.Layout.cs` `GetClipRect => null`).
+    if is_assignable_from(TypeIndex(TYPE_CANVAS), element.type_index()) {
+        return None;
+    }
     if !UIElement::needs_clip(element) {
         return None;
     }

@@ -1494,7 +1494,6 @@ struct ShapePaintState {
     fill_brush: Option<Strong<CompositionObject>>,
     stroke_brush: Option<Strong<CompositionObject>>,
     render_transform: [f32; 6],
-    offset: [f32; 2],
     stroke_style: StrokeStyle,
 }
 
@@ -1520,7 +1519,6 @@ fn read_shape_paint_state(object: &Strong<CompositionObject>) -> Option<ShapePai
         fill_brush: shape.fill_brush.clone(),
         stroke_brush: shape.stroke_brush.clone(),
         render_transform: shape.render_transform(),
-        offset: shape.offset,
         stroke_style,
     })
 }
@@ -1581,17 +1579,12 @@ pub(crate) fn paint_shape(
         return;
     }
 
-    let has_offset = state.offset != [0.0, 0.0];
+    // `render_transform` already folds `Offset` into the combined transform (see
+    // `SpriteShapeData::render_transform`), so it is applied once, not as a separate translate.
     let has_transform = state.render_transform != IDENTITY_3X2;
-    if has_offset || has_transform {
+    if has_transform {
         session.save();
-        // Uno CompositionShape.Render: translate the offset, then concat the combined transform.
-        if has_offset {
-            session.translate(state.offset[0], state.offset[1]);
-        }
-        if has_transform {
-            session.concat(&mat4x4_from_3x2(&state.render_transform));
-        }
+        session.concat(&mat4x4_from_3x2(&state.render_transform));
     }
 
     if let Some(fill_brush) = &state.fill_brush
@@ -1610,7 +1603,7 @@ pub(crate) fn paint_shape(
         paint_brush_on_geometry(stroke_brush, factory, session, &stroke_geometry);
     }
 
-    if has_offset || has_transform {
+    if has_transform {
         session.restore();
     }
 }

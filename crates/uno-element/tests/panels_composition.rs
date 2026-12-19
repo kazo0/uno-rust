@@ -15,24 +15,42 @@
 
 mod support;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use uno_base::Strong;
-use uno_composition::{Compositor, LayoutClip, SnapshotItem};
+use uno_composition::{
+    Compositor, LayoutClip, SnapshotItem,
+};
 use uno_element::{
-    Border, Grid, Panel, UIElement, UIElementCollection, composition_target,
+    Border, Canvas, ColumnDefinition, ColumnDefinitionCollection, Ellipse, Grid, Panel,
+    TextBlock, UIElement, UIElementCollection, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_BORDER_BACKGROUND, PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_CANVAS_ZINDEX,
+    PROP_COLUMNDEFINITION_WIDTH, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN, PROP_PANEL_BACKGROUND,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTELEMENT_FOREGROUND, PROP_TEXTBLOCK_FONTSIZE,
+    PROP_UIELEMENT_VISIBILITY, TYPE_PANEL,
 };
-use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::{Color, RectF, SizeF};
+use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_types::{Color, GridLength, GridUnitType, RectF, SizeF, Thickness};
 
 const RED: u32 = 0xFFFF_0000;
+const LIME: u32 = 0xFF00_FF00;
+const GREEN: u32 = 0xFF00_8000;
+const BLUE: u32 = 0xFF00_00FF;
 const WHITE: u32 = 0xFFFF_FFFF;
+const BROWN: u32 = 0xFFA5_2A2A;
+
+const LTR: i64 = 0;
+const RTL: i64 = 1;
 
 fn color(argb: u32) -> Color {
     Color {
@@ -175,4 +193,669 @@ fn layout_clip_is_written_to_the_element_visual_and_clips_overflow() {
             is_ancestor_clip: false,
         }
     );
+}
+
+fn address(element: &DependencyObject) -> usize {
+    element as *const DependencyObject as usize
+}
+
+#[allow(clippy::too_many_arguments)]
+fn has_color(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+    argb: u32,
+    tolerance: i32,
+) -> bool {
+    (y0..y1.min(height))
+        .any(|y| (x0..x1.min(width)).any(|x| is_color(pixel(pixels, width, x, y), argb, tolerance)))
+}
+
+fn fixed_border(width: f64, height: f64, argb: u32) -> Strong<DependencyObject> {
+    let border = Border::create();
+    set(&border, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(width));
+    set(&border, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(height));
+    set(&border, PROP_BORDER_BACKGROUND, Value::Object(solid(argb)));
+    border
+}
+
+/// Uno `Given_ContainerVisual.When_Panel_Layout_Clip_Under_Flattening_Transform` (issue #25393):
+/// a Panel's layout clip stays correct under an ancestor transform that flattens Z (M33 = 0):
+/// the flattened and unflattened trees render identically.
+#[test]
+fn when_panel_layout_clip_under_flattening_transform() {
+    fn build_panel() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        let (root, _factory) = new_root(150.0, 100.0, 1.0);
+        let outer = Border::create();
+        set(&outer, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(150.0));
+        set(&outer, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(100.0));
+        set(&outer, PROP_BORDER_BACKGROUND, Value::Object(solid(WHITE)));
+
+        let middle = Border::create();
+        set(&middle, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+        set(&middle, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+
+        let grid = Grid::create();
+        set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(140.0));
+        set(&grid, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+        let rectangle = uno_element::Rectangle::create();
+        set(
+            &rectangle,
+            uno_meta::tables::PROP_SHAPE_FILL,
+            Value::Object(solid(RED)),
+        );
+        append(&grid, &rectangle);
+        Border::set_child(&middle, Some(&grid)).expect("Child");
+        Border::set_child(&outer, Some(&middle)).expect("Child");
+        root.set_content(&outer);
+        (root, outer, grid)
+    }
+
+    let (root_expected, _outer_expected, grid_expected) = build_panel();
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    let expected_pixels = render(&root_expected, &factory, 150, 100);
+    let clip = UIElement::visual(&grid_expected)
+        .layout_clip()
+        .expect("the 140px Grid overflows its 100px slot");
+    assert_eq!(clip.rect.width, 100.0, "the Grid's layout clip is the 100px slot");
+    assert!(
+        has_color(&expected_pixels, 150, 100, 0, 0, 100, 100, RED, 10),
+        "the red child paints inside the clip"
+    );
+    assert!(
+        !has_color(&expected_pixels, 150, 100, 101, 0, 150, 100, RED, 10),
+        "the overflow past the clip does not paint"
+    );
+
+    let (root_flattened, outer_flattened, _grid) = build_panel();
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    // Lay out and record the tree's content, then flatten the outer visual's transform and
+    // commit again.
+    let _ = render(&root_flattened, &factory, 150, 100);
+    // `Projection = Matrix3DProjection(1,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,1)` flattens Z on the
+    // outer Border's visual (M33 = 0).
+    let flattening: [f32; 16] = [
+        1.0, 0.0, 0.0, 0.0, //
+        0.0, 1.0, 0.0, 0.0, //
+        0.0, 0.0, 0.0, 0.0, //
+        0.0, 0.0, 0.0, 1.0,
+    ];
+    UIElement::visual(&outer_flattened).set_transform_matrix(&flattening);
+    let snapshot = Compositor::new()
+        .commit(
+            &UIElement::visual(&outer_flattened),
+            &factory,
+            (150, 100),
+            1.0,
+        );
+    let mut target = factory.create_software_target(150, 100).expect("target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    let flattened_pixels = target.read_pixels();
+    assert_eq!(
+        flattened_pixels, expected_pixels,
+        "the flattened panel renders identically to the unflattened one"
+    );
+}
+
+// --- Task 2: FlowDirection layout clip, Canvas z-order, Grid re-entrant add, viewbox ----------
+
+/// Uno `Given_FlowDirection.CreateRedLimeColumns`: a two-column Grid, red in column 0, lime in
+/// column 1.
+fn red_lime_columns() -> Strong<DependencyObject> {
+    let grid = Grid::create();
+    let columns = Grid::column_definitions(&grid);
+    for _ in 0..2 {
+        let definition = ColumnDefinition::create();
+        set(
+            &definition,
+            PROP_COLUMNDEFINITION_WIDTH,
+            Value::Struct(StructValue::GridLength(GridLength {
+                value: 1.0,
+                unit: GridUnitType::Star,
+            })),
+        );
+        ColumnDefinitionCollection::append(&columns, Value::Object(definition)).expect("column");
+    }
+    let red = Border::create();
+    set(&red, PROP_BORDER_BACKGROUND, Value::Object(solid(RED)));
+    let lime = Border::create();
+    set(&lime, PROP_BORDER_BACKGROUND, Value::Object(solid(LIME)));
+    set(&lime, PROP_GRID_COLUMN, Value::I32(1));
+    append(&grid, &red);
+    append(&grid, &lime);
+    grid
+}
+
+/// Uno `Given_FlowDirection.When_RTL_Element_Overflows_LTR_Slot`: a right-to-left element at the
+/// boundary of a left-to-right layout has its layout clip mirrored along with its content, so the
+/// visible part is its last column (lime).
+#[test]
+fn when_rtl_element_overflows_ltr_slot() {
+    let (root, factory) = new_root(100.0, 40.0, 1.0);
+    let host = Grid::create();
+    set(&host, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+    set(&host, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&host, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&host, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    set(&host, PROP_PANEL_BACKGROUND, Value::Object(solid(WHITE)));
+
+    let rtl_element = Border::create();
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(RTL));
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    Border::set_child(&rtl_element, Some(&red_lime_columns())).expect("Child");
+    append(&host, &rtl_element);
+    root.set_content(&host);
+
+    let pixels = render(&root, &factory, 100, 40);
+    let at = pixel(&pixels, 100, 50, 20);
+    assert!(is_color(at, LIME, 20), "host (50,20) shows lime: {at:?}");
+}
+
+/// Uno `Given_FlowDirection.When_RTL_Element_Overflows_Nested_RTL_LTR_RTL`.
+#[test]
+fn when_rtl_element_overflows_nested_rtl_ltr_rtl() {
+    let (root, factory) = new_root(150.0, 40.0, 1.0);
+    let rtl_element = Border::create();
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(RTL));
+    set(&rtl_element, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    Border::set_child(&rtl_element, Some(&red_lime_columns())).expect("Child");
+
+    let ltr_host = Grid::create();
+    set(&ltr_host, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(150.0));
+    set(&ltr_host, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&ltr_host, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(LTR));
+    set(&ltr_host, PROP_PANEL_BACKGROUND, Value::Object(solid(WHITE)));
+    append(&ltr_host, &rtl_element);
+
+    let rtl_outer = Grid::create();
+    set(&rtl_outer, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(150.0));
+    set(&rtl_outer, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&rtl_outer, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(RTL));
+    set(&rtl_outer, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&rtl_outer, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    append(&rtl_outer, &ltr_host);
+
+    let outer_root = Grid::create();
+    set(&outer_root, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&outer_root, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    append(&outer_root, &rtl_outer);
+    root.set_content(&outer_root);
+
+    let pixels = render(&root, &factory, 150, 40);
+    let y = 20;
+    let left = pixel(&pixels, 150, 25, y);
+    let middle = pixel(&pixels, 150, 75, y);
+    let right = pixel(&pixels, 150, 125, y);
+    assert!(is_color(left, LIME, 20), "x=25 is lime: {left:?}");
+    assert!(is_color(middle, LIME, 20), "x=75 is lime: {middle:?}");
+    assert!(is_color(right, RED, 20), "x=125 is red: {right:?}");
+}
+
+/// Uno `Given_FlowDirection.When_RTL_Panel_Overflows_LTR_Slot`: a Panel's layout clip is an
+/// ancestor clip in parent coordinates and is mirrored there too.
+#[test]
+fn when_rtl_panel_overflows_ltr_slot() {
+    let (root, factory) = new_root(200.0, 40.0, 1.0);
+    let rtl_panel = red_lime_columns();
+    set(&rtl_panel, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    set(&rtl_panel, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&rtl_panel, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(RTL));
+    set(&rtl_panel, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+
+    let host = Grid::create();
+    set(&host, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+    set(&host, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&host, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&host, PROP_PANEL_BACKGROUND, Value::Object(solid(WHITE)));
+    append(&host, &rtl_panel);
+
+    let outer_root = Grid::create();
+    set(&outer_root, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    set(&outer_root, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&outer_root, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    set(&outer_root, PROP_PANEL_BACKGROUND, Value::Object(solid(BLUE)));
+    append(&outer_root, &host);
+    root.set_content(&outer_root);
+
+    let pixels = render(&root, &factory, 200, 40);
+    let white = pixel(&pixels, 200, 50, 20);
+    let red = pixel(&pixels, 200, 150, 20);
+    assert!(is_color(white, WHITE, 20), "x=50 is white: {white:?}");
+    assert!(is_color(red, RED, 20), "x=150 is red: {red:?}");
+}
+
+/// Uno `Given_FlowDirection.When_RTL_TextBlock_Overflows_Slot` (issue #24423): left-to-right text
+/// in a right-to-left layout starts at the right edge and overflows on the left, so only its end
+/// (the lime run) is visible.
+#[test]
+fn when_rtl_textblock_overflows_slot() {
+    let (root, factory) = new_root(100.0, 40.0, 1.0);
+    let text_block = TextBlock::create();
+    set(&text_block, PROP_TEXTBLOCK_FONTSIZE, Value::F64(24.0));
+    let inlines = TextBlock::inlines(&text_block);
+    let red_run = uno_element::Run::create();
+    uno_element::Run::set_text(&red_run, "WWWWWWWWWW").expect("Text");
+    set(&red_run, PROP_TEXTELEMENT_FOREGROUND, Value::Object(solid(RED)));
+    let lime_run = uno_element::Run::create();
+    uno_element::Run::set_text(&lime_run, "WWWWWWWW").expect("Text");
+    set(&lime_run, PROP_TEXTELEMENT_FOREGROUND, Value::Object(solid(LIME)));
+    uno_element::InlineCollection::append(&inlines, Value::Object(red_run)).expect("inline");
+    uno_element::InlineCollection::append(&inlines, Value::Object(lime_run)).expect("inline");
+
+    let host = Grid::create();
+    set(&host, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+    set(&host, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&host, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, Value::Enum(RTL));
+    set(&host, PROP_PANEL_BACKGROUND, Value::Object(solid(WHITE)));
+    append(&host, &text_block);
+
+    let outer_root = Grid::create();
+    set(&outer_root, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&outer_root, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    append(&outer_root, &host);
+    root.set_content(&outer_root);
+
+    let pixels = render(&root, &factory, 100, 40);
+    assert!(
+        has_color(&pixels, 100, 40, 0, 0, 25, 40, LIME, 20),
+        "lime in the left quarter"
+    );
+    assert!(
+        has_color(&pixels, 100, 40, 75, 0, 100, 40, LIME, 20),
+        "lime in the right quarter"
+    );
+    assert!(
+        !has_color(&pixels, 100, 40, 0, 0, 100, 40, RED, 20),
+        "no red is visible"
+    );
+}
+
+// --- Grid child added during measure -----------------------------------------------------------
+
+struct GridAdderState {
+    grid: Option<Strong<DependencyObject>>,
+    added: bool,
+    was_arranged: bool,
+}
+
+thread_local! {
+    static GRID_ADDER_STATE: RefCell<HashMap<usize, GridAdderState>> =
+        RefCell::new(HashMap::new());
+}
+
+fn grid_adder_for_each_child(
+    element: &DependencyObject,
+    f: &mut dyn FnMut(&Strong<DependencyObject>),
+) {
+    let Some(children) = Panel::children(element) else {
+        return;
+    };
+    for index in 0..UIElementCollection::size(&children) {
+        if let Ok(Value::Object(child)) = UIElementCollection::get_at(&children, index) {
+            f(&child);
+        }
+    }
+}
+
+/// Uno `GridAdder.MeasureOverride`: adds a collapsed `GridWithColumns` child on the first measure
+/// pass, then measures it directly and returns its desired size.
+fn grid_adder_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    let ptr = address(element);
+    let grid = GRID_ADDER_STATE.with(|states| {
+        let mut states = states.borrow_mut();
+        let state = states.entry(ptr).or_insert(GridAdderState {
+            grid: None,
+            added: false,
+            was_arranged: false,
+        });
+        if !state.added {
+            state.added = true;
+            let outer = Grid::create();
+            let inner = Grid::create();
+            let columns = Grid::column_definitions(&inner);
+            let star = ColumnDefinition::create();
+            set(
+                &star,
+                PROP_COLUMNDEFINITION_WIDTH,
+                Value::Struct(StructValue::GridLength(GridLength {
+                    value: 1.0,
+                    unit: GridUnitType::Star,
+                })),
+            );
+            let auto = ColumnDefinition::create();
+            set(
+                &auto,
+                PROP_COLUMNDEFINITION_WIDTH,
+                Value::Struct(StructValue::GridLength(GridLength {
+                    value: 1.0,
+                    unit: GridUnitType::Auto,
+                })),
+            );
+            ColumnDefinitionCollection::append(&columns, Value::Object(star)).expect("column");
+            ColumnDefinitionCollection::append(&columns, Value::Object(auto)).expect("column");
+            let border = Border::create();
+            set(&border, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(27.0));
+            let text = TextBlock::create();
+            TextBlock::set_text(&text, Value::Str("InGrid".into())).expect("Text");
+            set(&text, PROP_GRID_COLUMN, Value::I32(1));
+            append(&inner, &border);
+            append(&inner, &text);
+            append(&outer, &inner);
+            set(&outer, PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+            let children = Panel::children(element).expect("children");
+            UIElementCollection::insert_at(&children, 0, Value::Object(outer.clone()))
+                .expect("insert grid");
+            state.grid = Some(outer);
+        }
+        state.grid.clone()
+    });
+    let grid = grid.expect("grid added");
+    UIElement::measure(&grid, available);
+    UIElement::desired_size(&grid)
+}
+
+/// Uno `GridAdder.ArrangeOverride`: makes the added grid visible and arranges it at the final
+/// size.
+fn grid_adder_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+    let ptr = address(element);
+    let grid = GRID_ADDER_STATE.with(|states| {
+        let mut states = states.borrow_mut();
+        let state = states.entry(ptr).or_insert(GridAdderState {
+            grid: None,
+            added: false,
+            was_arranged: false,
+        });
+        state.was_arranged = true;
+        state.grid.clone()
+    });
+    if let Some(grid) = grid {
+        set(&grid, PROP_UIELEMENT_VISIBILITY, Value::Enum(0));
+        UIElement::arrange(
+            &grid,
+            RectF {
+                x: 0.0,
+                y: 0.0,
+                width: final_size.width,
+                height: final_size.height,
+            },
+        );
+    }
+    SizeF {
+        width: final_size.width,
+        height: final_size.height,
+    }
+}
+
+fn create_grid_adder(type_index: TypeIndex) -> Strong<DependencyObject> {
+    Panel::create_with_vtable(type_index, &GRID_ADDER_VTABLE)
+}
+
+static GRID_ADDER_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_PANEL),
+    base: Some(Panel::class_vtable()),
+    create: Some(create_grid_adder),
+    for_each_child: Some(grid_adder_for_each_child),
+    measure_override: Some(grid_adder_measure),
+    arrange_override: Some(grid_adder_arrange),
+    ..ClassVTable::EMPTY
+};
+
+/// Uno `Given_Grid.When_Child_Added_Measure_And_Visible_Arrange`: a child added to a Grid's
+/// parent during its measure pass, made visible and arranged in the same layout, is measured and
+/// arranged visibly.
+#[test]
+fn when_child_added_measure_and_visible_arrange() {
+    GRID_ADDER_STATE.with(|states| states.borrow_mut().clear());
+    let (root, _factory) = new_root(200.0, 200.0, 1.0);
+    let adder = create_grid_adder(TypeIndex(TYPE_PANEL));
+    set(&adder, PROP_FRAMEWORKELEMENT_MINWIDTH, Value::F64(5.0));
+    set(&adder, PROP_FRAMEWORKELEMENT_MINHEIGHT, Value::F64(5.0));
+    // The test host arranges the root content at its desired size (top-left).
+    set(&adder, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&adder, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    root.set_content(&adder);
+    root.pump();
+    root.layout().expect("layout");
+
+    let (was_arranged, grid) = GRID_ADDER_STATE.with(|states| {
+        let states = states.borrow();
+        let state = states.get(&address(&adder)).expect("GridAdder state");
+        (state.was_arranged, state.grid.clone())
+    });
+    assert!(was_arranged, "GridAdder was arranged");
+    let grid = grid.expect("the added grid");
+    assert_eq!(
+        grid.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+        Value::Enum(0),
+        "the added grid is Visible"
+    );
+    let size = UIElement::render_size(&grid);
+    assert_eq!(size.height, 27.0, "the added grid is 27 high");
+    assert!(size.width > 0.0, "the added grid has positive width");
+}
+
+// --- Canvas z-order in composition -------------------------------------------------------------
+
+fn z_index(child: &DependencyObject, value: i32) {
+    set(child, PROP_CANVAS_ZINDEX, Value::I32(value));
+}
+
+/// Builds the `CanvasZIndex` scene's first canvas (ZIndex-ordered), second canvas (collection
+/// order) or third grid (ZIndex with margins) and returns the root plus the named borders.
+fn build_canvas_z_index(mode: &str) -> (support::TestRoot, SkiaDrawingFactory, Vec<Strong<DependencyObject>>) {
+    let width: f64 = if mode == "grid" { 180.0 } else { 170.0 };
+    let (root, factory) = new_root(width as f32, 240.0, 1.0);
+    let container: Strong<DependencyObject> = if mode == "grid" {
+        Grid::create()
+    } else {
+        Canvas::create()
+    };
+    set(&container, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(width));
+    set(&container, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(240.0));
+    set(&container, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&container, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+
+    let place = |child: &DependencyObject, left: f64, top: f64| {
+        if mode == "grid" {
+            set(
+                child,
+                PROP_FRAMEWORKELEMENT_MARGIN,
+                Value::Struct(StructValue::Thickness(Thickness {
+                    left,
+                    top,
+                    right: 0.0,
+                    bottom: 0.0,
+                })),
+            );
+            set(child, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+            set(child, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+        } else {
+            set(child, PROP_CANVAS_LEFT, Value::F64(left));
+            set(child, PROP_CANVAS_TOP, Value::F64(top));
+        }
+    };
+
+    let red = fixed_border(120.0, 40.0, RED);
+    let green = fixed_border(40.0, 120.0, GREEN);
+    let blue = fixed_border(80.0, 40.0, BLUE);
+    let brown = Ellipse::create();
+    set(&brown, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(18.0));
+    set(&brown, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(18.0));
+    set(
+        &brown,
+        uno_meta::tables::PROP_SHAPE_FILL,
+        Value::Object(solid(BROWN)),
+    );
+
+    place(&red, 60.0, 40.0);
+    place(&green, 100.0, 40.0);
+    place(&blue, 100.0, 80.0);
+    place(&brown, 110.0, 90.0);
+
+    if mode == "collection" {
+        append(&container, &red);
+        append(&container, &green);
+        append(&container, &blue);
+        append(&container, &brown);
+    } else {
+        z_index(&red, 10);
+        z_index(&green, 20);
+        z_index(&blue, 30);
+        z_index(&brown, 60);
+        // XAML order: the brown ellipse first, then blue, green, red.
+        append(&container, &brown);
+        append(&container, &blue);
+        append(&container, &green);
+        append(&container, &red);
+    }
+    root.set_content(&container);
+    (root, factory, vec![red, green, blue, brown])
+}
+
+/// Uno `Given_Canvas_Measurement.When_Verify_Canvas_ZIndex`: Canvas.ZIndex reorders the drawn
+/// children in a Canvas and in a Grid, matching collection order in the un-indexed Canvas.
+#[test]
+fn when_verify_canvas_z_index() {
+    for mode in ["zindex", "collection", "grid"] {
+        let (root, factory, _children) = build_canvas_z_index(mode);
+        let pixels = render(&root, &factory, 180, 240);
+        // Red border (60..180, 40..80) is covered at its centre (120,60) by the green border.
+        let red_center = pixel(&pixels, 180, 120, 60);
+        assert!(is_color(red_center, GREEN, 20), "{mode}: red centre is green: {red_center:?}");
+        // Green border (100..140, 40..160): centre (120,100) is covered by the brown ellipse.
+        let green_center = pixel(&pixels, 180, 120, 100);
+        assert!(is_color(green_center, BROWN, 20), "{mode}: green centre is brown: {green_center:?}");
+        // Green right edge (139,100) is covered by the blue border (100..180, 80..120).
+        let green_edge = pixel(&pixels, 180, 139, 100);
+        assert!(is_color(green_edge, BLUE, 20), "{mode}: green right edge is blue: {green_edge:?}");
+    }
+}
+
+// --- ShapeVisual composition viewbox -----------------------------------------------------------
+
+fn shape_factory() -> SkiaDrawingFactory {
+    SkiaDrawingFactory::load_default().expect("load skia")
+}
+
+fn render_composition(compositor: &Compositor, root: &uno_composition::Visual, width: u32, height: u32) -> Vec<u8> {
+    let factory = shape_factory();
+    let snapshot = compositor.commit(root, &factory, (width, height), 1.0);
+    let mut target = factory.create_software_target(width, height).expect("target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    target.read_pixels()
+}
+
+/// Uno `Given_ShapeVisual.When_ShapeVisual_ViewBox_Shape_Combinations`: the ShapeVisual's
+/// ViewBox maps its `(Offset, Size)` source rect onto the visual's size, scaling and offsetting
+/// the shapes.
+#[test]
+fn when_shape_visual_view_box_shape_combinations() {
+    let compositor = Compositor::new();
+    for &shape_visual_size in &[20.0f32, 40.0, 80.0] {
+        for &sprite_offset in &[-40.0f32, -20.0, 20.0, 40.0] {
+            for &viewbox_size in &[20.0f32, 40.0, 80.0, 160.0] {
+                for &viewbox_offset in &[20.0f32, 40.0, 80.0] {
+                    let shape_visual = compositor.create_shape_visual();
+                    shape_visual.as_visual().set_size(shape_visual_size, shape_visual_size);
+                    let sprite = compositor.create_sprite_shape();
+                    let geometry = compositor.create_rectangle_geometry();
+                    geometry.set_size(40.0, 40.0);
+                    sprite.set_geometry(Some(&geometry.as_geometry()));
+                    sprite.set_offset(sprite_offset, sprite_offset);
+                    let blue = compositor.create_color_brush_with_color(BLUE);
+                    sprite.set_fill_brush(Some(&blue.as_brush()));
+                    shape_visual.shapes().add(&sprite);
+                    let view_box = compositor.create_view_box();
+                    view_box.set_size(viewbox_size, viewbox_size);
+                    view_box.set_offset(viewbox_offset, viewbox_offset);
+                    shape_visual.set_view_box(Some(&view_box));
+
+                    let width = shape_visual_size as u32;
+                    let pixels = render_composition(
+                        &compositor,
+                        shape_visual.as_visual(),
+                        width,
+                        width,
+                    );
+                    // The viewbox mapping: p' = (p - viewbox.offset) * size / viewbox.size.
+                    let sx = shape_visual_size / viewbox_size;
+                    let sy = shape_visual_size / viewbox_size;
+                    let left = ((sprite_offset - viewbox_offset) * sx).max(0.0);
+                    let top = ((sprite_offset - viewbox_offset) * sy).max(0.0);
+                    let right = ((sprite_offset + 40.0 - viewbox_offset) * sx).min(shape_visual_size);
+                    let bottom = ((sprite_offset + 40.0 - viewbox_offset) * sy).min(shape_visual_size);
+                    let label = format!(
+                        "size {shape_visual_size}, sprite {sprite_offset}, viewbox {viewbox_size}@{viewbox_offset}"
+                    );
+                    if right > left + 1.0 && bottom > top + 1.0 {
+                        let cx = ((left + right) / 2.0) as u32;
+                        let cy = ((top + bottom) / 2.0) as u32;
+                        let at = pixel(&pixels, width, cx, cy);
+                        if !is_color(at, BLUE, 10) {
+                            let blue_count = (0..width).flat_map(|y| (0..width).map(move |x| (x, y)))
+                                .filter(|&(x, y)| is_color(pixel(&pixels, width, x, y), BLUE, 10)).count();
+                            eprintln!("DEBUG {label}: at=({cx},{cy}) {at:?} blue_count={blue_count} bounds=({left},{top},{right},{bottom})");
+                        }
+                        assert!(is_color(at, BLUE, 10), "{label}: expected blue at ({cx},{cy}): {at:?}");
+                    }
+                    // The corners outside the mapped shape stay clear.
+                    if left > 1.0 {
+                        let at = pixel(&pixels, width, 0, 0);
+                        assert!(!is_color(at, BLUE, 10), "{label}: (0,0) is not blue: {at:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Uno `Given_ShapeVisual.When_ShapeVisual_ViewBox_Then_Children_Not_Scaled`: a ViewBox scales
+/// the ShapeVisual's shapes, not its child visuals.
+#[test]
+fn when_shape_visual_view_box_then_children_not_scaled() {
+    let compositor = Compositor::new();
+    let mut shots = Vec::new();
+    for green_as_child in [true, false] {
+        let root = compositor.create_container_visual();
+        let shape_visual = compositor.create_shape_visual();
+        shape_visual.as_visual().set_size(100.0, 100.0);
+        let square = compositor.create_sprite_shape();
+        let geometry = compositor.create_rectangle_geometry();
+        geometry.set_size(10.0, 10.0);
+        square.set_geometry(Some(&geometry.as_geometry()));
+        let red = compositor.create_color_brush_with_color(RED);
+        square.set_fill_brush(Some(&red.as_brush()));
+        shape_visual.shapes().add(&square);
+        let view_box = compositor.create_view_box();
+        view_box.set_size(50.0, 50.0);
+        shape_visual.set_view_box(Some(&view_box));
+
+        let green = compositor.create_sprite_visual();
+        green.set_size(20.0, 20.0);
+        green.set_offset(60.0, 60.0, 0.0);
+        let green_brush = compositor.create_color_brush_with_color(GREEN);
+        green.set_brush(Some(&green_brush.as_brush()));
+
+        root.children().insert_at_top(shape_visual.as_visual());
+        if green_as_child {
+            shape_visual.as_container().children().insert_at_top(green.as_visual());
+        } else {
+            root.children().insert_at_top(green.as_visual());
+        }
+        let pixels = render_composition(&compositor, root.as_visual(), 100, 100);
+        // The red 10x10 square scales 2x to 20x20 at the top-left.
+        assert!(is_color(pixel(&pixels, 100, 10, 10), RED, 10), "red square scaled 2x");
+        // The green 20x20 child visual stays at (60,60) unscaled.
+        assert!(is_color(pixel(&pixels, 100, 70, 70), GREEN, 10), "green child unscaled");
+        shots.push(pixels);
+    }
+    assert_eq!(shots[0], shots[1], "the child and sibling renderings are identical");
 }

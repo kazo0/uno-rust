@@ -122,6 +122,10 @@ impl Compositor {
         CompositionRadialGradientBrush::new()
     }
 
+    pub fn create_view_box(&self) -> crate::shape_visual::CompositionViewBox {
+        crate::shape_visual::CompositionViewBox::new()
+    }
+
     pub fn create_sprite_shape(&self) -> CompositionSpriteShape {
         CompositionSpriteShape::new()
     }
@@ -218,13 +222,13 @@ impl Compositor {
                     // The layout clip: a local rect in the visual's space, or in its parent's
                     // space when it is an ancestor clip (Panels).
                     let layout_clip = state.layout_clip;
-                    let layout_clip_world = layout_clip.and_then(|clip| {
+                    let layout_clip_world = layout_clip.map(|clip| {
                         let matrix = if clip.is_ancestor_clip {
                             &parent_world
                         } else {
                             &world
                         };
-                        Some(transform_rect(matrix, clip.rect).unwrap_or_default())
+                        transform_rect(matrix, clip.rect).unwrap_or_default()
                     });
                     let effective_clip = intersect_clips(
                         intersect_clips(parent_clip, clip_world),
@@ -503,12 +507,34 @@ impl Compositor {
         if state.size[0] <= 0.0 || state.size[1] <= 0.0 || state.shapes.is_empty() {
             return None;
         }
+        // `ShapeVisual.skia.cs`: a ViewBox scales the shapes by `Size / ViewBox.Size` and
+        // translates by `-ViewBox.Offset` (translate applied to points before the scale). It
+        // applies to the shapes only; child visuals are unaffected.
+        let view_box = state
+            .view_box
+            .as_ref()
+            .and_then(read_view_box)
+            .filter(|(_, size)| size[0] > 0.0 && size[1] > 0.0);
+        let view_box_map = |rect: RectF| -> RectF {
+            let Some((offset, vb_size)) = view_box else {
+                return rect;
+            };
+            let sx = state.size[0] / vb_size[0];
+            let sy = state.size[1] / vb_size[1];
+            RectF {
+                x: (rect.x - offset[0]) * sx,
+                y: (rect.y - offset[1]) * sy,
+                width: rect.width * sx,
+                height: rect.height * sy,
+            }
+        };
         let mut bounds: Option<RectF> = None;
         for shape in &state.shapes {
             if let Some(shape_bounds) = shape_bounds(shape, factory) {
+                let mapped = view_box_map(shape_bounds);
                 bounds = Some(match bounds {
-                    Some(acc) => rect_union(acc, shape_bounds),
-                    None => shape_bounds,
+                    Some(acc) => rect_union(acc, mapped),
+                    None => mapped,
                 });
             }
         }
@@ -522,6 +548,10 @@ impl Compositor {
             return None;
         }
         let mut recorder = factory.create_recording(&bounds).ok()?;
+        if let Some((offset, vb_size)) = view_box {
+            recorder.scale(state.size[0] / vb_size[0], state.size[1] / vb_size[1]);
+            recorder.translate(-offset[0], -offset[1]);
+        }
         for shape in &state.shapes {
             paint_shape(shape, factory, recorder.as_mut());
         }
@@ -565,6 +595,7 @@ struct VisualState {
     content: Option<Arc<dyn RenderRecord>>,
     cached_record: Option<Arc<dyn RenderRecord>>,
     brush: Option<Strong<CompositionObject>>,
+    view_box: Option<Strong<CompositionObject>>,
     shapes: Vec<Strong<CompositionObject>>,
     clip: Option<Strong<CompositionObject>>,
     layout_clip: Option<crate::visual::LayoutClip>,
@@ -587,12 +618,22 @@ fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
         content: visual.content.clone(),
         cached_record: visual.record.clone(),
         brush: visual.brush.clone(),
+        view_box: visual.view_box.clone(),
         shapes: visual.shapes.clone(),
         clip: visual.clip.clone(),
         layout_clip: visual.layout_clip,
         children_clip: visual.children_clip.clone(),
         recorded: visual.recorded,
         dirty_content: visual.dirty_content,
+    }
+}
+
+/// Reads a `CompositionViewBox`'s `(offset, size)`.
+fn read_view_box(object: &Strong<CompositionObject>) -> Option<([f32; 2], [f32; 2])> {
+    let data = object.data.borrow();
+    match &*data {
+        KindData::ViewBox(view_box) => Some((view_box.offset, view_box.size)),
+        _ => None,
     }
 }
 

@@ -294,7 +294,12 @@ pub(crate) fn sync_subtree(root: &Strong<DependencyObject>) {
             continue;
         }
         let visual = UIElement::visual(&element);
-        let children = children_of(&element);
+        let mut children = children_of(&element);
+        // `CUIElement::GetChildrenInRenderOrder`: children paint bottom-to-top by `Canvas.ZIndex`
+        // (stable, so equal indices keep collection order), matching the hit-test walk.
+        if children.len() > 1 {
+            children.sort_by_key(|child| crate::hit_test::canvas_z_index(child));
+        }
         let desired: Vec<Visual> = children.iter().map(|child| UIElement::visual(child)).collect();
         reconcile_children(&visual, &desired);
         for child in children.into_iter().rev() {

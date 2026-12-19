@@ -37,7 +37,7 @@
       "name": "When_Collapsed_Under_Flattening_Transform_Then_Tilted"
     },
     {
-      "disposition": "awaiting:07-20:layout-clip: asserts a StackPanel's layout clip stays correct under a flattening transform (panel composition carry-over)",
+      "disposition": "ported",
       "name": "When_Panel_Layout_Clip_Under_Flattening_Transform"
     },
     {

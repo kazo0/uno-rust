@@ -21,7 +21,7 @@
       "name": "When_Verify_Canvas_With_Outer_Clip"
     },
     {
-      "disposition": "awaiting:07-20:z-order: asserts Canvas.ZIndex reorders the drawn children (pixel check); Panel family z-order",
+      "disposition": "ported",
       "name": "When_Verify_Canvas_ZIndex"
     }
   ]
