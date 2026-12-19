@@ -41,6 +41,8 @@ thread_local! {
     /// `CompositionTarget.Rendering` subscribers, in registration order.
     static RENDERING_HANDLERS: RefCell<Vec<(u64, RenderingHandler, usize)>> =
         const { RefCell::new(Vec::new()) };
+    /// Phased-work callbacks (`PhasedWorkDistributor` workers), in registration order.
+    static PHASED_WORK: RefCell<Vec<(u64, PhasedWork, usize)>> = const { RefCell::new(Vec::new()) };
     /// The next registration id (shared by Rendering and phased-work tokens).
     static NEXT_ID: Cell<u64> = const { Cell::new(1) };
 }
@@ -83,6 +85,43 @@ fn raise_rendering(rendering_time_ns: u64) -> bool {
     !snapshot.is_empty()
 }
 
+/// A phased-work callback: `(ctx, now_ns, budget_ns) -> work remains`.
+pub type PhasedWork = fn(ctx: usize, now_ns: u64, budget_ns: u64) -> bool;
+
+/// Identifies a registered phased-work callback; ids are never reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhasedWorkToken(u64);
+
+/// The per-frame phased-work budget: BuildTreeScheduler's `m_budgetInMs = 40.0`
+/// (winui@14364e6c src/controls/dev/Repeater/BuildTreeScheduler.cpp). Measured against pump
+/// time only; the core reads no clock.
+const PHASED_WORK_BUDGET_NS: u64 = 40_000_000;
+
+/// Registers `work`, called every frame after the second layout pass until unregistered. A
+/// callback registered while phased work runs is first called on the next frame.
+pub fn register_phased_work(work: PhasedWork, ctx: usize) -> PhasedWorkToken {
+    let id = next_id();
+    PHASED_WORK.with(|w| w.borrow_mut().push((id, work, ctx)));
+    PhasedWorkToken(id)
+}
+
+/// Unregisters the callback `token` names; an unknown or already removed token is ignored.
+pub fn unregister_phased_work(token: PhasedWorkToken) {
+    PHASED_WORK.with(|w| w.borrow_mut().retain(|(id, ..)| *id != token.0));
+}
+
+/// `FrameworkCallbacks_PhasedWorkDistributor_PerformWork`: runs a snapshot of the callbacks.
+/// Returns `(any ran, work remains)`.
+fn perform_phased_work(now_ns: u64) -> (bool, bool) {
+    let snapshot: Vec<(PhasedWork, usize)> =
+        PHASED_WORK.with(|w| w.borrow().iter().map(|(_, f, ctx)| (*f, *ctx)).collect());
+    let mut remains = false;
+    for (work, ctx) in &snapshot {
+        remains |= work(*ctx, now_ns, PHASED_WORK_BUDGET_NS);
+    }
+    (!snapshot.is_empty(), remains)
+}
+
 /// The thread's shared `Compositor` (Uno `Compositor.GetSharedCompositor`).
 pub(crate) fn shared_compositor() -> Compositor {
     SHARED_COMPOSITOR.with(Clone::clone)
@@ -105,6 +144,12 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // which `tick` just set to `now_ns`). "User could have changed layout in the callback":
     // lay out again when a handler ran.
     if raise_rendering(now_ns) {
+        update_layout(root)?;
+    }
+    // Phased work (ItemsRepeater's BuildTreeScheduler) runs after the second pass; "user or
+    // framework could have changed layout in the callback", so lay out again when any ran.
+    let (phased_ran, phased_work_remains) = perform_phased_work(now_ns);
+    if phased_ran {
         update_layout(root)?;
     }
     // KeyTip popups are created and positioned after layout (plan 05-23).
@@ -136,7 +181,8 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     Ok(uno_anim::time_manager::has_active_timelines()
         || !layout_is_clean(root)
         || key_tips_changed
-        || has_rendering_handlers())
+        || has_rendering_handlers()
+        || phased_work_remains)
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
