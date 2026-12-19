@@ -2024,6 +2024,9 @@ name = "uno-appmodel"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "uno-dispatch",
+ "uno-gfx",
+ "uno-gfx-skia",
  "uno-host",
  "uno-imaging",
  "uno-props",
@@ -2165,6 +2168,7 @@ dependencies = [
  "uno-host",
  "uno-host-headless",
  "uno-imaging",
+ "uno-meta",
  "uno-props",
  "uno-styling",
  "uno-text",
@@ -2178,8 +2182,10 @@ name = "uno-imaging"
 version = "0.0.0"
 dependencies = [
  "uno-base",
+ "uno-dispatch",
  "uno-gfx",
  "uno-gfx-skia",
+ "uno-host",
  "uno-meta",
  "uno-props",
  "uno-skia-sys",

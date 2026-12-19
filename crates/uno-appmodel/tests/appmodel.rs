@@ -361,3 +361,101 @@ fn display_information_events_subscribe_raise_and_unsubscribe() {
     DisplayInformation::notify_orientation_changed();
     assert_eq!(CHANGED.with(Cell::get), 2);
 }
+
+// --- Given_Image.When_Loaded_From_AppData_LocalFolder (ms-appdata, RES-07/APP-05) ---------
+
+const TEST_IMAGE_100_150: &[u8] = include_bytes!("../../../tests/assets/package/Assets/test_image_100_150.png");
+
+thread_local! {
+    static DISK_ROOT: RefCell<String> = const { RefCell::new(String::new()) };
+    static OPENED: Cell<u32> = const { Cell::new(0) };
+}
+
+fn image_package(_ctx: *mut c_void, path: &uno_imaging::PackagePath) -> Option<&'static [u8]> {
+    (path.as_str() == "Assets/test_image_100_150.png").then_some(TEST_IMAGE_100_150)
+}
+
+extern "C" fn disk_root(_ctx: *mut c_void, sink_ctx: *mut c_void, sink: StrSink) -> u32 {
+    let root = DISK_ROOT.with(|root| root.borrow().clone());
+    sink(sink_ctx, root.as_ptr(), root.len());
+    1
+}
+
+/// The test plays the host: it reads files under its scratch root from disk.
+extern "C" fn disk_read(
+    _ctx: *mut c_void,
+    ptr: *const u8,
+    len: usize,
+    sink_ctx: *mut c_void,
+    sink: BytesSink,
+) -> u32 {
+    match std::fs::read(str_arg(ptr, len)) {
+        Ok(bytes) => {
+            sink(sink_ctx, bytes.as_ptr(), bytes.len());
+            1
+        }
+        Err(_) => 0,
+    }
+}
+
+extern "C" fn on_image_opened(_ctx: *mut c_void, _sender: &uno_props::DependencyObject) {
+    OPENED.with(|opened| opened.set(opened.get() + 1));
+}
+
+extern "C" fn noop(_: *mut c_void) {}
+
+/// Port of uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image.cs
+/// `When_Loaded_From_AppData_LocalFolder`: a package image is copied into
+/// `ApplicationData.Current.LocalFolder` and loaded through `ms-appdata:///Local/newfile.png`.
+/// Adaptations: the core has no file-write API (D-18), so the test, acting as the host, writes
+/// the copy; and the assertion is the `BitmapImage` opening at the image's 100x150 pixel size
+/// instead of `WaitForLoaded` on an `Image` in the window.
+#[test]
+fn when_loaded_from_app_data_local_folder() {
+    use uno_gfx::DrawingFactory;
+    let queue = uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    let factory = uno_gfx_skia::SkiaDrawingFactory::load_default().expect("libSkiaSharp loads");
+    uno_imaging::install_image_decoder(factory.create_image_decoder());
+    uno_imaging::package_provider::install_package_bytes_provider(std::ptr::null_mut(), image_package);
+    let scratch = std::env::temp_dir().join(format!("uno-appmodel-appdata-{}", std::process::id()));
+    DISK_ROOT.with(|root| *root.borrow_mut() = scratch.to_string_lossy().replace('\\', "/"));
+    services::install(HostServices {
+        application_data_root: Some(disk_root),
+        read_file: Some(disk_read),
+        ..HostServices::EMPTY
+    })
+    .expect("install disk host");
+
+    // var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Assets/test_image_100_150.png"));
+    let file = StorageFile::get_file_from_application_uri_async("ms-appx:///Assets/test_image_100_150.png")
+        .expect("package image");
+    let bytes = file.open_async(FileAccessMode::Read).expect("read the package image");
+    // await file.CopyAsync(ApplicationData.Current.LocalFolder, "newfile.png", ReplaceExisting);
+    let local = ApplicationData::current().local_folder().expect("local folder");
+    std::fs::create_dir_all(local.path()).unwrap();
+    std::fs::write(format!("{}/newfile.png", local.path()), &bytes).unwrap();
+
+    // var bitmapImage = new BitmapImage(new Uri("ms-appdata:///Local/newfile.png"));
+    let bitmap = uno_imaging::BitmapImage::create();
+    uno_imaging::BitmapImage::add_image_opened_handler(&bitmap, on_image_opened, std::ptr::null_mut(), None);
+    uno_imaging::BitmapImage::set_uri_source_from_string(&bitmap, Some("ms-appdata:///Local/newfile.png"));
+    assert_eq!(OPENED.with(Cell::get), 0, "opens asynchronously, on the next pump");
+    queue.pump(0).expect("pump");
+
+    assert_eq!(OPENED.with(Cell::get), 1, "ImageOpened");
+    assert_eq!(uno_imaging::BitmapImage::pixel_width(&bitmap), 100);
+    assert_eq!(uno_imaging::BitmapImage::pixel_height(&bitmap), 150);
+
+    // A missing ms-appdata file fails instead of opening.
+    let missing = uno_imaging::BitmapImage::create();
+    uno_imaging::BitmapImage::set_uri_source_from_string(&missing, Some("ms-appdata:///local/none.png"));
+    queue.pump(0).expect("pump");
+    assert_eq!(uno_imaging::BitmapImage::pixel_width(&missing), 0);
+
+    services::uninstall();
+    let _ = std::fs::remove_dir_all(scratch);
+}

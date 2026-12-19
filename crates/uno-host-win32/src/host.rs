@@ -3,6 +3,14 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/UI/Xaml/Window/Win32WindowWrapper.cs
+//!     (core `Window` bound to the native window: title, activation, close, size)
+//!
+//! [`run_application`] is the D-05 launch path for a Win32 app: it installs the core `Window`
+//! constructor, starts the `Application` subclass through `Application::start`, binds the
+//! framework-owned core `Window` to an [`ElementHost`]'s content root, and connects the winit
+//! window to it (title, `Activate` once the HWND exists, `SizeChanged` on resize, `Close` on a
+//! close request; a `Closed` handler that sets `Handled` keeps the window open).
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -25,8 +33,11 @@ use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
+use uno_base::Strong;
+use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
 
+use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::host_services;
 use crate::key_map::{self, PressedKeys};
 use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
@@ -167,6 +178,8 @@ fn notify_render(ctx: usize, event: RenderEvent) {
 }
 
 thread_local! {
+    /// The core `Window` `run_application` bound to this host (APP-01, D-06).
+    static BOUND_WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     static TIMER_ID: Cell<usize> = const { Cell::new(0) };
 }
@@ -342,6 +355,16 @@ impl Core {
                 Err(error) => eprintln!("pointer hook: {error}"),
             }
         }
+        if let Some(core_window) = bound_window() {
+            let title = uno_element::Window::title(&core_window);
+            if !title.is_empty()
+                && let Some(window) = &self.window
+            {
+                window.set_title(&title);
+            }
+            // `Window.Activate` once the native window exists: requests the first frame.
+            uno_element::Window::activate(&core_window);
+        }
         arm_timer(0, self.disp.next_wake());
         Ok(())
     }
@@ -504,7 +527,12 @@ impl ApplicationHandler<HostEvent> for Handler {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                // A bound core `Window` raises `Closed` first; a handler may keep it open.
+                if close_bound_window() {
+                    el.exit();
+                }
+            }
             WindowEvent::Resized(size) => {
                 with_core(|core| {
                     if let Some(SurfaceState::Software(soft)) = &mut core.surface {
@@ -738,6 +766,93 @@ fn read_platform_system_settings() -> Arc<dyn uno_styling::framework_theming::Sy
     Arc::new(uno_styling::framework_theming::FixedSystemSettings::light())
 }
 
+fn bound_window() -> Option<Strong<DependencyObject>> {
+    BOUND_WINDOW.with(|window| window.borrow().clone())
+}
+
+/// Closes the bound core `Window` (raising `Closed`); `true` when the native window should close
+/// (no bound window, or no handler set `Handled`).
+fn close_bound_window() -> bool {
+    match bound_window() {
+        Some(window) => uno_element::Window::close(&window),
+        None => true,
+    }
+}
+
+/// The app state [`run_application`] hosts: an [`ElementHost`] and the framework-owned core
+/// `Window` bound to its content root.
+pub struct ApplicationHost {
+    host: ElementHost,
+    window: Strong<DependencyObject>,
+}
+
+impl ApplicationHost {
+    /// The D-05 launch path: installs the core `Window` constructor, starts `create`'s
+    /// `Application` subclass through `Application::start` (which runs `on_launched`), and
+    /// binds the app's core `Window` to a new [`ElementHost`]'s content root. Call on the UI
+    /// thread once its `DispatcherQueue` exists (inside `run`'s app factory, or in a test).
+    pub fn launch(
+        create: fn() -> Strong<DependencyObject>,
+        options: &ElementHostOptions,
+    ) -> Result<ApplicationHost, String> {
+        let host = ElementHost::new(options)?;
+        uno_element::window::install_window_factory();
+        uno_styling::Application::start(create).map_err(|error| format!("Application::start: {error}"))?;
+        let window = uno_styling::Application::window()
+            .ok_or_else(|| "the application created no window".to_string())?;
+        uno_element::Window::bind_content_root(&window, host.content_root())
+            .map_err(|error| format!("bind window: {error}"))?;
+        BOUND_WINDOW.with(|bound| *bound.borrow_mut() = Some(window.clone()));
+        Ok(ApplicationHost { host, window })
+    }
+
+    /// The element host.
+    pub fn host(&self) -> &ElementHost {
+        &self.host
+    }
+
+    /// The bound core `Window`.
+    pub fn window(&self) -> &Strong<DependencyObject> {
+        &self.window
+    }
+
+    fn frame(app: &mut ApplicationHost, info: FrameInfo) -> Option<FrameSnapshot> {
+        match app.host.frame(info) {
+            Ok(snapshot) => Some(snapshot),
+            Err(error) => {
+                eprintln!("frame: {error}");
+                None
+            }
+        }
+    }
+
+    fn input(app: &mut ApplicationHost, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String> {
+        app.host.set_host_window(window);
+        let result = app.host.input(event);
+        if event.kind == uno_host::input_event::InputKind::Resize {
+            uno_element::Window::on_host_size_changed(&app.window, app.host.root().size());
+        }
+        result
+    }
+}
+
+/// Runs an `Application` subclass in the Win32 host (APP-01, D-05/D-06): see
+/// [`ApplicationHost::launch`]. Returns when the window closes.
+pub fn run_application(
+    create: fn() -> Strong<DependencyObject>,
+    options: ElementHostOptions,
+    config: HostConfig,
+) -> Result<(), String> {
+    let result = run_with_input(
+        move || ApplicationHost::launch(create, &options),
+        ApplicationHost::frame,
+        Some(ApplicationHost::input),
+        config,
+    );
+    BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
+    result
+}
+
 /// Runs the Win32 host until the window closes or `config.max_frames` presented frames arrive.
 /// `make_app` runs on the UI thread once the thread's `DispatcherQueue` exists, so the app may
 /// build an element tree (which needs the queue) before the event loop starts.
@@ -814,5 +929,77 @@ pub fn run_with_input<A: 'static>(
     match core.failed {
         Some(error) => Err(error),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The Win32 bind seam without a live window (a winit event loop cannot run in a unit
+    //! test): `ApplicationHost::launch` starts the app through `Application::start` and binds
+    //! the core `Window`; the close and resize paths the event loop calls are driven directly.
+
+    use super::*;
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_meta::tables::TYPE_APPLICATION;
+    use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
+
+    static APP_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_APPLICATION),
+        base: Some(uno_styling::Application::class_vtable()),
+        on_launched: Some(on_launched),
+        ..ClassVTable::EMPTY
+    };
+
+    thread_local! {
+        static CLOSED: Cell<u32> = const { Cell::new(0) };
+        static KEEP_OPEN: Cell<bool> = const { Cell::new(false) };
+    }
+
+    fn on_launched(_app: &DependencyObject, _args: &mut LaunchActivatedEventArgs) {
+        let window = uno_styling::Application::window().expect("window");
+        uno_element::Window::set_title(&window, "Win32 app");
+        uno_element::Window::set_content(&window, Some(uno_element::Border::create())).expect("content");
+    }
+
+    extern "C" fn on_closed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        CLOSED.with(|closed| closed.set(closed.get() + 1));
+        if KEEP_OPEN.with(Cell::get) {
+            args.set_handled(true);
+        }
+    }
+
+    extern "C" fn noop(_: *mut c_void) {}
+
+    #[test]
+    fn launch_binds_the_core_window_and_close_and_resize_reach_it() {
+        let _queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let options = ElementHostOptions { committed_fonts: true, package_root: None };
+        let mut app = ApplicationHost::launch(|| uno_styling::Application::create_subclass(&APP_VTABLE), &options)
+            .expect("launch");
+
+        let window = app.window().clone();
+        assert_eq!(uno_element::Window::title(&window), "Win32 app");
+        let content = uno_element::Window::content(&window).expect("content");
+        assert!(app.host().root().root_visual().is_some_and(|root| root.ptr_eq(&content)));
+        assert!(bound_window().is_some_and(|bound| bound.ptr_eq(&window)));
+
+        // A Resize input reaches the core window's Bounds (SizeChanged).
+        let resize = key_map::resize_event(800, 600, 2.0, 0).expect("resize event");
+        ApplicationHost::input(&mut app, 0x10, &resize).expect("input");
+        assert_eq!(uno_element::Window::bounds(&window).width, 400.0);
+
+        // CloseRequested: a Closed handler that sets Handled keeps the native window open.
+        uno_element::Window::add_closed_handler(&window, on_closed, std::ptr::null_mut(), None);
+        KEEP_OPEN.with(|keep| keep.set(true));
+        assert!(!close_bound_window());
+        KEEP_OPEN.with(|keep| keep.set(false));
+        assert!(close_bound_window());
+        assert_eq!(CLOSED.with(Cell::get), 2);
+        BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
+        assert!(close_bound_window(), "no bound window: close the native window");
     }
 }

@@ -12,9 +12,9 @@
 //! `WM_SETCURSOR` and so the decision logic is testable without a window.
 //!
 //! APP-05 (D-07) side effects:
-//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/ApplicationModel/DataTransfer/ClipboardExtension.cs
+//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/ApplicationMode/DataTransfer/Win32ClipboardExtension.cs
 //!     (CF_UNICODETEXT get/set)
-//!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/System/LauncherExtension.cs (ShellExecute)
+//!   uno@2644c82a6f src/Uno.WinRT/System/Launcher.skia.cs (LaunchUriAsync; ShellExecute here)
 //!   uno@2644c82a6f src/Uno.WinRT/Storage/ApplicationData.skia.cs (LocalApplicationData root)
 //! The OS clipboard's text, `ShellExecuteW` for `Launcher.LaunchUriAsync`, the application data
 //! root `%LOCALAPPDATA%/Uno/<exe name>`, file reads under it and the primary display's metrics.

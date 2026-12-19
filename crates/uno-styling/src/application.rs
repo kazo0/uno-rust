@@ -22,6 +22,11 @@
 //! (`install_window_factory`; this crate never depends on `uno-element`), then runs the app
 //! subclass's `on_launched` slot (Uno `Application.InvokeOnLaunched`).
 //! Every thread-local is copied out before a slot runs, so no borrow is held across it.
+//!
+//! `UnhandledException` (Uno `Application.RaiseRecoverableUnhandledException`): the app
+//! subclass's `unhandled_exception` slot and then every subscriber see the args; the call
+//! returns `Handled`. A panic in `on_launched` is raised this way, and resumes unwinding when no
+//! handler handled it (Uno `InvokeOnLaunched` rethrows).
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -34,7 +39,7 @@ use uno_meta::tables::{
 };
 use uno_props::{
     ClassVTable, DependencyObject, LaunchActivatedEventArgs, LocalValue, PropertyChange,
-    PropertyError, Theme, Value,
+    PropertyError, Theme, UnhandledExceptionEventArgs, Value,
 };
 
 use crate::debug_settings::DebugSettings;
@@ -95,6 +100,25 @@ thread_local! {
     static WINDOW_FACTORY: Cell<Option<WindowFactory>> = const { Cell::new(None) };
     /// The window the running app owns (`Application::window`).
     static WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    /// `Application.UnhandledException` subscribers, in registration order.
+    static UNHANDLED_HANDLERS: RefCell<UnhandledHandlers> = const { RefCell::new(UnhandledHandlers { next: 0, handlers: Vec::new() }) };
+}
+
+/// An `Application.UnhandledException` subscriber (function pointer plus context).
+pub type UnhandledExceptionHandlerFn =
+    extern "C" fn(ctx: *mut c_void, args: &mut UnhandledExceptionEventArgs);
+
+struct UnhandledHandlers {
+    next: u64,
+    handlers: Vec<(u64, UnhandledExceptionHandlerFn, *mut c_void)>,
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|message| (*message).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unhandled exception".to_string())
 }
 
 /// Installs the window constructor seam on this thread. `uno-element`'s
@@ -177,7 +201,14 @@ impl Application {
         WINDOW.with(|cell| *cell.borrow_mut() = Some(window));
         if let Some(on_launched) = app.class().find_on_launched() {
             let mut args = LaunchActivatedEventArgs { arguments: String::new(), kind: 0 };
-            on_launched(&app, &mut args);
+            let launched = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                on_launched(&app, &mut args);
+            }));
+            if let Err(payload) = launched
+                && !Self::raise_recoverable_unhandled_exception(&panic_message(&*payload))
+            {
+                std::panic::resume_unwind(payload);
+            }
         }
         Ok(())
     }
@@ -195,6 +226,46 @@ impl Application {
         if let (Some(window), Some(factory)) = (window, factory) {
             (factory.close)(&window);
         }
+    }
+
+    /// `Application.UnhandledException += handler`; returns a token for
+    /// [`Application::remove_unhandled_exception`].
+    pub fn add_unhandled_exception(handler: UnhandledExceptionHandlerFn, ctx: *mut c_void) -> u64 {
+        UNHANDLED_HANDLERS.with(|list| {
+            let mut list = list.borrow_mut();
+            list.next += 1;
+            let token = list.next;
+            list.handlers.push((token, handler, ctx));
+            token
+        })
+    }
+
+    /// `Application.UnhandledException -= token`; returns whether a handler was removed.
+    pub fn remove_unhandled_exception(token: u64) -> bool {
+        UNHANDLED_HANDLERS.with(|list| {
+            let mut list = list.borrow_mut();
+            let before = list.handlers.len();
+            list.handlers.retain(|(t, _, _)| *t != token);
+            list.handlers.len() != before
+        })
+    }
+
+    /// `Application.RaiseRecoverableUnhandledException`: raises `UnhandledException` with
+    /// `message` (the app subclass's `unhandled_exception` slot first, then the subscribers)
+    /// and returns `Handled`. A caller propagates the exception when this returns `false`. No
+    /// borrow is held while a handler runs (T-06-12).
+    pub fn raise_recoverable_unhandled_exception(message: &str) -> bool {
+        let mut args = UnhandledExceptionEventArgs { message: message.to_string(), handled: false };
+        if let Some(app) = Self::existing()
+            && let Some(slot) = app.class().find_unhandled_exception()
+        {
+            slot(&app, &mut args);
+        }
+        let handlers: Vec<_> = UNHANDLED_HANDLERS.with(|list| list.borrow().handlers.clone());
+        for (_, handler, ctx) in handlers {
+            handler(ctx, &mut args);
+        }
+        args.handled
     }
 
     /// `Application.Current`: the thread's application, created lazily on first access.

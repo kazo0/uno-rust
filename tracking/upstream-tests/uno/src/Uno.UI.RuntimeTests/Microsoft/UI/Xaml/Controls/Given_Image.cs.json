@@ -73,7 +73,7 @@
       "name": "When_Image_Source_Nullify"
     },
     {
-      "disposition": "awaiting:06-08:ms-appdata-application-data",
+      "disposition": "ported",
       "name": "When_Loaded_From_AppData_LocalFolder"
     },
     {

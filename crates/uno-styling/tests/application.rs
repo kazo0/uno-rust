@@ -4,15 +4,25 @@
 //! class through the same seam `uno_element::window::install_window_factory` uses.
 
 use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::sync::Arc;
 
 use uno_base::Strong;
-use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::{TYPE_APPLICATION, TYPE_DEPENDENCYOBJECT};
-use uno_props::{ClassVTable, DependencyObject, LaunchActivatedEventArgs};
-use uno_styling::application::{
-    ApplicationError, WindowFactory, install_window_factory,
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_PANEL_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_APPLICATION, TYPE_DEPENDENCYOBJECT, TYPE_PANEL,
 };
-use uno_styling::Application;
+use uno_props::{
+    BaseSource, ClassVTable, DependencyObject, LaunchActivatedEventArgs, SolidColorBrush,
+    StructValue, Theme, UnhandledExceptionEventArgs, Value,
+};
+use uno_styling::application::{
+    APPLICATION_THEME_DARK, APPLICATION_THEME_LIGHT, ApplicationError, WindowFactory,
+    install_window_factory,
+};
+use uno_styling::framework_theming::{self, FixedSystemSettings, register_theme_root};
+use uno_styling::{Application, ResourceDictionary, set_theme_resource};
+use uno_types::Color;
 
 static TEST_WINDOW_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
@@ -113,4 +123,128 @@ fn exit_closes_the_owned_window_through_the_factory() {
     // A second exit has no window to close.
     Application::exit();
     assert_eq!(CLOSED.with(Cell::get), 1);
+}
+
+// --- UnhandledException (Uno RaiseRecoverableUnhandledException) --------------------------
+
+static HANDLING_APP_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_APPLICATION),
+    base: Some(Application::class_vtable()),
+    on_launched: Some(panicking_on_launched),
+    unhandled_exception: Some(app_handles_exception),
+    ..ClassVTable::EMPTY
+};
+
+static NON_HANDLING_APP_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_APPLICATION),
+    base: Some(Application::class_vtable()),
+    on_launched: Some(panicking_on_launched),
+    ..ClassVTable::EMPTY
+};
+
+thread_local! {
+    static SEEN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static SUBSCRIBER_HANDLES: Cell<bool> = const { Cell::new(false) };
+}
+
+fn panicking_on_launched(_app: &DependencyObject, _args: &mut LaunchActivatedEventArgs) {
+    panic!("launch failed");
+}
+
+fn app_handles_exception(_app: &DependencyObject, args: &mut UnhandledExceptionEventArgs) {
+    SEEN.with(|seen| seen.borrow_mut().push(format!("app:{}", args.message)));
+    args.handled = true;
+}
+
+extern "C" fn subscriber(_ctx: *mut c_void, args: &mut UnhandledExceptionEventArgs) {
+    SEEN.with(|seen| seen.borrow_mut().push(format!("subscriber:{}:{}", args.message, args.handled)));
+    if SUBSCRIBER_HANDLES.with(Cell::get) {
+        args.handled = true;
+    }
+}
+
+#[test]
+fn raise_recoverable_unhandled_exception_returns_handled() {
+    let token = Application::add_unhandled_exception(subscriber, std::ptr::null_mut());
+    assert!(!Application::raise_recoverable_unhandled_exception("e1"), "nobody handled it");
+    SUBSCRIBER_HANDLES.with(|h| h.set(true));
+    assert!(Application::raise_recoverable_unhandled_exception("e2"));
+    assert!(Application::remove_unhandled_exception(token));
+    assert!(!Application::raise_recoverable_unhandled_exception("e3"), "removed subscriber");
+    assert_eq!(
+        SEEN.with(|seen| seen.borrow().clone()),
+        vec!["subscriber:e1:false".to_string(), "subscriber:e2:false".to_string()]
+    );
+}
+
+#[test]
+fn a_handled_on_launched_exception_does_not_propagate() {
+    install_test_factory();
+    let token = Application::add_unhandled_exception(subscriber, std::ptr::null_mut());
+    let result = Application::start(|| Application::create_subclass(&HANDLING_APP_VTABLE));
+    assert_eq!(result, Ok(()));
+    // The app's own slot runs first and handles it; subscribers still see the args.
+    assert_eq!(
+        SEEN.with(|seen| seen.borrow().clone()),
+        vec!["app:launch failed".to_string(), "subscriber:launch failed:true".to_string()]
+    );
+    Application::remove_unhandled_exception(token);
+}
+
+#[test]
+fn an_unhandled_on_launched_exception_propagates() {
+    install_test_factory();
+    let outcome = std::panic::catch_unwind(|| {
+        let _ = Application::start(|| Application::create_subclass(&NON_HANDLING_APP_VTABLE));
+    });
+    let payload = outcome.expect_err("the exception propagates out of start");
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&"launch failed"));
+}
+
+// --- RequestedTheme / Resources on the launched app ---------------------------------------
+
+static THEMED_PANEL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_PANEL),
+    ..ClassVTable::EMPTY
+};
+
+const LIGHT_COLOR: Color = Color { a: 255, r: 0xAD, g: 0xD8, b: 0xE6 };
+const DARK_COLOR: Color = Color { a: 255, r: 0x00, g: 0x00, b: 0x8B };
+
+fn brush_color(brush: &DependencyObject) -> Color {
+    match brush.get_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR)) {
+        Value::Struct(StructValue::Color(color)) => color,
+        other => panic!("not a color: {other:?}"),
+    }
+}
+
+#[test]
+fn requested_theme_on_the_launched_app_re_resolves_application_theme_resources() {
+    framework_theming::install_system_settings(Arc::new(FixedSystemSettings::light()));
+    install_test_factory();
+    Application::start(create_test_app).expect("start");
+    assert!(std::ptr::eq(Application::current().class(), &TEST_APP_VTABLE));
+
+    // Application.Resources with Light/Dark theme dictionaries.
+    let resources = Application::resources();
+    let light = ResourceDictionary::create();
+    let dark = ResourceDictionary::create();
+    ResourceDictionary::insert(&light, "AppBrushColor".into(), Value::Struct(StructValue::Color(LIGHT_COLOR)));
+    ResourceDictionary::insert(&dark, "AppBrushColor".into(), Value::Struct(StructValue::Color(DARK_COLOR)));
+    ResourceDictionary::add_theme_dictionary(&resources, "Light", light).unwrap();
+    ResourceDictionary::add_theme_dictionary(&resources, "Dark", dark).unwrap();
+
+    let root = DependencyObject::with_type(TypeIndex(TYPE_PANEL), &THEMED_PANEL_VTABLE);
+    let brush = SolidColorBrush::create();
+    // The theme walk reaches the brush through the root's Background value.
+    root.set_value(PropertyIndex(PROP_PANEL_BACKGROUND), Value::Object(brush.clone())).unwrap();
+    assert!(set_theme_resource(&brush, PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), "AppBrushColor", BaseSource::Local));
+    register_theme_root(&root);
+    assert_eq!(brush_color(&brush), LIGHT_COLOR);
+
+    Application::set_requested_theme(APPLICATION_THEME_DARK).expect("RequestedTheme");
+    assert_eq!(uno_props::theming::base_theme(), Theme::Dark);
+    assert_eq!(brush_color(&brush), DARK_COLOR, "the {{ThemeResource}} re-resolved");
+    Application::set_requested_theme(APPLICATION_THEME_LIGHT).unwrap();
+    assert_eq!(brush_color(&brush), LIGHT_COLOR);
 }

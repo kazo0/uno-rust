@@ -13,6 +13,8 @@ uno-gfx.workspace = true
 uno-base.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
+uno-host.workspace = true
+uno-dispatch.workspace = true
 
 [dev-dependencies]
 uno-gfx-skia.workspace = true

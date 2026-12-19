@@ -22,6 +22,9 @@ uno-props.workspace = true
 uno-styling.workspace = true
 uno-types.workspace = true
 
+[dev-dependencies]
+uno-meta.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 winit.workspace = true
 softbuffer.workspace = true

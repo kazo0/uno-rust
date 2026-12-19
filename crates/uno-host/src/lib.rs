@@ -8,7 +8,9 @@
 //! (binary-size rules), so the same shape crosses the C ABI unchanged.
 //!
 //! Phase 5 adds the platform-neutral input vocabulary ([`input_event`]) and the append-only
-//! host services table ([`services`], ABI-05).
+//! host services table ([`services`], ABI-05). Phase 6 appends the APP-05 OS side-effect slots
+//! to that same table (D-07): `clipboard_get`, `clipboard_set`, `launcher_launch_uri`,
+//! `application_data_root`, `read_file` and `display_information`.
 
 pub mod input_event;
 pub mod services;

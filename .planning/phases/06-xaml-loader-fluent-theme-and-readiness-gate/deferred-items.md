@@ -23,3 +23,11 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
 - The 06-04 `percent_decode` note was wrong. `index + 2 >= len` correctly refuses a truncated escape, and `ms-appx:///a%41` decodes to `aA`. Changing it to `>` would index out of bounds. A regression test now covers this: `ms_appx::tests::a_percent_escape_at_the_very_end_of_the_path_decodes`.
 - `BitmapImage` still loads only through the asynchronous host `AssetLoader`, as D-18 requires. To show images embedded in the package, a host loader has to answer from `uno_imaging::package_provider::lookup_bytes`, which is what the 06-07 tests do. Fonts already read the package provider synchronously.
 - The two `awaiting:06-04` flyout rows logged by 06-05 still fail `port-status --check`.
+
+## From 06-08
+
+- `cargo xtask port-status --check --test-log <log>` reports 6 violations, none in inventories 06-08 edits (the `Given_Image` `When_Loaded_From_AppData_LocalFolder` row is now `ported` and reports none):
+  - the 2 known `awaiting:06-04` flyout rows (`Given_Flyout`, `Given_MenuFlyout`);
+  - 4 `Given_ResourceDictionary.cs.json` rows marked `awaiting:06-07` (`When_Created_From_Local_Source_In_Codebehind`, `..._Ensure_Lazy`, `When_External_Source_Miscased`, `When_Resource_In_Merged_Source_Xaml_Check_Source`). 06-07 is complete, so they need porting or a new disposition.
+- The C ABI's `UnoHostServices` mirror (`crates/uno-capi/src/host_contract.rs`) does not carry the Phase 6 `HostServices` slots yet: `uno_host_services_install` installs a first-version-sized table, so a C host's clipboard/launcher/app-data/display entries read as absent. 06-10 (C readiness gate) should append them and regenerate `uno_generic.h`.
+- The Win32 clipboard (`CF_UNICODETEXT`) and `ShellExecuteW` launcher entries have no automated test; a unit test would change the developer's real clipboard or open a browser. The data-root and display entries are tested.

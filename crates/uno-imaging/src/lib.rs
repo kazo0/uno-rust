@@ -22,6 +22,7 @@ pub mod animated_frames;
 pub mod asset_loader;
 pub mod bitmap_image;
 pub mod image_source;
+pub mod ms_appdata;
 pub mod ms_appx;
 pub mod package_provider;
 

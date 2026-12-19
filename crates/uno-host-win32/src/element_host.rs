@@ -14,6 +14,7 @@
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use uno_base::Strong;
@@ -46,7 +47,7 @@ pub struct ElementHostOptions {
 
 /// An element tree hosted in the Win32 window.
 pub struct ElementHost {
-    root: ContentRoot,
+    root: Rc<ContentRoot>,
     factory: SkiaDrawingFactory,
     host_window: Cell<u64>,
 }
@@ -72,7 +73,7 @@ impl ElementHost {
         };
         install_package_root(&package_root)?;
         Ok(ElementHost {
-            root: ContentRoot::new(),
+            root: Rc::new(ContentRoot::new()),
             factory,
             host_window: Cell::new(0),
         })
@@ -81,6 +82,11 @@ impl ElementHost {
     /// The hosted content root.
     pub fn root(&self) -> &ContentRoot {
         &self.root
+    }
+
+    /// A shared handle to the content root, for binding a core `Window` (APP-01, D-06).
+    pub fn content_root(&self) -> Rc<ContentRoot> {
+        Rc::clone(&self.root)
     }
 
     /// Records the host window token (the `HWND` value) the content root belongs to.

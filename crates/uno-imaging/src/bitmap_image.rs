@@ -15,7 +15,8 @@
 //! loader is asked for the candidate path. A `NotFound` completion advances the DPI
 //! scale-candidate walk; a successful completion decodes through the installed decoder and
 //! raises `ImageOpened` with the decoded pixel size. Any resolve, IO or decode failure raises
-//! `ImageFailed` with a diagnostic message. No clock is read and no file is opened here.
+//! `ImageFailed` with a diagnostic message. No clock is read and no file is opened here: an
+//! `ms-appdata:///` source is read through the host's `read_file` slot (`ms_appdata`, 06-08).
 
 use std::any::Any;
 use std::cell::Cell;
@@ -359,6 +360,22 @@ fn start_load(image: &Strong<DependencyObject>) {
         .class_data::<BitmapImageData, _>(|data| data.generation)
         .unwrap_or(0);
     let uri_string = uri.to_string();
+    if crate::ms_appdata::is_ms_appdata(&uri_string) {
+        // A file the app wrote under ApplicationData: read through the host, completed on the
+        // next pump (no scale-candidate walk; WinUI applies qualifiers to package files only).
+        let request_id = asset_loader::next_request_id();
+        asset_loader::insert_pending(
+            request_id,
+            PendingRequest {
+                image: image.clone(),
+                generation,
+                candidates: Vec::new(),
+                current: 0,
+            },
+        );
+        crate::ms_appdata::load(&uri_string, request_id);
+        return;
+    }
     let path = match ms_appx::resolve(&uri_string) {
         Ok(path) => path,
         Err(error) => {

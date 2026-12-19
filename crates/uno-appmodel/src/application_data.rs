@@ -10,10 +10,12 @@
 //! Implements: Windows.Storage.ApplicationData
 //! Implements: Windows.Storage.ApplicationDataContainer
 //! Implements: Windows.Storage.StorageFolder
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image.cs
 //!
 //! The folders are Uno Skia's: `<root>/LocalState`, `RoamingState`, `LocalCache` and
-//! `TempState`. Paths are joined with `/`; the core never touches the file system (D-18), so
-//! folders are not created here. `LocalSettings`/`RoamingSettings` are in-memory containers
+//! `TempState`; the rules live in `uno_imaging::ms_appdata`, which the image loader shares.
+//! Paths are joined with `/`; the core never touches the file system (D-18), so folders are not
+//! created here. `LocalSettings`/`RoamingSettings` are in-memory containers
 //! (Uno persists them under `Settings`; persistence is a host concern not wired yet).
 //! `Version` is 0, as in Uno. `SignalDataChanged` and `GetPublisherCacheFolder` are
 //! unsupported (D-08): roaming change notification and publisher cache folders need OS
@@ -23,12 +25,11 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::thread::LocalKey;
 
-use crate::ApiError;
+use uno_imaging::ms_appdata::{
+    self, AppDataError, LOCAL_CACHE_FOLDER, LOCAL_FOLDER, ROAMING_FOLDER, TEMPORARY_FOLDER,
+};
 
-const LOCAL_FOLDER: &str = "LocalState";
-const ROAMING_FOLDER: &str = "RoamingState";
-const LOCAL_CACHE_FOLDER: &str = "LocalCache";
-const TEMPORARY_FOLDER: &str = "TempState";
+use crate::ApiError;
 
 /// A value stored in an [`ApplicationDataContainer`] (the WinRT property-set value kinds the
 /// port carries).
@@ -194,61 +195,28 @@ impl ApplicationData {
     }
 }
 
+fn map_error(error: AppDataError) -> ApiError {
+    match error {
+        AppDataError::InvalidUri(message) => ApiError::InvalidArgument(message),
+        AppDataError::NoRoot => ApiError::NotFound(error.to_string()),
+        AppDataError::Escapes(_) => ApiError::AccessDenied(error.to_string()),
+    }
+}
+
 /// The host's application data root, `/`-separated with no trailing separator.
 fn root() -> Result<String, ApiError> {
-    let root = uno_host::services::application_data_root()
-        .ok_or_else(|| ApiError::NotFound("the host supplies no application data root".to_string()))?;
-    Ok(root.replace('\\', "/").trim_end_matches('/').to_string())
-}
-
-/// The four application data folders' paths.
-pub(crate) fn folder_paths() -> Result<[String; 4], ApiError> {
-    let root = root()?;
-    Ok([LOCAL_FOLDER, ROAMING_FOLDER, LOCAL_CACHE_FOLDER, TEMPORARY_FOLDER].map(|name| format!("{root}/{name}")))
-}
-
-/// Joins `relative` (`/`-separated) under `folder`, refusing empty, `.` and `..` segments.
-fn join_checked(folder: &str, relative: &str) -> Result<String, ApiError> {
-    if relative.is_empty() || relative.split('/').any(|segment| matches!(segment, "" | "." | "..")) {
-        return Err(ApiError::AccessDenied(format!("{relative} leaves the application data folder")));
-    }
-    Ok(format!("{folder}/{relative}"))
+    ms_appdata::root().map_err(map_error)
 }
 
 /// Resolves an `ms-appdata:///{local|roaming|temp|localcache}/path` URI to its absolute file
 /// path under the host's application data root. Traversal (`..`), empty segments and unknown
 /// folders are refused.
 pub fn resolve_app_data_uri(uri: &str) -> Result<String, ApiError> {
-    let (scheme, rest) = uri
-        .split_once(':')
-        .ok_or_else(|| ApiError::InvalidArgument(format!("{uri} is not a URI")))?;
-    if !scheme.eq_ignore_ascii_case("ms-appdata") {
-        return Err(ApiError::InvalidArgument(format!("{uri} is not an ms-appdata URI")));
-    }
-    let path = rest
-        .strip_prefix("///")
-        .ok_or_else(|| ApiError::InvalidArgument(format!("{uri} must be ms-appdata:///folder/path")))?;
-    let (folder, relative) = path
-        .split_once('/')
-        .ok_or_else(|| ApiError::InvalidArgument(format!("{uri} names no file")))?;
-    let name = match folder.to_ascii_lowercase().as_str() {
-        "local" => LOCAL_FOLDER,
-        "roaming" => ROAMING_FOLDER,
-        "temp" => TEMPORARY_FOLDER,
-        "localcache" => LOCAL_CACHE_FOLDER,
-        _ => return Err(ApiError::InvalidArgument(format!("{uri} names an unknown folder {folder}"))),
-    };
-    join_checked(&format!("{}/{name}", root()?), relative)
+    ms_appdata::resolve(uri).map_err(map_error)
 }
 
 /// Checks that `path` (absolute, `/` or `\` separated) lies under one of the application data
 /// folders and has no `.`/`..` segment; returns it `/`-separated.
 pub(crate) fn check_app_data_path(path: &str) -> Result<String, ApiError> {
-    let normalized = path.replace('\\', "/");
-    for folder in folder_paths()? {
-        if let Some(relative) = normalized.strip_prefix(&format!("{folder}/")) {
-            return join_checked(&folder, relative);
-        }
-    }
-    Err(ApiError::AccessDenied(format!("{path} is outside the application data folders")))
+    ms_appdata::check_path(path).map_err(map_error)
 }
