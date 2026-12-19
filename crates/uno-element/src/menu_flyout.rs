@@ -1,5 +1,5 @@
 //! `Microsoft.UI.Xaml.Controls.MenuFlyout`: the menu flyout's open/close/placement members
-//! (TREE-08, D-09).
+//! (TREE-08, CTRL-02, D-09/D-06).
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyout_Partial.cpp
@@ -9,40 +9,47 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/MenuFlyout/MenuFlyout.partial.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.MenuFlyout
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_MenuFlyout.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout_PropertyPropagation.cs
 //!
 //! `MenuFlyout` is a `FlyoutBase` subtype: its lifecycle, show modes, light dismiss and
 //! placement fallbacks are the base's (`flyout_base.rs`). What it adds here:
 //!
+//! - `Items` (`PROP_MENUFLYOUT_ITEMS`, a `MenuFlyoutItemBaseCollection`; an `ItemCollection`
+//!   of `MenuFlyoutItemBase` objects), created with the flyout. `OnOpening` (`MenuFlyout_Partial.cpp:161-200`) pushes it
+//!   into the presenter's `ItemsSource` and updates the presenter's `TemplateSettings`;
+//!   `OnClosed` (:202-218) closes the sub-menus, clears the `ItemsSource` and resets the focused
+//!   index.
+//! - `CreatePresenter` (`MenuFlyout_Partial.cpp:109-130`) builds a `MenuFlyoutPresenter`
+//!   (`menu_flyout_presenter.rs`), records the parent flyout on it and applies
+//!   `MenuFlyoutPresenterStyle` to its `Style`. The Phase 5 D-09 code-built presenter is gone
+//!   (`tracking/deviations/05-20-menu-flyout-presenter.md`).
 //! - `ShowAt(target, point)` (`MenuFlyout::ShowAtImpl`, MenuFlyout_Partial.cpp:377-403) creates
 //!   `FlyoutShowOptions` with `Position = point` and calls `ShowAtWithOptions`. Because the
 //!   flyout is a `MenuFlyout`, `UpdateTargetPosition` ignores the placement property and treats
 //!   the point as the presenter's top-left corner (`FlyoutBase_partial.cpp:3247-3283`), still
 //!   clamped inside the root bounds (D-10, T-05-54).
-//! - `MenuFlyoutPresenterStyle` (`CreatePresenter` / `OnPropertyChanged2`,
-//!   MenuFlyout_Partial.cpp:109-130, 62-72) is applied to the presenter's `Style`.
-//!
-//! **D-09 deviation (`tracking/deviations/05-20-menu-flyout-presenter.md`).** The menu item
-//! types (`MenuFlyoutItem`, `MenuFlyoutSubItem`, `ToggleMenuFlyoutItem`,
-//! `RadioMenuFlyoutItem`, `MenuFlyoutSeparator`), `MenuFlyoutPresenter` (an `ItemsControl`
-//! subclass), `Items`, the presenter default style and TemplateSettings and the automation
-//! peers are control-phase work (Phase 8, plan 08-06) and are not stubbed here. The presenter
-//! is a plain code-built `ContentControl` holding an empty vertical `StackPanel`, so the menu
-//! opens, places and dismisses with the flyout lifecycle without a template or theme
-//! transition (D-11).
+//! - `MenuFlyoutPresenterStyle` (`OnPropertyChanged2`, MenuFlyout_Partial.cpp:62-72) is applied
+//!   to the presenter's `Style`.
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_MENUFLYOUT_MENUFLYOUTPRESENTERSTYLE, TYPE_MENUFLYOUT};
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
+use uno_meta::tables::{
+    EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING,
+    PROP_MENUFLYOUT_MENUFLYOUTPRESENTERSTYLE, TYPE_MENUFLYOUT,
+};
+use uno_props::events::{self, EventIndex};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value};
 use uno_types::PointF;
 
-use crate::content_control::ContentControl;
 use crate::flyout::apply_presenter_style;
 use crate::flyout_base::{
     FLYOUT_BASE_VTABLE, create_flyout_base_with, flyout_base_drain_class_data,
 };
 use crate::flyout_show_options::FlyoutShowOptions;
-use crate::stack_panel::StackPanel;
+use crate::item_collection::ItemCollection;
+use crate::items_control::ItemsControl;
+use crate::menu_flyout_presenter::MenuFlyoutPresenter;
 
 pub(crate) static MENU_FLYOUT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_MENUFLYOUT),
@@ -53,8 +60,54 @@ pub(crate) static MENU_FLYOUT_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
+thread_local! {
+    /// `MenuFlyout.Items`: the `MenuFlyoutItemBaseCollection` per flyout, keyed by identity.
+    /// The API model declares `MenuFlyout.Items` as `MenuFlyoutItemBaseCollection`, a type not
+    /// in the model (`VALUE_KIND_NAMED`), so the collection is kept in control state rather
+    /// than the property store (tracking/deviations/08-11-menu-flyout.md).
+    static MENU_FLYOUT_ITEMS: std::cell::RefCell<Vec<(Weak<DependencyObject>, Strong<DependencyObject>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn register_menu_flyout_items(flyout: &Strong<DependencyObject>) {
+    let items = ItemCollection::create();
+    MENU_FLYOUT_ITEMS.with(|list| {
+        list.borrow_mut().push((flyout.downgrade(), items));
+    });
+}
+
+fn menu_flyout_items(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    MENU_FLYOUT_ITEMS.with(|list| {
+        let mut list = list.borrow_mut();
+        list.retain(|(weak, _)| weak.upgrade().is_some());
+        list.iter()
+            .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, flyout)))
+            .map(|(_, items)| items.clone())
+    })
+}
+
 fn create_menu_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
-    create_flyout_base_with(type_index, &MENU_FLYOUT_VTABLE)
+    let flyout = create_flyout_base_with(type_index, &MENU_FLYOUT_VTABLE);
+    register_menu_flyout_items(&flyout);
+    // Class handlers run before app handlers added later: `OnOpening` fills the presenter
+    // before the `Opening` event is raised, and `OnClosed` clears it before `Closed` is raised.
+    events::add_handler_record(
+        &flyout,
+        EventIndex(EVENT_FLYOUTBASE_OPENING),
+        menu_flyout_on_opening,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    events::add_handler_record(
+        &flyout,
+        EventIndex(EVENT_FLYOUTBASE_CLOSED),
+        menu_flyout_on_closed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    flyout
 }
 
 /// `MenuFlyout::OnPropertyChanged2` (MenuFlyout_Partial.cpp:62-72): a `MenuFlyoutPresenterStyle`
@@ -77,16 +130,58 @@ fn menu_flyout_property_changed(object: &DependencyObject, change: &PropertyChan
     }
 }
 
-/// `MenuFlyout::CreatePresenter` (MenuFlyout_Partial.cpp:109-130): a code-built `ContentControl`
-/// holding an empty vertical `StackPanel` with `MenuFlyoutPresenterStyle` on its `Style`
-/// (D-09: `MenuFlyoutPresenter` and the menu items await plan 08-06).
+/// `MenuFlyout::CreatePresenter` (MenuFlyout_Partial.cpp:109-130): a `MenuFlyoutPresenter`
+/// holding the flyout's items, with `MenuFlyoutPresenterStyle` on its `Style`.
 pub(crate) fn create_presenter(flyout: &Strong<DependencyObject>) -> Strong<DependencyObject> {
-    let presenter = ContentControl::create();
-    let panel = StackPanel::create();
-    let _ = ContentControl::set_content(&presenter, Value::Object(panel));
+    let presenter = MenuFlyoutPresenter::create();
+    MenuFlyoutPresenter::set_parent_flyout(&presenter, Some(flyout));
     let style = flyout.get_value(PropertyIndex(PROP_MENUFLYOUT_MENUFLYOUTPRESENTERSTYLE));
     apply_presenter_style(&presenter, &style);
     presenter
+}
+
+/// `MenuFlyout::OnOpening` (MenuFlyout_Partial.cpp:161-200): sets the presenter's `ItemsSource`
+/// to the flyout's `Items` collection and updates its `TemplateSettings`.
+extern "C" fn menu_flyout_on_opening(
+    _ctx: *mut std::ffi::c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let Some(flyout) = Weak::from_ref(sender).upgrade() else { return };
+    let Some(presenter) = crate::flyout_base::presenter(&flyout) else { return };
+    MenuFlyoutPresenter::set_parent_flyout(&presenter, Some(&flyout));
+    MenuFlyoutPresenter::update_template_settings(&presenter);
+    if let Some(items) = menu_flyout_items(&flyout) {
+        let _ = ItemsControl::set_items_source(&presenter, Value::Object(items));
+    }
+}
+
+/// `MenuFlyout::OnClosed` (MenuFlyout_Partial.cpp:202-218): closes sub-menus, clears the
+/// presenter's `ItemsSource` and resets its focused index.
+extern "C" fn menu_flyout_on_closed(
+    _ctx: *mut std::ffi::c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let Some(flyout) = Weak::from_ref(sender).upgrade() else { return };
+    close_sub_menu(&flyout);
+    if let Some(presenter) = crate::flyout_base::presenter(&flyout) {
+        MenuFlyoutPresenter::close_sub_menu(&presenter);
+        let _ = ItemsControl::set_items_source(&presenter, Value::Null);
+    }
+}
+
+/// `MenuFlyout::CloseSubMenu` (MenuFlyout_Partial.cpp:237-249).
+pub(crate) fn close_sub_menu(flyout: &Strong<DependencyObject>) {
+    if let Some(presenter) = crate::flyout_base::presenter(flyout) {
+        MenuFlyoutPresenter::close_sub_menu(&presenter);
+    }
+}
+
+/// `MenuFlyout::get_InputDeviceTypeUsedToOpen` (MenuFlyout_Partial.h): the input device type
+/// recorded when the menu opened (0 = None; no device tracking yet).
+pub(crate) fn input_device_type_used_to_open(flyout: &DependencyObject) -> i64 {
+    crate::flyout_base::input_device_type_used_to_open(flyout)
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.MenuFlyout`.
@@ -106,6 +201,12 @@ impl MenuFlyout {
     /// Whether `object` is a `MenuFlyout` (or derived).
     pub fn is_menu_flyout(object: &DependencyObject) -> bool {
         uno_meta::metadata_api::is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), object.type_index())
+    }
+
+    /// `MenuFlyout.Items`: the `MenuFlyoutItemBase` collection.
+    pub fn items(flyout: &DependencyObject) -> Strong<DependencyObject> {
+        menu_flyout_items(flyout)
+            .expect("a MenuFlyout is created with its Items collection")
     }
 
     /// `MenuFlyout.ShowAt(target, point)` (`MenuFlyout::ShowAtImpl`, MenuFlyout_Partial.cpp:
@@ -135,5 +236,10 @@ impl MenuFlyout {
             PropertyIndex(PROP_MENUFLYOUT_MENUFLYOUTPRESENTERSTYLE),
             style,
         )
+    }
+
+    /// Closes the menu's open sub-menus (`MenuFlyout::CloseSubMenu`).
+    pub fn close_sub_menu(flyout: &Strong<DependencyObject>) {
+        close_sub_menu(flyout);
     }
 }

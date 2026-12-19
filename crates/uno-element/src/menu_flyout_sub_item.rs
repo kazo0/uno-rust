@@ -1,0 +1,607 @@
+//! `Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem`: a menu item that opens a cascading sub-menu
+//! (CTRL-02, CTRL-04).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutSubItem_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/MenuFlyout/MenuFlyoutSubItem/MenuFlyoutSubItem.partial.mux.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/MenuFlyout/CascadingMenuHelper.mux.cs
+//! Implements: Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_MenuFlyout.cs
+//!
+//! The sub-item owns an `Items` collection (`PROP_MENUFLYOUTSUBITEM_ITEMS`; an `ItemCollection`
+//! of `MenuFlyoutItemBase`) and,
+//! lazily, an in-window `Popup` hosting a child `MenuFlyoutPresenter` (an `ItemsControl` with
+//! `ItemsSource = Items`, `IsSubPresenter = true`). `Open` measures the child presenter, places
+//! it beside the parent item — to its right, flipping to its left when it does not fit inside the
+//! root bounds — forwards the parent flyout's presenter style/theme/DataContext/FlowDirection,
+//! opens the popup and focuses its first focusable item. `Close` closes the child sub-menus,
+//! closes the popup and returns focus to the sub-item. Keyboard: Up/Down navigate the parent
+//! presenter, Right/Enter/Space open the sub-menu, Left/Escape close it (handled by the parent
+//! presenter when the event bubbles). Pointer enter (non-touch) and release open it.
+//! `ChangeVisualState` drives CommonStates (including `SubMenuOpened`), the placeholder and
+//! padding states, and the radio `CheckedStates` when `RadioMenuFlyoutItem.AreCheckStatesEnabled`
+//! is set on this sub-menu.
+
+use std::ffi::c_void;
+use std::rc::Rc;
+
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
+    EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
+    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_MENUFLYOUTSUBITEM_ICON,
+    PROP_MENUFLYOUTSUBITEM_TEXT, TYPE_MENUFLYOUTSUBITEM,
+};
+use uno_props::events::{EventIndex, RoutedEventHandlerFn};
+use uno_props::{
+    ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value,
+};
+use uno_types::{RectF, SizeF};
+
+use crate::content_root::ContentRootState;
+use crate::event_manager::add_handler_record;
+use crate::focus_events::FocusState;
+use crate::item_collection::ItemCollection;
+use crate::items_control::ItemsControl;
+use crate::keyboard::KeyRoutedEventArgs;
+use crate::menu_flyout_item::{
+    self, MENU_FLYOUT_ITEM_BASE_VTABLE, MenuFlyoutItemOverrides, VK_DOWN, VK_ENTER, VK_RIGHT,
+    VK_SPACE, VK_UP, create_item_object, item_base_property_changed, item_for_each_child,
+    item_is_enabled, parent_presenter, should_be_narrow, update_visual_state,
+};
+use crate::menu_flyout_presenter::MenuFlyoutPresenter;
+use crate::menu_flyout_sub_item_automation_peer;
+use crate::pointer::PointerRoutedEventArgs;
+use crate::popup::{self, Popup};
+use crate::ui_element::UIElement;
+use crate::visual_state_manager::VisualStateManager;
+
+/// Per-sub-item state.
+struct SubItemData {
+    items: Strong<DependencyObject>,
+    popup: Option<Strong<DependencyObject>>,
+    presenter: Option<Strong<DependencyObject>>,
+    is_open: bool,
+    is_pointer_over: bool,
+    is_pressed: bool,
+}
+
+fn new_sub_item_data() -> SubItemData {
+    SubItemData {
+        items: ItemCollection::create(),
+        popup: None,
+            presenter: None,
+            is_open: false,
+        is_pointer_over: false,
+        is_pressed: false,
+    }
+}
+
+static SUB_ITEM_OVERRIDES: MenuFlyoutItemOverrides = MenuFlyoutItemOverrides {
+    invoke: None,
+    change_visual_state: Some(sub_item_change_visual_state),
+    has_toggle: None,
+};
+
+pub(crate) static MENU_FLYOUT_SUB_ITEM_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_MENUFLYOUTSUBITEM),
+    base: Some(&MENU_FLYOUT_ITEM_BASE_VTABLE),
+    create: Some(create_menu_flyout_sub_item),
+    on_property_changed: Some(sub_item_property_changed),
+    drain_class_data: MENU_FLYOUT_ITEM_BASE_VTABLE.drain_class_data,
+    for_each_child: Some(item_for_each_child),
+    overrides: Some(&SUB_ITEM_OVERRIDES),
+    on_create_automation_peer: Some(menu_flyout_sub_item_automation_peer::on_create_automation_peer),
+    ..ClassVTable::EMPTY
+};
+
+fn create_menu_flyout_sub_item(type_index: TypeIndex) -> Strong<DependencyObject> {
+    let item = create_item_object(type_index, &MENU_FLYOUT_SUB_ITEM_VTABLE);
+    menu_flyout_init_sub_item(&item);
+    item
+}
+
+fn menu_flyout_init_sub_item(item: &Strong<DependencyObject>) {
+    menu_flyout_item::init_item_sub_data(item, new_sub_item_data());
+    for (event, handler) in [
+        (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERRELEASED, on_pointer_released as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_GOTFOCUS, on_got_focus as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_KEYDOWN, on_key_down as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_KEYUP, on_key_up as RoutedEventHandlerFn),
+    ] {
+        add_handler_record(item, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+    }
+}
+
+fn with_sub_data<R>(item: &DependencyObject, f: impl FnOnce(&SubItemData) -> R) -> Option<R> {
+    menu_flyout_item::with_item_sub_data(item, |data: &mut SubItemData| f(data))
+}
+
+fn with_sub_data_mut<R>(
+    item: &DependencyObject,
+    f: impl FnOnce(&mut SubItemData) -> R,
+) -> Option<R> {
+    menu_flyout_item::with_item_sub_data(item, f)
+}
+
+fn sub_item_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    item_base_property_changed(object, change);
+    if change.property.0
+        == uno_meta::tables::PROP_RADIOMENUFLYOUTITEM_ARECHECKSTATESENABLED
+        && let Some(item) = Weak::from_ref(object).upgrade()
+    {
+        update_visual_state(&item, false);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Open / close
+
+fn item_root_bounds(element: &Strong<DependencyObject>) -> RectF {
+    let render = UIElement::render_size(element);
+    let desired = UIElement::desired_size(element);
+    let width = if render.width > 0.0 { render.width } else { desired.width };
+    let height = if render.height > 0.0 { render.height } else { desired.height };
+    let matrix = UIElement::transform_to_visual(element, None);
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for (px, py) in [
+        (0.0, 0.0),
+        (f64::from(width), 0.0),
+        (0.0, f64::from(height)),
+        (f64::from(width), f64::from(height)),
+    ] {
+        let x = matrix.m11 * px + matrix.m21 * py + matrix.offset_x;
+        let y = matrix.m12 * px + matrix.m22 * py + matrix.offset_y;
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x);
+        max_y = max_y.max(y);
+    }
+    RectF {
+        x: min_x as f32,
+        y: min_y as f32,
+        width: (max_x - min_x) as f32,
+        height: (max_y - min_y) as f32,
+    }
+}
+
+/// `MenuFlyoutSubItem::EnsurePopupAndPresenter` (MenuFlyoutSubItem_Partial.cpp:464-531): creates
+/// the in-window popup and the child `MenuFlyoutPresenter` once.
+fn ensure_popup_and_presenter(item: &Strong<DependencyObject>) {
+    if with_sub_data(item, |data| data.popup.is_some()).unwrap_or(false) {
+        return;
+    }
+    let popup = Popup::create();
+    let _ = Popup::set_is_light_dismiss_enabled(&popup, false);
+    let presenter = MenuFlyoutPresenter::create();
+    MenuFlyoutPresenter::set_is_sub_presenter(&presenter, true);
+    MenuFlyoutPresenter::set_owner_sub_item(&presenter, Some(item));
+    let parent_depth = parent_presenter(item)
+        .map(|parent| MenuFlyoutPresenter::depth(&parent))
+        .unwrap_or(0);
+    MenuFlyoutPresenter::set_depth(&presenter, parent_depth + 1);
+    let _ = Popup::set_child(&popup, Some(&presenter));
+    if let Some(items) = with_sub_data(item, |data| data.items.clone()) {
+        let _ = ItemsControl::set_items_source(&presenter, Value::Object(items));
+    }
+    with_sub_data_mut(item, |data| {
+        data.presenter = Some(presenter);
+        data.popup = Some(popup);
+    });
+}
+
+/// `MenuFlyoutSubItem::ForwardPresenterProperties` (MenuFlyoutSubItem_Partial.cpp:533-599).
+fn forward_presenter_properties(
+    item: &Strong<DependencyObject>,
+    parent_presenter: &Strong<DependencyObject>,
+    sub_presenter: &Strong<DependencyObject>,
+) {
+    if let Some(parent_flyout) = MenuFlyoutPresenter::parent_flyout(parent_presenter) {
+        MenuFlyoutPresenter::set_parent_flyout(sub_presenter, Some(&parent_flyout));
+        let style = crate::menu_flyout::MenuFlyout::menu_flyout_presenter_style(&parent_flyout);
+        crate::flyout::apply_presenter_style(sub_presenter, &style);
+        MenuFlyoutPresenter::update_template_settings(sub_presenter);
+    }
+    let requested_theme = parent_presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME));
+    let data_context = parent_presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
+    let flow_direction = item.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION));
+    let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), requested_theme.clone());
+    let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
+    let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), flow_direction.clone());
+    if let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() {
+        let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), flow_direction);
+        let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), requested_theme);
+    }
+}
+
+/// `MenuFlyoutSubItem::Open` / `CascadingMenuHelper::OpenSubMenu`: shows the sub-menu beside
+/// the parent item, flipping to the left when it does not fit.
+pub(crate) fn open(item: &Strong<DependencyObject>) {
+    if with_sub_data(item, |data| data.is_open).unwrap_or(false) {
+        return;
+    }
+    ensure_popup_and_presenter(item);
+    let Some(presenter) = with_sub_data(item, |data| data.presenter.clone()).flatten() else {
+        return;
+    };
+    let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() else {
+        return;
+    };
+    // Close any sibling sub-menu open on the parent presenter.
+    let parent_presenter = parent_presenter(item);
+    if let Some(parent) = &parent_presenter {
+        let sibling = MenuFlyoutPresenter::sub_presenter(parent)
+            .filter(|sub| !sub.ptr_eq(&presenter));
+        if let Some(sibling) = sibling {
+            MenuFlyoutPresenter::close_sub_menu(&sibling);
+        }
+        MenuFlyoutPresenter::set_sub_presenter(parent, Some(&presenter));
+        forward_presenter_properties(item, parent, &presenter);
+    }
+    let root_state: Option<Rc<ContentRootState>> = crate::content_root::root_state_for_element(item);
+    UIElement::measure(
+        &presenter,
+        SizeF { width: f32::INFINITY, height: f32::INFINITY },
+    );
+    let size = UIElement::desired_size(&presenter);
+    let item_bounds = item_root_bounds(item);
+    let (root_width, root_height) = root_state
+        .as_ref()
+        .map(|state| (state.size().width, state.size().height))
+        .unwrap_or((f32::INFINITY, f32::INFINITY));
+    let mut x = item_bounds.x + item_bounds.width;
+    if x + size.width > root_width {
+        x = item_bounds.x - size.width;
+    }
+    let x = x.max(0.0);
+    let mut y = item_bounds.y;
+    if y + size.height > root_height {
+        y = root_height - size.height;
+    }
+    let y = y.max(0.0);
+    let _ = Popup::set_horizontal_offset(&popup, f64::from(x));
+    let _ = Popup::set_vertical_offset(&popup, f64::from(y));
+    if let Some(root_state) = &root_state {
+        popup::set_visual_tree_root(&popup, root_state);
+    }
+    with_sub_data_mut(item, |data| data.is_open = true);
+    if Popup::set_is_open(&popup, true).is_err() {
+        with_sub_data_mut(item, |data| data.is_open = false);
+        return;
+    }
+    let focus_target = crate::focus_properties::first_focusable_element(&presenter)
+        .unwrap_or_else(|| presenter.clone());
+    let _ = UIElement::focus(&focus_target, FocusState::Programmatic);
+    update_visual_state(item, true);
+    menu_flyout_sub_item_automation_peer::raise_expand_collapse_automation_event(item, true);
+}
+
+/// `MenuFlyoutSubItem::Close`: closes the child sub-menus and the popup, and returns focus to
+/// the sub-item.
+pub(crate) fn close(item: &Strong<DependencyObject>) {
+    if !with_sub_data(item, |data| data.is_open).unwrap_or(false) {
+        return;
+    }
+    let presenter = with_sub_data(item, |data| data.presenter.clone()).flatten();
+    let popup = with_sub_data(item, |data| data.popup.clone()).flatten();
+    if let Some(presenter) = &presenter
+        && let Some(sub) = MenuFlyoutPresenter::sub_presenter(presenter)
+    {
+        MenuFlyoutPresenter::close_sub_menu(&sub);
+    }
+    if let Some(popup) = &popup
+        && popup::is_open(popup)
+    {
+        popup::set_open(popup, false);
+    }
+    if let (Some(parent), Some(presenter)) = (parent_presenter(item), &presenter)
+        && MenuFlyoutPresenter::sub_presenter(&parent)
+            .is_some_and(|sub| sub.ptr_eq(presenter))
+    {
+        MenuFlyoutPresenter::set_sub_presenter(&parent, None);
+    }
+    with_sub_data_mut(item, |data| data.is_open = false);
+    let _ = UIElement::focus(item, FocusState::Programmatic);
+    update_visual_state(item, true);
+    menu_flyout_sub_item_automation_peer::raise_expand_collapse_automation_event(item, false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Input handlers
+
+fn pointer_is_touch(args: &RoutedEventArgs) -> bool {
+    args.payload::<PointerRoutedEventArgs>()
+        .is_some_and(|pointer| pointer.pointer().pointer_device_type() == crate::pointer::PointerDeviceType::Touch)
+}
+
+extern "C" fn on_pointer_entered(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if args.handled() {
+        return;
+    }
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    with_sub_data_mut(&item, |data| data.is_pointer_over = true);
+    update_visual_state(&item, true);
+    // CascadingMenuHelper opens on hover after a delay; the hover timer is not ported, so a
+    // non-touch pointer opens immediately.
+    if !pointer_is_touch(args) {
+        open(&item);
+    }
+    args.set_handled(true);
+}
+
+extern "C" fn on_pointer_exited(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    with_sub_data_mut(&item, |data| {
+        data.is_pointer_over = false;
+        data.is_pressed = false;
+    });
+    update_visual_state(&item, true);
+}
+
+extern "C" fn on_pointer_pressed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if args.handled() {
+        return;
+    }
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    if !item_is_enabled(&item) {
+        return;
+    }
+    with_sub_data_mut(&item, |data| data.is_pressed = true);
+    update_visual_state(&item, true);
+    args.set_handled(true);
+}
+
+extern "C" fn on_pointer_released(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if args.handled() {
+        return;
+    }
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    with_sub_data_mut(&item, |data| data.is_pressed = false);
+    update_visual_state(&item, true);
+    open(&item);
+    args.set_handled(true);
+}
+
+extern "C" fn on_got_focus(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(item) = Weak::from_ref(sender).upgrade() {
+        update_visual_state(&item, true);
+    }
+}
+
+extern "C" fn on_lost_focus(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(item) = Weak::from_ref(sender).upgrade() {
+        with_sub_data_mut(&item, |data| data.is_pressed = false);
+        update_visual_state(&item, true);
+    }
+}
+
+/// `MenuFlyoutSubItem::OnKeyDown` + `CascadingMenuHelper::OnKeyDown`: Up/Down navigate the parent
+/// presenter; Right/Enter/Space open the sub-menu.
+extern "C" fn on_key_down(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if args.handled() {
+        return;
+    }
+    let Some(item) = Weak::from_ref(sender).upgrade() else { return };
+    let Some(key_args) = args.payload::<KeyRoutedEventArgs>() else { return };
+    let key = key_args.key();
+    if matches!(key, VK_UP | VK_DOWN) {
+        if let Some(presenter) = parent_presenter(&item) {
+            MenuFlyoutPresenter::handle_up_or_down_key(&presenter, key == VK_DOWN);
+            update_visual_state(&item, true);
+            args.set_handled(true);
+            return;
+        }
+    }
+    if matches!(key, VK_RIGHT | VK_ENTER | VK_SPACE) {
+        open(&item);
+        args.set_handled(true);
+    }
+}
+
+extern "C" fn on_key_up(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if args.handled() {
+        return;
+    }
+    if let Some(item) = Weak::from_ref(sender).upgrade() {
+        update_visual_state(&item, true);
+    }
+    args.set_handled(true);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Visual states
+
+/// `MenuFlyoutSubItem::ChangeVisualState` (MenuFlyoutSubItem.partial.mux.cs:428-536).
+fn sub_item_change_visual_state(item: &Strong<DependencyObject>, use_transitions: bool) {
+    let (has_toggle, has_icon) = parent_presenter(item)
+        .map(|presenter| {
+            (
+                MenuFlyoutPresenter::contains_toggle_items(&presenter),
+                MenuFlyoutPresenter::contains_icon_items(&presenter),
+            )
+        })
+        .unwrap_or((false, false));
+    let enabled = item_is_enabled(item);
+    let (is_open, pressed, pointer_over) = with_sub_data(item, |data| {
+        (data.is_open, data.is_pressed, data.is_pointer_over)
+    })
+    .unwrap_or((false, false, false));
+
+    // CommonStates
+    let common = if !enabled {
+        "Disabled"
+    } else if is_open {
+        "SubMenuOpened"
+    } else if pressed {
+        "Pressed"
+    } else if pointer_over {
+        "PointerOver"
+    } else {
+        "Normal"
+    };
+    VisualStateManager::go_to_state(item, common, use_transitions);
+
+    // FocusStates
+    if crate::button::template_has_state(item, "Unfocused") {
+        let focus = UIElement::focus_state(item);
+        let focus_state = if focus != FocusState::Unfocused && enabled {
+            if focus == FocusState::Pointer { "PointerFocused" } else { "Focused" }
+        } else {
+            "Unfocused"
+        };
+        VisualStateManager::go_to_state(item, focus_state, use_transitions);
+    }
+
+    // CheckPlaceholderStates
+    let placeholder = match (has_toggle, has_icon) {
+        (true, true) => "CheckAndIconPlaceholder",
+        (true, false) => "CheckPlaceholder",
+        (false, true) => "IconPlaceholder",
+        (false, false) => "NoPlaceholder",
+    };
+    VisualStateManager::go_to_state(item, placeholder, use_transitions);
+
+    // PaddingSizeStates
+    let padding = if should_be_narrow(item) { "NarrowPadding" } else { "DefaultPadding" };
+    VisualStateManager::go_to_state(item, padding, use_transitions);
+
+    // CheckedStates (the radio sub-menu style, when AreCheckStatesEnabled is set).
+    if crate::radio_menu_flyout_item::RadioMenuFlyoutItem::are_check_states_enabled(item)
+        && crate::button::template_has_state(item, "Checked")
+    {
+        let any_checked = {
+            let mut checked = false;
+            if let Some(items) = with_sub_data(item, |data| data.items.clone()) {
+                for index in 0..ItemCollection::size(&items) {
+                    if let Ok(Value::Object(entry)) = ItemCollection::get_at(&items, index)
+                        && is_assignable_from(
+                            TypeIndex(uno_meta::tables::TYPE_RADIOMENUFLYOUTITEM),
+                            entry.type_index(),
+                        )
+                        && crate::radio_menu_flyout_item::RadioMenuFlyoutItem::is_checked(&entry)
+                    {
+                        checked = true;
+                        break;
+                    }
+                }
+            }
+            checked
+        };
+        VisualStateManager::go_to_state(
+            item,
+            if any_checked { "Checked" } else { "Unchecked" },
+            use_transitions,
+        );
+    }
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem`.
+pub struct MenuFlyoutSubItem;
+
+impl MenuFlyoutSubItem {
+    /// The class vtable, for base chaining and activation by name.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &MENU_FLYOUT_SUB_ITEM_VTABLE
+    }
+
+    /// Creates an empty sub-menu item.
+    pub fn create() -> Strong<DependencyObject> {
+        create_menu_flyout_sub_item(TypeIndex(TYPE_MENUFLYOUTSUBITEM))
+    }
+
+    /// Whether `object` is a `MenuFlyoutSubItem`.
+    pub fn is_menu_flyout_sub_item(object: &DependencyObject) -> bool {
+        is_assignable_from(TypeIndex(TYPE_MENUFLYOUTSUBITEM), object.type_index())
+    }
+
+    /// `MenuFlyoutSubItem.Text` (empty when unset).
+    pub fn text(item: &DependencyObject) -> String {
+        match item.get_value(PropertyIndex(PROP_MENUFLYOUTSUBITEM_TEXT)) {
+            Value::Str(text) => text.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// Sets `MenuFlyoutSubItem.Text`.
+    pub fn set_text(item: &DependencyObject, text: &str) -> Result<(), PropertyError> {
+        item.set_value(PropertyIndex(PROP_MENUFLYOUTSUBITEM_TEXT), Value::Str(text.into()))
+    }
+
+    /// `MenuFlyoutSubItem.Icon`.
+    pub fn icon(item: &DependencyObject) -> Value {
+        item.get_value(PropertyIndex(PROP_MENUFLYOUTSUBITEM_ICON))
+    }
+
+    /// Sets `MenuFlyoutSubItem.Icon`.
+    pub fn set_icon(item: &DependencyObject, icon: Value) -> Result<(), PropertyError> {
+        item.set_value(PropertyIndex(PROP_MENUFLYOUTSUBITEM_ICON), icon)
+    }
+
+    /// `MenuFlyoutSubItem.Items`.
+    pub fn items(item: &DependencyObject) -> Strong<DependencyObject> {
+        with_sub_data(item, |data| data.items.clone())
+            .expect("a MenuFlyoutSubItem is created with its Items collection")
+    }
+
+    /// `MenuFlyoutSubItem.Open()`: opens the sub-menu.
+    pub fn open(item: &Strong<DependencyObject>) {
+        open(item);
+    }
+
+    /// `MenuFlyoutSubItem.Close()`: closes the sub-menu.
+    pub fn close(item: &Strong<DependencyObject>) {
+        close(item);
+    }
+
+    /// `MenuFlyoutSubItem.IsOpen`.
+    pub fn is_open(item: &DependencyObject) -> bool {
+        with_sub_data(item, |data| data.is_open).unwrap_or(false)
+    }
+
+    /// The sub-menu presenter once the popup has been created.
+    pub fn presenter(item: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        with_sub_data(item, |data| data.presenter.clone()).flatten()
+    }
+}
