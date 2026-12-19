@@ -1,0 +1,68 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/FlowLayoutCollectionChangeTests.mux.cs",
+  "blob": "57e26ca77e403446bdf68e45ed71ac44509a5f1d",
+  "tests": [
+    {
+      "name": "CanMoveItem",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "CanRemoveAndInsertItemsInRealizedRange",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "CanRemoveItemsAfterRealizedRange",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "CanRemoveItemsStartingBeforeRealizedRangeAsync",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "CanRemoveItemsStartingInRealizedRange",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "CanReplaceSingleItem",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "CollectionChangeWithoutLayoutStateDoesNotThrow",
+      "disposition": "ported"
+    },
+    {
+      "name": "EnsureReplaceOfAnchorDoesNotResetAllContainers",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "ReplaceMultipleItems",
+      "disposition": "n/a:ignored upstream ([Ignore]) and the body throws NotImplementedException (work item 9738020)"
+    },
+    {
+      "name": "ValidateClear",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "ValidateInserts",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "ValidateRegularResets",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "ValidateSentinelsDuringInserts",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "ValidateStableResets",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater hosts the repeater in a 200 x 200 ItemsRepeaterScrollHost)"
+    },
+    {
+      "name": "VerifyElement0OwnershipInUniformGridLayout",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (SetupRepeater); also compiled out upstream (#if false)"
+    }
+  ]
+}

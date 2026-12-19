@@ -18,27 +18,27 @@
     },
     {
       "name": "ValidateStackLayoutDisabledVirtualizationWithItemsRepeater",
-      "disposition": "awaiting:07-31:needs StackLayout and ScrollViewer"
+      "disposition": "awaiting:07-30:needs the ScrollViewer the upstream body hosts the non-virtualizing StackLayout repeater in"
     },
     {
       "name": "VerifyItemsRepeaterNullLayoutIsTreatedAsStackLayout",
-      "disposition": "awaiting:07-31:needs the default StackLayout and UniformGridLayout"
+      "disposition": "ported"
     },
     {
       "name": "VerifyStackLayoutAlignment",
-      "disposition": "awaiting:07-31:needs the default StackLayout layout pass"
+      "disposition": "n/a:expects the post-pin WinUI StackLayout provisional arrange size (the desired size); at winui@14364e6c the minor size is max(available, desired), so the repeater fills the 400 px border and its origin stays 0 (also [Ignore] upstream, uno#8261)"
     },
     {
       "name": "VerifyStackLayoutCycleShortcut",
-      "disposition": "awaiting:07-31:needs StackLayout (MockStackLayout subclass) and DataTemplate"
+      "disposition": "ported"
     },
     {
       "name": "VerifyUniformGridLayoutDoesntCrashWhenTryingToScrollToEnd",
-      "disposition": "awaiting:07-31:needs UniformGridLayout and ScrollViewer.ChangeView"
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView to scroll a UniformGridLayout repeater to its end"
     },
     {
       "name": "VerifyUniformGridLayoutDoesntHangWhenTryingToScrollToStart",
-      "disposition": "awaiting:07-31:needs UniformGridLayout and ScrollViewer with a nested repeater"
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView over a nested repeater"
     }
   ]
 }
