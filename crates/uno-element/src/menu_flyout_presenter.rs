@@ -76,7 +76,7 @@ struct PresenterData {
     contains_toggle_items: bool,
     contains_icon_items: bool,
     contains_items_with_keyboard_accelerator_text: bool,
-    scroll_viewer: Option<Strong<DependencyObject>>,
+    scroll_viewer: Option<Weak<DependencyObject>>,
     is_sub_presenter: bool,
     sub_presenter: Option<Weak<DependencyObject>>,
     depth: u32,
@@ -329,7 +329,9 @@ pub(crate) fn update_template_settings(presenter: &Strong<DependencyObject>) {
 
 fn presenter_on_apply_template(presenter: &Strong<DependencyObject>) {
     let scroll_viewer = Control::get_template_child(presenter, "MenuFlyoutPresenterScrollViewer");
-    with_data_mut(presenter, |data| data.scroll_viewer = scroll_viewer);
+    with_data_mut(presenter, |data| {
+        data.scroll_viewer = scroll_viewer.map(|viewer| viewer.downgrade());
+    });
     update_template_settings(presenter);
 }
 

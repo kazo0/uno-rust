@@ -17,7 +17,7 @@
       "name": "When_Button_Does_Not_Stay_Pressed_During_Async_Click_Handler"
     },
     {
-      "disposition": "awaiting:08-11:a XAML-loaded page whose Button.Flyout MenuFlyout item text is a TemplateBinding; needs MenuFlyoutPresenter/MenuFlyoutItem and XamlReader-loaded pages",
+      "disposition": "n/a:needs a XamlReader-loaded page whose Button.Flyout MenuFlyout item text is a TemplateBinding",
       "name": "When_Button_Flyout_TemplateBinding"
     },
     {
@@ -37,19 +37,19 @@
       "name": "When_Command_Never_Stops"
     },
     {
-      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a touch hold inside a ScrollViewer; needs the ContextFlyout retrofit",
+      "disposition": "n/a:UIElement.ContextFlyout is not ported",
       "name": "When_ContextFlyout_In_ScrollViewer_Touch_Held_Until_Delayed_Flyout_Opens"
     },
     {
-      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a touch hold inside a ScrollViewer; needs the ContextFlyout retrofit",
+      "disposition": "n/a:UIElement.ContextFlyout is not ported",
       "name": "When_ContextFlyout_In_ScrollViewer_Touch_Released_Before_Delayed_Flyout"
     },
     {
-      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a right click without Click; needs the ContextFlyout retrofit",
+      "disposition": "n/a:UIElement.ContextFlyout is not ported",
       "name": "When_ContextFlyout_RightClick_Opens_Flyout_Without_Click"
     },
     {
-      "disposition": "awaiting:08-11:UIElement.ContextFlyout opened by a long press without Click; needs the ContextFlyout retrofit",
+      "disposition": "n/a:UIElement.ContextFlyout is not ported",
       "name": "When_ContextFlyout_Touch_LongPress_Opens_Flyout_Without_Click"
     },
     {

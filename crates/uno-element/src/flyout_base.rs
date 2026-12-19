@@ -136,11 +136,15 @@ pub(crate) struct FlyoutBaseState {
     is_open: bool,
     /// `m_inputDeviceTypeUsedToOpen` (`MenuFlyout`): 0 None until a host records the device.
     pub(crate) input_device_type_used_to_open: i64,
-    /// `FlyoutBase.XamlRoot`: set from the placement target on show.
-    xaml_root: Option<crate::xaml_root::XamlRoot>,
+    /// `FlyoutBase.XamlRoot`: set from the placement target on show (weak: the flyout must not
+    /// keep the content root alive).
+    xaml_root: Option<std::rc::Weak<crate::content_root::ContentRootState>>,
     /// The logical owner for a `Button.Flyout` (WinUI `LogicalChild` metadata), for `XamlRoot`
     /// resolution before the flyout is shown.
     attached_owner: Option<Weak<DependencyObject>>,
+    /// `MenuFlyout.Items` (a `MenuFlyoutItemBaseCollection` the API model does not carry as a
+    /// type): owned by the flyout and released with it.
+    menu_items: Option<Strong<DependencyObject>>,
 }
 
 impl Default for FlyoutBaseState {
@@ -169,6 +173,7 @@ impl Default for FlyoutBaseState {
             input_device_type_used_to_open: 0,
             xaml_root: None,
             attached_owner: None,
+            menu_items: None,
         }
     }
 }
@@ -202,14 +207,19 @@ pub(crate) fn flyout_base_drain_class_data(
     object: &DependencyObject,
     out: &mut Vec<Strong<DependencyObject>>,
 ) {
-    let (popup, presenter) = object
-        .class_data_mut::<FlyoutBaseState, _>(|state| (state.popup.take(), state.presenter.take()))
-        .unwrap_or((None, None));
+    let (popup, presenter, items) = object
+        .class_data_mut::<FlyoutBaseState, _>(|state| {
+            (state.popup.take(), state.presenter.take(), state.menu_items.take())
+        })
+        .unwrap_or((None, None, None));
     if let Some(popup) = popup {
         out.push(popup);
     }
     if let Some(presenter) = presenter {
         out.push(presenter);
+    }
+    if let Some(items) = items {
+        out.push(items);
     }
 }
 
@@ -741,7 +751,11 @@ fn show_at_impl(
     }
     // `XamlRoot = placementTarget?.XamlRoot` (Uno FlyoutBase.cs ShowAtCore), set before Opening.
     let target_xaml_root = UIElement::xaml_root(target);
-    state_mut(flyout, |state| state.xaml_root = target_xaml_root);
+    state_mut(flyout, |state| {
+        state.xaml_root = target_xaml_root
+            .as_ref()
+            .map(|root| std::rc::Rc::downgrade(root.state()));
+    });
 
     // `ShowAtWithOptionsImpl`: the placement override applies only to this show.
     let has_override = options.placement != flyout_base_placement::PLACEMENT_AUTO;
@@ -956,7 +970,10 @@ pub fn hide(flyout: &Strong<DependencyObject>) {
 /// `FlyoutBase.XamlRoot`: the root of the placement target the flyout is shown against (or the
 /// logical owner for a `Button.Flyout` before it is shown).
 pub fn xaml_root(flyout: &DependencyObject) -> Option<crate::xaml_root::XamlRoot> {
-    let stored = state(flyout, |state| state.xaml_root.clone()).flatten();
+    let stored = state(flyout, |state| state.xaml_root.clone())
+        .flatten()
+        .and_then(|weak| weak.upgrade())
+        .map(crate::xaml_root::XamlRoot::from_state);
     if stored.is_some() {
         return stored;
     }
@@ -974,6 +991,19 @@ pub(crate) fn set_attached_owner(
     state_mut(flyout, |state| {
         state.attached_owner = owner.map(|owner| owner.downgrade());
     });
+}
+
+/// Sets `MenuFlyout.Items` (the flyout owns the collection).
+pub(crate) fn set_menu_items(
+    flyout: &DependencyObject,
+    items: Option<Strong<DependencyObject>>,
+) {
+    state_mut(flyout, |state| state.menu_items = items);
+}
+
+/// `MenuFlyout.Items`, while the flyout is alive.
+pub(crate) fn menu_items(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    state(flyout, |state| state.menu_items.clone()).flatten()
 }
 
 /// `MenuFlyout.InputDeviceTypeUsedToOpen` (0 = None; no device tracking yet).

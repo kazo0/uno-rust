@@ -45,7 +45,7 @@
       "name": "When_Focused_TextBlock_Is_Removed_Should_Not_Remain_Focused"
     },
     {
-      "disposition": "awaiting:08-11:needs MenuFlyoutItem and Button.Flyout",
+      "disposition": "ported",
       "name": "When_MenuFlyout_Item_Is_Closed_Should_Not_Accept_Focus"
     }
   ]

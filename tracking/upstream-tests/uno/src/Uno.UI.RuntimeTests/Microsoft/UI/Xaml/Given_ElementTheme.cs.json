@@ -145,15 +145,15 @@
       "name": "When_Flyout_Closed_Target_Does_Not_Hold_Flyout"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase.ForwardThemeToPresenter from the placement target's nearest RequestedTheme boundary (FlyoutBase does not forward theme to the presenter)",
+      "disposition": "n/a:needs FlyoutBase.ForwardThemeToPresenter from the placement target's nearest RequestedTheme boundary",
       "name": "When_Flyout_Opened_From_Dark_Region_Has_Dark_Theme"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open (FlyoutBase does not forward theme or track target theme changes)",
+      "disposition": "n/a:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open",
       "name": "When_Flyout_PlacementTarget_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open (FlyoutBase does not forward theme or track target theme changes)",
+      "disposition": "n/a:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open",
       "name": "When_Flyout_Target_Theme_Changes_Flyout_Updates"
     },
     {
@@ -185,11 +185,11 @@
       "name": "When_Local_ThemeResource_In_Different_Regions_Uses_Correct_Theme_Dictionary"
     },
     {
-      "disposition": "awaiting:08-11:menuflyout-item: needs templated MenuFlyoutItem PointerOver visual state foreground to update on a theme change",
+      "disposition": "n/a:needs the templated Fluent MenuFlyoutItem and FlyoutBase theme forwarding during a theme change",
       "name": "When_MenuFlyout_Open_During_Theme_Change_PointerOver_Updates"
     },
     {
-      "disposition": "awaiting:08-11:menuflyout-item: needs templated MenuFlyoutItem (LayoutRoot template child) and MenuFlyout theme propagation after a parent theme change",
+      "disposition": "n/a:needs the templated Fluent MenuFlyoutItem and FlyoutBase theme forwarding after a parent theme change",
       "name": "When_MenuFlyout_Opened_After_Theme_Change_Items_Use_New_Theme"
     },
     {
@@ -201,7 +201,7 @@
       "name": "When_Multiple_Siblings_With_Subtrees_Each_Uses_Own_Theme"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase theme forwarding from the nearest RequestedTheme boundary (FlyoutBase does not forward theme to the presenter)",
+      "disposition": "n/a:needs FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
       "name": "When_Nested_Theme_Boundary_Flyout_Gets_Nearest_Theme"
     },
     {

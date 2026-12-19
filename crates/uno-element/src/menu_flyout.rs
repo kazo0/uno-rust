@@ -60,35 +60,10 @@ pub(crate) static MENU_FLYOUT_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-thread_local! {
-    /// `MenuFlyout.Items`: the `MenuFlyoutItemBaseCollection` per flyout, keyed by identity.
-    /// The API model declares `MenuFlyout.Items` as `MenuFlyoutItemBaseCollection`, a type not
-    /// in the model (`VALUE_KIND_NAMED`), so the collection is kept in control state rather
-    /// than the property store (tracking/deviations/08-11-menu-flyout.md).
-    static MENU_FLYOUT_ITEMS: std::cell::RefCell<Vec<(Weak<DependencyObject>, Strong<DependencyObject>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-fn register_menu_flyout_items(flyout: &Strong<DependencyObject>) {
-    let items = ItemCollection::create();
-    MENU_FLYOUT_ITEMS.with(|list| {
-        list.borrow_mut().push((flyout.downgrade(), items));
-    });
-}
-
-fn menu_flyout_items(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    MENU_FLYOUT_ITEMS.with(|list| {
-        let mut list = list.borrow_mut();
-        list.retain(|(weak, _)| weak.upgrade().is_some());
-        list.iter()
-            .find(|(weak, _)| weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, flyout)))
-            .map(|(_, items)| items.clone())
-    })
-}
-
 fn create_menu_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
     let flyout = create_flyout_base_with(type_index, &MENU_FLYOUT_VTABLE);
-    register_menu_flyout_items(&flyout);
+    // `MenuFlyout.Items`: a `MenuFlyoutItemBaseCollection` (not a model type) owned by the flyout.
+    crate::flyout_base::set_menu_items(&flyout, Some(ItemCollection::create()));
     // Class handlers run before app handlers added later: `OnOpening` fills the presenter
     // before the `Opening` event is raised, and `OnClosed` clears it before `Closed` is raised.
     events::add_handler_record(
@@ -151,7 +126,7 @@ extern "C" fn menu_flyout_on_opening(
     let Some(presenter) = crate::flyout_base::presenter(&flyout) else { return };
     MenuFlyoutPresenter::set_parent_flyout(&presenter, Some(&flyout));
     MenuFlyoutPresenter::update_template_settings(&presenter);
-    if let Some(items) = menu_flyout_items(&flyout) {
+    if let Some(items) = crate::flyout_base::menu_items(&flyout) {
         let _ = ItemsControl::set_items_source(&presenter, Value::Object(items));
     }
 }
@@ -205,7 +180,7 @@ impl MenuFlyout {
 
     /// `MenuFlyout.Items`: the `MenuFlyoutItemBase` collection.
     pub fn items(flyout: &DependencyObject) -> Strong<DependencyObject> {
-        menu_flyout_items(flyout)
+        crate::flyout_base::menu_items(flyout)
             .expect("a MenuFlyout is created with its Items collection")
     }
 

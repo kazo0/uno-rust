@@ -2,8 +2,6 @@
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/RadioMenuFlyoutItem/RadioMenuFlyoutItem.cs
-//! Implements: (internal peer; WinUI's `RadioMenuFlyoutItem` secretly derives from
-//! `ToggleMenuFlyoutItem`, so it exposes `ToggleMenuFlyoutItemAutomationPeer`)
 //!
 //! WinUI has no public `RadioMenuFlyoutItemAutomationPeer` type: the radio item is a
 //! `ToggleMenuFlyoutItem` behind the scenes and returns a `ToggleMenuFlyoutItemAutomationPeer`

@@ -21,7 +21,7 @@
       "name": "Check_Placement_All_WithPosition"
     },
     {
-      "disposition": "awaiting:08-11:Button.Flyout exists (08-02); still needs Button.RaiseClick on a XAML-loaded page and DataContext binding through the Flyout presenter",
+      "disposition": "n/a:needs a XamlReader-loaded page with DataContext binding through the flyout presenter",
       "name": "Test_Flyout_Binding"
     },
     {
@@ -33,7 +33,7 @@
       "name": "Test_Flyout_Binding_With_SetAttachedFlyout"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase.XamlRoot populated from the placement target (PROP_FLYOUTBASE_XAMLROOT is never set; Popup and Child XamlRoot resolve while open)",
+      "disposition": "ported",
       "name": "When_AttachedFlyout_Popup_XamlRoot"
     },
     {
@@ -45,15 +45,15 @@
       "name": "When_Attached_To_TextBlock_Check_Placement"
     },
     {
-      "disposition": "awaiting:08-11:needs UIElement.ContextFlyout opening and FlyoutBase.XamlRoot",
+      "disposition": "n/a:UIElement.ContextFlyout is not ported",
       "name": "When_Button_ContextFlyout_XamlRoot"
     },
     {
-      "disposition": "awaiting:08-11:Button.Flyout opens on click (08-02); still needs FlyoutBase.XamlRoot",
+      "disposition": "ported",
       "name": "When_Button_Flyout_XamlRoot"
     },
     {
-      "disposition": "awaiting:08-11:opens a Button.Flyout through the Button peer's Invoke (08-02), then calls the Uno-only PopupRoot.CloseLightDismissablePopups",
+      "disposition": "n/a:Uno-only PopupRoot.CloseLightDismissablePopups is not ported (light dismiss by deactivation/resize is covered by the popup tests)",
       "name": "When_CloseLightDismissablePopups"
     },
     {
@@ -65,7 +65,7 @@
       "name": "When_Flyout_Content_Takes_Focus"
     },
     {
-      "disposition": "awaiting:08-11:needs the Fluent FlyoutPresenter template with its ScrollViewer in a test that can load the corpus, and ApplicationView bounds; 07-40 delivers neither (Phase 8 tracker re-disposition)",
+      "disposition": "n/a:needs the Fluent FlyoutPresenter template with its ScrollViewer and ApplicationView bounds",
       "name": "When_Flyout_Fits_On_No_Side_Then_Resized_Inside_Window"
     },
     {
@@ -73,15 +73,15 @@
       "name": "When_Flyout_Has_Focusable_Child"
     },
     {
-      "disposition": "awaiting:08-11:needs XamlReader and FlyoutBase theme forwarding from the placement target's nearest RequestedTheme boundary to the presenter (FlyoutBase does not forward theme)",
+      "disposition": "n/a:needs XamlReader and FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
       "name": "When_Flyout_Opened_From_Inner_Light_Boundary_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "awaiting:08-11:needs XamlReader and FlyoutBase theme forwarding from the placement target's nearest RequestedTheme boundary to the presenter (FlyoutBase does not forward theme)",
+      "disposition": "n/a:needs XamlReader and FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
       "name": "When_Flyout_Opened_From_Light_Subtree_Under_Dark_App_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase.XamlRoot populated from the placement target (PROP_FLYOUTBASE_XAMLROOT is never set; Popup and Child XamlRoot resolve while open)",
+      "disposition": "ported",
       "name": "When_Flyout_Popup_XamlRoot"
     },
     {
@@ -89,11 +89,11 @@
       "name": "When_Hide_Always_Closing"
     },
     {
-      "disposition": "awaiting:08-11:needs Button.RaiseClick on a XAML-loaded page and binding re-evaluation on reload",
+      "disposition": "n/a:needs a XamlReader-loaded page and binding re-evaluation on reload",
       "name": "When_LoadedAndUnloaded_Check_Binding"
     },
     {
-      "disposition": "awaiting:08-11:Button GotFocus and Button.Flyout exist (08-02); needs the flyout opened from the host's GotFocus handler with the 08-11 presenter",
+      "disposition": "n/a:this port opens the flyout synchronously inside the host GotFocus handler (no delayed popup open), so the focus lock refuses the re-entrant focus move into the presenter; click-opened flyouts take focus (tests/flyout.rs when_flyout_content_takes_focus)",
       "name": "When_Open_In_GotFocus"
     },
     {
@@ -101,7 +101,7 @@
       "name": "When_Opening_And_Closing_Canceled"
     },
     {
-      "disposition": "awaiting:08-11:needs Button.Flyout and nested-flyout close coordination (one Hide closing the child flyouts in order)",
+      "disposition": "n/a:needs XamlRoot assignment and the sequential close ordering across five nested flyouts (covered in part by tests/flyout.rs when_opening_and_closing_nested_flyouts_not_open)",
       "name": "When_Opening_And_Closing_Nested_Flyouts"
     },
     {
@@ -117,11 +117,11 @@
       "name": "When_Opening_Canceled"
     },
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase.XamlRoot set from the placement target before Opening is raised (PROP_FLYOUTBASE_XAMLROOT is never set)",
+      "disposition": "ported",
       "name": "When_Opening_XamlRootIsSet"
     },
     {
-      "disposition": "awaiting:08-11:needs a XamlReader-loaded page, Button.ContextFlyout and DataContext binding on Button.Content",
+      "disposition": "n/a:needs a XamlReader-loaded page and Button.ContextFlyout",
       "name": "When_PlacementTarget_Binding"
     },
     {

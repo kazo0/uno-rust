@@ -509,7 +509,9 @@ fn detach_can_execute_changed(item: &DependencyObject) {
     else {
         return;
     };
-    COMMAND_SUBSCRIBERS.with(|subscribers| subscribers.borrow_mut().remove(&key));
+    let _ = COMMAND_SUBSCRIBERS.try_with(|subscribers| {
+        subscribers.borrow_mut().remove(&key);
+    });
     if let Some(command) = command.upgrade() {
         events::remove_handler_record(&command, token);
     }
@@ -546,9 +548,10 @@ extern "C" fn on_can_execute_changed(
     _args: &mut RoutedEventArgs,
 ) {
     let key = ctx as usize;
-    let item = COMMAND_SUBSCRIBERS.with(|subscribers| {
-        subscribers.borrow().get(&key).and_then(Weak::upgrade)
-    });
+    let item = COMMAND_SUBSCRIBERS
+        .try_with(|subscribers| subscribers.borrow().get(&key).and_then(Weak::upgrade))
+        .ok()
+        .flatten();
     if let Some(item) = item {
         update_can_execute(&item);
     }

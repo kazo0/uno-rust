@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-11:needs FlyoutBase.AllowFocusWhenDisabled and live propagation of AllowFocusOnInteraction/AllowFocusWhenDisabled through the presenter to content (Phase 5 forwards AllowFocusOnInteraction to the presenter at open only)",
+      "disposition": "ported",
       "name": "When_Focus_Properties_Set_On_Flyout_Propagate_To_Content"
     },
     {
-      "disposition": "awaiting:08-11:needs AllowFocusWhenDisabled on the flyout's internal popup (Uno-only test reading flyout._popup)",
+      "disposition": "n/a:Uno-only internal _popup; Popup is not a FrameworkElement in the API model (no AllowFocusOnInteraction/AllowFocusWhenDisabled properties)",
       "name": "When_Focus_Properties_Set_On_Flyout_Propagate_To_Popup"
     }
   ]

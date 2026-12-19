@@ -21,11 +21,11 @@ use uno_base::Strong;
 use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, PATTERN_TOGGLE, invoke, toggle};
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::{
-    Border, Control, ControlTemplate, FlyoutBase, FocusManager, Grid, ItemsControl, ItemsPresenter,
-    MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutPresenter, MenuFlyoutSeparator,
-    MenuFlyoutSubItem, Popup, RadioMenuFlyoutItem, RoutedEventArgs, SymbolIcon, TemplateContext,
-    TemplateFactory, TextBlock, ToggleMenuFlyoutItem, UIElement, VisualState, VisualStateGroup,
-    VisualStateManager, is_live, window_input,
+    Border, Button, ButtonBase, Control, ControlTemplate, Flyout, FlyoutBase, FocusManager, FocusState, Grid,
+    ItemsControl, ItemsPresenter, MenuFlyout, MenuFlyoutItem, MenuFlyoutItemBase,
+    MenuFlyoutPresenter, MenuFlyoutSeparator, MenuFlyoutSubItem, Popup, RadioMenuFlyoutItem,
+    RoutedEventArgs, SymbolIcon, TemplateContext, TemplateFactory, TextBlock, ToggleMenuFlyoutItem,
+    UIElement, VisualState, VisualStateGroup, VisualStateManager, is_live, window_input,
 };
 use uno_element::item_collection::ItemCollection;
 use uno_host::input_event::{InputEvent, InputKind};
@@ -587,5 +587,282 @@ fn when_menu_flyout_sub_item_should_have_correct_placement() {
         cx + cw
     );
     MenuFlyoutSubItem::close(&sub);
+    FlyoutBase::hide(&menu);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 3: Flyout/MenuFlyout placement and property propagation, XamlRoot, ported rows
+// ---------------------------------------------------------------------------------------------
+
+/// Ported from Uno `Given_FlowDirection.When_MenuFlyout_Opened_From_RTL_Target`: the target's
+/// RightToLeft flow direction reaches the presenter and the item.
+#[test]
+fn when_menu_flyout_opened_from_rtl_target() {
+    let (root, target, menu) = menu_with_target();
+    support::set_enum(
+        &target,
+        uno_meta::tables::PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+        1,
+    );
+    let item = menu_item("Item");
+    add_item(&menu, &item);
+
+    FlyoutBase::show_at(&menu, &target).expect("ShowAt");
+    root.layout().expect("layout");
+
+    let presenter = presenter_of(&root);
+    assert_eq!(
+        presenter.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1),
+        "the presenter forwards the target's RightToLeft flow direction"
+    );
+    assert_eq!(
+        item.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+        Value::Enum(1),
+        "the item inherits the presenter's RightToLeft flow direction"
+    );
+    FlyoutBase::hide(&menu);
+}
+
+/// Ported from Uno `Given_FocusManager_DetachedElements.When_MenuFlyout_Item_Is_Closed_Should_Not_Accept_Focus`:
+/// after the menu closes the item is out of the live tree and cannot take focus.
+#[test]
+fn when_menu_flyout_item_is_closed_should_not_accept_focus() {
+    let root = window();
+    let grid = Grid::create();
+    let owner = Button::create();
+    support::set_f64(&owner, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&owner, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&grid, &owner);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let menu = MenuFlyout::create();
+    let item = menu_item("Item");
+    add_item(&menu, &item);
+    FlyoutBase::show_at(&menu, &owner).expect("ShowAt");
+    root.layout().expect("layout");
+    assert!(is_live(&item));
+
+    FlyoutBase::hide(&menu);
+    root.layout().expect("layout");
+    assert!(!is_live(&item), "closing detaches the item from the live tree");
+    assert!(uno_element::focus_manager::focus_element(
+        &owner,
+        FocusState::Programmatic
+    ));
+    assert!(!UIElement::focus(&item, FocusState::Programmatic));
+    assert!(
+        focused(&root).is_some_and(|element| element.ptr_eq(&owner)),
+        "focus stays on the owner"
+    );
+}
+
+/// Ported from Uno `Given_Flyout.When_Opening_XamlRootIsSet`: the flyout's `XamlRoot` is the
+/// placement target's before `Opening` is raised.
+#[test]
+fn when_opening_xaml_root_is_set() {
+    let root = window();
+    let grid = Grid::create();
+    let host = Button::create();
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = Flyout::create();
+    let flyout_slot = flyout.clone();
+    thread_local! {
+        static CAPTURED_XAML_ROOT: RefCell<Option<uno_element::xaml_root::XamlRoot>> = const { RefCell::new(None) };
+    }
+    CAPTURED_XAML_ROOT.with(|slot| *slot.borrow_mut() = None);
+    extern "C" fn capture_opening_xaml_root(
+        _ctx: *mut c_void,
+        sender: &DependencyObject,
+        _args: &mut RoutedEventArgs,
+    ) {
+        CAPTURED_XAML_ROOT.with(|slot| *slot.borrow_mut() = FlyoutBase::xaml_root(sender));
+    }
+    add_handler_record(
+        &flyout_slot,
+        EventIndex(uno_meta::tables::EVENT_FLYOUTBASE_OPENING),
+        capture_opening_xaml_root,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+
+    FlyoutBase::show_at(&flyout, &host).expect("ShowAt");
+    let captured = CAPTURED_XAML_ROOT.with(|slot| slot.borrow().clone());
+    let host_root = UIElement::xaml_root(&host).expect("host is in a root");
+    assert!(captured == Some(host_root), "Opening sees the target's XamlRoot");
+    FlyoutBase::hide(&flyout);
+}
+
+/// Ported from Uno `Given_Flyout.When_Button_Flyout_XamlRoot`: a `Button.Flyout` resolves the
+/// button's `XamlRoot` before it is shown.
+#[test]
+fn when_button_flyout_xaml_root() {
+    let root = window();
+    let grid = Grid::create();
+    let host = Button::create();
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = Flyout::create();
+    host.set_value(PropertyIndex(uno_meta::tables::PROP_BUTTON_FLYOUT), Value::Object(flyout.clone()))
+        .expect("Button.Flyout");
+    assert!(
+        FlyoutBase::xaml_root(&flyout) == UIElement::xaml_root(&host),
+        "the Button.Flyout owner's XamlRoot"
+    );
+}
+
+/// Ported from Uno `Given_Flyout.When_Flyout_Popup_XamlRoot`: the flyout, its popup and the
+/// popup's child all report the target's `XamlRoot` while open.
+#[test]
+fn when_flyout_popup_xaml_root() {
+    let root = window();
+    let grid = Grid::create();
+    let host = Button::create();
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let content = Button::create();
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(content)).expect("Content");
+    FlyoutBase::show_at(&flyout, &host).expect("ShowAt");
+    root.layout().expect("layout");
+
+    let host_root = UIElement::xaml_root(&host).expect("host root");
+    let popups = open_popups(&root);
+    assert_eq!(popups.len(), 1);
+    let child = Popup::child(&popups[0]).expect("presenter");
+    assert!(FlyoutBase::xaml_root(&flyout) == Some(host_root.clone()));
+    assert!(UIElement::xaml_root(&popups[0]) == Some(host_root.clone()));
+    assert!(UIElement::xaml_root(&child) == Some(host_root));
+    FlyoutBase::hide(&flyout);
+}
+
+/// Ported from Uno `Given_Flyout.When_AttachedFlyout_Popup_XamlRoot`: an attached flyout has no
+/// `XamlRoot` until it is shown, then reports the target's on the flyout, popup and child.
+#[test]
+fn when_attached_flyout_popup_xaml_root() {
+    let root = window();
+    let grid = Grid::create();
+    let host = Button::create();
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(Button::create())).expect("Content");
+    FlyoutBase::set_attached_flyout(&host, Some(&flyout)).expect("SetAttachedFlyout");
+    assert!(
+        FlyoutBase::xaml_root(&flyout).is_none(),
+        "an attached flyout is not a logical child: no XamlRoot before show"
+    );
+
+    FlyoutBase::show_attached_flyout(&host);
+    root.layout().expect("layout");
+    let host_root = UIElement::xaml_root(&host).expect("host root");
+    let popups = open_popups(&root);
+    assert_eq!(popups.len(), 1);
+    let child = Popup::child(&popups[0]).expect("presenter");
+    assert!(FlyoutBase::xaml_root(&flyout) == Some(host_root.clone()));
+    assert!(UIElement::xaml_root(&popups[0]) == Some(host_root.clone()));
+    assert!(UIElement::xaml_root(&child) == Some(host_root));
+    FlyoutBase::hide(&flyout);
+}
+
+/// Ported from Uno `Given_Flyout_PropertyPropagation.When_Focus_Properties_Set_On_Flyout_Propagate_To_Content`:
+/// the flyout's `AllowFocusOnInteraction`/`AllowFocusWhenDisabled` reach the content at open and
+/// on later changes (inherited properties on the presenter).
+#[test]
+fn when_focus_properties_set_on_flyout_propagate_to_content() {
+    let root = window();
+    let grid = Grid::create();
+    let host = Button::create();
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&host, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&grid, &host);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let sut = Button::create();
+    let content = Grid::create();
+    support::append_child(&content, &sut);
+    let flyout = Flyout::create();
+    FlyoutBase::set_allow_focus_on_interaction(&flyout, false).expect("AllowFocusOnInteraction");
+    FlyoutBase::set_allow_focus_when_disabled(&flyout, true).expect("AllowFocusWhenDisabled");
+    Flyout::set_content(&flyout, Value::Object(content)).expect("Content");
+
+    FlyoutBase::show_at(&flyout, &host).expect("ShowAt");
+    root.layout().expect("layout");
+    let allow_interaction = PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION);
+    let allow_disabled = PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED);
+    assert_eq!(sut.get_value(allow_interaction), Value::Bool(false), "AllowFocusOnInteraction=false reaches the content");
+    assert_eq!(sut.get_value(allow_disabled), Value::Bool(true), "AllowFocusWhenDisabled=true reaches the content");
+
+    FlyoutBase::set_allow_focus_on_interaction(&flyout, true).expect("AllowFocusOnInteraction");
+    FlyoutBase::set_allow_focus_when_disabled(&flyout, false).expect("AllowFocusWhenDisabled");
+    assert_eq!(sut.get_value(allow_interaction), Value::Bool(true), "live AllowFocusOnInteraction propagation");
+    assert_eq!(sut.get_value(allow_disabled), Value::Bool(false), "live AllowFocusWhenDisabled propagation");
+    FlyoutBase::hide(&flyout);
+}
+
+/// Ported from Uno `Given_VisualTreeHelper.OpenPopups_MenuFlyout_HitTest`: the open menu's
+/// presenter is found by a hit test at an item's centre.
+#[test]
+fn open_popups_menu_flyout_hit_test() {
+    let root = window();
+    let grid = Grid::create();
+    let button = Button::create();
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&grid, &button);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let menu = MenuFlyout::create();
+    let item = menu_item("QweQweQwe QweQweQwe");
+    support::set_f64(&item, PROP_FRAMEWORKELEMENT_WIDTH, 120.0);
+    support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, 24.0);
+    add_item(&menu, &item);
+    button
+        .set_value(PropertyIndex(uno_meta::tables::PROP_BUTTON_FLYOUT), Value::Object(menu.clone()))
+        .expect("Button.Flyout");
+    ButtonBase::programmatic_click(&button);
+    root.layout().expect("layout");
+
+    let popup = open_popups(&root)
+        .into_iter()
+        .find(|popup| {
+            Popup::child(popup).is_some_and(|child| MenuFlyoutPresenter::is_menu_flyout_presenter(&child))
+        })
+        .expect("the MenuFlyout's popup");
+    let presenter = Popup::child(&popup).expect("presenter");
+    let matrix = UIElement::transform_to_visual(&item, None);
+    let size = UIElement::render_size(&item);
+    let center = uno_types::Point {
+        x: matrix.offset_x + f64::from(size.width) / 2.0,
+        y: matrix.offset_y + f64::from(size.height) / 2.0,
+    };
+    let matches = uno_element::VisualTreeHelper::find_elements_in_host_coordinates_point(
+        center,
+        &presenter,
+        true,
+    );
+    assert!(
+        matches.iter().any(|element| element.ptr_eq(&presenter)),
+        "the hit test finds the presenter at the item's centre"
+    );
     FlyoutBase::hide(&menu);
 }

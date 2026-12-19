@@ -4,7 +4,6 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutSubItemAutomationPeer_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Automation/Peers/MenuFlyoutSubItemAutomationPeer.cs
-//! Implements: (internal peer; XamlOM declares no public `MenuFlyoutSubItemAutomationPeer`)
 //!
 //! The vtable borrows the `FrameworkElementAutomationPeer` TypeIndex and is never registered
 //! (the internal-peer precedent). `GetPatternCore` returns the peer for
