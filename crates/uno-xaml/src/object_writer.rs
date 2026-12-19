@@ -516,6 +516,11 @@ fn apply_members(
             // A template instance is built from a validated recipe; a member that still fails
             // (an unresolved resource) is reported and the rest of the tree is built.
             Err(error) if env.template_mode() => record_deferred_error(error),
+            // Embedded theme data (`drop_unresolved_entries`): an entry whose member names a
+            // resource dropped with an unported type (NavigationView's PaneToggleButtonStyle
+            // setter, whose style names the deferred AnimatedIcon) keeps its other members
+            // instead of failing the whole entry.
+            Err(error) if env.doc.drop_unresolved_entries => record_deferred_error(error),
             result => result?,
         }
     }

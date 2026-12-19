@@ -1,0 +1,68 @@
+{
+  "blob": "a734a05b1a40dca0c39bf5e3d790d7ff3abe3714",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:back-button style metrics live in Fluent NavigationBackButton_themeresources, dropped from the merged corpus with the deferred-v2 AnimatedIcon; no style metrics to assert here",
+      "name": "When_BackButtonVisible_Matches_WinUI_Metrics"
+    },
+    {
+      "disposition": "n/a:Fluent template layout clipping with NavigationViewContentMargin resources; not applicable to the code-built test template",
+      "name": "When_BackButtonVisible_PaneToggleButton_Not_Clipped"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CompactPaneLength_Changed_PaneToggleButton_Updates"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsBackButtonVisible_Toggled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MenuItem_Removed_Then_Not_Rooted_By_SplitView"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MenuItems_Removed_While_Selected_Does_Not_Throw"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NegativePaneLength_Set_Via_SetValue_Coerced_To_Zero"
+    },
+    {
+      "disposition": "n/a:Uno input-injector recovery for a lost PointerCaptureLost; the port clears pressed state on cancel/capture-lost and tracks no pointer id",
+      "name": "When_NewTouchPointer_Recovers_Stale_Pressed_State"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pane_Reopened_After_Close_Expanded_State_Restored"
+    },
+    {
+      "disposition": "n/a:asserts the AnimatedIcon toggle glyph colour across theme flips; AnimatedIcon is deferred-v2 (REND-05)",
+      "name": "When_SelectedItem_Set_Before_Load_And_Theme_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Selection_Changes_Between_Items_Indicator_Animation_Does_Not_Throw"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SplitView_CompactPaneLength_Changes_Then_MenuItem_Follows"
+    },
+    {
+      "disposition": "n/a:RenderTargetBitmap screenshot pixel assertion over a XAML-loaded theme style",
+      "name": "When_Theme_Changes_NVItem_Foreground"
+    },
+    {
+      "disposition": "awaiting:08-16:top pane mode and overflow menu",
+      "name": "When_TopNav_Resize_SelectedItem_Moves_To_Overflow_Does_Not_Throw"
+    },
+    {
+      "disposition": "awaiting:08-16:top pane mode and overflow menu",
+      "name": "When_TopNav_Select_Overflow_Item_Overflow_Button_Remains"
+    }
+  ]
+}

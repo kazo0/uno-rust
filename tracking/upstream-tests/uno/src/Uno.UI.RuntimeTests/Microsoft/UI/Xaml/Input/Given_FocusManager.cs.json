@@ -17,11 +17,11 @@
       "name": "When_FocusChanged_PreventScroll"
     },
     {
-      "disposition": "awaiting:08-15:NavigationView not ported",
+      "disposition": "n/a:Uno regression test (unoplatform/uno#868) focusing an AutoSuggestBox and the root grid in a loop; no assertion, and AutoSuggestBox is not in this port",
       "name": "When_Focus_Same_Input_Multiple_Times"
     },
     {
-      "disposition": "awaiting:08-15:TextBox and NavigationView not ported",
+      "disposition": "n/a:focuses an AutoSuggestBox inside a NavigationView pane and asserts focus completes; AutoSuggestBox/TextBox text input is not in this port",
       "name": "When_Focus_TextBox_Inside_NavigationView"
     },
     {
