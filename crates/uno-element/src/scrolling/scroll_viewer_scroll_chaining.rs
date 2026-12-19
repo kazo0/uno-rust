@@ -127,6 +127,7 @@ pub(crate) fn chain_scroll_from_descendant(
                 &presenter,
                 scrolls_horizontally.then_some(initial_h + remaining.translation.x),
                 scrolls_vertically.then_some(initial_v + remaining.translation.y),
+                None,
                 ScrollOptions { disable_animation: true, is_intermediate, is_touch: true, ..Default::default() },
             );
             // The presenter commits its clamped offsets synchronously; read the residual back.
@@ -160,6 +161,7 @@ pub(crate) fn complete_chained_scroll_from_descendant(origin: &DependencyObject)
     for (_, presenter) in scroll_viewer_ancestors(origin) {
         scroll_content_presenter_managed::set(
             &presenter,
+            None,
             None,
             None,
             ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() },

@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Big_Elements_Horizontal_Many_Margins"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Big_Elements_Vertical_Many_Margins"
     },
     {
@@ -41,31 +41,31 @@
       "name": "When_Inside_ScrollContentPresenter"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Small_Elements_Horizontal_Many_Margins"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Small_Elements_Horizontal_Many_Margins_No_Footer"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Small_Elements_Horizontal_Many_Margins_No_Header"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Small_Elements_Horizontal_Many_Margins_No_Items"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Small_Elements_Vertical_Many_Margins"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Vertical_With_Padding_Header_Footer"
     },
     {
-      "disposition": "awaiting:07-19:snap-points: an ItemsControl with header/footer/margins in a StackPanel; asserts ItemsPresenter.GetIrregularSnapPoints (IScrollSnapPointsInfo)",
+      "disposition": "ported",
       "name": "When_Vertical_With_Padding_Only_Panel"
     }
   ]

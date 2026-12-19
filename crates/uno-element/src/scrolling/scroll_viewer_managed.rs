@@ -14,12 +14,12 @@ use uno_props::DependencyObject;
 
 use crate::scrolling::scroll_content_presenter_managed::{self, ScrollOptions};
 
-/// `ChangeViewNative` (`Managed.cs:146-147`): the presenter's `Set`. The zoom factor is
-/// stored by the ScrollViewer and applied by 07-19. True without a presenter.
+/// `ChangeViewNative` (`Managed.cs:146-147`): the presenter's `Set`. True without a presenter.
 pub(crate) fn change_view_native(
     presenter: Option<&DependencyObject>,
     horizontal: Option<f64>,
     vertical: Option<f64>,
+    zoom_factor: Option<f32>,
     disable_animation: bool,
 ) -> bool {
     presenter.is_none_or(|presenter| {
@@ -27,6 +27,7 @@ pub(crate) fn change_view_native(
             presenter,
             horizontal,
             vertical,
+            zoom_factor,
             ScrollOptions { disable_animation, ..ScrollOptions::default() },
         )
     })
