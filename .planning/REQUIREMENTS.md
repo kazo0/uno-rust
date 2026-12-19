@@ -113,7 +113,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Accessibility (A11Y)
 
-- [ ] **A11Y-01**: `AutomationPeer` tree with control patterns (Invoke, Toggle, Selection, Value, RangeValue, ExpandCollapse, Scroll, Grid, Window, Text) and `AutomationProperties` attached DPs.
+- [x] **A11Y-01**: `AutomationPeer` tree with control patterns (Invoke, Toggle, Selection, Value, RangeValue, ExpandCollapse, Scroll, Grid, Window, Text) and `AutomationProperties` attached DPs.
 - [ ] **A11Y-02**: High-contrast themes, keyboard-only operability, focus visuals, text scaling.
 
 ### Application, Hosts, Non-UI (APP)
@@ -272,7 +272,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ANIM-02 | Phase 4 | Complete |
 | ANIM-03 | Phase 4 | Complete |
 | ANIM-04 | Phase 4 | Complete |
-| A11Y-01 | Phase 7 | Pending |
+| A11Y-01 | Phase 7 | Complete |
 | A11Y-02 | Phase 8 | Pending |
 | APP-01 | Phase 6 | Complete |
 | APP-02 | Phase 7 | Complete |
