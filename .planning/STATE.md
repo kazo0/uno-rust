@@ -4,10 +4,10 @@ current_phase: 07
 current_phase_name: Controls Wave 1 - Primitives, Scrolling and Items Machinery
 status: executing
 stopped_at: Phase 06 complete, ready to execute Phase 07
-last_updated: "2026-12-19T06:40:50.252Z"
+last_updated: "2026-12-19T17:12:40.956Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 07 execution started
-state_head: 603332a57fecdcda7d12c6fc314da31c7c8de3c0
+state_head: 060727b0a46f4f6f275cbabdd58b0c9a4d5409f9
 progress:
   total_phases: 10
   completed_phases: 6
@@ -137,6 +137,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261217-vot | Fix Phase 4 gap-review warnings WR-01 (check_child side effect) and WR-02 (require Storyboard) | 2026-12-17 | 1a089a8 | [261217-vot-fix-two-warnings-from-the-phase-4-increm](./quick/261217-vot-fix-two-warnings-from-the-phase-4-increm/) |
+| 2 | Make the Win32 stress page example visible (white backdrop, continuous redraw, --capture) | 2026-12-19 | 060727b | — |
 
 ## Deferred Items
 
