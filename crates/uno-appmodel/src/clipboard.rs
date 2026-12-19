@@ -30,9 +30,10 @@ impl Clipboard {
     /// `Clipboard.SetContent(content)`.
     pub fn set_content(content: &DataPackage) {
         BUFFER.with(|buffer| *buffer.borrow_mut() = Some(content.clone()));
-        if let Ok(text) = content.get_view().get_text() {
-            uno_host::services::clipboard_set(&text);
-        }
+        // A package without text clears the OS text, so an older copy is not reported as this
+        // package's `Text` (06-REVIEW WR-04).
+        let text = content.get_view().get_text().unwrap_or_default();
+        uno_host::services::clipboard_set(&text);
         ChangedHandlers::raise(&CONTENT_CHANGED);
     }
 
@@ -40,10 +41,16 @@ impl Clipboard {
     pub fn get_content() -> DataPackageView {
         let view = BUFFER.with(|buffer| buffer.borrow().as_ref().map(DataPackage::get_view));
         let view = view.unwrap_or_default();
-        match uno_host::services::clipboard_get() {
-            Some(text) => view.with_text(text),
-            None => view,
+        let Some(text) = uno_host::services::clipboard_get() else {
+            return view;
+        };
+        let ours = view.get_text().unwrap_or_default();
+        if text != ours {
+            // Another writer owns the OS clipboard now: this app's other formats are stale.
+            BUFFER.with(|buffer| *buffer.borrow_mut() = None);
+            return DataPackageView::default().with_text(text);
         }
+        view.with_text(text)
     }
 
     /// `Clipboard.Clear()`.

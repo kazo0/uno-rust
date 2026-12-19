@@ -143,6 +143,32 @@ fn clipboard_text_goes_through_the_host_slots_when_installed() {
 }
 
 #[test]
+fn clipboard_does_not_mix_stale_or_foreign_formats() {
+    // 06-REVIEW WR-04.
+    install_fake_host();
+    let mut text = DataPackage::new();
+    text.set_text("old text");
+    Clipboard::set_content(&text);
+
+    // A package without text clears the OS text instead of inheriting it.
+    let mut html = DataPackage::new();
+    html.set_html_format("<b>x</b>");
+    Clipboard::set_content(&html);
+    let view = Clipboard::get_content();
+    assert!(!view.contains(standard_data_formats::TEXT), "the old OS text is not this package's");
+    assert!(view.contains(standard_data_formats::HTML));
+
+    // Another app replaces the clipboard: this app's HTML is no longer reported.
+    OS_CLIPBOARD.with(|c| *c.borrow_mut() = Some("from another app".to_string()));
+    let view = Clipboard::get_content();
+    assert_eq!(view.get_text().as_deref(), Ok("from another app"));
+    assert!(!view.contains(standard_data_formats::HTML), "foreign text is not mixed with our HTML");
+
+    Clipboard::clear();
+    services::uninstall();
+}
+
+#[test]
 fn data_package_stores_each_format_and_the_view_reads_them() {
     let mut package = DataPackage::new();
     assert_eq!(package.requested_operation(), DataPackage::OPERATION_NONE);
