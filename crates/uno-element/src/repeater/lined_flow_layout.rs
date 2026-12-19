@@ -1632,7 +1632,12 @@ impl Engine<'_> {
             // Non-virtualizing: every item is realised.
             new_last_realized_item_index = item_count - 1;
         }
-        new_last_realized_item_index = new_last_realized_item_index.clamp(new_first_realized_item_index, item_count - 1);
+        let Some((first, last)) =
+            bound_realized_item_range(new_first_realized_item_index, new_last_realized_item_index, item_count)
+        else {
+            return;
+        };
+        (new_first_realized_item_index, new_last_realized_item_index) = (first, last);
 
         let new_realized_item_count = new_last_realized_item_index - new_first_realized_item_index + 1;
         let old_first_realized_item_index = self.first_realized();
@@ -4398,6 +4403,18 @@ fn get_line_index_from_average_items_per_line(item_index: i32, average_items_per
     (f64::from(item_index) / average_items_per_line.max(1.0)) as i32
 }
 
+/// The `std::clamp(newLast, newFirst, itemCount - 1)` of `EnsureItemRangeFastPath`, made total:
+/// WinUI's clamp asserts on `lo > hi` where `Ord::clamp` panics. Line data can be stale after a
+/// collection shrink, so the first index is bounded before the last is clamped (WR-06). `None`
+/// for an empty collection.
+fn bound_realized_item_range(first: i32, last: i32, item_count: i32) -> Option<(i32, i32)> {
+    if item_count <= 0 {
+        return None;
+    }
+    let first = first.clamp(0, item_count - 1);
+    Some((first, last.clamp(first, item_count - 1)))
+}
+
 /// `SnapAverageItemsPerLine` (LinedFlowLayout.cpp:7428-7457): snaps to a power of 1.1, keeping
 /// the old pair when the raw values are within 0.1 of each other.
 fn snap_average_items_per_line(old_raw: f64, new_raw: f64) -> (f64, f64) {
@@ -4647,5 +4664,15 @@ mod tests {
         assert_eq!(layout.drawback, 1000.0 + 100.0);
         compute_items_layout_drawback(100.0, true, &mut layout);
         assert_eq!(layout.drawback, 1000.0 + 100.0 + 2500.0);
+    }
+
+    /// WR-06 regression: stale line data or an empty collection must not panic in `clamp`.
+    #[test]
+    fn realized_item_range_is_bounded_without_panicking() {
+        assert_eq!(bound_realized_item_range(2, 7, 10), Some((2, 7)));
+        assert_eq!(bound_realized_item_range(2, 30, 10), Some((2, 9)));
+        // The first realized index from stale lines lies past the shrunken collection.
+        assert_eq!(bound_realized_item_range(12, 15, 10), Some((9, 9)));
+        assert_eq!(bound_realized_item_range(0, -1, 0), None);
     }
 }
