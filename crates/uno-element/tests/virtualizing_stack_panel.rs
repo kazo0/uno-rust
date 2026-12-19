@@ -473,3 +473,145 @@ fn horizontal_orientation_scrolls_logically_along_x() {
     assert!(ItemsControl::container_from_index(&control, 200).is_none());
     assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 0.0);
 }
+
+// --- Collection changes, layout boundary and BringIndexIntoView (07-29 Task 3) ------------
+
+/// Inserts, removes, replaces and resets while virtualised keep the realised containers
+/// consistent with the items (`OrientedVirtualizingPanel_Partial.cpp` `OnItemsChanged`,
+/// `OnItemsAdd`, `OnItemsRemove`, `OnItemsReplace`, `RemoveChildRange`).
+#[test]
+fn collection_changes_while_virtualised_keep_the_window_consistent() {
+    let (root, sv, control, panel) = vsp_in_scroll_viewer(1000, 0);
+    ScrollViewer::change_view_with_animation(&sv, None, Some(100.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 100);
+    let items = ItemsControl::items(&control);
+
+    // Insert before the realised range: the offset stays and the items shift down by one.
+    ItemCollection::insert_at(&items, 0, text("new 0")).expect("insert");
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 100);
+    let top = ItemsControl::container_from_index(&control, 100).expect("realized");
+    assert_eq!(ContentPresenter::content(&top), text("item 99"), "the content shifted under the viewport");
+    assert_realized_consistent(&control, "after the insert before the range");
+
+    // Insert inside the realised range.
+    ItemCollection::insert_at(&items, 105, text("inserted")).expect("insert");
+    settle(&root);
+    let inserted = ItemsControl::container_from_index(&control, 105).expect("inserted realized");
+    assert_eq!(ContentPresenter::content(&inserted), text("inserted"));
+    assert_realized_consistent(&control, "after the insert inside the range");
+
+    // Remove inside the realised range.
+    let removed = ItemsControl::container_from_index(&control, 105).expect("item 105");
+    ItemCollection::remove_at(&items, 105).expect("remove");
+    settle(&root);
+    assert_ne!(ItemsControl::index_from_container(&control, &removed), 105, "the removed container is unlinked");
+    let next = ItemsControl::container_from_index(&control, 105).expect("realized");
+    assert_eq!(ContentPresenter::content(&next), text("item 104"), "the items after the removed one shifted up");
+    assert_realized_consistent(&control, "after the remove inside the range");
+
+    // Replace a realised item: the new container takes the slot and the old one is unlinked.
+    let old = ItemsControl::container_from_index(&control, 105).expect("item 105");
+    ItemCollection::set_at(&items, 105, text("replaced")).expect("replace");
+    settle(&root);
+    let new = ItemsControl::container_from_index(&control, 105).expect("replaced realized");
+    assert!(!new.ptr_eq(&old), "a new container, not new content");
+    assert_eq!(ContentPresenter::content(&new), text("replaced"));
+    assert_eq!(ItemsControl::index_from_container(&control, &old), -1);
+    assert_realized_consistent(&control, "after the replace");
+
+    // Reset: the children clear and the window regenerates from the offset over the new items.
+    ItemCollection::replace_all(&items, (0..1000).map(|n| text(&format!("other {n}"))).collect());
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 100);
+    let top = ItemsControl::container_from_index(&control, 100).expect("realized");
+    assert_eq!(ContentPresenter::content(&top), text("other 100"));
+    assert_realized_consistent(&control, "after the reset");
+    assert_eq!(
+        OrientedVirtualizingPanel::realized_container_count(&panel),
+        OrientedVirtualizingPanel::visible_count(&panel) as u32
+            + OrientedVirtualizingPanel::before_trail(&panel) as u32,
+        "no container leaks across the changes"
+    );
+}
+
+/// `ComputeLayoutBoundary` (`VirtualizingStackPanel_Partial.cpp:1873-1906`) against Uno's
+/// `VirtualizingStackPanel.mux.partial.cs`: identical (horizontal: left = index 0, right = last,
+/// top/bottom true; vertical: top = index 0, bottom = last, left/right true).
+#[test]
+fn compute_layout_boundary_matches_uno() {
+    // Horizontal: items are columns.
+    assert_eq!(VirtualizingStackPanel::compute_layout_boundary(0, 5, true), (true, true, false, true));
+    assert_eq!(VirtualizingStackPanel::compute_layout_boundary(2, 5, true), (false, true, false, true));
+    assert_eq!(VirtualizingStackPanel::compute_layout_boundary(4, 5, true), (false, true, true, true));
+    // Vertical: items are rows.
+    assert_eq!(VirtualizingStackPanel::compute_layout_boundary(0, 5, false), (true, true, true, false));
+    assert_eq!(VirtualizingStackPanel::compute_layout_boundary(2, 5, false), (true, false, true, false));
+    assert_eq!(VirtualizingStackPanel::compute_layout_boundary(4, 5, false), (true, false, true, true));
+
+    // IsLayoutBoundary reads the panel's item count (1,000) and physical orientation.
+    let (_root, _sv, _control, panel) = vsp_in_scroll_viewer(1000, 0);
+    assert_eq!(VirtualizingStackPanel::is_layout_boundary(&panel, 0), (true, true, true, false));
+    assert_eq!(VirtualizingStackPanel::is_layout_boundary(&panel, 999), (true, false, true, true));
+    assert_eq!(VirtualizingStackPanel::is_layout_boundary(&panel, 500), (true, false, true, false));
+}
+
+/// `BringIndexIntoView` (`VirtualizingPanel_Partial.cpp:249-253`) -> VSP `ScrollIntoView`
+/// (`VirtualizingStackPanel_Partial.cpp:2044-2289`): scrolling to an unrealized index estimates
+/// the offset, measures backwards from the index (`CorrectOffsetForScrollIntoView`) so its
+/// bottom edge sits at the viewport's bottom.
+#[test]
+fn bring_index_into_view_scrolls_the_index_into_view() {
+    let (root, sv, control, panel) = vsp_in_scroll_viewer(1000, 0);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 0);
+    assert!(ItemsControl::container_from_index(&control, 200).is_none());
+
+    uno_element::VirtualizingPanel::bring_index_into_view(&panel, 200);
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 191, "10 items end at item 200");
+    assert_eq!(OrientedVirtualizingPanel::last_visible_index(&panel), 200);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 191.0);
+    let target = ItemsControl::container_from_index(&control, 200).expect("item 200 realized");
+    assert_eq!(
+        uno_element::UIElement::layout_slot(&target).map(|slot| slot.y),
+        Some(6000.0),
+        "item 200 arranges at 200 x 30"
+    );
+    assert_realized_consistent(&control, "after BringIndexIntoView");
+}
+
+/// `GetInsertionIndex`/`GetClosestElementInfo` (`VirtualizingStackPanel_Partial.cpp:1807-2040`)
+/// map a point in the viewport to the item under it, honouring the logical offset and the
+/// fractional offset of the first visible item.
+#[test]
+fn insertion_index_follows_the_logical_offset() {
+    let (root, sv, control, panel) = vsp_in_scroll_viewer(1000, 0);
+    assert_eq!(
+        VirtualizingStackPanel::get_insertion_index(&panel, uno_types::PointF { x: 10.0, y: 0.0 }),
+        0
+    );
+    assert_eq!(
+        VirtualizingStackPanel::get_closest_element_info(&panel, uno_types::PointF { x: 10.0, y: 45.0 }),
+        1
+    );
+    // A point past the last visible item gives the insertion slot after it.
+    assert_eq!(
+        VirtualizingStackPanel::get_insertion_index(&panel, uno_types::PointF { x: 10.0, y: 295.0 }),
+        10
+    );
+
+    ScrollViewer::change_view_with_animation(&sv, None, Some(100.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(
+        VirtualizingStackPanel::get_closest_element_info(&panel, uno_types::PointF { x: 10.0, y: 5.0 }),
+        100,
+        "the viewport's top is item 100"
+    );
+    // The point is in the panel's coordinate space: item 100 arranges at 100 x 30 = 3000 px.
+    assert_eq!(
+        VirtualizingStackPanel::get_insertion_index(&panel, uno_types::PointF { x: 10.0, y: 3065.0 }),
+        102
+    );
+    let _ = control;
+}
