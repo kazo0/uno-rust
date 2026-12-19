@@ -340,13 +340,6 @@ fn solid(argb: u32) -> Strong<DependencyObject> {
     brush
 }
 
-fn source_of(image: &DependencyObject) -> Strong<DependencyObject> {
-    match image.get_value(PropertyIndex(PROP_IMAGE_SOURCE)) {
-        Value::Object(source) => source,
-        other => panic!("no source: {other:?}"),
-    }
-}
-
 /// A rendered frame (`UITestHelper.ScreenShot` of a root-sized element).
 struct Shot {
     pixels: Vec<u8>,
@@ -1103,8 +1096,9 @@ fn when_exif_rotated_from_stream() {
     let (shot, width, height, _) = exif_image(
         || {
             let source = BitmapImage::create();
+            // The decode is posted: SetSourceAsync completes on a later pump, which the scene's
+            // settle runs.
             BitmapImage::set_source(&source, &bytes);
-            assert!(BitmapImage::image_frames(&source).is_some(), "SetSourceAsync completes opened");
             source
         },
         &factory,

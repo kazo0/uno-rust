@@ -215,11 +215,14 @@ impl Drop for SourceCore {
         if let Some(entry) = self.pending_release.take() {
             pending_image_releases::remove(entry);
         }
+        // A freed source releases what it owns, even where a surface object outlives it.
         for held in std::mem::take(&mut self.held) {
             if let Some(entry) = held.wait {
                 pending_image_releases::remove(entry);
             }
+            held.data.release_surface();
         }
+        self.image_data.release_surface();
         for record in std::mem::take(&mut self.subscriptions) {
             if let Some(release) = record.release {
                 release(record.ctx);
@@ -746,25 +749,47 @@ pub(crate) fn raise_invalidated(source: &DependencyObject) {
     }
 }
 
-extern "C" fn ignore_data(_ctx: *mut c_void, _source: &DependencyObject, _data: &ImageData) {}
+thread_local! {
+    /// The subscriptions `force_load` keeps until their first delivery.
+    static FORCE_LOADS: std::cell::RefCell<Vec<(usize, Subscription)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static NEXT_FORCE_LOAD: Cell<usize> = const { Cell::new(1) };
+}
+
+/// The first delivery completes the call's subscription (Uno `ForceLoad.OnChanged`).
+extern "C" fn force_loaded(ctx: *mut c_void, _source: &DependencyObject, _data: &ImageData) {
+    let id = ctx.addr();
+    let done = FORCE_LOADS.with(|loads| {
+        let mut loads = loads.borrow_mut();
+        let index = loads.iter().position(|(key, _)| *key == id)?;
+        Some(loads.remove(index))
+    });
+    drop(done);
+}
 
 /// Uno `BitmapSource.ForceLoad` after `SetSourceCore`: the new content is opened with a
-/// subscription of the call's own (so it opens even when nothing displays the source), which
-/// ends once the open delivered.
+/// subscription of the call's own, so it opens even when nothing displays the source. That
+/// subscription ends at its first delivery: at once when the source already had data (Uno's
+/// `SetSourceAsync` completes on the data the source already has), else once the new content
+/// opened.
 pub(crate) fn force_load(source: &Strong<DependencyObject>) {
-    crate::bitmap_image::with_core(source, |core| {
-        core.release_image_data();
-        core.released_pixel_size = None;
-        core.source_version += 1;
+    let had_data =
+        crate::bitmap_image::with_core(source, |core| core.image_data.has_data()).unwrap_or(false);
+    let id = NEXT_FORCE_LOAD.with(|next| {
+        let id = next.get();
+        next.set(id + 1);
+        id
     });
-    let own = subscribe(source, ignore_data, std::ptr::null_mut(), None, None, true);
-    // With other subscribers, subscribing does not open: open for all of them.
-    let needs_open = crate::bitmap_image::with_core(source, |core| {
-        !core.is_opening && matches!(core.image_data, ImageData::Empty)
-    })
-    .unwrap_or(false);
-    if needs_open {
-        open(source);
+    let own = subscribe(
+        source,
+        force_loaded,
+        std::ptr::without_provenance_mut(id),
+        None,
+        None,
+        true,
+    );
+    invalidate_source(source);
+    if !had_data && own.is_active() {
+        FORCE_LOADS.with(|loads| loads.borrow_mut().push((id, own)));
     }
-    drop(own);
 }

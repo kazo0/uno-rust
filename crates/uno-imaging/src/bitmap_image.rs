@@ -24,8 +24,8 @@
 //! URI loads go through Uno's bitmap cache unless it is disabled or `CreateOptions` has
 //! `IgnoreImageCache`: one load per key (URI, decode size, display scale) is shared by every
 //! source opening it, its result is the cache's (never released by a source) and a failed load is
-//! evicted. A stream (`set_source`) is decoded on the UI thread when the source opens; Uno decodes
-//! it on a worker thread.
+//! evicted. A stream (`set_source`) is decoded on the UI thread from a posted work item when the
+//! source opens; Uno decodes it on a worker thread and applies it from a dispatched continuation.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -34,6 +34,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
+use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_gfx::{GfxError, Image, ImageEncoderDecoder, ImageFrames};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -259,11 +260,11 @@ impl BitmapImage {
     }
 
     /// `BitmapSource.SetSource`/`SetSourceAsync` (Uno `SetSourceCore` + `ForceLoad`): the
-    /// stream's bytes replace the image data and are opened at once, with a subscription of the
-    /// call's own, so `ImageOpened` or `ImageFailed` is raised before the call returns (the
-    /// completion `SetSourceAsync` awaits). The core has no stream type: the host passes the
-    /// bytes, which the source keeps to decode them again after a release. `UriSource` is left as
-    /// it is, as in `SetSourceCore`.
+    /// stream's bytes replace the image data and are opened with a subscription of the call's
+    /// own, so they open even when nothing displays the source. The decode runs on the next pump,
+    /// which raises `ImageOpened` or `ImageFailed` (the completion `SetSourceAsync` awaits). The
+    /// core has no stream type: the host passes the bytes, which the source keeps to decode them
+    /// again after a release. `UriSource` is left as it is, as in `SetSourceCore`.
     pub fn set_source(image: &Strong<DependencyObject>, bytes: &[u8]) {
         image.class_data_mut::<BitmapImageData, _>(|data| data.stream = Some(Arc::from(bytes)));
         image_source::force_load(image);
@@ -455,12 +456,54 @@ pub(crate) fn try_open(source: &Strong<DependencyObject>, token: u64) {
     if let Some(uri) = uri {
         open_uri(source, token, version, &uri.to_string());
     } else if let Some(bytes) = stream {
-        let (width, height) = decode_target(source);
-        let data = decode(&bytes, width, height, false);
-        finish(source, token, version, data);
+        // Uno decodes the stream on a worker thread and applies it from a dispatched
+        // continuation: here the decode itself is posted, so `SetSourceAsync` returns first.
+        STREAM_OPENS.with(|opens| {
+            opens.borrow_mut().push_back(StreamOpen {
+                source: source.downgrade(),
+                token,
+                version,
+                bytes,
+            });
+        });
+        let posted = DispatcherQueue::get_for_current_thread().is_some_and(|queue| {
+            queue.try_enqueue(DispatcherQueuePriority::Normal, run_stream_open, std::ptr::null_mut())
+        });
+        if !posted {
+            run_stream_open(std::ptr::null_mut());
+        }
     } else {
         image_source::complete(source, token, ImageData::Empty);
     }
+}
+
+/// A stream open waiting for its decode.
+struct StreamOpen {
+    source: Weak<DependencyObject>,
+    token: u64,
+    version: u64,
+    bytes: Arc<[u8]>,
+}
+
+thread_local! {
+    static STREAM_OPENS: RefCell<std::collections::VecDeque<StreamOpen>> =
+        const { RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// Decodes the oldest posted stream open; one superseded meanwhile decodes nothing.
+extern "C" fn run_stream_open(_ctx: *mut c_void) {
+    let Some(open) = STREAM_OPENS.with(|opens| opens.borrow_mut().pop_front()) else {
+        return;
+    };
+    let Some(source) = open.source.upgrade() else {
+        return;
+    };
+    if !with_core(&source, |core| core.is_current_open(open.token)).unwrap_or(false) {
+        return;
+    }
+    let (width, height) = decode_target(&source);
+    let data = decode(&open.bytes, width, height, false);
+    finish(&source, open.token, open.version, data);
 }
 
 fn decode_target(image: &DependencyObject) -> (Option<i32>, Option<i32>) {
