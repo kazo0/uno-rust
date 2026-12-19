@@ -1,0 +1,39 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Primitives.Thumb",
+  "parts": [
+    {
+      "name": "Background",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:7447"
+    },
+    {
+      "name": "BackgroundPointerOver",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:7452"
+    },
+    {
+      "name": "BackgroundPressed",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:7458"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Thumb_Partial.cpp:668"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Thumb_Partial.cpp:664"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Thumb_Partial.cpp:660"
+    }
+  ],
+  "style_setters": [],
+  "notes": "Thumb has no Fluent style: its default style is generic.xaml's (winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:7401-7468, Uno Generic.xaml:7402), registered in code by crates/uno-element/src/scrolling/thumb.rs like the ContentControl style. Thumb_Partial.cpp looks up no template part; the three Borders are the targets of the CommonStates storyboards (PointerOver/Pressed fade their layer to Opacity 1 and Background to 0). Disabled (:656) is in the group but empty, so going to it changes no value and it is not listed; the template has no FocusStates group, so Focused (:673)/Unfocused (:677) resolve to no state. Style setters use generic.xaml's Thumb* theme brushes, which are not in the corpus (tracking/deviations/07-16-thumb-generic-style.md)."
+}

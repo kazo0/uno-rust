@@ -1,0 +1,28 @@
+{
+  "blob": "c117ef97294daba34646bd0b2a73a31f03b13ef2",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/RangeBase/RangeBaseTests.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "DoesFireRangeValueChangedEvent"
+    },
+    {
+      "disposition": "ported",
+      "name": "IsRangeValueKeptBetweenMaxAndMin"
+    },
+    {
+      "disposition": "ported",
+      "name": "MinMaxValueSetThroughMarkupWork"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ValueSet_BeforeMaximum_WillBe_Recoerced_ProgressBar"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ValueSet_BeforeMaximum_WillBe_Recoerced_Slider"
+    }
+  ]
+}

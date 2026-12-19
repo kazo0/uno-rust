@@ -7,9 +7,25 @@
 //! file. Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent)
 //! are never registered here.
 
+pub mod range_base;
+pub mod range_base_automation_peer;
+pub mod repeat_button;
+pub mod repeat_button_automation_peer;
+pub mod thumb;
+pub mod thumb_automation_peer;
+
+pub use range_base::{RangeBase, RangeBaseOverrides, RangeBaseValueChangedEventArgs, RangeChangedFn};
+pub use range_base_automation_peer::RangeBaseAutomationPeer;
+pub use repeat_button::RepeatButton;
+pub use thumb::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};
+
 use uno_props::ClassVTable;
+
+/// Sorted by `TypeIndex`: RangeBase 394, RepeatButton 396, Thumb 406.
+static VTABLES: [&ClassVTable; 3] =
+    [RangeBase::class_vtable(), RepeatButton::class_vtable(), Thumb::class_vtable()];
 
 /// Every class vtable owned by the scrolling family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    &VTABLES
 }

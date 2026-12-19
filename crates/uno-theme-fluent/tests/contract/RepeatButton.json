@@ -1,0 +1,47 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+  "style_key": "DefaultRepeatButtonStyle",
+  "framework_keys": ["ContentControlThemeFontFamily"],
+  "parts": [
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RepeatButton_themeresources.xaml:97"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RepeatButton_Partial.cpp:68"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RepeatButton_Partial.cpp:64"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RepeatButton_Partial.cpp:60"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RepeatButton_Partial.cpp:56"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RepeatButton_themeresources.xaml:91"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RepeatButton_themeresources.xaml:92"
+    }
+  ],
+  "notes": "ContentPresenter is the template's only named element; RepeatButton_Partial.cpp looks up no part. The pinned Fluent template has no FocusStates group, so ChangeVisualState's Focused (:79), PointerFocused (:75) and Unfocused (:84) resolve to no state; focus visuals come from the style's UseSystemFocusVisuals and FocusVisualMargin setters. CommonStates storyboards animate ContentPresenter Background/BorderBrush/Foreground."
+}

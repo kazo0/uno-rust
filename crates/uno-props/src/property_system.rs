@@ -443,6 +443,20 @@ impl DependencyObject {
         }
     }
 
+    /// The nearest class `coerce_value` hook's rewrite of a validated write, or `value`.
+    fn coerce_class(&self, property: PropertyIndex, value: Value) -> Value {
+        let mut class = self.class;
+        loop {
+            if let Some(coerce) = class.coerce_value {
+                return coerce(self, property, value);
+            }
+            match class.base {
+                Some(base) => class = base,
+                None => return value,
+            }
+        }
+    }
+
     /// Validation shared by every base-level write (T-02-22).
     fn check_writable(&self, property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
@@ -466,6 +480,7 @@ impl DependencyObject {
         validate_for_set(property, &value, &info)?;
         validate_float_value(property, &value)?;
         self.validate_class(property, &value)?;
+        let value = self.coerce_class(property, value);
         self.update(property, |entry| {
             let old = entry.local.replace(value);
             entry.stop_template_binding();
@@ -482,6 +497,7 @@ impl DependencyObject {
         template_bound: bool,
     ) -> Result<(), PropertyError> {
         self.check_writable(property, &value)?;
+        let value = self.coerce_class(property, value);
         if !template_bound
             && !self
                 .expression(property)
@@ -622,6 +638,7 @@ impl DependencyObject {
             BaseSource::Local => self.set_value(property, value),
             BaseSource::Style | BaseSource::BuiltInStyle => {
                 self.check_writable(property, &value)?;
+                let value = self.coerce_class(property, value);
                 self.update(property, |entry| {
                     let old = entry.style_level(source).replace(value);
                     entry.rebase();

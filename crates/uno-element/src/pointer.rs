@@ -247,7 +247,7 @@ pub(crate) fn window_vector_to_element(
     }
 }
 
-fn invert_matrix(matrix: &Matrix) -> Matrix {
+pub(crate) fn invert_matrix(matrix: &Matrix) -> Matrix {
     let det = matrix.m11 * matrix.m22 - matrix.m12 * matrix.m21;
     if det == 0.0 || !det.is_finite() {
         return Matrix::IDENTITY;

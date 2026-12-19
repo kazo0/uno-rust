@@ -38,6 +38,11 @@ pub type ArrangeOverrideFn = fn(&DependencyObject, RectF) -> SizeF;
 pub type PropertyChangedHookFn = fn(&DependencyObject, &PropertyChange);
 /// Class override that validates a property write before any store mutation.
 pub type ValidateSetFn = fn(&DependencyObject, PropertyIndex, &Value) -> Result<(), PropertyError>;
+/// Class override that rewrites a validated property write before the store mutates: returns
+/// the value to store (WinUI's class `SetValue` overrides that store something other than the
+/// requested value, e.g. `CRangeBase::SetValue` clamping `Value`). It may write other
+/// properties first; it runs with no store borrow held.
+pub type CoerceValueFn = fn(&DependencyObject, PropertyIndex, Value) -> Value;
 /// Class override that supplies a default value for a property.
 pub type DefaultValueHookFn = fn(&DependencyObject, PropertyIndex) -> Option<Value>;
 /// Class override that moves class-specific owned references into the release worklist.
@@ -241,6 +246,10 @@ pub struct ClassVTable {
     /// `UIElement.OnCreateAutomationPeer` (A11Y-01). Not chained automatically;
     /// [`ClassVTable::find_on_create_automation_peer`] finds the nearest override.
     pub on_create_automation_peer: Option<OnCreateAutomationPeerFn>,
+    /// Value coercion before the store mutates (`CRangeBase::SetValue`). The nearest hook on
+    /// the base chain runs (a derived hook chains to `base` explicitly); see
+    /// [`CoerceValueFn`].
+    pub coerce_value: Option<CoerceValueFn>,
 }
 
 impl ClassVTable {
@@ -275,6 +284,7 @@ impl ClassVTable {
         on_launched: None,
         unhandled_exception: None,
         on_create_automation_peer: None,
+        coerce_value: None,
     };
 
     /// Every `T` overrides table on this class and its base chain, most derived first. A
