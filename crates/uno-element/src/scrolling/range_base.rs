@@ -21,11 +21,15 @@
 //!   property-changed hook). The dependent writes go straight to the store at the property's
 //!   current base source (`SetDoubleValueHelper`), bypassing this coercion like `CControl::
 //!   SetValue` does.
-//! - `OnPropertyChanged2`/`HandlePropertyChanged` (:90-158) call the overridables
+//! - `OnPropertyChanged2`/`HandlePropertyChanged` (:90-158) first raise the peer's RangeValue
+//!   `PropertyChanged` event when a listener exists (getting or creating the peer), then call
+//!   the overridables
 //!   `OnMinimumChanged`/`OnMaximumChanged`/`OnValueChanged` ([`RangeBaseOverrides`]); the base
 //!   `OnValueChanged` (:161-182) raises `ValueChanged` with [`RangeBaseValueChangedEventArgs`].
 //!
-//! The control has no template parts or visual states of its own.
+//! The control has no template parts or visual states of its own. Automation:
+//! `OnCreateAutomationPeer` (:185-208) returns a `RangeBaseAutomationPeer`
+//! (`range_base_automation_peer.rs`).
 
 use std::cell::Cell;
 
@@ -40,8 +44,11 @@ use uno_props::{
     BaseSource, ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value,
 };
 
+use crate::automation::automation_event_sink::EVENT_PROPERTY_CHANGED;
+use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::control::{CONTROL_VTABLE, ControlData, control_drain_class_data, create_control_with};
 use crate::routed_event::EventIndex;
+use crate::scrolling::range_base_automation_peer::RangeBaseAutomationPeer;
 
 pub(crate) static RANGE_BASE_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_RANGEBASE),
@@ -53,6 +60,7 @@ pub(crate) static RANGE_BASE_VTABLE: ClassVTable = ClassVTable {
     default_value: Some(range_base_default_value),
     for_each_child: CONTROL_VTABLE.for_each_child,
     drain_class_data: Some(control_drain_class_data),
+    on_create_automation_peer: Some(super::range_base_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
@@ -243,6 +251,18 @@ fn range_base_property_changed(object: &DependencyObject, change: &PropertyChang
     }
     let Some(range) = Weak::from_ref(object).upgrade() else { return };
     let (old, new) = (as_f64(&change.old_value), as_f64(&change.new_value));
+    // `HandlePropertyChanged`: the peer's event first, only when a client listens.
+    if AutomationPeer::listener_exists(EVENT_PROPERTY_CHANGED)
+        && let Some(peer) = FrameworkElementAutomationPeer::create_peer_for_element(&range)
+        && RangeBaseAutomationPeer::is_range_base_peer(&peer)
+    {
+        let raise = match property {
+            PROP_RANGEBASE_MINIMUM => RangeBaseAutomationPeer::raise_minimum_property_changed_event,
+            PROP_RANGEBASE_MAXIMUM => RangeBaseAutomationPeer::raise_maximum_property_changed_event,
+            _ => RangeBaseAutomationPeer::raise_value_property_changed_event,
+        };
+        raise(&peer, old, new);
+    }
     match property {
         PROP_RANGEBASE_MINIMUM => {
             if let Some(hook) = overridable(&range, |table| table.on_minimum_changed) {

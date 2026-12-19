@@ -8,10 +8,14 @@
 //! are never registered here.
 
 pub mod range_base;
+pub mod range_base_automation_peer;
 pub mod repeat_button;
+pub mod repeat_button_automation_peer;
 pub mod thumb;
+pub mod thumb_automation_peer;
 
 pub use range_base::{RangeBase, RangeBaseOverrides, RangeBaseValueChangedEventArgs, RangeChangedFn};
+pub use range_base_automation_peer::RangeBaseAutomationPeer;
 pub use repeat_button::RepeatButton;
 pub use thumb::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};
 

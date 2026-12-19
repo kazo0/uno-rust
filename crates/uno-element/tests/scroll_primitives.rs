@@ -564,3 +564,164 @@ fn range_base_overridables_run_in_winui_order_for_a_contracting_minimum() {
     set(&range, PROP_RANGEBASE_MAXIMUM, 30.0);
     assert_eq!(OVERRIDE_CALLS.with(|calls| calls.borrow().clone()), [("max", 20.0, 30.0)], "the uncoerced Value 5 stays clamped to Minimum 20");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Automation peers (ThumbAutomationPeer, RepeatButtonAutomationPeer, RangeBaseAutomationPeer)
+
+mod recording_sink {
+    use std::cell::RefCell;
+
+    use uno_base::Strong;
+    use uno_element::automation::automation_event_sink::{AutomationEventSinkFns, AutomationPropertyId};
+    use uno_props::{DependencyObject, Value};
+
+    #[derive(Debug, PartialEq)]
+    pub enum Record {
+        Event(i64),
+        Property(AutomationPropertyId, Value, Value),
+    }
+
+    thread_local! {
+        static RECORDS: RefCell<Vec<(Strong<DependencyObject>, Record)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// The records raised on `peer`, in order; clears everything recorded.
+    pub fn take_for(peer: &Strong<DependencyObject>) -> Vec<Record> {
+        RECORDS.with(|records| {
+            std::mem::take(&mut *records.borrow_mut())
+                .into_iter()
+                .filter(|(source, _)| source.ptr_eq(peer))
+                .map(|(_, record)| record)
+                .collect()
+        })
+    }
+
+    fn push(peer: &Strong<DependencyObject>, record: Record) {
+        RECORDS.with(|records| records.borrow_mut().push((peer.clone(), record)));
+    }
+
+    fn listener_exists(_: usize, _: i64) -> bool {
+        true
+    }
+
+    fn on_event(_: usize, peer: &Strong<DependencyObject>, event: i64) {
+        push(peer, Record::Event(event));
+    }
+
+    fn on_property_changed(_: usize, peer: &Strong<DependencyObject>, property: AutomationPropertyId, old: &Value, new: &Value) {
+        push(peer, Record::Property(property, old.clone(), new.clone()));
+    }
+
+    fn on_structure_changed(_: usize, _: &Strong<DependencyObject>, _: i64, _: Option<&Strong<DependencyObject>>) {}
+
+    fn on_invalidate_peer(_: usize, _: &Strong<DependencyObject>) {}
+
+    pub static SINK: AutomationEventSinkFns =
+        AutomationEventSinkFns { listener_exists, on_event, on_property_changed, on_structure_changed, on_invalidate_peer };
+}
+
+use uno_element::automation::automation_event_sink::{
+    self as sink, EVENT_INVOKE_PATTERN_ON_INVOKED, automation_property,
+};
+use uno_element::automation::uia_pattern_provider::{self as patterns, PATTERN_INVOKE, PATTERN_RANGE_VALUE};
+use uno_element::automation::{AutomationError, AutomationPeer, FrameworkElementAutomationPeer};
+
+fn peer_of(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    FrameworkElementAutomationPeer::create_peer_for_element(element).expect("the control creates its peer")
+}
+
+#[test]
+fn thumb_automation_peer_is_a_thumb_with_no_pattern() {
+    let thumb = Thumb::create();
+    let peer = peer_of(&thumb);
+    assert_eq!(peer.type_index(), TypeIndex(uno_meta::tables::TYPE_THUMBAUTOMATIONPEER));
+    assert_eq!(AutomationPeer::get_class_name_core(&peer), Ok("Thumb".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(27), "AutomationControlType.Thumb");
+    assert_eq!(AutomationPeer::get_localized_control_type(&peer).as_deref(), Ok("thumb"));
+    assert!(matches!(AutomationPeer::get_pattern(&peer, PATTERN_INVOKE), Ok(None)));
+}
+
+#[test]
+fn repeat_button_peer_invoke_pattern_clicks_and_raises_invoked() {
+    let button = RepeatButton::create();
+    UIElement::add_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+    let peer = peer_of(&button);
+    assert_eq!(AutomationPeer::get_class_name_core(&peer), Ok("RepeatButton".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(0), "AutomationControlType.Button");
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_INVOKE)
+        .expect("GetPattern")
+        .expect("RepeatButtonAutomationPeer provides Invoke");
+    assert!(provider.ptr_eq(&peer));
+    assert!(matches!(AutomationPeer::get_pattern(&peer, PATTERN_RANGE_VALUE), Ok(None)));
+
+    let id = sink::register_automation_event_sink(&recording_sink::SINK, 0);
+    let before = clicks();
+    patterns::invoke::invoke(&provider).expect("Invoke");
+    assert_eq!(clicks(), before + 1, "Invoke runs ProgrammaticClick -> Click");
+    assert_eq!(
+        recording_sink::take_for(&peer),
+        [recording_sink::Record::Event(EVENT_INVOKE_PATTERN_ON_INVOKED)],
+        "RepeatButton::OnClick raises InvokePatternOnInvoked before Click"
+    );
+
+    button.set_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    assert_eq!(patterns::invoke::invoke(&provider), Err(AutomationError::ElementNotEnabled));
+    assert_eq!(clicks(), before + 1, "a disabled RepeatButton is not invoked");
+    sink::unregister_automation_event_sink(id);
+}
+
+#[test]
+fn range_base_peer_range_value_reads_and_validates_set_value() {
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_MAXIMUM, 10.0);
+    set(&range, PROP_RANGEBASE_VALUE, 4.0);
+    set(&range, PROP_RANGEBASE_SMALLCHANGE, 0.5);
+    set(&range, PROP_RANGEBASE_LARGECHANGE, 2.0);
+    let peer = peer_of(&range);
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_RANGE_VALUE)
+        .expect("GetPattern")
+        .expect("RangeBaseAutomationPeer provides RangeValue");
+    assert_eq!(patterns::range_value::value(&provider), Ok(4.0));
+    assert_eq!(patterns::range_value::minimum(&provider), Ok(0.0));
+    assert_eq!(patterns::range_value::maximum(&provider), Ok(10.0));
+    assert_eq!(patterns::range_value::small_change(&provider), Ok(0.5));
+    assert_eq!(patterns::range_value::large_change(&provider), Ok(2.0));
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(false));
+
+    assert_eq!(patterns::range_value::set_value(&provider, f64::NAN), Err(AutomationError::InvalidArgument));
+    assert_eq!(patterns::range_value::set_value(&provider, 11.0), Err(AutomationError::InvalidArgument));
+    assert_eq!(patterns::range_value::set_value(&provider, -1.0), Err(AutomationError::InvalidArgument));
+    assert_eq!(RangeBase::value(&range), 4.0, "rejected SetValue calls store nothing");
+    patterns::range_value::set_value(&provider, 7.5).expect("SetValue in range");
+    assert_eq!(RangeBase::value(&range), 7.5);
+
+    range.set_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(true));
+    assert_eq!(patterns::range_value::set_value(&provider, 5.0), Err(AutomationError::ElementNotEnabled));
+}
+
+#[test]
+fn range_base_value_changes_raise_range_value_property_changed_events() {
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_MAXIMUM, 10.0);
+    let peer = peer_of(&range);
+    // No listener: nothing is raised.
+    set(&range, PROP_RANGEBASE_VALUE, 1.0);
+    let id = sink::register_automation_event_sink(&recording_sink::SINK, 0);
+    recording_sink::take_for(&peer);
+    set(&range, PROP_RANGEBASE_VALUE, 3.0);
+    set(&range, PROP_RANGEBASE_MINIMUM, 5.0);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 8.0);
+    use recording_sink::Record::Property;
+    assert_eq!(
+        recording_sink::take_for(&peer),
+        [
+            Property(automation_property::RANGE_VALUE_VALUE, Value::F64(1.0), Value::F64(3.0)),
+            // A contracting Minimum coerces Value first (RangeBase.cpp:118-134).
+            Property(automation_property::RANGE_VALUE_VALUE, Value::F64(3.0), Value::F64(5.0)),
+            Property(41, Value::F64(0.0), Value::F64(5.0)),
+            Property(40, Value::F64(10.0), Value::F64(8.0)),
+        ]
+    );
+    sink::unregister_automation_event_sink(id);
+}

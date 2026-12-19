@@ -73,6 +73,7 @@ pub(crate) static REPEAT_BUTTON_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(repeat_button_drain_class_data),
     overrides: Some(&REPEAT_BUTTON_OVERRIDES),
+    on_create_automation_peer: Some(super::repeat_button_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 

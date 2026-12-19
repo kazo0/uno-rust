@@ -78,6 +78,7 @@ pub(crate) static THUMB_VTABLE: ClassVTable = ClassVTable {
     for_each_child: CONTROL_VTABLE.for_each_child,
     drain_class_data: Some(control_drain_class_data),
     on_apply_template: Some(thumb_on_apply_template),
+    on_create_automation_peer: Some(super::thumb_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
