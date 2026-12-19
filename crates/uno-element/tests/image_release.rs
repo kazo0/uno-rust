@@ -3,6 +3,8 @@
 //! draws the replacement, and shares cached loads without releasing them (Uno #25114, #25596).
 //!
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image_Release.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Imaging/Given_BitmapImage.cs
 //!
 //! The Uno tests run against a window, a loopback HTTP server and a decoder that records every
 //! image it produces. Here the window is a `TestRoot` driven by `settle` (frame pipeline plus
@@ -2295,4 +2297,136 @@ fn when_listener_changes_source_during_notification_then_stale_data_not_delivere
         1,
         "The second listener must get the new data once, and not the replaced data after it"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Given_Image release rows.
+// ---------------------------------------------------------------------------------------------
+
+/// `new Image { Stretch = None, HorizontalAlignment = Left, VerticalAlignment = Top, Source }`.
+fn auto_sized_image(source: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let image = image_with_source(source);
+    support::set_enum(&image, uno_meta::tables::PROP_IMAGE_STRETCH, 0);
+    support::set_enum(&image, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&image, uno_meta::tables::PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    image
+}
+
+fn actual_size(element: &DependencyObject) -> (f32, f32) {
+    let size = UIElement::render_size(element);
+    (size.width, size.height)
+}
+
+#[test]
+fn when_source_shown_again_while_it_opens_again_then_auto_sized_image_keeps_its_size() {
+    // A source nothing displayed for more than the release delay may have released its pixels:
+    // with the bitmap cache off, its URI downloads again once it is shown again. An auto-sized
+    // Image showing it then, the one that showed it before or another one (a recycled item), must
+    // have the image's size meanwhile, not lay out at 0x0.
+    let window = Window::new();
+    for another_image in [false, true] {
+        SERVER_REQUESTS.with(|count| count.set(0));
+        release_responses();
+        set_enable_bitmap_image_cache(false);
+        // Released once the pass after it left ends.
+        release_after_layout_pass();
+
+        let bitmap = bitmap(SERVER);
+        let image = auto_sized_image(&bitmap);
+        let opened = count_image_opened(&image);
+        let panel = panel();
+        add(&panel, &image);
+        window.load(&panel);
+        assert_eq!(opened.get(), 1, "Pre-condition: the image opens");
+        let size = actual_size(&image);
+        assert!(size.0 > 0.0 && size.1 > 0.0, "Pre-condition: the Image takes the size of its image");
+
+        hold_responses();
+        remove(&panel, &image);
+        window.settle();
+        window.advance(1500 * MS);
+
+        // The layout changed meanwhile, so a returning Image is measured again.
+        support::set_f64(&panel, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+        let shown = if another_image { auto_sized_image(&bitmap) } else { image.clone() };
+        add(&panel, &shown);
+        window.settle();
+        assert_eq!(server_requests(), 2, "Pre-condition: the released image downloads again");
+        assert_eq!(actual_size(&shown), size, "The Image has the image's size while its source opens again");
+
+        release_responses();
+        window.settle();
+        assert!(BitmapImage::is_opened(&bitmap), "Pre-condition: the source opens again");
+        assert_eq!(actual_size(&shown), size, "The Image keeps that size once its source opened again");
+        window.set_content(None);
+        window.settle();
+    }
+}
+
+#[test]
+fn when_image_never_in_tree_then_source_not_opened() {
+    // As on WinUI, an Image opens its source once it is in the live tree.
+    let window = Window::new();
+    let bitmap = BitmapImage::create();
+    let opened = count_bitmap_opened(&bitmap);
+    let (failed, increment) = counter();
+    on_bitmap_failed(&bitmap, increment);
+    set_uri(&bitmap, Some(SQUARE));
+    let image = image_with_source(&bitmap);
+
+    window.advance(1000 * MS);
+    assert_eq!(opened.get(), 0, "An Image outside the tree must not open its source");
+    assert_eq!(failed.get(), 0, "An Image outside the tree must not open its source");
+
+    window.load(&image);
+    assert_eq!(opened.get(), 1, "The Image opens its source once in the tree");
+    window.set_content(None);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Given_BitmapImage release row.
+// ---------------------------------------------------------------------------------------------
+
+/// Uno's `LoadAsync`: a bitmap with `CreateOptions` and `DecodePixelWidth`, shown by a 50x50
+/// Image, until it opens.
+fn load_with_options(window: &Window, panel: &Strong<DependencyObject>, uri: &str, decode_pixel_width: i32, options: i64) {
+    let bitmap = BitmapImage::create();
+    bitmap
+        .set_value(PropertyIndex(PROP_BITMAPIMAGE_CREATEOPTIONS), Value::Enum(options))
+        .expect("CreateOptions");
+    bitmap
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_BITMAPIMAGE_DECODEPIXELWIDTH),
+            Value::I32(decode_pixel_width),
+        )
+        .expect("DecodePixelWidth");
+    let opened = count_bitmap_opened(&bitmap);
+    set_uri(&bitmap, Some(uri));
+    add(panel, &image(&bitmap, Some((50.0, 50.0))));
+    window.settle();
+    assert_eq!(opened.get(), 1, "{uri} opens");
+}
+
+#[test]
+fn when_ignore_image_cache_then_not_added_to_cache() {
+    // Distinct decode widths give each load its own cache key, independent of other tests.
+    const IGNORED_WIDTH: i32 = 41;
+    const CACHED_WIDTH: i32 = 42;
+    const IGNORE_IMAGE_CACHE: i64 = 8;
+    let window = Window::new();
+    set_enable_bitmap_image_cache(true);
+    let panel = panel();
+    window.load(&panel);
+
+    load_with_options(&window, &panel, SQUARE, IGNORED_WIDTH, IGNORE_IMAGE_CACHE);
+    assert!(BitmapImage::cached_entry_for_testing(SQUARE, Some(IGNORED_WIDTH), None).is_none());
+
+    load_with_options(&window, &panel, SQUARE, CACHED_WIDTH, 0);
+    let cached = BitmapImage::cached_entry_for_testing(SQUARE, Some(CACHED_WIDTH), None);
+    assert!(cached.is_some());
+
+    // Ignoring the cache must not replace an entry other consumers already share.
+    load_with_options(&window, &panel, SQUARE, CACHED_WIDTH, IGNORE_IMAGE_CACHE);
+    assert_eq!(cached, BitmapImage::cached_entry_for_testing(SQUARE, Some(CACHED_WIDTH), None));
+    window.set_content(None);
 }
