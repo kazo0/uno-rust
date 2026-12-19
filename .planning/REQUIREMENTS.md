@@ -48,7 +48,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
 - [ ] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
 - [ ] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
-- [ ] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
+- [x] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
 - [x] **LAYT-06**: Transforms and clipping — `RenderTransform`, origin, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping.
 - [x] **LAYT-07**: Shapes and geometry — Rectangle, Ellipse, Line, Polyline, Polygon, Path, `StreamGeometry` parser, stroke styles.
 - [x] **LAYT-08**: Brushes — Solid, LinearGradient, RadialGradient, Image, `XamlCompositionBrushBase`, live `ThemeResource` brushes.
@@ -231,7 +231,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LAYT-02 | Phase 3 | Complete |
 | LAYT-03 | Phase 7 | Pending |
 | LAYT-04 | Phase 7 | Pending |
-| LAYT-05 | Phase 7 | Pending |
+| LAYT-05 | Phase 7 | Complete |
 | LAYT-06 | Phase 3 | Complete |
 | LAYT-07 | Phase 3 | Complete |
 | LAYT-08 | Phase 3 | Complete |
