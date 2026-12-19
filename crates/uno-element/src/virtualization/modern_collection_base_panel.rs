@@ -6,7 +6,6 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_Partial.h
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_CacheManager_Partial.cpp (items-host lookups)
 //!
 //! WinUI's `ModernCollectionBasePanel` is internal (not in the API model): here it is the
 //! state an `ItemsStackPanel` keeps in `PanelData::extra` plus these functions, and the
@@ -37,9 +36,8 @@
 //! `EstimateFloatingHeaderLocation`) lands with ListView grouping in 08-04 (see
 //! `tracking/deviations/07-26-mcbp-listview-only-files.md`), with `EnsureRecycleHeaderCandidate`
 //! (`:1868-1944`); viewport tracking (`ApplyTrackedElementShift`, `TrackLastElement`,
-//! `BeginTrackingOnMeasureChange`), focus pinning (`VerifyStoredFocusedContainer`, the focused
-//! and `CanRecycleContainer` branches of `EnsureRecycleContainerCandidate`) and the
-//! collection-change paths land with 07-27; `SynchronousScrollByPage`, the lookup queries
+//! `BeginTrackingOnMeasureChange`) and the collection-change paths land with 07-27's Task 2;
+//! `SynchronousScrollByPage`, the lookup queries
 //! (`GetLastVisibleContainer`, `GetClosestElementInfo`, `GetInsertionIndex`, `:2656-3431`),
 //! snap points, transitions (`IsIgnoringTransitions`, `SetIsEntering`), the panning-direction
 //! tick and `VisibleIndicesUpdated` need ListViewBase, the layout tick and transition plumbing
@@ -50,6 +48,12 @@
 //! `CollectionIterator` (`modern_collection_base_panel_collection_iterator.rs`), the `CorrectForEstimationErrors` step of
 //! `RunVirtualization` (`:597`), and the coerced-window hand-back to the ScrollViewer in
 //! `ArrangeOverride` (`:2221-2238`).
+//!
+//! Ported in 07-27: the focused-container and `CanRecycleContainer` branches of
+//! `EnsureRecycleContainerCandidate`, `VerifyStoredFocusedContainer` in `RunVirtualization`
+//! (`:575`) and `PrunePinnedContainers`'s `CanRecycleContainer` check. The cache manager's
+//! lookups moved to `modern_collection_base_panel_cache_manager.rs` and the
+//! `IItemContainerMapping` entry points to `modern_collection_base_panel_iicm.rs`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -61,7 +65,6 @@ use uno_props::events::HandlerToken;
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{PointF, RectF, SizeF, Thickness};
 
-use crate::item_collection::ItemCollection;
 use crate::items_control::ItemsControl;
 use crate::panel::{
     Panel, PanelData, create_panel_object, drain_panel_class_data, panel_extra_mut, set_panel_extra,
@@ -71,6 +74,10 @@ use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::layout_strategy_base::{
     EstimationReference, GroupHeaderStrategy, LayoutDataInfo, LayoutReference, Orientation,
     ReferenceIdentity, get_rect_size_v, rect_point_nv, rect_point_v, rect_size_v,
+};
+use crate::virtualization::modern_collection_base_panel_cache_manager as cache_manager;
+pub(crate) use crate::virtualization::modern_collection_base_panel_cache_manager::{
+    get_item, items_host, total_item_count,
 };
 use crate::virtualization::modern_collection_base_panel_collection_iterator::CollectionIterator;
 use crate::virtualization::modern_collection_base_panel_container_mapper::{
@@ -179,6 +186,8 @@ pub(crate) struct McbpState {
     pub(crate) container_manager: ContainerManager,
     pub(crate) virtualization_information: HashMap<usize, VirtualizationInformation>,
     pub(crate) recycle_queue: Vec<Weak<DependencyObject>>,
+    /// The cache manager's `m_spFocusedChild`, `None` while `m_isFocusedChildValid` is false.
+    pub(crate) focused_child: Option<Option<Weak<DependencyObject>>>,
     pub(crate) cache_length: f64,
     pub(crate) estimated_size: SizeF,
     pub(crate) element_count_at_last_measure: i32,
@@ -260,6 +269,7 @@ pub(crate) fn create_modern_collection_base_panel(
             container_manager: ContainerManager::new(),
             virtualization_information: HashMap::new(),
             recycle_queue: Vec::new(),
+            focused_child: None,
             cache_length: WINDOWS_DEFAULT_CACHE_LENGTH,
             estimated_size: SizeF::default(),
             element_count_at_last_measure: 0,
@@ -304,11 +314,6 @@ impl ModernCollectionBasePanel {
         UIElement::invalidate_measure(panel);
     }
 
-    /// `IItemContainerMapping::ContainerFromIndex`: the realized container for `index`.
-    pub fn container_from_index(panel: &DependencyObject, index: i32) -> Option<Strong<DependencyObject>> {
-        container_mapper::container_from_index(panel, index)
-    }
-
     /// The number of containers in the valid (realized) range.
     pub fn realized_container_count(panel: &DependencyObject) -> i32 {
         with_state(panel, |state| state.container_manager.get_valid_container_count()).unwrap_or(0)
@@ -327,34 +332,21 @@ impl ModernCollectionBasePanel {
         .unwrap_or(-1)
     }
 
+    /// `GetQueueLength` (`ModernCollectionBasePanel_IICG2_Partial.cpp:2374-2379`): the
+    /// recycled containers waiting for reuse.
+    pub fn recycle_queue_length(panel: &DependencyObject) -> usize {
+        iicg2::get_queue_length(panel)
+    }
+
     /// `get_CacheLengthBase` (`:3726-3738`).
     pub fn cache_length(panel: &DependencyObject) -> f64 {
         with_state(panel, |state| state.cache_length).unwrap_or(WINDOWS_DEFAULT_CACHE_LENGTH)
     }
 }
 
-/// `m_cacheManager.GetItemsHost`: the registered items host, alive.
-pub(crate) fn items_host(panel: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    with_state(panel, |state| state.host.as_ref().and_then(Weak::upgrade)).flatten()
-}
-
 /// `IsItemsHostRegistered` (`:334-337`).
 fn is_items_host_registered(panel: &DependencyObject) -> bool {
     items_host(panel).is_some()
-}
-
-/// `m_cacheManager.GetTotalItemCount`: the size of the host's `View`.
-pub(crate) fn total_item_count(panel: &DependencyObject) -> i32 {
-    items_host(panel)
-        .map(|host| ItemCollection::size(&ItemsControl::view(&host)) as i32)
-        .unwrap_or(0)
-}
-
-/// `m_cacheManager.GetItem(index)`.
-pub(crate) fn get_item(panel: &DependencyObject, index: i32) -> Value {
-    items_host(panel)
-        .and_then(|host| ItemCollection::get_at(&ItemsControl::view(&host), index as u32).ok())
-        .unwrap_or(Value::Null)
 }
 
 /// `GetBoundsFromElement`.
@@ -467,7 +459,9 @@ pub(crate) fn mcbp_measure(element: &DependencyObject, available: SizeF) -> Size
 /// `RunVirtualization` (`:514-610`): detect the window, generate/recycle, measure and
 /// pre-arrange.
 fn run_virtualization(panel: &Strong<DependencyObject>) {
-    // The cache manager's strong-reference cache: the strategy's data snapshot.
+    // The cache manager's strong-reference cache: the strategy's data snapshot, and focus is
+    // looked up again.
+    cache_manager::guarantee_cache(panel);
     let total = total_item_count(panel);
     with_state(panel, |state| {
         state
@@ -482,6 +476,8 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
         window_management::set_realization_window_from_visible_window(panel, false);
     }
 
+    // The focused container is still focused, otherwise it goes to the recycle queue.
+    iicg2::verify_stored_focused_container(panel);
     prune_pinned_containers(panel);
     measure_special_elements(panel);
     window_management::determine_window_and_anchors(panel);
@@ -594,14 +590,30 @@ fn measure_special_elements(panel: &Strong<DependencyObject>) {
     });
 }
 
-/// `PrunePinnedContainers` (`:1518-1555`): the special item stays pinned; the others are kept
-/// only while the host refuses to recycle them (`CanRecycleContainer`, 07-27), so they unpin.
+/// `PrunePinnedContainers` (`:1518-1555`): a pinned container stays pinned while it is the
+/// strategy's special item or the host refuses to recycle it (`CanRecycleContainer`); the others
+/// unpin.
 fn prune_pinned_containers(panel: &Strong<DependencyObject>) {
+    let host = items_host(panel);
+    let (special, pinned) = with_state(panel, |state| {
+        (state.strategy.get_special_item_index(), state.container_manager.get_pinned_containers())
+    })
+    .unwrap_or((-1, Vec::new()));
+    // The host is asked outside the state borrow (ADR 0003).
+    let kept: Vec<i32> = pinned
+        .into_iter()
+        .filter(|(index, element)| {
+            *index == special
+                || host
+                    .as_ref()
+                    .is_some_and(|host| !ItemsControl::can_recycle_container(host, element))
+        })
+        .map(|(index, _)| index)
+        .collect();
     let unpinned = with_state(panel, |state| {
-        let special = state.strategy.get_special_item_index();
         state
             .container_manager
-            .take_unpinned_containers(|index| index == special)
+            .take_unpinned_containers(|index| kept.contains(&index))
     })
     .unwrap_or_default();
     for (index, element) in unpinned {
@@ -788,32 +800,32 @@ const VALID_CONTAINERS_BEFORE_FALLBACK: i32 = 30;
 /// `EnsureRecycleContainerCandidate` (`:1557-1866`) without grouping and without a recycling
 /// context: when the recycle queue is empty, recycle the valid containers at the `from_front`
 /// end that lie outside the realization window, up to the first recyclable one, so the next
-/// generation reuses it. Pinned containers are skipped. Focused containers and
-/// `IGeneratorHost::CanRecycleContainer` pinning land with 07-27's focus work.
+/// generation reuses it. Pinned containers, and containers the host refuses to recycle (which
+/// get pinned), are skipped but leave the valid range. The focused container is skipped too:
+/// it moves to the focused slot (out of the valid range, not recycled) only when a container
+/// past it is recycled.
 fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i32, from_front: bool) {
     let last_valid_container_index =
         with_state(panel, |state| state.container_manager.get_valid_container_count() - 1).unwrap_or(-1);
     if iicg2::find_recycling_candidate(panel, index) || last_valid_container_index < 0 {
         return;
     }
+    let host = items_host(panel);
 
-    // Valid indices are walked from 0 up or from the last one down.
+    // Valid indices are walked from 0 up or from the last one down; positions always count up.
     let index_first_recycle_candidate = if from_front { 0 } else { last_valid_container_index };
     let increment = if from_front { 1 } else { -1 };
     let mut index_recycle_candidate = index_first_recycle_candidate;
+    let mut focused: Option<(i32, Strong<DependencyObject>)> = None;
     let mut current_position = 0;
     let mut found_position = None;
     let mut disjoint = true;
+    let window = with_state(panel, |state| state.window_state.get_realization_window()).unwrap_or_default();
     while disjoint && found_position.is_none() && current_position < VALID_CONTAINERS_BEFORE_FALLBACK {
-        let Some((candidate, window)) = with_state(panel, |state| {
+        let Some(candidate) = with_state(panel, |state| {
             let cm = &state.container_manager;
-            if !cm.is_valid_element_index_within_bounds(ElementType::ItemContainer, index_recycle_candidate) {
-                return None;
-            }
-            Some((
-                cm.get_container_at_valid_index(index_recycle_candidate),
-                state.window_state.get_realization_window(),
-            ))
+            cm.is_valid_element_index_within_bounds(ElementType::ItemContainer, index_recycle_candidate)
+                .then(|| cm.get_container_at_valid_index(index_recycle_candidate))
         })
         .flatten() else {
             break;
@@ -822,20 +834,35 @@ fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i
         disjoint = candidate
             .as_ref()
             .is_some_and(|candidate| are_disjoint(get_bounds_from_element(panel, candidate), window));
-        if !disjoint {
-            // The start of the realization window: no candidate past it.
+        // Not disjoint: the start of the realization window, no candidate past it.
+        let Some(candidate) = candidate.filter(|_| disjoint) else {
             break;
-        }
-        let is_pinned = candidate.as_ref().is_some_and(|candidate| {
+        };
+        let has_focus = cache_manager::is_focused_child(panel, &candidate);
+        let is_recyclable = host
+            .as_ref()
+            .is_none_or(|host| ItemsControl::can_recycle_container(host, &candidate));
+        let mut is_pinned = with_state(panel, |state| {
+            state
+                .container_manager
+                .get_is_element_pinned(ElementType::ItemContainer, &candidate)
+                .is_some()
+        })
+        .unwrap_or(false);
+        if has_focus {
+            // Not used; it moves out of the valid range only if the next one is recycled.
+            focused = Some((current_position, candidate));
+        } else if !is_recyclable && !is_pinned {
+            // Pin containers that are not pinned yet but should be.
             with_state(panel, |state| {
+                let item_index = state.container_manager.get_item_index_from_valid_index(index_recycle_candidate);
                 state
                     .container_manager
-                    .get_is_element_pinned(ElementType::ItemContainer, candidate)
-                    .is_some()
-            })
-            .unwrap_or(false)
-        });
-        if is_pinned {
+                    .register_pinned_element(ElementType::ItemContainer, item_index, &candidate);
+            });
+            is_pinned = true;
+        }
+        if is_pinned || has_focus {
             // Not eligible: try the next one.
             current_position += 1;
             index_recycle_candidate += increment;
@@ -847,15 +874,49 @@ fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i
     let Some(found_position) = found_position else {
         return;
     };
-    // Recycle the containers between positions 0 and `found_position`. From the front,
-    // removing one slides the others down; from the end, the index moves.
+    // Recycle the containers between positions 0 and `found_position` except the focused one.
+    // From the front, removing one slides the others down; from the end, the index moves.
     let increment2 = if from_front { 0 } else { -1 };
+    let focused_position = focused.as_ref().map(|(position, _)| *position);
+    let mut focused_index_in_valid_containers = -1;
     let mut index_recycle_candidate = index_first_recycle_candidate;
-    for _ in 0..=found_position {
+    for i in 0..=found_position {
+        if Some(i) == focused_position {
+            focused_index_in_valid_containers = index_recycle_candidate;
+            if from_front {
+                // The focused container stays for now: step over it.
+                index_recycle_candidate += 1;
+            }
+            index_recycle_candidate += increment2;
+            continue;
+        }
         let candidate = with_state(panel, |state| {
             state.container_manager.get_container_at_valid_index(index_recycle_candidate)
         })
         .flatten();
+        // Just past the focused container: move it to the focused slot (pinned, out of the
+        // valid range).
+        if let Some((position, focused_container)) = &focused
+            && i == position + 1
+        {
+            let item_index = with_state(panel, |state| {
+                state
+                    .container_manager
+                    .get_item_index_from_valid_index(focused_index_in_valid_containers)
+            })
+            .unwrap_or(-1);
+            container_mapper::set_focused_container(panel, item_index, Some(focused_container));
+            container_mapper::remove_from_valid_elements(
+                panel,
+                ElementType::ItemContainer,
+                focused_index_in_valid_containers,
+                false,
+                index,
+            );
+            if from_front {
+                index_recycle_candidate -= 1;
+            }
+        }
         // `TryRecycleContainer` no-ops on a pinned container.
         if let Some(candidate) = &candidate {
             iicg2::recycle_container(panel, candidate);

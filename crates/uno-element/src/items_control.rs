@@ -1102,6 +1102,12 @@ impl ItemsControl {
 
     /// `ContainerFromItem`.
     pub fn container_from_item(control: &DependencyObject, item: &Value) -> Option<Strong<DependencyObject>> {
+        // A ModernCollectionBasePanel host maps its own containers (`IItemContainerMapping`).
+        if let Some(panel) = items_host(control)
+            && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+        {
+            return ModernCollectionBasePanel::container_from_item(&panel, item);
+        }
         if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten()
             && let Some(container) = ItemContainerGenerator::container_from_item(&generator, item)
         {
@@ -1141,6 +1147,12 @@ impl ItemsControl {
 
     /// `ItemFromContainer`.
     pub fn item_from_container(control: &DependencyObject, container: &DependencyObject) -> Value {
+        // A ModernCollectionBasePanel host maps its own containers (`IItemContainerMapping`).
+        if let Some(panel) = items_host(control)
+            && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+        {
+            return ModernCollectionBasePanel::item_from_container(&panel, container);
+        }
         if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
             let item = ItemContainerGenerator::item_from_container(&generator, container);
             if item != Value::Null {
@@ -1164,6 +1176,13 @@ impl ItemsControl {
             .overrides_chain::<ItemsControlOverrides>()
             .find_map(|table| table.is_item_its_own_container_override)
             .is_some_and(|hook| hook(control, item))
+    }
+
+    /// `IGeneratorHost::CanRecycleContainer` (`ItemsControl_Partial.cpp:869-876`): an
+    /// ItemsControl lets every container recycle. ListViewBase's override (a container being
+    /// dragged) lands with 08-04.
+    pub(crate) fn can_recycle_container(_control: &Strong<DependencyObject>, _container: &DependencyObject) -> bool {
+        true
     }
 
     /// `GetContainerForItemOverride` through the class's overrides.

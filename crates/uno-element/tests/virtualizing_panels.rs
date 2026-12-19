@@ -510,3 +510,137 @@ fn horizontal_orientation_realises_and_scrolls_the_visible_columns() {
         assert_eq!(children_count(&panel), 10, "step {step}: the window plus the pinned special item");
     }
 }
+
+/// Lets the `BuildTree` passes grow the cache to `CacheLength`'s potential: each idle pass adds
+/// `CacheBufferPerSideInflationPixelDelta` (40 px) per side, so settle until the realized set
+/// stops changing.
+fn settle_cache(root: &support::TestRoot, panel: &DependencyObject) {
+    let mut last = -1;
+    for _ in 0..64 {
+        settle(root);
+        let realized = ModernCollectionBasePanel::realized_container_count(panel);
+        if realized == last {
+            return;
+        }
+        last = realized;
+    }
+}
+
+/// Tracer (07-27 Task 1): scrolling 1,000 items from top to bottom in 50 steps recycles
+/// containers instead of creating new ones (`EnsureRecycleContainerCandidate` ->
+/// `RecycleLinkedContainer` -> `ClearContainerForItem`, then `GenerateContainerAtIndex` takes
+/// the recycle queue's container and `PrepareItemContainer` links it,
+/// ModernCollectionBasePanel_Partial.cpp/_IICG2_Partial.cpp at 14364e6c). With the default
+/// `CacheLength` 4 and a 300 px viewport the realization window is the viewport plus 600 px per
+/// side, so about 52 containers are realized at a time; every container ever used is one of
+/// them plus the strategy's special item, and the live object count after the scroll is the
+/// count after the first layout (T-07-33: the pool never grows while scrolling).
+#[test]
+fn tracer_scrolling_recycles_containers_with_a_flat_live_count() {
+    let (root, sv, control, panel) = stack_panel_in_scroll_viewer(1000, 4.0);
+    settle_cache(&root, &panel);
+    let realized_at_rest = ModernCollectionBasePanel::realized_container_count(&panel);
+    // `SetRealizationWindowFromVisibleWindow` clamps the window's start at 0 but keeps its
+    // 1,500 px length: items 0..=50 (item 50 touches the far edge).
+    assert_eq!(realized_at_rest, 51);
+    let live_after_first_layout = uno_base::live_objects();
+    let children_after_first_layout = children_count(&panel);
+
+    let scrollable = ScrollViewer::scrollable_height(&sv);
+    let mut distinct = std::collections::HashSet::new();
+    let mut max_realized = 0;
+    for step in 1..=50 {
+        let offset = scrollable * f64::from(step) / 50.0;
+        ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("ChangeView");
+        settle_cache(&root, &panel);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), offset, "step {step}");
+        let first = ModernCollectionBasePanel::first_realized_index(&panel);
+        let count = ModernCollectionBasePanel::realized_container_count(&panel);
+        max_realized = max_realized.max(count);
+        for index in first..first + count {
+            let container = ItemsControl::container_from_index(&control, index as u32).expect("realized");
+            assert_eq!(ContentPresenter::content(&container), text(&format!("item {index}")), "step {step}");
+            distinct.insert(std::ptr::from_ref::<DependencyObject>(&container).addr());
+        }
+        // The realized window, the recycle queue and the pinned special item 0 (in the garbage
+        // section once it leaves the window) are all the children there are.
+        let special_outside = usize::from(first > 0);
+        assert_eq!(
+            children_count(&panel) as usize,
+            count as usize + ModernCollectionBasePanel::recycle_queue_length(&panel) + special_outside,
+            "step {step}"
+        );
+    }
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 999, "scrolled to the end");
+    // Realized: the viewport plus 600 px on each side (10 + 2 x 20 items, plus the two
+    // touching the window's edges).
+    assert_eq!(max_realized, 52);
+    assert!(
+        distinct.len() <= max_realized as usize + 1,
+        "{} distinct containers for a window of {max_realized}: containers are reused",
+        distinct.len()
+    );
+    assert!(
+        children_count(&panel) <= max_realized as u32 + 1,
+        "the panel holds at most the largest window plus the special item"
+    );
+    // The first layout realized 51 containers; the scroll needs one more for a 52-item window
+    // and one for item 0, pinned outside it. Each container is the same handful of objects
+    // (4 measured: the ContentPresenter, its templated TextBlock and their storage), so the
+    // live count grows by those two containers and nothing else.
+    let grown = children_count(&panel) - children_after_first_layout;
+    assert_eq!(grown, 2);
+    let live_growth = uno_base::live_objects() - live_after_first_layout;
+    assert!(live_growth <= grown as usize * 4, "{live_growth} objects stayed alive for {grown} containers");
+}
+
+/// `<DataTemplate><ContentControl Height="30"/></DataTemplate>`: a focusable template root.
+fn focusable_item_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let control = uno_element::ContentControl::create();
+    set_f64(&control, PROP_FRAMEWORKELEMENT_HEIGHT, ITEM_HEIGHT);
+    control
+}
+
+/// The focused container is not recycled (`EnsureRecycleContainerCandidate`'s focus branch and
+/// `ContainerManager::SetFocusedContainer`): scrolled out of the window it leaves the valid
+/// range but stays in the tree, still linked to its item and still answering
+/// `ContainerFromIndex`/`IndexFromContainer`. Once focus moves elsewhere, the next measure's
+/// `VerifyStoredFocusedContainer` releases it into the recycle queue
+/// (`ReleaseStoredFocusedContainer`), at 14364e6c.
+#[test]
+fn focused_container_survives_scrolling_out_until_focus_leaves() {
+    let panel = ItemsStackPanel::create();
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = items_control(1000, &panel);
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(focusable_item_template))))
+        .expect("ItemTemplate");
+    let sv = scroll_viewer(200.0, 300.0, &control);
+    let root = load(&sv);
+
+    let focused = ItemsControl::container_from_index(&control, 2).expect("item 2 realized");
+    let focus_target = ContentPresenter::child(&focused).expect("template root");
+    assert!(UIElement::focus(&focus_target, uno_element::FocusState::Programmatic), "focusable");
+
+    for step in 1..=5 {
+        ScrollViewer::change_view_with_animation(&sv, None, Some(f64::from(step) * 300.0), None, true)
+            .expect("ChangeView");
+        settle(&root);
+    }
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 50);
+    assert!(!realized_indices(&control, &panel).contains(&2), "item 2 left the valid range");
+    let mapped = ItemsControl::container_from_index(&control, 2).expect("the focused container stays");
+    assert!(mapped.ptr_eq(&focused));
+    assert_eq!(ItemsControl::index_from_container(&control, &focused), 2);
+    assert_eq!(ContentPresenter::content(&focused), text("item 2"), "still linked to its item");
+    assert!(focused.parent().is_some_and(|parent| parent.ptr_eq(&panel)), "still a child of the panel");
+
+    // Focus moves to a visible container: the stored one is released on the next measure.
+    let visible = ItemsControl::container_from_index(&control, 55).expect("item 55 realized");
+    let visible_target = ContentPresenter::child(&visible).expect("template root");
+    assert!(UIElement::focus(&visible_target, uno_element::FocusState::Programmatic));
+    ScrollViewer::change_view_with_animation(&sv, None, Some(1800.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert!(ItemsControl::container_from_index(&control, 2).is_none(), "released");
+    let reused = ItemsControl::index_from_container(&control, &focused);
+    assert!(reused == -1 || (59..=70).contains(&reused), "recycled: unlinked or showing a new item");
+}

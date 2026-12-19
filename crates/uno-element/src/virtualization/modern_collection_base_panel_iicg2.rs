@@ -10,14 +10,16 @@
 //! `RecycleContainerImpl`/`TryRecycleContainerImpl` (`:721-750`), `RecycleLinkedContainer`
 //! (`:752-832`), `RecycleAllContainersImpl` (`:834-853`), `LinkContainerToItem` (`:930-944`)
 //! and `UnlinkContainerFromItem` (`:958-980`). Ported in 07-41: `FindRecyclingCandidateImpl`
-//! without a recycling context (`:2301-2372`).
+//! without a recycling context (`:2301-2372`). Ported in 07-27: `VerifyStoredFocusedContainer`,
+//! `StoredFocusedContainerStillHasFocus` and `ReleaseStoredFocusedContainer` (`:627-719`),
+//! and `GetQueueLengthImpl` (`:2374-2379`). `RemoveFromQueue` (`:2381-2402`) is only called
+//! by the `ChoosingItemContainer` paths (08-04).
 //!
 //! Not ported yet: `ChoosingItemContainer`, `ContainerContentChanging` and the
 //! recycling-context selection (`:204-318`, `:421-428`) are ListViewBase features (08-04,
-//! `tracking/deviations/07-26-mcbp-listview-only-files.md`); `ReloadUnloadedElements`,
-//! the focused-container bookkeeping, `RefreshImpl`, the collection-change handlers
-//! (`OnItemAdded`/`OnItemRemoved`/`OnCollectionReset`, `:1008-2300`) and the queue length
-//! (`GetQueueLengthImpl` `:2374-2420`) land with 07-27; header generation
+//! `tracking/deviations/07-26-mcbp-listview-only-files.md`); `ReloadUnloadedElements`
+//! (the transition unloading queue), `RefreshImpl` and the collection-change handlers
+//! (`:1008-2300`) land with 07-27's Task 2; header generation
 //! (`GenerateHeaderAtGroupIndexImpl` `:474-617`, `PrepareHeaderViaItemsHost`, `RecycleHeaderImpl`)
 //! lands with grouping in 08-04.
 
@@ -27,6 +29,8 @@ use uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT;
 use uno_props::{DependencyObject, Value};
 
 use crate::items_control::ItemsControl;
+use crate::virtualization::modern_collection_base_panel_container_mapper as container_mapper;
+use crate::visual_tree_helper::VisualTreeHelper;
 use crate::virtualization::modern_collection_base_panel::{
     VirtualizationInformation, element_key, get_item, items_host, set_element_empty_size_in_garbage_section,
     with_state,
@@ -169,7 +173,11 @@ pub(crate) fn recycle_linked_container(panel: &Strong<DependencyObject>, contain
     ItemsControl::clear_container_for_item(&host, container, &item);
     set_element_empty_size_in_garbage_section(panel, container);
     if !is_own_container {
-        with_state(panel, |state| state.recycle_queue.push(container.downgrade()));
+        with_state(panel, |state| {
+            // Dead entries never come back; dropping them keeps the queue to live containers.
+            state.recycle_queue.retain(|candidate| candidate.upgrade().is_some());
+            state.recycle_queue.push(container.downgrade());
+        });
     }
 }
 
@@ -193,6 +201,71 @@ pub(crate) fn recycle_all_containers(panel: &Strong<DependencyObject>) {
 pub(crate) fn find_recycling_candidate(panel: &DependencyObject, _index: i32) -> bool {
     with_state(panel, |state| state.recycle_queue.iter().any(|candidate| candidate.upgrade().is_some()))
         .unwrap_or(false)
+}
+
+/// `GetQueueLengthImpl` (`:2374-2379`): the recycle queue's live length.
+pub(crate) fn get_queue_length(panel: &DependencyObject) -> usize {
+    with_state(panel, |state| {
+        state.recycle_queue.retain(|candidate| candidate.upgrade().is_some());
+        state.recycle_queue.len()
+    })
+    .unwrap_or(0)
+}
+
+/// `VerifyStoredFocusedContainer` (`:627-641`): a stored focused container that lost focus is
+/// released into the recycle queue.
+pub(crate) fn verify_stored_focused_container(panel: &Strong<DependencyObject>) {
+    if !stored_focused_container_still_has_focus(panel) {
+        release_stored_focused_container(panel);
+    }
+}
+
+/// `StoredFocusedContainerStillHasFocus` (`:643-670`): `FrameworkElement::HasFocus` on the
+/// stored container, i.e. the focused element is the container or inside it.
+fn stored_focused_container_still_has_focus(panel: &Strong<DependencyObject>) -> bool {
+    let Some((_, container)) = with_state(panel, |state| state.container_manager.get_focused_container()).flatten()
+    else {
+        return false;
+    };
+    let mut current = crate::focus_manager::focused_element_for(panel);
+    while let Some(element) = current {
+        if element.ptr_eq(&container) {
+            return true;
+        }
+        current = VisualTreeHelper::get_parent(&element);
+    }
+    false
+}
+
+/// `ReleaseStoredFocusedContainer` (`:672-719`): the stored focused container leaves the focused
+/// slot; when it is outside the valid range and not otherwise pinned it is recycled, a
+/// non-generated one leaving the tree.
+pub(crate) fn release_stored_focused_container(panel: &Strong<DependencyObject>) {
+    let Some((item_index, container)) =
+        with_state(panel, |state| state.container_manager.get_focused_container()).flatten()
+    else {
+        return;
+    };
+    // Reset only the reference: the removal happens below.
+    container_mapper::reset_focused_container(panel, false);
+    let (in_valid_range, still_pinned) = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        (
+            cm.is_valid_element_index_within_bounds(
+                ElementType::ItemContainer,
+                cm.get_valid_container_index_from_item_index(item_index),
+            ),
+            cm.get_is_element_pinned(ElementType::ItemContainer, &container).is_some(),
+        )
+    })
+    .unwrap_or((true, true));
+    if !in_valid_range && !still_pinned {
+        // Pinned again for the duration of the clear so it maps index to container, then
+        // released, removing a non-generated container from the tree.
+        container_mapper::set_focused_container(panel, item_index, Some(&container));
+        recycle_linked_container(panel, &container);
+        container_mapper::reset_focused_container(panel, true);
+    }
 }
 
 /// `LinkContainerToItem` (`:930-944`).

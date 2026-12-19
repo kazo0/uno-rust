@@ -68,7 +68,8 @@ use crate::virtualization::modern_collection_base_panel::{
     direction, element_key, get_bounds_from_element, items_host, link_ctx, panel_for, set_bounds_for_element,
     set_index_properties, total_item_count, with_state,
 };
-use crate::virtualization::modern_collection_base_panel_container_mapper::{self as container_mapper};
+use crate::virtualization::modern_collection_base_panel_cache_manager as cache_manager;
+use crate::virtualization::modern_collection_base_panel_container_mapper::{self as container_mapper, ElementType};
 use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
 
 /// `CacheBufferPerSideInflationPixelDelta` (`ModernCollectionBasePanel_Partial.cpp:27`).
@@ -709,9 +710,44 @@ fn do_process_orientation(panel: &Strong<DependencyObject>) -> Option<RectF> {
     None
 }
 
-/// `RecycleAllContainersAndHeaders` (`:2828-2906`) without grouping. Pinning focused or
-/// non-recyclable containers first (`:2836-2881`) is 07-27's focus work.
+/// `RecycleAllContainersAndHeaders` (`:2828-2906`) without grouping: the focused container moves
+/// to the focused slot and containers the host refuses to recycle are pinned first, so they
+/// survive.
 pub(crate) fn recycle_all_containers_and_headers(panel: &Strong<DependencyObject>) {
+    let host = items_host(panel);
+    let valid: Vec<(i32, Option<Strong<DependencyObject>>)> = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        (0..cm.get_valid_container_count())
+            .map(|valid_index| {
+                let data_index = cm.get_item_index_from_valid_index(valid_index);
+                let protected = cm.get_is_index_pinned(ElementType::ItemContainer, data_index)
+                    || cm.get_is_index_focused(ElementType::ItemContainer, data_index);
+                (data_index, if protected { None } else { cm.get_container_at_valid_index(valid_index) })
+            })
+            .collect()
+    })
+    .unwrap_or_default();
+    for (data_index, element) in valid {
+        let Some(element) = element else {
+            continue;
+        };
+        if cache_manager::is_focused_child(panel, &element) {
+            if with_state(panel, |state| state.container_manager.has_focused_container()).unwrap_or(false) {
+                // A stored focused container from a scroll into view that never got focus.
+                iicg2::release_stored_focused_container(panel);
+            }
+            container_mapper::set_focused_container(panel, data_index, Some(&element));
+        } else if host
+            .as_ref()
+            .is_some_and(|host| !crate::items_control::ItemsControl::can_recycle_container(host, &element))
+        {
+            with_state(panel, |state| {
+                state
+                    .container_manager
+                    .register_pinned_element(ElementType::ItemContainer, data_index, &element);
+            });
+        }
+    }
     iicg2::recycle_all_containers(panel);
     container_mapper::remove_all_valid_containers(panel);
     reset_cache_buffers(panel);
