@@ -407,7 +407,7 @@ Plans:
   3. A stress page with 100,000 templated items in an ItemsStackPanel and in an ItemsRepeater (StackLayout, UniformGridLayout, FlowLayout) materialises only visible containers, recycles them on scroll, and records memory and frame time for later comparison with the Phase 1 baseline.
   4. A Frame navigates forward and back between Pages with the back stack and NavigationCacheMode as upstream tests specify.
   5. The automation peer tree can be walked from the window root, exposes Scroll, Grid, Window and Text patterns where the Tier 1 controls support them, and reads `AutomationProperties.*` attached properties.
-**Plans**: 33/41 plans executed
+**Plans**: 36/41 plans executed
 **UI hint**: yes
 
 Plans:
@@ -463,9 +463,9 @@ Plans:
 - [x] 07-38: LinedFlowLayout locked items and upstream tests (LAYT-04, D-08a)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 07-19: Snap points and zoom (LAYT-05)
-- [ ] 07-39: ItemCollectionTransition family, TransitionManager, LinedFlowLayout transition provider (LAYT-04, D-08a; owner checkpoint on animation mechanism)
-- [ ] 07-41: ItemsStackPanel window movement, visible indices, items lookup (LAYT-03)
+- [x] 07-19: Snap points and zoom (LAYT-05)
+- [x] 07-39: ItemCollectionTransition family, TransitionManager, LinedFlowLayout transition provider (LAYT-04, D-08a; owner checkpoint on animation mechanism)
+- [x] 07-41: ItemsStackPanel window movement, visible indices, items lookup (LAYT-03)
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 07-27: ItemsStackPanel recycling, collection changes, snap points (LAYT-03)
@@ -591,7 +591,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
-| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 33/41 | In Progress | - |
+| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 36/41 | In Progress | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
