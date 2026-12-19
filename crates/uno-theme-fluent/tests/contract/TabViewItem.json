@@ -1,0 +1,105 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:304"
+    },
+    {
+      "name": "BottomBorderLine",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:547"
+    },
+    {
+      "name": "TabSeparator",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:554"
+    },
+    {
+      "name": "TabContainer",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:563"
+    },
+    {
+      "name": "IconBox",
+      "type": "Microsoft.UI.Xaml.Controls.Viewbox",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:569"
+    },
+    {
+      "name": "IconControl",
+      "type": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:570"
+    },
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:576"
+    },
+    {
+      "name": "CloseButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:577"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:315"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:316"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Selected",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:336"
+    },
+    {
+      "group": "DisabledStates",
+      "name": "Enabled",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:395"
+    },
+    {
+      "group": "DisabledStates",
+      "name": "Disabled",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:396"
+    },
+    {
+      "group": "IconStates",
+      "name": "Icon",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:476"
+    },
+    {
+      "group": "IconStates",
+      "name": "NoIcon",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:477"
+    },
+    {
+      "group": "TabWidthModes",
+      "name": "StandardWidth",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:484"
+    },
+    {
+      "group": "TabWidthModes",
+      "name": "Compact",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:485"
+    },
+    {
+      "group": "CloseIconStates",
+      "name": "CloseButtonVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:494"
+    },
+    {
+      "group": "CloseIconStates",
+      "name": "CloseButtonCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:499"
+    }
+  ],
+  "style_setters": [],
+  "notes": "Parts are the template children TabViewItem.cpp OnApplyTemplate looks up: ContentPresenter (header presenter, :52), CloseButton (:60), SelectedBackgroundPath (:39) and TabDragVisualContainer (:555); LayoutRoot/TabContainer/IconBox/IconControl/TabSeparator/BottomBorderLine are the state targets. SelectedBackgroundPath and TabDragVisualContainer carry x:Load=\"False\" in the pinned template, so they exist as ElementStub placeholders until materialized and are not listed as parts (TMPL-06). The pinned Fluent TabViewItem style is implicit (no keyed style to name in style_key). CommonStates lists Normal/PointerOver/Selected: PointerOverSelected and PressedSelected set the same values as Selected, so the suite's per-state change check cannot list them beside it. The unnamed VisualStateGroups (foreground, bottom border line, drag-drop visual) are driven by TabViewItem.cpp and TabView.cpp but not nameable here. The plan's --extract tool only reads dxaml/lib/*_Partial.cpp, so the cites are curated from the pinned controls/dev TabViewItem.cpp and Uno's Fluent TabView.xaml."
+}
