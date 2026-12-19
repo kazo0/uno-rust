@@ -71,7 +71,7 @@ jobs:
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
-        run: cargo xtask port-status --check --test-log target/test.log
+        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase7
 
       # Generated API outputs must not drift from api/model/uno-api.json.
       - name: api-gen drift check
