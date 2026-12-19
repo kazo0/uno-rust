@@ -863,3 +863,74 @@ fn tear_out_events_raise_typed_args_without_opening_a_window() {
     assert_eq!(log, vec!["window:1", "tearout:1:7", "dropping:1", "dropping:-1", "dropped:1"]);
     assert_eq!(uno_element::ItemCollection::size(&TabView::tab_items(&tab_view)), 2, "tear-out args do not remove tabs or open windows");
 }
+
+#[test]
+fn when_leading_item_removed() {
+    // Ported from Given_TabView.When_Leading_Item_Removed: removing a source item before the
+    // selected one keeps the selected item and the content presenter in sync.
+    let (root, tab_view, _tabs) = laid_out_tab_view(&[]);
+    let source = uno_element::ItemCollection::create();
+    for index in 0..100 {
+        uno_element::ItemCollection::append(&source, Value::I32(index));
+    }
+    TabView::set_tab_items_source(&tab_view, Value::Object(source.clone())).expect("TabItemsSource");
+    root.layout().expect("layout");
+    let presenter = Control::get_template_child(&tab_view, "TabContentPresenter").expect("TabContentPresenter");
+    TabView::set_selected_item(&tab_view, Value::I32(5)).expect("SelectedItem");
+    root.layout().expect("layout");
+    assert_eq!(ContentPresenter::content(&presenter), Value::I32(5));
+    uno_element::ItemCollection::remove_at(&source, 4).expect("remove source item 4");
+    root.layout().expect("layout");
+    assert_eq!(TabView::selected_item(&tab_view), Value::I32(5), "the selected item is unchanged");
+    assert_eq!(
+        ContentPresenter::content(&presenter),
+        Value::I32(5),
+        "TabView content was changed"
+    );
+}
+
+#[test]
+fn tab_view_peer_selection_and_item_peer_invoke_and_selection_item() {
+    let (_root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2"]);
+    let tab_peer = FrameworkElementAutomationPeer::from_element(&tab_view).expect("TabView peer");
+    let selection = uia_pattern_provider::selection::get_selection(&tab_peer).expect("GetSelection");
+    assert_eq!(selection.len(), 1);
+    assert!(
+        FrameworkElementAutomationPeer::owner(&selection[0])
+            .expect("selected peer owner")
+            .ptr_eq(&tabs[0])
+    );
+
+    let first_peer = FrameworkElementAutomationPeer::from_element(&tabs[0]).expect("Tab 1 peer");
+    let second_peer = FrameworkElementAutomationPeer::from_element(&tabs[1]).expect("Tab 2 peer");
+    let container = uia_pattern_provider::selection_item::selection_container(&first_peer)
+        .expect("SelectionContainer")
+        .expect("parent peer");
+    assert!(container.ptr_eq(&tab_peer), "SelectionContainer is the parent TabView's peer");
+
+    // Invoke selects the tab (the plan's CTRL-04 truth lists Invoke on TabViewItem).
+    uia_pattern_provider::invoke::invoke(&second_peer).expect("Invoke");
+    assert_eq!(TabView::selected_index(&tab_view), 1);
+    assert!(uia_pattern_provider::selection_item::is_selected(&second_peer).expect("IsSelected"));
+    assert!(!uia_pattern_provider::selection_item::is_selected(&first_peer).expect("IsSelected"));
+
+    uia_pattern_provider::selection_item::add_to_selection(&first_peer).expect("AddToSelection");
+    assert_eq!(TabView::selected_index(&tab_view), 0);
+    assert!(uia_pattern_provider::selection_item::is_selected(&first_peer).expect("IsSelected"));
+    uia_pattern_provider::selection_item::remove_from_selection(&first_peer).expect("RemoveFromSelection");
+    assert_eq!(TabView::selected_index(&tab_view), 0, "RemoveFromSelection is a no-op");
+
+    // AutomationProperties.Name overrides the Header fallback.
+    assert_eq!(AutomationPeer::get_name(&first_peer).expect("name"), "Tab 1");
+    uno_element::automation::automation_properties::set_name(&tabs[0], "Custom").expect("Name");
+    assert_eq!(AutomationPeer::get_name(&first_peer).expect("name"), "Custom");
+
+    // A peer whose owner is gone reports ElementNotAvailable.
+    let item = tab_item("Gone");
+    let peer = FrameworkElementAutomationPeer::from_element(&item).expect("peer");
+    drop(item);
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Err(uno_element::automation::AutomationError::ElementNotAvailable)
+    );
+}
