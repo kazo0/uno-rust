@@ -5,7 +5,8 @@
 //! was consumed is not forwarded, so no duplicate `WM_CHAR` characters follow; other IME
 //! messages are forwarded. Messages the hook does not handle, and any message whose handling
 //! panics (T-05-21), go to the previous window procedure through `CallWindowProcW`; the hook is
-//! removed on `WM_NCDESTROY` (T-05-23).
+//! removed on `WM_NCDESTROY` (T-05-23). `WM_SETTINGCHANGE` only raises a flag the host drains
+//! ([`take_settings_changed`]).
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Devices/Input/Win32WindowWrapper.Pointers.cs
@@ -16,7 +17,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Once;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use uno_host::input_event::InputEvent;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -34,7 +35,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     POINTER_INPUT_TYPE, PT_PEN, PT_TOUCH, SetCursor, SetWindowLongPtrW, WM_IME_COMPOSITION,
     WM_IME_ENDCOMPOSITION, WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_NCDESTROY,
     WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERHWHEEL,
-    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR, WNDPROC,
+    WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POINTERWHEEL, WM_SETCURSOR,
+    WM_SETTINGCHANGE, WNDPROC,
 };
 
 use crate::ime::{self, ImeMessageKind};
@@ -51,6 +53,16 @@ struct HookState {
 
 thread_local! {
     static HOOKS: RefCell<HashMap<isize, HookState>> = RefCell::new(HashMap::new());
+}
+
+/// Set by `WM_SETTINGCHANGE` (theme, high contrast, colors, text scale) and drained by the host's
+/// next pump, outside the window procedure, so no core state is touched re-entrantly from a
+/// broadcast that arrives mid-dispatch (A11Y-02).
+static SETTINGS_CHANGED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a `WM_SETTINGCHANGE` arrived since the last call (clears the flag).
+pub fn take_settings_changed() -> bool {
+    SETTINGS_CHANGED.swap(false, Ordering::Relaxed)
 }
 
 static ENABLE_MOUSE: Once = Once::new();
@@ -179,6 +191,10 @@ unsafe extern "system" fn hook_proc(
         // while the window is being destroyed.
         unsafe { remove(hwnd) };
         return result;
+    }
+
+    if msg == WM_SETTINGCHANGE {
+        SETTINGS_CHANGED.store(true, Ordering::Relaxed);
     }
 
     if msg == WM_SETCURSOR {

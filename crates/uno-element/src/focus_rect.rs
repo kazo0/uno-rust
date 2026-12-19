@@ -22,6 +22,11 @@
 //! **Brushes.** Solid-colour `FocusVisualPrimaryBrush`/`FocusVisualSecondaryBrush` are read
 //! directly; an unset or non-solid brush falls back to WinUI's C++ default colours
 //! (`GetDefaultFocusOptions`, FocusRectManager.cpp:393-411: black outer, white inner).
+//! An unset property reads its default from `framework_element.rs`
+//! (`GetDefaultFocusVisualBrush`): `SystemControlFocusVisual*Brush`, else
+//! `SystemBaseHighColor`/`SystemAltMediumColor`, which resolve from the HighContrast dictionary or
+//! the HighContrast column of the built-in system colors while high contrast is on (A11Y-02), so
+//! the rectangle stays visible and is rebuilt with the new colours on the next frame.
 
 use uno_base::Weak;
 use uno_composition::{Compositor, ContainerVisual, ShapeVisual};

@@ -493,6 +493,16 @@ struct Handler;
 
 impl Handler {
     fn pump(&mut self, el: &ActiveEventLoop) {
+        // `WM_SETTINGCHANGE` (theme, high contrast, colors, text scale): re-read the OS settings
+        // and apply them outside the window procedure and any core borrow, then repaint.
+        if wndproc_hook::take_settings_changed() {
+            apply_platform_system_settings();
+            REDRAW_WINDOW.with(|window| {
+                if let Some(window) = window.borrow().as_ref() {
+                    window.request_redraw();
+                }
+            });
+        }
         let outcome = with_core(|core| {
             let (now, result) = core.pump();
             (core.start, now, result)
@@ -604,10 +614,25 @@ impl ApplicationHandler<HostEvent> for Handler {
 }
 
 
-/// Installs the host's system-settings provider once at init (D-02): the host crate may read
-/// OS state, the core never does. `WM_SETTINGCHANGE` handling is deferred to A11Y-02.
-fn install_platform_system_settings() {
-    uno_styling::framework_theming::install_system_settings(read_platform_system_settings());
+/// Reads the OS theme, high contrast, palette and text scale and applies them through the
+/// shared host path (`uno_host_headless::apply_system_settings`, D-04): once at init and again
+/// after every `WM_SETTINGCHANGE` (A11Y-02). The host crate may read OS state, the core never
+/// does (D-02).
+fn apply_platform_system_settings() {
+    uno_host_headless::apply_system_settings(
+        read_platform_system_settings(),
+        read_platform_text_scale(),
+    );
+}
+
+/// The OS text scale (Settings > Accessibility > Text size): the `TextScaleFactor` DWORD under
+/// `HKCU\Software\Microsoft\Accessibility`, a percentage from 100 to 225. Windows writes the
+/// value only once the size has been changed from 100% (checked 2026-12-19: the key exists with
+/// no value on a default machine), so a missing value is 1.0.
+fn read_platform_text_scale() -> f32 {
+    read_reg_dword("Software\\Microsoft\\Accessibility", "TextScaleFactor")
+        .filter(|percent| (100..=225).contains(percent))
+        .map_or(1.0, |percent| percent as f32 / 100.0)
 }
 
 #[cfg(windows)]
@@ -897,7 +922,7 @@ pub fn run_with_input<A: 'static>(
         wake: on_wake,
         request_frame: on_request_frame,
     });
-    install_platform_system_settings();
+    apply_platform_system_settings();
     if let Err(error) = host_services::install(on_services_frame) {
         eprintln!("host services: {error}");
     }

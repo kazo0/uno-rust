@@ -157,7 +157,7 @@
       "name": "When_ScrollViewer_Centered_With_Margin_Inside_Wide_Rectangle"
     },
     {
-      "disposition": "awaiting:08-18:mis-tagged ScrollViewer focus row: needs pointer-press focusing of an ItemsControl focusable child (ItemsControl containers and focus-on-pointer-press); the ScrollViewer focus path is ported",
+      "disposition": "awaiting:08-21:mis-tagged ScrollViewer focus row: a mouse press over the ScrollViewer must focus the ItemsControl inside its content; 08-18 tried it and the press leaves focus unset because the port does not move focus on pointer press yet, which is the pointer-focus handling 08-21 owns; the ScrollViewer focus path is ported",
       "name": "When_ScrollViewer_Pressed"
     },
     {

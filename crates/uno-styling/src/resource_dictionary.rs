@@ -140,10 +140,18 @@ enum Entry {
     Lazy(LazyEntry),
 }
 
+/// A `ThemeDictionaries` entry: built, or a factory materialized on first access (Uno
+/// `ResourceDictionary.ResourceInitializer` theme entries).
+#[derive(Clone)]
+enum ThemeSlot {
+    Ready(Strong<DependencyObject>),
+    Lazy(LazyFactory),
+}
+
 struct ResourceDictionaryData {
     entries: RefCell<BTreeMap<ResourceKey, Entry>>,
     merged: RefCell<Vec<Strong<DependencyObject>>>,
-    theme_dictionaries: RefCell<Vec<(Rc<str>, Strong<DependencyObject>)>>,
+    theme_dictionaries: RefCell<Vec<(Rc<str>, ThemeSlot)>>,
     source: RefCell<Option<uno_types::Uri>>,
 }
 
@@ -173,8 +181,10 @@ impl ResourceDictionaryData {
             }
         }
         out.append(&mut self.merged.borrow_mut());
-        for (_, dictionary) in self.theme_dictionaries.borrow_mut().drain(..) {
-            out.push(dictionary);
+        for (_, slot) in self.theme_dictionaries.borrow_mut().drain(..) {
+            if let ThemeSlot::Ready(dictionary) = slot {
+                out.push(dictionary);
+            }
         }
     }
 }
@@ -493,16 +503,20 @@ impl ResourceDictionary {
         if !Self::is_resource_dictionary(&theme_dictionary) {
             return Err(ResourceDictionaryError::NotAResourceDictionary);
         }
-        let key: Rc<str> = intern(key);
-        Self::with_data(dictionary, |data| {
-            let mut list = data.theme_dictionaries.borrow_mut();
-            if let Some((_, existing)) = list.iter_mut().find(|(candidate, _)| *candidate == key) {
-                *existing = theme_dictionary;
-            } else {
-                list.push((key, theme_dictionary));
-            }
-        })
-        .ok_or(ResourceDictionaryError::NotAResourceDictionary)
+        set_theme_slot(dictionary, key, ThemeSlot::Ready(theme_dictionary))
+            .then_some(())
+            .ok_or(ResourceDictionaryError::NotAResourceDictionary)
+    }
+
+    /// Sets `ThemeDictionaries[key]` to a factory run on first access (Uno's
+    /// `ThemeDictionaries.Add(key, new ResourceInitializer(...))`); the factory must return a
+    /// `ResourceDictionary`. Returns whether `dictionary` is a `ResourceDictionary`.
+    pub fn add_theme_dictionary_lazy(
+        dictionary: &DependencyObject,
+        key: &str,
+        factory: LazyFactory,
+    ) -> bool {
+        set_theme_slot(dictionary, key, ThemeSlot::Lazy(factory))
     }
 
     /// Removes `ThemeDictionaries[key]`; returns whether one was removed.
@@ -521,19 +535,37 @@ impl ResourceDictionary {
         Self::with_data(dictionary, |data| data.theme_dictionaries.borrow_mut().clear());
     }
 
-    /// The theme dictionary registered under `key`.
+    /// The theme dictionary registered under `key`, materializing a lazy one
+    /// (`TryGetThemeDictionary`).
     pub fn theme_dictionary(
         dictionary: &DependencyObject,
         key: &str,
     ) -> Option<Strong<DependencyObject>> {
-        Self::with_data(dictionary, |data| {
-            data.theme_dictionaries
-                .borrow()
-                .iter()
-                .find(|(candidate, _)| &**candidate == key)
-                .map(|(_, theme_dictionary)| theme_dictionary.clone())
+        resolve_theme_dictionary(dictionary, key)
+    }
+
+    /// The dictionary's own entry for `key` (`ContainsKeyLocal` + `TryGetValue` with
+    /// `shouldCheckSystem: false` on own entries): no merged, theme or system lookup.
+    pub fn lookup_own(dictionary: &Strong<DependencyObject>, key: &ResourceKey) -> Option<Value> {
+        let found = find_own(dictionary, key)?;
+        Some(materialize(dictionary, key, found, Theme::None, false))
+    }
+
+    /// [`ResourceDictionary::lookup`] then the system resources (Uno's indexer with
+    /// `shouldCheckSystem: true`): provider system colors, then the built-in system colors.
+    pub fn lookup_with_system(
+        dictionary: &Strong<DependencyObject>,
+        key: &ResourceKey,
+        theme: Theme,
+        high_contrast: bool,
+    ) -> Option<Value> {
+        lookup_local(dictionary, key, theme, high_contrast).or_else(|| match key {
+            ResourceKey::String(name) => crate::framework_theming::system_resource(name)
+                .or_else(|| {
+                    crate::framework_theming::built_in_system_resource(name, theme, high_contrast)
+                }),
+            ResourceKey::Type(_) => None,
         })
-        .flatten()
     }
 
     /// Sets `ResourceDictionary.Source` after validating the `ms-appx:///` URI; see
@@ -666,28 +698,74 @@ fn active_theme_dictionary(
     theme: Theme,
     high_contrast: bool,
 ) -> Option<Strong<DependencyObject>> {
-    let dictionaries = ResourceDictionary::with_data(dictionary, |data| {
-        data.theme_dictionaries.borrow().clone()
+    let names: Vec<Rc<str>> = ResourceDictionary::with_data(dictionary, |data| {
+        data.theme_dictionaries
+            .borrow()
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect()
     })
     .unwrap_or_default();
-    if dictionaries.is_empty() {
+    let has = |name: &str| names.iter().any(|candidate| &**candidate == name);
+    let name = if high_contrast && has("HighContrast") {
+        "HighContrast"
+    } else {
+        match theme {
+            Theme::Light if has("Light") => "Light",
+            Theme::Dark if has("Dark") => "Dark",
+            _ if has("Default") => "Default",
+            _ => return None,
+        }
+    };
+    resolve_theme_dictionary(dictionary, name)
+}
+
+fn set_theme_slot(dictionary: &DependencyObject, key: &str, slot: ThemeSlot) -> bool {
+    let key: Rc<str> = intern(key);
+    ResourceDictionary::with_data(dictionary, |data| {
+        let mut list = data.theme_dictionaries.borrow_mut();
+        if let Some((_, existing)) = list.iter_mut().find(|(candidate, _)| *candidate == key) {
+            *existing = slot;
+        } else {
+            list.push((key, slot));
+        }
+    })
+    .is_some()
+}
+
+/// The theme dictionary under `key`, running a lazy entry's factory once (no borrow is held
+/// while it runs) and caching the built dictionary in its slot.
+fn resolve_theme_dictionary(
+    dictionary: &DependencyObject,
+    key: &str,
+) -> Option<Strong<DependencyObject>> {
+    let slot = ResourceDictionary::with_data(dictionary, |data| {
+        data.theme_dictionaries
+            .borrow()
+            .iter()
+            .find(|(candidate, _)| &**candidate == key)
+            .map(|(_, slot)| slot.clone())
+    })
+    .flatten()?;
+    let factory = match slot {
+        ThemeSlot::Ready(theme_dictionary) => return Some(theme_dictionary),
+        ThemeSlot::Lazy(factory) => factory,
+    };
+    let context = LazyContext {
+        dictionary: uno_base::Weak::from_ref(dictionary).upgrade()?,
+        key: ResourceKey::string(key),
+        theme: Theme::None,
+        high_contrast: key.starts_with("HighContrast"),
+        ctx: None,
+    };
+    let Value::Object(built) = factory(&context) else {
+        return None;
+    };
+    if !ResourceDictionary::is_resource_dictionary(&built) {
         return None;
     }
-    let find = |name: &str| {
-        dictionaries
-            .iter()
-            .find(|(candidate, _)| &**candidate == name)
-            .map(|(_, theme_dictionary)| theme_dictionary.clone())
-    };
-    if high_contrast && let Some(theme_dictionary) = find("HighContrast") {
-        return Some(theme_dictionary);
-    }
-    let themed = match theme {
-        Theme::Light => find("Light"),
-        Theme::Dark => find("Dark"),
-        Theme::None => None,
-    };
-    themed.or_else(|| find("Default"))
+    set_theme_slot(dictionary, key, ThemeSlot::Ready(built.clone()));
+    Some(built)
 }
 
 fn lookup_local(

@@ -29,7 +29,8 @@ pub use font_source::{
 };
 pub use text_run_properties::{
     CHARACTER_SPACING_SCALE, LineStackingStrategy, TextAlignment, TextParagraphProperties,
-    TextRunProperties, TextTrimming, TextWrapping, set_text_scale_factor, text_scale_factor,
+    TextRunProperties, TextTrimming, TextWrapping, install_text_scale_changed_handler,
+    notify_text_scale_changed, set_text_scale_factor, text_scale_factor,
 };
 pub use unicode_text::{
     SHAPING_CACHE_MAX_ENTRIES, SHAPING_CACHE_MAX_GLYPHS, SYMBOLS_FONT, ShapingCache, TextHighlight,

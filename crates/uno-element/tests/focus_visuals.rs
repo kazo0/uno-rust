@@ -11,18 +11,22 @@ mod support;
 use uno_base::Strong;
 use uno_composition::{CompositionColorBrush, CompositionRectangleGeometry, ShapeVisual};
 use uno_element::focus_rect::{default_options, options_for, should_show};
+use uno_element::scrolling::ScrollViewer;
 use uno_element::{
-    Border, Button, ContentControl, FocusState, Panel, RotateTransform, ScaleTransform,
-    StackPanel, TranslateTransform, UIElement, UIElementCollection, Viewbox, prepare_frame,
+    Border, Button, ContentControl, Control, ControlTemplate, FocusState, Grid, Panel,
+    RotateTransform, ScaleTransform, ScrollContentPresenter, StackPanel, TemplateContext,
+    TemplateFactory, TranslateTransform, UIElement, UIElementCollection, Viewbox, prepare_frame,
 };
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYBRUSH,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYTHICKNESS,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYBRUSH,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYTHICKNESS, PROP_FRAMEWORKELEMENT_HEIGHT,
-    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS,
+    TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, Point, SizeF, Thickness};
@@ -186,6 +190,10 @@ fn overlay_child_count(root: &support::TestRoot) -> usize {
     root.content_root().focus_overlay().children().count()
 }
 
+/// An unset `FocusVisualSecondaryBrush` resolves `SystemAltMediumColor` under the Light theme
+/// (`GetDefaultFocusVisualBrush`; generic.xaml:4129 `#99FFFFFF`, the built-in system colors).
+const LIGHT_SECONDARY: u32 = 0x99FF_FFFF;
+
 fn assert_bar(actual: Bar, x: f32, y: f32, w: f32, h: f32, color: u32, what: &str) {
     let expected = Bar { x, y, w, h, color };
     assert_eq!(actual, expected, "{what}");
@@ -215,11 +223,11 @@ fn keyboard_focus_shows_outer_and_inner_rectangles() {
     assert_bar(outer[2], 0.0, 2.0, 2.0, 26.0, 0xFF00_0000, "outer left");
     assert_bar(outer[3], 48.0, 2.0, 2.0, 26.0, 0xFF00_0000, "outer right");
 
-    // Inner: thickness 1 inside the outer rectangle (2, 2, 46, 26), white.
-    assert_bar(inner[0], 2.0, 2.0, 46.0, 1.0, 0xFFFF_FFFF, "inner top");
-    assert_bar(inner[1], 2.0, 27.0, 46.0, 1.0, 0xFFFF_FFFF, "inner bottom");
-    assert_bar(inner[2], 2.0, 3.0, 1.0, 24.0, 0xFFFF_FFFF, "inner left");
-    assert_bar(inner[3], 47.0, 3.0, 1.0, 24.0, 0xFFFF_FFFF, "inner right");
+    // Inner: thickness 1 inside the outer rectangle (2, 2, 46, 26), SystemAltMediumColor.
+    assert_bar(inner[0], 2.0, 2.0, 46.0, 1.0, LIGHT_SECONDARY, "inner top");
+    assert_bar(inner[1], 2.0, 27.0, 46.0, 1.0, LIGHT_SECONDARY, "inner bottom");
+    assert_bar(inner[2], 2.0, 3.0, 1.0, 24.0, LIGHT_SECONDARY, "inner left");
+    assert_bar(inner[3], 47.0, 3.0, 1.0, 24.0, LIGHT_SECONDARY, "inner right");
 }
 
 #[test]
@@ -241,7 +249,7 @@ fn unset_brushes_use_winui_default_colors_and_solid_brushes_are_read() {
     let rectangles = overlay_rectangles(&root);
     assert_eq!(rectangles.len(), 2, "outer and inner focus rectangles expected");
     assert_eq!(rectangles[0][0].color, 0xFF00_0000, "unset primary brush -> black");
-    assert_eq!(rectangles[1][0].color, 0xFFFF_FFFF, "unset secondary brush -> white");
+    assert_eq!(rectangles[1][0].color, LIGHT_SECONDARY, "unset secondary brush -> SystemAltMediumColor");
 
     control
         .set_value(
@@ -294,10 +302,10 @@ fn focus_visual_margin_expands_and_per_side_thicknesses_are_honoured() {
     let inner = &rectangles[1];
     // Inner bounds: x += left (1), y += top (4), width -= left + right (3), height -= left + right
     // (FocusRectManager.cpp:446-452 uses left + right for both dimensions).
-    assert_bar(inner[0], -2.0, 1.0, 53.0, 1.0, 0xFFFF_FFFF, "inner top");
-    assert_bar(inner[1], -2.0, 33.0, 53.0, 1.0, 0xFFFF_FFFF, "inner bottom");
-    assert_bar(inner[2], -2.0, 2.0, 1.0, 31.0, 0xFFFF_FFFF, "inner left");
-    assert_bar(inner[3], 50.0, 2.0, 1.0, 31.0, 0xFFFF_FFFF, "inner right");
+    assert_bar(inner[0], -2.0, 1.0, 53.0, 1.0, LIGHT_SECONDARY, "inner top");
+    assert_bar(inner[1], -2.0, 33.0, 53.0, 1.0, LIGHT_SECONDARY, "inner bottom");
+    assert_bar(inner[2], -2.0, 2.0, 1.0, 31.0, LIGHT_SECONDARY, "inner left");
+    assert_bar(inner[3], 50.0, 2.0, 1.0, 31.0, LIGHT_SECONDARY, "inner right");
 }
 
 #[test]
@@ -673,5 +681,104 @@ fn when_focused_element_with_multiple_parent_transforms() {
         (focus_point.0 - button_point.0).abs() <= 2.0
             && (focus_point.1 - button_point.1).abs() <= 2.0,
         "focus visual origin {focus_point:?} should match button origin {button_point:?}"
+    );
+}
+
+/// A11Y-02: under high contrast the unset focus brushes resolve the HighContrast column of the
+/// built-in system colors (`SystemBaseHighColor` white outer, `SystemAltMediumColor` `#99000000`
+/// inner), so the rectangle stays visible on the HighContrast background; turning high contrast
+/// off brings the Light colors back on the next frame.
+#[test]
+fn focus_visual_brushes_follow_high_contrast() {
+    use std::sync::Arc;
+    use uno_styling::{FixedSystemSettings, clear_system_settings, install_system_settings};
+
+    let root = new_root();
+    let panel = StackPanel::create();
+    let control = focusable_control();
+    append(&panel, &control);
+    root.set_content(&panel);
+    assert!(UIElement::focus(&control, FocusState::Keyboard));
+
+    let mut settings = FixedSystemSettings::light();
+    settings.high_contrast = true;
+    install_system_settings(Arc::new(settings));
+    frame(&root);
+    let rectangles = overlay_rectangles(&root);
+    assert_eq!(rectangles.len(), 2, "outer and inner focus rectangles expected");
+    assert_eq!(rectangles[0][0].color, 0xFFFF_FFFF, "HighContrast SystemBaseHighColor");
+    assert_eq!(rectangles[1][0].color, 0x9900_0000, "HighContrast SystemAltMediumColor");
+
+    install_system_settings(Arc::new(FixedSystemSettings::light()));
+    frame(&root);
+    let rectangles = overlay_rectangles(&root);
+    assert_eq!(rectangles[0][0].color, 0xFF00_0000, "Light SystemBaseHighColor");
+    assert_eq!(rectangles[1][0].color, LIGHT_SECONDARY, "Light SystemAltMediumColor");
+    clear_system_settings();
+}
+
+fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("Root", &root).expect("Root");
+    let grid = Grid::create();
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter)
+        .expect("ScrollContentPresenter");
+    append(&grid, &presenter);
+    Border::set_child(&root, Some(&grid)).expect("child");
+    root
+}
+
+/// Uno `Given_SystemFocusVisual.When_Focused_Element_Scrolled`: scrolling the ScrollViewer that
+/// hosts the focused Button moves the focus visual up with it.
+#[test]
+fn when_focused_element_scrolled() {
+    let root = new_root();
+    let scroll_viewer = ScrollViewer::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_SCROLLVIEWER),
+        TemplateFactory::new(scroll_viewer_template),
+    );
+    Control::set_template(&scroll_viewer, Some(&template)).expect("template");
+    set_f64(&scroll_viewer, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    set_thickness(&scroll_viewer, PROP_FRAMEWORKELEMENT_MARGIN, uniform(30.0));
+
+    let button = Button::create();
+    ContentControl::set_content(&button, Value::Str("Test".into())).expect("content");
+    set_thickness(&button, PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYTHICKNESS, uniform(10.0));
+    set_thickness(&button, PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYTHICKNESS, uniform(10.0));
+    set_bool(&button, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, true);
+    let top_border = Border::create();
+    set_f64(&top_border, PROP_FRAMEWORKELEMENT_HEIGHT, 150.0);
+    set_f64(&top_border, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    let bottom_border = Border::create();
+    set_f64(&bottom_border, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+    set_f64(&bottom_border, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    let stack_panel = StackPanel::create();
+    for child in [&top_border, &button, &bottom_border] {
+        append(&stack_panel, child);
+    }
+    ContentControl::set_content(&scroll_viewer, Value::Object(stack_panel)).expect("content");
+    root.set_content(&scroll_viewer);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    frame(&root);
+    frame(&root);
+    let overlay = root.content_root().focus_overlay();
+    assert_eq!(overlay.children().count(), 2, "outer and inner focus rectangles");
+    let initial_y = overlay_rectangles(&root)[0][0].y;
+
+    ScrollViewer::change_view_with_animation(&scroll_viewer, None, Some(100.0), None, true)
+        .expect("ChangeView");
+    root.layout().expect("layout");
+    root.pump();
+    frame(&root);
+
+    let current_y = overlay_rectangles(&root)[0][0].y;
+    assert!(
+        current_y < initial_y,
+        "focus visual should move up with the scrolled button: {initial_y} -> {current_y}"
     );
 }

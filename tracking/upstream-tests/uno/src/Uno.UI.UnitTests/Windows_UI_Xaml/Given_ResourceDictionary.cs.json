@@ -9,7 +9,7 @@
       "name": "ThemeResource_Named_ResourceDictionary_Override"
     },
     {
-      "disposition": "awaiting:08-18:a11y-system-resources",
+      "disposition": "ported",
       "name": "When_Accessing_System_Resource"
     },
     {
@@ -137,23 +137,23 @@
       "name": "When_Has_Themes_Merged_Xaml"
     },
     {
-      "disposition": "awaiting:08-18:a11y-system-resources",
+      "disposition": "ported",
       "name": "When_HighContrast_Overrides_Restored_Theme_Dictionaries_Stay_Lazy"
     },
     {
-      "disposition": "awaiting:08-18:a11y-system-resources",
+      "disposition": "ported",
       "name": "When_HighContrast_Restore_Without_Override_Theme_Dictionaries_Stay_Lazy"
     },
     {
-      "disposition": "awaiting:08-18:a11y-system-resources",
+      "disposition": "ported",
       "name": "When_HighContrast_System_Resources_Are_In_Merged_Dictionary_They_Are_Updated"
     },
     {
-      "disposition": "awaiting:08-18:a11y-system-resources",
+      "disposition": "ported",
       "name": "When_HighContrast_System_Resources_Are_Missing_They_Are_Not_Added"
     },
     {
-      "disposition": "awaiting:08-18:a11y-system-resources",
+      "disposition": "ported",
       "name": "When_HighContrast_System_Resources_Are_Updated_In_Place"
     },
     {

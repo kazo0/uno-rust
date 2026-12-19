@@ -19,5 +19,7 @@ pub mod input;
 pub mod stress_page;
 
 pub use golden::render_scene;
-pub use headless_host::{HeadlessHost, HostError, install_committed_fonts, install_package_loader};
+pub use headless_host::{
+    HeadlessHost, HostError, apply_system_settings, install_committed_fonts, install_package_loader,
+};
 pub use input::{Finger, InjectedPointer, Keyboard, Mouse, Pen, ServiceCall};

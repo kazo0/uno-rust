@@ -156,6 +156,30 @@ pub(crate) fn set_custom_text_layout(block: &DependencyObject, active: bool) {
     }
 }
 
+/// The text-scale change walk (`uno_text::notify_text_scale_changed`, WinUI
+/// `CCoreServices::UpdateFontScale` dirtying text): every TextBlock in the live content roots
+/// re-measures, so its runs re-shape at the new factor (the shaping cache is keyed by the scaled
+/// size). A block whose own `IsTextScaleFactorEnabled` is false keeps its layout. Iterative over
+/// the visual tree (template children included); no borrow is held while invalidating.
+// ponytail: open popups are separate trees and are not walked; they re-measure on their next
+// open. Walk the popup roots too if a popup must follow a live scale change.
+pub(crate) fn on_text_scale_changed() {
+    for root in uno_styling::framework_theming::live_theme_roots() {
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            let is_text_block = node.class_data::<TextBlockData, _>(|_| ()).is_some();
+            if is_text_block && bool_value(&node, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, true) {
+                UIElement::invalidate_measure(&node);
+                UIElement::invalidate_render(&node);
+            }
+            let count = crate::VisualTreeHelper::get_children_count(&node);
+            stack.extend(
+                (0..count as i32).filter_map(|index| crate::VisualTreeHelper::get_child(&node, index)),
+            );
+        }
+    }
+}
+
 /// A foreground brush of `block` changed (`brush_paint` live invalidation).
 pub(crate) fn mark_foreground_stale(block: &DependencyObject) {
     block.class_data_mut::<TextBlockData, _>(|data| data.foreground_stale = true);
