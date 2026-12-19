@@ -3,12 +3,19 @@
 //! `activation::find_vtable` consults this slice after the shared `VTABLES`, so Phase 8 plans
 //! register a type by adding its vtable here, sorted by `TypeIndex`, and touch no shared file.
 //! Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent) are
-//! never registered here.
+//! never registered here. `Button` itself stays in the shared `VTABLES` (06-09).
+
+pub mod toggle_button;
+pub mod toggle_button_automation_peer;
+
+pub use toggle_button::ToggleButton;
 
 use uno_props::ClassVTable;
 
-/// Sorted by `TypeIndex`. Empty until the first control of the family lands.
-static BUTTON_VTABLES: &[&ClassVTable] = &[];
+/// Sorted by `TypeIndex`.
+static BUTTON_VTABLES: &[&ClassVTable] = &[
+    ToggleButton::class_vtable(), // 409 TYPE_TOGGLEBUTTON
+];
 
 /// Every class vtable owned by the buttons family, sorted by `TypeIndex` for binary
 /// search.

@@ -1,0 +1,80 @@
+{
+  "blob": "b8484a1e10423c8c25016dcaaf6aeb77f7c3e029",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Button.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_AccentButtonStyle_Has_Same_Height_As_Default"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_BorderThickness_Zero"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Button_Does_Not_Stay_Pressed_During_Async_Click_Handler"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Button_Flyout_TemplateBinding"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Command_CanExecute_Throws"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Command_Executing_IsEnabled"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Command_Executing_With_Delay_IsEnabled"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Command_Never_Stops"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_ContextFlyout_In_ScrollViewer_Touch_Held_Until_Delayed_Flyout_Opens"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_ContextFlyout_In_ScrollViewer_Touch_Released_Before_Delayed_Flyout"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_ContextFlyout_RightClick_Opens_Flyout_Without_Click"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_ContextFlyout_Touch_LongPress_Opens_Flyout_Without_Click"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_DoubleTap_Timing"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Enabled_Inside_Disabled_Control"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_NavigationViewButtonStyles"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Tapped_PointerPressed_Is_Not_Raised"
+    },
+    {
+      "disposition": "awaiting:08-02:Button family rows are dispositioned by the 08-02 Button and toggle tasks",
+      "name": "When_Touch_Hold_Without_ContextFlyout_Then_Click"
+    }
+  ]
+}

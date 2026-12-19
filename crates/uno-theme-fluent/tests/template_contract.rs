@@ -850,6 +850,38 @@ fn button_pointer_input_drives_the_fluent_visual_states() {
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
 }
 
+/// The real Fluent ToggleButton (08-02 tracer): a click checks it and lands in the `Checked`
+/// storyboard's brush, a second click unchecks it; with `IsThreeState` the cycle passes
+/// through `Indeterminate`.
+#[test]
+fn toggle_button_click_drives_the_fluent_checked_states() {
+    use uno_element::buttons::ToggleButton;
+    let live = live(ToggleButton::create()).expect("live ToggleButton");
+    let button = &live.control;
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
+    let presenter = Control::get_template_child(button, "ContentPresenter").expect("ContentPresenter");
+    let background = || brush_color(&presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_BACKGROUND)));
+
+    send(&live, InputKind::PointerMove, 60.0, 20.0, false);
+    send(&live, InputKind::PointerDown, 60.0, 20.0, true);
+    send(&live, InputKind::PointerUp, 60.0, 20.0, false);
+    assert_eq!(ToggleButton::is_checked(button), Some(true));
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("CheckedPointerOver"));
+    assert_eq!(background(), theme_brush_color("ToggleButtonBackgroundCheckedPointerOver"));
+
+    send(&live, InputKind::PointerMove, 190.0, 190.0, false);
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Checked"));
+    assert_eq!(background(), theme_brush_color("ToggleButtonBackgroundChecked"));
+
+    ToggleButton::set_is_checked(button, None).expect("IsChecked = null");
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Indeterminate"));
+    send(&live, InputKind::PointerMove, 60.0, 20.0, false);
+    send(&live, InputKind::PointerDown, 60.0, 20.0, true);
+    send(&live, InputKind::PointerUp, 60.0, 20.0, false);
+    assert_eq!(ToggleButton::is_checked(button), Some(false), "indeterminate toggles to unchecked");
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("PointerOver"));
+}
+
 /// The real Fluent ScrollBar (07-17 tracer): a vertical 24x200 bar, 0..100 with ViewportSize 10,
 /// `IndicatorMode=MouseIndicator` (the state whose setters make `VerticalRoot` hit-testable).
 /// Dragging its thumb 50 px down changes `Value` and raises `Scroll(ThumbTrack)` then
