@@ -1,0 +1,12 @@
+{
+  "blob": "3d6125282e5e5cfc1cb32ebfa559ea554d48ea4c",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Expander.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Content_Translated_Over_Header_Then_Clipped"
+    }
+  ]
+}

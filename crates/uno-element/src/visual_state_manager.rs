@@ -642,14 +642,21 @@ fn setter_value_for(property: PropertyIndex, value: Value) -> Value {
     uno_binding::default_value_converter::convert(&value, info.value_kind(), info.value_type()).unwrap_or(value)
 }
 
-/// `TargetPropertyPath`: `"Name.Property"`.
+/// `TargetPropertyPath`: `"Name.Property"`, or `"Name.Owner.Property"` for an attached property
+/// written with its owner qualifier (`ContentRoot.Grid.Column` in the Fluent SplitView template).
 fn resolve_target_path(
     root: &Strong<DependencyObject>,
     path: &str,
 ) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
     let (name, property) = path.split_once('.')?;
     let target = namescope::find_name(root, name)?;
-    let property = property_by_name(target.type_index(), property)?;
+    let property_name = property
+        .rsplit('.')
+        .next()
+        .unwrap_or(property)
+        .trim_start_matches('(')
+        .trim_end_matches(')');
+    let property = property_by_name(target.type_index(), property_name)?;
     Some((target, property))
 }
 

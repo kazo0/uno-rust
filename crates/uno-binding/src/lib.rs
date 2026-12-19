@@ -25,6 +25,7 @@ pub use bindable_object::{
 };
 pub use binding::{Binding, BindingMode, UpdateSourceTrigger, ValueConverter, ValueConverterObject};
 pub use binding_expression::{
+    resolve_templated_parent_bindings,
     BindingExpression, binding_failed_message, get_binding_expression, set_binding,
 };
 pub use binding_operations::BindingOperations;

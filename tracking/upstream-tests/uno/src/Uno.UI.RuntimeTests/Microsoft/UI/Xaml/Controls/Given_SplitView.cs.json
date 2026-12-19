@@ -1,0 +1,68 @@
+{
+  "blob": "f2f7f30eaa2d46d8b4cf7d81af572cf9a43502dd",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SplitView.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Default_Template_Contains_Pinned_Parts"
+    },
+    {
+      "disposition": "ported",
+      "name": "Right_Pane_Inline_Transitions_Are_Present_And_Run"
+    },
+    {
+      "disposition": "ported",
+      "name": "Update_OpenPaneLength"
+    },
+    {
+      "disposition": "awaiting:08-10:needs the catalog page loader running AdaptiveTrigger setters over a XAML SplitView page (D-01)",
+      "name": "When_AdaptiveTrigger_Inline_Deactivates_Content_Spans_Full_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inline_Content_Clicked_Pane_Stays_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LightDismissLayer_Clicked_Pane_Closes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LightDismissOverlayMode_Changes_OverlayVisibilityStates"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LightDismiss_Closing_Canceled_Pane_Stays_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Open_Inline_Switches_To_Overlay_Content_Spans_Full_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Open_Overlay_Switches_To_Inline_Content_Moves_Beside_Pane"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pane_Closed_Compact_Shows_Compact_Strip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pane_Length_Changes_While_Closed_Compact_Compact_Strip_Follows"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pane_Lengths_Set_TemplateSettings_Follow"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pane_Open_PaneClipRectangle_Covers_Pane"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Pane_Toggled_Events_Are_Raised_In_Order"
+    }
+  ]
+}

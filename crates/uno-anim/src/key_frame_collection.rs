@@ -371,7 +371,7 @@ pub(crate) fn update_animation_using_key_frames(
             key_frame::effective_progress(&frames[frames.len() - 1], segment_progress);
     }
 
-    let value = interpolate_segment(kind, &from, &to, segment_progress);
+    let value = coerce_object_value(interpolate_segment(kind, &from, &to, segment_progress), property);
     with_state(animation, |s| {
         s.animation.from = from;
         s.animation.to = to;
@@ -379,6 +379,33 @@ pub(crate) fn update_animation_using_key_frames(
             .unwrap_or_else(|| AnimValue::Object(value.clone()));
     });
     let _ = object.set_animated_value(property, value);
+}
+
+/// `DiscreteObjectKeyFrame.Value` is an `object` property, so a runtime-loaded `Value="Visible"`
+/// arrives as a string (WinUI's XAML compiler emits the typed enum for the target property).
+/// Coerce a string to the target property's enum at write time; any other value is unchanged.
+fn coerce_object_value(value: Value, property: PropertyIndex) -> Value {
+    let Value::Str(text) = &value else {
+        return value;
+    };
+    let Some(info) = uno_meta::metadata_api::property_info(property) else {
+        return value;
+    };
+    if info.value_kind() != uno_meta::tables::VALUE_KIND_ENUM {
+        return value;
+    }
+    let text = text.trim();
+    if let Ok(number) = text.parse::<i64>() {
+        return Value::Enum(number);
+    }
+    match uno_meta::metadata_api::type_info(uno_meta::metadata_api::TypeIndex(info.value_type())) {
+        Some(uno_meta::metadata_api::TypeRef::Static(info)) => info
+            .enum_values
+            .iter()
+            .find(|member| member.name.eq_ignore_ascii_case(text))
+            .map_or(value, |member| Value::Enum(member.value)),
+        _ => value,
+    }
 }
 
 /// `InterpolateCurrentValue` (virtual) over a resolved key-frame segment.

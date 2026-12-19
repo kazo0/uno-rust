@@ -33,6 +33,12 @@ pub trait NameScopeTable {
 
     /// Resolves `name`; `None` for the empty name, an unknown name, or a released element.
     fn try_get_element(&self, name: &str) -> Option<Strong<DependencyObject>>;
+
+    /// Every live element registered in this table (template expansion walks them to record
+    /// the templated parent, `mark_template_members`).
+    fn elements(&self) -> Vec<Strong<DependencyObject>> {
+        Vec::new()
+    }
 }
 
 /// Registers `element` under `name` in a sorted entry map (`RegisterNameImpl`).
