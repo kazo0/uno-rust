@@ -1063,6 +1063,40 @@ fn when_navigation_state_round_trips() {
     assert_eq!(page_content(&third).type_index(), page_c);
 }
 
+/// WR-05 regression: string lengths in the navigation state count UTF-16 code units, as WinUI's
+/// `WindowsGetStringLen` and Uno's `string.Length` do, so non-ASCII parameters round-trip and
+/// the format matches theirs.
+#[test]
+fn when_navigation_state_has_non_ascii_parameter() {
+    reset();
+    let page_a = register_page_subclass("Uno.Element.FrameTests.Utf16A", &NO_OVERRIDES);
+    let page_b = register_page_subclass("Uno.Element.FrameTests.Utf16B", &NO_OVERRIDES);
+    let frame = Frame::create();
+    // "café" is 4 UTF-16 units (5 UTF-8 bytes); "😀x" is 3 units (a surrogate pair + 1).
+    Frame::navigate(&frame, page_a, Some(Value::Str("café".into()))).expect("a");
+    Frame::navigate(&frame, page_b, Some(Value::Str("😀x".into()))).expect("b");
+    let state = Frame::get_navigation_state(&frame).expect("serialize");
+    assert!(state.contains(",12,4,café,"), "UTF-16 length for café: {state}");
+    assert!(state.ends_with(",12,3,😀x,0"), "UTF-16 length for a surrogate pair: {state}");
+
+    let restored = Frame::create();
+    Frame::set_navigation_state(&restored, &state).expect("restore");
+    assert_eq!(Frame::source_page_type(&restored), Some(page_b));
+    let back = Frame::back_stack(&restored).expect("back stack");
+    let entry_a = PageStackEntryTrackerCollection::get_at(&back, 0).expect("entry a");
+    assert_eq!(PageStackEntry::parameter(&entry_a), Value::Str("café".into()));
+    assert_eq!(Frame::get_navigation_state(&restored).expect("re-serialize"), state);
+
+    // A length that ends inside the surrogate pair, or runs past the input, is malformed.
+    let page_name = "Uno.Element.FrameTests.Utf16A";
+    for case in [
+        format!("1,1,0,{},{page_name},12,1,😀,0", page_name.len()),
+        format!("1,1,0,{},{page_name},12,5,café,0", page_name.len()),
+    ] {
+        assert_eq!(Frame::set_navigation_state(&restored, &case), Err(NavigationError::InvalidState), "{case:?}");
+    }
+}
+
 #[test]
 fn when_set_navigation_state_rejects_malformed_state() {
     reset();

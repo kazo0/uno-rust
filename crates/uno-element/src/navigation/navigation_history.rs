@@ -14,8 +14,9 @@
 //! **Navigation state format** (`NavigationHistory.cpp:690-912`, `NavigationHelpers.cpp`):
 //! `<version>,<count>[,<currentIndex>,<entry>...]`, every field comma-terminated with the final
 //! comma trimmed. An entry is `<typeNameLength>,<typeName>,<parameterType>,<parameter>...,
-//! <transitionInfoType>,<transitionInfoState>`, where strings are `<length>,<bytes>,` (length 0
-//! for null) and the parameter type is the WinRT `PropertyType` id. Supported parameters are
+//! <transitionInfoType>,<transitionInfoState>`, where strings are `<length>,<text>,` (length 0
+//! for null; the length counts UTF-16 code units, as `WindowsGetStringLen` and Uno's
+//! `string.Length` do, so the format is shared with WinUI and Uno for non-ASCII text) and the parameter type is the WinRT `PropertyType` id. Supported parameters are
 //! `string`, `bool`, the integer types, `f64` and `null`; any other type makes
 //! `GetNavigationState` fail with `NavigationError::UnsupportedParameter`, as WinUI fails with
 //! `ERROR_NAVIGATION_UNSUPPORTED_PARAM_TYPE_FOR_SERIALIZATION`.
@@ -140,11 +141,12 @@ fn write_uint(buffer: &mut String, value: u32) {
     buffer.push(',');
 }
 
-/// `NavigationHelpers::WriteHSTRINGToString`: `<length>,<bytes>,`, or `0,` for null/empty.
+/// `NavigationHelpers::WriteHSTRINGToString`: `<length>,<text>,`, or `0,` for null/empty. The
+/// length is `WindowsGetStringLen`: UTF-16 code units, not UTF-8 bytes.
 fn write_string(buffer: &mut String, text: Option<&str>) {
     match text {
         Some(text) if !text.is_empty() => {
-            write_uint(buffer, text.len() as u32);
+            write_uint(buffer, text.encode_utf16().count() as u32);
             buffer.push_str(text);
             buffer.push(',');
         }
@@ -243,7 +245,9 @@ pub(crate) fn serialize(frame: &DependencyObject) -> Result<String, NavigationEr
 }
 
 struct Parser<'a> {
+    text: &'a str,
     bytes: &'a [u8],
+    /// Always on a char boundary: it only advances past ASCII commas/digits or whole strings.
     pos: usize,
 }
 
@@ -275,15 +279,22 @@ impl Parser<'_> {
         if length == 0 {
             return Ok(None);
         }
-        let end = self
-            .pos
-            .checked_add(length)
-            .filter(|end| *end <= self.bytes.len())
-            .ok_or(NavigationError::InvalidState)?;
-        let text = std::str::from_utf8(&self.bytes[self.pos..end])
-            .map_err(|_| NavigationError::InvalidState)?
-            .to_string();
-        self.pos = end;
+        // Consume `length` UTF-16 code units; a count that ends inside a surrogate pair or
+        // past the end of the input is malformed.
+        let rest = &self.text[self.pos..];
+        let (mut units, mut byte_len) = (0usize, 0usize);
+        for ch in rest.chars() {
+            if units >= length {
+                break;
+            }
+            units += ch.len_utf16();
+            byte_len += ch.len_utf8();
+        }
+        if units != length {
+            return Err(NavigationError::InvalidState);
+        }
+        let text = rest[..byte_len].to_string();
+        self.pos += byte_len;
         if self.pos < self.bytes.len() {
             if self.bytes[self.pos] != b',' {
                 return Err(NavigationError::InvalidState);
@@ -392,6 +403,7 @@ pub(crate) fn parse_and_apply(
         return Err(NavigationError::InvalidState);
     }
     let mut parser = Parser {
+        text: state,
         bytes: state.as_bytes(),
         pos: 0,
     };
