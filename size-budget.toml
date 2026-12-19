@@ -18,7 +18,8 @@
 # measured 4262400 bytes on 2026-12-18 (rustc 1.100.1, f44d992 Phase 5 tree rebuilt on MSVC 14.52.37025; recorded 4262400 on 14.51.36231)
 # measured 4290048 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after Phase 6 incl. review fixes, MSVC 14.52.37025; tree cf058e8)
 # Breakdown of the +27648 over the Phase 5 budget: toolset 14.51->14.52 0, Phase 6 code 27648 (uno-xaml, uno-appmodel and uno-theme-fluent are not linked into apps/hello; the growth is Phase 6 code in already-linked crates: uno-element, uno-styling, uno-props, uno-meta, uno-host, uno-host-win32, uno-host-headless, uno-imaging, uno-binding, uno-text).
-max_bytes = 4262400
+# Reason (G-01 extension, Phase 6 gap closure G-06-03, owner decision 2026-12-18): measured, then raised; 0 bytes come from the MSVC 14.51->14.52 toolset and 27648 from Phase 6 code linked through uno-element; raised to the measured size with the same headroom as prior raises (max_bytes = measured), not trimmed; the size-canary feature stays.
+max_bytes = 4290048
 allow_growth_bytes = 65536
 
 [targets.x86_64-unknown-linux-gnu]

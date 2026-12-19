@@ -22,23 +22,26 @@ rustup 1.29.3 (winget `Rustlang.Rustup`). An unpinned `nightly` toolchain
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| LLVM / libclang | 23.1.7 (winget `LLVM.LLVM`) | user env `LIBCLANG_PATH=C:\Program Files\LLVM\bin` (for bindgen) |
+| LLVM / libclang | 23.1.7 (winget `LLVM.LLVM` MSI, extracted user-scope) | user env `LIBCLANG_PATH=C:\Users\SteveBilogan\LLVM\LLVM\bin` (for bindgen); also on user `PATH` |
 | .NET SDK | 11.0.101 | pinned by `global.json` |
 | Emscripten (.NET pack) | `Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64` 11.0.0, `emscripten-revision.txt` = `6ea9c28c38cdd40c1032fa04400c9d16230ee180` | use this pack's emcc for both WASM spikes |
 | dotnet-trace | 10.0.750501+ad724c4b85e7ae775e42f393c6e95a7557a57954 | global tool |
 | cbindgen | 0.29.4 | `cargo install --locked` |
 | cargo-bloat | 0.12.1 | CI (ubuntu) only |
 | git-lfs | 3.4.0 | |
-| MSVC | VS 18 Professional, toolset 14.51.36231 | see the known gap below |
+| MSVC | VS 18 Professional, toolset 14.52.37025 | see the known gap below |
+
+The 14.51->14.52 toolset change grew apps/hello dist by 0 bytes (measured 2026-12-18 by rebuilding f44d992; see `size-budget.toml`).
 
 ## Local gap resolved: MSVC desktop CRT libraries
 
 The original VS 18 install had only the `onecore` CRT libraries
-(`VC\Tools\MSVC\14.51.36231\lib\onecore\x64`), so a plain `cargo build` failed
+(`VC\Tools\MSVC\<toolset>\lib\onecore\x64`), so a plain `cargo build` failed
 with `LNK1104: cannot open file 'msvcrt.lib'`. The owner installed the
 "MSVC v14.51 x64/x86 build tools" component
 (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) on 2026-12-15;
-`lib\x64\msvcrt.lib` now exists and a plain build links with no `LIB` override.
+`VC\Tools\MSVC\14.52.37025\lib\x64\msvcrt.lib` now exists and a plain build
+links with no `LIB` override.
 
 Do NOT set `LIB` to the onecore folder: it replaces the search path and would
 keep the linker off the desktop libraries.
