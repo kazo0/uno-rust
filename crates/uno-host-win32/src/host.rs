@@ -137,8 +137,10 @@ extern "C" fn on_wake(ctx: *mut c_void) {
 }
 
 extern "C" fn on_request_frame(_: *mut c_void) {
-    with_core(|core| {
-        if let Some(window) = &core.window {
+    // Not through `with_core`: a frame request raised from app code that runs under the core
+    // borrow (input dispatch, dispatcher pump) would otherwise be dropped (06-REVIEW WR-09).
+    REDRAW_WINDOW.with(|cell| {
+        if let Some(window) = cell.borrow().as_ref() {
             window.request_redraw();
         }
     });
@@ -181,6 +183,8 @@ thread_local! {
     /// The core `Window` `run_application` bound to this host (APP-01, D-06).
     static BOUND_WINDOW: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
     static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
+    /// The native window, outside `CORE`, so a frame request never needs the core borrow.
+    static REDRAW_WINDOW: RefCell<Option<Rc<Window>>> = const { RefCell::new(None) };
     static TIMER_ID: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -288,9 +292,10 @@ impl Core {
         (now, result)
     }
 
-    fn start(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
+    /// Creates the native window once; `Ok(true)` when this call created it.
+    fn start(&mut self, el: &ActiveEventLoop) -> Result<bool, String> {
         if self.window.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         let attrs = Window::default_attributes()
             .with_title(self.config.title.clone())
@@ -341,6 +346,7 @@ impl Core {
                 capture,
             )
         };
+        REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
         self.window = Some(window);
         self.surface = Some(surface);
         self.render = Some(render);
@@ -362,11 +368,9 @@ impl Core {
             {
                 window.set_title(&title);
             }
-            // `Window.Activate` once the native window exists: requests the first frame.
-            uno_element::Window::activate(&core_window);
         }
         arm_timer(0, self.disp.next_wake());
-        Ok(())
+        Ok(true)
     }
 
     fn redraw(&mut self) {
@@ -501,9 +505,19 @@ impl Handler {
 
 impl ApplicationHandler<HostEvent> for Handler {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if let Some(Err(error)) = with_core(|core| core.start(el)) {
-            with_core(|core| core.failed = Some(error));
-            el.exit();
+        match with_core(|core| core.start(el)) {
+            Some(Err(error)) => {
+                with_core(|core| core.failed = Some(error));
+                el.exit();
+            }
+            Some(Ok(true)) => {
+                // `Window.Activate` once the native window exists, with the core borrow
+                // released: `Activated` handlers run app code (06-REVIEW WR-09).
+                if let Some(core_window) = bound_window() {
+                    uno_element::Window::activate(&core_window);
+                }
+            }
+            Some(Ok(false)) | None => {}
         }
     }
 
@@ -919,6 +933,7 @@ pub fn run_with_input<A: 'static>(
     let core = CORE
         .with(|cell| cell.borrow_mut().take())
         .expect("host core");
+    REDRAW_WINDOW.with(|cell| cell.borrow_mut().take());
     if let Some(hwnd) = core.hwnd {
         // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
         unsafe { wndproc_hook::remove(hwnd) };
