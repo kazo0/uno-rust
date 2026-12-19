@@ -145,7 +145,7 @@
       "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
     },
     {
-      "disposition": "n/a:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, plan 08-06)",
+      "disposition": "awaiting:08-21:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06)",
       "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
     },
     {
