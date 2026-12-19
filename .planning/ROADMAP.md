@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 7/21 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective)
+**Plans**: 10/21 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective)
 **UI hint**: yes
 
 Plans:
@@ -506,7 +506,7 @@ Plans:
 - [x] 08-15: NavigationView core - control, item, presenter, TemplateSettings, display modes (CTRL-03; ROADMAP 08-08a)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 08-04: Text-editing core + TextBox - TextEditModel, UTF-16 index bridge, caret/selection/clipboard/IME (CTRL-02; ROADMAP 08-03a)
+- [x] 08-04: Text-editing core + TextBox - TextEditModel, UTF-16 index bridge, caret/selection/clipboard/IME (CTRL-02; ROADMAP 08-03a)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 08-05: PasswordBox and NumberBox (CTRL-02; ROADMAP 08-03b)
@@ -514,8 +514,8 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 08-06: TextBlock selection, ParsedText, inline Hyperlink and TextCommandBarFlyout (CTRL-02; ROADMAP 08-03c)
-- [ ] 08-08: FlipView and MCBP carry-over - FlipView, grouping, drag reorder, sticky headers (CTRL-02; ROADMAP 08-04b)
-- [ ] 08-09: ComboBox - dropdown, placement, keyboard, peers (CTRL-02; ROADMAP 08-05a)
+- [x] 08-08: FlipView and MCBP carry-over - FlipView, grouping, drag reorder, sticky headers (CTRL-02; ROADMAP 08-04b)
+- [x] 08-09: ComboBox - dropdown, placement, keyboard, peers (CTRL-02; ROADMAP 08-05a)
 - [ ] 08-18: A11Y-02 foundation - high-contrast system colors and in-place dictionary update, text-scale invalidation, Win32 WM_SETTINGCHANGE, A11Y-02/A11Y-03 scope decision (A11Y-02; ROADMAP 08-10)
 
 **Wave 7** *(blocked on Wave 6 completion)*
@@ -630,6 +630,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 7/21 | In Progress | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 10/21 | In Progress | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
