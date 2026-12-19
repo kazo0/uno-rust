@@ -1,0 +1,12 @@
+{
+  "blob": "5d007c5759139ca897ded7f46fed0feb40ec1cb5",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/ImageIcon/ImageIconTests.mux.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase8:needs-SvgImageSource-(not-ported)",
+      "name": "ImageIconTest"
+    }
+  ]
+}

@@ -7,25 +7,44 @@
 
 mod support;
 
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use uno_base::Strong;
+use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_element::automation::FrameworkElementAutomationPeer;
 use uno_element::{
-    activate, composition_target, FontIcon, IconElement, StackPanel, TextBlock, UIElement,
+    activate, composition_target, BitmapIcon, Border, ContentControl, EllipseGeometry, FontIcon,
+    GradientStop, GradientStopCollection, IconElement, Image, ImageIcon, LinearGradientBrush,
+    PathIcon, StackPanel, SymbolIcon, TextBlock, UIElement,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
+use uno_imaging::{
+    AssetLoader, BitmapImage, LoadError, complete_load, install_asset_loader, install_image_decoder,
+    set_display_scale,
+};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_FONTFAMILY_SOURCE, PROP_FONTICON_FONTFAMILY, PROP_FONTICON_FONTSIZE,
-    PROP_FONTICON_FONTSTYLE, PROP_FONTICON_FONTWEIGHT, PROP_FONTICON_GLYPH,
-    PROP_FONTICON_ISTEXTSCALEFACTORENABLED, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_ICONELEMENT_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR,
-    PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT,
-    PROP_UIELEMENT_RENDERTRANSFORM, TYPE_FONTICON,
+    PROP_BORDER_BACKGROUND, PROP_CONTROL_FONTWEIGHT, PROP_FONTFAMILY_SOURCE,
+    PROP_FONTICON_FONTFAMILY, PROP_FONTICON_FONTSIZE, PROP_FONTICON_FONTSTYLE,
+    PROP_FONTICON_FONTWEIGHT, PROP_FONTICON_GLYPH, PROP_FONTICON_ISTEXTSCALEFACTORENABLED,
+    PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_STYLE,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRADIENTBRUSH_GRADIENTSTOPS, PROP_ICONELEMENT_FOREGROUND,
+    PROP_IMAGE_SOURCE, PROP_SCALETRANSFORM_SCALEX, PROP_SHAPE_FILL, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_SYMBOLICON_SYMBOL, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTWEIGHT,
+    PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, PROP_TEXTBLOCK_TEXT,
+    PROP_UIELEMENT_RENDERTRANSFORM, TYPE_FONTICON, TYPE_SCALETRANSFORM, TYPE_SYMBOLICON,
 };
-use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_styling::{Application, ResourceDictionary};
-use uno_types::{Color, SizeF};
+use uno_props::{DependencyObject, LocalValue, SolidColorBrush, StructValue, Value};
+use uno_styling::{
+    Application, ResourceDictionary, Setter, SetterBaseCollection, Style,
+};
+use uno_types::{Color, FontWeight, SizeF};
 
 // --- shared helpers ------------------------------------------------------------------------
 
@@ -43,6 +62,10 @@ fn solid(argb: u32) -> Strong<DependencyObject> {
         )
         .expect("brush color");
     brush
+}
+
+fn set_enum(element: &DependencyObject, property: u32, value: i64) {
+    support::set_enum(element, property, value);
 }
 
 fn set_bool(element: &DependencyObject, property: u32, value: bool) {
@@ -103,6 +126,14 @@ fn glyph_text(element: &DependencyObject) -> String {
     }
 }
 
+/// The colour of a `Value::Object` brush (a `SolidColorBrush`), for identity-free compares.
+fn brush_color(value: &Value) -> Option<Color> {
+    match value {
+        Value::Object(brush) => SolidColorBrush::color(brush),
+        _ => None,
+    }
+}
+
 fn window(width: f32, height: f32) -> support::TestRoot {
     support::TestRoot::new(SizeF { width, height }, 1.0)
 }
@@ -140,6 +171,9 @@ fn render(root: &support::TestRoot, factory: &SkiaDrawingFactory, width: u32, he
 }
 
 // --- Task 1: IconElement and FontIcon ------------------------------------------------------
+
+mod given_font_icon {
+    use super::*;
 
 /// Uno `Given_FontIcon.When_Defaults`.
 #[test]
@@ -207,9 +241,710 @@ fn icon_types_activate_by_name() {
 }
 
 /// Icon elements carry no automation peer (WinUI has no `OnCreateAutomationPeer` override on
-/// any icon class), so `CreatePeerForElement` returns `None`.
+/// any icon class), so `CreatePeerForElement` returns `None` for every icon type.
 #[test]
-fn font_icon_has_no_automation_peer() {
+fn icon_types_have_no_automation_peer() {
+    let icons = [
+        FontIcon::create(),
+        SymbolIcon::create(),
+        PathIcon::create(),
+        BitmapIcon::create(),
+        ImageIcon::create(),
+    ];
+    for icon in &icons {
+        assert!(
+            FrameworkElementAutomationPeer::create_peer_for_element(icon).is_none(),
+            "icon type {} has no automation peer",
+            icon.type_index().0
+        );
+    }
+}
+
+// --- Task 2: SymbolIcon, PathIcon, BitmapIcon, ImageIcon ----------------------------------
+
+/// Uno `Given_FontIcon.When_Themed`: the FontIcon's inherited foreground tracks the theme's
+/// `DefaultTextForegroundThemeBrush` like a TextBlock's.
+#[test]
+fn when_themed() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
     let font_icon = FontIcon::create();
-    assert!(FrameworkElementAutomationPeer::create_peer_for_element(&font_icon).is_none());
+    font_icon
+        .set_value(PropertyIndex(PROP_FONTICON_GLYPH), Value::Str("\u{E890}".into()))
+        .expect("Glyph");
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &font_icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        font_icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "light theme foreground matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        font_icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "dark theme foreground matches TextBlock"
+    );
+}
+
+/// Uno `Given_FontIcon.When_Themed_TextBlock`: the inner glyph TextBlock shares the foreground
+/// with a TextBlock and follows a local Foreground change.
+#[test]
+fn when_themed_text_block() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
+    let font_icon = FontIcon::create();
+    font_icon
+        .set_value(PropertyIndex(PROP_FONTICON_GLYPH), Value::Str("\u{E890}".into()))
+        .expect("Glyph");
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &font_icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+
+    let inner = IconElement::child(&font_icon).expect("glyph child");
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        inner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        "light theme inner foreground matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        inner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        "dark theme inner foreground matches TextBlock"
+    );
+    set_object(&font_icon, PROP_ICONELEMENT_FOREGROUND, &solid(0xFFFF_0000));
+    assert_eq!(
+        brush_color(&inner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 }),
+        "inner TextBlock foreground is Red"
+    );
+}
+
+/// Uno `Given_FontIcon.When_Inside_Bold_Parent_Then_Glyph_Not_Bold`: the glyph TextBlock keeps
+/// the icon's normal weight inside a bold ContentControl.
+#[test]
+fn when_inside_bold_parent_then_glyph_not_bold() {
+    let font_icon = FontIcon::create();
+    font_icon
+        .set_value(PropertyIndex(PROP_FONTICON_GLYPH), Value::Str("\u{E890}".into()))
+        .expect("Glyph");
+    let host = ContentControl::create();
+    host.set_value(
+        PropertyIndex(PROP_CONTROL_FONTWEIGHT),
+        Value::Struct(StructValue::FontWeight(FontWeight { weight: 700 })),
+    )
+    .expect("FontWeight");
+    ContentControl::set_content(&host, Value::Object(font_icon.clone())).expect("Content");
+    let root = window(100.0, 100.0);
+    root.set_content(&host);
+    root.pump();
+    root.layout().expect("layout");
+    let child = IconElement::child(&font_icon).expect("glyph child");
+    assert_eq!(font_weight(&child, PROP_TEXTBLOCK_FONTWEIGHT), 400);
+}
+
+/// Uno `Given_FontIcon.When_Loaded_Then_Glyph_TextBlock_Layout`: the inner TextBlock stretches
+/// horizontally and disables text scaling.
+#[test]
+fn when_loaded_then_glyph_text_block_layout() {
+    let font_icon = FontIcon::create();
+    font_icon
+        .set_value(PropertyIndex(PROP_FONTICON_GLYPH), Value::Str("\u{E890}".into()))
+        .expect("Glyph");
+    let root = window(100.0, 100.0);
+    root.set_content(&font_icon);
+    root.pump();
+    root.layout().expect("layout");
+    let child = IconElement::child(&font_icon).expect("glyph child");
+    assert_eq!(
+        enum_value(&child, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT),
+        3,
+        "HorizontalAlignment.Stretch"
+    );
+    assert!(!bool_value(&child, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED));
+}
+
+fn scale_x(transform: &DependencyObject) -> f64 {
+    match transform.get_value(PropertyIndex(PROP_SCALETRANSFORM_SCALEX)) {
+        Value::F64(value) => value,
+        other => panic!("ScaleX is not a number: {other:?}"),
+    }
+}
+
+/// Uno `Given_FontIcon.When_MirroredWhenRightToLeft_In_RightToLeft_Parent`: a mirrored
+/// right-to-left icon gets a -1 X scale transform that returns to 1 in left-to-right.
+#[test]
+fn when_mirrored_when_right_to_left_in_right_to_left_parent() {
+    let font_icon = FontIcon::create();
+    font_icon
+        .set_value(PropertyIndex(PROP_FONTICON_GLYPH), Value::Str("\u{E72B}".into()))
+        .expect("Glyph");
+    set_bool(&font_icon, PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT, true);
+    let host = StackPanel::create();
+    set_enum(&host, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    support::append_child(&host, &font_icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&host);
+    root.pump();
+    root.layout().expect("layout");
+
+    let Value::Object(transform) = font_icon.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM))
+    else {
+        panic!("the icon has a ScaleTransform RenderTransform");
+    };
+    assert_eq!(transform.type_index(), TypeIndex(TYPE_SCALETRANSFORM));
+    assert_eq!(scale_x(&transform), -1.0);
+    set_enum(&host, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0);
+    assert_eq!(scale_x(&transform), 1.0);
+}
+}
+
+// --- SymbolIcon ---------------------------------------------------------------------------
+
+fn symbol_icon(symbol: i64) -> Strong<DependencyObject> {
+    let icon = SymbolIcon::create();
+    icon.set_value(PropertyIndex(PROP_SYMBOLICON_SYMBOL), Value::Enum(symbol))
+        .expect("Symbol");
+    icon
+}
+
+mod given_symbol_icon {
+    use super::*;
+
+/// Uno `Given_SymbolIcon.When_Defaults`.
+#[test]
+fn when_defaults() {
+    let icon = SymbolIcon::create();
+    assert_eq!(enum_value(&icon, PROP_SYMBOLICON_SYMBOL), 57629, "Symbol.Emoji");
+}
+
+/// Uno `Given_SymbolIcon.When_Default_Constructor_Then_Symbol_Not_Set_Locally`.
+#[test]
+fn when_default_constructor_then_symbol_not_set_locally() {
+    let icon = SymbolIcon::create();
+    assert_eq!(
+        icon.read_local_value(PropertyIndex(PROP_SYMBOLICON_SYMBOL)),
+        LocalValue::Unset
+    );
+    assert_eq!(enum_value(&icon, PROP_SYMBOLICON_SYMBOL), 57629);
+}
+
+/// Uno `Given_SymbolIcon.When_Themed`.
+#[test]
+fn when_themed() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
+    let icon = symbol_icon(57615);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "light theme foreground matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "dark theme foreground matches TextBlock"
+    );
+}
+
+/// Uno `Given_SymbolIcon.When_Themed_TextBlock`.
+#[test]
+fn when_themed_text_block() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
+    let icon = symbol_icon(57615);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+    let inner = IconElement::child(&icon).expect("glyph child");
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        inner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        "light theme inner foreground matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        inner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        "dark theme inner foreground matches TextBlock"
+    );
+    set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &solid(0xFFFF_0000));
+    assert_eq!(
+        brush_color(&inner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 }),
+        "inner TextBlock foreground is Red"
+    );
+}
+
+/// Uno `Given_SymbolIcon.When_Style_Sets_Symbol`.
+#[test]
+fn when_style_sets_symbol() {
+    let style = Style::create_for_target(TypeIndex(TYPE_SYMBOLICON));
+    let setter = Setter::create_with(PropertyIndex(PROP_SYMBOLICON_SYMBOL), Value::Enum(57615));
+    let setters = Style::setters(&style);
+    SetterBaseCollection::add(&setters, &setter).expect("add setter");
+    let icon = SymbolIcon::create();
+    icon.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+        .expect("Style");
+    let root = window(100.0, 100.0);
+    root.set_content(&icon);
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(enum_value(&icon, PROP_SYMBOLICON_SYMBOL), 57615, "Symbol.Home");
+}
+
+/// Uno `Given_SymbolIcon.When_Inside_Bold_Parent_Then_Glyph_Not_Bold`.
+#[test]
+fn when_inside_bold_parent_then_glyph_not_bold() {
+    let icon = symbol_icon(57615);
+    let host = ContentControl::create();
+    host.set_value(
+        PropertyIndex(PROP_CONTROL_FONTWEIGHT),
+        Value::Struct(StructValue::FontWeight(FontWeight { weight: 700 })),
+    )
+    .expect("FontWeight");
+    ContentControl::set_content(&host, Value::Object(icon.clone())).expect("Content");
+    let root = window(100.0, 100.0);
+    root.set_content(&host);
+    root.pump();
+    root.layout().expect("layout");
+    let child = IconElement::child(&icon).expect("glyph child");
+    assert_eq!(font_weight(&child, PROP_TEXTBLOCK_FONTWEIGHT), 400);
+}
+}
+
+// --- PathIcon -----------------------------------------------------------------------------
+
+fn path_icon() -> Strong<DependencyObject> {
+    let icon = PathIcon::create();
+    PathIcon::set_data(&icon, Some(&EllipseGeometry::create())).expect("Data");
+    icon
+}
+
+mod given_path_icon {
+    use super::*;
+
+/// Uno `Given_PathIcon.When_Themed`.
+#[test]
+fn when_themed() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
+    let icon = path_icon();
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "light theme foreground matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "dark theme foreground matches TextBlock"
+    );
+}
+
+/// Uno `Given_PathIcon.When_Themed_Path`.
+#[test]
+fn when_themed_path() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
+    let icon = path_icon();
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+    let inner = IconElement::child(&icon).expect("Path child");
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        inner.get_value(PropertyIndex(PROP_SHAPE_FILL)),
+        "light theme Path.Fill matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        inner.get_value(PropertyIndex(PROP_SHAPE_FILL)),
+        "dark theme Path.Fill matches TextBlock"
+    );
+    set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &solid(0xFFFF_0000));
+    assert_eq!(
+        brush_color(&inner.get_value(PropertyIndex(PROP_SHAPE_FILL))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 }),
+        "Path.Fill is Red"
+    );
+}
+}
+
+// --- BitmapIcon ---------------------------------------------------------------------------
+
+const ASSET_URI: &str = "ms-appx:///Assets/rect.png";
+/// `rect.png`'s solid fill colour (255, 124, 102).
+const ASSET_CORAL: u32 = 0xFFFF_7C66;
+const RED: u32 = 0xFFFF_0000;
+const GREEN: u32 = 0xFF00_8000;
+const BLUE: u32 = 0xFF00_00FF;
+const WHITE: u32 = 0xFFFF_FFFF;
+
+type Completion = (u64, Result<Arc<[u8]>, LoadError>);
+
+thread_local! {
+    static SERVE_ROOT: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
+    static COMPLETIONS: RefCell<Vec<Completion>> = const { RefCell::new(Vec::new()) };
+    static IMAGE_OPENED_COUNT: Cell<u32> = const { Cell::new(0) };
+}
+
+/// A host loader like the headless one: reads the requested package file and completes the
+/// request on the next pump of the test dispatcher (asynchronous, deterministic).
+extern "C" fn deferred_loader(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
+    let Some(path) = uno_imaging::request_path(request_id) else {
+        return;
+    };
+    let file = SERVE_ROOT.with(|root| root.borrow().join(path.as_str()));
+    let result = match std::fs::read(&file) {
+        Ok(bytes) => Ok(Arc::from(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
+        Err(error) => Err(LoadError::Io(error.to_string())),
+    };
+    COMPLETIONS.with(|completions| completions.borrow_mut().push((request_id, result)));
+    let queue = DispatcherQueue::get_for_current_thread().expect("test dispatcher");
+    queue.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        complete_deferred,
+        std::ptr::null_mut(),
+    );
+}
+
+extern "C" fn complete_deferred(_ctx: *mut c_void) {
+    let completed = COMPLETIONS.with(|completions| std::mem::take(&mut *completions.borrow_mut()));
+    for (request_id, result) in completed {
+        complete_load(request_id, result);
+    }
+}
+
+fn install_image_host() -> SkiaDrawingFactory {
+    SERVE_ROOT.with(|root| *root.borrow_mut() = support::repo_root().join("tests/assets/package"));
+    COMPLETIONS.with(|completions| completions.borrow_mut().clear());
+    let factory = SkiaDrawingFactory::load_default().expect("libSkiaSharp loads");
+    install_image_decoder(factory.create_image_decoder());
+    install_asset_loader(AssetLoader::new(std::ptr::null_mut(), deferred_loader));
+    set_display_scale(1.0);
+    factory
+}
+
+fn settle(root: &support::TestRoot) {
+    root.layout().expect("layout");
+    for _ in 0..256 {
+        if !root.has_posted_work() {
+            break;
+        }
+        root.pump();
+        root.layout().expect("layout");
+    }
+}
+
+struct Shot {
+    pixels: Vec<u8>,
+}
+
+impl Shot {
+    fn take(root: &support::TestRoot, factory: &SkiaDrawingFactory, width: u32, height: u32) -> Shot {
+        Shot {
+            pixels: render(root, factory, width, height),
+        }
+    }
+
+    /// Whether any pixel in the frame is within `tolerance` of `argb`.
+    fn has_color(&self, argb: u32, tolerance: i32) -> bool {
+        let expected = [
+            (argb >> 16) as u8,
+            (argb >> 8) as u8,
+            argb as u8,
+            (argb >> 24) as u8,
+        ];
+        self.pixels.chunks(4).any(|p| {
+            p.iter()
+                .zip(expected)
+                .all(|(a, e)| (i32::from(*a) - i32::from(e)).abs() <= tolerance)
+        })
+    }
+}
+
+extern "C" fn count_image_opened(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut uno_element::RoutedEventArgs,
+) {
+    IMAGE_OPENED_COUNT.with(|count| count.set(count.get() + 1));
+}
+
+fn bitmap_icon(show_as_monochrome: bool, foreground: u32) -> Strong<DependencyObject> {
+    let icon = BitmapIcon::create();
+    support::set_f64(&icon, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&icon, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    BitmapIcon::set_show_as_monochrome(&icon, show_as_monochrome);
+    BitmapIcon::set_uri_source_from_string(&icon, Some(ASSET_URI));
+    set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &solid(foreground));
+    icon
+}
+
+/// Loads `icon` in a 100x100 window, waits for its image to open and returns the frame and the
+/// internal `Image` child.
+fn load_opened_bitmap_icon(
+    icon: &Strong<DependencyObject>,
+    factory: &SkiaDrawingFactory,
+) -> (support::TestRoot, Shot, Strong<DependencyObject>) {
+    let root = window(100.0, 100.0);
+    root.set_content(icon);
+    settle(&root);
+    let shot = Shot::take(&root, factory, 100, 100);
+    let child = IconElement::child(icon).expect("Image child");
+    (root, shot, child)
+}
+
+mod given_bitmap_icon {
+    use super::*;
+
+/// Uno `Given_BitmapIcon.When_Themed`.
+#[test]
+fn when_themed() {
+    install_default_text_brushes();
+    let text_block = TextBlock::create();
+    let icon = BitmapIcon::create();
+    BitmapIcon::set_uri_source_from_string(&icon, Some(ASSET_URI));
+    let panel = StackPanel::create();
+    support::append_child(&panel, &text_block);
+    support::append_child(&panel, &icon);
+    let root = window(100.0, 100.0);
+    root.set_content(&panel);
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "light theme foreground matches TextBlock"
+    );
+    set_enum(&panel, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+    assert_eq!(
+        text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+        icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+        "dark theme foreground matches TextBlock"
+    );
+}
+
+/// Uno `Given_BitmapIcon.When_Foreground_Set_With_ShowAsMonochrome_False`: the foreground does
+/// not tint the image.
+#[test]
+fn when_foreground_set_with_show_as_monochrome_false() {
+    let factory = install_image_host();
+    let icon = bitmap_icon(false, GREEN);
+    let (_root, shot, _child) = load_opened_bitmap_icon(&icon, &factory);
+    assert!(!shot.has_color(GREEN, 5), "no Green when ShowAsMonochrome is false");
+    assert!(shot.has_color(ASSET_CORAL, 5), "the image draws its own colour");
+}
+
+/// Uno `Given_BitmapIcon.When_Foreground_Set_With_ShowAsMonochrome_True`: the image is tinted
+/// with the foreground and its own colours are gone.
+#[test]
+fn when_foreground_set_with_show_as_monochrome_true() {
+    let factory = install_image_host();
+    let icon = bitmap_icon(true, GREEN);
+    let (_root, shot, _child) = load_opened_bitmap_icon(&icon, &factory);
+    assert!(shot.has_color(GREEN, 5), "the image is tinted Green");
+    assert!(!shot.has_color(ASSET_CORAL, 5), "the asset colour is replaced");
+    assert!(!shot.has_color(WHITE, 5), "no White");
+}
+
+/// Uno `Given_BitmapIcon.When_Foreground_Changed_With_ShowAsMonochrome_True`: the tint updates
+/// without reloading the image.
+#[test]
+fn when_foreground_changed_with_show_as_monochrome_true() {
+    let factory = install_image_host();
+    let icon = bitmap_icon(true, RED);
+    let (root, initial, child) = load_opened_bitmap_icon(&icon, &factory);
+    assert!(initial.has_color(RED, 5), "the initial tint is Red");
+    IMAGE_OPENED_COUNT.with(|count| count.set(0));
+    UIElement::add_handler(
+        &child,
+        Image::IMAGE_OPENED,
+        count_image_opened,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &solid(BLUE));
+    settle(&root);
+    let after = Shot::take(&root, &factory, 100, 100);
+    assert!(!after.has_color(RED, 5), "the old Red tint is gone");
+    assert!(after.has_color(BLUE, 5), "the new Blue tint is drawn");
+    assert_eq!(IMAGE_OPENED_COUNT.with(Cell::get), 0, "no image reload");
+}
+
+/// Uno `Given_BitmapIcon.When_ShowAsMonochrome_False_Foreground_Change_Does_Not_Reload_Image`.
+#[test]
+fn when_show_as_monochrome_false_foreground_change_does_not_reload_image() {
+    let factory = install_image_host();
+    let icon = bitmap_icon(false, RED);
+    let (root, _initial, child) = load_opened_bitmap_icon(&icon, &factory);
+    IMAGE_OPENED_COUNT.with(|count| count.set(0));
+    UIElement::add_handler(
+        &child,
+        Image::IMAGE_OPENED,
+        count_image_opened,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &solid(BLUE));
+    settle(&root);
+    assert_eq!(IMAGE_OPENED_COUNT.with(Cell::get), 0, "no image reload");
+}
+
+/// Uno `Given_BitmapIcon.When_ShowAsMonochrome_Toggled_True_To_False_Image_Reflects_Change`.
+#[test]
+fn when_show_as_monochrome_toggled_true_to_false_image_reflects_change() {
+    let factory = install_image_host();
+    let icon = bitmap_icon(true, RED);
+    let (root, initial, child) = load_opened_bitmap_icon(&icon, &factory);
+    assert!(initial.has_color(RED, 5), "the initial tint is Red");
+    IMAGE_OPENED_COUNT.with(|count| count.set(0));
+    UIElement::add_handler(
+        &child,
+        Image::IMAGE_OPENED,
+        count_image_opened,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    BitmapIcon::set_show_as_monochrome(&icon, false);
+    settle(&root);
+    let after = Shot::take(&root, &factory, 100, 100);
+    assert!(!after.has_color(RED, 5), "the Red tint is removed");
+    assert!(after.has_color(ASSET_CORAL, 5), "the asset colour shows");
+    assert_eq!(IMAGE_OPENED_COUNT.with(Cell::get), 0, "no image reload");
+}
+
+/// Uno `Given_BitmapIcon.When_ShowAsMonochrome_Toggled_False_To_True_Image_Picks_Up_Foreground`.
+#[test]
+fn when_show_as_monochrome_toggled_false_to_true_image_picks_up_foreground() {
+    let factory = install_image_host();
+    let icon = bitmap_icon(false, BLUE);
+    let (root, initial, child) = load_opened_bitmap_icon(&icon, &factory);
+    assert!(!initial.has_color(BLUE, 5), "the untinted image is not Blue");
+    IMAGE_OPENED_COUNT.with(|count| count.set(0));
+    UIElement::add_handler(
+        &child,
+        Image::IMAGE_OPENED,
+        count_image_opened,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    BitmapIcon::set_show_as_monochrome(&icon, true);
+    settle(&root);
+    let after = Shot::take(&root, &factory, 100, 100);
+    assert!(after.has_color(BLUE, 5), "the Blue tint is applied");
+    assert_eq!(IMAGE_OPENED_COUNT.with(Cell::get), 0, "no image reload");
+}
+
+/// Uno `Given_BitmapIcon.When_Foreground_Not_Solid_Then_Monochrome_White`: a non-solid
+/// foreground tints the image white.
+#[test]
+fn when_foreground_not_solid_then_monochrome_white() {
+    let factory = install_image_host();
+    let stops = GradientStopCollection::create();
+    GradientStopCollection::append(
+        &stops,
+        Value::Object(GradientStop::with(0.0, Color { a: 255, r: 255, g: 0, b: 0 })),
+    )
+    .expect("first stop");
+    GradientStopCollection::append(
+        &stops,
+        Value::Object(GradientStop::with(1.0, Color { a: 255, r: 0, g: 0, b: 255 })),
+    )
+    .expect("second stop");
+    let brush = LinearGradientBrush::create();
+    brush
+        .set_value(
+            PropertyIndex(PROP_GRADIENTBRUSH_GRADIENTSTOPS),
+            Value::Object(stops),
+        )
+        .expect("GradientStops");
+
+    let icon = BitmapIcon::create();
+    support::set_f64(&icon, PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    support::set_f64(&icon, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    BitmapIcon::set_show_as_monochrome(&icon, true);
+    BitmapIcon::set_uri_source_from_string(&icon, Some(ASSET_URI));
+    set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &brush);
+
+    let host = Border::create();
+    host.set_value(
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        Value::Object(solid(0xFF00_0000)),
+    )
+    .expect("Background");
+    Border::set_child(&host, Some(&icon)).expect("Child");
+    let root = window(100.0, 100.0);
+    root.set_content(&host);
+    settle(&root);
+    let shot = Shot::take(&root, &factory, 100, 100);
+    assert!(shot.has_color(WHITE, 5), "the icon is tinted White");
+    assert!(!shot.has_color(ASSET_CORAL, 5), "the asset colour is gone");
+}
+}
+
+// --- ImageIcon ----------------------------------------------------------------------------
+
+/// ImageIcon shows its `ImageSource` in an internal `Image` child (the upstream row needs
+/// `SvgImageSource`, which is not ported; see the inventory).
+#[test]
+fn image_icon_shows_its_source() {
+    let factory = install_image_host();
+    let root = window(100.0, 100.0);
+    let source = BitmapImage::create();
+    BitmapImage::set_uri_source_from_string(&source, Some(ASSET_URI));
+    let icon = ImageIcon::create();
+    ImageIcon::set_source(&icon, Some(&source)).expect("Source");
+    root.set_content(&icon);
+    settle(&root);
+    let child = IconElement::child(&icon).expect("Image child");
+    let child_source = match child.get_value(PropertyIndex(PROP_IMAGE_SOURCE)) {
+        Value::Object(source) => source,
+        other => panic!("the Image child has a Source: {other:?}"),
+    };
+    assert!(child_source.ptr_eq(&source), "the child Image uses ImageIcon.Source");
+    let shot = Shot::take(&root, &factory, 100, 100);
+    assert!(shot.has_color(ASSET_CORAL, 5), "the source image is drawn");
 }

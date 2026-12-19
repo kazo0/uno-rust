@@ -50,10 +50,12 @@ pub(crate) static ICON_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-/// Per-icon state: the single internal child element (WinUI's Grid child).
+/// Per-icon state: the single internal child element (WinUI's Grid child) and the `UriSource`
+/// of a `BitmapIcon` (`Windows.Foundation.Uri` has no `Value` variant, as on `BitmapImage`).
 #[derive(Default)]
 struct IconElementData {
     child: Option<Strong<DependencyObject>>,
+    uri_source: Option<uno_types::Uri>,
 }
 
 fn create_icon_element(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -186,6 +188,22 @@ pub(crate) fn update_linked_child_property(
         let value = icon.get_value(PropertyIndex(parent_property));
         let _ = child.set_value(PropertyIndex(child_property), value);
     }
+}
+
+/// The icon's stored `UriSource` (a `BitmapIcon`), `None` when unset.
+pub(crate) fn icon_uri_source(icon: &DependencyObject) -> Option<uno_types::Uri> {
+    icon.class_data::<IconElementData, _>(|data| data.uri_source.clone())
+        .flatten()
+}
+
+/// Sets the icon's `UriSource`; returns whether it changed.
+pub(crate) fn set_icon_uri_source(icon: &DependencyObject, uri: Option<uno_types::Uri>) -> bool {
+    icon.class_data_mut::<IconElementData, _>(|data| {
+        let changed = data.uri_source != uri;
+        data.uri_source = uri;
+        changed
+    })
+    .unwrap_or(false)
 }
 
 /// `CUIElement::IsRightToLeft` (uielement.cpp): the element's effective `FlowDirection` is

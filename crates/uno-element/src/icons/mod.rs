@@ -8,16 +8,28 @@
 
 use uno_props::ClassVTable;
 
+pub mod bitmap_icon;
 pub mod font_icon;
 pub mod icon_element;
+pub mod image_icon;
+pub mod path_icon;
+pub mod symbol_icon;
 
+pub use bitmap_icon::BitmapIcon;
 pub use font_icon::FontIcon;
 pub use icon_element::IconElement;
+pub use image_icon::ImageIcon;
+pub use path_icon::PathIcon;
+pub use symbol_icon::SymbolIcon;
 
 /// Every class vtable owned by the icons family, sorted by `TypeIndex` for binary search.
 static ICON_VTABLES: &[&ClassVTable] = &[
+    BitmapIcon::class_vtable(),  // 215 TYPE_BITMAPICON
     FontIcon::class_vtable(),    // 279 TYPE_FONTICON
     IconElement::class_vtable(), // 305 TYPE_ICONELEMENT
+    PathIcon::class_vtable(),    // 354 TYPE_PATHICON
+    SymbolIcon::class_vtable(),  // 449 TYPE_SYMBOLICON
+    ImageIcon::class_vtable(),   // 1013 TYPE_IMAGEICON
 ];
 
 /// Every class vtable owned by the icons family, sorted by `TypeIndex` for binary search.

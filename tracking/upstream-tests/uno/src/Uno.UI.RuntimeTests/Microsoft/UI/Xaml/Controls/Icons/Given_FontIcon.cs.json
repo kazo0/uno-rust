@@ -9,31 +9,31 @@
       "name": "When_Defaults"
     },
     {
-      "disposition": "undecided",
+      "disposition": "ported",
       "name": "When_Inside_Bold_Parent_Then_Glyph_Not_Bold"
     },
     {
-      "disposition": "undecided",
+      "disposition": "ported",
       "name": "When_Loaded_Then_Glyph_TextBlock_Layout"
     },
     {
-      "disposition": "undecided",
+      "disposition": "ported",
       "name": "When_MirroredWhenRightToLeft_In_RightToLeft_Parent"
     },
     {
-      "disposition": "undecided",
+      "disposition": "ported",
       "name": "When_Themed"
     },
     {
-      "disposition": "undecided",
+      "disposition": "ported",
       "name": "When_Themed_TextBlock"
     },
     {
-      "disposition": "undecided",
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
       "name": "When_Themed_TextBlock_Uwp"
     },
     {
-      "disposition": "undecided",
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
       "name": "When_Themed_Uwp"
     }
   ]

@@ -87,7 +87,7 @@ fn create_font_icon(type_index: TypeIndex) -> Strong<DependencyObject> {
 
 /// `GetDefaultFontIconFontFamily` (xcpcore.cpp:1472-1477): the theme's `SymbolThemeFontFamily`,
 /// else Uno's symbols font.
-fn default_symbol_font_family(element: &DependencyObject) -> Strong<DependencyObject> {
+pub(crate) fn default_symbol_font_family(element: &DependencyObject) -> Strong<DependencyObject> {
     if let Some(Value::Object(family)) = uno_styling::lookup(
         element,
         &uno_styling::ResourceKey::string("SymbolThemeFontFamily"),
@@ -138,7 +138,10 @@ fn font_icon_apply_template(icon: &Strong<DependencyObject>) {
         VERTICAL_ALIGNMENT_CENTER,
     );
     set_enum(&text_block, PROP_TEXTBLOCK_TEXTALIGNMENT, TEXT_ALIGNMENT_CENTER);
-    set_enum(&text_block, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, 0);
+    let _ = text_block.set_value(
+        PropertyIndex(PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED),
+        Value::Bool(false),
+    );
     for (parent, child) in [
         (PROP_FONTICON_GLYPH, PROP_TEXTBLOCK_TEXT),
         (PROP_FONTICON_FONTFAMILY, PROP_TEXTBLOCK_FONTFAMILY),

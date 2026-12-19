@@ -1,0 +1,44 @@
+{
+  "blob": "701fe3f1668fc330ed0724a5bcc4fa3bbd6258d5",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Icons/Given_SymbolIcon.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:upstream test is [Ignore]d (fails on all targets, unoplatform/uno#9080)",
+      "name": "Validate_Size"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Default_Constructor_Then_Symbol_Not_Set_Locally"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Defaults"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inside_Bold_Parent_Then_Glyph_Not_Bold"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Style_Sets_Symbol"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed_TextBlock"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_TextBlock_Uwp"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_Uwp"
+    }
+  ]
+}
