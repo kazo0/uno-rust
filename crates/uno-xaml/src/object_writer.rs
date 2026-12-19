@@ -1157,13 +1157,22 @@ pub fn take_dropped_entries() -> Vec<XamlError> {
     DROPPED_ENTRIES.with(|dropped| std::mem::take(&mut *dropped.borrow_mut()))
 }
 
+/// Bounded like the diagnostic records (T-06-08): further errors are dropped until the next
+/// [`take_deferred_errors`], so an app that never drains them does not grow without limit
+/// (06-REVIEW WR-07).
 pub(crate) fn record_deferred_error(error: XamlError) {
-    DEFERRED_ERRORS.with(|errors| errors.borrow_mut().push(error));
+    DEFERRED_ERRORS.with(|errors| {
+        let mut errors = errors.borrow_mut();
+        if errors.len() < uno_props::diagnostics::MAX_DIAGNOSTIC_RECORDS {
+            errors.push(error);
+        }
+    });
 }
 
 /// Takes the errors raised by deferred work on this thread: a lazy dictionary entry that
 /// failed to build on first lookup (it materializes as `Null`), or a template member that
-/// failed while an instance was replayed.
+/// failed while an instance was replayed. At most
+/// [`uno_props::diagnostics::MAX_DIAGNOSTIC_RECORDS`] are kept between takes.
 pub fn take_deferred_errors() -> Vec<XamlError> {
     DEFERRED_ERRORS.with(|errors| std::mem::take(&mut *errors.borrow_mut()))
 }
@@ -1364,4 +1373,22 @@ pub(crate) fn validate(root: &ObjectNode, doc: &DocumentInfo) -> Result<(), Xaml
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deferred_errors_are_bounded_between_takes() {
+        // 06-REVIEW WR-07: a template that keeps failing must not grow the list forever.
+        let _ = take_deferred_errors();
+        let max = uno_props::diagnostics::MAX_DIAGNOSTIC_RECORDS;
+        for _ in 0..max + 10 {
+            record_deferred_error(XamlError::at("a.xaml", SourcePos::default(), "unresolved"));
+        }
+        assert_eq!(take_deferred_errors().len(), max);
+        record_deferred_error(XamlError::at("a.xaml", SourcePos::default(), "again"));
+        assert_eq!(take_deferred_errors().len(), 1, "a take makes room again");
+    }
 }
