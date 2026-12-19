@@ -260,18 +260,28 @@ pub(crate) fn zoom_factor(presenter: &DependencyObject) -> f32 {
     scroll_state(presenter, |state| state.managed.zoom_factor)
 }
 
-/// The presenter's effective `[_minZoomFactor, _maxZoomFactor]`.
+/// The presenter's effective `[_minZoomFactor, _maxZoomFactor]`. Always `min <= max`, so callers
+/// can pass the pair to `f32::clamp` (which panics on inverted bounds).
 pub(crate) fn zoom_bounds(presenter: &DependencyObject) -> (f32, f32) {
-    scroll_state(presenter, |state| (state.managed.min_zoom_factor, state.managed.max_zoom_factor))
+    scroll_state(presenter, |state| {
+        let min = state.managed.min_zoom_factor;
+        (min, state.managed.max_zoom_factor.max(min))
+    })
 }
 
 /// `OnMinZoomFactorChanged` (`Managed.cs:289-305`): while zoom is disabled the range stays
-/// pinned to 1; otherwise the minimum is at least 0.1 and clamps the current zoom.
+/// pinned to 1; otherwise the minimum is at least 0.1 and clamps the current zoom. Uno never
+/// raises the maximum here, so a minimum above the current maximum would invert the range;
+/// the maximum is lifted to the minimum to keep `min <= max` (CR-01).
 pub(crate) fn on_min_zoom_factor_changed(presenter: &DependencyObject, new_value: f32) {
     let disabled = scroller(presenter).is_some_and(|sv| get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_DISABLED);
     let new_value = if disabled { 1.0 } else { new_value };
-    let min = 0.1f32.max(new_value);
-    scroll_state_mut(presenter, |state| state.managed.min_zoom_factor = min);
+    // A finite f64 above f32::MAX arrives here as f32::INFINITY; saturate it.
+    let min = 0.1f32.max(new_value).min(f32::MAX);
+    scroll_state_mut(presenter, |state| {
+        state.managed.min_zoom_factor = min;
+        state.managed.max_zoom_factor = state.managed.max_zoom_factor.max(min);
+    });
     if zoom_factor(presenter) < min {
         set(presenter, None, None, Some(min), ScrollOptions { disable_animation: true, ..Default::default() });
     }
@@ -281,7 +291,7 @@ pub(crate) fn on_min_zoom_factor_changed(presenter: &DependencyObject, new_value
 pub(crate) fn on_max_zoom_factor_changed(presenter: &DependencyObject, new_value: f32) {
     let disabled = scroller(presenter).is_some_and(|sv| get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_DISABLED);
     let new_value = if disabled { 1.0 } else { new_value };
-    let max = scroll_state(presenter, |state| state.managed.min_zoom_factor).max(new_value);
+    let max = scroll_state(presenter, |state| state.managed.min_zoom_factor).max(new_value).min(f32::MAX);
     scroll_state_mut(presenter, |state| state.managed.max_zoom_factor = max);
     if zoom_factor(presenter) > max {
         set(presenter, None, None, Some(max), ScrollOptions { disable_animation: true, ..Default::default() });

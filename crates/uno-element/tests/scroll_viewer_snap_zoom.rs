@@ -516,6 +516,29 @@ fn when_zoom_respects_max_zoom_factor() {
     assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 4.0, 0.01, "zoom clamped to MaxZoomFactor");
 }
 
+/// CR-01 regression: a `MinZoomFactor` above the presenter's current maximum (default 10) must
+/// not invert the zoom range. `on_zoom_mode_changed` pushes the minimum before the maximum, so
+/// `MinZoomFactor=15, MaxZoomFactor=20` used to panic in `f32::clamp` at template apply.
+#[test]
+fn when_min_zoom_factor_above_default_max_does_not_panic() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 15.0, 20.0, false);
+    let _root = load(&sv);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 15.0, 0.01, "zoom raised to MinZoomFactor");
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(50.0), true);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 20.0, 0.01, "zoom clamped to MaxZoomFactor");
+
+    // A run-time minimum above the maximum lifts the maximum instead of inverting the range.
+    set(&sv, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(30.0));
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 30.0, 0.01, "zoom follows the raised minimum");
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(1.0), true);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 30.0, 0.01, "zoom stays in the lifted range");
+
+    // A finite f64 beyond f32::MAX saturates instead of reaching clamp as infinity.
+    set(&sv, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(1e300));
+    assert!(ScrollViewer::zoom_factor(&sv).is_finite(), "zoom factor stays finite");
+}
+
 /// `Given_ScrollViewer_Zoom.When_Zoom_ScrollableExtent_Increases`.
 #[test]
 fn when_zoom_scrollable_extent_increases() {
