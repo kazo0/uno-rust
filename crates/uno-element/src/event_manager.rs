@@ -111,6 +111,11 @@ pub(crate) fn add_handler_record(
         // listens (`EventManager.AddLayoutUpdatedEventHandler`, EventManager.uno.cs:56).
         crate::layout_manager::add_layout_updated_subscriber(element);
     }
+    if event == FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED {
+        // `CUIElement::AddEventListener` (uielement.cpp:1889-1893): the element now wants the
+        // effective-viewport pass.
+        crate::layout_manager::add_effective_viewport_listener(element);
+    }
     token
 }
 
@@ -128,6 +133,13 @@ pub(crate) fn remove_handler_record(
         && !has_handler(element, FrameworkElement::LAYOUT_UPDATED)
     {
         crate::layout_manager::remove_layout_updated_subscriber(element);
+    }
+    if event == FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED
+        && !has_handler(element, FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED)
+    {
+        // `CUIElement::RemoveEventListener` (uielement.cpp:1913-1921): the last registration
+        // went, so the element no longer wants the pass.
+        crate::layout_manager::remove_effective_viewport_listener(element);
     }
     Some(event)
 }

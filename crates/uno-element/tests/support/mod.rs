@@ -540,3 +540,119 @@ pub mod slot_panel {
         }
     }
 }
+
+/// A synthetic scroll container (a stand-in for ScrollViewer's presenter until 07-18): a Panel
+/// that arranges its children at the negative scroll offset and reports its render bounds as
+/// its viewport through the `scroller_viewport` hook, like WinUI's `IsScroller` elements.
+pub mod scroller {
+    use std::cell::Cell;
+
+    use uno_base::Strong;
+    use uno_element::{Panel, UIElement, UIElementCollection};
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_meta::tables::TYPE_PANEL;
+    use uno_props::{ClassVTable, DependencyObject, ScrollerViewport, Value};
+    use uno_types::{RectF, SizeF};
+
+    thread_local! {
+        static OFFSET: Cell<(f32, f32)> = const { Cell::new((0.0, 0.0)) };
+        static OVERRIDE_CALLS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    static SCROLLER_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        for_each_child: Some(for_each_child),
+        measure_override: Some(measure),
+        arrange_override: Some(arrange),
+        scroller_viewport: Some(viewport),
+        on_bring_into_view_requested: Some(on_bring_into_view_requested),
+        ..ClassVTable::EMPTY
+    };
+
+    pub fn create() -> Strong<DependencyObject> {
+        OFFSET.with(|offset| offset.set((0.0, 0.0)));
+        OVERRIDE_CALLS.with(|calls| calls.set(0));
+        Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &SCROLLER_VTABLE)
+    }
+
+    /// How many times the class's `OnBringIntoViewRequested` override ran.
+    pub fn override_calls() -> u32 {
+        OVERRIDE_CALLS.with(Cell::get)
+    }
+
+    fn on_bring_into_view_requested(
+        _element: &Strong<DependencyObject>,
+        _args: &mut uno_element::RoutedEventArgs,
+    ) {
+        OVERRIDE_CALLS.with(|calls| calls.set(calls.get() + 1));
+    }
+
+    /// Scrolls to `(x, y)`; the caller invalidates arrange, as a presenter does.
+    pub fn set_offset(x: f32, y: f32) {
+        OFFSET.with(|offset| offset.set((x, y)));
+    }
+
+    fn children(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+        let Some(children) = Panel::children(element) else {
+            return Vec::new();
+        };
+        (0..UIElementCollection::size(&children))
+            .filter_map(|index| match UIElementCollection::get_at(&children, index) {
+                Ok(Value::Object(child)) => Some(child),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn for_each_child(element: &DependencyObject, f: &mut dyn FnMut(&Strong<DependencyObject>)) {
+        for child in children(element) {
+            f(&child);
+        }
+    }
+
+    fn measure(element: &DependencyObject, _available: SizeF) -> SizeF {
+        for child in children(element) {
+            UIElement::measure(
+                &child,
+                SizeF {
+                    width: f32::INFINITY,
+                    height: f32::INFINITY,
+                },
+            );
+        }
+        SizeF::default()
+    }
+
+    fn arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+        let (x, y) = OFFSET.with(Cell::get);
+        for child in children(element) {
+            let desired = UIElement::desired_size(&child);
+            UIElement::arrange(
+                &child,
+                RectF {
+                    x: -x,
+                    y: -y,
+                    width: desired.width,
+                    height: desired.height,
+                },
+            );
+        }
+        SizeF {
+            width: final_size.width,
+            height: final_size.height,
+        }
+    }
+
+    fn viewport(element: &DependencyObject) -> Option<ScrollerViewport> {
+        let size = UIElement::render_size(element);
+        Some(ScrollerViewport {
+            visible: RectF {
+                x: 0.0,
+                y: 0.0,
+                width: size.width,
+                height: size.height,
+            },
+        })
+    }
+}

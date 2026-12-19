@@ -12,8 +12,8 @@
 //!
 //! `CLayoutManager::UpdateLayout` (LayoutManager.cpp:226-488) runs one pass per iteration:
 //! measure the root when it requires measure, else arrange it when it requires arrange, else
-//! run the effective-viewport pass (LAYT-05, Phase 7 — an empty slot here), else raise the
-//! queued `SizeChanged` events and `continue` when that re-dirtied layout, raise
+//! run the effective-viewport pass (LAYT-05) and `continue` when its handlers re-dirtied layout,
+//! else raise the queued `SizeChanged` events and `continue` when that re-dirtied layout, raise
 //! `LayoutUpdated`, and break once the tree is clean. The budget is WinUI's
 //! `MaxLayoutIterations` (LayoutManager.h:151); exhausting it reports `AG_E_LAYOUT_CYCLE`
 //! (`LayoutError::Cycle`) after clearing the SizeChanged queue instead of hanging.
@@ -21,6 +21,10 @@
 //! `RaiseSizeChangedEvents` (LayoutManager.cpp:571-605) drains the queue in batches: handlers
 //! may enqueue more requests while they run, so the queue is moved out first and no borrow is
 //! held across a handler call (ADR 0003). WinUI raises the batch in reverse queue order.
+//!
+//! The effective-viewport pass (LayoutManager.cpp:346-388, 619-666) runs only while at least one
+//! element listens for `EffectiveViewportChanged`: the walk (`ui_element::effective_viewport_walk`)
+//! queues the listeners whose values changed, and the queue is moved out before any handler runs.
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -33,7 +37,9 @@ use crate::content_root::ContentRoot;
 use crate::event_manager::{has_handler, raise_direct_event};
 use crate::framework_element::FrameworkElement;
 use crate::layout_storage::LayoutStorage;
-use crate::routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
+use crate::routed_event_args::{
+    EffectiveViewportChangedEventArgs, RoutedEventArgs, SizeChangedEventArgs,
+};
 use crate::ui_element::UIElement;
 
 /// `CLayoutManager::MaxLayoutIterations` (`LayoutManager.h:151`): the per-`UpdateLayout`
@@ -124,6 +130,11 @@ struct LayoutState {
     /// `_layoutUpdatedSubscribers`, EventManager.uno.cs:15). Weak so a dropped element leaves
     /// no reference behind.
     layout_updated_subscribers: Vec<Weak<DependencyObject>>,
+    /// Elements with at least one `EffectiveViewportChanged` handler (WinUI's
+    /// `SetWantsViewport(TRUE)`, uielement.cpp:1889-1893). The pass is skipped while empty.
+    effective_viewport_listeners: Vec<Weak<DependencyObject>>,
+    /// `m_effectiveViewportChangedQueue` (LayoutManager.h:253).
+    effective_viewport_changed_queue: Vec<(Strong<DependencyObject>, EffectiveViewportChangedEventArgs)>,
 }
 
 thread_local! {
@@ -177,28 +188,63 @@ fn size_f64(size: SizeF) -> Size {
     }
 }
 
+/// Adds `element` to a weak subscriber list once, pruning dead entries.
+fn add_subscriber(list: &mut Vec<Weak<DependencyObject>>, element: &Strong<DependencyObject>) {
+    let ptr = address(element);
+    list.retain(|weak| weak.upgrade().is_some_and(|e| address(&e) != ptr));
+    list.push(element.downgrade());
+}
+
+/// Drops `element` (and dead entries) from a weak subscriber list.
+fn remove_subscriber(list: &mut Vec<Weak<DependencyObject>>, element: &DependencyObject) {
+    let ptr = address(element);
+    list.retain(|weak| weak.upgrade().is_some_and(|e| address(&e) != ptr));
+}
+
+/// The live members of a weak subscriber list, pruning dead entries.
+fn live_subscribers(list: &mut Vec<Weak<DependencyObject>>) -> Vec<Strong<DependencyObject>> {
+    list.retain(|weak| weak.upgrade().is_some());
+    list.iter().filter_map(Weak::upgrade).collect()
+}
+
 /// Registers `element` as a `LayoutUpdated` subscriber (`EventManager.AddLayoutUpdatedEventHandler`,
 /// EventManager.uno.cs:56).
 pub(crate) fn add_layout_updated_subscriber(element: &Strong<DependencyObject>) {
-    let ptr = address(element);
-    LAYOUT.with(|layout| {
-        let mut state = layout.borrow_mut();
-        state
-            .layout_updated_subscribers
-            .retain(|weak| weak.upgrade().is_some_and(|e| address(&e) != ptr));
-        state.layout_updated_subscribers.push(element.downgrade());
-    });
+    LAYOUT.with(|layout| add_subscriber(&mut layout.borrow_mut().layout_updated_subscribers, element));
 }
 
 /// Drops `element` from the `LayoutUpdated` subscribers
 /// (`EventManager.RemoveLayoutUpdatedEventHandler`, EventManager.uno.cs:61).
 pub(crate) fn remove_layout_updated_subscriber(element: &DependencyObject) {
-    let ptr = address(element);
+    LAYOUT.with(|layout| {
+        remove_subscriber(&mut layout.borrow_mut().layout_updated_subscribers, element);
+    });
+}
+
+/// Registers `element` as an `EffectiveViewportChanged` listener (`SetWantsViewport(TRUE)`).
+pub(crate) fn add_effective_viewport_listener(element: &Strong<DependencyObject>) {
+    LAYOUT.with(|layout| {
+        add_subscriber(&mut layout.borrow_mut().effective_viewport_listeners, element);
+    });
+}
+
+/// Drops `element` from the `EffectiveViewportChanged` listeners (`SetWantsViewport(FALSE)`).
+pub(crate) fn remove_effective_viewport_listener(element: &DependencyObject) {
+    LAYOUT.with(|layout| {
+        remove_subscriber(&mut layout.borrow_mut().effective_viewport_listeners, element);
+    });
+}
+
+/// `CLayoutManager::EnqueueForEffectiveViewportChanged` (LayoutManager.cpp:619-636).
+pub(crate) fn enqueue_for_effective_viewport_changed(
+    element: &Strong<DependencyObject>,
+    args: EffectiveViewportChangedEventArgs,
+) {
     LAYOUT.with(|layout| {
         layout
             .borrow_mut()
-            .layout_updated_subscribers
-            .retain(|weak| weak.upgrade().is_some_and(|e| address(&e) != ptr));
+            .effective_viewport_changed_queue
+            .push((element.clone(), args));
     });
 }
 
@@ -271,27 +317,51 @@ fn raise_size_changed_events() {
 /// EventManager.uno.cs:66). The subscriber list is snapshotted first so elements added by a
 /// handler are not visited in the same pass, as in WinUI.
 fn raise_layout_updated() {
-    let subscribers: Vec<Strong<DependencyObject>> = LAYOUT.with(|layout| {
-        let mut state = layout.borrow_mut();
-        state
-            .layout_updated_subscribers
-            .retain(|weak| weak.upgrade().is_some());
-        state
-            .layout_updated_subscribers
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect()
-    });
+    let subscribers =
+        LAYOUT.with(|layout| live_subscribers(&mut layout.borrow_mut().layout_updated_subscribers));
     for element in subscribers {
         let mut args = RoutedEventArgs::new();
         raise_direct_event(&element, FrameworkElement::LAYOUT_UPDATED, &mut args);
     }
 }
 
+/// The effective-viewport pass (LayoutManager.cpp:346-388): when any element listens, walk the
+/// listeners against the root's arrange rect, then raise the queued changes in queue order
+/// (`RaiseEffectiveViewportChangedEvents`, :638-666). The queue is moved out before any handler
+/// runs and no `LAYOUT` borrow is held across a handler (ADR 0003). Returns whether any event
+/// was raised.
+fn run_effective_viewport_pass(root: &ContentRoot, arrange_rect: RectF) -> bool {
+    let listeners =
+        LAYOUT.with(|layout| live_subscribers(&mut layout.borrow_mut().effective_viewport_listeners));
+    if listeners.is_empty() {
+        return false;
+    }
+    crate::ui_element::effective_viewport_walk(root, arrange_rect, &listeners);
+    let queue =
+        LAYOUT.with(|layout| std::mem::take(&mut layout.borrow_mut().effective_viewport_changed_queue));
+    let raised = !queue.is_empty();
+    for (element, payload) in queue {
+        // `ShouldRaiseEvent`: a handler removed by an earlier one in this batch is not raised.
+        if !has_handler(&element, FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED) {
+            continue;
+        }
+        let mut args = RoutedEventArgs::new();
+        args.set_payload(payload);
+        raise_direct_event(&element, FrameworkElement::EFFECTIVE_VIEWPORT_CHANGED, &mut args);
+    }
+    raised
+}
+
 /// `CLayoutManager::UpdateLayout`'s cleanup: the SizeChanged queue is emptied and its
 /// `LF_SIZE_CHANGED` flags cleared.
 fn clear_size_changed_queue() {
-    let drained = LAYOUT.with(|layout| std::mem::take(&mut layout.borrow_mut().size_changed_queue));
+    let (drained, _viewport_queue) = LAYOUT.with(|layout| {
+        let mut state = layout.borrow_mut();
+        (
+            std::mem::take(&mut state.size_changed_queue),
+            std::mem::take(&mut state.effective_viewport_changed_queue),
+        )
+    });
     for item in drained {
         item.element.with_layout_storage::<LayoutStorage, _>(|state| state.size_changed = false);
     }
@@ -359,8 +429,12 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
             {
                 continue;
             }
-            // Effective-viewport pass: LAYT-05, Phase 7 (no-op slot; WinUI calls
-            // EffectiveViewportWalk here).
+            // Effective-viewport pass (LayoutManager.cpp:346-388): after arrange, before
+            // SizeChanged. A handler that re-dirtied layout sends the loop round again, so a
+            // handler that always does is stopped by the iteration budget.
+            if run_effective_viewport_pass(root, arrange_rect) && UIElement::requires_layout(&content) {
+                continue;
+            }
             raise_size_changed_events();
             if UIElement::requires_layout(&content) {
                 continue;

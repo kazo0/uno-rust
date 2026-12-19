@@ -32,7 +32,8 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
+    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_EFFECTIVEVIEWPORTCHANGED,
+    EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
     EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT,
     PROP_FRAMEWORKELEMENT_ACTUALTHEME, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
@@ -279,6 +280,16 @@ impl FrameworkElement {
     /// `FrameworkElement.LayoutUpdated`: raised once per completed layout pass
     /// (`CLayoutManager::UpdateLayout`, LayoutManager.cpp:414-444). Not routed.
     pub const LAYOUT_UPDATED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED);
+
+    /// `FrameworkElement.EffectiveViewportChanged`: raised by the layout manager's
+    /// effective-viewport pass after arrange and before SizeChanged, only when the element's
+    /// effective viewport, max viewport or bring-into-view distances changed
+    /// (`CLayoutManager::RaiseEffectiveViewportChangedEvents`, LayoutManager.cpp:638-666). Not
+    /// routed; the payload is an
+    /// [`EffectiveViewportChangedEventArgs`](crate::routed_event_args::EffectiveViewportChangedEventArgs)
+    /// read with `RoutedEventArgs::payload`.
+    pub const EFFECTIVE_VIEWPORT_CHANGED: EventIndex =
+        EventIndex(EVENT_FRAMEWORKELEMENT_EFFECTIVEVIEWPORTCHANGED);
 
     /// `FrameworkElement.FindName`: resolves `name` in the namescope that governs `element`
     /// (`FrameworkElement::FindNameImpl` -> `CCoreServices::TryGetElementByName`). A template
