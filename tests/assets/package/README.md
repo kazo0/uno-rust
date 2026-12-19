@@ -17,6 +17,9 @@ directory.
 | `Assets/test_image_100_150.png` | 100x150 | Uno SamplesApp `Assets/test_image_100_150.png` (SHA-256 `18aa94b1...12d7`) | `When_BitmapImage_Should_Have_Correct_Event_Sequence`, NineGrid (03-22) |
 | `Assets/rect.png` | 1926 bytes | Uno SamplesApp `Assets/rect.png` (SHA-256 `d434e575...4b2d`) | `Given_Path.When_PathGeometry_Figures_Not_Filled_ImageBrush` (03-22) |
 | `Assets/when_alpha_blending.png` | 100x100 `#7F007F00` premultiplied | Uno SamplesApp `Assets/when_alpha_blending.png` (SHA-256 `50af1a3b...cc5`) | `When_Alpha_Blending` (03-22) |
+| `Assets/my500x200.jpg` | 12502 bytes | Uno SamplesApp `Assets/my500x200.jpg` (SHA-256 `90e8e290...bef5e`) | `When_Parent_Has_BorderThickness` (07-04) |
+| `Assets/testimage_exif_rotated.jpg` | 4446 bytes | Uno SamplesApp asset of the same name (SHA-256 `eed91925...97ea06`) | `When_Exif_Rotated_*` (07-04) |
+| `Assets/testimage_exif_rotated_different_dimensions.jpg` | 3075 bytes | Uno SamplesApp asset of the same name (SHA-256 `8d6a7059...2ea7`) | `When_Exif_Rotated_MsAppx_Unequal_Dimensions` (07-04) |
 | `Fonts/OpenSans-Regular.ttf` | 130832 bytes | Open Sans Regular (family `Open Sans`, weight 400) | `ms-appx:///Fonts/OpenSans-Regular.ttf#Open Sans` font family (D-10, 03-13) |
 
 `Fonts/OpenSans-Regular.ttf` is byte-identical to `spikes/s01-skia-capi/assets/OpenSans-Regular.ttf`

@@ -5,6 +5,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Imaging/BitmapImage.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/ImageSource.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Imaging/BitmapSource.cs
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/imagesource.cpp
 //! Implements: Microsoft.UI.Xaml.Media.Imaging.BitmapImage
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/BitmapImageTests/Given_BitmapImage.cs
@@ -38,6 +39,7 @@ use uno_types::Uri;
 
 use crate::animated_frames::AnimatedFrames;
 use crate::asset_loader::{self, LoadError, PendingRequest};
+use crate::exif_orientation;
 use crate::image_source::{BITMAP_SOURCE_VTABLE, ImageSource, normalize_ms_resource_files_uri};
 use crate::ms_appx;
 
@@ -221,6 +223,25 @@ impl BitmapImage {
     pub fn set_uri_source_from_string(image: &Strong<DependencyObject>, url: Option<&str>) {
         let uri = url.and_then(ImageSource::try_create_uri_from_string);
         Self::set_uri_source(image, uri);
+    }
+
+    /// `BitmapSource.SetSource`/`SetSourceAsync` (Uno `BitmapSource.SetSourceCore` + `ForceLoad`):
+    /// the stream's bytes replace the image data. The core has no stream type, so the host reads
+    /// the stream and passes its bytes. They are decoded at once, and `ImageOpened` or
+    /// `ImageFailed` is raised before the call returns (the completion `SetSourceAsync` awaits).
+    /// `UriSource` is left as it is, as in `SetSourceCore`; a load it started is superseded.
+    pub fn set_source(image: &Strong<DependencyObject>, bytes: &[u8]) {
+        let generation = image
+            .class_data_mut::<BitmapImageData, _>(|data| {
+                data.generation = data.generation.wrapping_add(1);
+                data.frames = None;
+                data.animated = None;
+                data.pixel_width = 0;
+                data.pixel_height = 0;
+                data.generation
+            })
+            .unwrap_or(0);
+        decode_and_deliver(image, generation, bytes);
     }
 
     /// `BitmapSource.PixelWidth`: the decoded width, or 0 before a successful load.
@@ -539,7 +560,7 @@ fn decode_frames(
     target_width: Option<i32>,
     target_height: Option<i32>,
 ) -> Result<ImageFrames, GfxError> {
-    let frames = decoder.decode(bytes)?;
+    let frames = orient(decoder.decode(bytes)?, exif_orientation::jpeg_orientation(bytes));
     if target_width.is_none() && target_height.is_none() {
         return Ok(frames);
     }
@@ -563,6 +584,32 @@ fn decode_frames(
         frames.durations_ms().to_vec(),
         frames.loop_count(),
     ))
+}
+
+/// Uno `SkiaImageDecoder.GetImage`: the decoded frames remapped for the JPEG's EXIF orientation,
+/// so the natural size is the upright one; the target size then applies to the upright image.
+fn orient(frames: ImageFrames, orientation: u16) -> ImageFrames {
+    if orientation <= 1 {
+        return frames;
+    }
+    let oriented: Vec<Arc<dyn Image>> = frames
+        .frames()
+        .iter()
+        .map(|frame| {
+            let (width, height, pixels) = exif_orientation::orient_pixels(
+                &frame.read_pixels(),
+                frame.width() as usize,
+                frame.height() as usize,
+                orientation,
+            );
+            Arc::new(PixelImage {
+                width: width as u32,
+                height: height as u32,
+                pixels,
+            }) as Arc<dyn Image>
+        })
+        .collect();
+    ImageFrames::new(oriented, frames.durations_ms().to_vec(), frames.loop_count())
 }
 
 /// Uno `SkiaImageDecoder.ComputeTargetDimensions`: both targets are taken as given; one target
@@ -589,8 +636,9 @@ fn compute_target_dimensions(
     }
 }
 
-/// A scaled bitmap produced in-process when `DecodePixelWidth`/`DecodePixelHeight` request a
-/// size other than the codec's native one (BGRA8888 premultiplied, as `Image::copy_pixels`).
+/// A bitmap produced in-process: EXIF-oriented frames, or frames scaled when
+/// `DecodePixelWidth`/`DecodePixelHeight` request a size other than the codec's native one
+/// (BGRA8888 premultiplied, as `Image::copy_pixels`).
 struct PixelImage {
     width: u32,
     height: u32,

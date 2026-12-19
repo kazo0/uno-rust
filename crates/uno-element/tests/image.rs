@@ -15,6 +15,8 @@ use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
+use uno_element::automation::automation_properties as ap;
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer, window_root_children};
 use uno_element::{
     Border, GeometryCollections, Grid, Image, ImageBrush, Panel, Path, PathFigure, PathGeometry,
     PathSegments, Rectangle, UIElement, UIElementCollection, composition_target,
@@ -32,9 +34,10 @@ use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_GRID_BORDERBRUSH, PROP_GRID_BORDERTHICKNESS, PROP_PANEL_BACKGROUND,
     PROP_IMAGEBRUSH_IMAGESOURCE, PROP_IMAGE_NINEGRID, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH,
     PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_SHAPE_STROKETHICKNESS, PROP_SOLIDCOLORBRUSH_COLOR,
-    PROP_TILEBRUSH_ALIGNMENTX, PROP_TILEBRUSH_ALIGNMENTY, PROP_TILEBRUSH_STRETCH, TYPE_IMAGEBRUSH, TYPE_TILEBRUSH,
+    PROP_TILEBRUSH_ALIGNMENTX, PROP_TILEBRUSH_ALIGNMENTY, PROP_TILEBRUSH_STRETCH, TYPE_IMAGEAUTOMATIONPEER, TYPE_IMAGEBRUSH, TYPE_TILEBRUSH,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, Point, RectF, SizeF, Thickness};
@@ -275,6 +278,31 @@ fn image_png_opens_and_matches_oracle() {
         let [r, g, b, a] = pixel(&pixels, width, (20.0 * scale) as u32, (10.0 * scale) as u32);
         assert_eq!((r, g, b, a), (0x33, 0xCC, 0x33, 0xFF), "image content at scale {scale}");
     }
+}
+
+/// Image_Partial.cpp:22-46 + ImageAutomationPeer_Partial.cpp:42-54: the window-root peer walk
+/// reaches the Image's `ImageAutomationPeer` (class name "Image", control type Image).
+#[test]
+fn image_peer_is_reached_from_the_window_root() {
+    let root = window(100.0, 100.0, 1.0);
+    let border = Border::create();
+    let image = Image::create();
+    Border::set_child(&border, Some(&image)).expect("Child");
+    root.set_content(&border);
+    root.layout().expect("layout");
+
+    let peers = window_root_children(&root.content_root());
+    assert_eq!(peers.len(), 1, "the Border has no peer, so the walk descends to the Image");
+    let peer = &peers[0];
+    assert!(FrameworkElementAutomationPeer::owner(peer).expect("owner").ptr_eq(&image));
+    assert!(is_assignable_from(TypeIndex(TYPE_IMAGEAUTOMATIONPEER), peer.type_index()));
+    assert_eq!(AutomationPeer::get_class_name(peer), Ok("Image".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(peer), Ok(6), "Image");
+    assert_eq!(AutomationPeer::get_localized_control_type(peer), Ok("image".to_owned()));
+    // Name falls back to the source's title, which no bitmap source has (imagesource.h:157).
+    assert_eq!(AutomationPeer::get_name(peer), Ok(String::new()));
+    ap::set_name(&image, "logo").expect("Name");
+    assert_eq!(AutomationPeer::get_name(peer), Ok("logo".to_owned()));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -877,6 +905,215 @@ fn when_alpha_blending() {
     settle(&root);
     let shot = Shot::take(&root, &factory, 100, 100);
     assert!(shot.has(50, 50, 0xFF80_BF80, 1), "{:?}", shot.at(50, 50));
+}
+
+impl Shot {
+    /// `ImageAssert.GetColorBounds`: the bounding box `(left, top, right, bottom)` of the pixels
+    /// within `tolerance` of `argb` (right/bottom inclusive, as `Rect(x, y, w - 1, h - 1)` reads).
+    fn color_bounds(&self, height: u32, argb: u32, tolerance: i32) -> Option<(u32, u32, u32, u32)> {
+        let mut bounds: Option<(u32, u32, u32, u32)> = None;
+        for y in 0..height {
+            for x in 0..self.width {
+                if self.has(x, y, argb, tolerance) {
+                    bounds = Some(match bounds {
+                        None => (x, y, x, y),
+                        Some((l, t, r, b)) => (l.min(x), t.min(y), r.max(x), b.max(y)),
+                    });
+                }
+            }
+        }
+        bounds
+    }
+}
+
+/// Given_Image.cs:38-92: an image in a Grid with a 20px border paints inside the border, over
+/// the Grid's background, each colour band of `my500x200.jpg` where WinUI puts it (each edge
+/// within 1px, as upstream allows for the filtered downscale).
+#[test]
+fn when_parent_has_border_thickness() {
+    let factory = install_host(1.0);
+    let root = window(100.0, 100.0, 1.0);
+    let image = image_with("ms-appx:///Assets/my500x200.jpg", 2);
+    set_size(&image, 100.0, 100.0);
+    track_image(&image);
+    let grid = Grid::create();
+    set_size(&grid, 100.0, 100.0);
+    set_object(&grid, PROP_PANEL_BACKGROUND, &solid(0xFFFF_A500)); // Colors.Orange
+    set_object(&grid, PROP_GRID_BORDERBRUSH, &solid(0xFF80_8080)); // Colors.Gray
+    grid.set_value(
+        PropertyIndex(PROP_GRID_BORDERTHICKNESS),
+        Value::Struct(StructValue::Thickness(Thickness {
+            left: 20.0,
+            top: 20.0,
+            right: 20.0,
+            bottom: 20.0,
+        })),
+    )
+    .expect("BorderThickness");
+    support::append_child(&grid, &image);
+    clear_log();
+    root.set_content(&grid);
+    settle(&root);
+    assert_eq!(log(), vec!["Image_ImageOpened".to_string()]);
+
+    let shot = Shot::take(&root, &factory, 100, 100);
+    let band = |argb: u32| shot.color_bounds(100, argb, 10).unwrap_or_else(|| panic!("no {argb:08X} pixels"));
+    let assert_band = |expected: (u32, u32, u32, u32), argb: u32| {
+        let (x, y, w, h) = expected;
+        let (l, t, r, b) = band(argb);
+        let off = [l.abs_diff(x), t.abs_diff(y), r.abs_diff(x + w), b.abs_diff(y + h)]
+            .into_iter()
+            .max()
+            .unwrap_or(0);
+        assert!(off <= 1, "{argb:08X}: expected {expected:?} (each edge within 1px), got ({l}, {t})-({r}, {b})");
+    };
+    assert_band((20, 20, 59, 59), 0xFFFF_A500); // orange: the Grid background inside the border
+    assert_band((20, 30, 59, 19), 0xFFFF_0000); // red
+    assert_band((20, 40, 19, 19), 0xFF4B_FF00); // green
+    assert_band((44, 40, 19, 19), 0xFFFF_F94B); // yellow
+    assert_band((68, 40, 11, 19), 0xFFFF_23E9); // pink
+    // The border itself is gray.
+    assert!(shot.has(5, 50, 0xFF80_8080, 2), "{:?}", shot.at(5, 50));
+}
+
+const EXIF_GREEN: u32 = 0xFF23_B14D;
+const EXIF_RED: u32 = 0xFFED_1B24;
+
+/// The image in the window (top-left aligned, so the screenshot of the image is the top-left
+/// `RenderSize` of the frame), opened and drawn; returns the shot and the image's pixel size.
+fn exif_image(
+    source: impl FnOnce() -> Strong<DependencyObject>,
+    factory: &SkiaDrawingFactory,
+) -> (Shot, u32, u32, Strong<DependencyObject>) {
+    let root = window(200.0, 200.0, 1.0);
+    let source = source();
+    let image = Image::create();
+    support::set_enum(&image, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&image, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    track_image(&image);
+    clear_log();
+    set_object(&image, PROP_IMAGE_SOURCE, &source);
+    root.set_content(&image);
+    settle(&root);
+    assert_eq!(log(), vec!["Image_ImageOpened".to_string()], "ImageOpened");
+    let size = UIElement::render_size(&image);
+    assert!(size.width > 10.0 && size.height > 10.0, "{size:?}");
+    let shot = Shot::take(&root, factory, 200, 200);
+    (shot, size.width as u32, size.height as u32, source)
+}
+
+/// `When_Exif_Rotated_Common` (Given_Image.cs:1222-1235): green at the top, red at the bottom.
+fn assert_exif_upright(shot: &Shot, width: u32, height: u32) {
+    assert!(shot.has(width / 2, 5, EXIF_GREEN, 5), "top {:?}", shot.at(width / 2, 5));
+    assert!(
+        shot.has(width / 2, height - 5, EXIF_RED, 5),
+        "bottom {:?}",
+        shot.at(width / 2, height - 5)
+    );
+}
+
+/// Given_Image.cs:1095-1106.
+#[test]
+fn when_exif_rotated_ms_appx() {
+    let factory = install_host(1.0);
+    let (shot, width, height, _) = exif_image(|| bitmap("ms-appx:///Assets/testimage_exif_rotated.jpg"), &factory);
+    assert_exif_upright(&shot, width, height);
+}
+
+/// Given_Image.cs:1108-1133: the oriented image is wider than tall again (the stored pixels are
+/// transposed), red on the left half and green on the right half.
+#[test]
+fn when_exif_rotated_ms_appx_unequal_dimensions() {
+    let factory = install_host(1.0);
+    let (shot, width, height, source) = exif_image(
+        || bitmap("ms-appx:///Assets/testimage_exif_rotated_different_dimensions.jpg"),
+        &factory,
+    );
+    assert!(
+        BitmapImage::pixel_width(&source) > BitmapImage::pixel_height(&source),
+        "natural size is the upright one: {}x{}",
+        BitmapImage::pixel_width(&source),
+        BitmapImage::pixel_height(&source)
+    );
+    let mid = height / 2;
+    let at = |x: f32| x as u32;
+    assert!(shot.has(5, mid, EXIF_RED, 5), "{:?}", shot.at(5, mid));
+    assert!(shot.has(at(width as f32 / 2.2), mid, EXIF_RED, 5));
+    assert!(shot.has(at(width as f32 / 1.8), mid, EXIF_GREEN, 5));
+    assert!(shot.has(width - 5, mid, EXIF_GREEN, 5), "{:?}", shot.at(width - 5, mid));
+}
+
+thread_local! {
+    static APPDATA_ROOT: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+extern "C" fn appdata_root(_ctx: *mut c_void, sink_ctx: *mut c_void, sink: uno_host::services::StrSink) -> u32 {
+    let root = APPDATA_ROOT.with(|root| root.borrow().clone());
+    sink(sink_ctx, root.as_ptr(), root.len());
+    1
+}
+
+/// The test plays the host: it reads the requested file from disk.
+extern "C" fn appdata_read(
+    _ctx: *mut c_void,
+    ptr: *const u8,
+    len: usize,
+    sink_ctx: *mut c_void,
+    sink: uno_host::services::BytesSink,
+) -> u32 {
+    // SAFETY: the core passes a UTF-8 path valid for `len` bytes during the call.
+    let path = unsafe { std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) }.unwrap_or_default();
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            sink(sink_ctx, bytes.as_ptr(), bytes.len());
+            1
+        }
+        Err(_) => 0,
+    }
+}
+
+/// Given_Image.cs:1135-1150: the package JPEG copied into `ApplicationData.LocalFolder` and
+/// loaded through `ms-appdata:///Local/`. The core has no file-write API (D-18), so the test, as
+/// the host, writes the copy (as `when_loaded_from_app_data_local_folder` in uno-appmodel).
+#[test]
+fn when_exif_rotated_ms_app_data() {
+    let factory = install_host(1.0);
+    let scratch = std::env::temp_dir().join(format!("uno-element-exif-appdata-{}", std::process::id()));
+    APPDATA_ROOT.with(|root| *root.borrow_mut() = scratch.to_string_lossy().replace('\\', "/"));
+    uno_host::services::install(uno_host::services::HostServices {
+        application_data_root: Some(appdata_root),
+        read_file: Some(appdata_read),
+        ..uno_host::services::HostServices::EMPTY
+    })
+    .expect("install the disk host");
+    let local = scratch.join("LocalState");
+    std::fs::create_dir_all(&local).expect("LocalState");
+    let file_name = "exif-rotated-copy.jpg";
+    std::fs::copy(package_root().join("Assets/testimage_exif_rotated.jpg"), local.join(file_name))
+        .expect("copy into LocalFolder");
+
+    let (shot, width, height, _) = exif_image(|| bitmap(&format!("ms-appdata:///Local/{file_name}")), &factory);
+    uno_host::services::uninstall();
+    let _ = std::fs::remove_dir_all(&scratch);
+    assert_exif_upright(&shot, width, height);
+}
+
+/// Given_Image.cs:1196-1220: `BitmapImage.SetSourceAsync` over the file's stream (the host reads
+/// the stream; the core takes its bytes).
+#[test]
+fn when_exif_rotated_from_stream() {
+    let factory = install_host(1.0);
+    let bytes = std::fs::read(package_root().join("Assets/testimage_exif_rotated.jpg")).expect("asset");
+    let (shot, width, height, _) = exif_image(
+        || {
+            let source = BitmapImage::create();
+            BitmapImage::set_source(&source, &bytes);
+            assert!(BitmapImage::image_frames(&source).is_some(), "SetSourceAsync completes opened");
+            source
+        },
+        &factory,
+    );
+    assert_exif_upright(&shot, width, height);
 }
 
 fn webp_image(uri: &str) -> (support::TestRoot, Strong<DependencyObject>) {
