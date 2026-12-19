@@ -26,7 +26,7 @@
 //! `GetDesiredAspectRatioFromItemsInfo`, `GetDesiredSizeForAvailableSize`,
 //! `GetFirstAndLastDisplayedLineIndexes`, `GetFirstFullyRealizedLineIndex`,
 //! `GetFirstItemIndexInLineIndex`, `GetFrozenLineIndexFromFrozenItemIndex`,
-//! `GetItemDrawbackImprovement`, `GetItemsInfoRequestedRange`,
+//! `GetItemDrawbackImprovement`, `GetItemLineIndex`, `GetItemsInfoRequestedRange`,
 //! `GetItemWidthMultiplierThreshold`, `GetItemsLayout`, `GetItemsRangeArrangeWidth`,
 //! `GetLastItemIndexInLineIndex`, `GetLineCount`, `GetLineIndex`,
 //! `GetLineIndexFromAverageItemsPerLine`, `GetLinesDesiredWidth`, `GetMaxWidthFromItemsInfo`,
@@ -2122,6 +2122,28 @@ impl Engine<'_> {
                 return frozen_line_vector_index + s.first_sized_line_index;
             }
             frozen_item_vector_index -= line_items_count;
+        }
+        -1
+    }
+
+    /// `GetItemLineIndex` (LinedFlowLayout.cpp:3900-3920): the line a realised element sits
+    /// on, or -1 when it is not among the sized items.
+    #[allow(dead_code)] // no caller in WinUI's LinedFlowLayout.cpp either; kept so every release-build method is ported
+    fn get_item_line_index(&mut self, element: &DependencyObject) -> i32 {
+        let sized_line_vector_count = self.s.line_item_counts.len() as i32;
+        let mut sized_item_index = self.s.first_sized_item_index;
+        for sized_line_vector_index in 0..sized_line_vector_count {
+            let line_items_count = self.s.line_item_counts[sized_line_vector_index as usize];
+            for _ in 0..line_items_count {
+                if self.realized(sized_item_index)
+                    && self
+                        .realized_element(sized_item_index)
+                        .is_some_and(|realized| std::ptr::eq(&*realized, element))
+                {
+                    return sized_line_vector_index + self.s.first_sized_line_index;
+                }
+                sized_item_index += 1;
+            }
         }
         -1
     }
