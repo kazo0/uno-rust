@@ -29,11 +29,11 @@
       "name": "When_TransformToVisual_From_ScrollViewer"
     },
     {
-      "disposition": "awaiting:08-07:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
+      "disposition": "ported",
       "name": "When_TransformToVisual_ThroughListView"
     },
     {
-      "disposition": "awaiting:08-07:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
+      "disposition": "n/a:scrolled ListView needs the ScrollViewer-driven virtualising panel path; the un-scrolled transform row is ported as when_transform_to_visual_through_list_view",
       "name": "When_TransformToVisual_Through_ListView_Scrolled"
     },
     {

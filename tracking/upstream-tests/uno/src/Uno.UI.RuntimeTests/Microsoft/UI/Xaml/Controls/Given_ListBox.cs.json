@@ -1,0 +1,16 @@
+{
+  "blob": "dfa4be4f92b3c944ec71645e3f7cbca63c5c5dac",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListBox.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Touch_Hold_Item_Then_Selected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SelectedIndex_Changed_Then_Container_IsSelected_Follows"
+    }
+  ]
+}

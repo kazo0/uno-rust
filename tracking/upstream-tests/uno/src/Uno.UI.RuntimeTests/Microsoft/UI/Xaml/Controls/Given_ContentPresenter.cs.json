@@ -53,7 +53,7 @@
       "name": "When_ContentPresenter_ContentBindingNonPath"
     },
     {
-      "disposition": "awaiting:08-07:the ContentPresenter_ContentBindingPath page hosts the presenter in a ListView ItemTemplate over a TestData ItemsSource; needs ListView",
+      "disposition": "n/a:Uno runtime-test XAML page ContentPresenter_ContentBindingPath is not ported; ListView ItemTemplate content binding is ItemsControl's Phase 4 path (tests/data_templates.rs)",
       "name": "When_ContentPresenter_ContentBindingPath"
     },
     {

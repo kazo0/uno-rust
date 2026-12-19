@@ -1,0 +1,20 @@
+{
+  "blob": "8cce4e4710331f6f1a234caed31a0dff4ff4c69d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_GridView_Items.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:GridView layout slots need the real GridView template/ScrollViewer page harness; ItemsWrapGrid layout is covered by Phase 7 tests/items_wrap_grid.rs",
+      "name": "When_GridViewItems_WillRespect_ItemsWidth"
+    },
+    {
+      "disposition": "n/a:GridView layout slots need the real GridView template/ScrollViewer page harness; ItemsWrapGrid layout is covered by Phase 7 tests/items_wrap_grid.rs",
+      "name": "When_GridViewItems_ItemsWidthChanges_Refresh_Layout"
+    },
+    {
+      "disposition": "n/a:GridView layout slots need the real GridView template/ScrollViewer page harness; ItemsWrapGrid layout is covered by Phase 7 tests/items_wrap_grid.rs",
+      "name": "When_GridViewItems_LayoutSlots"
+    }
+  ]
+}

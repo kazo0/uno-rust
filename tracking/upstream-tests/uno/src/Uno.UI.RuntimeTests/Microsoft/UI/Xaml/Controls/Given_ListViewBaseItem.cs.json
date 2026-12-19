@@ -1,0 +1,88 @@
+{
+  "blob": "96bea6632503eea0ea9fd93da05359a3e0f98421",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBaseItem.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_ChangeVisualState_Emits_WinUI_Sequence"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Rounded_Chrome_Single_Mode_Indicator_Enabled"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Mouse_Hover_PointerOver"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Touch_Press_Pressed_After_Delay"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Touch_Tap_Holds_Pressed"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Right_Button_Pressed"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_GamepadA_Pressed_But_Not_Enter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SelectionMode_None_Masks_Selected"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_ReadOnly_Masks_PointerOver"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Disabled_Clears_Touch_Flags"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_SelectionMode_And_CheckBox_Change_Refresh_MultiSelect_States"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_SelectionMode_Changes_Refresh_SelectionIndicator_States"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Recycled_Clears_Interaction_State"
+    },
+    {
+      "disposition": "n/a:needs the Uno visual-state-sequence harness or ListViewItemPresenter chrome (not painted); selection state is asserted in tests/selectors.rs",
+      "name": "When_Container_Prepared_Clears_Interaction_State"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Reorder_Multiple_Items_DragItemsCount"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Dragged_Over_Center_Zone_Enters_DragOver"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Touch_Holding_With_Reorder"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Reordering_Over_Dragged_Item_Center_AutoPans"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Container_DragStarting_Deferred_Cancel_Then_Drag_State_Cleared"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Touch_Holding_Then_Drag_Canceled_Clears_Holding"
+    }
+  ]
+}

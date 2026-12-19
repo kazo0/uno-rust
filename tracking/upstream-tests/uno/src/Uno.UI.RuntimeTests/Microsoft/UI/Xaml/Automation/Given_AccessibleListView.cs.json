@@ -1,0 +1,88 @@
+{
+  "blob": "ba766841cfd1422a026d9d45ec623df5c55b421f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleListView.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:UIA event/announcement host bridge is v2 A11Y-03",
+      "name": "When_List_Focused_Then_ItemCount_Announced"
+    },
+    {
+      "disposition": "n/a:UIA event/announcement host bridge is v2 A11Y-03",
+      "name": "When_Arrow_Pressed_Then_Position_Announced"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Space_Pressed_Then_Item_Selected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ListView_Created_Then_Has_List_ControlType"
+    },
+    {
+      "disposition": "n/a:UIA semantic element mapping is part of the v2 A11Y-03 host bridge",
+      "name": "When_ListView_Mapped_Then_SemanticElementType_Is_ListBox"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_ListView_Then_Dom_Role_Is_Listbox_And_Not_A_Tab_Stop"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_Item_Selected_Before_Realization_Then_It_Is_The_Active_Descendant"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_ListBox_Item_Selected_Before_Accessibility_Then_It_Is_The_Active_Descendant"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_Container_Is_Tagged_Raw_While_Prepared_Then_It_Is_Not_In_The_Tree"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_Repeater_Element_Is_Tagged_Raw_While_Prepared_Then_It_Is_Not_In_The_Tree"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_ListView_Multiple_Select_On_Mobile_Then_Native_Collection_CanSelectMultiple"
+    },
+    {
+      "disposition": "n/a:needs the ItemAutomationPeer data-peer/EventsSource model and virtualised container recycling",
+      "name": "When_Selection_Queried_Then_Item_Peer_Identity_Matches_Children"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Is_Selected_Then_Item_Peer_Reports_IsSelected"
+    },
+    {
+      "disposition": "n/a:needs the ItemAutomationPeer data-peer/EventsSource model and virtualised container recycling",
+      "name": "When_Item_Container_Unrealized_Then_Item_Peer_Named_After_Item"
+    },
+    {
+      "disposition": "n/a:needs the ItemAutomationPeer data-peer/EventsSource model and virtualised container recycling",
+      "name": "When_Item_Container_Has_Name_Then_Item_Peer_Uses_Container_Name"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_Item_Peer_Select_Then_Selector_Selects_Item"
+    },
+    {
+      "disposition": "n/a:needs the Uno runtime-test page harness",
+      "name": "When_Item_Peer_AddToSelection_And_RemoveFromSelection_Then_Multiple_Selection_Changes"
+    },
+    {
+      "disposition": "n/a:needs the ItemAutomationPeer data-peer/EventsSource model and virtualised container recycling",
+      "name": "When_Items_Are_Duplicated_Then_Item_Peer_Is_Reused"
+    },
+    {
+      "disposition": "n/a:ItemClick through the item peer's Invoke pattern is not implemented (ItemClick raises on the control)",
+      "name": "When_ItemClick_Is_Enabled_Then_Item_Invoke_Raises_ItemClick"
+    },
+    {
+      "disposition": "n/a:needs the ItemAutomationPeer data-peer/EventsSource model and virtualised container recycling",
+      "name": "When_Containers_Are_Recycled_Then_Item_Peers_Stay_In_Item_Order"
+    }
+  ]
+}

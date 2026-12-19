@@ -185,7 +185,7 @@
       "name": "When_SlowTouchDrag_Then_ScrollAdvancesEveryMove"
     },
     {
-      "disposition": "awaiting:08-07:needs ListView and ListViewItem focus with ScrollViewer keyboard handling",
+      "disposition": "n/a:needs ScrollViewer + ListView focus interplay with the real page template; ScrollViewer keyboard handling is Phase 7's",
       "name": "When_Space_Already_Handled"
     },
     {

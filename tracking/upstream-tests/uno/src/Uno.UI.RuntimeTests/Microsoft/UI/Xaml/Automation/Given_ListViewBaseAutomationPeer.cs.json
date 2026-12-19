@@ -1,0 +1,12 @@
+{
+  "blob": "328264c306a31665e1a63078015672cd60522339",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_ListViewBaseAutomationPeer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_GetChildrenCore_Overridden_With_WinUI_Signature"
+    }
+  ]
+}
