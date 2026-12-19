@@ -40,6 +40,11 @@ use uno_element::{
     VisualStateManager, activate, window_input,
 };
 use uno_element::repeater::{ItemsRepeater, StackLayout};
+use uno_element::automation::uia_pattern_provider::{
+    self, PATTERN_EXPAND_COLLAPSE, PATTERN_INVOKE, PATTERN_SELECTION, PATTERN_SELECTION_ITEM,
+};
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::navigation::{NavigationViewAutomationPeer, NavigationViewItemAutomationPeer};
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
@@ -52,7 +57,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH,
     PROP_NAVIGATIONVIEW_COMPACTMODETHRESHOLDWIDTH, PROP_NAVIGATIONVIEW_EXPANDEDMODETHRESHOLDWIDTH,
     PROP_NAVIGATIONVIEW_OPENPANELENGTH, PROP_PANEL_BACKGROUND,
-    TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMPRESENTER,
+    TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEM,
+    TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEMPRESENTER,
 };
 use uno_meta::tables::PROP_BUTTON_FLYOUT;
 use uno_props::events::RoutedEventHandlerFn;
@@ -1208,6 +1214,300 @@ fn top_mode_overflow_menu_item_invokes_the_original_item() {
         Some("Item 9".to_string())
     );
     assert!(NavigationViewItemBase::is_selected(&items[9]));
+}
+
+// ---- automation peers, keyboard and focus ----
+
+const VK_ENTER: u32 = 13;
+const VK_SPACE: u32 = 32;
+const VK_END: u32 = 35;
+const VK_HOME: u32 = 36;
+const VK_LEFT: u32 = 37;
+const VK_UP: u32 = 38;
+const VK_RIGHT: u32 = 39;
+const VK_DOWN: u32 = 40;
+
+fn press_key(root: &support::TestRoot, vk: u32) {
+    for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+        let event = InputEvent::new(kind, TS).with_key(vk, 0, 1);
+        window_input(&root.content_root(), &event).expect("valid key event");
+    }
+}
+
+fn peer_of(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    FrameworkElementAutomationPeer::create_peer_for_element(element)
+        .expect("the element creates an automation peer")
+}
+
+fn is_focused(element: &DependencyObject) -> bool {
+    UIElement::focus_state(element) != FocusState::Unfocused
+}
+
+#[test]
+fn navigation_view_peer_reports_selection_and_selected_container() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let first = make_item("First");
+    let second = make_item("Second");
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &second);
+    let _root = layout(&nav);
+
+    let peer = peer_of(&nav);
+    assert_eq!(peer.type_index(), TypeIndex(TYPE_NAVIGATIONVIEWAUTOMATIONPEER));
+    assert_eq!(
+        NavigationViewAutomationPeer::create(&nav).type_index(),
+        TypeIndex(TYPE_NAVIGATIONVIEWAUTOMATIONPEER)
+    );
+    assert!(AutomationPeer::get_pattern(&peer, PATTERN_SELECTION).expect("pattern").is_some());
+    assert!(AutomationPeer::get_pattern(&peer, PATTERN_INVOKE).expect("pattern").is_none());
+    assert!(!uia_pattern_provider::selection::can_select_multiple(&peer).expect("CanSelectMultiple"));
+    assert!(!uia_pattern_provider::selection::is_selection_required(&peer).expect("IsSelectionRequired"));
+    assert!(uia_pattern_provider::selection::get_selection(&peer).expect("GetSelection").is_empty());
+
+    NavigationView::set_selected_item(&nav, Value::Object(second.clone())).expect("SelectedItem");
+    let selection = uia_pattern_provider::selection::get_selection(&peer).expect("GetSelection");
+    assert_eq!(selection.len(), 1);
+    assert_eq!(
+        AutomationPeer::get_class_name(&selection[0]).expect("class name"),
+        "NavigationViewItem"
+    );
+    assert!(
+        selection[0].ptr_eq(&peer_of(&second)),
+        "GetSelection returns the selected item's peer"
+    );
+}
+
+#[test]
+fn navigation_view_item_peer_reports_selection_item_expand_collapse_and_invoke() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    subscribe(&nav);
+    let first = make_item("First");
+    let parent = make_item("Parent");
+    let child = make_item("Child");
+    NavigationViewItem::menu_items(&parent)
+        .map(|items| ItemCollection::append(&items, Value::Object(child.clone())))
+        .expect("parent MenuItems");
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &parent);
+    let _root = layout(&nav);
+
+    let peer = peer_of(&first);
+    assert_eq!(peer.type_index(), TypeIndex(TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER));
+    assert_eq!(
+        NavigationViewItemAutomationPeer::create(&first).type_index(),
+        TypeIndex(TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER)
+    );
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class name"), "NavigationViewItem");
+    assert_eq!(AutomationPeer::get_name(&peer).expect("name"), "First");
+    assert_eq!(
+        AutomationPeer::get_automation_control_type(&peer).expect("control type"),
+        7,
+        "ListItem in the left pane"
+    );
+    assert_eq!(AutomationPeer::get_level(&peer).expect("level"), 1);
+    assert_eq!(AutomationPeer::get_position_in_set(&peer).expect("position"), 1);
+    assert_eq!(AutomationPeer::get_size_of_set(&peer).expect("size"), 2);
+
+    assert!(
+        AutomationPeer::get_pattern(&peer, PATTERN_SELECTION_ITEM).expect("pattern").is_some()
+    );
+    assert!(AutomationPeer::get_pattern(&peer, PATTERN_INVOKE).expect("pattern").is_some());
+    assert!(
+        AutomationPeer::get_pattern(&peer, PATTERN_EXPAND_COLLAPSE).expect("pattern").is_none(),
+        "a leaf item has no ExpandCollapse pattern"
+    );
+
+    let parent_peer = peer_of(&parent);
+    assert!(
+        AutomationPeer::get_pattern(&parent_peer, PATTERN_EXPAND_COLLAPSE)
+            .expect("pattern")
+            .is_some(),
+        "an item with children reports ExpandCollapse"
+    );
+    NavigationViewItemBase::set_depth(&child, 1);
+    assert_eq!(AutomationPeer::get_level(&peer_of(&child)).expect("child level"), 2);
+    assert_eq!(
+        uia_pattern_provider::expand_collapse::expand_collapse_state(&parent_peer).expect("state"),
+        0
+    );
+    uia_pattern_provider::expand_collapse::expand(&parent_peer).expect("Expand");
+    assert!(NavigationViewItem::is_expanded(&parent));
+    assert_eq!(
+        uia_pattern_provider::expand_collapse::expand_collapse_state(&parent_peer).expect("state"),
+        1
+    );
+    uia_pattern_provider::expand_collapse::collapse(&parent_peer).expect("Collapse");
+    assert!(!NavigationViewItem::is_expanded(&parent));
+
+    // SelectionItem: Select invokes and selects; IsSelected and SelectionContainer follow.
+    assert!(!uia_pattern_provider::selection_item::is_selected(&peer).expect("IsSelected"));
+    let container = uia_pattern_provider::selection_item::selection_container(&peer)
+        .expect("SelectionContainer")
+        .expect("the NavigationView peer");
+    assert!(container.ptr_eq(&peer_of(&nav)));
+    uia_pattern_provider::selection_item::select(&peer).expect("Select");
+    assert!(NavigationViewItemBase::is_selected(&first));
+    assert!(uia_pattern_provider::selection_item::is_selected(&peer).expect("IsSelected"));
+    assert_eq!(INVOKED.with(Cell::get), 1);
+    uia_pattern_provider::selection_item::remove_from_selection(&peer).expect("RemoveFromSelection");
+    assert!(!NavigationViewItemBase::is_selected(&first));
+
+    // Invoke pattern invokes the item.
+    uia_pattern_provider::invoke::invoke(&peer).expect("Invoke");
+    assert_eq!(INVOKED.with(Cell::get), 2);
+    assert!(NavigationViewItemBase::is_selected(&first));
+}
+
+#[test]
+fn navigation_view_item_peer_control_type_is_tab_item_in_top_mode() {
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    let item = make_top_item("Tab", 100.0);
+    add_menu_item(&nav, &item);
+    let _root = layout_width(&nav, 800.0);
+    assert_eq!(NavigationViewItemBase::position(&item), POSITION_TOP_PRIMARY);
+    let peer = peer_of(&item);
+    assert_eq!(
+        AutomationPeer::get_automation_control_type(&peer).expect("control type"),
+        19,
+        "TabItem in top mode"
+    );
+}
+
+#[test]
+fn navigation_view_item_keyboard_traverses_and_invokes_in_left_mode() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    subscribe(&nav);
+    let first = make_item("First");
+    let second = make_item("Second");
+    let third = make_item("Third");
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &second);
+    add_menu_item(&nav, &third);
+    let root = layout(&nav);
+
+    assert!(UIElement::focus(&first, FocusState::Programmatic));
+    press_key(&root, VK_DOWN);
+    assert!(is_focused(&second), "Down moves focus to the next item");
+    press_key(&root, VK_DOWN);
+    assert!(is_focused(&third));
+    press_key(&root, VK_UP);
+    assert!(is_focused(&second), "Up moves focus to the previous item");
+    press_key(&root, VK_HOME);
+    assert!(is_focused(&first), "Home moves focus to the first item");
+    press_key(&root, VK_END);
+    assert!(is_focused(&third), "End moves focus to the last item");
+
+    press_key(&root, VK_ENTER);
+    assert_eq!(INVOKED.with(Cell::get), 1, "Enter invokes the focused item");
+    assert_eq!(
+        INVOKED_CONTENT.with(|value| value.borrow().clone()),
+        Some("Third".to_string())
+    );
+    assert!(NavigationViewItemBase::is_selected(&third));
+
+    assert!(UIElement::focus(&first, FocusState::Programmatic));
+    press_key(&root, VK_SPACE);
+    assert_eq!(INVOKED.with(Cell::get), 2, "Space invokes the focused item");
+    assert!(NavigationViewItemBase::is_selected(&first));
+}
+
+#[test]
+fn navigation_view_item_keyboard_traverses_left_right_in_top_mode() {
+    let nav = make_nav_top_with_three_items();
+    let root = layout_width(&nav.0, 800.0);
+    let items = &nav.1;
+    assert!(UIElement::focus(&items[0], FocusState::Programmatic));
+    press_key(&root, VK_RIGHT);
+    assert!(is_focused(&items[1]), "Right moves to the next top item");
+    press_key(&root, VK_RIGHT);
+    assert!(is_focused(&items[2]));
+    press_key(&root, VK_LEFT);
+    assert!(is_focused(&items[1]), "Left moves to the previous top item");
+    press_key(&root, VK_HOME);
+    assert!(is_focused(&items[0]));
+    press_key(&root, VK_END);
+    assert!(is_focused(&items[2]));
+}
+
+fn make_nav_top_with_three_items() -> (Strong<DependencyObject>, Vec<Strong<DependencyObject>>) {
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let items = ["A", "B", "C"]
+        .iter()
+        .map(|content| {
+            let item = make_top_item(content, 100.0);
+            add_menu_item(&nav, &item);
+            item
+        })
+        .collect();
+    (nav, items)
+}
+
+#[test]
+fn selection_follows_focus_selects_the_focused_item() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    subscribe(&nav);
+    NavigationView::set_selection_follows_focus(&nav, 1).expect("SelectionFollowsFocus");
+    let first = make_item("First");
+    let second = make_item("Second");
+    let toggle = make_item("Toggle");
+    NavigationViewItem::set_selects_on_invoked(&toggle, false).expect("SelectsOnInvoked");
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &second);
+    add_menu_item(&nav, &toggle);
+    let _root = layout(&nav);
+
+    assert!(UIElement::focus(&second, FocusState::Programmatic));
+    assert_eq!(INVOKED.with(Cell::get), 1, "focusing invokes the item");
+    assert!(NavigationViewItemBase::is_selected(&second));
+    assert!(matches!(
+        NavigationView::selected_item(&nav),
+        Value::Object(object) if object.ptr_eq(&second)
+    ));
+    assert!(NavigationViewTemplateSettings::single_selection_follows_focus(
+        &NavigationView::template_settings(&nav).expect("TemplateSettings")
+    ));
+
+    // A SelectsOnInvoked=false item takes focus without changing selection.
+    assert!(UIElement::focus(&toggle, FocusState::Programmatic));
+    assert!(!NavigationViewItemBase::is_selected(&toggle));
+    assert!(NavigationViewItemBase::is_selected(&second));
+}
+
+#[test]
+fn selection_follows_focus_disabled_does_not_select_on_focus() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    subscribe(&nav);
+    let first = make_item("First");
+    let second = make_item("Second");
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &second);
+    let _root = layout(&nav);
+    assert!(UIElement::focus(&second, FocusState::Programmatic));
+    assert_eq!(INVOKED.with(Cell::get), 0);
+    assert!(!NavigationViewItemBase::is_selected(&second));
+}
+
+#[test]
+fn closing_the_pane_restores_focus_to_the_pane_toggle_button() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT_MINIMAL);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    let item = make_item("Item");
+    add_menu_item(&nav, &item);
+    let _root = layout(&nav);
+    NavigationView::set_is_pane_open(&nav, true).expect("open pane");
+    assert!(UIElement::focus(&item, FocusState::Programmatic));
+    assert!(is_focused(&item));
+    NavigationView::set_is_pane_open(&nav, false).expect("close pane");
+    let toggle = part(&nav, "TogglePaneButton").expect("TogglePaneButton");
+    assert!(
+        is_focused(&toggle),
+        "focus moves to the pane toggle button when the pane closes"
+    );
 }
 
 fn assert_eq_state(control: &DependencyObject, group: &str, expected: &str) {

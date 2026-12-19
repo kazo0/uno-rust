@@ -380,6 +380,9 @@ pub(crate) static NAVIGATION_VIEW_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(navigation_view_drain_class_data),
     on_apply_template: Some(navigation_view_on_apply_template),
+    on_create_automation_peer: Some(
+        crate::navigation::navigation_view_automation_peer::on_create_automation_peer,
+    ),
     ..ClassVTable::EMPTY
 };
 
@@ -1856,7 +1859,8 @@ fn update_items_visual_state(nav: &Strong<DependencyObject>) {
     } else {
         (left_footer_host, POSITION_LEFT_FOOTER)
     };
-    let mut groups: Vec<(Option<Strong<DependencyObject>>, Option<Strong<DependencyObject>>, i64)> = vec![
+    type ItemGroup = (Option<Strong<DependencyObject>>, Option<Strong<DependencyObject>>, i64);
+    let mut groups: Vec<ItemGroup> = vec![
         (menu_collection, menu_host, menu_position),
         (footer_source, footer_host, footer_position),
     ];
@@ -1912,6 +1916,19 @@ fn configure_container(
 
 fn selected_item(nav: &DependencyObject) -> Value {
     nav.get_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM))
+}
+
+/// `GetSelectedContainer`: the selected `NavigationViewItemBase`, when the selected item is a
+/// container (`NavigationViewAutomationPeer::GetSelection`).
+pub(crate) fn selected_container(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match selected_item(nav) {
+        Value::Object(object)
+            if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), object.type_index()) =>
+        {
+            Some(object)
+        }
+        _ => None,
+    }
 }
 
 /// `OnSelectedItemPropertyChanged` -> `ChangeSelection` (:2318-2425).

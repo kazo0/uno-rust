@@ -21,7 +21,9 @@ pub mod frame;
 pub mod navigation_cache;
 pub mod navigation_history;
 pub mod navigation_view;
+pub mod navigation_view_automation_peer;
 pub mod navigation_view_item;
+pub mod navigation_view_item_automation_peer;
 pub mod navigation_view_item_base;
 pub mod navigation_view_item_header;
 pub mod navigation_view_item_presenter;
@@ -46,7 +48,9 @@ pub use navigation_view::{
     SHOULDER_NAVIGATION_ALWAYS, SHOULDER_NAVIGATION_NEVER,
     SHOULDER_NAVIGATION_WHEN_SELECTION_FOLLOWS_FOCUS,
 };
+pub use navigation_view_automation_peer::NavigationViewAutomationPeer;
 pub use navigation_view_item::NavigationViewItem;
+pub use navigation_view_item_automation_peer::NavigationViewItemAutomationPeer;
 pub use navigation_view_item_base::{
     NavigationViewItemBase, POSITION_LEFT_FOOTER, POSITION_LEFT_NAV, POSITION_TOP_FOOTER,
     POSITION_TOP_OVERFLOW, POSITION_TOP_PRIMARY,

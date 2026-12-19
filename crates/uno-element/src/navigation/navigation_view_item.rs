@@ -87,6 +87,9 @@ pub(crate) static NAVIGATION_VIEW_ITEM_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(item_drain_class_data),
     on_apply_template: Some(item_on_apply_template),
+    on_create_automation_peer: Some(
+        crate::navigation::navigation_view_item_automation_peer::on_create_automation_peer,
+    ),
     ..ClassVTable::EMPTY
 };
 
