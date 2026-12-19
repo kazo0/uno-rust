@@ -407,7 +407,7 @@ Plans:
   3. A stress page with 100,000 templated items in an ItemsStackPanel and in an ItemsRepeater (StackLayout, UniformGridLayout, FlowLayout) materialises only visible containers, recycles them on scroll, and records memory and frame time for later comparison with the Phase 1 baseline.
   4. A Frame navigates forward and back between Pages with the back stack and NavigationCacheMode as upstream tests specify.
   5. The automation peer tree can be walked from the window root, exposes Scroll, Grid, Window and Text patterns where the Tier 1 controls support them, and reads `AutomationProperties.*` attached properties.
-**Plans**: 10/41 plans executed
+**Plans**: 17/41 plans executed
 **UI hint**: yes
 
 Plans:
@@ -426,13 +426,13 @@ Plans:
 - [x] 07-24: TextBlock feature rows - highlighters, direction, trimming, inlines; TextHighlighter/InlineUIContainer modules (CTRL-01)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 07-03: Tier 1 content controls - Control, ContentControl, ContentPresenter, UserControl, Border, Viewbox (CTRL-01)
-- [ ] 07-04: Shapes and Image controls with peers and tests (CTRL-01)
-- [ ] 07-05: Page, Frame, back stack, NavigationCacheMode, navigation state, no-peer walk (APP-02)
-- [ ] 07-13: Uno managed direct-manipulation seam in the input manager (LAYT-05)
-- [ ] 07-15: Automation pattern dispatch (ten patterns), event raising, ButtonBaseAutomationPeer (A11Y-01)
-- [ ] 07-21: Icon controls and icon sources (CTRL-01)
-- [ ] 07-33: ItemsRepeater ElementManager, VirtualizationInfo, element events, InspectingDataSource (LAYT-04)
+- [x] 07-03: Tier 1 content controls - Control, ContentControl, ContentPresenter, UserControl, Border, Viewbox (CTRL-01)
+- [x] 07-04: Shapes and Image controls with peers and tests (CTRL-01)
+- [x] 07-05: Page, Frame, back stack, NavigationCacheMode, navigation state, no-peer walk (APP-02)
+- [x] 07-13: Uno managed direct-manipulation seam in the input manager (LAYT-05)
+- [x] 07-15: Automation pattern dispatch (ten patterns), event raising, ButtonBaseAutomationPeer (A11Y-01)
+- [x] 07-21: Icon controls and icon sources (CTRL-01)
+- [x] 07-33: ItemsRepeater ElementManager, VirtualizationInfo, element events, InspectingDataSource (LAYT-04)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 07-09: Popup and ToolTip controls on the Phase 5 popup layer (CTRL-01)
@@ -591,7 +591,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
-| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 10/41 | In Progress | - |
+| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 17/41 | In Progress | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
