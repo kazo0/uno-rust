@@ -629,14 +629,23 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
     // Publish a provider's computed offset into the ScrollViewer's offset properties.
     if let Some(provider) = &provider {
         use crate::virtualization::oriented_virtualizing_panel as ovp;
-        let (horizontal, vertical) = (ovp::horizontal_offset(provider), ovp::vertical_offset(provider));
-        let current_horizontal = get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET);
-        let current_vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
-        let changed = !scroll_content_presenter_managed::are_close(horizontal, current_horizontal)
-            || !scroll_content_presenter_managed::are_close(vertical, current_vertical);
-        if changed && let Some(scroll_viewer) = Weak::from_ref(scroll_viewer).upgrade() {
-            on_presenter_scrolled(&scroll_viewer, horizontal, vertical, false);
-        }
+        publish_provider_offsets(
+            scroll_viewer,
+            ovp::horizontal_offset(provider),
+            ovp::vertical_offset(provider),
+        );
+    }
+}
+
+/// Publishes an `IScrollInfo` provider's computed logical offset into the ScrollViewer's
+/// `HorizontalOffset`/`VerticalOffset` properties (the `OnPresenterScrolled` path).
+pub(crate) fn publish_provider_offsets(scroll_viewer: &DependencyObject, horizontal: f64, vertical: f64) {
+    let current_horizontal = get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET);
+    let current_vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
+    let changed = !scroll_content_presenter_managed::are_close(horizontal, current_horizontal)
+        || !scroll_content_presenter_managed::are_close(vertical, current_vertical);
+    if changed && let Some(scroll_viewer) = Weak::from_ref(scroll_viewer).upgrade() {
+        on_presenter_scrolled(&scroll_viewer, horizontal, vertical, false);
     }
 }
 

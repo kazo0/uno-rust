@@ -18,7 +18,10 @@ use uno_element::{
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_SCROLLVIEWER,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+    PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+    PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
@@ -199,4 +202,274 @@ fn tracer_virtualizing_stack_panel_realises_only_the_visible_window() {
     assert_eq!(OrientedVirtualizingPanel::viewport_height(&panel), 10.0, "viewport in items");
     assert_eq!(OrientedVirtualizingPanel::extent_width(&panel), 200.0);
     assert_eq!(ScrollViewer::scrollable_height(&sv), 990.0);
+}
+
+/// Every realized container shows the item at its index and stacks at `index x 30`.
+fn assert_realized_consistent(control: &DependencyObject, context: &str) {
+    let items = ItemsControl::items(control);
+    let count = ItemCollection::size(&items) as i32;
+    for index in 0..count {
+        if let Some(container) = ItemsControl::container_from_index(control, index as u32) {
+            assert_eq!(
+                ContentPresenter::content(&container),
+                ItemCollection::get_at(&items, index as u32).expect("item"),
+                "{context}: container {index} shows item {index}"
+            );
+            assert_eq!(ItemsControl::index_from_container(control, &container), index, "{context}");
+        }
+    }
+}
+
+/// `LineDown`/`LineUp`/`PageDown`/`PageUp`/`SetVerticalOffset` on the panel's `IScrollInfo`
+/// move the logical (item) offset (`OrientedVirtualizingPanel_Partial.cpp:101-220`,
+/// `:363-454`); `MakeVisible` returns an empty rect (`:484-504`). The ScrollViewer follows.
+#[test]
+fn logical_scrolling_methods_move_the_item_offset() {
+    let (root, sv, _control, panel) = vsp_in_scroll_viewer(1000, 0);
+    assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 0.0);
+    assert_eq!(OrientedVirtualizingPanel::viewport_height(&panel), 10.0);
+    assert_eq!(OrientedVirtualizingPanel::extent_height(&panel), 1000.0);
+
+    // One line is 16 px; items are 30 px, so LineDown advances 16 / 30 of an item.
+    OrientedVirtualizingPanel::line_down(&panel);
+    settle(&root);
+    assert!((OrientedVirtualizingPanel::vertical_offset(&panel) - 16.0 / 30.0).abs() < 1e-6);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 0, "still on item 0");
+
+    OrientedVirtualizingPanel::line_up(&panel);
+    settle(&root);
+    assert!(OrientedVirtualizingPanel::vertical_offset(&panel).abs() < 1e-6, "back to the top");
+
+    OrientedVirtualizingPanel::set_vertical_offset(&panel, 100.0);
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 100.0);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 100.0, "the ScrollViewer follows the panel");
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 100);
+    assert_eq!(OrientedVirtualizingPanel::last_visible_index(&panel), 109);
+    assert_realized_consistent(&_control, "at offset 100");
+
+    // PageDown moves one viewport (10 items).
+    OrientedVirtualizingPanel::page_down(&panel);
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 110.0);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 110);
+    assert_eq!(OrientedVirtualizingPanel::last_visible_index(&panel), 119);
+    OrientedVirtualizingPanel::page_up(&panel);
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 100.0);
+
+    let container = ItemsControl::container_from_index(&_control, 100).expect("item 100");
+    assert_eq!(
+        OrientedVirtualizingPanel::make_visible(&panel, &container, uno_types::RectF::default()),
+        uno_types::RectF::default(),
+        "MakeVisible is not supported by OVP"
+    );
+}
+
+/// Scrolling through the ScrollViewer's `ChangeView` moves the realization window in Standard
+/// mode: the visible items, the precache trail before/after and the arranged slots follow the
+/// logical offset (`VirtualizingStackPanel::MeasureOverride`/`ArrangeOverride`).
+#[test]
+fn scrolling_moves_the_window_in_standard_mode() {
+    let (root, sv, control, panel) = vsp_in_scroll_viewer(1000, 0);
+    for step in 1..=5 {
+        let offset = f64::from(step) * 100.0;
+        ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), offset, "step {step}");
+        assert_eq!(panel_vertical_offset(&panel), offset, "step {step}");
+        let first = step * 100;
+        assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), first, "step {step}");
+        assert_eq!(OrientedVirtualizingPanel::last_visible_index(&panel), first + 9, "step {step}");
+        assert!(ItemsControl::container_from_index(&control, first as u32).is_some());
+        assert!(ItemsControl::container_from_index(&control, (first + 9) as u32).is_some());
+        assert!(ItemsControl::container_from_index(&control, (first + 40) as u32).is_none());
+        assert_realized_consistent(&control, &format!("step {step}"));
+        let container = ItemsControl::container_from_index(&control, first as u32).expect("first visible");
+        assert_eq!(
+            uno_element::UIElement::layout_slot(&container).map(|slot| slot.y),
+            Some(offset as f32 * 30.0),
+            "step {step}: item {first} arranges at {first} x 30"
+        );
+    }
+}
+
+fn panel_vertical_offset(panel: &DependencyObject) -> f64 {
+    OrientedVirtualizingPanel::vertical_offset(panel)
+}
+
+/// Recycling mode reuses containers as it scrolls: the realized window follows the offset,
+/// and the distinct containers ever used stay bounded by the largest window (WinUI
+/// `CleanupRange` calls `Generator.Recycle`, `InsertRecycledContainer` reuses the recycled
+/// containers).
+#[test]
+fn recycling_mode_scrolls_and_reuses_containers() {
+    let (root, sv, control, panel) = vsp_in_scroll_viewer(1000, 1);
+    assert_eq!(OrientedVirtualizingPanel::virtualization_mode(&panel), 1, "Recycling");
+    assert!(VirtualizingStackPanel::is_virtualizing(&panel));
+    let mut distinct = std::collections::HashSet::new();
+    let mut max_realized = 0u32;
+    let scrollable = ScrollViewer::scrollable_height(&sv);
+    assert_eq!(scrollable, 990.0);
+    for step in 0..=30 {
+        if step > 0 {
+            let offset = scrollable * f64::from(step) / 30.0;
+            ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("ChangeView");
+            settle(&root);
+            assert_eq!(ScrollViewer::vertical_offset(&sv), offset, "step {step}");
+        }
+        let first = OrientedVirtualizingPanel::first_visible_index(&panel);
+        let last = OrientedVirtualizingPanel::last_visible_index(&panel);
+        assert_eq!(last - first, 9, "step {step}: 10 visible items");
+        assert_realized_consistent(&control, &format!("step {step}"));
+        let realized = OrientedVirtualizingPanel::realized_container_count(&panel);
+        max_realized = max_realized.max(realized);
+        for index in 0..1000u32 {
+            if let Some(container) = ItemsControl::container_from_index(&control, index) {
+                distinct.insert(std::ptr::from_ref::<DependencyObject>(&container).addr());
+            }
+        }
+        assert!(
+            children_count(&panel) <= max_realized + 2,
+            "step {step}: the panel holds the realized window, not one container per item ({} children, {max_realized} realized)",
+            children_count(&panel)
+        );
+    }
+    assert_eq!(panel_last_visible_index(&panel), 999, "scrolled to the end");
+    assert!(
+        distinct.len() <= max_realized as usize + 1,
+        "{} distinct containers for a window of {max_realized}: containers are reused",
+        distinct.len()
+    );
+    assert!(
+        distinct.len() < 100,
+        "1,000 items reused a bounded pool of containers ({} distinct)",
+        distinct.len()
+    );
+}
+
+fn panel_last_visible_index(panel: &DependencyObject) -> i32 {
+    OrientedVirtualizingPanel::last_visible_index(panel)
+}
+
+/// `CleanUpVirtualizedItemEvent`: a handler that sets `Cancel` keeps the container realized
+/// (`NotifyCleanupItem`, `OrientedVirtualizingPanel_Partial.cpp:2489-2512`); without it the
+/// container is recycled.
+#[test]
+fn cancelling_cleanup_keeps_the_container() {
+    let (root, sv, control, panel) = vsp_in_scroll_viewer(1000, 1);
+    let old = ItemsControl::container_from_index(&control, 3).expect("item 3 realized at the top");
+
+    // Scroll far enough that item 3 leaves the 200 px precache window before the visible start.
+    ScrollViewer::change_view_with_animation(&sv, None, Some(200.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 200);
+    assert!(
+        ItemsControl::container_from_index(&control, 3).is_none()
+            || ItemsControl::index_from_container(&control, &old) != 3,
+        "item 3 is recycled and its container reused"
+    );
+
+    // Now cancel cleanup for every item and scroll: the container is kept.
+    let mut cancel_cleanup = |_ctx: *mut std::ffi::c_void,
+                              _sender: &DependencyObject,
+                              args: &mut uno_props::events::RoutedEventArgs| {
+        if let Some(payload) = args.payload_mut::<uno_element::CleanUpVirtualizedItemEventArgs>() {
+            payload.cancel = true;
+        }
+    };
+    // The closure above cannot be an `extern "C"` fn; register a real handler below.
+    let _ = &mut cancel_cleanup;
+    CLEANUP_CANCEL.with(|flag| flag.set(true));
+    CLEANUP_EVENTS.with(|count| count.set(0));
+    uno_element::UIElement::add_handler(
+        &panel,
+        uno_props::events::EventIndex(uno_meta::tables::EVENT_VIRTUALIZINGSTACKPANEL_CLEANUPVIRTUALIZEDITEMEVENT),
+        cancel_cleanup_handler,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    ScrollViewer::change_view_with_animation(&sv, None, Some(0.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 0);
+    // Scroll away again: cleanup runs for item 3 but is cancelled, so it stays realized.
+    scroll_viewer_to(&sv, 200.0);
+    settle(&root);
+    assert!(CLEANUP_EVENTS.with(std::cell::Cell::get) > 0, "CleanUpVirtualizedItemEvent fired");
+    let kept = ItemsControl::container_from_index(&control, 3).expect("cancelled cleanup keeps the container");
+    assert_eq!(ContentPresenter::content(&kept), text("item 3"));
+}
+
+fn scroll_viewer_to(sv: &DependencyObject, offset: f64) {
+    ScrollViewer::change_view_with_animation(sv, None, Some(offset), None, true).expect("ChangeView");
+}
+
+thread_local! {
+    static CLEANUP_CANCEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static CLEANUP_EVENTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn cancel_cleanup_handler(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &mut uno_props::events::RoutedEventArgs,
+) {
+    CLEANUP_EVENTS.with(|count| count.set(count.get() + 1));
+    if CLEANUP_CANCEL.with(std::cell::Cell::get)
+        && let Some(payload) = args.payload_mut::<uno_element::CleanUpVirtualizedItemEventArgs>()
+    {
+        payload.cancel = true;
+    }
+}
+
+/// `<DataTemplate><TextBlock Width="40" Height="30"/></DataTemplate>`.
+fn sized_item_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    set_f64(&block, PROP_FRAMEWORKELEMENT_HEIGHT, ITEM_HEIGHT);
+    block
+}
+
+/// `Orientation="Horizontal"`: the same logical scrolling along X. 1,000 items of 40 px in a
+/// 300 px wide ScrollViewer have an extent of 1,000 items, a viewport of 7.5 items (300 / 40),
+/// and scrolling to logical offset 100 puts item 100 at the left edge.
+#[test]
+fn horizontal_orientation_scrolls_logically_along_x() {
+    let panel = VirtualizingStackPanel::create();
+    set(&panel, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, Value::Enum(1));
+    let control = items_control(1000, &panel);
+    VirtualizingStackPanel::set_virtualization_mode(&control, 0);
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+        .expect("ItemTemplate");
+    let sv = scroll_viewer(300.0, 200.0, &control);
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1)); // Auto
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1)); // Enabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0)); // Disabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0)); // Disabled
+    let root = load(&sv);
+
+    assert_eq!(VirtualizingStackPanel::orientation(&panel), uno_element::virtualization::layout_strategy_base::Orientation::Horizontal);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 0);
+    assert_eq!(OrientedVirtualizingPanel::last_visible_index(&panel), 7);
+    assert_eq!(OrientedVirtualizingPanel::extent_width(&panel), 1000.0, "extent in items along X");
+    assert!((OrientedVirtualizingPanel::viewport_width(&panel) - 7.5).abs() < 1e-6, "300 / 40 items");
+    assert_eq!(OrientedVirtualizingPanel::extent_height(&panel), 200.0, "non-virtualizing axis in pixels");
+    assert!((ScrollViewer::scrollable_width(&sv) - 992.5).abs() < 1e-6);
+
+    ScrollViewer::change_view_with_animation(&sv, Some(100.0), None, None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(ScrollViewer::horizontal_offset(&sv), 100.0);
+    assert_eq!(OrientedVirtualizingPanel::horizontal_offset(&panel), 100.0);
+    assert_eq!(OrientedVirtualizingPanel::first_visible_index(&panel), 100);
+    assert_eq!(OrientedVirtualizingPanel::last_visible_index(&panel), 107);
+    assert_realized_consistent(&control, "horizontal at offset 100");
+    let container = ItemsControl::container_from_index(&control, 100).expect("item 100");
+    assert_eq!(
+        uno_element::UIElement::layout_slot(&container).map(|slot| slot.x),
+        Some(4000.0),
+        "item 100 arranges at 100 x 40"
+    );
+    assert!(ItemsControl::container_from_index(&control, 200).is_none());
+    assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 0.0);
 }

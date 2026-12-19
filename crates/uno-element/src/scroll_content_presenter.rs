@@ -160,12 +160,30 @@ pub(crate) fn scroll_info_provider(presenter: &DependencyObject) -> Option<Stron
         return Some(content);
     }
     if crate::items_presenter::is_items_presenter(&content) {
+        if ItemsPresenter::items_panel(&content).is_none() {
+            // WinUI `HookupScrollingComponents` invokes ApplyTemplate on the ItemsPresenter
+            // (`ScrollContentPresenter_Partial.cpp:2686`) so its panel exists before measuring.
+            crate::items_presenter::apply_template(&content);
+        }
         return ItemsPresenter::items_panel(&content)
             .filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
     }
     if crate::items_control::is_items_control(&content) {
-        return ItemsControl::items_panel_root(&content)
-            .filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
+        let panel = ItemsControl::items_panel_root(&content).or_else(|| {
+            // Same as WinUI: materialize the control's ItemsPresenter before deciding whether
+            // the content is an `IScrollInfo` provider.
+            if crate::control::template_child(&content).is_none() {
+                let _ = crate::control::Control::apply_template(&content);
+            }
+            let child = crate::control::template_child(&content)?;
+            if crate::items_presenter::is_items_presenter(&child) {
+                crate::items_presenter::apply_template(&child);
+                ItemsPresenter::items_panel(&child)
+            } else {
+                None
+            }
+        });
+        return panel.filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
     }
     None
 }

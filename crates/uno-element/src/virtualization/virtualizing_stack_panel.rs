@@ -755,9 +755,9 @@ fn get_closest_or_insertion_index(panel: &DependencyObject, position: PointF, is
         }
         child_index += 1;
     }
-    if is_horizontal_orientation && position.x >= total_width {
-        insertion_or_closest_index = if is_insertion_index { n_count } else { n_count - 1 };
-    } else if !is_horizontal_orientation && position.y >= total_height {
+    if (is_horizontal_orientation && position.x >= total_width)
+        || (!is_horizontal_orientation && position.y >= total_height)
+    {
         insertion_or_closest_index = if is_insertion_index { n_count } else { n_count - 1 };
     }
     insertion_or_closest_index - first_visible_child_index + visible_start_index

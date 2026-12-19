@@ -281,10 +281,10 @@ pub(crate) fn create_oriented_virtualizing_panel_with(
 }
 
 pub(crate) fn drain_ovp_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
-    if let Some(state) = take_vp_subclass::<OvpState>(object) {
-        if let Some(realized) = state.realized_children {
-            out.extend(realized);
-        }
+    if let Some(state) = take_vp_subclass::<OvpState>(object)
+        && let Some(realized) = state.realized_children
+    {
+        out.extend(realized);
     }
     drain_virtualizing_panel_class_data(object, out);
 }
@@ -979,15 +979,19 @@ pub(crate) fn set_and_verify_scrolling_data(
 }
 
 /// `OnScrollChange` (`:2721-2734`): notify the scroll owner (`InvalidateScrollInfoImpl`).
+/// The ScrollViewer's offset properties follow the provider's computed logical offset at once
+/// (the panel updates them during its measure, when the ScrollViewer itself may not re-arrange).
 pub(crate) fn on_scroll_change(panel: &DependencyObject) {
-    if st(panel, |state| state.in_measure).unwrap_or(false) {
-        // The presenter/ScrollViewer read the new values after arrange; invalidating mid-measure
-        // would re-enter the measure that is computing them.
+    let Some(owner) = scroll_owner(panel) else {
         return;
-    }
-    if let Some(owner) = scroll_owner(panel)
-        && let Some(scroller) = scroller(&owner)
-    {
+    };
+    let Some(scroller) = scroller(&owner) else {
+        return;
+    };
+    let (horizontal, vertical) =
+        st(panel, |state| (state.scroll.computed_x, state.scroll.computed_y)).unwrap_or((0.0, 0.0));
+    crate::scrolling::scroll_viewer::publish_provider_offsets(&scroller, horizontal, vertical);
+    if !st(panel, |state| state.in_measure).unwrap_or(false) {
         crate::scrolling::ScrollViewer::invalidate_scroll_info(&scroller);
     }
 }
@@ -1027,12 +1031,13 @@ pub(crate) fn compute_pixel_offset(panel: &DependencyObject, is_horizontal: bool
     let fractional_item_offset = fractional(actual_offset);
     let mut physical_offset = 0.0f64;
     let mut i_realized_child_index = first_visible_child_index - items_per_line;
-    if fractional_item_offset > 0.0 && first_visible_child_index >= 0 {
-        if let Some(child) = realized.get(first_visible_child_index as usize) {
-            let child_desired = get_desired_size(child);
-            physical_offset = fractional_item_offset
-                * f64::from(if is_horizontal { child_desired.width } else { child_desired.height });
-        }
+    if fractional_item_offset > 0.0
+        && first_visible_child_index >= 0
+        && let Some(child) = realized.get(first_visible_child_index as usize)
+    {
+        let child_desired = get_desired_size(child);
+        physical_offset = fractional_item_offset
+            * f64::from(if is_horizontal { child_desired.width } else { child_desired.height });
     }
     if before_trail > 0 {
         while i_realized_child_index >= first_visible_child_index - before_trail && i_realized_child_index >= 0 {
@@ -1163,9 +1168,8 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
     })
     .unwrap_or((0.0, 0, 0, -1, 1));
     let b_horizontal = physical_orientation(panel) == Orientation::Horizontal;
-    let offset;
-    if !is_virtualizing(panel) || b_horizontal || *delta == 0.0 {
-        offset = current_offset + *delta;
+    let offset = if !is_virtualizing(panel) || b_horizontal || *delta == 0.0 {
+        current_offset + *delta
     } else {
         let realized = get_realized_children(panel);
         let mut logical_offset = current_offset.floor();
@@ -1208,8 +1212,8 @@ pub(crate) fn translate_vertical_pixel_delta_to_offset(panel: &DependencyObject,
                 current_child_index += 1;
             }
         }
-        offset = logical_offset;
-    }
+        logical_offset
+    };
     let _ = items_per_line;
     offset.max(0.0)
 }
@@ -1227,9 +1231,8 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
     })
     .unwrap_or((0.0, 0, 0, -1));
     let b_vertical = physical_orientation(panel) == Orientation::Vertical;
-    let offset;
-    if !is_virtualizing(panel) || b_vertical || *delta == 0.0 {
-        offset = current_offset + *delta;
+    let offset = if !is_virtualizing(panel) || b_vertical || *delta == 0.0 {
+        current_offset + *delta
     } else {
         let realized = get_realized_children(panel);
         let mut logical_offset = current_offset.floor();
@@ -1272,8 +1275,8 @@ pub(crate) fn translate_horizontal_pixel_delta_to_offset(panel: &DependencyObjec
                 current_child_index += 1;
             }
         }
-        offset = logical_offset;
-    }
+        logical_offset
+    };
     offset.max(0.0)
 }
 
@@ -1420,13 +1423,13 @@ fn insert_container(
         visual_tree_index += 1;
     }
     let n_count = UIElementCollection::size(&children);
-    if is_recycled && (visual_tree_index as u32) < n_count {
-        if let Ok(value) = UIElementCollection::get_at(&children, visual_tree_index as u32)
-            && let Some(existing) = object_value(value)
-            && existing.ptr_eq(child)
-        {
-            should_insert_realized = false;
-        }
+    if is_recycled
+        && (visual_tree_index as u32) < n_count
+        && let Ok(value) = UIElementCollection::get_at(&children, visual_tree_index as u32)
+        && let Some(existing) = object_value(value)
+        && existing.ptr_eq(child)
+    {
+        should_insert_realized = false;
     }
     if is_virtualizing(panel) && in_recycling_mode(panel) {
         ensure_realized_children(panel);
