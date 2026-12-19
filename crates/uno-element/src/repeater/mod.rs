@@ -14,6 +14,8 @@ pub mod element_manager;
 pub mod flow_layout;
 pub mod flow_layout_algorithm;
 pub mod flow_layout_state;
+pub mod index_path;
+pub(crate) mod index_range;
 pub mod inspecting_data_source;
 pub(crate) mod item_template_wrapper;
 pub mod items_repeater;
@@ -32,6 +34,11 @@ pub(crate) mod recycle_pool_factory;
 pub mod recycling_element_factory;
 pub mod repeater_layout_context;
 pub mod select_template_event_args;
+pub mod selected_items;
+pub mod selection_model;
+pub(crate) mod selection_node;
+pub mod selection_model_selection_changed_event_args;
+pub(crate) mod selection_tree_helper;
 pub mod stack_layout;
 pub mod stack_layout_state;
 pub mod uniform_grid_layout;
@@ -76,7 +83,14 @@ pub use recycle_pool::{RecyclePool, RecyclePoolOverrides};
 pub use recycling_element_factory::{
     OnSelectTemplateKeyCoreFn, RecyclingElementFactory, RecyclingElementFactoryOverrides,
 };
+pub use index_path::IndexPath;
 pub use select_template_event_args::SelectTemplateEventArgs;
+pub use selected_items::SelectedItems;
+pub use selection_model::{
+    PropertyChangedEventArgs, PropertyChangedFn, SelectionError, SelectionModel,
+    SelectionModelEventFn,
+};
+pub use selection_model_selection_changed_event_args::SelectionModelSelectionChangedEventArgs;
 pub use stack_layout::StackLayout;
 pub use stack_layout_state::{StackLayoutState, StackLayoutStateData};
 pub use uniform_grid_layout::UniformGridLayout;
