@@ -33,8 +33,9 @@ use uno_meta::tables::{
     PROP_AUTOMATIONPROPERTIES_ACCESSKEY, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS,
     PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY,
     PROP_AUTOMATIONPROPERTIES_FLOWSFROM, PROP_AUTOMATIONPROPERTIES_FLOWSTO,
-    PROP_CONTENTCONTROL_CONTENT, PROP_FRAMEWORKELEMENT_NAME, PROP_UIELEMENT_VISIBILITY,
-    TYPE_AUTOMATIONPEERANNOTATION, TYPE_CONTENTCONTROL, TYPE_FRAMEWORKELEMENTAUTOMATIONPEER,
+    PROP_CONTENTCONTROL_CONTENT, PROP_FRAMEWORKELEMENT_NAME, PROP_TEXTBLOCK_TEXT,
+    PROP_UIELEMENT_VISIBILITY, TYPE_AUTOMATIONPEERANNOTATION, TYPE_CONTENTCONTROL,
+    TYPE_FRAMEWORKELEMENTAUTOMATIONPEER, TYPE_TEXTBLOCK,
 };
 use uno_props::{ClassVTable, DependencyObject, LocalValue, Value};
 use uno_types::{Point, Rect};
@@ -627,9 +628,16 @@ fn is_offscreen(owner: &Strong<DependencyObject>) -> bool {
 }
 
 /// `FrameworkElement::GetPlainText` (FrameworkElement_partial.cpp:371-379, empty) with the
-/// `ContentControl` override (ContentControl_Partial.cpp:309-322): the content as a string
+/// `TextBlock` override (TextBlock_Partial.cpp:46-54: its `Text`) and the `ContentControl`
+/// override (ContentControl_Partial.cpp:309-322): the content as a string
 /// (`GetStringFromObject`: an element's own plain text, or the value's string form).
 fn plain_text(owner: &DependencyObject) -> String {
+    if is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), owner.type_index()) {
+        return match owner.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
+            Value::Str(text) => text.to_string(),
+            _ => String::new(),
+        };
+    }
     if !is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), owner.type_index()) {
         return String::new();
     }
