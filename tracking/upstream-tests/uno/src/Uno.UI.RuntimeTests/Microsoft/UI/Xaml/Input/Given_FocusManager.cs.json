@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-01:asserts GotFocus/LostFocus ordering across templated Buttons with asynchronous focus event delivery",
+      "disposition": "awaiting:08-02:asserts GotFocus/LostFocus ordering across templated Buttons with asynchronous focus event delivery",
       "name": "GotLostFocus"
     },
     {
@@ -13,23 +13,23 @@
       "name": "IsTabStop_False_Check_Inner"
     },
     {
-      "disposition": "awaiting:08-01:focuses a ToggleSwitch inside a ScrollViewer with FocusState.Programmatic and preventScroll; needs ToggleSwitch",
+      "disposition": "awaiting:08-02:focuses a ToggleSwitch inside a ScrollViewer with FocusState.Programmatic and preventScroll; needs ToggleSwitch",
       "name": "When_FocusChanged_PreventScroll"
     },
     {
-      "disposition": "awaiting:phase8:NavigationView not ported",
+      "disposition": "awaiting:08-15:NavigationView not ported",
       "name": "When_Focus_Same_Input_Multiple_Times"
     },
     {
-      "disposition": "awaiting:phase8:TextBox and NavigationView not ported",
+      "disposition": "awaiting:08-15:TextBox and NavigationView not ported",
       "name": "When_Focus_TextBox_Inside_NavigationView"
     },
     {
-      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
+      "disposition": "awaiting:08-02:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Back_With_Outer_After"
     },
     {
-      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
+      "disposition": "awaiting:08-02:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Back_With_Outer_Before"
     },
     {
@@ -37,15 +37,15 @@
       "name": "When_Page_Navigates_Back_Without_Outer_Wrapper"
     },
     {
-      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
+      "disposition": "awaiting:08-02:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Focus_Outside_Frame"
     },
     {
-      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
+      "disposition": "awaiting:08-02:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Focus_With_Outer_After"
     },
     {
-      "disposition": "awaiting:08-01:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
+      "disposition": "awaiting:08-02:the outer focus stops around the Frame are ToggleButtons (OuterButton/OuterButtonAfter); needs ToggleButton besides Frame navigation",
       "name": "When_Page_Navigates_Focus_With_Outer_Before"
     },
     {
@@ -53,15 +53,15 @@
       "name": "When_Page_Navigates_Focus_Without_Outer_Wrapper"
     },
     {
-      "disposition": "awaiting:08-04:navigates from a page whose focused element is a ListViewItem; needs ListView containers besides Frame navigation",
+      "disposition": "awaiting:08-07:navigates from a page whose focused element is a ListViewItem; needs ListView containers besides Frame navigation",
       "name": "When_Page_Navigates_From_Page_ListViewItem"
     },
     {
-      "disposition": "awaiting:phase8:TextBox, Button and ScrollViewer not ported",
+      "disposition": "awaiting:08-04:needs TextBox and Button inside a ScrollViewer (ScrollViewer is ported in Phase 7); TextBox lands in 08-04",
       "name": "When_ScrollViewer_TryMoveFocus"
     },
     {
-      "disposition": "awaiting:08-01:taps a Button then empty space and asserts Uno's pointer focus handling; needs Button tap/press behaviour",
+      "disposition": "awaiting:08-02:taps a Button then empty space and asserts Uno's pointer focus handling; needs Button tap/press behaviour",
       "name": "When_Tapped_Empty_Space"
     }
   ]

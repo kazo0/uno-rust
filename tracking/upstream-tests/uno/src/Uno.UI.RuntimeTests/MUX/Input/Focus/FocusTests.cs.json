@@ -13,11 +13,11 @@
       "name": "FocusMovesToNextCorrectElementWhenFocusCandidateElementCollapsed"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "disposition": "awaiting:08-06:Hyperlink focus not ported",
       "name": "FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed"
     },
     {
-      "disposition": "awaiting:phase8:Button templated control and synchronously completing TryFocusAsync not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); Button templated control and synchronously completing TryFocusAsync not ported",
       "name": "VerifyAsyncTaskCompletesSynchronouslyOnSameThread"
     },
     {
@@ -61,23 +61,23 @@
       "name": "VerifyFocusEventOrderOnUIElement"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "disposition": "awaiting:08-06:Hyperlink focus not ported",
       "name": "VerifyHyperlinkFocusState"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "disposition": "awaiting:08-06:Hyperlink focus not ported",
       "name": "VerifyHyperlinkFocusStateChangesEvenAfterFocusingSameHyperlink"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "disposition": "awaiting:08-06:Hyperlink focus not ported",
       "name": "VerifyHyperlinkTabIndex"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink and RichTextBlock not ported",
+      "disposition": "awaiting:v2:rich-text-block-tier3: Hyperlink and RichTextBlock not ported",
       "name": "VerifyHyperlinkTabIndexWithRichTextBlock"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink focus and TabNavigation not ported",
+      "disposition": "awaiting:08-06:Hyperlink focus and TabNavigation not ported",
       "name": "VerifyHyperlinkTabIndexWithTabNavigationOnce"
     },
     {
@@ -117,27 +117,27 @@
       "name": "VerifyTryFocusAsyncUnsuccessfulForTextBlock"
     },
     {
-      "disposition": "awaiting:phase8:Button templated control and TryMoveFocusAsync event-order harness not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); Button templated control and TryMoveFocusAsync event-order harness not ported",
       "name": "VerifyTryMoveFocusAsync"
     },
     {
-      "disposition": "awaiting:phase8:templated StackPanel focusable control and TryMoveFocusAsync event-order harness not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); templated StackPanel focusable control and TryMoveFocusAsync event-order harness not ported",
       "name": "VerifyTryMoveFocusAsyncForStackPanel"
     },
     {
-      "disposition": "awaiting:phase8:TextBlock templated focus and TryMoveFocusAsync event-order harness not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); TextBlock templated focus and TryMoveFocusAsync event-order harness not ported",
       "name": "VerifyTryMoveFocusAsyncForTextBlock"
     },
     {
-      "disposition": "awaiting:phase8:Button templated control and TryMoveFocusAsync cancellation harness not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); Button templated control and TryMoveFocusAsync cancellation harness not ported",
       "name": "VerifyTryMoveFocusAsyncUnsuccessful"
     },
     {
-      "disposition": "awaiting:phase8:templated StackPanel focusable control and TryMoveFocusAsync cancellation harness not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); templated StackPanel focusable control and TryMoveFocusAsync cancellation harness not ported",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForStackPanel"
     },
     {
-      "disposition": "awaiting:phase8:TextBlock templated focus and TryMoveFocusAsync cancellation harness not ported",
+      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); TextBlock templated focus and TryMoveFocusAsync cancellation harness not ported",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForTextBlock"
     }
   ]

@@ -17,7 +17,7 @@
       "name": "When_Focus_Detached_Element_Should_Fail"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink focus not ported",
+      "disposition": "awaiting:08-06:Hyperlink focus not ported",
       "name": "When_Focus_Detached_Hyperlink_Should_Fail"
     },
     {
@@ -33,7 +33,7 @@
       "name": "When_Focused_Element_Is_Removed_LosingFocus_Cannot_Cancel_Or_Redirect"
     },
     {
-      "disposition": "awaiting:phase8:Hyperlink and inline collection focus not ported",
+      "disposition": "awaiting:08-06:Hyperlink and inline collection focus not ported",
       "name": "When_Focused_Hyperlink_Is_Removed_From_InlineCollection_Should_Not_Remain_Focused"
     },
     {
@@ -45,7 +45,7 @@
       "name": "When_Focused_TextBlock_Is_Removed_Should_Not_Remain_Focused"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuFlyoutItem and Button.Flyout",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem and Button.Flyout",
       "name": "When_MenuFlyout_Item_Is_Closed_Should_Not_Accept_Focus"
     }
   ]

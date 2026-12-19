@@ -66,7 +66,7 @@
     },
     {
       "name": "When_NumberBox_In_Repeater_Then_CanFocus_And_Edit",
-      "disposition": "awaiting:08-02:NumberBox (Tier 2 control) not ported yet"
+      "disposition": "awaiting:08-05:NumberBox (Tier 2 control) not ported yet"
     },
     {
       "name": "When_Two_UniformGridLayout_Repeaters_Share_ItemTemplate_Then_Layout_Settles",
@@ -82,7 +82,7 @@
     },
     {
       "name": "When_Item_Removed_Then_Recycled_Element_Raises_DataContextChanged",
-      "disposition": "awaiting:phase8:FrameworkElement.DataContextChanged is not raised by the port (no EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED raise; deferred-items.md)"
+      "disposition": "awaiting:08-21:FrameworkElement.DataContextChanged is not raised by the port (no EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED raise; deferred-items.md)"
     },
     {
       "name": "When_Recycled_Element_Reused_For_Same_Item_Then_DataContext_Is_ReApplied",
@@ -114,7 +114,7 @@
     },
     {
       "name": "When_ItemsView_ItemTemplate_Is_Custom_ElementFactory_Then_Items_Are_Realized",
-      "disposition": "awaiting:08-02:ItemsView control not ported"
+      "disposition": "awaiting:v2:itemsview-not-in-milestone: ItemsView control not ported"
     },
     {
       "name": "When_Custom_ElementFactory_Delegates_To_DataTemplate_Then_Items_Are_Realized",
@@ -122,7 +122,7 @@
     },
     {
       "name": "When_ItemsView_ItemTemplate_Is_RecyclingElementFactory_Then_Items_Are_Realized",
-      "disposition": "awaiting:08-02:ItemsView control not ported"
+      "disposition": "awaiting:v2:itemsview-not-in-milestone: ItemsView control not ported"
     },
     {
       "name": "When_ItemTemplate_Is_ElementFactoryShim_Then_Items_Are_Realized_And_Recycled",
@@ -134,7 +134,7 @@
     },
     {
       "name": "When_CachedPage_NavigatedBack_Then_RealizedItemsFillViewport",
-      "disposition": "awaiting:08-02:needs Frame navigation cache over a Page XAML template"
+      "disposition": "awaiting:08-21:needs Frame navigation cache over a Page XAML template"
     }
   ]
 }

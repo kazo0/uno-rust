@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-06:needs Button.Flyout, MenuFlyoutItem and name-scope lookup of flyout items",
+      "disposition": "awaiting:08-11:needs Button.Flyout, MenuFlyoutItem and name-scope lookup of flyout items",
       "name": "When_ButtonFlyout"
     },
     {
-      "disposition": "awaiting:08-06:needs FrameworkElement.ContextFlyout, MenuFlyoutItem and name-scope lookup of flyout items",
+      "disposition": "awaiting:08-11:needs FrameworkElement.ContextFlyout, MenuFlyoutItem and name-scope lookup of flyout items",
       "name": "When_ContextFlyout"
     },
     {

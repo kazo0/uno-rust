@@ -13,7 +13,7 @@
       "name": "OpenPopups_Flyouts_Unique"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuFlyoutItem, Button.ProgrammaticClick and FindElementsInHostCoordinates on the menu presenter",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem, Button.ProgrammaticClick and FindElementsInHostCoordinates on the menu presenter",
       "name": "OpenPopups_MenuFlyout_HitTest"
     },
     {

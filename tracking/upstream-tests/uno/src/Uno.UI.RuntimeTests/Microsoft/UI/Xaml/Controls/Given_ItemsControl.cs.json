@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase8:a ContentControl-container ItemsControl with the TestsResources CounterGrid item template and container style; asserts container/template creation and bind counts",
+      "disposition": "awaiting:08-21:a ContentControl-container ItemsControl with the TestsResources CounterGrid item template and container style; asserts container/template creation and bind counts",
       "name": "Check_Creation_Count_ItemsSource_After_Load"
     },
     {
-      "disposition": "awaiting:phase8:a ContentControl-container ItemsControl with the TestsResources CounterGrid item template and container style; asserts container/template creation and bind counts",
+      "disposition": "awaiting:08-21:a ContentControl-container ItemsControl with the TestsResources CounterGrid item template and container style; asserts container/template creation and bind counts",
       "name": "Check_Creation_Count_ItemsSource_Before_Load"
     },
     {

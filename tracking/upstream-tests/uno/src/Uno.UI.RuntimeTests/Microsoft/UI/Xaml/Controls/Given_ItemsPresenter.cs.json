@@ -37,7 +37,7 @@
       "name": "When_Header_Template"
     },
     {
-      "disposition": "awaiting:08-04:builds a ListView and asserts its ItemsPresenter gets a finite available width inside the ScrollContentPresenter; needs ListView's template",
+      "disposition": "awaiting:08-07:builds a ListView and asserts its ItemsPresenter gets a finite available width inside the ScrollContentPresenter; needs ListView's template",
       "name": "When_Inside_ScrollContentPresenter"
     },
     {

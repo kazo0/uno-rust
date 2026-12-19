@@ -5,19 +5,19 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-01:asserts a detached Button's Fluent ThemeResource Foreground after a theme change; needs Button and its Fluent style",
+      "disposition": "awaiting:08-02:asserts a detached Button's Fluent ThemeResource Foreground after a theme change; needs Button and its Fluent style",
       "name": "When_Detached_From_Window_While_Theme_Changed"
     },
     {
-      "disposition": "awaiting:08-01:the ButtonUserControl XAML page's MyButton Foreground must be white in Dark theme; needs Button and its Fluent style",
+      "disposition": "awaiting:08-02:the ButtonUserControl XAML page's MyButton Foreground must be white in Dark theme; needs Button and its Fluent style",
       "name": "When_Styled_And_Not_Loaded_While_Theme_Changed"
     },
     {
-      "disposition": "awaiting:08-05:asserts a ComboBox's themed brushes after a theme change (and after first opening its popup); needs ComboBox",
+      "disposition": "awaiting:08-09:asserts a ComboBox's themed brushes after a theme change (and after first opening its popup); needs ComboBox",
       "name": "When_ComboBox_Theme_Changed"
     },
     {
-      "disposition": "awaiting:08-05:asserts a ComboBox's themed brushes after a theme change (and after first opening its popup); needs ComboBox",
+      "disposition": "awaiting:08-09:asserts a ComboBox's themed brushes after a theme change (and after first opening its popup); needs ComboBox",
       "name": "When_ComboBox_Theme_Changed_After_First_Open"
     }
   ]

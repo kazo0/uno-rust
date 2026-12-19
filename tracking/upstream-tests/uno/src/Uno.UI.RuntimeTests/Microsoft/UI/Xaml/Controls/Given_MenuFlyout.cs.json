@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-06:needs MenuBar, MenuBarItem, MenuFlyoutItem and the Fluent theme template",
+      "disposition": "awaiting:v2:menubar-tier3: needs MenuBar, MenuBarItem, MenuFlyoutItem and the Fluent theme template",
       "name": "Verify_MenuBarItem_Bounds"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuBar, MenuBarItem, MenuFlyoutItem and MenuFlyoutSeparator",
+      "disposition": "awaiting:v2:menubar-tier3: needs MenuBar, MenuBarItem, MenuFlyoutItem and MenuFlyoutSeparator",
       "name": "When_Add_MenuFlyoutSeparator_To_MenuBarItem"
     },
     {
@@ -17,15 +17,15 @@
       "name": "When_Flyout_Menu_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuBar, MenuFlyoutItem Command and the menu-item template",
+      "disposition": "awaiting:v2:menubar-tier3: needs MenuBar, MenuFlyoutItem Command and the menu-item template",
       "name": "When_MenuFlyoutItem_CommandChanging"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuFlyoutSubItem cascading placement and Button.Flyout",
+      "disposition": "awaiting:08-11:needs MenuFlyoutSubItem cascading placement and Button.Flyout",
       "name": "When_MenuFlyoutSubItem_Should_Have_Correct_Placement"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuFlyoutItem, MenuFlyout.Items and MenuFlyoutPresenter.GetContainsIconItems",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem, MenuFlyout.Items and MenuFlyoutPresenter.GetContainsIconItems",
       "name": "When_MenuFlyout_Added_In_Opening"
     },
     {
@@ -41,15 +41,15 @@
       "name": "When_MenuFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme"
     },
     {
-      "disposition": "awaiting:08-06:needs ToggleMenuFlyoutItem and MenuFlyoutPresenter.GetContainsToggleItems",
+      "disposition": "awaiting:08-11:needs ToggleMenuFlyoutItem and MenuFlyoutPresenter.GetContainsToggleItems",
       "name": "When_Menu_Contains_Toggle"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuFlyoutItem, ToggleMenuFlyoutItem and Button automation Invoke",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem, ToggleMenuFlyoutItem and Button automation Invoke",
       "name": "When_Toggle_IsEnabled_Via_Binding"
     },
     {
-      "disposition": "awaiting:08-06:needs ToggleMenuFlyoutItem and its toggle state",
+      "disposition": "awaiting:08-11:needs ToggleMenuFlyoutItem and its toggle state",
       "name": "When_Toggle_Item_HasToggle"
     }
   ]
