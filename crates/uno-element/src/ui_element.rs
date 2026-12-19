@@ -1549,20 +1549,43 @@ pub(crate) fn effective_viewport_walk(
     }
 }
 
+/// The viewport `element` provides as a scroll container (its class's `scroller_viewport` hook),
+/// in its own local space, or `None` when it is not a scroller.
+pub(crate) fn scroller_viewport(element: &DependencyObject) -> Option<RectF> {
+    let hook = element.class().find_scroller_viewport()?;
+    hook(element).map(|viewport| viewport.visible)
+}
+
 /// `ComputeEffectiveViewportChangedEventArgsAndNotifyLayoutManager` (uielement.cpp:4673-4745)
 /// for one element.
 fn compute_effective_viewport(element: &Strong<DependencyObject>, arrange_rect: RectF) {
     let chain = ancestor_chain(element);
     // The root visual is not a viewport, but the original arrange rect clamps every effective
     // viewport (LayoutManager.cpp:371-380).
-    let horizontal = vec![Viewport1D {
+    let mut horizontal = vec![Viewport1D {
         offset: arrange_rect.x,
         length: arrange_rect.width,
     }];
-    let vertical = vec![Viewport1D {
+    let mut vertical = vec![Viewport1D {
         offset: arrange_rect.y,
         length: arrange_rect.height,
     }];
+    // `EffectiveViewportWalkCore` (uielement.cpp:4645-4670): every scroller above the element,
+    // outermost first, adds its viewport in global coordinates. The element's own viewport (when
+    // it is a scroller) is not one of them: WinUI computes the args before adding it.
+    for index in (1..chain.len()).rev() {
+        if let Some(visible) = scroller_viewport(&chain[index]) {
+            let global = transform_rect_bounds(&product_up_to(&chain[index..]), visible);
+            horizontal.push(Viewport1D {
+                offset: global.x,
+                length: global.width,
+            });
+            vertical.push(Viewport1D {
+                offset: global.y,
+                length: global.height,
+            });
+        }
+    }
 
     let to_global = product_up_to(&chain);
     let from_global = invert_or_identity(&to_global);
