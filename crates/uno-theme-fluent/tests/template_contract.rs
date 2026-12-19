@@ -849,3 +849,70 @@ fn button_pointer_input_drives_the_fluent_visual_states() {
     send(&live, InputKind::PointerMove, 190.0, 190.0, false);
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
 }
+
+/// The real Fluent ScrollBar (07-17 tracer): a vertical 24x200 bar, 0..100 with ViewportSize 10,
+/// `IndicatorMode=MouseIndicator` (the state whose setters make `VerticalRoot` hit-testable).
+/// Dragging its thumb 50 px down changes `Value` and raises `Scroll(ThumbTrack)` then
+/// `Scroll(EndScroll)`.
+#[test]
+fn scroll_bar_thumb_drag_with_the_fluent_template_raises_thumb_track() {
+    use std::cell::RefCell;
+    use uno_element::scrolling::{RangeBase, ScrollBar, ScrollEventArgs, ScrollEventType};
+    use uno_meta::tables::{
+        EVENT_SCROLLBAR_SCROLL, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT, PROP_RANGEBASE_MAXIMUM,
+        PROP_SCROLLBAR_INDICATORMODE, PROP_SCROLLBAR_VIEWPORTSIZE, PROP_UIELEMENT_ISHITTESTVISIBLE,
+    };
+
+    thread_local! {
+        static SCROLLS: RefCell<Vec<ScrollEventType>> = const { RefCell::new(Vec::new()) };
+    }
+    extern "C" fn record(_: *mut c_void, _: &DependencyObject, args: &mut uno_element::RoutedEventArgs) {
+        if let Some(scroll) = args.payload::<ScrollEventArgs>() {
+            SCROLLS.with(|scrolls| scrolls.borrow_mut().push(scroll.scroll_event_type));
+        }
+    }
+
+    let scroll_bar = ScrollBar::create();
+    for (property, value) in [
+        (PROP_SCROLLBAR_INDICATORMODE, Value::Enum(2)),
+        (PROP_RANGEBASE_MAXIMUM, Value::F64(100.0)),
+        (PROP_SCROLLBAR_VIEWPORTSIZE, Value::F64(10.0)),
+    ] {
+        scroll_bar.set_value(PropertyIndex(property), value).expect("ScrollBar property");
+    }
+    let live = live(scroll_bar).expect("live ScrollBar");
+    let scroll_bar = &live.control;
+    scroll_bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(24.0)).expect("Width");
+    scroll_bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(200.0)).expect("Height");
+    update_layout(&live.root).expect("layout");
+    UIElement::add_handler(scroll_bar, uno_element::EventIndex(EVENT_SCROLLBAR_SCROLL), record, std::ptr::null_mut(), None, false);
+
+    assert_eq!(current_state(scroll_bar, "ScrollingIndicatorStates").as_deref(), Some("MouseIndicator"));
+    let root = Control::get_template_child(scroll_bar, "VerticalRoot").expect("VerticalRoot");
+    assert_eq!(
+        root.get_value(PropertyIndex(PROP_UIELEMENT_ISHITTESTVISIBLE)),
+        Value::Bool(true),
+        "the MouseIndicator setter's \"True\" converts to the bool target"
+    );
+    let thumb = Control::get_template_child(scroll_bar, "VerticalThumb").expect("VerticalThumb");
+    let actual = |element: &DependencyObject| match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALHEIGHT)) {
+        Value::F64(value) => value,
+        _ => f64::NAN,
+    };
+    // 176 * 10 / 110 = 16 px, raised to ScrollBarVerticalThumbMinHeight (30).
+    assert_eq!(actual(&thumb), 30.0);
+
+    // The thumb is 8 px wide, centred and shifted 2 px right (ScrollBarThumbOffset): x 10..18,
+    // below the 12 px small-decrease button: y 12..42.
+    send(&live, InputKind::PointerMove, 14.0, 27.0, false);
+    send(&live, InputKind::PointerDown, 14.0, 27.0, true);
+    assert!(ScrollBar::is_dragging(scroll_bar), "the press on the Fluent thumb starts a drag");
+    send(&live, InputKind::PointerMove, 14.0, 77.0, true);
+    send(&live, InputKind::PointerUp, 14.0, 77.0, false);
+    let expected = 50.0 / (176.0 - 30.0) * 100.0;
+    assert!((RangeBase::value(scroll_bar) - expected).abs() < 1e-9, "Value {}", RangeBase::value(scroll_bar));
+    assert_eq!(
+        SCROLLS.with(|scrolls| scrolls.take()),
+        [ScrollEventType::ThumbTrack, ScrollEventType::EndScroll]
+    );
+}

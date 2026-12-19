@@ -17,11 +17,14 @@
 //! the inverse of the parent's transform to the root (`m_tpTransformToOriginal`) and every
 //! position is mapped through that same matrix until the drag ends.
 //!
-//! Deferred to the owning templated parents: the `Slider` branch of `OnPointerPressed`
-//! (:353-373, `UpdateThumbToolTipVisibility`/`SetIsPressed`, Phase 8 Slider) and the `ScrollBar`
-//! branch (:375-386: `IsIgnoringUserInput` and the pen `ManipulationMode` cache of
-//! `CacheAndReplacePrePenDragManipulationMode`/`RestorePrePenDragManipulationMode`, :535-573,
-//! which only a ScrollBar-templated thumb ever sets) arrive with 07-17's ScrollBar.
+//! The `ScrollBar` branch of `OnPointerPressed` (:375-386) is ported: a thumb whose templated
+//! parent is a ScrollBar that ignores user input starts no drag, and a pen press caches and
+//! clears the `System` manipulation mode (`CacheAndReplacePrePenDragManipulationMode`,
+//! :535-551), restored on release, capture loss and cancel
+//! (`RestorePrePenDragManipulationMode`, :553-573, `OnPointerCanceled`, :503-510).
+//!
+//! Deferred to the owning templated parent: the `Slider` branch of `OnPointerPressed`
+//! (:353-373, `UpdateThumbToolTipVisibility`/`SetIsPressed`, Phase 8 Slider).
 //!
 //! Default style: the Fluent corpus has no Thumb style; WinUI's comes from generic.xaml
 //! (:7401-7468, Uno `Generic.xaml`:7402). [`ensure_default_style`] registers a code-built port
@@ -36,17 +39,19 @@ use std::cell::Cell;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_THUMB_DRAGCOMPLETED, EVENT_THUMB_DRAGDELTA, EVENT_THUMB_DRAGSTARTED,
-    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST,
+    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED,
+    EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED,
     EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, PROP_BORDER_BACKGROUND,
     PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CORNERRADIUS,
     PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH, PROP_CONTROL_BORDERTHICKNESS,
     PROP_CONTROL_CORNERRADIUS, PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE,
     PROP_DOUBLEANIMATION_TO, PROP_THUMB_ISDRAGGING, PROP_TIMELINE_DURATION,
-    PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY, TYPE_THUMB,
+    PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_MANIPULATIONMODE, PROP_UIELEMENT_OPACITY,
+    PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLBAR, TYPE_THUMB,
 };
 use uno_props::events::raise_direct_event;
 use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyChange, RoutedEventArgs, StructValue, Value};
@@ -124,7 +129,12 @@ struct ThumbData {
     previous_position: Point,
     /// `m_tpTransformToOriginal`: window -> parent coordinates, fixed at the press.
     transform_to_original: Option<Matrix>,
+    /// `m_prePenDragManipulationMode` (`ManipulationModes`, 0 = None).
+    pre_pen_drag_manipulation_mode: i64,
 }
+
+/// `ManipulationModes.System`.
+const MANIPULATION_MODES_SYSTEM: i64 = 0x10000;
 
 fn with_data<R>(thumb: &DependencyObject, f: impl FnOnce(&mut ThumbData) -> R) -> Option<R> {
     thumb
@@ -150,6 +160,7 @@ fn create_thumb(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERRELEASED, on_pointer_released as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERCAPTURELOST, on_pointer_capture_lost as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERCANCELED, on_pointer_canceled as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_GOTFOCUS, on_focus_changed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_LOSTFOCUS, on_focus_changed as RoutedEventHandlerFn),
     ] {
@@ -314,6 +325,15 @@ extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, a
         return;
     }
     let Some(parent) = VisualTreeHelper::get_parent(&thumb) else { return };
+    if let Some(scroll_bar) = uno_props::namescope::templated_parent(&thumb)
+        .filter(|parent| is_assignable_from(TypeIndex(TYPE_SCROLLBAR), parent.type_index()))
+    {
+        // Do not start a thumb drag when the owning ScrollBar was told to ignore user input.
+        if crate::scrolling::ScrollBar::is_ignoring_user_input(&scroll_bar) {
+            return;
+        }
+        cache_and_replace_pre_pen_drag_manipulation_mode(&thumb, point.device_type);
+    }
     args.set_handled(true);
     UIElement::capture_pointer(&thumb, &pointer);
     set_is_dragging(&thumb, true);
@@ -336,9 +356,40 @@ extern "C" fn on_pointer_capture_lost(_ctx: *mut c_void, sender: &DependencyObje
     end_drag(sender, args);
 }
 
+extern "C" fn on_pointer_canceled(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    // `OnPointerCanceled` (Thumb_Partial.cpp:503-510).
+    restore_pre_pen_drag_manipulation_mode(sender, args);
+}
+
+/// `CacheAndReplacePrePenDragManipulationMode` (Thumb_Partial.cpp:535-551): a pen drag clears
+/// the `System` manipulation mode so the pen drives the thumb, not a pan.
+fn cache_and_replace_pre_pen_drag_manipulation_mode(thumb: &DependencyObject, device: PointerDeviceType) {
+    if device != PointerDeviceType::Pen {
+        return;
+    }
+    let Value::Enum(mode) = thumb.get_value(PropertyIndex(PROP_UIELEMENT_MANIPULATIONMODE)) else { return };
+    if mode & MANIPULATION_MODES_SYSTEM == MANIPULATION_MODES_SYSTEM {
+        let _ = thumb.set_value(PropertyIndex(PROP_UIELEMENT_MANIPULATIONMODE), Value::Enum(mode & !MANIPULATION_MODES_SYSTEM));
+        with_data(thumb, |data| data.pre_pen_drag_manipulation_mode = mode);
+    }
+}
+
+/// `RestorePrePenDragManipulationMode` (Thumb_Partial.cpp:553-573).
+fn restore_pre_pen_drag_manipulation_mode(thumb: &DependencyObject, args: &RoutedEventArgs) {
+    let cached = with_data(thumb, |data| data.pre_pen_drag_manipulation_mode).unwrap_or(0);
+    let is_pen = args
+        .payload::<PointerRoutedEventArgs>()
+        .is_some_and(|pointer| pointer.current_point().device_type == PointerDeviceType::Pen);
+    if cached != 0 && is_pen {
+        with_data(thumb, |data| data.pre_pen_drag_manipulation_mode = 0);
+        let _ = thumb.set_value(PropertyIndex(PROP_UIELEMENT_MANIPULATIONMODE), Value::Enum(cached));
+    }
+}
+
 /// `OnPointerReleased`/`OnPointerCaptureLost` (Thumb_Partial.cpp:436-501).
 fn end_drag(sender: &DependencyObject, args: &RoutedEventArgs) {
     let Some(thumb) = upgrade(sender) else { return };
+    restore_pre_pen_drag_manipulation_mode(&thumb, args);
     if should_ignore_input(&thumb, args) {
         return;
     }

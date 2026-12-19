@@ -97,6 +97,23 @@ impl RangeBaseOverrides {
 pub(crate) struct RangeBaseData {
     /// `m_uncoercedValue`: the last requested `Value` before clamping.
     uncoerced_value: f64,
+    /// A subclass's own state (`ScrollBar`'s template parts), since `ControlData::extra`
+    /// holds this struct.
+    pub(crate) subclass: Option<Box<dyn std::any::Any>>,
+}
+
+/// Runs `f` on the subclass state of type `T` stored in a RangeBase's [`RangeBaseData`].
+pub(crate) fn with_subclass_data<T: 'static, R>(object: &DependencyObject, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+    object
+        .class_data_mut::<ControlData, _>(|data| {
+            data.extra
+                .as_mut()
+                .and_then(|extra| extra.downcast_mut::<RangeBaseData>())
+                .and_then(|data| data.subclass.as_mut())
+                .and_then(|subclass| subclass.downcast_mut::<T>())
+                .map(f)
+        })
+        .flatten()
 }
 
 thread_local! {
@@ -297,9 +314,19 @@ impl RangeBase {
     /// Allocates a RangeBase-shaped object with a subclass `vtable` whose chain reaches
     /// [`RangeBase::class_vtable`].
     pub fn create_with_vtable(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {
+        Self::create_with_subclass_data(type_index, vtable, None)
+    }
+
+    /// [`RangeBase::create_with_vtable`] with the subclass's own state, read back through
+    /// `with_subclass_data`.
+    pub(crate) fn create_with_subclass_data(
+        type_index: TypeIndex,
+        vtable: &'static ClassVTable,
+        subclass: Option<Box<dyn std::any::Any>>,
+    ) -> Strong<DependencyObject> {
         let range = create_control_with(type_index, vtable);
         range.class_data_mut::<ControlData, _>(|data| {
-            data.extra = Some(Box::new(RangeBaseData::default()));
+            data.extra = Some(Box::new(RangeBaseData { uncoerced_value: 0.0, subclass }));
         });
         range
     }
