@@ -547,7 +547,7 @@ Plans:
   2. Style, ControlTemplate, VisualStateManager, ThemeResource and part names behave identically in compiled output: the template-contract suite passes on both backends and a theme flip updates compiled templates.
   3. `x:Bind` works with OneTime as the default, OneWay and TwoWay, function binding, event binding and `x:Phase`, and a bad path fails the build with file, line and column.
   4. The loader and the compiler consume one IR from one front end (a test feeds the same files to both and compares the IR), and the size report shows the by-use theme build smaller than the whole-theme build.
-**Plans**: 15 plans in 14 waves (the ROADMAP's seven, with 09-04 split into 09-04/09-10/09-11, 09-05 into 09-05/09-12/09-13, 09-06 into 09-06/09-15 and 09-02's ported rows moved to 09-14, plus 09-08 and 09-09 for the `awaiting:phase9` tracker rows; every emitter plan regenerates the checked-in output, so emitter plans run in sequence)
+**Plans**: 16 plans in 15 waves (the ROADMAP's seven, with 09-03 split into 09-03/09-16, 09-04 into 09-04/09-10/09-11, 09-05 into 09-05/09-12/09-13, 09-06 into 09-06/09-15 and 09-02's ported rows moved to 09-14, plus 09-08 and 09-09 for the `awaiting:phase9` tracker rows; every emitter plan regenerates the checked-in output, so emitter plans run in sequence, and every plan that compiles upstream or corpus XAML runs after the plans that emit the constructs that XAML uses)
 
 Plans:
 **Wave 1**
@@ -558,39 +558,42 @@ Plans:
 - [ ] 09-08-PLAN.md — Port the 53 Repeater rows whose upstream harness builds templates with `XamlReader.Load`, through the runtime loader (XAML-06)
 
 **Wave 3**
-- [ ] 09-14-PLAN.md — Port the x:Class Border, Canvas and NameScope rows through compiled upstream pages (XAML-05)
+- [ ] 09-03-PLAN.md — Template, Style, VisualStateManager and ThemeResource emission through TemplateFactory; dictionaries, `x:Shared`, DataTemplate and ItemsPanelTemplate on fixtures (XAML-05)
 
 **Wave 4**
-- [ ] 09-03-PLAN.md — Template, Style, VisualStateManager and ThemeResource emission through TemplateFactory; Fluent corpus compiled to per-file units; contract suite on both backends (XAML-05)
+- [ ] 09-14-PLAN.md — Port the x:Class Border, Canvas and NameScope rows through compiled upstream pages (XAML-05)
 
 **Wave 5**
-- [ ] 09-09-PLAN.md — Port the ThemeResource/ResourceDictionary/VSM rows through compiled `x:Class` test pages (XAML-05)
+- [ ] 09-10-PLAN.md — Markup extensions at compile time, `x:Class` dictionaries, compiled-dictionary URI registry, source stamps (XAML-05)
 
 **Wave 6**
 - [ ] 09-04-PLAN.md — Event wiring to code-behind methods, template event handlers (XAML-05)
 
 **Wave 7**
-- [ ] 09-10-PLAN.md — Markup extensions at compile time, compiled-dictionary URI registry, source stamps (XAML-05)
-
-**Wave 8**
 - [ ] 09-11-PLAN.md — Opt-out directive and coverage report, conditional XAML per profile, deferred loads, file/line/column diagnostics (XAML-05)
 
+**Wave 8**
+- [ ] 09-16-PLAN.md — Fluent corpus compiled to per-file units, `install_compiled`, contract suite and theme flips on both backends (XAML-05)
+
 **Wave 9**
-- [ ] 09-05-PLAN.md — `x:Bind` parser, validation and OneTime default; bad path fails with file/line/column (BIND-03)
+- [ ] 09-09-PLAN.md — Port the ThemeResource/ResourceDictionary/VSM rows through compiled `x:Class` test pages (XAML-05)
 
 **Wave 10**
-- [ ] 09-12-PLAN.md — `x:Bind` OneWay/TwoWay, Bindable surface, converters, function and event binding, bound `x:Load` (BIND-03)
+- [ ] 09-05-PLAN.md — `x:Bind` parser, validation and OneTime default; bad path fails with file/line/column (BIND-03)
 
 **Wave 11**
-- [ ] 09-13-PLAN.md — `x:Bind` in `x:DataType` templates across ContentControl, ItemsRepeater and ListViewBase hosts; `x:Phase` (BIND-03)
+- [ ] 09-12-PLAN.md — `x:Bind` OneWay/TwoWay, Bindable surface, converters, function and event binding, bound `x:Load` (BIND-03)
 
 **Wave 12**
+- [ ] 09-13-PLAN.md — `x:Bind` in `x:DataType` templates across ContentControl, ItemsRepeater and ListViewBase hosts; `x:Phase` (BIND-03)
+
+**Wave 13**
 - [ ] 09-06-PLAN.md — Per-control theme units and by-use reachability seeded by element types, page resource keys and a Rust type list (XAML-05)
 
-**Wave 13** *(also blocked on Phase 8: 08-21, enforced by task preconditions)*
+**Wave 14** *(also blocked on Phase 8: 08-21, enforced by task preconditions)*
 - [ ] 09-15-PLAN.md — Catalog `compiled`/`whole-theme` builds, size report with measured per-unit rodata against the Phase 1 baseline (XAML-05)
 
-**Wave 14**
+**Wave 15**
 - [ ] 09-07-PLAN.md — Golden equality between compiled and loader catalogs, theme flip on compiled templates, Phase 9 CI gates and tracker closure (XAML-05, XAML-06)
 
 ### Phase 10: WebAssembly Host
