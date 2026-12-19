@@ -10,6 +10,10 @@
 //! `VTABLES`); `selectors/selector.rs` ports its selection model behind that vtable. The
 //! abstract bases `SelectorItem` and `ListViewBase` are base-only (never activated by name).
 
+pub mod collection_view_source;
+pub mod flip_view;
+pub mod flip_view_automation_peer;
+pub mod flip_view_item;
 pub mod grid_view;
 pub mod grid_view_automation_peer;
 pub mod grid_view_item;
@@ -28,6 +32,9 @@ pub mod selector_item;
 
 use uno_props::ClassVTable;
 
+use self::collection_view_source::CollectionViewSource;
+use self::flip_view::FlipView;
+use self::flip_view_item::FlipViewItem;
 use self::grid_view::GridView;
 use self::grid_view_item::{GridViewItem, GridViewItemTemplateSettings};
 use self::list_box::ListBox;
@@ -39,6 +46,8 @@ use self::list_view_item_presenter::ListViewItemPresenter;
 
 /// Sorted by `TypeIndex`.
 static SELECTOR_VTABLES: &[&ClassVTable] = &[
+    FlipView::class_vtable(),                      // 273 TYPE_FLIPVIEW
+    FlipViewItem::class_vtable(),                  // 274 TYPE_FLIPVIEWITEM
     GridView::class_vtable(),                      // 282 TYPE_GRIDVIEW
     GridViewItem::class_vtable(),                  // 284 TYPE_GRIDVIEWITEM
     ListBox::class_vtable(),                       // 329 TYPE_LISTBOX
@@ -49,6 +58,7 @@ static SELECTOR_VTABLES: &[&ClassVTable] = &[
     GridViewItemTemplateSettings::class_vtable(),  // 379 TYPE_GRIDVIEWITEMTEMPLATESETTINGS
     ListViewItemPresenter::class_vtable(),         // 384 TYPE_LISTVIEWITEMPRESENTER
     ListViewItemTemplateSettings::class_vtable(),  // 387 TYPE_LISTVIEWITEMTEMPLATESETTINGS
+    CollectionViewSource::class_vtable(),          // 484 TYPE_COLLECTIONVIEWSOURCE (grouped data for the list family)
 ];
 
 /// Every class vtable owned by the selectors family, sorted by `TypeIndex` for binary

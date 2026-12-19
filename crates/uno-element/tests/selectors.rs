@@ -17,6 +17,15 @@
 //! - `Given_ListViewBaseAutomationPeer.cs`: When_GetChildrenCore_Overridden_With_WinUI_Signature
 //! - `Given_AccessibleListView.cs`: When_ListView_Created_Then_Has_List_ControlType,
 //!   When_Space_Pressed_Then_Item_Selected, When_Item_Is_Selected_Then_Item_Peer_Reports_IsSelected
+//! - `Given_FlipView.cs` (08-08): When_Observable_ItemsSource_And_Added,
+//!   When_Inline_Items_SelectedIndex, When_Decimal_Size, When_Navigate_Skips_An_Item,
+//!   When_ScrollWheel, When_TouchMoveLessThanHalfItem_Then_DoNotFlip,
+//!   When_TouchMoveMoreThanHalfItem_Then_FlipOneItem, When_TouchFlick_Then_FlipOneItem
+//! - `Given_ItemsControl.cs` (08-08): When_CollectionViewSource, When_GroupedCollectionViewSource
+//!
+//! 08-08 also covers FlipView navigation/peer, the ModernCollectionBasePanel ListViewBase
+//! carry-over (reorder, navigation targets, sticky headers, ContainerContentChanging) and
+//! grouping over a `CollectionViewSource`.
 
 mod support;
 
@@ -1165,4 +1174,834 @@ fn selector_item_activates_by_name_and_is_selected_defaults_false() {
     assert_eq!(base.err(), Some(uno_element::ActivationError::NotActivatable));
     assert!(ListViewItem::template_settings(&list_view_item).is_some());
     assert!(GridViewItem::template_settings(&grid_view_item).is_some());
+}
+
+// ---------------------------------------------------------------------------------------------
+// FlipView (08-08): selection, navigation buttons, keyboard, wheel, touch swipe, peer.
+// ---------------------------------------------------------------------------------------------
+
+mod flip_view {
+    use super::*;
+    use uno_element::scrolling::ScrollViewer;
+    use uno_element::selectors::flip_view::FlipView;
+    use uno_element::selectors::flip_view_item::FlipViewItem;
+    use uno_element::{Grid, ItemsPresenter, prepare_frame};
+    use uno_meta::tables::{
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
+        PROP_STACKPANEL_ORIENTATION, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON, TYPE_FLIPVIEW,
+        TYPE_SCROLLVIEWER,
+    };
+
+    const FRAME_NS: u64 = 16_666_667;
+    const VK_LEFT: u32 = 37;
+    const VK_RIGHT: u32 = 39;
+
+    fn brush(color: &str) -> Value {
+        Value::Object(SolidColorBrush::from_string(color).expect("brush"))
+    }
+
+    /// `<Border Background="..."/>`: a clickable button template.
+    fn button_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let border = Border::create();
+        border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), brush("#FFCCCCCC")).expect("Background");
+        border
+    }
+
+    fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let grid = Grid::create();
+        let presenter = uno_element::ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+        support::append_child(&grid, &presenter);
+        grid
+    }
+
+    fn nav_button(cx: &mut TemplateContext, name: &str, width: f64, height: f64, h: i64, v: i64) -> Strong<DependencyObject> {
+        let button = uno_element::Button::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(button_template));
+        Control::set_template(&button, Some(&template)).expect("button template");
+        set_size(&button, width, height);
+        support::set_enum(&button, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, h);
+        support::set_enum(&button, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, v);
+        cx.register_name(name, &button).expect(name);
+        button
+    }
+
+    /// The Fluent `DefaultFlipViewStyle` template shape (FlipView_themeresources.xaml:101-305):
+    /// a Grid holding the `ScrollingHost` ScrollViewer around the ItemsPresenter and the four
+    /// navigation buttons.
+    fn flip_view_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let grid = Grid::create();
+        let sv = ScrollViewer::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+        Control::set_template(&sv, Some(&template)).expect("sv template");
+        support::set_enum(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, 2);
+        support::set_enum(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, 2);
+        // `HorizontalSnapPointsType="MandatorySingle"` / `VerticalSnapPointsType="MandatorySingle"`.
+        support::set_enum(&sv, uno_meta::tables::PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, 4);
+        support::set_enum(&sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, 4);
+        ContentControl::set_content(&sv, Value::Object(ItemsPresenter::create())).expect("content");
+        cx.register_name("ScrollingHost", &sv).expect("ScrollingHost");
+        support::append_child(&grid, &sv);
+        for button in [
+            nav_button(cx, "PreviousButtonHorizontal", 16.0, 38.0, 0, 1),
+            nav_button(cx, "NextButtonHorizontal", 16.0, 38.0, 2, 1),
+            nav_button(cx, "PreviousButtonVertical", 38.0, 16.0, 1, 0),
+            nav_button(cx, "NextButtonVertical", 38.0, 16.0, 1, 2),
+        ] {
+            support::append_child(&grid, &button);
+        }
+        grid
+    }
+
+    fn horizontal_panel(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let panel = StackPanel::create();
+        support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, 1);
+        panel
+    }
+
+    fn colored(color: &str) -> Value {
+        let border = Border::create();
+        set_size(&border, 100.0, 100.0);
+        border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), brush(color)).expect("Background");
+        Value::Object(border)
+    }
+
+    /// A templated 100x100 FlipView at the window origin (the Uno tests' `Width = 100,
+    /// Height = 100` FlipView) with `items`, laid out and with its deferred offset fix run.
+    fn load(flip: &Strong<DependencyObject>, items: Vec<Value>) -> (TestRoot, u64) {
+        let root = window();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_FLIPVIEW), TemplateFactory::new(flip_view_template));
+        Control::set_template(flip, Some(&template)).expect("template");
+        ItemsControl::set_items_panel(flip, Some(&ItemsPanelTemplate::create(TemplateFactory::new(horizontal_panel))))
+            .expect("ItemsPanel");
+        let collection = ItemsControl::items(flip);
+        for item in items {
+            ItemCollection::append(&collection, item);
+        }
+        set_size(flip, 100.0, 100.0);
+        set_top_left(flip);
+        root.set_content(flip);
+        root.layout().expect("layout");
+        let mut now = 0;
+        settle(&root, &mut now);
+        (root, now)
+    }
+
+    fn three_colors() -> Vec<Value> {
+        vec![colored("#FFFF0000"), colored("#FF00FF00"), colored("#FF0000FF")]
+    }
+
+    fn settle(root: &TestRoot, now: &mut u64) {
+        for _ in 0..240 {
+            *now += FRAME_NS;
+            prepare_frame(&root.content_root(), *now).expect("frame");
+            root.pump_at(*now);
+            root.layout().expect("layout");
+        }
+    }
+
+    fn scrolling_host(flip: &DependencyObject) -> Strong<DependencyObject> {
+        Control::get_template_child(flip, "ScrollingHost").expect("ScrollingHost")
+    }
+
+    fn visible(element: &DependencyObject) -> bool {
+        element.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)) == Value::Enum(0)
+    }
+
+    fn touch(kind: InputKind, x: f64, y: f64, ts_ms: f64) -> InputEvent<'static> {
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        if kind != InputKind::PointerUp {
+            flags |= UNO_INPUT_FLAG_IN_CONTACT;
+        }
+        let event = InputEvent::new(kind, (ts_ms * 1_000_000.0) as u64)
+            .with_pointer(1, PointerDeviceKind::Touch, x, y)
+            .with_flags(flags);
+        if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) }
+    }
+
+    /// `finger.Drag(from, to, steps, stepOffsetInMilliseconds)` along y = 50.
+    fn finger_drag(root: &TestRoot, from_x: f64, to_x: f64, steps: u32, step_ms: f64, start_ms: f64) {
+        send(root, &touch(InputKind::PointerDown, from_x, 50.0, start_ms));
+        for i in 1..=steps {
+            let x = from_x + (to_x - from_x) * f64::from(i) / f64::from(steps);
+            send(root, &touch(InputKind::PointerMove, x, 50.0, start_ms + step_ms * f64::from(i)));
+        }
+        send(root, &touch(InputKind::PointerUp, to_x, 50.0, start_ms + step_ms * f64::from(steps)));
+    }
+
+    fn wheel(root: &TestRoot, delta: i32, ts_ms: u64) {
+        let event = support::pointer_event(InputKind::PointerWheel, 1, PointerDeviceKind::Mouse, 50.0, 50.0, ts_ms * 1_000_000)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+            .with_wheel_delta(delta);
+        send(root, &event);
+    }
+
+    /// Tracer (Task 1): FlipView end to end — activation, first-item selection, the buttons,
+    /// the keyboard, a touch swipe through the ScrollViewer seam, and the peer.
+    #[test]
+    fn tracer_flip_view_navigates_by_buttons_keyboard_swipe_and_reports_selection() {
+        let flip = activate("Microsoft.UI.Xaml.Controls.FlipView").expect("FlipView activates");
+        assert!(FlipView::use_touch_animations_for_all_navigation(&flip), "default true");
+        FlipView::set_use_touch_animations_for_all_navigation(&flip, false).expect("UseTouchAnimations");
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0, "the first item selects itself");
+        assert!(!FlipView::is_vertical(&flip));
+        let first = container_at(&flip, 0);
+        assert_eq!(first.type_index(), TypeIndex(uno_meta::tables::TYPE_FLIPVIEWITEM));
+        assert_eq!(UIElement::render_size(&first), SizeF { width: 100.0, height: 100.0 }, "items take the whole FlipView");
+
+        // A mouse over the FlipView shows the buttons that can navigate.
+        send(&root, &mouse(InputKind::PointerMove, 50.0, 50.0, false));
+        assert!(FlipView::are_navigation_buttons_shown(&flip));
+        let next = Control::get_template_child(&flip, "NextButtonHorizontal").expect("next");
+        let previous = Control::get_template_child(&flip, "PreviousButtonHorizontal").expect("previous");
+        let next_vertical = Control::get_template_child(&flip, "NextButtonVertical").expect("next v");
+        assert!(visible(&next), "Next is shown");
+        assert!(!visible(&previous), "nothing before the first item");
+        assert!(!visible(&next_vertical), "the vertical buttons stay collapsed on a horizontal host");
+
+        // Next button.
+        root.layout().expect("layout");
+        click_at(&root, 92.0, 50.0);
+        assert_eq!(Selector::selected_index(&flip), 1, "Next selects the second item");
+        settle(&root, &mut now);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0, "the view follows the selection");
+        assert!(visible(&previous) && visible(&next));
+
+        // Keyboard on the focused item.
+        assert!(UIElement::focus(&container_at(&flip, 1), FocusState::Keyboard));
+        send(&root, &key_event(VK_RIGHT, 0));
+        assert_eq!(Selector::selected_index(&flip), 2);
+        root.layout().expect("layout");
+        assert!(!visible(&next), "nothing after the last item");
+        send(&root, &key_event(VK_RIGHT, 0));
+        assert_eq!(Selector::selected_index(&flip), 2, "clamped at the last item");
+        send(&root, &key_event(VK_HOME, 0));
+        assert_eq!(Selector::selected_index(&flip), 0);
+        send(&root, &key_event(VK_END, 0));
+        assert_eq!(Selector::selected_index(&flip), 2);
+        send(&root, &key_event(VK_LEFT, 0));
+        assert_eq!(Selector::selected_index(&flip), 1);
+        settle(&root, &mut now);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0);
+
+        // A touch swipe of more than half an item flips one item (started off the Next button,
+        // which the mouse made visible).
+        finger_drag(&root, 75.0, 5.0, 10, 50.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 2, "the swipe flipped to the next item");
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 200.0, "the view snapped to the item");
+
+        // The peer: Selection pattern, FlipView control type, only the visible item as a child.
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(&flip).expect("peer");
+        assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "FlipView");
+        assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 41, "FlipView");
+        let pattern = AutomationPeer::get_pattern(&peer, PATTERN_SELECTION).expect("GetPattern").expect("Selection");
+        let selection_peers = selection::get_selection(&pattern).expect("GetSelection");
+        assert_eq!(selection_peers.len(), 1);
+        assert!(peer_owner(&selection_peers[0]).ptr_eq(&container_at(&flip, 2)));
+        let children = AutomationPeer::get_children(&peer).expect("children");
+        assert!(
+            children.iter().any(|child| peer_owner(child).ptr_eq(&container_at(&flip, 2))),
+            "the selected item is a child"
+        );
+        assert!(
+            !children.iter().any(|child| peer_owner(child).ptr_eq(&container_at(&flip, 0))),
+            "off-screen items are not children"
+        );
+        let item_peer = FrameworkElementAutomationPeer::create_peer_for_element(&container_at(&flip, 2)).expect("item peer");
+        assert_eq!(AutomationPeer::get_class_name(&item_peer).expect("class"), "FlipViewItem");
+        let item_pattern = AutomationPeer::get_pattern(&item_peer, PATTERN_SELECTION_ITEM)
+            .expect("GetPattern")
+            .expect("SelectionItem");
+        assert!(selection_item::is_selected(&item_pattern).expect("IsSelected"));
+        let first_peer = FrameworkElementAutomationPeer::create_peer_for_element(&container_at(&flip, 0)).expect("peer 0");
+        let first_pattern = AutomationPeer::get_pattern(&first_peer, PATTERN_SELECTION_ITEM).expect("GetPattern").expect("SelectionItem");
+        selection_item::select(&first_pattern).expect("Select");
+        assert_eq!(Selector::selected_index(&flip), 0, "SelectionItem.Select selects through the FlipView");
+    }
+
+    #[test]
+    fn flip_view_with_no_items_has_no_selection_and_no_buttons() {
+        let flip = FlipView::create();
+        let (root, _) = load(&flip, Vec::new());
+        assert_eq!(Selector::selected_index(&flip), -1);
+        send(&root, &mouse(InputKind::PointerMove, 50.0, 50.0, false));
+        for part in ["PreviousButtonHorizontal", "NextButtonHorizontal", "PreviousButtonVertical", "NextButtonVertical"] {
+            assert!(!visible(&Control::get_template_child(&flip, part).expect(part)), "{part} collapsed");
+        }
+        assert!(!FlipView::move_next(&flip));
+        assert_eq!(Selector::selected_index(&flip), -1);
+    }
+
+    #[test]
+    fn when_observable_items_source_and_added() {
+        // Given_FlipView.cs: When_Observable_ItemsSource_And_Added
+        let flip = FlipView::create();
+        let source = ItemCollection::create();
+        for index in 1..=3 {
+            ItemCollection::append(&source, text(&format!("Item {index}")));
+        }
+        ItemsControl::set_items_source(&flip, Value::Object(source.clone())).expect("ItemsSource");
+        let (_root, _) = load(&flip, Vec::new());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        Selector::set_selected_index(&flip, 1).expect("SelectedIndex");
+        assert_eq!(Selector::selected_index(&flip), 1);
+        ItemCollection::append(&source, text("Item 4"));
+        assert_eq!(Selector::selected_index(&flip), 1, "adding an item keeps the selection");
+    }
+
+    #[test]
+    fn when_inline_items_selected_index() {
+        // Given_FlipView.cs: When_Inline_Items_SelectedIndex
+        let flip = FlipView::create();
+        let items: Vec<Value> = ["Inline item 1", "Inline item 2"]
+            .iter()
+            .map(|content| {
+                let item = FlipViewItem::create();
+                ContentControl::set_content(&item, text(content)).expect("Content");
+                Value::Object(item)
+            })
+            .collect();
+        let (_root, _) = load(&flip, items.clone());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        let Value::Object(first) = &items[0] else { unreachable!() };
+        assert!(container_at(&flip, 0).ptr_eq(first), "a FlipViewItem is its own container");
+        Selector::set_selected_index(&flip, 1).expect("SelectedIndex");
+        assert_eq!(Selector::selected_index(&flip), 1);
+    }
+
+    #[test]
+    fn flip_view_items_modified_keeps_previous_index_clamped() {
+        // Given_FlipView.cs: When_Flipview_Items_Modified runs only off WinUI (Uno's selector
+        // deselects before FlipView.OnItemsChanged); WinUI's OnItemsChanged
+        // (FlipView_Partial.cpp:837-905) keeps the previous index clamped to the new count.
+        let flip = FlipView::create();
+        let source = ItemCollection::create();
+        for index in 1..=3 {
+            ItemCollection::append(&source, text(&format!("Item {index}")));
+        }
+        ItemsControl::set_items_source(&flip, Value::Object(source.clone())).expect("ItemsSource");
+        let (_root, _) = load(&flip, Vec::new());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        Selector::set_selected_item(&flip, text("Item 3")).expect("SelectedItem");
+        assert_eq!(Selector::selected_index(&flip), 2);
+        ItemCollection::remove_at(&source, 2).expect("RemoveAt");
+        assert_eq!(Selector::selected_index(&flip), 1, "the removed last item's index is clamped");
+        ItemCollection::remove_at(&source, 0).expect("RemoveAt");
+        assert_eq!(Selector::selected_index(&flip), 0, "a removal before the selection follows it");
+        assert_eq!(Selector::selected_item(&flip), text("Item 2"));
+        ItemCollection::clear(&source);
+        assert_eq!(Selector::selected_index(&flip), -1);
+    }
+
+    #[test]
+    fn when_scroll_wheel() {
+        // Given_FlipView.cs: When_ScrollWheel
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        let mut ts = 1_000;
+        for (delta, expected) in [(-120, 1), (-120, 2), (-120, 2), (120, 1), (120, 0), (120, 0)] {
+            ts += 250;
+            wheel(&root, delta, ts);
+            settle(&root, &mut now);
+            assert_eq!(Selector::selected_index(&flip), expected, "wheel {delta}");
+        }
+        // Wheel deltas closer than 200 ms in the same direction flip once.
+        wheel(&root, -120, ts + 250);
+        wheel(&root, -120, ts + 300);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1, "a burst of same-direction deltas flips once");
+    }
+
+    #[test]
+    fn when_touch_move_less_than_half_item_then_do_not_flip() {
+        // Given_FlipView.cs: When_TouchMoveLessThanHalfItem_Then_DoNotFlip
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        finger_drag(&root, 90.0, 70.0, 5, 500.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 0);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 0.0, "the view snaps back");
+    }
+
+    #[test]
+    fn when_touch_move_more_than_half_item_then_flip_one_item() {
+        // Given_FlipView.cs: When_TouchMoveMoreThanHalfItem_Then_FlipOneItem
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        finger_drag(&root, 90.0, 20.0, 5, 500.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0);
+    }
+
+    #[test]
+    fn when_touch_flick_then_flip_one_item() {
+        // Given_FlipView.cs: When_TouchFlick_Then_FlipOneItem
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        finger_drag(&root, 90.0, 70.0, 5, 1.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1);
+    }
+
+    #[test]
+    fn when_decimal_size() {
+        // Given_FlipView.cs: When_Decimal_Size
+        let flip = FlipView::create();
+        let items: Vec<Value> = ["First item", "Second item", "Third item"]
+            .iter()
+            .map(|content| {
+                let item = FlipViewItem::create();
+                ContentControl::set_content(&item, text(content)).expect("Content");
+                Value::Object(item)
+            })
+            .collect();
+        let (root, mut now) = load(&flip, items);
+        support::set_f64(&flip, PROP_FRAMEWORKELEMENT_WIDTH, 301.333);
+        root.layout().expect("layout");
+        settle(&root, &mut now);
+        Selector::set_selected_index(&flip, 2).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 2, "the offset->index mapping lands on the requested page");
+    }
+
+    #[test]
+    fn when_navigate_skips_an_item() {
+        // Given_FlipView.cs: When_Navigate_Skips_An_Item (the radio buttons set SelectedIndex
+        // and follow SelectionChanged; the FlipView must not settle back on an in-between item).
+        let flip = FlipView::create();
+        UIElement::add_handler(&flip, EventIndex(EVENT_SELECTOR_SELECTIONCHANGED), record_selection, std::ptr::null_mut(), None, false);
+        let (root, mut now) = load(&flip, vec![colored("#FFF0FFFF"), colored("#FF0000FF"), colored("#FFFFFF00"), colored("#FFFF00FF")]);
+        support::set_f64(&flip, PROP_FRAMEWORKELEMENT_WIDTH, 500.0);
+        support::set_f64(&flip, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+        root.layout().expect("layout");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 0);
+        take_events();
+        Selector::set_selected_index(&flip, 2).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 2);
+        assert_eq!(take_events().last().map(|(added, _)| added.len()), Some(1), "the last SelectionChanged selected the target");
+    }
+
+    #[test]
+    fn flip_view_animated_navigation_reaches_the_new_item() {
+        // UseTouchAnimationsForAllNavigation (default true): an adjacent index animates the view.
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        Selector::set_selected_index(&flip, 1).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0);
+        Selector::set_selected_index(&flip, 0).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 0.0);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// ModernCollectionBasePanel ListViewBase carry-over (08-08, Phase 7 D-23): reorder, keyboard
+// navigation targets, sticky group headers, ContainerContentChanging.
+// ---------------------------------------------------------------------------------------------
+
+mod mcbp_list_view_base {
+    use super::*;
+    use uno_element::virtualization::modern_collection_base_panel_container_content_changing::{
+        ContainerContentChangingEventArgs, container_content_changing_order, process_pending_phases,
+    };
+    use uno_element::virtualization::modern_collection_base_panel_interaction::{
+        KeyNavigationAction, KeyboardReorderDirection, ReorderError, TransitionContext,
+        child_transition_context, get_target_index_from_navigation_action, on_keyboard_reorder,
+        reorder_items_to, supports_key_navigation_action,
+    };
+    use uno_element::virtualization::modern_collection_base_panel_sticky_headers::{
+        configure_sticky_header, get_sticky_header_position_y, remove_sticky_header, sticky_offset,
+        update_sticky_headers, uses_sticky_headers,
+    };
+    use uno_element::ItemsStackPanel;
+    use uno_meta::tables::{
+        EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING, PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED,
+        PROP_TRANSLATETRANSFORM_Y, PROP_UIELEMENT_RENDERTRANSFORM,
+    };
+    use uno_types::RectF;
+
+    fn items_stack_panel_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        ItemsStackPanel::create()
+    }
+
+    fn list_view(count: usize) -> (TestRoot, Strong<DependencyObject>) {
+        list_view_like_with("list", count, items_stack_panel_recipe, TypeIndex(TYPE_LISTVIEWITEM))
+    }
+
+    fn values(control: &DependencyObject) -> Vec<Value> {
+        selector::item_values(control)
+    }
+
+    #[test]
+    fn keyboard_reorder_moves_the_item_and_raises_the_reorder_notification() {
+        let (root, list) = list_view(4);
+        assert_eq!(
+            on_keyboard_reorder(&list, 1, KeyboardReorderDirection::ToHigherIndex),
+            Err(ReorderError::ReorderDisabled),
+            "CanReorderItems gates the reorder"
+        );
+        ListViewBase::set_can_reorder_items(&list, true).expect("CanReorderItems");
+        Selector::set_selected_index(&list, 1).expect("SelectedIndex");
+        let host = ItemsControl::items_panel_root(&list).expect("panel");
+        assert_eq!(child_transition_context(&host), TransitionContext::None);
+
+        let new_index = on_keyboard_reorder(&list, 1, KeyboardReorderDirection::ToHigherIndex).expect("reorder");
+        assert_eq!(new_index, 2, "the focused item moved one position up the list");
+        assert_eq!(values(&list), vec![text("item 0"), text("item 2"), text("item 1"), text("item 3")]);
+        assert_eq!(Selector::selected_index(&list), 2, "the moved item stays selected");
+        assert_eq!(Selector::selected_item(&list), text("item 1"));
+        assert_eq!(child_transition_context(&host), TransitionContext::SingleReorderList, "NotifyOfItemsReordered(1)");
+
+        root.layout().expect("layout");
+        assert_eq!(on_keyboard_reorder(&list, 2, KeyboardReorderDirection::ToLowerIndex), Ok(1));
+        assert_eq!(values(&list), vec![text("item 0"), text("item 1"), text("item 2"), text("item 3")]);
+
+        let mut tracked = 0;
+        assert_eq!(reorder_items_to(&list, &[0, 1], 4, Some(&mut tracked)), Ok(2));
+        assert_eq!(values(&list), vec![text("item 2"), text("item 3"), text("item 0"), text("item 1")]);
+        assert_eq!(tracked, 2, "the tracked index follows its item");
+        assert_eq!(child_transition_context(&host), TransitionContext::MultipleReorderList);
+    }
+
+    #[test]
+    fn reorder_rejects_indices_outside_the_collection() {
+        let (_root, list) = list_view(3);
+        let before = values(&list);
+        assert_eq!(reorder_items_to(&list, &[5], 0, None), Err(ReorderError::SourceOutOfRange));
+        assert_eq!(reorder_items_to(&list, &[0], 9, None), Err(ReorderError::InsertOutOfRange));
+        assert_eq!(values(&list), before, "a refused reorder changes nothing");
+    }
+
+    #[test]
+    fn reorder_moves_items_in_the_items_source() {
+        let (_root, list) = list_view(0);
+        let source = ItemCollection::create();
+        for name in ["a", "b", "c"] {
+            ItemCollection::append(&source, text(name));
+        }
+        ItemsControl::set_items_source(&list, Value::Object(source.clone())).expect("ItemsSource");
+        assert_eq!(reorder_items_to(&list, &[2], 0, None), Ok(1));
+        assert_eq!(ItemCollection::get_at(&source, 0).expect("0"), text("c"), "the source vector is reordered");
+        assert_eq!(values(&list), vec![text("c"), text("a"), text("b")], "Items mirrors the source");
+    }
+
+    #[test]
+    fn navigation_targets_follow_the_arranged_containers() {
+        let (_root, list) = list_view(5);
+        assert!(supports_key_navigation_action(KeyNavigationAction::Next));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down, (0, 4)), (2, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up, (0, 4)), (0, true));
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 0, KeyNavigationAction::Up, (0, 4)),
+            (0, false),
+            "no wrap above the first item"
+        );
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Right, (0, 4)),
+            (2, false),
+            "a vertical list has nothing to the right"
+        );
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First, (0, 4)), (0, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last, (0, 4)), (4, true));
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Next, (0, 2)),
+            (2, true),
+            "PageDown goes to the last visible item first"
+        );
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Next, (0, 2)),
+            (4, true),
+            "then one page further"
+        );
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Previous, (2, 4)), (0, true));
+    }
+
+    #[test]
+    fn grouped_headers_stick_and_unstick() {
+        assert_eq!(get_sticky_header_position_y(0.0, 280.0, 100.0), 100.0, "stuck to the visible top");
+        assert_eq!(get_sticky_header_position_y(0.0, 280.0, 290.0), 280.0, "pushed up by the next group");
+        assert_eq!(get_sticky_header_position_y(300.0, 280.0, 100.0), 300.0, "a group below the top does not stick");
+
+        let (_root, list) = list_view(3);
+        let panel = ItemsControl::items_panel_root(&list).expect("panel");
+        assert!(uses_sticky_headers(&panel), "vertical, Top placement, AreStickyGroupHeadersEnabled");
+        let first = Border::create();
+        let second = Border::create();
+        // Group 0: header 0..20, items to 300 (bottom estimated until group 1's header is
+        // configured). Group 1: header at 300.
+        configure_sticky_header(&panel, &first, 0, RectF { x: 0.0, y: 0.0, width: 200.0, height: 20.0 }, None);
+        configure_sticky_header(&panel, &second, 1, RectF { x: 0.0, y: 300.0, width: 200.0, height: 20.0 }, Some(600.0));
+
+        update_sticky_headers(&panel, 100.0);
+        assert_eq!(sticky_offset(&first), 100.0, "the first group's header sticks");
+        assert_eq!(sticky_offset(&second), 0.0, "the next header stays with its group");
+        let Value::Object(transform) = first.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) else {
+            panic!("the sticky header is translated");
+        };
+        assert_eq!(transform.get_value(PropertyIndex(PROP_TRANSLATETRANSFORM_Y)), Value::F64(100.0));
+
+        update_sticky_headers(&panel, 290.0);
+        assert_eq!(sticky_offset(&first), 280.0, "the next group pushes the header up");
+        update_sticky_headers(&panel, 400.0);
+        assert_eq!(sticky_offset(&second), 100.0, "the second header takes over");
+        update_sticky_headers(&panel, 0.0);
+        assert_eq!(sticky_offset(&first), 0.0, "scrolled back: unstuck");
+        assert_eq!(sticky_offset(&second), 0.0);
+
+        panel
+            .set_value(PropertyIndex(PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED), Value::Bool(false))
+            .expect("AreStickyGroupHeadersEnabled");
+        update_sticky_headers(&panel, 100.0);
+        assert_eq!(sticky_offset(&first), 0.0, "disabled sticky headers stay in place");
+        remove_sticky_header(&first);
+        assert_eq!(sticky_offset(&first), 0.0);
+    }
+
+    thread_local! {
+        static CCC: RefCell<Vec<(i32, u32, bool)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn record_phase(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut ContainerContentChangingEventArgs) {
+        CCC.with(|log| log.borrow_mut().push((args.item_index(), args.phase(), args.in_recycle_queue())));
+    }
+
+    extern "C" fn record_ccc(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let Some(args) = args.payload_mut::<ContainerContentChangingEventArgs>() else {
+            return;
+        };
+        CCC.with(|log| log.borrow_mut().push((args.item_index(), args.phase(), args.in_recycle_queue())));
+        if !args.in_recycle_queue() {
+            args.register_update_callback(record_phase, std::ptr::null_mut());
+        }
+    }
+
+    fn take_ccc() -> Vec<(i32, u32, bool)> {
+        CCC.with(|log| std::mem::take(&mut *log.borrow_mut()))
+    }
+
+    #[test]
+    fn container_content_changing_fires_with_phase_and_index() {
+        assert_eq!(
+            container_content_changing_order([0, 3, 6, 9], true),
+            vec![3, 4, 5, 6, 7, 8, 9, 2, 1, 0],
+            "visible first, then the forward cache, then back toward the start"
+        );
+        assert_eq!(container_content_changing_order([0, 3, 6, 9], false), vec![6, 5, 4, 3, 2, 1, 0, 7, 8, 9]);
+        assert!(container_content_changing_order([-1; 4], true).is_empty());
+
+        let root = window();
+        let list = ListView::create();
+        UIElement::add_handler(
+            &list,
+            EventIndex(EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING),
+            record_ccc,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        take_ccc();
+        let items = ItemsControl::items(&list);
+        for index in 0..3 {
+            ItemCollection::append(&items, text(&format!("item {index}")));
+        }
+        let style = item_style(TypeIndex(TYPE_LISTVIEWITEM), item_border_template);
+        ItemsControl::set_item_container_style(&list, Some(&style)).expect("ItemContainerStyle");
+        set_size(&list, 200.0, 200.0);
+        set_top_left(&list);
+        root.set_content(&list);
+        root.layout().expect("layout");
+
+        let mut phase0 = take_ccc();
+        phase0.sort_unstable();
+        assert_eq!(phase0, vec![(0, 0, false), (1, 0, false), (2, 0, false)], "phase 0 for each prepared container");
+
+        process_pending_phases();
+        assert_eq!(
+            take_ccc(),
+            vec![(0, 1, false), (1, 1, false), (2, 1, false)],
+            "the registered callbacks run with phase 1 in the panel's order"
+        );
+
+        ItemCollection::clear(&items);
+        root.layout().expect("layout");
+        let recycled = take_ccc();
+        assert!(!recycled.is_empty() && recycled.iter().all(|(_, _, in_recycle)| *in_recycle), "{recycled:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Grouping (08-08 Task 3): CollectionViewSource, grouped ListView data, GroupStyle.
+// ---------------------------------------------------------------------------------------------
+
+mod grouping {
+    use super::*;
+    use uno_element::selectors::collection_view_source::{CollectionViewGroup, CollectionViewSource};
+    use uno_element::{DataTemplate, GroupStyle, ItemsStackPanel};
+    use uno_types::RectF;
+
+    thread_local! {
+        static TEMPLATE_COUNT: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn counting_border(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        TEMPLATE_COUNT.with(|count| count.set(count.get() + 1));
+        Border::create()
+    }
+
+    /// `new ItemsControl { ItemsPanelRoot = new StackPanel(), ItemTemplate = <counting> }`.
+    fn counting_items_control() -> Strong<DependencyObject> {
+        TEMPLATE_COUNT.with(|count| count.set(0));
+        let sut = ItemsControl::create();
+        ItemsControl::set_item_template(&sut, Some(&DataTemplate::create(TemplateFactory::new(counting_border))))
+            .expect("ItemTemplate");
+        UIElement::measure(&sut, SizeF { width: 300.0, height: 300.0 });
+        sut
+    }
+
+    fn count() -> u32 {
+        TEMPLATE_COUNT.with(Cell::get)
+    }
+
+    fn collection(values: &[Value]) -> Strong<DependencyObject> {
+        let collection = ItemCollection::create();
+        for value in values {
+            ItemCollection::append(&collection, value.clone());
+        }
+        collection
+    }
+
+    #[test]
+    fn when_collection_view_source() {
+        // Given_ItemsControl.cs: When_CollectionViewSource
+        let sut = counting_items_control();
+        let cvs = activate("Microsoft.UI.Xaml.Data.CollectionViewSource").expect("CollectionViewSource activates");
+        ItemsControl::set_items_source(&sut, Value::Object(cvs.clone())).expect("ItemsSource = cvs");
+        assert_eq!(count(), 0);
+        CollectionViewSource::set_source(&cvs, Value::Object(collection(&[Value::I32(42)]))).expect("Source");
+        assert_eq!(count(), 1, "setting Source generates the item");
+    }
+
+    #[test]
+    fn when_grouped_collection_view_source() {
+        // Given_ItemsControl.cs: When_GroupedCollectionViewSource
+        let ungrouped = ["Arg", "Aought", "Crab", "Crump", "Dart", "Fish", "Flash", "Fork", "Lion", "Louse", "Lemur"];
+        let mut groups: Vec<(char, Vec<Value>)> = Vec::new();
+        for word in ungrouped {
+            let key = word.chars().next().expect("first letter");
+            match groups.iter_mut().find(|(group, _)| *group == key) {
+                Some((_, items)) => items.push(text(word)),
+                None => groups.push((key, vec![text(word)])),
+            }
+        }
+        let source = collection(&groups.iter().map(|(_, items)| Value::Object(collection(items))).collect::<Vec<_>>());
+        let cvs = CollectionViewSource::create();
+        CollectionViewSource::set_source(&cvs, Value::Object(source)).expect("Source");
+        CollectionViewSource::set_is_source_grouped(&cvs, true).expect("IsSourceGrouped");
+        let view = CollectionViewSource::view(&cvs);
+        let sut = counting_items_control();
+        ItemsControl::set_items_source(&sut, Value::Object(view)).expect("ItemsSource = cvs.View");
+        assert_eq!(count(), 11, "every group's items are generated");
+        assert_eq!(CollectionViewSource::groups(&cvs).len(), 5);
+    }
+
+    /// A ListView over a grouped CVS: groups "A" (2 items), "B" (empty) and "C" (3 items).
+    fn grouped_list_view() -> (TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Vec<Strong<DependencyObject>>) {
+        let group_items = vec![
+            collection(&[text("a1"), text("a2")]),
+            collection(&[]),
+            collection(&[text("c1"), text("c2"), text("c3")]),
+        ];
+        let source = collection(&group_items.iter().map(|items| Value::Object(items.clone())).collect::<Vec<_>>());
+        let cvs = CollectionViewSource::create();
+        CollectionViewSource::set_is_source_grouped(&cvs, true).expect("IsSourceGrouped");
+        CollectionViewSource::set_source(&cvs, Value::Object(source)).expect("Source");
+        let (root, list) = list_view_like_with("list", 0, |_| ItemsStackPanel::create(), TypeIndex(TYPE_LISTVIEWITEM));
+        ItemsControl::set_items_source(&list, Value::Object(cvs.clone())).expect("ItemsSource");
+        root.layout().expect("layout");
+        (root, list, cvs, group_items)
+    }
+
+    #[test]
+    fn list_view_groups_from_a_grouped_collection_view_source() {
+        let (root, list, _cvs, group_items) = grouped_list_view();
+        assert!(ItemsControl::is_grouping(&list), "a grouped source turns IsGrouping on");
+        assert_eq!(
+            selector::item_values(&list),
+            vec![text("a1"), text("a2"), text("c1"), text("c2"), text("c3")],
+            "the items are the groups' items in order"
+        );
+        let groups = ListViewBase::groups(&list);
+        assert_eq!(groups.iter().map(|group| (group.start, group.count)).collect::<Vec<_>>(), vec![(0, 2), (2, 0), (2, 3)]);
+        assert_eq!(ListViewBase::group_index_from_item_index(&list, 1), 0);
+        assert_eq!(ListViewBase::group_index_from_item_index(&list, 2), 2, "the empty group holds nothing");
+        assert_eq!(ListViewBase::group_index_from_item_index(&list, 9), -1);
+
+        // Group-aware selection: indices run over every group.
+        Selector::set_selected_index(&list, 3).expect("SelectedIndex");
+        assert_eq!(Selector::selected_item(&list), text("c2"));
+        assert!(UIElement::focus(&container_at(&list, 1), FocusState::Keyboard));
+        ListViewBase::set_single_selection_follows_focus(&list, true).expect("SingleSelectionFollowsFocus");
+        send(&root, &key_event(VK_DOWN, 0));
+        assert_eq!(Selector::selected_item(&list), text("c1"), "the keyboard crosses into the next non-empty group");
+
+        // A group's collection changing updates the view and the groups.
+        ItemCollection::append(&group_items[1], text("b1"));
+        assert_eq!(selector::item_values(&list)[2], text("b1"));
+        assert_eq!(ListViewBase::groups(&list)[1], CollectionViewGroup {
+            group: Value::Object(group_items[1].clone()),
+            start: 2,
+            count: 1,
+        });
+        assert_eq!(Selector::selected_item(&list), text("c1"), "the selection follows its item");
+
+        ItemsControl::set_items_source(&list, Value::Null).expect("ItemsSource");
+        assert!(!ItemsControl::is_grouping(&list), "no grouped source, no grouping");
+    }
+
+    #[test]
+    fn group_style_hides_empty_group_headers_only_when_asked() {
+        let (_root, list, _cvs, _) = grouped_list_view();
+        assert!(ListViewBase::group_style_for_group(&list, 0).is_none(), "no GroupStyle yet");
+        assert!(ListViewBase::is_group_header_visible(&list, 1), "an empty group keeps its header by default");
+        let style = GroupStyle::create();
+        GroupStyle::set_header_template(&style, Some(&DataTemplate::create(TemplateFactory::new(|_| Border::create()))))
+            .expect("HeaderTemplate");
+        uno_element::DependencyObjectCollection::append(&ItemsControl::group_style(&list), Value::Object(style.clone())).expect("GroupStyle");
+        assert!(ListViewBase::group_style_for_group(&list, 0).is_some_and(|found| found.ptr_eq(&style)));
+        assert!(GroupStyle::header_template(&style).is_some());
+        assert!(ListViewBase::is_group_header_visible(&list, 1));
+        GroupStyle::set_hides_if_empty(&style, true).expect("HidesIfEmpty");
+        assert!(!ListViewBase::is_group_header_visible(&list, 1), "HidesIfEmpty hides the empty group's header");
+        assert!(ListViewBase::is_group_header_visible(&list, 0));
+        assert!(ListViewBase::group_style_for_group(&list, 7).is_none());
+    }
+
+    #[test]
+    fn group_headers_configured_through_the_list_view_stick() {
+        let (_root, list, _cvs, _) = grouped_list_view();
+        let header = Border::create();
+        assert!(ListViewBase::configure_group_header(
+            &list,
+            &header,
+            0,
+            RectF { x: 0.0, y: 0.0, width: 200.0, height: 20.0 },
+            Some(100.0),
+        ));
+        let panel = ItemsControl::items_panel_root(&list).expect("panel");
+        uno_element::virtualization::modern_collection_base_panel_sticky_headers::update_sticky_headers(&panel, 50.0);
+        assert_eq!(
+            uno_element::virtualization::modern_collection_base_panel_sticky_headers::sticky_offset(&header),
+            50.0
+        );
+    }
 }

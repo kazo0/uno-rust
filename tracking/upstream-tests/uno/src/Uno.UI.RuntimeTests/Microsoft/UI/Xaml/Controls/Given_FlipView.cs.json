@@ -1,0 +1,56 @@
+{
+  "blob": "15d23762e07d6a1d004aeab64e3a9b01c8ab08e3",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_FlipView.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:asserts a RenderTargetBitmap screenshot pixel; uno-element tests have no raster capture (FlipView pixels are covered by the catalog goldens)",
+      "name": "When_Background_Color"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Decimal_Size"
+    },
+    {
+      "disposition": "n/a:loads the FlipView_TemplateSelectorPage XAML test page and finds TextBlocks by x:Name; needs the Uno XAML runtime-test page harness",
+      "name": "When_Flipview_DataTemplateSelector"
+    },
+    {
+      "disposition": "n/a:excluded on NativeWinUI because Uno's selector deselects before FlipView.OnItemsChanged; the WinUI behaviour (previous index kept, clamped to the count, FlipView_Partial.cpp:837-905) is asserted by flip_view_items_modified_keeps_previous_index_clamped",
+      "name": "When_Flipview_Items_Modified"
+    },
+    {
+      "disposition": "n/a:asserts RenderTargetBitmap screenshot colour bounds; uno-element tests have no raster capture (FlipView pixels are covered by the catalog goldens)",
+      "name": "When_Given_Infinite_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inline_Items_SelectedIndex"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Navigate_Skips_An_Item"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Observable_ItemsSource_And_Added"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScrollWheel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TouchFlick_Then_FlipOneItem"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TouchMoveLessThanHalfItem_Then_DoNotFlip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TouchMoveMoreThanHalfItem_Then_FlipOneItem"
+    }
+  ]
+}

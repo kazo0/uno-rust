@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-08:collection-view-source: ItemsControl bound to a CollectionViewSource; CollectionViewSource lands with ListView grouping",
+      "disposition": "ported",
       "name": "When_CollectionViewSource"
     },
     {
@@ -25,7 +25,7 @@
       "name": "When_EarlyItems"
     },
     {
-      "disposition": "awaiting:08-08:grouping: grouped CollectionViewSource (IsSourceGrouped) drives ItemsControl groups; lands with ListView grouping",
+      "disposition": "ported",
       "name": "When_GroupedCollectionViewSource"
     },
     {
