@@ -64,6 +64,7 @@ use crate::selectors::list_view_item::ListViewItem;
 use crate::selectors::selector::{self, SELECTOR_VTABLE};
 pub use crate::selectors::selector::ItemClickEventArgs;
 use crate::selectors::selector_item::is_selector_item;
+use crate::virtualization::modern_collection_base_panel_container_content_changing as container_content_changing;
 
 /// `ListViewSelectionMode.None`.
 pub const LIST_VIEW_SELECTION_MODE_NONE: i64 = 0;
@@ -142,6 +143,7 @@ fn prepare_container(
 ) {
     ItemsControl::prepare_container_for_item_override_default(control, container, item);
     selector::prepare_selector_container(control, container, item);
+    container_content_changing::on_container_prepared(control, container, item);
 }
 
 fn clear_container(
@@ -156,6 +158,7 @@ fn clear_container(
             Value::Bool(false),
         );
     }
+    container_content_changing::on_container_cleared(control, container, item);
 }
 
 fn list_view_base_property_changed(object: &DependencyObject, change: &PropertyChange) {

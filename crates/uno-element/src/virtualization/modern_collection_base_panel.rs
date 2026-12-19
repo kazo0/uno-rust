@@ -1131,6 +1131,9 @@ pub(crate) fn mcbp_arrange(element: &DependencyObject, final_rect: RectF) -> Siz
         }
     }
 
+    // `UpdateStickyHeaders` after the containers are arranged (StickyHeaders.cpp:128).
+    super::modern_collection_base_panel_sticky_headers::update_sticky_headers_from_window(&panel);
+
     // Our desired size is the estimated extent; stretch takes more when given.
     let desired = UIElement::desired_size(&panel);
     SizeF {

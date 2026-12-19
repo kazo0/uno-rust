@@ -1554,3 +1554,238 @@ mod flip_view {
         assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 0.0);
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// ModernCollectionBasePanel ListViewBase carry-over (08-08, Phase 7 D-23): reorder, keyboard
+// navigation targets, sticky group headers, ContainerContentChanging.
+// ---------------------------------------------------------------------------------------------
+
+mod mcbp_list_view_base {
+    use super::*;
+    use uno_element::virtualization::modern_collection_base_panel_container_content_changing::{
+        ContainerContentChangingEventArgs, container_content_changing_order, process_pending_phases,
+    };
+    use uno_element::virtualization::modern_collection_base_panel_interaction::{
+        KeyNavigationAction, KeyboardReorderDirection, ReorderError, TransitionContext,
+        child_transition_context, get_target_index_from_navigation_action, on_keyboard_reorder,
+        reorder_items_to, supports_key_navigation_action,
+    };
+    use uno_element::virtualization::modern_collection_base_panel_sticky_headers::{
+        configure_sticky_header, get_sticky_header_position_y, remove_sticky_header, sticky_offset,
+        update_sticky_headers, uses_sticky_headers,
+    };
+    use uno_element::ItemsStackPanel;
+    use uno_meta::tables::{
+        EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING, PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED,
+        PROP_TRANSLATETRANSFORM_Y, PROP_UIELEMENT_RENDERTRANSFORM,
+    };
+    use uno_types::RectF;
+
+    fn items_stack_panel_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        ItemsStackPanel::create()
+    }
+
+    fn list_view(count: usize) -> (TestRoot, Strong<DependencyObject>) {
+        list_view_like_with("list", count, items_stack_panel_recipe, TypeIndex(TYPE_LISTVIEWITEM))
+    }
+
+    fn values(control: &DependencyObject) -> Vec<Value> {
+        selector::item_values(control)
+    }
+
+    #[test]
+    fn keyboard_reorder_moves_the_item_and_raises_the_reorder_notification() {
+        let (root, list) = list_view(4);
+        assert_eq!(
+            on_keyboard_reorder(&list, 1, KeyboardReorderDirection::ToHigherIndex),
+            Err(ReorderError::ReorderDisabled),
+            "CanReorderItems gates the reorder"
+        );
+        ListViewBase::set_can_reorder_items(&list, true).expect("CanReorderItems");
+        Selector::set_selected_index(&list, 1).expect("SelectedIndex");
+        let host = ItemsControl::items_panel_root(&list).expect("panel");
+        assert_eq!(child_transition_context(&host), TransitionContext::None);
+
+        let new_index = on_keyboard_reorder(&list, 1, KeyboardReorderDirection::ToHigherIndex).expect("reorder");
+        assert_eq!(new_index, 2, "the focused item moved one position up the list");
+        assert_eq!(values(&list), vec![text("item 0"), text("item 2"), text("item 1"), text("item 3")]);
+        assert_eq!(Selector::selected_index(&list), 2, "the moved item stays selected");
+        assert_eq!(Selector::selected_item(&list), text("item 1"));
+        assert_eq!(child_transition_context(&host), TransitionContext::SingleReorderList, "NotifyOfItemsReordered(1)");
+
+        root.layout().expect("layout");
+        assert_eq!(on_keyboard_reorder(&list, 2, KeyboardReorderDirection::ToLowerIndex), Ok(1));
+        assert_eq!(values(&list), vec![text("item 0"), text("item 1"), text("item 2"), text("item 3")]);
+
+        let mut tracked = 0;
+        assert_eq!(reorder_items_to(&list, &[0, 1], 4, Some(&mut tracked)), Ok(2));
+        assert_eq!(values(&list), vec![text("item 2"), text("item 3"), text("item 0"), text("item 1")]);
+        assert_eq!(tracked, 2, "the tracked index follows its item");
+        assert_eq!(child_transition_context(&host), TransitionContext::MultipleReorderList);
+    }
+
+    #[test]
+    fn reorder_rejects_indices_outside_the_collection() {
+        let (_root, list) = list_view(3);
+        let before = values(&list);
+        assert_eq!(reorder_items_to(&list, &[5], 0, None), Err(ReorderError::SourceOutOfRange));
+        assert_eq!(reorder_items_to(&list, &[0], 9, None), Err(ReorderError::InsertOutOfRange));
+        assert_eq!(values(&list), before, "a refused reorder changes nothing");
+    }
+
+    #[test]
+    fn reorder_moves_items_in_the_items_source() {
+        let (_root, list) = list_view(0);
+        let source = ItemCollection::create();
+        for name in ["a", "b", "c"] {
+            ItemCollection::append(&source, text(name));
+        }
+        ItemsControl::set_items_source(&list, Value::Object(source.clone())).expect("ItemsSource");
+        assert_eq!(reorder_items_to(&list, &[2], 0, None), Ok(1));
+        assert_eq!(ItemCollection::get_at(&source, 0).expect("0"), text("c"), "the source vector is reordered");
+        assert_eq!(values(&list), vec![text("c"), text("a"), text("b")], "Items mirrors the source");
+    }
+
+    #[test]
+    fn navigation_targets_follow_the_arranged_containers() {
+        let (_root, list) = list_view(5);
+        assert!(supports_key_navigation_action(KeyNavigationAction::Next));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down, (0, 4)), (2, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up, (0, 4)), (0, true));
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 0, KeyNavigationAction::Up, (0, 4)),
+            (0, false),
+            "no wrap above the first item"
+        );
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Right, (0, 4)),
+            (2, false),
+            "a vertical list has nothing to the right"
+        );
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First, (0, 4)), (0, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last, (0, 4)), (4, true));
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Next, (0, 2)),
+            (2, true),
+            "PageDown goes to the last visible item first"
+        );
+        assert_eq!(
+            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Next, (0, 2)),
+            (4, true),
+            "then one page further"
+        );
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Previous, (2, 4)), (0, true));
+    }
+
+    #[test]
+    fn grouped_headers_stick_and_unstick() {
+        assert_eq!(get_sticky_header_position_y(0.0, 280.0, 100.0), 100.0, "stuck to the visible top");
+        assert_eq!(get_sticky_header_position_y(0.0, 280.0, 290.0), 280.0, "pushed up by the next group");
+        assert_eq!(get_sticky_header_position_y(300.0, 280.0, 100.0), 300.0, "a group below the top does not stick");
+
+        let (_root, list) = list_view(3);
+        let panel = ItemsControl::items_panel_root(&list).expect("panel");
+        assert!(uses_sticky_headers(&panel), "vertical, Top placement, AreStickyGroupHeadersEnabled");
+        let first = Border::create();
+        let second = Border::create();
+        // Group 0: header 0..20, items to 300 (bottom estimated until group 1's header is
+        // configured). Group 1: header at 300.
+        configure_sticky_header(&panel, &first, 0, RectF { x: 0.0, y: 0.0, width: 200.0, height: 20.0 }, None);
+        configure_sticky_header(&panel, &second, 1, RectF { x: 0.0, y: 300.0, width: 200.0, height: 20.0 }, Some(600.0));
+
+        update_sticky_headers(&panel, 100.0);
+        assert_eq!(sticky_offset(&first), 100.0, "the first group's header sticks");
+        assert_eq!(sticky_offset(&second), 0.0, "the next header stays with its group");
+        let Value::Object(transform) = first.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) else {
+            panic!("the sticky header is translated");
+        };
+        assert_eq!(transform.get_value(PropertyIndex(PROP_TRANSLATETRANSFORM_Y)), Value::F64(100.0));
+
+        update_sticky_headers(&panel, 290.0);
+        assert_eq!(sticky_offset(&first), 280.0, "the next group pushes the header up");
+        update_sticky_headers(&panel, 400.0);
+        assert_eq!(sticky_offset(&second), 100.0, "the second header takes over");
+        update_sticky_headers(&panel, 0.0);
+        assert_eq!(sticky_offset(&first), 0.0, "scrolled back: unstuck");
+        assert_eq!(sticky_offset(&second), 0.0);
+
+        panel
+            .set_value(PropertyIndex(PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED), Value::Bool(false))
+            .expect("AreStickyGroupHeadersEnabled");
+        update_sticky_headers(&panel, 100.0);
+        assert_eq!(sticky_offset(&first), 0.0, "disabled sticky headers stay in place");
+        remove_sticky_header(&first);
+        assert_eq!(sticky_offset(&first), 0.0);
+    }
+
+    thread_local! {
+        static CCC: RefCell<Vec<(i32, u32, bool)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn record_phase(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut ContainerContentChangingEventArgs) {
+        CCC.with(|log| log.borrow_mut().push((args.item_index(), args.phase(), args.in_recycle_queue())));
+    }
+
+    extern "C" fn record_ccc(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let Some(args) = args.payload_mut::<ContainerContentChangingEventArgs>() else {
+            return;
+        };
+        CCC.with(|log| log.borrow_mut().push((args.item_index(), args.phase(), args.in_recycle_queue())));
+        if !args.in_recycle_queue() {
+            args.register_update_callback(record_phase, std::ptr::null_mut());
+        }
+    }
+
+    fn take_ccc() -> Vec<(i32, u32, bool)> {
+        CCC.with(|log| std::mem::take(&mut *log.borrow_mut()))
+    }
+
+    #[test]
+    fn container_content_changing_fires_with_phase_and_index() {
+        assert_eq!(
+            container_content_changing_order([0, 3, 6, 9], true),
+            vec![3, 4, 5, 6, 7, 8, 9, 2, 1, 0],
+            "visible first, then the forward cache, then back toward the start"
+        );
+        assert_eq!(container_content_changing_order([0, 3, 6, 9], false), vec![6, 5, 4, 3, 2, 1, 0, 7, 8, 9]);
+        assert!(container_content_changing_order([-1; 4], true).is_empty());
+
+        let root = window();
+        let list = ListView::create();
+        UIElement::add_handler(
+            &list,
+            EventIndex(EVENT_LISTVIEWBASE_CONTAINERCONTENTCHANGING),
+            record_ccc,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        take_ccc();
+        let items = ItemsControl::items(&list);
+        for index in 0..3 {
+            ItemCollection::append(&items, text(&format!("item {index}")));
+        }
+        let style = item_style(TypeIndex(TYPE_LISTVIEWITEM), item_border_template);
+        ItemsControl::set_item_container_style(&list, Some(&style)).expect("ItemContainerStyle");
+        set_size(&list, 200.0, 200.0);
+        set_top_left(&list);
+        root.set_content(&list);
+        root.layout().expect("layout");
+
+        let mut phase0 = take_ccc();
+        phase0.sort_unstable();
+        assert_eq!(phase0, vec![(0, 0, false), (1, 0, false), (2, 0, false)], "phase 0 for each prepared container");
+
+        process_pending_phases();
+        assert_eq!(
+            take_ccc(),
+            vec![(0, 1, false), (1, 1, false), (2, 1, false)],
+            "the registered callbacks run with phase 1 in the panel's order"
+        );
+
+        ItemCollection::clear(&items);
+        root.layout().expect("layout");
+        let recycled = take_ccc();
+        assert!(!recycled.is_empty() && recycled.iter().all(|(_, _, in_recycle)| *in_recycle), "{recycled:?}");
+    }
+}
