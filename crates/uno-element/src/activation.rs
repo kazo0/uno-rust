@@ -326,6 +326,7 @@ pub fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
         .or_else(|| search_vtables(crate::text_editing::vtables(), type_index))
         .or_else(|| search_vtables(crate::selectors::vtables(), type_index))
         .or_else(|| search_vtables(crate::dropdowns::vtables(), type_index))
+        .or_else(|| search_vtables(crate::dialogs::vtables(), type_index))
         .or_else(|| search_vtables(crate::commands::vtables(), type_index))
         .or_else(|| search_vtables(crate::layout_controls::vtables(), type_index))
         .or_else(|| search_vtables(crate::tabs::vtables(), type_index))

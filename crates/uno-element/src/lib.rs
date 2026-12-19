@@ -32,6 +32,7 @@ pub mod control_template;
 pub mod data_template;
 pub mod data_template_selector;
 pub mod dependency_object_collection;
+pub mod dialogs;
 pub mod direct_manipulation;
 pub mod documents;
 pub mod double_collection;

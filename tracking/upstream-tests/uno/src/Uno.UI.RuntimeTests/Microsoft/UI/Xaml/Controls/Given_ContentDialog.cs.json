@@ -1,0 +1,80 @@
+{
+  "blob": "c8c43fecfead18fa5bd8146aa8047333a5a78158",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentDialog.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:needs TestServices.Utilities.InjectBackButtonPress; the port has no back-button host seam",
+      "name": "When_BackButton_Closes_ContentDialog"
+    },
+    {
+      "disposition": "n/a:[Ignore] upstream (#17984); needs SystemNavigationManager back requests the port has no host seam for",
+      "name": "When_BackButton_Pressed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Button_Click"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CloseDeferred"
+    },
+    {
+      "disposition": "n/a:asserts the Fluent DefaultButtonStyle foreground color under ThemeHelper.UseApplicationLightTheme; the DefaultButtonStates switch is asserted by when_initial_focus_with_default_button_set",
+      "name": "When_DefaultButton_Not_Set"
+    },
+    {
+      "disposition": "n/a:asserts the Fluent AccentButtonStyle foreground color the PrimaryAsDefaultButton setter applies; the state switch is asserted by when_initial_focus_with_default_button_set",
+      "name": "When_DefaultButton_Set"
+    },
+    {
+      "disposition": "n/a:asserts the Fluent FullDialogSizing layout of BackgroundElement (>400 px); the state switch is asserted by when_not_full_size_desired and the Fluent DialogSizingStates by contract/ContentDialog.json",
+      "name": "When_FullSizeDesired"
+    },
+    {
+      "disposition": "n/a:ignored on Skia upstream (#15981); needs ScreenHelper.OverrideVisibleBounds",
+      "name": "When_Has_VisibleBounds_LayoutRoot_Respects_VisibleBounds"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Hide_In_Click"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Initial_Focus_With_DefaultButton_Not_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Initial_Focus_With_DefaultButton_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Initial_Focus_With_Focusable_Content"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Not_FullSizeDesired"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Popup_Closed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Press_Should_Not_Lose_Focus"
+    },
+    {
+      "disposition": "n/a:[Ignore] upstream; needs a software keyboard InputPane",
+      "name": "When_Soft_Keyboard_And_VisibleBounds"
+    },
+    {
+      "disposition": "n/a:needs ScreenHelper.OverrideVisibleBounds (visible-bounds override) which the port has no host seam for",
+      "name": "When_Uncapped_FullSizeDesired"
+    },
+    {
+      "disposition": "n/a:needs a second Window and AppWindow.Resize (multiple windows)",
+      "name": "When_Window_Resized"
+    }
+  ]
+}

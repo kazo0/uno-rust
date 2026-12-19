@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-12:ContentDialog not ported",
+      "disposition": "ported",
       "name": "ValidateContentDialogPreventsBackgroundAcceleratorInvoke"
     },
     {
@@ -121,7 +121,7 @@
       "name": "ValidateProcessKeyboardAcceleratorsEventBehaviorForControls"
     },
     {
-      "disposition": "awaiting:08-12:TextBox and ContentDialog not ported",
+      "disposition": "ported",
       "name": "ValidateTextBoxInContentDialogReceivesInput"
     },
     {

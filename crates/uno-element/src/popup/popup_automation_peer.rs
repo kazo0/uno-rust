@@ -10,8 +10,8 @@
 //!
 //! - `GetPatternCore` (:23-55) returns the peer itself for `PatternInterface.Window` when
 //!   `Popup::GetShouldUIAPeerExposeWindowPattern` (Popup_Partial.cpp:916-931) holds:
-//!   `IsLightDismissEnabled || IsContentDialog || IsSubMenu`. The port has no content dialog or
-//!   sub-menu popups yet, so only `IsLightDismissEnabled` decides.
+//!   `IsLightDismissEnabled || IsContentDialog || IsSubMenu`. The port has no sub-menu popup
+//!   flag, so `IsLightDismissEnabled` and `IsContentDialog` decide.
 //! - `GetClassNameCore` is `"Popup"`, `GetNameCore` falls back to the `UIA_POPUP_NAME` resource
 //!   ("Popup"), and the control type is `Window` (:57-92).
 //! - Window pattern (:94-230): `IsModal`, `IsTopmost` and `InteractionState` read `IsOpen`
@@ -81,7 +81,9 @@ static POPUP_AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
 /// `GetPatternCore` (:23-55).
 fn get_pattern_core(peer: &Peer, pattern: i64) -> AutomationResult<Option<Peer>> {
     let owner = FrameworkElementAutomationPeer::owner(peer)?;
-    if pattern == PATTERN_WINDOW && popup::is_light_dismiss_enabled(&owner) {
+    if pattern == PATTERN_WINDOW
+        && (popup::is_light_dismiss_enabled(&owner) || popup::is_content_dialog(&owner))
+    {
         return Ok(Some(peer.clone()));
     }
     Ok(None)
