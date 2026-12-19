@@ -27,6 +27,8 @@
 //! existing history untouched (the whole state is parsed before anything is applied). No
 //! indexing or unwrapping can panic.
 
+use std::cell::RefCell;
+
 use uno_base::Strong;
 use uno_meta::metadata_api::{
     PropertyIndex, TypeIndex, is_assignable_from, type_by_name, type_info,
@@ -35,7 +37,7 @@ use uno_meta::tables::{PROP_FRAME_BACKSTACKDEPTH, TYPE_NAVIGATIONTRANSITIONINFO,
 use uno_props::{DependencyObject, Value};
 
 use crate::activation::activate_type;
-use crate::navigation::frame::frame_data;
+use crate::navigation::frame::{FrameData, frame_data};
 use crate::navigation::page_stack_entry::PageStackEntry;
 use crate::navigation::page_stack_entry_tracker_collection::PageStackEntryTrackerCollection;
 use crate::navigation::{NavigationError, NavigationMode};
@@ -74,14 +76,22 @@ impl NavigationHistory {
 
     /// `NavigationHistory::ClearNavigationHistory` (NavigationHistory.cpp:52-72): clears the
     /// frame pointers on removed entries, empties both stacks and resets the pending state.
-    pub(crate) fn clear(&mut self, _frame: &DependencyObject) {
-        PageStackEntryTrackerCollection::clear_internal(&self.back_stack);
-        PageStackEntryTrackerCollection::clear_internal(&self.forward_stack);
-        self.current_entry = None;
-        self.pending_entry = None;
-        self.is_navigation_pending = false;
-        self.is_set_navigation_state_pending = false;
-        self.navigation_mode = NavigationMode::New;
+    /// The stacks raise `VectorChanged` to outside observers, so they are cleared with no
+    /// `FrameData` borrow held, and the displaced entries drop after the borrow ends (ADR 0003).
+    pub(crate) fn clear(data: &RefCell<FrameData>) {
+        let (back_stack, forward_stack) = {
+            let data = data.borrow();
+            (data.history.back_stack.clone(), data.history.forward_stack.clone())
+        };
+        PageStackEntryTrackerCollection::clear_internal(&back_stack);
+        PageStackEntryTrackerCollection::clear_internal(&forward_stack);
+        let _displaced = {
+            let history = &mut data.borrow_mut().history;
+            history.is_navigation_pending = false;
+            history.is_set_navigation_state_pending = false;
+            history.navigation_mode = NavigationMode::New;
+            (history.current_entry.take(), history.pending_entry.take())
+        };
     }
 
     /// `NavigationHistory::NavigatePrevious` (NavigationHistory.cpp:110-129).
@@ -418,19 +428,24 @@ pub(crate) fn parse_and_apply(
     }
 
     let data = frame_data(frame).ok_or(NavigationError::InvalidState)?;
-    let back_depth = {
-        let mut data = data.borrow_mut();
-        data.history.clear(frame);
-        for entry in &back_entries {
-            PageStackEntryTrackerCollection::append_internal(&data.history.back_stack, entry);
-        }
-        for entry in &forward_entries {
-            PageStackEntryTrackerCollection::append_internal(&data.history.forward_stack, entry);
-        }
-        data.history.current_entry = current_entry;
-        data.history.is_set_navigation_state_pending = !suppress_navigate;
-        PageStackEntryTrackerCollection::size(&data.history.back_stack)
+    // No FrameData borrow is held while the stacks notify their observers (ADR 0003).
+    NavigationHistory::clear(&data);
+    let (back_stack, forward_stack) = {
+        let data = data.borrow();
+        (data.history.back_stack.clone(), data.history.forward_stack.clone())
     };
+    for entry in &back_entries {
+        PageStackEntryTrackerCollection::append_internal(&back_stack, entry);
+    }
+    for entry in &forward_entries {
+        PageStackEntryTrackerCollection::append_internal(&forward_stack, entry);
+    }
+    let _old_current = {
+        let mut data = data.borrow_mut();
+        data.history.is_set_navigation_state_pending = !suppress_navigate;
+        std::mem::replace(&mut data.history.current_entry, current_entry)
+    };
+    let back_depth = PageStackEntryTrackerCollection::size(&back_stack);
     frame
         .set_value(PropertyIndex(PROP_FRAME_BACKSTACKDEPTH), Value::I32(back_depth as i32))
         .map_err(NavigationError::Property)?;

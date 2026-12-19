@@ -1145,6 +1145,58 @@ fn when_set_navigation_state_suppressed_clears_content() {
     assert!(!Frame::can_go_back(&restored));
 }
 
+thread_local! {
+    static STACK_OBSERVER_FRAME: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static STACK_OBSERVER_READS: Cell<u32> = const { Cell::new(0) };
+    static STACK_OBSERVER_PANICKED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A `VectorChanged` observer on a frame stack that reads frame state, as a binding or an
+/// ItemsControl bound to `Frame.BackStack` would. A held `FrameData` borrow makes these panic.
+extern "C" fn read_frame_on_stack_changed(_ctx: *mut c_void, _change: uno_element::CollectionChange, _index: u32) {
+    let Some(frame) = STACK_OBSERVER_FRAME.with(|frame| frame.borrow().clone()) else {
+        return;
+    };
+    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = Frame::source_page_type(&frame);
+        let _ = Frame::current_source_page_type(&frame);
+    }));
+    if read.is_err() {
+        STACK_OBSERVER_PANICKED.with(|flag| flag.set(true));
+    }
+    STACK_OBSERVER_READS.with(|reads| reads.set(reads.get() + 1));
+}
+
+/// WR-01 regression: commit_navigation and SetNavigationState mutate the back/forward stacks
+/// with no `FrameData` borrow held, so a `VectorChanged` observer can read the frame (ADR 0003).
+#[test]
+fn when_stack_observer_reads_frame_during_navigation() {
+    reset();
+    let page_a = register_page_subclass("Uno.Element.FrameTests.ObserverA", &NO_OVERRIDES);
+    let page_b = register_page_subclass("Uno.Element.FrameTests.ObserverB", &NO_OVERRIDES);
+    let frame = Frame::create();
+    for stack in [Frame::back_stack(&frame).expect("back"), Frame::forward_stack(&frame).expect("forward")] {
+        let source = stack.class().find_collection().and_then(|hook| hook(&stack)).expect("collection source");
+        source.add_vector_changed(read_frame_on_stack_changed, std::ptr::null_mut());
+    }
+    STACK_OBSERVER_FRAME.with(|slot| *slot.borrow_mut() = Some(frame.clone()));
+    STACK_OBSERVER_READS.with(|reads| reads.set(0));
+    STACK_OBSERVER_PANICKED.with(|flag| flag.set(false));
+
+    Frame::navigate(&frame, page_a, None).expect("a");
+    Frame::navigate(&frame, page_b, None).expect("b");
+    Frame::go_back(&frame).expect("back");
+    Frame::go_forward(&frame).expect("forward");
+    let state = Frame::get_navigation_state(&frame).expect("state");
+    Frame::set_navigation_state(&frame, &state).expect("restore");
+
+    STACK_OBSERVER_FRAME.with(|slot| *slot.borrow_mut() = None);
+    assert!(STACK_OBSERVER_READS.with(Cell::get) >= 6, "observers ran for each stack mutation");
+    assert!(!STACK_OBSERVER_PANICKED.with(Cell::get), "an observer hit a held FrameData borrow");
+    assert_eq!(frame_stack_sizes(&frame), (1, 0));
+    assert_eq!(Frame::source_page_type(&frame), Some(page_b));
+}
+
 #[test]
 fn when_get_navigation_state_rejects_unsupported_parameter() {
     reset();

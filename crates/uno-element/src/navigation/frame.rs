@@ -858,39 +858,46 @@ fn commit_navigation(frame: &Strong<DependencyObject>) -> Result<(), NavigationE
         .set_value(PropertyIndex(PROP_FRAME_CANGOFORWARD), Value::Bool(new_can_go_forward))
         .map_err(NavigationError::Property)?;
 
-    let back_depth = {
+    // The stacks raise VectorChanged to outside observers (bindings, an ItemsControl bound to
+    // BackStack, app handlers), so they are mutated with no FrameData borrow held (ADR 0003).
+    let (back_stack, forward_stack, current) = {
         let mut data = data.borrow_mut();
         data.source_page_type = new_source;
         data.current_source_page_type = new_source;
-        let history = &mut data.history;
-        let current = history.current_entry.clone();
-        match mode {
-            NavigationMode::New => {
-                if let Some(current) = &current {
-                    PageStackEntryTrackerCollection::append_internal(&history.back_stack, current);
-                }
-                history.is_navigation_pending = false;
-                PageStackEntryTrackerCollection::clear_internal(&history.forward_stack);
+        let history = &data.history;
+        (history.back_stack.clone(), history.forward_stack.clone(), history.current_entry.clone())
+    };
+    match mode {
+        NavigationMode::New => {
+            if let Some(current) = &current {
+                PageStackEntryTrackerCollection::append_internal(&back_stack, current);
             }
-            NavigationMode::Back => {
-                if let Some(current) = &current {
-                    PageStackEntryTrackerCollection::append_internal(&history.forward_stack, current);
-                }
-                PageStackEntryTrackerCollection::remove_at_end_internal(&history.back_stack);
-            }
-            NavigationMode::Forward => {
-                if let Some(current) = &current {
-                    PageStackEntryTrackerCollection::append_internal(&history.back_stack, current);
-                }
-                PageStackEntryTrackerCollection::remove_at_end_internal(&history.forward_stack);
-            }
-            NavigationMode::Refresh => {}
+            data.borrow_mut().history.is_navigation_pending = false;
+            PageStackEntryTrackerCollection::clear_internal(&forward_stack);
         }
-        history.current_entry = Some(pending);
+        NavigationMode::Back => {
+            if let Some(current) = &current {
+                PageStackEntryTrackerCollection::append_internal(&forward_stack, current);
+            }
+            PageStackEntryTrackerCollection::remove_at_end_internal(&back_stack);
+        }
+        NavigationMode::Forward => {
+            if let Some(current) = &current {
+                PageStackEntryTrackerCollection::append_internal(&back_stack, current);
+            }
+            PageStackEntryTrackerCollection::remove_at_end_internal(&forward_stack);
+        }
+        NavigationMode::Refresh => {}
+    }
+    // The displaced entry drops after the borrow ends.
+    let _old_current = {
+        let mut data = data.borrow_mut();
+        let history = &mut data.history;
         history.pending_entry = None;
         history.is_navigation_pending = false;
-        PageStackEntryTrackerCollection::size(&history.back_stack)
+        history.current_entry.replace(pending)
     };
+    let back_depth = PageStackEntryTrackerCollection::size(&back_stack);
     frame
         .set_value(PropertyIndex(PROP_FRAME_BACKSTACKDEPTH), Value::I32(back_depth as i32))
         .map_err(NavigationError::Property)?;
