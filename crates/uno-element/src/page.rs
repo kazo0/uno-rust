@@ -18,16 +18,24 @@
 //! Page keeps no automation peer (`Page_Partial.cpp` has no `OnCreateAutomationPeer`; the
 //! `on_create_automation_peer` slot stays empty).
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_PAGE_FRAME, PROP_PAGE_NAVIGATIONCACHEMODE, PROP_USERCONTROL_CONTENT, TYPE_PAGE,
+    EVENT_FRAMEWORKELEMENT_LOADED, PROP_PAGE_FRAME, PROP_PAGE_NAVIGATIONCACHEMODE,
+    PROP_USERCONTROL_CONTENT, TYPE_PAGE,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::content_control::validate_content;
 use crate::control::{ControlData, create_control_with};
+use crate::event_manager::add_handler_record;
+use crate::focus_events::FocusState;
+use crate::focus_manager::FocusManager;
+use crate::focus_properties;
 use crate::framework_element::framework_element_validate_set;
+use crate::routed_event::EventIndex;
+use crate::routed_event_args::RoutedEventArgs;
+use crate::ui_element::UIElement;
 use crate::namescope::ensure_name_scope;
 use crate::navigation::{NavigatingCancelEventArgs, NavigationEventArgs};
 use crate::user_control::USER_CONTROL_VTABLE;
@@ -87,8 +95,46 @@ pub(crate) fn create_page_with(
     object.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(PageData::default()));
     });
+    // `Page::PrepareState` (Page_Partial.cpp:59-77) registers the class Loaded handler; Uno's
+    // `Page.OnLoaded` (Page.mux.cs:29-72) gives a focused window's new page default focus.
+    add_handler_record(
+        &object,
+        EventIndex(EVENT_FRAMEWORKELEMENT_LOADED),
+        page_on_loaded,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
     ensure_name_scope(&object);
     object
+}
+
+/// Uno's `Page.OnLoaded` default focus (Page.mux.cs:29-72): when the window is active and no
+/// element has focus, focus the page itself if focusable, else the page's first focusable
+/// element. This is what makes a freshly navigated page take focus after the old page's focused
+/// element leaves the tree (`Given_FocusManager.When_Page_Navigates_Focus_Without_Outer_Wrapper`).
+extern "C" fn page_on_loaded(
+    _ctx: *mut std::ffi::c_void,
+    page: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let Some(page_strong) = Weak::from_ref(page).upgrade() else {
+        return;
+    };
+    let Some(root) = UIElement::xaml_root(&page_strong) else {
+        return;
+    };
+    let activated = root.state().input_state().borrow().activated;
+    if !activated || FocusManager::get_focused_element(&root).is_some() {
+        return;
+    }
+    if focus_properties::is_focusable(page) {
+        let _ = UIElement::focus(&page_strong, FocusState::Programmatic);
+        return;
+    }
+    if let Some(candidate) = focus_properties::first_focusable_element(&page_strong) {
+        let _ = UIElement::focus(&candidate, FocusState::Programmatic);
+    }
 }
 
 fn create_page(type_index: TypeIndex) -> Strong<DependencyObject> {

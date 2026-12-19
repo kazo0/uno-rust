@@ -19,6 +19,7 @@ pub mod page_stack_entry;
 pub mod page_stack_entry_tracker_collection;
 
 pub use frame::{Frame, NavigationError};
+pub use navigation_history::MAX_NAVIGATION_STATE_BYTES;
 pub use page_stack_entry::PageStackEntry;
 pub use page_stack_entry_tracker_collection::PageStackEntryTrackerCollection;
 

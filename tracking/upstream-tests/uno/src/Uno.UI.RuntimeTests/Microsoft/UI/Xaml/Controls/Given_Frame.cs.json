@@ -1,0 +1,72 @@
+{
+  "blob": "1f4d3a80ce9c3374947e8f75c2f4f5172c40b70b",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Frame.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_BackStack_Then_Go_Back"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Content_Changes_Page"
+    },
+    {
+      "disposition": "n/a:managed-exceptions-not-modelled-in-the-rust-api; page overrides return void",
+      "name": "When_Exception_In_OnNavigatedTo"
+    },
+    {
+      "disposition": "n/a:managed-exceptions-not-modelled-in-the-rust-api; handled NavigationFailed covered by when_navigation_failed_handled_restores_content",
+      "name": "When_Exception_In_OnNavigatedTo_And_NavigationFailed_Handled"
+    },
+    {
+      "disposition": "n/a:managed-exceptions-not-modelled-in-the-rust-api; activation failures return NavigationError",
+      "name": "When_Exception_In_Page_Ctor"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsNavigationStackEnabled_Can_Enable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsNavigationStackEnabled_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsNavigationStackEnabled_False_After_Start"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NavigatingBetweenPages"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Navigating_Cancels"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Page_Ctor_Navigates"
+    },
+    {
+      "disposition": "n/a:no-async-yield-in-the-synchronous-rust-core; loaded-handler navigation covered by when_page_loaded_navigates_without_yield",
+      "name": "When_Page_Loaded_Navigates_With_Yield"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Page_Loaded_Navigates_Without_Yield"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SourcePageType_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SourcePageType_Set_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tracking_SourcePageType"
+    }
+  ]
+}

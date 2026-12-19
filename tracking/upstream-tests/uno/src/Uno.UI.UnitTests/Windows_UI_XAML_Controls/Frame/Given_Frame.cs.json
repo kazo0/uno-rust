@@ -1,0 +1,56 @@
+{
+  "blob": "77e0574af1fa60cc151bd87f23f68a332ab716ad",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/Frame/Given_Frame.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Content_Changes_Page"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Created_Has_No_History"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsNavigationStackEnabled_Can_Enable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsNavigationStackEnabled_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsNavigationStackEnabled_False_After_Start"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Navigated_Once_Cannot_Go_Forward"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NavigatingBetweenPages"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Navigating_Cancels"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RemovedPage"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SourcePageType_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SourcePageType_Set_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tracking_SourcePageType"
+    }
+  ]
+}

@@ -9,6 +9,8 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Frame/Frame.partial.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Frame
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/Frame/Given_Frame.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Frame.cs
 //!
 //! `Frame` derives `ContentControl`. `Frame::navigate` validates that the type is assignable to
 //! `Page`, activates it through `activation::activate_type` (a host-registered foreign subclass

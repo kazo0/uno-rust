@@ -15,19 +15,23 @@ use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
 use uno_element::automation::{FrameworkElementAutomationPeer, window_root_children};
+use uno_element::navigation::MAX_NAVIGATION_STATE_BYTES;
 use uno_element::{
-    ContentControl, EventIndex, Frame, NavigatingCancelEventArgs, NavigationError,
-    NavigationEventArgs, NavigationFailedEventArgs, Page, PageOverrides, PageStackEntry,
-    PageStackEntryTrackerCollection, Panel, RoutedEventArgs, UIElement, UserControl,
-    activate_type, register_foreign_vtable,
+    Border, Button, ContentControl, EventIndex, FocusManager, FocusState, Frame,
+    GettingFocusEventArgs, NavigatingCancelEventArgs, NavigationError, NavigationEventArgs,
+    NavigationFailedEventArgs, NavigationTransitionInfo, Page, PageOverrides, PageStackEntry,
+    PageStackEntryTrackerCollection, Panel, RoutedEventArgs, StackPanel, UIElement,
+    UIElementCollection, UserControl, activate_type, register_foreign_vtable, window_input,
 };
 use uno_meta::dynamic_metadata::register_type;
-use uno_meta::metadata_api::TypeIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_FRAME_NAVIGATED, EVENT_FRAME_NAVIGATING, EVENT_FRAME_NAVIGATIONFAILED,
-    EVENT_FRAME_NAVIGATIONSTOPPED, TYPE_CONTENTCONTROL, TYPE_PAGE, TYPE_PANEL,
+    EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAME_NAVIGATED,
+    EVENT_FRAME_NAVIGATING, EVENT_FRAME_NAVIGATIONFAILED, EVENT_FRAME_NAVIGATIONSTOPPED,
+    PROP_FRAMEWORKELEMENT_NAME, TYPE_CONTENTCONTROL, TYPE_PAGE, TYPE_PANEL,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyError, Value};
+use uno_host::input_event::{InputEvent, InputKind};
 use uno_types::SizeF;
 
 thread_local! {
@@ -37,6 +41,14 @@ thread_local! {
     static REENTRANT_TARGET: Cell<u32> = const { Cell::new(0) };
     static REENTRANT_IGNORED: Cell<bool> = const { Cell::new(false) };
     static THIEF: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static FOCUS_SEQUENCE: RefCell<Vec<Option<String>>> = const { RefCell::new(Vec::new()) };
+    static FIRST_PAGE_FIRST_BUTTON: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static SECOND_PAGE_FIRST_BUTTON: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static CTOR_FRAME: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static CTOR_SECOND: Cell<u32> = const { Cell::new(0) };
+    static CTOR_IGNORED: Cell<bool> = const { Cell::new(false) };
+    static LOADED_FRAME: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    static LOADED_TARGET: Cell<u32> = const { Cell::new(0) };
 }
 
 fn reset() {
@@ -46,6 +58,14 @@ fn reset() {
     REENTRANT_TARGET.with(|target| target.set(0));
     REENTRANT_IGNORED.with(|flag| flag.set(false));
     THIEF.with(|thief| *thief.borrow_mut() = None);
+    FOCUS_SEQUENCE.with(|sequence| sequence.borrow_mut().clear());
+    FIRST_PAGE_FIRST_BUTTON.with(|slot| *slot.borrow_mut() = None);
+    SECOND_PAGE_FIRST_BUTTON.with(|slot| *slot.borrow_mut() = None);
+    CTOR_FRAME.with(|slot| *slot.borrow_mut() = None);
+    CTOR_SECOND.with(|slot| slot.set(0));
+    CTOR_IGNORED.with(|flag| flag.set(false));
+    LOADED_FRAME.with(|slot| *slot.borrow_mut() = None);
+    LOADED_TARGET.with(|slot| slot.set(0));
 }
 
 fn log(message: impl Into<String>) {
@@ -965,4 +985,423 @@ fn when_navigate_rejects_non_page_types() {
         Err(NavigationError::UnknownType)
     );
     assert!(matches!(Frame::content(&frame), Value::Null));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 3: navigation state round-trip, bounded parser and the ported FocusManager rows.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn when_navigation_state_round_trips() {
+    reset();
+    let page_a = register_page_subclass("Uno.Element.FrameTests.StateA", &RECORDING_OVERRIDES);
+    let page_b = register_page_subclass("Uno.Element.FrameTests.StateB", &RECORDING_OVERRIDES);
+    let page_c = register_page_subclass("Uno.Element.FrameTests.StateC", &RECORDING_OVERRIDES);
+    let frame = Frame::create();
+    Frame::navigate(&frame, page_a, Some(Value::Str("alpha".into()))).expect("a");
+    Frame::navigate(&frame, page_b, Some(Value::I32(42))).expect("b");
+    let transition = NavigationTransitionInfo::create();
+    NavigationTransitionInfo::set_navigation_state(&transition, "slide-state");
+    Frame::navigate_with_transition_info(&frame, page_c, Some(Value::Bool(true)), Some(transition))
+        .expect("c");
+
+    reset();
+    let state = Frame::get_navigation_state(&frame).expect("serialize");
+    assert_eq!(
+        events(),
+        vec!["page:on_navigated_from:2".to_string()],
+        "GetNavigationState notifies the current page OnNavigatedFrom with NavigationMode.Forward"
+    );
+
+    let restored = Frame::create();
+    reset();
+    Frame::set_navigation_state(&restored, &state).expect("restore");
+    assert_eq!(
+        events(),
+        vec!["page:on_navigated_to:1".to_string()],
+        "SetNavigationState notifies the restored page OnNavigatedTo with NavigationMode.Back"
+    );
+
+    assert_eq!(page_content(&restored).type_index(), page_c);
+    assert_eq!(Frame::source_page_type(&restored), Some(page_c));
+    assert_eq!(Frame::current_source_page_type(&restored), Some(page_c));
+    assert_eq!(frame_stack_sizes(&restored), (2, 0));
+    assert!(Frame::can_go_back(&restored));
+    assert!(!Frame::can_go_forward(&restored));
+    assert_eq!(Frame::back_stack_depth(&restored), 2);
+
+    let back = Frame::back_stack(&restored).expect("back stack");
+    let entry_a = PageStackEntryTrackerCollection::get_at(&back, 0).expect("entry a");
+    assert_eq!(PageStackEntry::source_page_type(&entry_a), Some(page_a));
+    assert_eq!(PageStackEntry::parameter(&entry_a), Value::Str("alpha".into()));
+    let entry_b = PageStackEntryTrackerCollection::get_at(&back, 1).expect("entry b");
+    assert_eq!(PageStackEntry::source_page_type(&entry_b), Some(page_b));
+    assert_eq!(PageStackEntry::parameter(&entry_b), Value::I32(42));
+
+    let reserialized = Frame::get_navigation_state(&restored).expect("re-serialize");
+    assert_eq!(reserialized, state, "serialization is stable across a round trip");
+
+    // The current entry's transition info survived; GoBack moves it onto the forward stack.
+    reset();
+    Frame::go_back(&restored).expect("go back");
+    assert_eq!(page_content(&restored).type_index(), page_b);
+    assert_eq!(frame_stack_sizes(&restored), (1, 1));
+    let forward = Frame::forward_stack(&restored).expect("forward stack");
+    let moved = PageStackEntryTrackerCollection::get_at(&forward, 0).expect("moved entry");
+    let info = PageStackEntry::navigation_transition_info(&moved).expect("transition restored");
+    assert_eq!(NavigationTransitionInfo::navigation_state(&info), "slide-state");
+
+    // A state with a forward stack restores both directions.
+    let with_forward = Frame::get_navigation_state(&restored).expect("state with forward");
+    let third = Frame::create();
+    Frame::set_navigation_state(&third, &with_forward).expect("restore with forward");
+    assert_eq!(page_content(&third).type_index(), page_b);
+    assert_eq!(frame_stack_sizes(&third), (1, 1));
+    assert!(Frame::can_go_back(&third));
+    assert!(Frame::can_go_forward(&third));
+    Frame::go_forward(&third).expect("go forward");
+    assert_eq!(page_content(&third).type_index(), page_c);
+}
+
+#[test]
+fn when_set_navigation_state_rejects_malformed_state() {
+    reset();
+    let page_a = register_page_subclass("Uno.Element.FrameTests.MalformedA", &NO_OVERRIDES);
+    let page_b = register_page_subclass("Uno.Element.FrameTests.MalformedB", &NO_OVERRIDES);
+    let frame = Frame::create();
+    Frame::navigate(&frame, page_a, None).expect("a");
+    Frame::navigate(&frame, page_b, None).expect("b");
+    let content = page_content(&frame);
+
+    let page_name = "Uno.Element.FrameTests.MalformedA";
+    let non_page = "Microsoft.UI.Xaml.Controls.ContentControl";
+    let unknown = "Uno.Element.FrameTests.DoesNotExist";
+    let cases = [
+        String::new(),
+        "1".to_string(),
+        "2,0".to_string(),
+        "1,x".to_string(),
+        "1,1".to_string(),
+        "1,1,0".to_string(),
+        "1,1,1,4,Page,0,0".to_string(),
+        format!("1,1,0,{},{},0,0", unknown.len(), unknown),
+        format!("1,1,0,{},{},0,0", non_page.len(), non_page),
+        format!("1,1,0,{},{},99,0", page_name.len(), page_name),
+        format!("1,1,0,{},{},4,3,abc,0", page_name.len(), page_name),
+        format!("1,1,0,{},{},0,4,Bogus,0", page_name.len(), page_name),
+        format!("1,1,0,1000,{page_name},0,0"),
+    ];
+    for case in &cases {
+        assert_eq!(
+            Frame::set_navigation_state(&frame, case),
+            Err(NavigationError::InvalidState),
+            "malformed state {case:?}"
+        );
+    }
+
+    // A state string over 1 MiB is rejected.
+    let oversized = format!("1,{}", "0".repeat(MAX_NAVIGATION_STATE_BYTES));
+    assert_eq!(
+        Frame::set_navigation_state(&frame, &oversized),
+        Err(NavigationError::InvalidState),
+        "oversized state"
+    );
+
+    // Every truncation of a valid state is refused without panicking.
+    let valid = Frame::get_navigation_state(&frame).expect("valid state");
+    for length in 0..valid.len() {
+        let prefix = &valid[..length];
+        assert_eq!(
+            Frame::set_navigation_state(&frame, prefix),
+            Err(NavigationError::InvalidState),
+            "truncated at {length}: {prefix:?}"
+        );
+    }
+
+    // None of the failed attempts changed the history.
+    assert!(page_content(&frame).ptr_eq(&content));
+    assert_eq!(frame_stack_sizes(&frame), (1, 0));
+    assert_eq!(Frame::source_page_type(&frame), Some(page_b));
+    assert_eq!(Frame::back_stack_depth(&frame), 1);
+}
+
+#[test]
+fn when_set_navigation_state_suppressed_clears_content() {
+    reset();
+    let page_a = register_page_subclass("Uno.Element.FrameTests.SuppressA", &NO_OVERRIDES);
+    let page_b = register_page_subclass("Uno.Element.FrameTests.SuppressB", &NO_OVERRIDES);
+    let frame = Frame::create();
+    Frame::navigate(&frame, page_a, None).expect("a");
+    Frame::navigate(&frame, page_b, None).expect("b");
+    let state = Frame::get_navigation_state(&frame).expect("state");
+
+    let restored = Frame::create();
+    Frame::set_navigation_state_with_navigation_control(&restored, &state, true)
+        .expect("restore suppressed");
+    assert!(matches!(Frame::content(&restored), Value::Null));
+    assert_eq!(frame_stack_sizes(&restored), (2, 0));
+    assert_eq!(Frame::back_stack_depth(&restored), 2);
+    // CommitSetNavigationState is skipped when suppressed, so CanGoBack stays at its default.
+    assert!(!Frame::can_go_back(&restored));
+}
+
+#[test]
+fn when_get_navigation_state_rejects_unsupported_parameter() {
+    reset();
+    let page = register_page_subclass("Uno.Element.FrameTests.UnsupportedParam", &NO_OVERRIDES);
+    let frame = Frame::create();
+    let parameter = Border::create();
+    Frame::navigate(&frame, page, Some(Value::Object(parameter))).expect("navigate");
+    assert_eq!(
+        Frame::get_navigation_state(&frame),
+        Err(NavigationError::UnsupportedParameter)
+    );
+}
+
+fn build_two_button_page(
+    first_name: &str,
+    second_name: &str,
+) -> (
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    let panel = StackPanel::create();
+    let first = Button::create();
+    first
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME), Value::Str(first_name.into()))
+        .expect("first button name");
+    let second = Button::create();
+    second
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_NAME),
+            Value::Str(second_name.into()),
+        )
+        .expect("second button name");
+    let children = Panel::children(&panel).expect("stack panel children");
+    UIElementCollection::append(&children, Value::Object(first.clone())).expect("append first");
+    UIElementCollection::append(&children, Value::Object(second.clone())).expect("append second");
+    (panel, first, second)
+}
+
+fn created_two_button_first(page: &Strong<DependencyObject>) {
+    let (panel, first, _) =
+        build_two_button_page("FirstPageFirstButton", "FirstPageSecondButton");
+    UserControl::set_content(page, Value::Object(panel)).expect("page content");
+    FIRST_PAGE_FIRST_BUTTON.with(|slot| *slot.borrow_mut() = Some(first));
+}
+
+fn created_two_button_second(page: &Strong<DependencyObject>) {
+    let (panel, first, _) =
+        build_two_button_page("SecondPageFirstButton", "SecondPageSecondButton");
+    UserControl::set_content(page, Value::Object(panel)).expect("page content");
+    SECOND_PAGE_FIRST_BUTTON.with(|slot| *slot.borrow_mut() = Some(first));
+}
+
+extern "C" fn on_fm_getting_focus(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let Some(payload) = args.payload::<GettingFocusEventArgs>() else {
+        return;
+    };
+    let name = payload.new_focused_element().and_then(|element| {
+        match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) {
+            Value::Str(name) if !name.is_empty() => Some(name.to_string()),
+            _ => None,
+        }
+    });
+    FOCUS_SEQUENCE.with(|sequence| sequence.borrow_mut().push(name));
+}
+
+#[test]
+fn when_page_navigates_focus_without_outer_wrapper() {
+    reset();
+    let first_type = register_page_subclass_with(
+        "Uno.Element.FrameTests.FocusTwoButtonFirst",
+        &NO_OVERRIDES,
+        Some(created_two_button_first),
+    );
+    let second_type = register_page_subclass_with(
+        "Uno.Element.FrameTests.FocusTwoButtonSecond",
+        &NO_OVERRIDES,
+        Some(created_two_button_second),
+    );
+    let root = window();
+    let frame = Frame::create();
+    root.set_content(&frame);
+    root.layout().expect("layout");
+    // The upstream test runs in an active window (`FocusManager.IsPluginFocused()`).
+    let activated = InputEvent::new(InputKind::Activated, 1);
+    window_input(&root.content_root(), &activated).expect("activate window");
+    Frame::navigate(&frame, first_type, None).expect("navigate first");
+    root.layout().expect("layout");
+    root.pump();
+    let first_button =
+        FIRST_PAGE_FIRST_BUTTON.with(|slot| slot.borrow().clone()).expect("first button");
+    assert!(
+        UIElement::focus(&first_button, FocusState::Programmatic),
+        "the first page's first button takes focus"
+    );
+    root.pump();
+
+    let token = FocusManager::add_handler(
+        EventIndex(EVENT_FOCUSMANAGER_GETTINGFOCUS),
+        on_fm_getting_focus,
+        std::ptr::null_mut(),
+        None,
+    );
+    Frame::navigate(&frame, second_type, None).expect("navigate second");
+    root.layout().expect("layout");
+    root.pump();
+    FocusManager::remove_handler(token);
+
+    let sequence = FOCUS_SEQUENCE.with(|sequence| sequence.borrow().clone());
+    assert_eq!(
+        sequence,
+        vec![None, Some("SecondPageFirstButton".to_string())],
+        "focus clears on the old page and moves to the new page's first button"
+    );
+}
+
+#[test]
+fn when_page_navigates_back_without_outer_wrapper() {
+    reset();
+    let first_type = register_page_subclass_with(
+        "Uno.Element.FrameTests.FocusBackFirst",
+        &NO_OVERRIDES,
+        Some(created_two_button_first),
+    );
+    let second_type = register_page_subclass_with(
+        "Uno.Element.FrameTests.FocusBackSecond",
+        &NO_OVERRIDES,
+        Some(created_two_button_second),
+    );
+    let root = window();
+    let frame = Frame::create();
+    root.set_content(&frame);
+    root.layout().expect("layout");
+    let activated = InputEvent::new(InputKind::Activated, 1);
+    window_input(&root.content_root(), &activated).expect("activate window");
+    Frame::navigate(&frame, first_type, None).expect("navigate first");
+    Frame::navigate(&frame, second_type, None).expect("navigate second");
+    root.layout().expect("layout");
+    root.pump();
+    let second_button =
+        SECOND_PAGE_FIRST_BUTTON.with(|slot| slot.borrow().clone()).expect("second button");
+    assert!(
+        UIElement::focus(&second_button, FocusState::Programmatic),
+        "the second page's first button takes focus"
+    );
+    root.pump();
+
+    let token = FocusManager::add_handler(
+        EventIndex(EVENT_FOCUSMANAGER_GETTINGFOCUS),
+        on_fm_getting_focus,
+        std::ptr::null_mut(),
+        None,
+    );
+    Frame::go_back(&frame).expect("go back");
+    root.layout().expect("layout");
+    root.pump();
+    FocusManager::remove_handler(token);
+
+    let sequence = FOCUS_SEQUENCE.with(|sequence| sequence.borrow().clone());
+    assert_eq!(
+        sequence,
+        vec![None, Some("FirstPageFirstButton".to_string())],
+        "focus clears on the old page and moves to the restored page's first button"
+    );
+}
+
+fn created_navigates_on_ctor(page: &Strong<DependencyObject>) {
+    let _ = page;
+    let frame = CTOR_FRAME.with(|slot| slot.borrow().clone());
+    if let Some(frame) = frame {
+        let target = TypeIndex(CTOR_SECOND.with(Cell::get));
+        let ignored = Frame::navigate(&frame, target, None).is_ok_and(|ran| !ran);
+        CTOR_IGNORED.with(|flag| flag.set(ignored));
+    }
+}
+
+#[test]
+fn when_page_ctor_navigates() {
+    reset();
+    let first = register_page_subclass_with(
+        "Uno.Element.FrameTests.CtorNavigateFirst",
+        &NO_OVERRIDES,
+        Some(created_navigates_on_ctor),
+    );
+    let second = register_page_subclass("Uno.Element.FrameTests.CtorNavigateSecond", &NO_OVERRIDES);
+    let frame = Frame::create();
+    add_frame_handlers(&frame);
+    CTOR_FRAME.with(|slot| *slot.borrow_mut() = Some(frame.clone()));
+    CTOR_SECOND.with(|slot| slot.set(second.0));
+
+    let ran = Frame::navigate(&frame, first, None).expect("outer navigation");
+    assert!(ran);
+    assert_eq!(
+        page_content(&frame).type_index(),
+        first,
+        "the re-entrant Navigate from the page constructor was ignored"
+    );
+    assert!(CTOR_IGNORED.with(Cell::get));
+    assert_eq!(
+        events(),
+        vec![
+            format!("navigating:{}", first.0),
+            format!("navigated:{}:0:Null", first.0),
+        ],
+        "Navigating and Navigated fire once for the outer navigation"
+    );
+}
+
+extern "C" fn on_page_loaded_navigate(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let frame = LOADED_FRAME.with(|slot| slot.borrow().clone());
+    if let Some(frame) = frame {
+        let target = TypeIndex(LOADED_TARGET.with(Cell::get));
+        let _ = Frame::navigate(&frame, target, None);
+    }
+}
+
+#[test]
+fn when_page_loaded_navigates_without_yield() {
+    reset();
+    let first = register_page_subclass("Uno.Element.FrameTests.LoadedNavigateFirst", &NO_OVERRIDES);
+    let second = register_page_subclass("Uno.Element.FrameTests.LoadedNavigateSecond", &NO_OVERRIDES);
+    let root = window();
+    let frame = Frame::create();
+    add_frame_handlers(&frame);
+    root.set_content(&frame);
+    root.layout().expect("layout");
+    Frame::navigate(&frame, first, None).expect("navigate first");
+    let page = page_content(&frame);
+    LOADED_FRAME.with(|slot| *slot.borrow_mut() = Some(frame.clone()));
+    LOADED_TARGET.with(|slot| slot.set(second.0));
+    UIElement::add_handler(
+        &page,
+        EventIndex(EVENT_FRAMEWORKELEMENT_LOADED),
+        on_page_loaded_navigate,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    root.layout().expect("layout");
+    root.pump();
+
+    assert_eq!(
+        page_content(&frame).type_index(),
+        second,
+        "the Loaded handler navigates to the second page"
+    );
+    assert_eq!(
+        events(),
+        vec![
+            format!("navigating:{}", first.0),
+            format!("navigated:{}:0:Null", first.0),
+            format!("navigating:{}", second.0),
+            format!("navigated:{}:0:Null", second.0),
+        ]
+    );
 }
