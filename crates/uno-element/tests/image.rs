@@ -15,6 +15,8 @@ use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
+use uno_element::automation::automation_properties as ap;
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer, window_root_children};
 use uno_element::{
     Border, GeometryCollections, Grid, Image, ImageBrush, Panel, Path, PathFigure, PathGeometry,
     PathSegments, Rectangle, UIElement, UIElementCollection, composition_target,
@@ -34,7 +36,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_IMAGEBRUSH_IMAGESOURCE, PROP_IMAGE_NINEGRID, PROP_IMAGE_SOURCE, PROP_IMAGE_STRETCH,
     PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_SHAPE_STROKETHICKNESS, PROP_SOLIDCOLORBRUSH_COLOR,
-    PROP_TILEBRUSH_ALIGNMENTX, PROP_TILEBRUSH_ALIGNMENTY, PROP_TILEBRUSH_STRETCH, TYPE_IMAGEBRUSH, TYPE_TILEBRUSH,
+    PROP_TILEBRUSH_ALIGNMENTX, PROP_TILEBRUSH_ALIGNMENTY, PROP_TILEBRUSH_STRETCH, TYPE_IMAGEAUTOMATIONPEER, TYPE_IMAGEBRUSH, TYPE_TILEBRUSH,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, Point, RectF, SizeF, Thickness};
@@ -275,6 +277,31 @@ fn image_png_opens_and_matches_oracle() {
         let [r, g, b, a] = pixel(&pixels, width, (20.0 * scale) as u32, (10.0 * scale) as u32);
         assert_eq!((r, g, b, a), (0x33, 0xCC, 0x33, 0xFF), "image content at scale {scale}");
     }
+}
+
+/// Image_Partial.cpp:22-46 + ImageAutomationPeer_Partial.cpp:42-54: the window-root peer walk
+/// reaches the Image's `ImageAutomationPeer` (class name "Image", control type Image).
+#[test]
+fn image_peer_is_reached_from_the_window_root() {
+    let root = window(100.0, 100.0, 1.0);
+    let border = Border::create();
+    let image = Image::create();
+    Border::set_child(&border, Some(&image)).expect("Child");
+    root.set_content(&border);
+    root.layout().expect("layout");
+
+    let peers = window_root_children(&root.content_root());
+    assert_eq!(peers.len(), 1, "the Border has no peer, so the walk descends to the Image");
+    let peer = &peers[0];
+    assert!(FrameworkElementAutomationPeer::owner(peer).expect("owner").ptr_eq(&image));
+    assert!(is_assignable_from(TypeIndex(TYPE_IMAGEAUTOMATIONPEER), peer.type_index()));
+    assert_eq!(AutomationPeer::get_class_name(peer), Ok("Image".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(peer), Ok(6), "Image");
+    assert_eq!(AutomationPeer::get_localized_control_type(peer), Ok("image".to_owned()));
+    // Name falls back to the source's title, which no bitmap source has (imagesource.h:157).
+    assert_eq!(AutomationPeer::get_name(peer), Ok(String::new()));
+    ap::set_name(&image, "logo").expect("Name");
+    assert_eq!(AutomationPeer::get_name(peer), Ok("logo".to_owned()));
 }
 
 // ---------------------------------------------------------------------------------------------

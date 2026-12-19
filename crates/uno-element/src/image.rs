@@ -9,6 +9,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Image/ImageSizeHelper.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/AnimatedImageFrameProvider.skia.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition/Composition/CompositionSurfaceBrush.skia.cs
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Image_Partial.cpp
 //! Implements: Microsoft.UI.Xaml.Controls.Image
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Image.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ImageSource.cs
@@ -34,6 +35,10 @@
 //!
 //! `NineGrid` draws a nine-slice (WinUI `CImageBase` nine-grid rendering); Uno's Skia `Image`
 //! does not implement it (`[NotImplemented("__SKIA__")]`).
+//!
+//! `OnCreateAutomationPeer` returns an `ImageAutomationPeer` (`image_automation_peer`).
+
+mod image_automation_peer;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -77,6 +82,7 @@ static IMAGE_VTABLE: ClassVTable = ClassVTable {
     arrange_override: Some(image_arrange),
     record: Some(image_record),
     hit_test_local: Some(image_hit_test_local),
+    on_create_automation_peer: Some(image_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
