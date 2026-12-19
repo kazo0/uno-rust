@@ -289,6 +289,12 @@ fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF
     let viewport = scroll_state(element, |state| state.viewport);
     verify_scroll_data(element, viewport, desired);
 
+    // `OnScrollContentPresenterMeasured` (ScrollViewer_Partial.cpp:9440; Uno
+    // `ScrollContentPresenter.cs:175-178`): an anchoring ScrollViewer re-arranges.
+    if let Some(scroller) = crate::scrolling::scroll_content_presenter_managed::scroller(element) {
+        crate::scrolling::scroll_viewer_anchoring::on_scroll_content_presenter_measured(&scroller);
+    }
+
     SizeF {
         width: available.width.min(desired.width),
         height: available.height.min(desired.height),

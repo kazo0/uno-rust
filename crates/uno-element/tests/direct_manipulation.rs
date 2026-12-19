@@ -227,6 +227,7 @@ fn handler_fns() -> DirectManipulationHandlerFns {
         on_delta,
         on_inertia_starting,
         on_completed,
+        on_inertia_interrupted: None,
     }
 }
 

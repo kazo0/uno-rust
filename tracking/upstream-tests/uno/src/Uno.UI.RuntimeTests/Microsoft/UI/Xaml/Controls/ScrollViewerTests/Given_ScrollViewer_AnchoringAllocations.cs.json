@@ -1,0 +1,16 @@
+{
+  "blob": "15021c8b77f715a7f8c477ba1d7ae0218b6e7cb2",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/ScrollViewerTests/Given_ScrollViewer_AnchoringAllocations.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Descendant_Transformed_Bounds_Match_TransformToVisual"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsRepeater_ScrollStep_Does_Not_Allocate_Transforms"
+    }
+  ]
+}

@@ -1388,6 +1388,40 @@ fn when_fling_is_interrupted_then_final_offset_is_published() {
     assert!((ScrollViewer::vertical_offset(&sv) - stopped).abs() <= 1.0, "The tap did not stop the coasting content.");
 }
 
+/// A press on coasting content stops it and is swallowed: nothing under the finger sees it. Once
+/// nothing coasts, the same tap reaches the content (positive control).
+#[test]
+fn when_tap_during_fling_then_it_stops_and_is_not_delivered() {
+    let content = tall_border(380.0, 60000.0);
+    let sv = scroll_viewer(400.0, 600.0, &content);
+    let root = load(&sv);
+    log_pointer_events(&content);
+    flick_up(&root, 200.0, 300.0, 1000.0);
+    let after_drag = ScrollViewer::vertical_offset(&sv);
+    let mut now = 0;
+    wait_for_coast(&root, &mut now, &sv, after_drag);
+    POINTER_LOG.with(|log| log.borrow_mut().clear());
+
+    send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 2000.0));
+    send(&root, touch(InputKind::PointerUp, 200.0, 300.0, 2010.0));
+    root.pump();
+    let stopped = ScrollViewer::vertical_offset(&sv);
+    frames(&root, &mut now, 15);
+    assert!((ScrollViewer::vertical_offset(&sv) - stopped).abs() <= 1.0, "The tap did not stop the coasting content.");
+    let log = pointer_log();
+    assert!(
+        !log.contains(&"pressed") && !log.contains(&"release"),
+        "The stopping press was delivered to the content under the finger (got {log:?})."
+    );
+
+    POINTER_LOG.with(|log| log.borrow_mut().clear());
+    send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 3000.0));
+    send(&root, touch(InputKind::PointerUp, 200.0, 300.0, 3010.0));
+    root.pump();
+    let log = pointer_log();
+    assert!(log.contains(&"pressed") && log.contains(&"release"), "A tap on settled content must still reach it ({log:?}).");
+}
+
 /// A notch during an animated ChangeView continues from where the content is drawn.
 #[test]
 fn when_wheel_during_animated_change_view_then_it_continues_from_the_drawn_offset() {
