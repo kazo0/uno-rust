@@ -1,0 +1,116 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/SelectionModelTests.mux.cs",
+  "blob": "d532fabb4456e41ff0c38fec8351abc95839daa0",
+  "tests": [
+    {
+      "name": "AlreadyDeselectedDoesNotRaiseEvent",
+      "disposition": "ported"
+    },
+    {
+      "name": "AlreadySelectedDoesNotRaiseEvent",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanExtendSelectionModelINPC",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanReadSelectedItemViaICustomPropertyProvider",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanReplaceItem",
+      "disposition": "ported"
+    },
+    {
+      "name": "SelectRangeRegressionTest",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateCanSetSelectedIndex",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateClear",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateEventWhenInnerNodeChangesSelectionState",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGroupClear",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGroupInserts",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGroupRemoves",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGroupReplaceLosesSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateInserts",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateNestedMultipleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateNestedSingleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateOneLevelMultipleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateOneLevelSingleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateOneLevelSingleSelectionNoSource",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidatePropertyChangedEventIsRaised",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateRemoves",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateSelectionChangedEventMultipleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateSelectionChangedEventSingleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateSelectionModeChangeFromMultipleToSingle",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateSelectionModeChangeFromMultipleToSingleSelectionChangedEvent",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateTwoLevelMultipleSelection",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateTwoLevelSingleSelection",
+      "disposition": "ported"
+    }
+  ]
+}

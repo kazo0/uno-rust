@@ -33,6 +33,7 @@ use crate::repeater::index_path::IndexPath;
 use crate::repeater::index_range::IndexRange;
 use crate::repeater::items_source_view::{ItemsSourceView, is_items_source_view};
 use crate::repeater::selected_items::{SelectedItemInfo, SelectedItems, locate};
+use crate::repeater::selection_model_children_requested_event_args::SelectionModelChildrenRequestedEventArgs;
 use crate::repeater::selection_model_selection_changed_event_args::SelectionModelSelectionChangedEventArgs;
 use crate::repeater::selection_node::{SelectionNode, convert_to_nullable_bool};
 use crate::repeater::selection_tree_helper::{
@@ -78,6 +79,8 @@ struct SelectionModelData {
     property_changed: Handlers<PropertyChangedFn>,
     selection_changed: Handlers<SelectionModelEventFn>,
     selection_changed_args: Option<Strong<DependencyObject>>,
+    children_requested: Handlers<SelectionModelEventFn>,
+    children_requested_args: Option<Strong<DependencyObject>>,
 }
 
 static SELECTION_MODEL_VTABLE: ClassVTable = ClassVTable {
@@ -102,6 +105,8 @@ fn create_selection_model(type_index: TypeIndex) -> Strong<DependencyObject> {
         property_changed: Vec::new(),
         selection_changed: Vec::new(),
         selection_changed_args: None,
+        children_requested: Vec::new(),
+        children_requested_args: None,
     });
     model
 }
@@ -129,14 +134,40 @@ pub(crate) fn shared_leaf_node(model: &DependencyObject) -> Option<Rc<SelectionN
     with_data(model, |data| data.leaf.clone())
 }
 
-/// `ResolvePath(data, dataIndexPath)`: the children of `data`. With no `ChildrenRequested`
-/// handler, data that is an `ItemsSourceView` or exposes a collection is its own children;
-/// anything else is a leaf.
+/// `ResolvePath(data, dataIndexPath)`: the children of `data`. A `ChildrenRequested` handler
+/// supplies them through the reused args, which are cleared again once the handlers return.
+/// With no handler, data that is an `ItemsSourceView` or exposes a collection is its own
+/// children; anything else is a leaf.
 pub(crate) fn resolve_path(
-    _model: &DependencyObject,
+    model: &DependencyObject,
     data: &Value,
-    _data_index_path: &Strong<DependencyObject>,
+    data_index_path: &Strong<DependencyObject>,
 ) -> Value {
+    let handlers = with_data(model, |data| data.children_requested.clone()).unwrap_or_default();
+    if !handlers.is_empty() {
+        type Args = SelectionModelChildrenRequestedEventArgs;
+        let cached = with_data(model, |data| data.children_requested_args.clone()).flatten();
+        let args = match cached {
+            Some(args) => {
+                Args::initialize(&args, data.clone(), Some(data_index_path.clone()), false);
+                args
+            }
+            None => {
+                let args = Args::create(data.clone(), Some(data_index_path.clone()), false);
+                with_data(model, |data| {
+                    data.children_requested_args = Some(args.clone())
+                });
+                args
+            }
+        };
+        for (_, handler, ctx) in handlers {
+            handler(ctx, model, &args);
+        }
+        let resolved = Args::children(&args);
+        // The args cannot be used after the handlers return.
+        Args::initialize(&args, Value::Null, None, true);
+        return resolved;
+    }
     match data {
         Value::Object(object)
             if is_items_source_view(object)
@@ -298,11 +329,12 @@ impl SelectionModel {
         }
         with_data(model, |data| data.single_select = value);
         let selected_indices = Self::selected_indices(model);
-        if value && selected_indices.size() > 1 {
-            if let Ok(first) = selected_indices.get_at(0) {
-                clear_selection_impl(model, true, false);
-                let _ = select_with_path_impl(model, &first, true, true);
-            }
+        if value
+            && selected_indices.size() > 1
+            && let Ok(first) = selected_indices.get_at(0)
+        {
+            clear_selection_impl(model, true, false);
+            let _ = select_with_path_impl(model, &first, true, true);
         }
         raise_property_changed(model, "SingleSelect");
     }
@@ -640,7 +672,7 @@ impl SelectionModel {
         });
     }
 
-    /// Subscribes to `SelectionChanged`; returns the token for
+    /// Subscribes to `SelectionChanged` (`EVENT_SELECTIONMODEL_SELECTIONCHANGED`); returns the token for
     /// [`Self::remove_selection_changed`].
     pub fn add_selection_changed(
         model: &DependencyObject,
@@ -654,6 +686,29 @@ impl SelectionModel {
             token
         })
         .unwrap_or(0)
+    }
+
+    /// Subscribes to `ChildrenRequested` (`EVENT_SELECTIONMODEL_CHILDRENREQUESTED`); returns the token for
+    /// [`Self::remove_children_requested`].
+    pub fn add_children_requested(
+        model: &DependencyObject,
+        handler: SelectionModelEventFn,
+        ctx: *mut c_void,
+    ) -> u64 {
+        with_data(model, |data| {
+            let token = data.next_token;
+            data.next_token += 1;
+            data.children_requested.push((token, handler, ctx));
+            token
+        })
+        .unwrap_or(0)
+    }
+
+    /// Unsubscribes a `ChildrenRequested` handler.
+    pub fn remove_children_requested(model: &DependencyObject, token: u64) {
+        with_data(model, |data| {
+            data.children_requested.retain(|(t, _, _)| *t != token)
+        });
     }
 
     /// Unsubscribes a `SelectionChanged` handler.

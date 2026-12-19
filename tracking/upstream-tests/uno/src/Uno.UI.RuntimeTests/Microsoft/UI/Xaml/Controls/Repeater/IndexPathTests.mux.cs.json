@@ -1,0 +1,12 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/IndexPathTests.mux.cs",
+  "blob": "bf353a8f6f7cecad9f97a91abbfffc7f667709a3",
+  "tests": [
+    {
+      "name": "ValidateIndexPath",
+      "disposition": "ported"
+    }
+  ]
+}

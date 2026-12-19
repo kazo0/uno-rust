@@ -78,11 +78,14 @@ impl<T> SelectedItems<T> {
     }
 }
 
+/// A node, its info and the index within the node's selection.
+pub(crate) type Located<'a> = (Rc<SelectionNode>, &'a SelectedItemInfo, i32);
+
 /// Finds the node holding flat `index` and the index within that node's selection.
 pub(crate) fn locate(
     infos: &[SelectedItemInfo],
     index: u32,
-) -> Result<Option<(Rc<SelectionNode>, &SelectedItemInfo, i32)>, SelectionError> {
+) -> Result<Option<Located<'_>>, SelectionError> {
     let mut current = 0u32;
     for info in infos {
         let node = info

@@ -36,6 +36,7 @@ pub mod repeater_layout_context;
 pub mod select_template_event_args;
 pub mod selected_items;
 pub mod selection_model;
+pub mod selection_model_children_requested_event_args;
 pub(crate) mod selection_node;
 pub mod selection_model_selection_changed_event_args;
 pub(crate) mod selection_tree_helper;
@@ -90,6 +91,7 @@ pub use selection_model::{
     PropertyChangedEventArgs, PropertyChangedFn, SelectionError, SelectionModel,
     SelectionModelEventFn,
 };
+pub use selection_model_children_requested_event_args::SelectionModelChildrenRequestedEventArgs;
 pub use selection_model_selection_changed_event_args::SelectionModelSelectionChangedEventArgs;
 pub use stack_layout::StackLayout;
 pub use stack_layout_state::{StackLayoutState, StackLayoutStateData};
@@ -107,11 +109,12 @@ pub use virtualizing_layout_context::{
 ///
 /// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
 /// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 21] = [
+static REPEATER_VTABLES: [&ClassVTable; 25] = [
     ItemsRepeater::class_vtable(),                              // 1004
     ElementFactory::class_vtable(),                             // 1006
     FlowLayout::class_vtable(),                                 // 1008
     FlowLayoutState::class_vtable(),                            // 1011
+    IndexPath::class_vtable(),                                  // 1015
     ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
     ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
     ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
@@ -123,6 +126,9 @@ static REPEATER_VTABLES: [&ClassVTable; 21] = [
     RecyclePool::class_vtable(),                   // 1036
     RecyclingElementFactory::class_vtable(),       // 1037
     SelectTemplateEventArgs::class_vtable(),       // 1038
+    SelectionModel::class_vtable(),                // 1039
+    SelectionModelChildrenRequestedEventArgs::class_vtable(), // 1040
+    SelectionModelSelectionChangedEventArgs::class_vtable(),  // 1041
     StackLayout::class_vtable(),                   // 1042
     StackLayoutState::class_vtable(),              // 1043
     UniformGridLayout::class_vtable(),             // 1044

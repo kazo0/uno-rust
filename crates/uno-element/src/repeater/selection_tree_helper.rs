@@ -25,6 +25,10 @@ pub(crate) struct TreeWalkNodeInfo {
     pub(crate) parent_node: Option<Rc<SelectionNode>>,
 }
 
+/// `TraverseIndexPath`'s action: `(node, path, depth, childIndex)`.
+pub(crate) type IndexPathAction<'a> =
+    dyn FnMut(&Rc<SelectionNode>, &DependencyObject, i32, i32) + 'a;
+
 /// `TraverseIndexPath(root, path, realizeChildren, nodeAction)`: calls `node_action(node, path,
 /// depth, childIndex)` at each level of `path`. A level that cannot be reached is
 /// [`SelectionError::OutOfRange`] (WinUI throws).
@@ -32,7 +36,7 @@ pub(crate) fn traverse_index_path(
     root: &Rc<SelectionNode>,
     path: &DependencyObject,
     realize_children: bool,
-    node_action: &mut dyn FnMut(&Rc<SelectionNode>, &DependencyObject, i32, i32),
+    node_action: &mut IndexPathAction<'_>,
 ) -> Result<(), SelectionError> {
     let indices = IndexPath::indices(path);
     let mut node = root.clone();
