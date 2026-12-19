@@ -192,6 +192,7 @@ dependencies = [
  "uno-styling",
  "uno-text",
  "uno-theme-fluent",
+ "uno-types",
  "uno-xaml",
 ]
 

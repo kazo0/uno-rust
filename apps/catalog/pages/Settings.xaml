@@ -1,0 +1,21 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12">
+            <TextBlock Text="Theme" />
+            <StackPanel Spacing="4">
+                <RadioButton x:Name="ThemeLight" Content="Light" GroupName="Theme" />
+                <RadioButton x:Name="ThemeDark" Content="Dark" GroupName="Theme" />
+                <RadioButton x:Name="ThemeHighContrast" Content="HighContrast" GroupName="Theme" />
+            </StackPanel>
+
+            <TextBlock Text="Text scale" />
+            <StackPanel Spacing="4">
+                <RadioButton x:Name="TextScale100" Content="100%" GroupName="TextScale" />
+                <RadioButton x:Name="TextScale150" Content="150%" GroupName="TextScale" />
+                <RadioButton x:Name="TextScale200" Content="200%" GroupName="TextScale" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

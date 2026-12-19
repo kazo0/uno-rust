@@ -11,13 +11,13 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::navigation::{Frame, NavigationView, NavigationViewItem, NavigationViewSelectionChangedEventArgs};
-use uno_element::{ContentControl, EventIndex, ItemCollection, RoutedEventArgs, UIElement};
+use uno_element::{ContentControl, Control, EventIndex, ItemCollection, RoutedEventArgs, UIElement};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_FRAMEWORKELEMENT_TAG};
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary};
 
-use crate::pages;
+use crate::{pages, settings};
 
 /// The catalog window size in DIPs (headless renders and the Win32 window).
 pub const WINDOW: (f32, f32) = (1024.0, 720.0);
@@ -116,6 +116,9 @@ fn show(name: &'static str) -> Result<(), String> {
         return Err(format!("navigating to {name} left no page"));
     };
     pages::load_into(&page, name)?;
+    if name == "Settings" {
+        settings::wire(&page)?;
+    }
     NavigationView::set_header(&nav, Value::Str(name.into())).map_err(|e| format!("{e:?}"))
 }
 
@@ -126,6 +129,11 @@ pub fn navigate(name: &str) -> Result<(), String> {
         .with(|shell| shell.borrow().as_ref().map(|state| state.nav.clone()))
         .ok_or("the shell is not built")?;
     let item = if name == "Settings" {
+        // The settings item is a template part: `ApplyTemplate` first when the shell has not
+        // been laid out yet (navigating straight to Settings at start-up).
+        if matches!(NavigationView::settings_item(&nav), Value::Null) {
+            Control::apply_template(&nav).map_err(|e| format!("{e:?}"))?;
+        }
         NavigationView::settings_item(&nav)
     } else {
         let items = NavigationView::menu_items(&nav).ok_or("NavigationView has no MenuItems")?;

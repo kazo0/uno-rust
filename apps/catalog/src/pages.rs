@@ -20,7 +20,7 @@ pub const FAMILIES: &[&str] = &["Buttons"];
 
 /// Every registered page name: the families, then `Settings`.
 pub fn all_pages() -> impl Iterator<Item = &'static str> {
-    FAMILIES.iter().copied()
+    FAMILIES.iter().copied().chain(std::iter::once("Settings"))
 }
 
 /// The package URI of page `name`.

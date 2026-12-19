@@ -16,6 +16,7 @@ uno-imaging.workspace = true
 uno-props.workspace = true
 uno-styling.workspace = true
 uno-text.workspace = true
+uno-types.workspace = true
 uno-xaml.workspace = true
 uno-theme-fluent.workspace = true
 uno-host-headless.workspace = true

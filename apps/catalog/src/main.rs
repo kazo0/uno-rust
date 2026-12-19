@@ -1,11 +1,16 @@
 //! `catalog`: the control catalog (D-01..D-04). XAML family pages embedded from `pages/`, loaded
 //! through the Phase 6 loader under the embedded Fluent theme, in a NavigationView/Frame shell.
 //!
-//! - `catalog --headless PATH [--scale S] [--page NAME]`: render one page through the headless
-//!   host and write a PNG.
-//! - `catalog [--page NAME] [--committed-fonts] [--gl]` (Windows): open the Win32 window.
+//! - `catalog --headless PATH [--scale S] [--page NAME] [--theme T] [--text-scale X]`: render one
+//!   page through the headless host and write a PNG.
+//! - `catalog [--page NAME] [--theme T] [--text-scale X] [--committed-fonts] [--gl]` (Windows):
+//!   open the Win32 window.
+//!
+//! `--theme light|dark|highcontrast` and `--text-scale 100|150|200` go through the same
+//! `settings::apply` as the Settings page (D-04).
 
 mod pages;
+mod settings;
 // `frame`/`current_page` are read by the tests only.
 #[allow(dead_code)]
 mod shell;
@@ -16,6 +21,7 @@ struct Options {
     headless: Option<String>,
     scale: Option<f32>,
     page: Option<String>,
+    settings: Option<settings::CatalogSettings>,
     committed_fonts: bool,
     gl: bool,
 }
@@ -44,6 +50,17 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 }
                 options.page = Some(name.clone());
             }
+            "--theme" => {
+                let theme = value(&mut args, arg)?;
+                let base = options.settings.unwrap_or(settings::CatalogSettings::DEFAULT);
+                options.settings = Some(base.with_theme(theme).ok_or_else(|| format!("bad --theme value {theme}"))?);
+            }
+            "--text-scale" => {
+                let scale = value(&mut args, arg)?;
+                let base = options.settings.unwrap_or(settings::CatalogSettings::DEFAULT);
+                options.settings =
+                    Some(base.with_text_scale(scale).ok_or_else(|| format!("bad --text-scale value {scale}"))?);
+            }
             "--committed-fonts" => options.committed_fonts = true,
             "--gl" => options.gl = true,
             other => return Err(format!("unknown flag {other}")),
@@ -64,6 +81,9 @@ fn run_headless(out: &str, options: &Options) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     host.set_content(shell::startup()?).map_err(|e| e.to_string())?;
     shell::navigate(first_page(options))?;
+    if let Some(chosen) = &options.settings {
+        settings::apply(chosen);
+    }
     host.run_until_idle().map_err(|e| e.to_string())?;
     host.write_png(out).map_err(|e| e.to_string())
 }
@@ -112,11 +132,15 @@ mod window {
             ..HostConfig::default()
         };
         let page = crate::first_page(options).to_string();
+        let chosen = options.settings;
         run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 host.set_content(shell::startup()?)?;
                 shell::navigate(&page)?;
+                if let Some(chosen) = &chosen {
+                    crate::settings::apply(chosen);
+                }
                 Ok(App { host })
             },
             frame,
