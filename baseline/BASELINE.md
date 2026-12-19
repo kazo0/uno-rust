@@ -441,3 +441,35 @@ gap-closure machine for the Gallery trimmed attempts — see the tables above; s
 across machines, timings do not). No ILLink mitigation was adopted, because none completed.
 The owner-authorized Uno.Sdk 7.1.0-dev.74 attempts do not change the Gallery pin. The Gallery
 trimmed decision is in [Owner escalation](#owner-escalation-tool-04-gap-1).
+
+## Phase 7 stress record
+
+`baseline/stress-07.json` is the SC3 stress record (D-11), written by
+`cargo run -p uno-host-headless --release --bin stress -- --record baseline/stress-07.json`.
+It is **informational only (D-12)**: no CI step reads it, no threshold gates it, and it makes no
+speed or size claim.
+
+**What was measured.** Four pages from one builder (`uno_host_headless::stress_page`): 100,000
+strings in an `ItemsControl` with an `ItemsStackPanel`, and in an `ItemsRepeater` with
+`StackLayout`, `UniformGridLayout` and `FlowLayout`, each item a 30 px Border with a bound
+TextBlock, inside a vertical ScrollViewer in a 400 x 400 DIP headless host at scale 1. The
+scripted scroll is 120 frames of `ChangeView` (no animation) that sweep the list top to bottom
+(about 1/120 of the extent per frame, so every frame replaces the whole realized window), each
+frame pumped, laid out and replayed into the software raster target on the fake clock. Per
+layout the record holds:
+
+- `frame_p50_median_ms`, `frame_p95_median_ms`, `frame_max_ms`: wall-clock time per scripted
+  frame (`ChangeView` + `run_until_idle`), one run, so p50/p95 are over the 120 frames of that
+  run rather than a median over runs; the key names match `baseline/results.json`.
+- `peak_alloc_bytes`: the counting global allocator's peak while building and scrolling the page
+  (the 100k item strings included).
+- `live_containers`: children of the items host after the scroll (realized plus recycle pool).
+- `live_objects`: `uno_base::live_objects()` after the scroll.
+
+The record also carries `commit` (the `HEAD` the binary ran on), `profile`, `os` and `cpu`.
+
+**No comparison exists yet.** Phase 1 recorded no list-scroll or memory scenario for Chefs or
+Gallery (see [Results](#results)), so these numbers have no Uno counterpart and none is invented
+here (D-21). Before any comparison, an Uno C# counterpart page (100,000 items in an
+`ItemsStackPanel` and in an `ItemsRepeater` with the same three layouts, same viewport and item
+template) must be built and measured with `baseline/run.ps1` on the same machine.

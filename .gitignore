@@ -1,5 +1,7 @@
 target/
 bin/
+# Cargo binary targets are source, not .NET build output.
+!/crates/*/src/bin/
 obj/
 *.user
 baseline/.work/
