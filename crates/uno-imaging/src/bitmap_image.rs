@@ -11,25 +11,33 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/BitmapImageTests/Given_BitmapImage.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Imaging/Given_BitmapImage.cs
 //!
-//! `UriSource` is stored in the class data (a `Windows.Foundation.Uri` has no `Value` variant)
-//! and drives `InitFromUri`: the URI is normalized, resolved to a package path, and the host
-//! loader is asked for the candidate path. A `NotFound` completion advances the DPI
-//! scale-candidate walk; a successful completion decodes through the installed decoder and
-//! raises `ImageOpened` with the decoded pixel size. Any resolve, IO or decode failure raises
-//! `ImageFailed` with a diagnostic message. No clock is read and no file is opened here: an
-//! `ms-appdata:///` source is read through the host's `read_file` slot (`ms_appdata`, 06-08).
+//! `UriSource` is stored in the class data (a `Windows.Foundation.Uri` has no `Value` variant).
+//! The source opens only while something subscribes to it (`image_source::subscribe`): the URI is
+//! normalized, resolved to a package path, and the host loader is asked for the candidate path. A
+//! `NotFound` completion advances the DPI scale-candidate walk; a successful completion decodes
+//! through the installed decoder. Any resolve, IO or decode failure is an error result. An open's
+//! result is published (`PixelWidth`/`PixelHeight`, then `ImageOpened` or `ImageFailed`, once per
+//! source version as WinUI raises it once per source) and then delivered to the subscribers. No
+//! clock is read and no file is opened here: an `ms-appdata:///` source is read through the host's
+//! `read_file` slot (`ms_appdata`, 06-08).
+//!
+//! URI loads go through Uno's bitmap cache unless it is disabled or `CreateOptions` has
+//! `IgnoreImageCache`: one load per key (URI, decode size, display scale) is shared by every
+//! source opening it, its result is the cache's (never released by a source) and a failed load is
+//! evicted. A stream (`set_source`) is decoded on the UI thread when the source opens; Uno decodes
+//! it on a worker thread.
 
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_gfx::{GfxError, Image, ImageEncoderDecoder, ImageFrames};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BITMAPIMAGE_IMAGEFAILED, EVENT_BITMAPIMAGE_IMAGEOPENED,
+    EVENT_BITMAPIMAGE_IMAGEFAILED, EVENT_BITMAPIMAGE_IMAGEOPENED, PROP_BITMAPIMAGE_CREATEOPTIONS,
     PROP_BITMAPIMAGE_DECODEPIXELHEIGHT, PROP_BITMAPIMAGE_DECODEPIXELTYPE,
     PROP_BITMAPIMAGE_DECODEPIXELWIDTH, PROP_BITMAPIMAGE_URISOURCE,
     PROP_BITMAPSOURCE_PIXELHEIGHT, PROP_BITMAPSOURCE_PIXELWIDTH, TYPE_BITMAPIMAGE,
@@ -38,15 +46,22 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::Uri;
 
 use crate::animated_frames::AnimatedFrames;
-use crate::asset_loader::{self, LoadError, PendingRequest};
+use crate::asset_loader::{self, LoadError, LoadOwner, PendingRequest};
 use crate::exif_orientation;
-use crate::image_source::{BITMAP_SOURCE_VTABLE, ImageSource, normalize_ms_resource_files_uri};
+use crate::image_data::{ImageData, ImageSurface};
+use crate::image_source::{
+    self, BITMAP_SOURCE_VTABLE, ImageSource, SourceCore, normalize_ms_resource_files_uri,
+};
 use crate::ms_appx;
 
 /// `DecodePixelType.Physical` (API-model enum value 0, the default).
 const DECODE_PIXEL_TYPE_PHYSICAL: i64 = 0;
 /// `DecodePixelType.Logical` (API-model enum value 1).
 const DECODE_PIXEL_TYPE_LOGICAL: i64 = 1;
+/// `BitmapCreateOptions.IgnoreImageCache` (API-model enum value 8).
+const CREATE_OPTIONS_IGNORE_IMAGE_CACHE: i64 = 8;
+/// Uno `FeatureConfiguration.Image.MaxBitmapImageCacheCount`.
+const MAX_BITMAP_IMAGE_CACHE_COUNT: usize = 100;
 
 /// `BitmapImage.ImageOpened` handler: `(ctx, sender)`.
 pub type ImageOpenedHandlerFn = extern "C" fn(ctx: *mut c_void, sender: &DependencyObject);
@@ -75,6 +90,10 @@ pub struct ImageHandlerToken(pub u64);
 
 thread_local! {
     static NEXT_HANDLER_TOKEN: Cell<u64> = const { Cell::new(1) };
+    /// Uno `FeatureConfiguration.Image.EnableBitmapImageCache` (default on).
+    static ENABLE_BITMAP_IMAGE_CACHE: Cell<bool> = const { Cell::new(true) };
+    /// Uno `_bitmapImageCache`: least recently used first.
+    static CACHE: RefCell<Vec<(CacheKey, Rc<RefCell<CacheLoad>>)>> = const { RefCell::new(Vec::new()) };
 }
 
 struct OpenedRecord {
@@ -120,14 +139,35 @@ impl Drop for BitmapImageEventList {
 struct BitmapImageData {
     /// Normalized absolute source URI (`ImageSource.AbsoluteUri`).
     uri_source: Option<Uri>,
-    /// Bumped on every source change so a stale load completion is ignored.
-    generation: u64,
-    /// Decoded frames, shared with consumers (the `Image` element in 03-22).
-    frames: Option<Rc<ImageFrames>>,
-    /// Frame timing derived from the decoded frames (zero-duration minimum applied).
-    animated: Option<AnimatedFrames>,
-    pixel_width: i32,
-    pixel_height: i32,
+    /// The bytes given to `set_source` (Uno clones the stream, so the app's may be disposed).
+    stream: Option<Arc<[u8]>>,
+    /// Subscriptions and the decoded data (Uno `ImageSource` state).
+    core: SourceCore,
+    /// The source version `ImageOpened` was raised for (Uno `_imageOpenedVersion`).
+    image_opened_version: Option<u64>,
+}
+
+/// Runs `f` on the subscription state of a `BitmapImage`; `None` for any other object.
+pub(crate) fn with_core<R>(source: &DependencyObject, f: impl FnOnce(&mut SourceCore) -> R) -> Option<R> {
+    source.class_data_mut::<BitmapImageData, _>(|data| f(&mut data.core))
+}
+
+/// Uno `BitmapImageCacheKey` (URI, decode width, decode height) plus the display scale the
+/// scale-qualified asset was resolved for (Uno keys by the resolved path).
+type CacheKey = (String, Option<i32>, Option<i32>, u64);
+
+/// A cached load (Uno's `Task<ImageData>` in `_bitmapImageCache`).
+pub(crate) struct CacheLoad {
+    target: (Option<i32>, Option<i32>),
+    result: Option<ImageData>,
+    waiters: Vec<Waiter>,
+}
+
+/// A source waiting for a cached load: its open token and source version.
+struct Waiter {
+    source: Weak<DependencyObject>,
+    token: u64,
+    version: u64,
 }
 
 static BITMAP_IMAGE_VTABLE: ClassVTable = ClassVTable {
@@ -144,22 +184,22 @@ fn create_bitmap_image(type_index: TypeIndex) -> Strong<DependencyObject> {
     image
 }
 
-/// `GetDefaultValueInternal` for the read-only `BitmapSource.PixelWidth`/`PixelHeight`: they
-/// report the decoded pixel size.
-fn bitmap_image_default_value(image: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+/// The read-only `BitmapSource.PixelWidth`/`PixelHeight` are 0 until an open publishes its size.
+fn bitmap_image_default_value(_image: &DependencyObject, property: PropertyIndex) -> Option<Value> {
     match property.0 {
-        PROP_BITMAPSOURCE_PIXELWIDTH => Some(Value::I32(
-            image
-                .class_data::<BitmapImageData, _>(|data| data.pixel_width)
-                .unwrap_or(0),
-        )),
-        PROP_BITMAPSOURCE_PIXELHEIGHT => Some(Value::I32(
-            image
-                .class_data::<BitmapImageData, _>(|data| data.pixel_height)
-                .unwrap_or(0),
-        )),
+        PROP_BITMAPSOURCE_PIXELWIDTH | PROP_BITMAPSOURCE_PIXELHEIGHT => Some(Value::I32(0)),
         _ => None,
     }
+}
+
+/// Uno `FeatureConfiguration.Image.EnableBitmapImageCache`.
+pub fn enable_bitmap_image_cache() -> bool {
+    ENABLE_BITMAP_IMAGE_CACHE.with(Cell::get)
+}
+
+/// Sets [`enable_bitmap_image_cache`].
+pub fn set_enable_bitmap_image_cache(enabled: bool) {
+    ENABLE_BITMAP_IMAGE_CACHE.with(|value| value.set(enabled));
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Media.Imaging.BitmapImage`.
@@ -195,8 +235,8 @@ impl BitmapImage {
         Self::uri_source(image).map(|uri| uri.to_string())
     }
 
-    /// Sets `UriSource` from an already-parsed URI (`InitFromUri`): normalizes the URI, clears
-    /// the previous image data and starts loading the new source.
+    /// Sets `UriSource` from an already-parsed URI (Uno `OnUriSourceChanged`): normalizes the
+    /// URI, drops the previous image data and opens the new source for the subscribers.
     pub fn set_uri_source(image: &Strong<DependencyObject>, uri: Option<Uri>) {
         let normalized = uri.map(normalize_source_uri);
         let changed = image
@@ -205,17 +245,10 @@ impl BitmapImage {
         if !changed {
             return;
         }
-        image.class_data_mut::<BitmapImageData, _>(|data| {
-            data.generation = data.generation.wrapping_add(1);
-            data.uri_source = normalized.clone();
-            data.frames = None;
-            data.animated = None;
-            data.pixel_width = 0;
-            data.pixel_height = 0;
-        });
-        if normalized.is_some() {
-            start_load(image);
-        }
+        with_core(image, SourceCore::release_image_data);
+        image.class_data_mut::<BitmapImageData, _>(|data| data.uri_source = normalized);
+        image_source::invalidate_source(image);
+        image_source::raise_invalidated(image);
     }
 
     /// Sets `UriSource` from a source string through `ImageSource.TryCreateUriFromString`; an
@@ -225,23 +258,66 @@ impl BitmapImage {
         Self::set_uri_source(image, uri);
     }
 
-    /// `BitmapSource.SetSource`/`SetSourceAsync` (Uno `BitmapSource.SetSourceCore` + `ForceLoad`):
-    /// the stream's bytes replace the image data. The core has no stream type, so the host reads
-    /// the stream and passes its bytes. They are decoded at once, and `ImageOpened` or
-    /// `ImageFailed` is raised before the call returns (the completion `SetSourceAsync` awaits).
-    /// `UriSource` is left as it is, as in `SetSourceCore`; a load it started is superseded.
+    /// `BitmapSource.SetSource`/`SetSourceAsync` (Uno `SetSourceCore` + `ForceLoad`): the
+    /// stream's bytes replace the image data and are opened at once, with a subscription of the
+    /// call's own, so `ImageOpened` or `ImageFailed` is raised before the call returns (the
+    /// completion `SetSourceAsync` awaits). The core has no stream type: the host passes the
+    /// bytes, which the source keeps to decode them again after a release. `UriSource` is left as
+    /// it is, as in `SetSourceCore`.
     pub fn set_source(image: &Strong<DependencyObject>, bytes: &[u8]) {
-        let generation = image
-            .class_data_mut::<BitmapImageData, _>(|data| {
-                data.generation = data.generation.wrapping_add(1);
-                data.frames = None;
-                data.animated = None;
-                data.pixel_width = 0;
-                data.pixel_height = 0;
-                data.generation
-            })
-            .unwrap_or(0);
-        decode_and_deliver(image, generation, bytes);
+        image.class_data_mut::<BitmapImageData, _>(|data| data.stream = Some(Arc::from(bytes)));
+        image_source::force_load(image);
+    }
+
+    /// Uno `ImageSource.Dispose`: drops what the source decoded; what still displays it keeps
+    /// its pixels until the source is opened again for it.
+    pub fn dispose(image: &Strong<DependencyObject>) {
+        image_source::dispose(image);
+    }
+
+    /// Uno `IsOpened`: whether the source holds decoded data.
+    pub fn is_opened(image: &DependencyObject) -> bool {
+        with_core(image, |core| core.image_data.has_data()).unwrap_or(false)
+    }
+
+    /// What the source delivers to its subscribers now (the surface Uno tests read through a
+    /// probe subscription).
+    pub fn image_data(image: &DependencyObject) -> ImageData {
+        with_core(image, |core| core.image_data.clone()).unwrap_or_default()
+    }
+
+    /// Uno `ReleasedPixelSize`: the pixel size of what the source released because nothing
+    /// displayed it, until it opens again or changes.
+    pub fn released_pixel_size(image: &DependencyObject) -> Option<(u32, u32)> {
+        with_core(image, |core| core.released_pixel_size).flatten()
+    }
+
+    /// Uno `SourceVersion`: changes when what the source shows changes.
+    pub fn source_version(image: &DependencyObject) -> u64 {
+        with_core(image, |core| core.source_version).unwrap_or(0)
+    }
+
+    /// Uno `GetCachedImageDataTaskForTesting`: the identity of the cache entry for a URI and
+    /// decode size, if one is stored.
+    pub fn cached_entry_for_testing(
+        uri: &str,
+        decode_width: Option<i32>,
+        decode_height: Option<i32>,
+    ) -> Option<usize> {
+        let uri = ImageSource::try_create_uri_from_string(uri).map(normalize_source_uri)?;
+        let key = (
+            uri.to_string(),
+            decode_width,
+            decode_height,
+            asset_loader::display_scale().to_bits(),
+        );
+        CACHE.with(|cache| {
+            cache
+                .borrow()
+                .iter()
+                .find(|(stored, _)| *stored == key)
+                .map(|(_, entry)| Rc::as_ptr(entry) as usize)
+        })
     }
 
     /// `BitmapSource.PixelWidth`: the decoded width, or 0 before a successful load.
@@ -260,23 +336,18 @@ impl BitmapImage {
         }
     }
 
-    /// The decoded frames, or `None` before a successful load or after a failure.
+    /// The decoded frames, or `None` before a successful load, after a failure or once
+    /// released.
     pub fn image_frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
-        image
-            .class_data::<BitmapImageData, _>(|data| data.frames.clone())
+        with_core(image, |core| core.image_data.surface().and_then(|surface| surface.frames()))
             .flatten()
     }
 
     /// The frame displayed at `elapsed_ns` since the source opened (0 before a load or for a
     /// still image); timing is the decoded frames' durations and loop count.
     pub fn frame_at(image: &DependencyObject, elapsed_ns: u64) -> usize {
-        image
-            .class_data::<BitmapImageData, _>(|data| {
-                data.animated
-                    .as_ref()
-                    .map_or(0, |animated| animated.frame_at(elapsed_ns))
-            })
-            .unwrap_or(0)
+        Self::image_frames(image)
+            .map_or(0, |frames| AnimatedFrames::from_image_frames(&frames).frame_at(elapsed_ns))
     }
 
     /// Registers an `ImageOpened` handler; returns the token that removes it.
@@ -373,43 +444,144 @@ fn normalize_source_uri(uri: Uri) -> Uri {
     }
 }
 
-fn start_load(image: &Strong<DependencyObject>) {
-    let Some(uri) = BitmapImage::uri_source(image) else {
+/// Uno `BitmapImage.TryOpenSourceAsync` for the open `token`: the URI (through the cache unless
+/// it is off or ignored), else the stream, else nothing.
+pub(crate) fn try_open(source: &Strong<DependencyObject>, token: u64) {
+    let Some((uri, stream, version)) = source.class_data::<BitmapImageData, _>(|data| {
+        (data.uri_source.clone(), data.stream.clone(), data.core.source_version)
+    }) else {
         return;
     };
-    let generation = image
-        .class_data::<BitmapImageData, _>(|data| data.generation)
-        .unwrap_or(0);
-    let uri_string = uri.to_string();
-    if crate::ms_appdata::is_ms_appdata(&uri_string) {
+    if let Some(uri) = uri {
+        open_uri(source, token, version, &uri.to_string());
+    } else if let Some(bytes) = stream {
+        let (width, height) = decode_target(source);
+        let data = decode(&bytes, width, height, false);
+        finish(source, token, version, data);
+    } else {
+        image_source::complete(source, token, ImageData::Empty);
+    }
+}
+
+fn decode_target(image: &DependencyObject) -> (Option<i32>, Option<i32>) {
+    let decode_type = match image.get_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELTYPE)) {
+        Value::Enum(value) => value,
+        _ => DECODE_PIXEL_TYPE_PHYSICAL,
+    };
+    decode_pixel_size(
+        i32_property(image, PROP_BITMAPIMAGE_DECODEPIXELWIDTH),
+        i32_property(image, PROP_BITMAPIMAGE_DECODEPIXELHEIGHT),
+        decode_type,
+        asset_loader::display_scale(),
+    )
+}
+
+fn uses_cache(image: &DependencyObject) -> bool {
+    let options = match image.get_value(PropertyIndex(PROP_BITMAPIMAGE_CREATEOPTIONS)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    };
+    enable_bitmap_image_cache() && options & CREATE_OPTIONS_IGNORE_IMAGE_CACHE == 0
+}
+
+fn open_uri(source: &Strong<DependencyObject>, token: u64, version: u64, uri: &str) {
+    if !uses_cache(source) {
+        start_request(
+            uri,
+            LoadOwner::Source {
+                image: source.clone(),
+                token,
+                version,
+            },
+        );
+        return;
+    }
+    let target = decode_target(source);
+    let key = (
+        uri.to_string(),
+        target.0,
+        target.1,
+        asset_loader::display_scale().to_bits(),
+    );
+    let entry = match cache_lookup(&key) {
+        Some(entry) => entry,
+        None => {
+            // A cached load is shared by every source opening the key, so a requester's cancel
+            // never stops it (WinUI ImageCache::OnRequestReleasing).
+            let entry = Rc::new(RefCell::new(CacheLoad {
+                target,
+                result: None,
+                waiters: Vec::new(),
+            }));
+            CACHE.with(|cache| {
+                let mut cache = cache.borrow_mut();
+                cache.push((key, Rc::clone(&entry)));
+                if cache.len() > MAX_BITMAP_IMAGE_CACHE_COUNT {
+                    cache.remove(0);
+                }
+            });
+            start_request(uri, LoadOwner::Cache(Rc::clone(&entry)));
+            entry
+        }
+    };
+    let result = entry.borrow().result.clone();
+    match result {
+        // A completed entry publishes before the open returns (Uno's synchronous await).
+        Some(data) => finish(source, token, version, data),
+        None => entry.borrow_mut().waiters.push(Waiter {
+            source: source.downgrade(),
+            token,
+            version,
+        }),
+    }
+}
+
+/// The stored entry for `key`, most recently used now; a failed load is a miss (and dropped), so
+/// a retry loads again.
+fn cache_lookup(key: &CacheKey) -> Option<Rc<RefCell<CacheLoad>>> {
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let index = cache.iter().position(|(stored, _)| stored == key)?;
+        let (stored, entry) = cache.remove(index);
+        if entry
+            .borrow()
+            .result
+            .as_ref()
+            .is_some_and(ImageData::is_error)
+        {
+            return None;
+        }
+        cache.push((stored, Rc::clone(&entry)));
+        Some(entry)
+    })
+}
+
+/// Issues the host request for `uri`, or completes `owner` with the error that prevents it.
+fn start_request(uri: &str, owner: LoadOwner) {
+    if crate::ms_appdata::is_ms_appdata(uri) {
         // A file the app wrote under ApplicationData: read through the host, completed on the
         // next pump (no scale-candidate walk; WinUI applies qualifiers to package files only).
         let request_id = asset_loader::next_request_id();
         asset_loader::insert_pending(
             request_id,
             PendingRequest {
-                image: image.clone(),
-                generation,
+                owner,
                 candidates: Vec::new(),
                 current: 0,
             },
         );
-        crate::ms_appdata::load(&uri_string, request_id);
+        crate::ms_appdata::load(uri, request_id);
         return;
     }
-    let path = match ms_appx::resolve(&uri_string) {
+    let path = match ms_appx::resolve(uri) {
         Ok(path) => path,
         Err(error) => {
-            fail(
-                image,
-                generation,
-                &format!("unsupported or invalid image URI: {error}"),
-            );
+            deliver(owner, error_data(&format!("unsupported or invalid image URI: {error}")));
             return;
         }
     };
     let Some(loader) = asset_loader::request_loader() else {
-        fail(image, generation, "no asset loader installed");
+        deliver(owner, error_data("no asset loader installed"));
         return;
     };
     let request_id = asset_loader::next_request_id();
@@ -418,8 +590,7 @@ fn start_load(image: &Strong<DependencyObject>) {
     asset_loader::insert_pending(
         request_id,
         PendingRequest {
-            image: image.clone(),
-            generation,
+            owner,
             candidates,
             current: 0,
         },
@@ -427,19 +598,21 @@ fn start_load(image: &Strong<DependencyObject>) {
     asset_loader::issue_load(loader, request_id, &first);
 }
 
+fn error_data(message: &str) -> ImageData {
+    ImageData::Error(Rc::from(message))
+}
+
 /// Called by `complete_load` with the pending request removed from the registry.
 pub(crate) fn handle_load_result(pending: PendingRequest, result: Result<Arc<[u8]>, LoadError>) {
     let PendingRequest {
-        image,
-        generation,
+        owner,
         candidates,
         current,
     } = pending;
-    let current_generation = image
-        .class_data::<BitmapImageData, _>(|data| data.generation)
-        .unwrap_or(0);
-    if current_generation != generation {
-        // The source changed while the request was in flight: drop the stale completion.
+    if let LoadOwner::Source { image, token, .. } = &owner
+        && !with_core(image, |core| core.is_current_open(*token)).unwrap_or(false)
+    {
+        // The source changed while the request was in flight: nothing decodes for it.
         return;
     }
     match result {
@@ -453,69 +626,137 @@ pub(crate) fn handle_load_result(pending: PendingRequest, result: Result<Arc<[u8
                 asset_loader::insert_pending(
                     request_id,
                     PendingRequest {
-                        image,
-                        generation,
+                        owner,
                         candidates,
                         current: next,
                     },
                 );
                 asset_loader::issue_load(loader, request_id, &path);
             } else {
-                fail(&image, generation, "image was not found in the app package");
+                deliver(owner, error_data("image was not found in the app package"));
             }
         }
         Err(LoadError::Io(message)) => {
-            fail(&image, generation, &format!("image could not be loaded: {message}"));
+            deliver(owner, error_data(&format!("image could not be loaded: {message}")));
         }
-        Ok(bytes) => decode_and_deliver(&image, generation, &bytes),
+        Ok(bytes) => {
+            let data = match &owner {
+                LoadOwner::Source { image, .. } => {
+                    let (width, height) = decode_target(image);
+                    decode(&bytes, width, height, false)
+                }
+                LoadOwner::Cache(entry) => {
+                    let (width, height) = entry.borrow().target;
+                    decode(&bytes, width, height, true)
+                }
+            };
+            deliver(owner, data);
+        }
     }
 }
 
-fn decode_and_deliver(image: &Strong<DependencyObject>, generation: u64, bytes: &[u8]) {
-    let decode_width = i32_property(image, PROP_BITMAPIMAGE_DECODEPIXELWIDTH);
-    let decode_height = i32_property(image, PROP_BITMAPIMAGE_DECODEPIXELHEIGHT);
-    let decode_type = match image.get_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELTYPE)) {
-        Value::Enum(value) => value,
-        _ => DECODE_PIXEL_TYPE_PHYSICAL,
-    };
-    let (target_width, target_height) = decode_pixel_size(
-        decode_width,
-        decode_height,
-        decode_type,
-        asset_loader::display_scale(),
-    );
-    let decoded = asset_loader::with_decoder(|decoder| {
-        decode_frames(decoder, bytes, target_width, target_height)
-    });
-    let Some(result) = decoded else {
-        fail(image, generation, "no image decoder installed");
-        return;
-    };
-    match result {
-        Ok(frames) => {
-            let frames = Rc::new(frames);
-            let width = frames.frames()[0].width() as i32;
-            let height = frames.frames()[0].height() as i32;
-            let animated = AnimatedFrames::from_image_frames(&frames);
-            let mut stale = false;
-            image.class_data_mut::<BitmapImageData, _>(|data| {
-                if data.generation != generation {
-                    stale = true;
-                    return;
+/// Hands a load's result to who waits for it: the source's open, or every waiter of a cached
+/// load (a failed one is evicted while it is still the stored entry).
+fn deliver(owner: LoadOwner, data: ImageData) {
+    match owner {
+        LoadOwner::Source {
+            image,
+            token,
+            version,
+        } => finish(&image, token, version, data),
+        LoadOwner::Cache(entry) => {
+            if data.is_error() {
+                CACHE.with(|cache| {
+                    cache
+                        .borrow_mut()
+                        .retain(|(_, stored)| !Rc::ptr_eq(stored, &entry));
+                });
+            }
+            let waiters = {
+                let mut load = entry.borrow_mut();
+                load.result = Some(data.clone());
+                std::mem::take(&mut load.waiters)
+            };
+            for waiter in waiters {
+                if let Some(source) = waiter.source.upgrade() {
+                    finish(&source, waiter.token, waiter.version, data.clone());
                 }
-                data.frames = Some(frames);
-                data.animated = Some(animated);
-                data.pixel_width = width;
-                data.pixel_height = height;
-            });
-            if !stale {
-                raise_image_opened(image);
             }
         }
-        Err(GfxError::TooLarge) => {
-            fail(image, generation, "image header exceeds the decode caps");
+    }
+}
+
+/// Publishes an open's result and, unless superseded meanwhile, delivers it.
+fn finish(source: &Strong<DependencyObject>, token: u64, version: u64, data: ImageData) {
+    if let Some(data) = publish(source, token, version, data) {
+        image_source::complete(source, token, data);
+    }
+}
+
+/// Uno `BitmapImage.Publish`: takes the pixel size of an open's result and raises its event.
+/// Setting the size runs property-changed handlers, which may change the source: that supersedes
+/// the open, which then raises nothing and releases what it owns. Returns `None` when superseded.
+fn publish(source: &Strong<DependencyObject>, token: u64, version: u64, data: ImageData) -> Option<ImageData> {
+    let superseded = |data: &ImageData| {
+        let current = with_core(source, |core| core.is_current_open(token)).unwrap_or(false);
+        if !current {
+            data.release_surface();
         }
-        Err(_) => fail(image, generation, "image could not be decoded"),
+        !current
+    };
+    if superseded(&data) {
+        return None;
+    }
+    let size = match &data {
+        ImageData::Error(_) => Some((0, 0)),
+        ImageData::Surface { surface, .. } => {
+            let (width, height) = surface.size();
+            Some((width as i32, height as i32))
+        }
+        ImageData::Empty => None,
+    };
+    if let Some((width, height)) = size {
+        let _ = source.set_value_internal(PropertyIndex(PROP_BITMAPSOURCE_PIXELWIDTH), Value::I32(width));
+        if superseded(&data) {
+            return None;
+        }
+        let _ = source.set_value_internal(PropertyIndex(PROP_BITMAPSOURCE_PIXELHEIGHT), Value::I32(height));
+    }
+    if superseded(&data) {
+        return None;
+    }
+    match &data {
+        ImageData::Error(message) => raise_image_failed(source, message),
+        ImageData::Surface { .. } => {
+            // WinUI raises ImageOpened once per source (CImageSource::FireImageOpened).
+            let first = source
+                .class_data_mut::<BitmapImageData, _>(|state| {
+                    let first = state.image_opened_version != Some(version);
+                    state.image_opened_version = Some(version);
+                    first
+                })
+                .unwrap_or(false);
+            if first {
+                raise_image_opened(source);
+            }
+        }
+        ImageData::Empty => {}
+    }
+    Some(data)
+}
+
+/// Decodes `bytes` into a surface, scaled to the target size when set, or an error.
+fn decode(bytes: &[u8], width: Option<i32>, height: Option<i32>, shared: bool) -> ImageData {
+    let Some(result) = asset_loader::with_decoder(|decoder| decode_frames(decoder, bytes, width, height)) else {
+        return error_data("no image decoder installed");
+    };
+    match result {
+        Ok(frames) => ImageData::Surface {
+            surface: ImageSurface::new(Rc::new(frames)),
+            shared,
+        },
+        Err(GfxError::TooLarge) => error_data("image header exceeds the decode caps"),
+        Err(_) => error_data("image could not be decoded"),
     }
 }
 
@@ -701,24 +942,6 @@ fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImag
         width: dst_width,
         height: dst_height,
         pixels,
-    }
-}
-
-/// Clears the image's decoded state and raises `ImageFailed` when the generation still matches.
-fn fail(image: &DependencyObject, generation: u64, message: &str) {
-    let mut stale = false;
-    image.class_data_mut::<BitmapImageData, _>(|data| {
-        if data.generation != generation {
-            stale = true;
-            return;
-        }
-        data.frames = None;
-        data.animated = None;
-        data.pixel_width = 0;
-        data.pixel_height = 0;
-    });
-    if !stale {
-        raise_image_failed(image, message);
     }
 }
 

@@ -84,6 +84,8 @@ pub(crate) struct BrushClassData {
     pub(crate) gradient_stops: Option<Strong<DependencyObject>>,
     /// The source an `ImageBrush` listens to.
     pub(crate) image_link: Option<crate::image_brush::ImageBrushLink>,
+    /// Changes on every `ImageBrush.ImageSource` change (Uno `_subscriptionVersion`).
+    pub(crate) image_version: u64,
 }
 
 /// Installs [`BrushClassData`] on a freshly created brush.
@@ -93,6 +95,7 @@ pub(crate) fn install_brush_data(object: &Strong<DependencyObject>) {
         composition_brush: None,
         gradient_stops: None,
         image_link: None,
+        image_version: 0,
     });
 }
 

@@ -205,7 +205,7 @@
       "name": "When_Unloaded_Between_Delivery_And_Measure_Then_Drawn_Pixels_Wait_For_It"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Unloaded_Then_Decoded_Image_Released"
     },
     {

@@ -575,11 +575,11 @@ fn image_brush_on_border_aligns_left_and_repaints_on_open() {
     assert_eq!(after.at(80, 30)[3], 0, "right of the uniform image is unpainted");
 }
 
-/// Leaving the live tree releases the decoded frames the Image holds (Uno `Image.OnUnloaded`):
-/// the frames' reference count returns to the source's single reference; measuring the image
-/// again in the tree takes them back without a second `ImageOpened`.
+/// Leaving the live tree ends the Image's subscription (Uno `Image.OnUnloaded`) but keeps the
+/// surface it draws; back in the tree it subscribes again and shows the image without a second
+/// `ImageOpened` (once per source).
 #[test]
-fn release_on_unload_drops_the_image_frames() {
+fn release_on_unload_keeps_the_drawn_surface_and_opens_once() {
     install_host(1.0);
     let root = window(200.0, 200.0, 1.0);
     let panel = support::slot_panel::create();
@@ -594,16 +594,12 @@ fn release_on_unload_drops_the_image_frames() {
     );
     root.set_content(&panel);
     settle(&root);
-    let frames = Image::frames(&image).expect("shown");
-    assert_eq!(std::rc::Rc::strong_count(&frames), 3, "source + image + this test");
-    drop(frames);
+    let shown = Image::current_surface(&image).expect("shown");
     let children = Panel::children(&panel).expect("children");
     UIElementCollection::remove_at(&children, 0).expect("remove image");
     root.pump();
-    assert!(Image::frames(&image).is_none(), "the unloaded image holds no frames");
-    let source_frames = BitmapImage::image_frames(&source_of(&image)).expect("source keeps its data");
-    assert_eq!(std::rc::Rc::strong_count(&source_frames), 2, "back to the source's own reference");
-    drop(source_frames);
+    let kept = Image::current_surface(&image).expect("the unloaded image keeps the surface it draws");
+    assert!(std::rc::Rc::ptr_eq(&shown, &kept));
     UIElementCollection::append(&children, Value::Object(image.clone())).expect("re-add");
     settle(&root);
     assert!(Image::frames(&image).is_some(), "shown again");

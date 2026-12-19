@@ -22,10 +22,12 @@ pub mod animated_frames;
 pub mod asset_loader;
 pub mod bitmap_image;
 mod exif_orientation;
+pub mod image_data;
 pub mod image_source;
 pub mod ms_appdata;
 pub mod ms_appx;
 pub mod package_provider;
+pub mod pending_image_releases;
 
 pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
 pub use asset_loader::{
@@ -34,10 +36,14 @@ pub use asset_loader::{
     uninstall_asset_loader, uninstall_image_decoder,
 };
 pub use bitmap_image::{
-    BitmapImage, ImageFailedEventArgs, ImageFailedHandlerFn, ImageHandlerReleaseFn,
+    BitmapImage, enable_bitmap_image_cache, set_enable_bitmap_image_cache, ImageFailedEventArgs, ImageFailedHandlerFn, ImageHandlerReleaseFn,
     ImageHandlerToken, ImageOpenedHandlerFn,
 };
-pub use image_source::{BitmapSource, ImageSource};
+pub use image_data::{ImageData, ImageSurface};
+pub use image_source::{
+    BitmapSource, ContextReleaseFn, ImageDataHandlerFn, ImageSource, InvalidatedHandlerFn, Subscription,
+    add_invalidated_handler, remove_invalidated_handler, subscribe,
+};
 pub use ms_appx::{
     AssetError, KNOWN_SCALES, PackagePath, ResolveError, resolve, resolve_package_asset,
     scale_candidates,

@@ -23,10 +23,13 @@
 //! size by the asset's scale qualifier (`GetLayoutWidth`); Uno does not, and this port follows
 //! Uno (`tracking/deviations/03-22-images.md`).
 //!
-//! A source's `ImageOpened` marks the image pending and re-measures it; the next measure takes
-//! the decoded frames and raises the element's `ImageOpened` (Uno `TryProcessPendingSource`).
-//! Leaving the live tree releases the frames the image holds (Uno `OnUnloaded`); measuring again
-//! takes them back from the source without a second `ImageOpened`.
+//! An `Image` subscribes to its source while it is in the live tree (Uno `OnLoaded`; WinUI decodes
+//! an image once its element is live), so an `Image` outside the tree never opens its source.
+//! What the source delivers is pending until the next measure, which draws it, tells the source
+//! it is applied (so what the image drew before can be released) and raises `ImageOpened` once
+//! per source version (Uno `TryProcessPendingSource`). Leaving the live tree ends the
+//! subscription (Uno `OnUnloaded`) but keeps the surface the image draws: back in the tree, it
+//! passes that surface to its new subscription, which keeps it until the replacement is drawn.
 //!
 //! A multi-frame source animates on a `DispatcherQueueTimer`: each tick reads the host time of the
 //! current pump (`DispatcherQueue::now_ns`), maps the elapsed time to a frame
@@ -47,7 +50,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueueTimer};
 use uno_gfx::{DrawingFactory, DrawingSession, ImageFrames, ImageSampling, PointF, RectF};
-use uno_imaging::{AnimatedFrames, BitmapImage, ImageFailedEventArgs, ImageHandlerToken};
+use uno_imaging::{AnimatedFrames, BitmapImage, ImageData, ImageSurface, Subscription};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_IMAGE_IMAGEFAILED, EVENT_IMAGE_IMAGEOPENED, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -101,13 +104,6 @@ fn image_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
     point.x >= 0.0 && point.y >= 0.0 && point.x < size.width && point.y < size.height
 }
 
-/// What the source reported since the last measure (Uno `_pendingImageData`).
-#[derive(Clone, Debug, PartialEq)]
-enum Pending {
-    Opened,
-    Failed(String),
-}
-
 /// A running multi-frame animation (Uno `AnimatedImageFrameProvider`).
 struct Animation {
     timing: AnimatedFrames,
@@ -125,13 +121,19 @@ impl Drop for Animation {
 }
 
 /// Class data of an `Image`.
-struct ImageData {
+struct ImageState {
     self_weak: Weak<DependencyObject>,
-    /// The source the handlers are registered on, with the link id they carry.
-    source: Option<SourceLink>,
-    pending: Option<Pending>,
-    /// The decoded frames the image draws (Uno `_currentSurface`).
-    frames: Option<Rc<ImageFrames>>,
+    /// The subscription to `Source` while the image is live (Uno `_subscription`).
+    subscription: Option<Subscription>,
+    /// Changes whenever `subscription` is set or released (Uno `_subscriptionVersion`).
+    subscription_version: u64,
+    /// What the source delivered since the last measure, with its source version (Uno
+    /// `_pendingImageData`, `_pendingImageVersion`).
+    pending: Option<(ImageData, u64)>,
+    /// The surface the image draws (Uno `_currentSurface`), kept off the tree.
+    current: Option<Rc<ImageSurface>>,
+    /// The source version `ImageOpened` was raised for (Uno `_imageOpenedVersion`).
+    image_opened_version: Option<u64>,
     frame_index: usize,
     /// The layout-rounded drawn size (`_imageSprite.Size`).
     sprite: SizeF,
@@ -139,12 +141,6 @@ struct ImageData {
     /// Uno `Image.MonochromeColor` (used by `BitmapIcon.ShowAsMonochrome`): the image is drawn
     /// through a tint colour filter.
     monochrome: Option<uno_gfx::Color>,
-}
-
-struct SourceLink {
-    source: Weak<DependencyObject>,
-    opened: ImageHandlerToken,
-    failed: ImageHandlerToken,
 }
 
 thread_local! {
@@ -187,11 +183,13 @@ extern "C" fn release_link(ctx: *mut c_void) {
 
 fn create_image(type_index: TypeIndex) -> Strong<DependencyObject> {
     let image = DependencyObject::with_type(type_index, &IMAGE_VTABLE);
-    image.set_class_data(ImageData {
+    image.set_class_data(ImageState {
         self_weak: image.downgrade(),
-        source: None,
+        subscription: None,
+        subscription_version: 0,
         pending: None,
-        frames: None,
+        current: None,
+        image_opened_version: None,
         frame_index: 0,
         sprite: SizeF::default(),
         animation: None,
@@ -226,75 +224,86 @@ fn image_property_changed(object: &DependencyObject, change: &PropertyChange) {
     }
 }
 
-/// Uno `OnSourceChanged`: the old image is cleared at once (WinUI does not wait for the new one),
-/// the old source's handlers are removed and the new source is subscribed. A source that already
-/// opened is delivered on the next measure.
-fn on_source_changed(image: &DependencyObject, new_value: &Value) {
+/// Uno `OnSourceChanged`: the old image is cleared at once (WinUI does not wait for the new one)
+/// and its subscription released; a live image subscribes to the new source.
+fn on_source_changed(image: &DependencyObject, _new_value: &Value) {
     let old = image
-        .class_data_mut::<ImageData, _>(|data| {
+        .class_data_mut::<ImageState, _>(|data| {
+            data.current = None;
             data.pending = None;
-            data.frames = None;
+            data.image_opened_version = None;
             data.frame_index = 0;
             data.animation = None;
-            data.source.take()
+            data.subscription_version += 1;
+            data.subscription.take()
         })
         .flatten();
-    if let Some(link) = old
-        && let Some(source) = link.source.upgrade()
-    {
-        BitmapImage::remove_image_handler(&source, link.opened);
-        BitmapImage::remove_image_handler(&source, link.failed);
-    }
-    if let Value::Object(source) = new_value
-        && is_assignable_from(TypeIndex(TYPE_BITMAPIMAGE), source.type_index())
-        && let Some(weak) = image.class_data::<ImageData, _>(|data| data.self_weak.clone())
-    {
-        let opened_id = new_link(&weak);
-        let failed_id = new_link(&weak);
-        let opened = BitmapImage::add_image_opened_handler(
-            source,
-            source_opened,
-            link_ctx(opened_id),
-            Some(release_link),
-        );
-        let failed = BitmapImage::add_image_failed_handler(
-            source,
-            source_failed,
-            link_ctx(failed_id),
-            Some(release_link),
-        );
-        let already_open = BitmapImage::image_frames(source).is_some();
-        image.class_data_mut::<ImageData, _>(|data| {
-            data.source = Some(SourceLink {
-                source: source.downgrade(),
-                opened,
-                failed,
-            });
-            if already_open {
-                data.pending = Some(Pending::Opened);
-            }
-        });
+    if let Some(subscription) = old {
+        // The sprite let go of the surface before the subscription can release it.
+        subscription.applied(&ImageData::Empty);
+        drop(subscription);
     }
     UIElement::invalidate_measure(image);
     UIElement::invalidate_render(image);
-}
-
-extern "C" fn source_opened(ctx: *mut c_void, _sender: &DependencyObject) {
-    if let Some(image) = image_for(ctx) {
-        set_pending(&image, Pending::Opened);
+    if crate::live_tree::is_live_object(image)
+        && let Some(source) = source_of(image)
+    {
+        initialize_image_source(image, &source);
     }
 }
 
-extern "C" fn source_failed(ctx: *mut c_void, _sender: &DependencyObject, args: &ImageFailedEventArgs) {
-    if let Some(image) = image_for(ctx) {
-        set_pending(&image, Pending::Failed(args.error_message().to_string()));
+/// Uno `InitializeImageSource`: subscribes, passing the surface the image still draws.
+/// Subscribing may run app code (a completed cache entry raises `BitmapImage.ImageOpened` at
+/// once) that changed the source or took the image out of the tree, which by then has the
+/// subscription it needs, if any.
+fn initialize_image_source(image: &DependencyObject, source: &Strong<DependencyObject>) {
+    let Some((version, shown, weak)) = image.class_data_mut::<ImageState, _>(|data| {
+        data.subscription_version += 1;
+        (data.subscription_version, data.current.clone(), data.self_weak.clone())
+    }) else {
+        return;
+    };
+    let link = new_link(&weak);
+    let subscription = uno_imaging::subscribe(
+        source,
+        source_delivered,
+        link_ctx(link),
+        Some(release_link),
+        shown.as_ref(),
+        false,
+    );
+    let (current, current_version) = image
+        .class_data::<ImageState, _>(|data| (data.current.clone(), data.subscription_version))
+        .unwrap_or((None, 0));
+    if current_version == version {
+        let old = image
+            .class_data_mut::<ImageState, _>(|data| data.subscription.replace(subscription))
+            .flatten();
+        drop(old);
+        return;
+    }
+    if !same_surface(current.as_ref(), shown.as_ref()) {
+        subscription.applied(&ImageData::Empty);
+    }
+    drop(subscription);
+}
+
+fn same_surface(a: Option<&Rc<ImageSurface>>, b: Option<&Rc<ImageSurface>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
     }
 }
 
-fn set_pending(image: &DependencyObject, pending: Pending) {
-    image.class_data_mut::<ImageData, _>(|data| data.pending = Some(pending));
-    UIElement::invalidate_measure(image);
-    UIElement::invalidate_render(image);
+/// The source delivered data: it is drawn at the next measure.
+extern "C" fn source_delivered(ctx: *mut c_void, source: &DependencyObject, data: &ImageData) {
+    if let Some(image) = image_for(ctx) {
+        let version = BitmapImage::source_version(source);
+        image.class_data_mut::<ImageState, _>(|state| state.pending = Some((data.clone(), version)));
+        UIElement::invalidate_measure(&image);
+        UIElement::invalidate_render(&image);
+    }
 }
 
 fn source_of(image: &DependencyObject) -> Option<Strong<DependencyObject>> {
@@ -317,48 +326,66 @@ fn stretch(image: &DependencyObject) -> i64 {
     enum_of(image, PROP_IMAGE_STRETCH)
 }
 
-/// Uno `TryProcessPendingSource`: takes the frames the source delivered and raises `ImageOpened`,
-/// or drops the image and raises `ImageFailed`. An image that released its frames (it left the
-/// live tree) takes them back silently.
+/// Uno `TryProcessPendingSource`: draws what the source delivered, tells the source it is
+/// applied, and raises `ImageOpened` (once per source version) or `ImageFailed`.
 fn process_pending(image: &DependencyObject) {
-    let pending = image
-        .class_data_mut::<ImageData, _>(|data| data.pending.take())
+    let Some((data, version)) = image
+        .class_data_mut::<ImageState, _>(|state| state.pending.take())
+        .flatten()
+    else {
+        return;
+    };
+    // The sprite draws this from now on: what it drew before can go once nothing else draws it.
+    let subscription = image
+        .class_data_mut::<ImageState, _>(|state| state.subscription.take())
         .flatten();
-    let source = source_of(image);
-    match pending {
-        Some(Pending::Opened) => {
-            let frames = source.as_ref().and_then(|source| BitmapImage::image_frames(source));
-            let opened = frames.is_some();
-            set_frames(image, frames);
-            if opened {
+    if let Some(subscription) = subscription {
+        subscription.applied(&data);
+        let displaced = image
+            .class_data_mut::<ImageState, _>(|state| match &state.subscription {
+                // Re-subscribed meanwhile (cannot happen from `applied`, which runs no app code).
+                Some(_) => Some(subscription),
+                None => {
+                    state.subscription = Some(subscription);
+                    None
+                }
+            })
+            .flatten();
+        drop(displaced);
+    }
+    match &data {
+        ImageData::Surface { surface, .. } => {
+            set_current(image, Some(Rc::clone(surface)));
+            let first = image
+                .class_data_mut::<ImageState, _>(|state| {
+                    let first = state.image_opened_version != Some(version);
+                    state.image_opened_version = Some(version);
+                    first
+                })
+                .unwrap_or(false);
+            if first {
                 raise(image, EVENT_IMAGE_IMAGEOPENED);
             }
         }
-        Some(Pending::Failed(_message)) => {
-            set_frames(image, None);
+        ImageData::Empty => set_current(image, None),
+        ImageData::Error(_) => {
+            // A source that failed shows nothing, not the image it had before (WinUI
+            // CImageSource::FireImageFailed drops its surfaces).
+            set_current(image, None);
             raise(image, EVENT_IMAGE_IMAGEFAILED);
-        }
-        None => {
-            let holds = image
-                .class_data::<ImageData, _>(|data| data.frames.is_some())
-                .unwrap_or(false);
-            if !holds
-                && let Some(frames) = source.as_ref().and_then(|source| BitmapImage::image_frames(source))
-            {
-                set_frames(image, Some(frames));
-            }
         }
     }
 }
 
-/// Installs `frames` as what the image draws, starting the frame timer for an animated source.
-fn set_frames(image: &DependencyObject, frames: Option<Rc<ImageFrames>>) {
-    let animation = frames
+/// Installs `surface` as what the image draws, starting the frame timer for an animated source.
+fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
+    let animation = surface
         .as_ref()
+        .and_then(|surface| surface.frames())
         .filter(|frames| frames.frames().len() > 1)
-        .and_then(|frames| start_animation(image, frames));
-    image.class_data_mut::<ImageData, _>(|data| {
-        data.frames = frames;
+        .and_then(|frames| start_animation(image, &frames));
+    image.class_data_mut::<ImageState, _>(|data| {
+        data.current = surface;
         data.frame_index = 0;
         data.animation = animation;
     });
@@ -369,7 +396,7 @@ fn start_animation(image: &DependencyObject, frames: &ImageFrames) -> Option<Ani
     let queue = DispatcherQueue::get_for_current_thread()?;
     let start_ns = queue.now_ns()?;
     let timing = AnimatedFrames::from_image_frames(frames);
-    let weak = image.class_data::<ImageData, _>(|data| data.self_weak.clone())?;
+    let weak = image.class_data::<ImageState, _>(|data| data.self_weak.clone())?;
     let timer = DispatcherQueueTimer::new();
     let first = timing.durations_ns().first().copied().unwrap_or(0);
     timer.set_interval(ticks(first)).ok()?;
@@ -398,7 +425,7 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
         return;
     };
     let step = image
-        .class_data::<ImageData, _>(|data| {
+        .class_data::<ImageState, _>(|data| {
             data.animation.as_ref().map(|animation| {
                 let elapsed = now.saturating_sub(animation.start_ns);
                 let frame = animation.timing.frame_at(elapsed);
@@ -410,7 +437,7 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
         return;
     };
     let changed = image
-        .class_data_mut::<ImageData, _>(|data| {
+        .class_data_mut::<ImageState, _>(|data| {
             let changed = data.frame_index != frame;
             data.frame_index = frame;
             changed
@@ -419,7 +446,7 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
     if changed {
         UIElement::invalidate_render(&image);
     }
-    image.class_data::<ImageData, _>(|data| {
+    image.class_data::<ImageState, _>(|data| {
         if let Some(animation) = &data.animation {
             match next {
                 Some(due) => {
@@ -460,22 +487,21 @@ fn next_boundary(timing: &AnimatedFrames, elapsed_ns: u64) -> Option<u64> {
 fn raise(image: &DependencyObject, event: u32) {
     let mut args = RoutedEventArgs::new();
     let strong = image
-        .class_data::<ImageData, _>(|data| data.self_weak.upgrade())
+        .class_data::<ImageState, _>(|data| data.self_weak.upgrade())
         .flatten();
     args.set_original_source(strong);
     raise_direct_event(image, EventIndex(event), &mut args);
 }
 
-/// The natural size: the current frames' pixel size (Uno `GetSourceSize`), `None` before open.
+/// The natural size (Uno `GetSourceSize`): the current surface's pixel size, or the size of what
+/// the source released while nothing displayed it (so an auto-sized image does not collapse while
+/// its source opens again); `None` before open.
 fn natural_size(image: &DependencyObject) -> Option<(f64, f64)> {
-    image
-        .class_data::<ImageData, _>(|data| {
-            data.frames.as_ref().map(|frames| {
-                let frame = &frames.frames()[0];
-                (f64::from(frame.width()), f64::from(frame.height()))
-            })
-        })
-        .flatten()
+    let current = image
+        .class_data::<ImageState, _>(|data| data.current.as_ref().map(|surface| surface.size()))
+        .flatten();
+    let size = current.or_else(|| source_of(image).and_then(|source| BitmapImage::released_pixel_size(&source)))?;
+    Some((f64::from(size.0), f64::from(size.1)))
 }
 
 /// Uno `SizeExtensions.AspectRatio`.
@@ -619,7 +645,7 @@ fn image_arrange(element: &DependencyObject, final_rect: RectF) -> SizeF {
 
 fn set_sprite(element: &DependencyObject, sprite: SizeF) {
     let changed = element
-        .class_data_mut::<ImageData, _>(|data| {
+        .class_data_mut::<ImageState, _>(|data| {
             let changed = data.sprite != sprite;
             data.sprite = sprite;
             changed
@@ -642,7 +668,10 @@ fn nine_grid(image: &DependencyObject) -> Thickness {
 /// nine-slice when `NineGrid` is set.
 fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, factory: &dyn DrawingFactory) {
     let Some((frames, index, sprite)) = element
-        .class_data::<ImageData, _>(|data| data.frames.clone().map(|frames| (frames, data.frame_index, data.sprite)))
+        .class_data::<ImageState, _>(|data| {
+            let frames = data.current.as_ref().and_then(|surface| surface.frames())?;
+            Some((frames, data.frame_index, data.sprite))
+        })
         .flatten()
     else {
         return;
@@ -655,7 +684,7 @@ fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, fa
         return;
     }
     let monochrome = element
-        .class_data::<ImageData, _>(|data| data.monochrome)
+        .class_data::<ImageState, _>(|data| data.monochrome)
         .flatten();
     let tint = monochrome.and_then(|color| factory.create_tint_color_filter(color).ok());
     if let Some(filter) = &tint {
@@ -693,22 +722,37 @@ fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, fa
     }
 }
 
-/// Uno `Image.OnUnloaded`: an image leaving the live tree releases the frames it holds and stops
-/// animating; it takes them back from its source when measured again.
+/// Uno `Image.OnLoaded`: an image entering the live tree subscribes to its source again. A source
+/// that kept its data delivers it at once; one that released it decodes it again.
+pub(crate) fn on_enter_live_tree(element: &DependencyObject) {
+    if !is_assignable_from(TypeIndex(TYPE_IMAGE), element.type_index()) {
+        return;
+    }
+    let subscribed = element
+        .class_data::<ImageState, _>(|data| data.subscription.is_some())
+        .unwrap_or(true);
+    if !subscribed && let Some(source) = source_of(element) {
+        initialize_image_source(element, &source);
+    }
+}
+
+/// Uno `Image.OnUnloaded`: the subscription is released so the source can let go of its pixels
+/// once they have waited; the image keeps the surface it draws (it is not drawn off the tree, and
+/// an image back in time still has it). Data not yet drawn is dropped.
 pub(crate) fn on_leave_live_tree(element: &DependencyObject) {
     if !is_assignable_from(TypeIndex(TYPE_IMAGE), element.type_index()) {
         return;
     }
-    let released = element
-        .class_data_mut::<ImageData, _>(|data| {
+    let subscription = element
+        .class_data_mut::<ImageState, _>(|data| {
+            data.pending = None;
             data.animation = None;
             data.frame_index = 0;
-            data.frames.take().is_some()
+            data.subscription_version += 1;
+            data.subscription.take()
         })
-        .unwrap_or(false);
-    if released {
-        UIElement::invalidate_measure(element);
-    }
+        .flatten();
+    drop(subscription);
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.Image`.
@@ -731,26 +775,33 @@ impl Image {
     }
 
     /// The decoded frames the image currently draws (`None` before open, after a failure, or
-    /// once it left the live tree).
+    /// once its source released them).
     pub fn frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
-        image.class_data::<ImageData, _>(|data| data.frames.clone()).flatten()
+        image
+            .class_data::<ImageState, _>(|data| data.current.as_ref().and_then(|surface| surface.frames()))
+            .flatten()
+    }
+
+    /// The surface the image draws (Uno `_currentSurface`), kept while it is off the tree.
+    pub fn current_surface(image: &DependencyObject) -> Option<Rc<ImageSurface>> {
+        image.class_data::<ImageState, _>(|data| data.current.clone()).flatten()
     }
 
     /// The index of the frame the image draws (0 for a still image).
     pub fn frame_index(image: &DependencyObject) -> usize {
-        image.class_data::<ImageData, _>(|data| data.frame_index).unwrap_or(0)
+        image.class_data::<ImageState, _>(|data| data.frame_index).unwrap_or(0)
     }
 
     /// The layout-rounded size the image is drawn at.
     pub fn drawn_size(image: &DependencyObject) -> SizeF {
-        image.class_data::<ImageData, _>(|data| data.sprite).unwrap_or_default()
+        image.class_data::<ImageState, _>(|data| data.sprite).unwrap_or_default()
     }
 
     /// Uno `Image.MonochromeColor`: tints the drawn image with `color` (ARGB), or `None` to draw
     /// the image untinted. Not an API-model property (Uno's internal surface tint).
     pub fn set_monochrome_color(image: &DependencyObject, color: Option<uno_gfx::Color>) {
         let changed = image
-            .class_data_mut::<ImageData, _>(|data| {
+            .class_data_mut::<ImageState, _>(|data| {
                 let changed = data.monochrome != color;
                 data.monochrome = color;
                 changed
@@ -763,6 +814,6 @@ impl Image {
 
     /// The current `MonochromeColor`, if set.
     pub fn monochrome_color(image: &DependencyObject) -> Option<uno_gfx::Color> {
-        image.class_data::<ImageData, _>(|data| data.monochrome).flatten()
+        image.class_data::<ImageState, _>(|data| data.monochrome).flatten()
     }
 }

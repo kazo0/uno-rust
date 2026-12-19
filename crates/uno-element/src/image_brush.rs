@@ -12,9 +12,13 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_ImageBrush.cs
 //!
 //! `TileBrush` defaults are `Stretch.Fill` and `AlignmentX/Y.Center`. The brush subscribes to its
-//! source's `ImageOpened`/`ImageFailed`: an open repaints every owner of the brush
-//! (`brush_paint::notify_brush_changed`, Uno `OnSourceOpened` -> `OnInvalidateRender`) and raises
-//! the brush's own `ImageOpened`. Painting is Uno's `CompositionSurfaceBrush.TryPaint`: the image
+//! source as soon as it is set (Uno `SubscribeWeakly`; the source never keeps the brush alive and
+//! dropping the brush ends the subscription): each delivery is what the brush draws (Uno
+//! `ImageDataCache`), raises the brush's `ImageOpened` or `ImageFailed` and repaints every owner
+//! (`brush_paint::notify_brush_changed`, Uno `OnSourceOpened` -> `OnInvalidateRender`). A new
+//! source draws nothing until it delivers, as on WinUI where a brush draws its source's surface.
+//! The source's invalidation (a new `UriSource`) also repaints the owners (Uno
+//! `RegisterInvalidated`). Painting is Uno's `CompositionSurfaceBrush.TryPaint`: the image
 //! is placed in the painted bounds by `GetArrangedImageRect` (stretch, then alignment), the
 //! `RelativeTransform` is applied in bounds-relative units, and the image is drawn with linear
 //! sampling and `Brush.Opacity`. Uno ignores `Brush.Transform` for an `ImageBrush`
@@ -26,7 +30,7 @@ use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
 use uno_gfx::RectF;
-use uno_imaging::{BitmapImage, ImageFailedEventArgs, ImageHandlerToken};
+use uno_imaging::{ImageData, Subscription};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_IMAGEBRUSH_IMAGEFAILED, EVENT_IMAGEBRUSH_IMAGEOPENED, PROP_BRUSH_RELATIVETRANSFORM,
@@ -70,8 +74,19 @@ static IMAGE_BRUSH_VTABLE: ClassVTable = ClassVTable {
 /// The source an `ImageBrush` listens to.
 pub(crate) struct ImageBrushLink {
     source: Weak<DependencyObject>,
-    opened: ImageHandlerToken,
-    failed: ImageHandlerToken,
+    /// Ends on drop, with the brush.
+    subscription: Option<Subscription>,
+    invalidated: u64,
+    /// What the source delivered last: what the brush draws (Uno `ImageDataCache`).
+    delivered: ImageData,
+}
+
+impl Drop for ImageBrushLink {
+    fn drop(&mut self) {
+        if let Some(source) = self.source.upgrade() {
+            uno_imaging::remove_invalidated_handler(&source, self.invalidated);
+        }
+    }
 }
 
 thread_local! {
@@ -123,58 +138,84 @@ fn tile_brush_default_value(object: &DependencyObject, property: PropertyIndex) 
     }
 }
 
-/// Uno `OnSourceChangedPartial`: the new source draws nothing until it opens; the brush listens
-/// to it and repaints its owners.
+/// Uno `OnSourceChangedPartial`: the new source draws nothing until it delivers; the brush
+/// subscribes to it. Subscribing may run app code (a cached open raises `ImageOpened` at once)
+/// that set another `ImageSource`, subscribed to by then.
 fn image_brush_property_changed(object: &DependencyObject, change: &PropertyChange) {
     brush_property_changed(object, change);
     if change.property.0 != PROP_IMAGEBRUSH_IMAGESOURCE {
         return;
     }
     let old = object
-        .class_data_mut::<BrushClassData, _>(|data| data.image_link.take())
+        .class_data_mut::<BrushClassData, _>(|data| {
+            data.image_version += 1;
+            data.image_link.take()
+        })
         .flatten();
-    if let Some(link) = old
-        && let Some(source) = link.source.upgrade()
-    {
-        BitmapImage::remove_image_handler(&source, link.opened);
-        BitmapImage::remove_image_handler(&source, link.failed);
+    drop(old);
+    let Value::Object(source) = &change.new_value else {
+        return;
+    };
+    if !is_assignable_from(TypeIndex(TYPE_BITMAPIMAGE), source.type_index()) {
+        return;
     }
-    if let Value::Object(source) = &change.new_value
-        && is_assignable_from(TypeIndex(TYPE_BITMAPIMAGE), source.type_index())
-        && let Some(weak) = object.class_data::<BrushClassData, _>(|data| data.self_weak.clone())
-    {
-        let opened = BitmapImage::add_image_opened_handler(
-            source,
-            source_opened,
-            new_link(&weak),
-            Some(release_link),
-        );
-        let failed = BitmapImage::add_image_failed_handler(
-            source,
-            source_failed,
-            new_link(&weak),
-            Some(release_link),
-        );
-        object.class_data_mut::<BrushClassData, _>(|data| {
-            data.image_link = Some(ImageBrushLink {
-                source: source.downgrade(),
-                opened,
-                failed,
-            });
+    let Some((weak, version)) =
+        object.class_data::<BrushClassData, _>(|data| (data.self_weak.clone(), data.image_version))
+    else {
+        return;
+    };
+    let invalidated =
+        uno_imaging::add_invalidated_handler(source, source_invalidated, new_link(&weak), Some(release_link));
+    object.class_data_mut::<BrushClassData, _>(|data| {
+        data.image_link = Some(ImageBrushLink {
+            source: source.downgrade(),
+            subscription: None,
+            invalidated,
+            delivered: ImageData::Empty,
         });
-    }
+    });
+    let subscription =
+        uno_imaging::subscribe(source, source_delivered, new_link(&weak), Some(release_link), None, true);
+    let unused = object
+        .class_data_mut::<BrushClassData, _>(|data| match &mut data.image_link {
+            Some(link) if data.image_version == version => {
+                link.subscription = Some(subscription);
+                None
+            }
+            _ => Some(subscription),
+        })
+        .flatten();
+    drop(unused);
 }
 
-extern "C" fn source_opened(ctx: *mut c_void, _sender: &DependencyObject) {
-    if let Some(brush) = brush_for(ctx) {
-        raise(&brush, EVENT_IMAGEBRUSH_IMAGEOPENED);
-        notify_brush_changed(&brush);
+/// Uno `OnSourceOpened`: what the source delivered is what the brush draws.
+extern "C" fn source_delivered(ctx: *mut c_void, source: &DependencyObject, data: &ImageData) {
+    let Some(brush) = brush_for(ctx) else {
+        return;
+    };
+    let current = brush
+        .class_data_mut::<BrushClassData, _>(|state| match &mut state.image_link {
+            Some(link) if link.source.upgrade().is_some_and(|linked| std::ptr::eq(&*linked, source)) => {
+                link.delivered = data.clone();
+                true
+            }
+            _ => false,
+        })
+        .unwrap_or(false);
+    if !current {
+        return;
     }
-}
-
-extern "C" fn source_failed(ctx: *mut c_void, _sender: &DependencyObject, _args: &ImageFailedEventArgs) {
-    if let Some(brush) = brush_for(ctx) {
+    if data.is_error() {
         raise(&brush, EVENT_IMAGEBRUSH_IMAGEFAILED);
+    } else {
+        raise(&brush, EVENT_IMAGEBRUSH_IMAGEOPENED);
+    }
+    notify_brush_changed(&brush);
+}
+
+/// Uno `RegisterInvalidated(OnInvalidateRender)`.
+extern "C" fn source_invalidated(ctx: *mut c_void) {
+    if let Some(brush) = brush_for(ctx) {
         notify_brush_changed(&brush);
     }
 }
@@ -236,11 +277,7 @@ fn alignment_ratio(alignment: i64) -> f64 {
 /// What the brush paints over `bounds`: its source's first frame, placed by stretch and alignment
 /// (Uno `CompositionSurfaceBrush.TryPaint`), or nothing before the source opens.
 pub(crate) fn paint(brush: &DependencyObject, bounds: RectF) -> Option<Paint> {
-    let source = match brush.get_value(PropertyIndex(PROP_IMAGEBRUSH_IMAGESOURCE)) {
-        Value::Object(source) if is_assignable_from(TypeIndex(TYPE_BITMAPIMAGE), source.type_index()) => source,
-        _ => return None,
-    };
-    let frames = BitmapImage::image_frames(&source)?;
+    let frames = drawn_surface(brush)?.frames()?;
     let image = Arc::clone(frames.frames().first()?);
     let source_size = (f64::from(image.width()), f64::from(image.height()));
     if bounds.width <= 0.0 || bounds.height <= 0.0 || source_size.0 <= 0.0 || source_size.1 <= 0.0 {
@@ -278,6 +315,17 @@ pub(crate) fn paint(brush: &DependencyObject, bounds: RectF) -> Option<Paint> {
     }))
 }
 
+/// The surface the brush draws (Uno `CompositionSurfaceBrush.Surface`).
+fn drawn_surface(brush: &DependencyObject) -> Option<std::rc::Rc<uno_imaging::ImageSurface>> {
+    brush
+        .class_data::<BrushClassData, _>(|data| {
+            data.image_link
+                .as_ref()
+                .and_then(|link| link.delivered.surface().cloned())
+        })
+        .flatten()
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Media.ImageBrush`.
 pub struct ImageBrush;
 
@@ -300,5 +348,11 @@ impl ImageBrush {
     /// Creates an `ImageBrush`.
     pub fn create() -> Strong<DependencyObject> {
         create_image_brush(TypeIndex(TYPE_IMAGEBRUSH))
+    }
+
+    /// The surface the brush draws (Uno `CompositionSurfaceBrush.Surface`): what its source
+    /// delivered last, `None` before the source delivers a surface.
+    pub fn drawn_surface(brush: &DependencyObject) -> Option<std::rc::Rc<uno_imaging::ImageSurface>> {
+        drawn_surface(brush)
     }
 }
