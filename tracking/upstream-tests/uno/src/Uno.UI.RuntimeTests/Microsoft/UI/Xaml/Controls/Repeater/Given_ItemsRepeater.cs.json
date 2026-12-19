@@ -66,7 +66,7 @@
     },
     {
       "name": "When_NumberBox_In_Repeater_Then_CanFocus_And_Edit",
-      "disposition": "awaiting:08-05:NumberBox (Tier 2 control) not ported yet"
+      "disposition": "ported"
     },
     {
       "name": "When_Two_UniformGridLayout_Repeaters_Share_ItemTemplate_Then_Layout_Settles",

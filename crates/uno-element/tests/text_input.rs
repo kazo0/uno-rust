@@ -2094,3 +2094,1009 @@ fn when_style_set_from_code_behind_theme_resource_foreground_resolves_correctly(
     let color = uno_props::SolidColorBrush::color(brush).expect("brush colour");
     assert_eq!((color.r, color.g, color.b, color.a), (255, 0, 0, 255));
 }
+
+// ---- PasswordBox (08-05): Given_PasswordBox.cs, Given_PasswordBox.skia.cs and the PasswordBox
+// rows of Given_TextBox.skia.cs / Given_AccessibleTextBox.cs. Fixed dummy passwords only
+// (T-08-07). ----
+
+use uno_element::buttons::ToggleButton;
+use uno_element::text_editing::password_box::{
+    DEFAULT_PASSWORD_CHAR, PASSWORD_REVEAL_MODE_HIDDEN, PASSWORD_REVEAL_MODE_PEEK, PASSWORD_REVEAL_MODE_VISIBLE,
+};
+use uno_element::text_editing::PasswordBox;
+use uno_meta::metadata_api::{is_assignable_from, property_by_name, type_info};
+use uno_meta::tables::{
+    EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASTE, EVENT_UIELEMENT_POINTEREXITED,
+    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED,
+    PROP_PASSWORDBOX_MAXLENGTH, TYPE_CONTROL, TYPE_PASSWORDBOX, TYPE_TEXTBOX,
+};
+
+const SECRET: &str = "hunter2";
+
+thread_local! {
+    static PB_CHANGED: RefCell<u32> = const { RefCell::new(0) };
+}
+
+fn pb_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let content = ContentPresenter::create();
+    cx.register_name("ContentElement", &content).expect("ContentElement");
+    let placeholder = TextBlock::create();
+    cx.register_name("PlaceholderTextContentPresenter", &placeholder)
+        .expect("PlaceholderTextContentPresenter");
+    let reveal = ToggleButton::create();
+    cx.register_name("RevealButton", &reveal).expect("RevealButton");
+    let children = Panel::children(&root).expect("grid children");
+    for part in [content, placeholder, reveal] {
+        UIElementCollection::append(&children, TbValue::Object(part)).expect("append part");
+    }
+    let common = VisualStateGroup::create_named("CommonStates");
+    for name in ["Normal", "PointerOver", "Focused", "Disabled"] {
+        VisualStateGroup::add_state(&common, &VisualState::create_named(name)).expect("state");
+    }
+    let buttons = VisualStateGroup::create_named("ButtonStates");
+    for name in ["ButtonVisible", "ButtonCollapsed"] {
+        VisualStateGroup::add_state(&buttons, &VisualState::create_named(name)).expect("state");
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[common, buttons]).expect("groups");
+    root
+}
+
+fn pb_create() -> Strong<DependencyObject> {
+    let password_box = PasswordBox::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_PASSWORDBOX), TemplateFactory::new(pb_template));
+    Control::set_template(&password_box, Some(&template)).expect("Template");
+    password_box
+}
+
+fn pb_tree() -> (support::TestRoot, Strong<DependencyObject>) {
+    let password_box = pb_create();
+    let root = tb_tree_with(&[&password_box]);
+    (root, password_box)
+}
+
+fn pb_reveal_button(password_box: &DependencyObject) -> Strong<DependencyObject> {
+    Control::get_template_child(password_box, "RevealButton").expect("RevealButton")
+}
+
+fn pb_raise(element: &Strong<DependencyObject>, event: u32) {
+    let mut args = RoutedEventArgs::new();
+    uno_element::raise_routed_event(element, EventIndex(event), &mut args);
+}
+
+extern "C" fn pb_on_password_changed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    PB_CHANGED.with(|count| *count.borrow_mut() += 1);
+}
+
+fn pb_value_provider(password_box: &Strong<DependencyObject>) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    tb_peer(password_box)
+}
+
+/// Uno `When_PasswordChar_Set`: the default mask is U+25CF on Skia desktop; a custom one sticks.
+#[test]
+fn when_password_char_set() {
+    let password_box = PasswordBox::create();
+    assert_eq!(PasswordBox::password_char(&password_box), DEFAULT_PASSWORD_CHAR);
+    assert_eq!(DEFAULT_PASSWORD_CHAR, "\u{25CF}");
+    PasswordBox::set_password_char(&password_box, "*").expect("PasswordChar");
+    assert_eq!(PasswordBox::password_char(&password_box), "*");
+}
+
+/// Uno `When_PasswordChar_Set_To_Invalid`: empty, null, two-character and long values are refused.
+#[test]
+fn when_password_char_set_to_invalid() {
+    for invalid in [Some(""), None, Some("AB"), Some("LongString")] {
+        let password_box = PasswordBox::create();
+        let value = invalid.map_or(TbValue::Null, |text| TbValue::Str(text.into()));
+        assert_eq!(
+            password_box.set_value(PropertyIndex(uno_meta::tables::PROP_PASSWORDBOX_PASSWORDCHAR), value),
+            Err(uno_props::PropertyError::InvalidValue),
+            "{invalid:?} must be refused"
+        );
+        assert_eq!(PasswordBox::password_char(&password_box), DEFAULT_PASSWORD_CHAR);
+    }
+}
+
+/// Uno `When_PasswordChar_Visual_Comparison`: the PasswordBox displays the mask through the same
+/// TextBlock layout a TextBox would use for the same characters, and a new mask redraws it.
+#[test]
+fn when_password_char_visual_comparison() {
+    let password_box = pb_create();
+    PasswordBox::set_password_char(&password_box, "A").expect("PasswordChar");
+    PasswordBox::set_password(&password_box, "test").expect("Password");
+    let text_box = tb_create();
+    TextBox::set_text(&text_box, "AAAA").expect("Text");
+    let _root = tb_tree_with(&[&password_box, &text_box]);
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("AAAA"));
+    assert_eq!(PasswordBox::display_text(&password_box), TextBox::editor_text(&text_box));
+    PasswordBox::set_password_char(&password_box, "B").expect("PasswordChar");
+    TextBox::set_text(&text_box, "BBBB").expect("Text");
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("BBBB"));
+    assert_eq!(PasswordBox::display_text(&password_box), TextBox::editor_text(&text_box));
+}
+
+/// Uno `When_PasswordChar_Special_Characters`: `*`, `?`, `|` and `$` mask like the same text.
+#[test]
+fn when_password_char_special_characters() {
+    for special in ["*", "?", "|", "$"] {
+        let password_box = pb_create();
+        PasswordBox::set_password_char(&password_box, special).expect("PasswordChar");
+        PasswordBox::set_password(&password_box, "test").expect("Password");
+        let text_box = tb_create();
+        TextBox::set_text(&text_box, &special.repeat(4)).expect("Text");
+        let _root = tb_tree_with(&[&password_box, &text_box]);
+        assert_eq!(PasswordBox::display_text(&password_box), TextBox::editor_text(&text_box), "{special}");
+    }
+}
+
+/// Uno `When_Copy_Cut_Does_Not_Leak_Password`: Ctrl+C and Ctrl+X leave the clipboard and the
+/// password untouched.
+#[test]
+fn when_copy_cut_does_not_leak_password() {
+    let (root, password_box) = pb_tree();
+    let mut seed = DataPackage::new();
+    seed.set_text("clipboard-sentinel");
+    Clipboard::set_content(&seed);
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    PasswordBox::select_all(&password_box);
+    tb_key(&root, TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
+    tb_key(&root, TB_VK_X, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
+    assert_eq!(PasswordBox::password(&password_box), SECRET, "Ctrl+X must not remove the password");
+}
+
+/// Uno `When_Derives_From_Control_Not_TextBox`.
+#[test]
+fn when_derives_from_control_not_text_box() {
+    let password_box = PasswordBox::create();
+    assert_eq!(type_info(TypeIndex(TYPE_PASSWORDBOX)).and_then(|info| info.base()), Some(TypeIndex(TYPE_CONTROL)));
+    assert!(!is_assignable_from(TypeIndex(TYPE_TEXTBOX), password_box.type_index()));
+}
+
+/// Uno `When_TextBox_Only_Api_Is_Not_Reachable`: no TextBox-only property is declared on
+/// PasswordBox (`Text` in particular, which used to mirror the password).
+#[test]
+fn when_text_box_only_api_is_not_reachable() {
+    for name in [
+        "Text", "SelectedText", "SelectionStart", "SelectionLength", "IsReadOnly", "AcceptsReturn", "TextWrapping",
+        "CharacterCasing", "IsSpellCheckEnabled", "IsTextPredictionEnabled", "TextAlignment", "PlaceholderForeground",
+        "CanUndo", "CanRedo", "ProofingMenuFlyout",
+    ] {
+        assert!(property_by_name(TypeIndex(TYPE_PASSWORDBOX), name).is_none(), "PasswordBox must not expose {name}");
+    }
+}
+
+/// Uno `When_WinUI_Surface_Is_Declared`: the WinUI properties, methods and events exist.
+#[test]
+fn when_win_ui_surface_is_declared() {
+    for name in [
+        "Password", "PasswordChar", "PasswordRevealMode", "IsPasswordRevealButtonEnabled", "MaxLength", "Header",
+        "HeaderTemplate", "PlaceholderText", "SelectionHighlightColor", "InputScope", "CanPasteClipboardContent",
+        "SelectionFlyout", "Description",
+    ] {
+        assert!(property_by_name(TypeIndex(TYPE_PASSWORDBOX), name).is_some(), "PasswordBox must expose {name}");
+    }
+    // `SelectAll()` and `PasteFromClipboard()` exist; `PasswordChanged`/`Paste` are the events.
+    let password_box = PasswordBox::create();
+    PasswordBox::select_all(&password_box);
+    let _ = PasswordBox::paste_from_clipboard(&password_box);
+    assert_eq!(PasswordBox::selection(&password_box).1, PasswordBox::password(&password_box).encode_utf16().count() as u32);
+    let _ = (EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASTE);
+}
+
+/// Uno `When_Password_Is_Not_Reachable_As_Text`: no string-valued property but `Password` holds
+/// the cleartext.
+#[test]
+fn when_password_is_not_reachable_as_text() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    let mut ty = Some(TypeIndex(TYPE_PASSWORDBOX));
+    let mut checked = 0;
+    while let Some(index) = ty {
+        let info = type_info(index).expect("type");
+        for property in info.properties() {
+            if property.name() == "Password" {
+                continue;
+            }
+            if let TbValue::Str(text) = password_box.get_value(property.id()) {
+                checked += 1;
+                assert_ne!(&*text, SECRET, "{} leaks the password", property.name());
+            }
+        }
+        ty = info.base();
+    }
+    assert!(checked > 0);
+    assert_ne!(PasswordBox::display_text(&password_box).as_deref(), Some(SECRET));
+    assert_eq!(PasswordBox::password(&password_box), SECRET, "Password itself still round-trips");
+}
+
+/// Uno `When_Password_Changes_PasswordChanged_Is_Raised`.
+#[test]
+fn when_password_changes_password_changed_is_raised() {
+    let (_root, password_box) = pb_tree();
+    PB_CHANGED.with(|count| *count.borrow_mut() = 0);
+    UIElement::add_handler(
+        &password_box,
+        EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED),
+        pb_on_password_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    PasswordBox::set_password(&password_box, "one").expect("Password");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 1);
+    PasswordBox::set_password(&password_box, "two").expect("Password");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 2);
+}
+
+/// Uno `When_MaxLength_Matches_TextBox`: an over-long programmatic value is handled as TextBox
+/// handles it, and a value within `MaxLength` is accepted.
+#[test]
+fn when_max_length_matches_text_box() {
+    let reference = tb_create();
+    reference.set_value(PropertyIndex(uno_meta::tables::PROP_TEXTBOX_MAXLENGTH), TbValue::I32(4)).expect("MaxLength");
+    let password_box = pb_create();
+    password_box.set_value(PropertyIndex(PROP_PASSWORDBOX_MAXLENGTH), TbValue::I32(4)).expect("MaxLength");
+    let _root = tb_tree_with(&[&reference, &password_box]);
+    TextBox::set_text(&reference, "0123456789").expect("Text");
+    PasswordBox::set_password(&password_box, "0123456789").expect("Password");
+    assert_eq!(TextBox::text(&reference), PasswordBox::password(&password_box));
+    TextBox::set_text(&reference, "012").expect("Text");
+    PasswordBox::set_password(&password_box, "012").expect("Password");
+    assert_eq!(PasswordBox::password(&password_box), "012");
+}
+
+/// Uno `When_Automation_Does_Not_Expose_Password`: the peer reports IsPassword and a masked
+/// value of the password's length.
+#[test]
+fn when_automation_does_not_expose_password() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    let (peer, provider) = pb_value_provider(&password_box);
+    assert_eq!(AutomationPeer::is_password(&peer), Ok(true));
+    let value = patterns::value::value(&provider).expect("Value");
+    assert_ne!(value, SECRET);
+    assert_eq!(value.chars().count(), SECRET.len());
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("PasswordBox".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(4));
+    assert_eq!(patterns::value::is_read_only(&provider), Ok(false));
+}
+
+/// Uno `When_Display_Text_Changes_Selection_Survives`: the engine's selection is drawn on the
+/// display block and survives a mask change.
+#[test]
+fn when_display_text_changes_selection_survives() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, "0123456789").expect("Password");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    PasswordBox::select(&password_box, 2, 5).expect("Select");
+    assert_eq!(PasswordBox::selection_highlight_range(&password_box), Some((2, 5)));
+    PasswordBox::set_password_char(&password_box, "#").expect("PasswordChar");
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("##########"));
+    assert_eq!(PasswordBox::selection_highlight_range(&password_box), Some((2, 5)));
+    assert_eq!(PasswordBox::selection(&password_box), (2, 5));
+}
+
+/// Uno `When_CharacterReceived_On_KeyRelease_PasswordBox`: a CharacterReceived (Alt+numpad)
+/// enters the password without an IME session.
+#[test]
+fn when_character_received_on_key_release_password_box() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "\u{161}");
+    assert_eq!(PasswordBox::password(&password_box), "\u{161}");
+}
+
+/// Uno `When_PasswordBox_TextRevealed`: typed text is masked; pressing the reveal button shows
+/// the cleartext and releasing it masks it again.
+#[test]
+fn when_password_box_text_revealed() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "test");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(4)));
+    assert!(PasswordBox::is_reveal_button_visible(&password_box), "typed into an empty Peek box");
+    assert_eq!(tb_current_state(&password_box, "ButtonStates").as_deref(), Some("ButtonVisible"));
+    let reveal = pb_reveal_button(&password_box);
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTERPRESSED);
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("test"));
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTERRELEASED);
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(4)));
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTERPRESSED);
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTEREXITED);
+    assert!(!PasswordBox::is_password_revealed(&password_box));
+}
+
+/// Uno `When_PasswordBox_Focus_Changes`: filling the box changes its display, and losing then
+/// regaining focus redraws the same masked text with the reveal button off.
+#[test]
+fn when_password_box_focus_changes() {
+    let password_box = pb_create();
+    tb_set_bool(&password_box, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED, false);
+    let button = Button::create();
+    let _root = tb_tree_with(&[&password_box, &button]);
+    assert!(UIElement::focus(&password_box, FocusState::Pointer));
+    let empty = PasswordBox::display_text(&password_box);
+    PasswordBox::set_password(&password_box, "1234567890").expect("Password");
+    let filled = PasswordBox::display_text(&password_box);
+    assert_ne!(empty, filled);
+    assert!(UIElement::focus(&button, FocusState::Pointer));
+    assert!(UIElement::focus(&password_box, FocusState::Pointer));
+    assert_eq!(PasswordBox::display_text(&password_box), filled);
+    assert!(!PasswordBox::is_reveal_button_visible(&password_box));
+    assert_eq!(tb_current_state(&password_box, "ButtonStates").as_deref(), Some("ButtonCollapsed"));
+}
+
+/// Uno `When_PasswordBox_Then_Input_Type_Is_Password`: the peer reports IsPassword.
+#[test]
+fn when_password_box_then_input_type_is_password() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, "secret").expect("Password");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&password_box).expect("peer");
+    assert_eq!(AutomationPeer::is_password(&peer), Ok(true));
+}
+
+/// The password input scope keeps the IME off while a PasswordBox is focused (T-05-33).
+#[test]
+fn password_box_focus_turns_the_ime_off_with_the_password_scope() {
+    install_recording_services();
+    let password_box = pb_create();
+    let root = tb_tree_with(&[&password_box]);
+    root.content_root().set_host_window(7);
+    let _ = take_ime_calls();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    let calls = take_ime_calls();
+    assert!(!calls.is_empty());
+    assert!(calls.iter().all(|call| !call.enabled && call.input_scope == INPUT_SCOPE_PASSWORD));
+    uno_host::services::uninstall();
+}
+
+/// Reveal modes: `Visible` shows the cleartext without the button, `Hidden` never reveals, and a
+/// pre-filled password in `Peek` gets no reveal button on focus.
+#[test]
+fn password_box_reveal_modes_and_prefilled_password() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    assert_eq!(PasswordBox::password_reveal_mode(&password_box), PASSWORD_REVEAL_MODE_PEEK);
+    assert!(!PasswordBox::is_reveal_button_visible(&password_box), "a pre-filled password cannot be peeked");
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_VISIBLE).expect("mode");
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some(SECRET));
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_HIDDEN).expect("mode");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(SECRET.len())));
+    // Clearing the password in Peek re-enables the button for the next entry.
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_PEEK).expect("mode");
+    PasswordBox::set_password(&password_box, "").expect("Password");
+    PasswordBox::set_password(&password_box, "x").expect("Password");
+    assert!(PasswordBox::is_reveal_button_visible(&password_box));
+}
+
+/// Masking counts UTF-16 code units (Uno `new string(passwordChar, text.Length)`): an emoji
+/// password shows two masks and editing never splits the pair.
+#[test]
+fn password_box_masks_surrogate_pairs_per_utf16_unit() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "a\u{1F600}");
+    assert_eq!(PasswordBox::password(&password_box), "a\u{1F600}");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
+    tb_key(&root, TB_VK_BACK, 0);
+    assert_eq!(PasswordBox::password(&password_box), "a");
+    let (_peer, provider) = pb_value_provider(&password_box);
+    assert_eq!(patterns::value::value(&provider), Ok("\u{2022}".to_owned()));
+}
+
+/// An empty PasswordBox has an empty password and raises no PasswordChanged on load.
+#[test]
+fn password_box_empty_on_load_raises_nothing() {
+    PB_CHANGED.with(|count| *count.borrow_mut() = 0);
+    let password_box = pb_create();
+    UIElement::add_handler(
+        &password_box,
+        EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED),
+        pb_on_password_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let _root = tb_tree_with(&[&password_box]);
+    assert_eq!(PasswordBox::password(&password_box), "");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 0);
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some(""));
+}
+
+/// Paste goes through the `Paste` event and is allowed; the context commands never offer Cut or
+/// Copy (`When_PasswordBox_ContextFlyout_Commands_Available`'s availability, without the 08-06
+/// flyout).
+#[test]
+fn password_box_paste_and_command_availability() {
+    let (root, password_box) = pb_tree();
+    let mut seed = DataPackage::new();
+    seed.set_text("pasted");
+    Clipboard::set_content(&seed);
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(PasswordBox::password(&password_box), "pasted");
+    PasswordBox::select(&password_box, 0, 3).expect("Select");
+    let state = PasswordBox::command_bar_state(&password_box);
+    assert!(state.paste && state.select_all);
+}
+
+// ---- NumberBox (08-05): Given_NumberBox.cs, Given_NumberBox_UITest.cs ----
+
+use uno_element::scrolling::RepeatButton;
+use uno_element::text_editing::number_box::{
+    NumberBoxInputState, NumberBoxValueChangedEventArgs, SPIN_BUTTON_PLACEMENT_COMPACT, SPIN_BUTTON_PLACEMENT_INLINE,
+    VALIDATION_MODE_DISABLED,
+};
+use uno_element::text_editing::number_box_parser::{NumberBoxFormatter, NumberParseError};
+use uno_element::text_editing::NumberBox;
+use uno_element::ButtonBase;
+use uno_element::automation::uia_pattern_provider::PATTERN_RANGE_VALUE;
+use uno_meta::tables::{
+    EVENT_NUMBERBOX_VALUECHANGED, PROP_CONTROL_ISENABLED, PROP_NUMBERBOX_ACCEPTSEXPRESSION,
+    PROP_NUMBERBOX_ISWRAPENABLED, PROP_NUMBERBOX_SMALLCHANGE, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE,
+    PROP_NUMBERBOX_VALIDATIONMODE, TYPE_NUMBERBOX,
+};
+
+const NB_VK_ESCAPE: u32 = 27;
+const NB_VK_PAGE_UP: u32 = 33;
+const NB_VK_DOWN: u32 = 40;
+
+thread_local! {
+    static NB_CHANGES: RefCell<Vec<(f64, f64)>> = const { RefCell::new(Vec::new()) };
+    static NB_REENTRANT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+fn nb_setter(target: &str, value: TbValue) -> Strong<DependencyObject> {
+    let setter = uno_styling::Setter::create();
+    uno_styling::Setter::set_target(&setter, Some(TbValue::Str(target.into()))).expect("Target");
+    uno_styling::Setter::set_value(&setter, value).expect("Value");
+    setter
+}
+
+fn nb_group(name: &str, states: &[(&str, Vec<Strong<DependencyObject>>)]) -> Strong<DependencyObject> {
+    let group = VisualStateGroup::create_named(name);
+    for (state_name, setters) in states {
+        let state = VisualState::create_named(state_name);
+        for setter in setters {
+            VisualState::add_setter(&state, setter).expect("state setter");
+        }
+        VisualStateGroup::add_state(&group, &state).expect("state");
+    }
+    group
+}
+
+/// A code-built copy of the Fluent NumberBox template's parts and state groups
+/// (PriorityDefault/NumberBox.xaml:19-60, 115-176).
+fn nb_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let input = tb_create();
+    cx.register_name("InputBox", &input).expect("InputBox");
+    let up = RepeatButton::create();
+    cx.register_name("UpSpinButton", &up).expect("UpSpinButton");
+    let down = RepeatButton::create();
+    cx.register_name("DownSpinButton", &down).expect("DownSpinButton");
+    let children = Panel::children(&root).expect("grid children");
+    for part in [input, up.clone(), down.clone()] {
+        UIElementCollection::append(&children, TbValue::Object(part)).expect("append part");
+    }
+    support::set_visibility(&up, false);
+    support::set_visibility(&down, false);
+    let visible = || TbValue::Enum(0);
+    let groups = [
+        nb_group("CommonStates", &[("Normal", vec![]), ("Disabled", vec![])]),
+        nb_group(
+            "SpinButtonStates",
+            &[
+                ("SpinButtonsCollapsed", vec![]),
+                (
+                    "SpinButtonsVisible",
+                    vec![nb_setter("DownSpinButton.Visibility", visible()), nb_setter("UpSpinButton.Visibility", visible())],
+                ),
+                ("SpinButtonsPopup", vec![]),
+            ],
+        ),
+        nb_group(
+            "UpSpinButtonEnabledStates",
+            &[
+                ("UpSpinButtonEnabled", vec![]),
+                ("UpSpinButtonDisabled", vec![nb_setter("UpSpinButton.IsEnabled", TbValue::Bool(false))]),
+            ],
+        ),
+        nb_group(
+            "DownSpinButtonEnabledStates",
+            &[
+                ("DownSpinButtonEnabled", vec![]),
+                ("DownSpinButtonDisabled", vec![nb_setter("DownSpinButton.IsEnabled", TbValue::Bool(false))]),
+            ],
+        ),
+    ];
+    VisualStateManager::set_visual_state_groups(&root, &groups).expect("groups");
+    root
+}
+
+fn nb_create() -> Strong<DependencyObject> {
+    let number_box = NumberBox::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_NUMBERBOX), TemplateFactory::new(nb_template));
+    Control::set_template(&number_box, Some(&template)).expect("Template");
+    number_box
+}
+
+fn nb_load(number_box: &Strong<DependencyObject>) -> support::TestRoot {
+    tb_tree_with(&[number_box])
+}
+
+fn nb_part(number_box: &DependencyObject, name: &str) -> Strong<DependencyObject> {
+    Control::get_template_child(number_box, name).unwrap_or_else(|| panic!("{name}"))
+}
+
+fn nb_enabled(element: &DependencyObject) -> bool {
+    !matches!(element.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), TbValue::Bool(false))
+}
+
+fn nb_set(number_box: &DependencyObject, property: u32, value: TbValue) {
+    number_box.set_value(PropertyIndex(property), value).expect("property");
+}
+
+fn nb_inline(minimum: f64, maximum: f64) -> Strong<DependencyObject> {
+    let number_box = nb_create();
+    nb_set(&number_box, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, TbValue::Enum(SPIN_BUTTON_PLACEMENT_INLINE));
+    NumberBox::set_minimum(&number_box, minimum).expect("Minimum");
+    NumberBox::set_maximum(&number_box, maximum).expect("Maximum");
+    number_box
+}
+
+extern "C" fn nb_on_value_changed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if let Some(change) = args.payload::<NumberBoxValueChangedEventArgs>() {
+        NB_CHANGES.with(|log| log.borrow_mut().push((change.old_value(), change.new_value())));
+    }
+}
+
+extern "C" fn nb_on_value_changed_reentrant(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(number_box) = NB_REENTRANT.with(|slot| slot.borrow_mut().take()) {
+        NumberBox::set_value(&number_box, 7.0).expect("re-entrant Value");
+    }
+}
+
+fn nb_watch(number_box: &Strong<DependencyObject>) {
+    NB_CHANGES.with(|log| log.borrow_mut().clear());
+    UIElement::add_handler(
+        number_box,
+        EventIndex(EVENT_NUMBERBOX_VALUECHANGED),
+        nb_on_value_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+/// Uno `When_SpinButtons_Clicked_Changes_Value_By_SmallChange`.
+#[test]
+fn when_spin_buttons_clicked_changes_value_by_small_change() {
+    let number_box = nb_inline(f64::MIN, f64::MAX);
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    let _root = nb_load(&number_box);
+    let up = nb_part(&number_box, "UpSpinButton");
+    let down = nb_part(&number_box, "DownSpinButton");
+    assert!(matches!(up.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), TbValue::Enum(0)));
+    ButtonBase::programmatic_click(&up);
+    assert_eq!(NumberBox::value(&number_box), 1.0);
+    ButtonBase::programmatic_click(&down);
+    assert_eq!(NumberBox::value(&number_box), 0.0);
+    nb_set(&number_box, PROP_NUMBERBOX_SMALLCHANGE, TbValue::F64(5.0));
+    ButtonBase::programmatic_click(&up);
+    assert_eq!(NumberBox::value(&number_box), 5.0);
+}
+
+/// Uno `When_Wrap_Enabled_SpinButtons_Wrap_At_Bounds`.
+#[test]
+fn when_wrap_enabled_spin_buttons_wrap_at_bounds() {
+    let number_box = nb_inline(0.0, 100.0);
+    nb_set(&number_box, PROP_NUMBERBOX_ISWRAPENABLED, TbValue::Bool(true));
+    NumberBox::set_value(&number_box, 100.0).expect("Value");
+    let _root = nb_load(&number_box);
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 0.0, "Up wraps from Maximum to Minimum");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "DownSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 100.0, "Down wraps from Minimum to Maximum");
+}
+
+/// Uno `When_SpinButton_Clicked_Validates_Pending_Text_First`.
+#[test]
+fn when_spin_button_clicked_validates_pending_text_first() {
+    let number_box = nb_inline(0.0, 100.0);
+    nb_set(&number_box, PROP_NUMBERBOX_SMALLCHANGE, TbValue::F64(5.0));
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    let _root = nb_load(&number_box);
+    NumberBox::set_text(&number_box, "50").expect("Text");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 55.0);
+    // Typed but uncommitted text in the TextBox is validated before stepping, too.
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    TextBox::set_text(&text_box, "20").expect("Text");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 25.0);
+}
+
+/// Uno `When_SpinButtons_IsEnabled_Reflects_Value_State`.
+#[test]
+fn when_spin_buttons_is_enabled_reflects_value_state() {
+    let number_box = nb_inline(0.0, 100.0);
+    let _root = nb_load(&number_box);
+    let up = nb_part(&number_box, "UpSpinButton");
+    let down = nb_part(&number_box, "DownSpinButton");
+    assert!(!nb_enabled(&up) && !nb_enabled(&down), "NaN disables both");
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    assert!(nb_enabled(&up) && !nb_enabled(&down));
+    NumberBox::set_value(&number_box, 100.0).expect("Value");
+    assert!(!nb_enabled(&up) && nb_enabled(&down));
+    nb_set(&number_box, PROP_NUMBERBOX_ISWRAPENABLED, TbValue::Bool(true));
+    assert!(nb_enabled(&up) && nb_enabled(&down), "wrapping enables both");
+    nb_set(&number_box, PROP_NUMBERBOX_ISWRAPENABLED, TbValue::Bool(false));
+    NumberBox::set_maximum(&number_box, 200.0).expect("Maximum");
+    assert!(nb_enabled(&up) && nb_enabled(&down), "re-evaluated on Maximum");
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(VALIDATION_MODE_DISABLED));
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    assert!(nb_enabled(&up) && nb_enabled(&down), "validation disabled enables both");
+    NumberBox::set_value(&number_box, f64::NAN).expect("Value");
+    assert!(!nb_enabled(&up) && !nb_enabled(&down), "NaN still disables both");
+}
+
+/// Uno `When_Minimum_Maximum_Value_Are_Coerced`.
+#[test]
+fn when_minimum_maximum_value_are_coerced() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_minimum(&number_box, 0.0).expect("Minimum");
+    NumberBox::set_maximum(&number_box, 100.0).expect("Maximum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (0.0, 100.0));
+    NumberBox::set_value(&number_box, 10.0).expect("Value");
+    NumberBox::set_value(&number_box, -1.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 0.0, "below Minimum clamps");
+    NumberBox::set_text(&number_box, "123").expect("Text");
+    assert_eq!(NumberBox::value(&number_box), 100.0, "typed above Maximum clamps");
+    NumberBox::set_maximum(&number_box, 90.0).expect("Maximum");
+    assert_eq!(NumberBox::value(&number_box), 90.0);
+    NumberBox::set_minimum(&number_box, 200.0).expect("Minimum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (200.0, 200.0));
+    assert_eq!(NumberBox::value(&number_box), 200.0);
+    NumberBox::set_maximum(&number_box, 150.0).expect("Maximum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (150.0, 150.0));
+    assert_eq!(NumberBox::value(&number_box), 150.0);
+}
+
+/// Uno `When_AcceptsExpression_Evaluates` (every DataRow).
+#[test]
+fn when_accepts_expression_evaluates() {
+    let rows: &[(&str, f64)] = &[
+        ("5", 5.0), ("-358", -358.0), ("12.34", 12.34), ("5 + 3", 8.0), ("12345 + 67 + 890", 13302.0),
+        ("000 + 0011", 11.0), ("5 - 3 + 2", 4.0), ("3 + 2 - 5", 0.0), ("9 - 2 * 6 / 4", 6.0), ("9 - -7", 16.0),
+        ("9-3*2", 3.0), (" 10  *   6  ", 60.0), ("10 /( 2 + 3 )", 2.0), ("5 * -40", -200.0),
+        ("(1 - 4) / (2 + 1)", -1.0), ("3 * ((4 + 8) / 2)", 18.0), ("23 * ((0 - 48) / 8)", -138.0),
+        ("((74-71)*2)^3", 216.0), ("2 - 2 ^ 3", -6.0), ("2 ^ 2 ^ 2 / 2 + 9", 17.0), ("5 ^ -2", 0.04),
+        ("5.09 + 14.333", 19.423), ("2.5 * 0.35", 0.875), ("-2 - 5", -7.0), ("(10)", 10.0), ("(-9)", -9.0),
+        ("0^0", 1.0), ("5x + 3y", f64::NAN), ("5 + (3", f64::NAN), ("9 + (2 + 3))", f64::NAN),
+        ("(2 + 3)(1 + 5)", f64::NAN), ("9 + + 7", f64::NAN), ("9 - * 7", f64::NAN), ("9 - - 7", f64::NAN),
+        ("+9", f64::NAN), ("-(3 + 5)", f64::NAN),
+    ];
+    for &(expression, expected) in rows {
+        let number_box = nb_create();
+        nb_set(&number_box, PROP_NUMBERBOX_ACCEPTSEXPRESSION, TbValue::Bool(true));
+        let _root = nb_load(&number_box);
+        NumberBox::set_text(&number_box, "").expect("Text");
+        NumberBox::set_text(&number_box, expression).expect("Text");
+        if expected.is_nan() {
+            assert_eq!(NumberBox::text(&number_box), "", "'{expression}' resets the text");
+            assert!(NumberBox::value(&number_box).is_nan());
+        } else {
+            assert!((NumberBox::value(&number_box) - expected).abs() < 0.0001, "'{expression}' = {expected}");
+        }
+    }
+}
+
+fn nb_units_format(value: f64) -> String {
+    format!("{value:.2} units")
+}
+
+fn nb_units_parse(_text: &str) -> Option<f64> {
+    None
+}
+
+static NB_UNITS: NumberBoxFormatter = NumberBoxFormatter {
+    format_double: nb_units_format,
+    parse_double: nb_units_parse,
+};
+
+/// Uno `NumberBox_Should_Apply_CustomFormatter`.
+#[test]
+fn number_box_should_apply_custom_formatter() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_number_formatter(&number_box, &NB_UNITS);
+    NumberBox::set_value(&number_box, 123.456).expect("Value");
+    assert_eq!(NumberBox::text(&number_box), "123.46 units");
+}
+
+/// ValueChanged carries old/new values, NaN to NaN raises nothing, and the default text format
+/// rounds to ten significant digits.
+#[test]
+fn number_box_value_changed_args_and_formatting() {
+    let number_box = nb_create();
+    nb_watch(&number_box);
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, f64::NAN).expect("Value");
+    assert!(NB_CHANGES.with(|log| log.borrow().is_empty()), "NaN to NaN is not a change");
+    NumberBox::set_value(&number_box, 0.1 + 0.2).expect("Value");
+    let changes = NB_CHANGES.with(|log| log.borrow().clone());
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].0.is_nan());
+    assert_eq!(changes[0].1, 0.1 + 0.2);
+    assert_eq!(NumberBox::text(&number_box), "0.3");
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    assert_eq!(TextBox::text(&text_box), "0.3");
+}
+
+/// Hostile input (T-08-08): NaN/inf spellings, overflow and division by zero are rejected with a
+/// typed state; InvalidInputOverwritten restores the text, Disabled keeps it; nothing panics.
+#[test]
+fn number_box_rejects_non_finite_and_unparseable_text() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 4.0).expect("Value");
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    let huge = format!("1{}", "0".repeat(400));
+    for (text, error) in [
+        ("NaN", NumberParseError::Unparseable),
+        ("inf", NumberParseError::Unparseable),
+        ("-Infinity", NumberParseError::Unparseable),
+        ("abc", NumberParseError::Unparseable),
+        (huge.as_str(), NumberParseError::NonFinite),
+    ] {
+        TextBox::set_text(&text_box, text).expect("Text");
+        NumberBox::validate(&number_box);
+        assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Invalid(error), "{text}");
+        assert_eq!(NumberBox::value(&number_box), 4.0, "{text} leaves Value");
+        assert_eq!(TextBox::text(&text_box), "4", "{text} is overwritten");
+    }
+    nb_set(&number_box, PROP_NUMBERBOX_ACCEPTSEXPRESSION, TbValue::Bool(true));
+    TextBox::set_text(&text_box, "1 / 0").expect("Text");
+    NumberBox::validate(&number_box);
+    assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Invalid(NumberParseError::NonFinite));
+    assert_eq!(NumberBox::value(&number_box), 4.0);
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(VALIDATION_MODE_DISABLED));
+    TextBox::set_text(&text_box, "nope").expect("Text");
+    NumberBox::validate(&number_box);
+    assert_eq!(TextBox::text(&text_box), "nope", "Disabled keeps the text");
+    assert_eq!(NumberBox::value(&number_box), 4.0);
+    // Programmatic infinities clamp into range under InvalidInputOverwritten.
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(0));
+    NumberBox::set_value(&number_box, f64::INFINITY).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), f64::MAX);
+}
+
+/// Empty input: an empty (or whitespace) text makes Value NaN and the state Empty.
+#[test]
+fn number_box_empty_text_is_nan() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    assert!(NumberBox::value(&number_box).is_nan());
+    assert_eq!(NumberBox::text(&number_box), "");
+    NumberBox::set_value(&number_box, 3.0).expect("Value");
+    NumberBox::set_text(&number_box, "  ").expect("Text");
+    assert!(NumberBox::value(&number_box).is_nan());
+    assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Empty);
+}
+
+/// A ValueChanged handler that writes Value again holds no borrow; the nested write is stored
+/// and the text follows it.
+#[test]
+fn number_box_value_changed_reentrancy() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NB_REENTRANT.with(|slot| *slot.borrow_mut() = Some(number_box.clone()));
+    UIElement::add_handler(
+        &number_box,
+        EventIndex(EVENT_NUMBERBOX_VALUECHANGED),
+        nb_on_value_changed_reentrant,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    NumberBox::set_value(&number_box, 1.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 7.0);
+    assert_eq!(NumberBox::text(&number_box), "7");
+}
+
+/// Keyboard: Up/Down and PageUp/PageDown on the focused TextBox step by SmallChange/LargeChange;
+/// Enter (KeyUp) validates typed text; Escape restores it.
+#[test]
+fn number_box_keyboard_steps_and_commits() {
+    let number_box = nb_create();
+    let root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 10.0).expect("Value");
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    assert!(UIElement::focus(&text_box, FocusState::Programmatic));
+    tb_key(&root, TB_VK_UP, 0);
+    assert_eq!(NumberBox::value(&number_box), 11.0);
+    tb_key(&root, NB_VK_DOWN, 0);
+    assert_eq!(NumberBox::value(&number_box), 10.0);
+    tb_key(&root, NB_VK_PAGE_UP, 0);
+    assert_eq!(NumberBox::value(&number_box), 20.0);
+    assert_eq!(TextBox::selection_start(&text_box), 2, "the caret moves to the text end");
+    TextBox::set_text(&text_box, "42").expect("Text");
+    let key_up = |key: u32| send(&root, &InputEvent::new(InputKind::KeyUp, TS).with_key(key, 0, 1));
+    key_up(TB_VK_RETURN);
+    assert_eq!(NumberBox::value(&number_box), 42.0);
+    TextBox::set_text(&text_box, "99").expect("Text");
+    key_up(NB_VK_ESCAPE);
+    assert_eq!(TextBox::text(&text_box), "42");
+    assert_eq!(NumberBox::value(&number_box), 42.0);
+}
+
+/// NumberBoxAutomationPeer: a Spinner whose RangeValue pattern reports and sets the value.
+#[test]
+fn number_box_peer_reports_range_value() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_minimum(&number_box, -5.0).expect("Minimum");
+    NumberBox::set_maximum(&number_box, 50.0).expect("Maximum");
+    NumberBox::set_value(&number_box, 12.0).expect("Value");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&number_box).expect("peer");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(16));
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("Microsoft.UI.Xaml.Controls.NumberBox".to_owned()));
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_RANGE_VALUE).expect("GetPattern").expect("RangeValue");
+    assert_eq!(patterns::range_value::value(&provider), Ok(12.0));
+    assert_eq!(patterns::range_value::minimum(&provider), Ok(-5.0));
+    assert_eq!(patterns::range_value::maximum(&provider), Ok(50.0));
+    assert_eq!(patterns::range_value::small_change(&provider), Ok(1.0));
+    assert_eq!(patterns::range_value::large_change(&provider), Ok(10.0));
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(false));
+    patterns::range_value::set_value(&provider, 30.0).expect("SetValue");
+    assert_eq!(NumberBox::value(&number_box), 30.0);
+    assert!(AutomationPeer::get_pattern(&peer, PATTERN_VALUE).expect("GetPattern").is_none());
+}
+
+// ---- 08-05 Task 3: remaining PasswordBox/NumberBox behaviour, peers and edge cases ----
+
+/// Typing past `MaxLength` drops the extra characters and never splits a surrogate pair.
+#[test]
+fn password_box_typing_stops_at_max_length() {
+    let (root, password_box) = pb_tree();
+    password_box.set_value(PropertyIndex(PROP_PASSWORDBOX_MAXLENGTH), TbValue::I32(3)).expect("MaxLength");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "ab\u{1F600}cd");
+    // The pair does not fit in the one unit left, so it is dropped whole; `c` fits; `d` does not.
+    assert_eq!(PasswordBox::password(&password_box), "abc");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
+}
+
+/// PasswordBoxAutomationPeer: SetValue writes the password (raising PasswordChanged), the name
+/// falls back to the header then the placeholder, and the peer is a leaf.
+#[test]
+fn password_box_peer_set_value_name_and_children() {
+    let (_root, password_box) = pb_tree();
+    PB_CHANGED.with(|count| *count.borrow_mut() = 0);
+    UIElement::add_handler(
+        &password_box,
+        EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED),
+        pb_on_password_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let (peer, provider) = pb_value_provider(&password_box);
+    patterns::value::set_value(&provider, "abc").expect("SetValue");
+    assert_eq!(PasswordBox::password(&password_box), "abc");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 1);
+    assert_eq!(patterns::value::value(&provider), Ok("\u{2022}\u{2022}\u{2022}".to_owned()));
+    password_box
+        .set_value(PropertyIndex(uno_meta::tables::PROP_PASSWORDBOX_PLACEHOLDERTEXT), TbValue::Str("PIN".into()))
+        .expect("PlaceholderText");
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("PIN".to_owned()));
+    password_box
+        .set_value(PropertyIndex(uno_meta::tables::PROP_PASSWORDBOX_HEADER), TbValue::Str("Password".into()))
+        .expect("Header");
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Password".to_owned()));
+    assert_eq!(AutomationPeer::get_children(&peer).map(|children| children.len()), Ok(0));
+}
+
+/// `IsPasswordRevealButtonEnabled` alone (no `PasswordRevealMode`) decides the reveal button on
+/// focus, even for a pre-filled password; with `PasswordRevealMode` set it is ignored.
+#[test]
+fn password_box_is_password_reveal_button_enabled_without_reveal_mode() {
+    let password_box = pb_create();
+    tb_set_bool(&password_box, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED, true);
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    let other = Button::create();
+    let _root = tb_tree_with(&[&password_box, &other]);
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    assert!(PasswordBox::is_reveal_button_visible(&password_box));
+    assert!(UIElement::focus(&other, FocusState::Programmatic));
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_PEEK).expect("mode");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    assert!(!PasswordBox::is_reveal_button_visible(&password_box), "Peek with a pre-filled password");
+}
+
+/// Left/Right/Home/End and Shift-selection move through the masked text; Backspace deletes the
+/// selection.
+#[test]
+fn password_box_keyboard_navigation_and_delete() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "abcd");
+    tb_key(&root, TB_VK_HOME, 0);
+    assert_eq!(PasswordBox::selection(&password_box), (0, 0));
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(PasswordBox::selection(&password_box), (0, 2));
+    assert_eq!(PasswordBox::selection_highlight_range(&password_box), Some((0, 2)));
+    tb_key(&root, TB_VK_BACK, 0);
+    assert_eq!(PasswordBox::password(&password_box), "cd");
+    tb_key(&root, TB_VK_END, 0);
+    tb_key(&root, TB_VK_LEFT, 0);
+    tb_key(&root, TB_VK_DELETE, 0);
+    assert_eq!(PasswordBox::password(&password_box), "c");
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(PasswordBox::selection(&password_box), (0, 1));
+}
+
+/// `SpinButtonPlacementMode` drives `SpinButtonStates` on the NumberBox and its TextBox.
+#[test]
+fn number_box_spin_button_placement_states() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    assert_eq!(tb_current_state(&number_box, "SpinButtonStates").as_deref(), Some("SpinButtonsCollapsed"));
+    nb_set(&number_box, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, TbValue::Enum(SPIN_BUTTON_PLACEMENT_INLINE));
+    assert_eq!(tb_current_state(&number_box, "SpinButtonStates").as_deref(), Some("SpinButtonsVisible"));
+    let up = nb_part(&number_box, "UpSpinButton");
+    assert!(matches!(up.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), TbValue::Enum(0)));
+    nb_set(&number_box, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, TbValue::Enum(SPIN_BUTTON_PLACEMENT_COMPACT));
+    assert_eq!(tb_current_state(&number_box, "SpinButtonStates").as_deref(), Some("SpinButtonsPopup"));
+}
+
+/// `ValidationMode.Disabled`: an out-of-range value is kept, and stepping past a bound is
+/// allowed.
+#[test]
+fn number_box_validation_disabled_keeps_out_of_range_values() {
+    let number_box = nb_inline(0.0, 10.0);
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(VALIDATION_MODE_DISABLED));
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 50.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 50.0);
+    NumberBox::set_value(&number_box, 10.0).expect("Value");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 11.0);
+}
+
+/// Minimum above Maximum set before load, and a non-finite Minimum/Maximum pair, coerce without
+/// panicking.
+#[test]
+fn number_box_minimum_above_maximum_and_infinite_bounds() {
+    let number_box = nb_create();
+    NumberBox::set_maximum(&number_box, 5.0).expect("Maximum");
+    NumberBox::set_minimum(&number_box, 9.0).expect("Minimum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (9.0, 9.0));
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 1.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 9.0);
+    NumberBox::set_minimum(&number_box, f64::NEG_INFINITY).expect("Minimum");
+    NumberBox::set_maximum(&number_box, f64::INFINITY).expect("Maximum");
+    NumberBox::set_value(&number_box, -1e300).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), -1e300);
+}
+
+/// Without a template the NumberBox still holds and coerces its Value (no TextBox to validate).
+#[test]
+fn number_box_without_template_holds_value() {
+    let number_box = NumberBox::create();
+    NumberBox::set_maximum(&number_box, 3.0).expect("Maximum");
+    NumberBox::set_value(&number_box, 7.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 3.0);
+    assert!(NumberBox::text_box(&number_box).is_none());
+    NumberBox::validate(&number_box);
+    assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Unvalidated);
+}

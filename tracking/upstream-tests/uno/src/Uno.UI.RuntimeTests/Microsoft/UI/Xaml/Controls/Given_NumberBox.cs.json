@@ -1,0 +1,16 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NumberBox.cs",
+  "blob": "91d64153e5082095883e0d83e4ad6aa224de55ba",
+  "tests": [
+    {
+      "name": "NumberBox_Should_Apply_CustomFormatter",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_NB_Fluent_And_Theme_Changed",
+      "disposition": "awaiting:08-21:asserts Dark-theme Fluent text colours inside the NumberBox InputBox; a TextBox template part does not re-resolve its ThemeResources under a Dark RequestedTheme ancestor yet (a plain Fluent TextBox placeholder stays #9E000000), the theme walk 08-21 reconciles"
+    }
+  ]
+}

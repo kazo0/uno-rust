@@ -202,7 +202,7 @@
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_PasswordBox",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "ported"
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_ReadOnly",
@@ -530,15 +530,15 @@
     },
     {
       "name": "When_PasswordBox_ContextFlyout_Commands_Available",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "awaiting:08-06:asserts the TextCommandBarFlyout commands of a PasswordBox; the PasswordBox side (PasswordBox::command_bar_state, no Cut/Copy) is wired in 08-05"
     },
     {
       "name": "When_PasswordBox_Focus_Changes",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "ported"
     },
     {
       "name": "When_PasswordBox_TextRevealed",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "ported"
     },
     {
       "name": "When_Paste_Does_Not_Change_Text",
@@ -770,7 +770,7 @@
     },
     {
       "name": "When_Touch_DoubleTap_Empty_PasswordBox_Without_Clipboard_Shows_No_Flyout",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
     },
     {
       "name": "When_Touch_DoubleTap_Empty_Without_Clipboard_Opens_Flyout_Android",
@@ -934,7 +934,7 @@
     },
     {
       "name": "When_Touch_LongPress_Empty_PasswordBox_Opens_Flyout_Android",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
     },
     {
       "name": "When_Touch_LongPress_Flyout_Includes_Copy_Android",
@@ -982,7 +982,7 @@
     },
     {
       "name": "When_Touch_Paste_Only_PasswordBox_Flyout_Shows_Label",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
     },
     {
       "name": "When_Touch_Press_Cancelled_Does_Not_Start_Caret_Drag_iOS",
