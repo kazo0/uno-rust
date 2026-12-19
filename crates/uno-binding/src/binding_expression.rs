@@ -589,7 +589,8 @@ impl BindingExpression {
 impl PropertyExpression for BindingExpression {
     fn on_detach(&self) {
         self.disconnect();
-        EXPRESSIONS.with(|map| {
+        // At thread exit the registry may already be destroyed; nothing is left to remove then.
+        let _ = EXPRESSIONS.try_with(|map| {
             map.borrow_mut().remove(&self.id);
         });
     }
@@ -643,7 +644,8 @@ impl Drop for BindingExpression {
     fn drop(&mut self) {
         // borrow-safe: drain_owned drops expressions outside the store borrow
         self.disconnect();
-        EXPRESSIONS.with(|map| {
+        // At thread exit the registry may already be destroyed; nothing is left to remove then.
+        let _ = EXPRESSIONS.try_with(|map| {
             map.borrow_mut().remove(&self.id);
         });
     }

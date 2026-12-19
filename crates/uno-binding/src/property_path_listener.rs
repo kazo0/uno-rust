@@ -250,7 +250,9 @@ impl PropertyPathListener {
 
 impl Drop for PropertyPathListener {
     fn drop(&mut self) {
-        LISTENERS.with(|listeners| {
+        // At thread exit the registry may already be destroyed; there is nothing to clean up
+        // then, and panicking here aborts the process.
+        let _ = LISTENERS.try_with(|listeners| {
             listeners.borrow_mut().remove(&self.id);
         });
         let subscriptions = std::mem::take(&mut self.state.get_mut().subscriptions);

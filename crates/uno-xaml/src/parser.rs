@@ -56,6 +56,23 @@ pub fn parse_with_options(
     for token in tokens {
         parser.token(token)?;
     }
+    // A known type with no content property (AnimatedIcon, whose `Source` content property is
+    // omitted from the model as deferred-v2 REND-05) reports the synthetic
+    // `<owner>._UnknownContent` member for its first bare child. When that child is itself an
+    // unknown element, the child's unknown type is the real entry; drop the wrapper so the
+    // report names it once.
+    let unknown_children: Vec<SourcePos> = parser
+        .doc
+        .unknowns
+        .iter()
+        .filter(|u| matches!(u.kind, UnknownKind::Type | UnknownKind::Prefix))
+        .map(|u| u.pos)
+        .collect();
+    parser.doc.unknowns.retain(|u| {
+        !(u.kind == UnknownKind::Property
+            && u.raw_name.ends_with("._UnknownContent")
+            && unknown_children.contains(&u.pos))
+    });
     Ok(parser.doc)
 }
 
