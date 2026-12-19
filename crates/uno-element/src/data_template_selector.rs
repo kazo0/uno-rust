@@ -15,8 +15,12 @@
 //! A subclass supplies its overrides in a [`DataTemplateSelectorOverrides`] table on its own
 //! `ClassVTable::overrides` slot (base chained to [`DataTemplateSelector::class_vtable`]), and
 //! may carry state in a context object ([`DataTemplateSelector::create_derived`]). A result that
-//! is not a `DataTemplate` is treated as null. `GetElement`/`RecycleElement` (the
-//! `IElementFactory` side, ItemsRepeater) are Phase 7.
+//! is not a `DataTemplate` is treated as null.
+//!
+//! `DataTemplateSelector` is an `IElementFactory` (`GetElementImpl` / `RecycleElementImpl`,
+//! DataTemplateSelector_Partial.cpp:21-58): `GetElement` selects with `SelectTemplate(item)`,
+//! falls back to `SelectTemplate(item, null)`, and asks the selected `DataTemplate` for an
+//! element; `RecycleElement` hands the element back to the template that produced it.
 
 use std::any::Any;
 use std::rc::Rc;
@@ -26,7 +30,7 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_DATATEMPLATESELECTOR;
 use uno_props::{ClassVTable, DependencyObject, Value};
 
-use crate::data_template::DataTemplate;
+use crate::data_template::{DataTemplate, selected_template};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 
 /// `SelectTemplateCore(item, container)`: `container` is `None` when the caller passed null.
@@ -132,5 +136,27 @@ impl DataTemplateSelector {
             .overrides_chain::<DataTemplateSelectorOverrides>()
             .find_map(|table| table.select_template_for_item_core)?;
         data_template_only(core(selector, item))
+    }
+
+    /// `IElementFactory.GetElement(args)` (`DataTemplateSelector::GetElementImpl`,
+    /// DataTemplateSelector_Partial.cpp:21-45): `None` when no template is selected.
+    pub fn get_element(
+        selector: &DependencyObject,
+        data: &Value,
+        parent: Option<&Strong<DependencyObject>>,
+    ) -> Option<Strong<DependencyObject>> {
+        // SelectTemplateForItem was not implemented or returned null: fall back to the
+        // SelectTemplate overload with a null container.
+        let template = Self::select_template_for_item(selector, data)
+            .or_else(|| Self::select_template(selector, data, None))?;
+        DataTemplate::get_element(&template, parent)
+    }
+
+    /// `IElementFactory.RecycleElement(args)` (`DataTemplateSelector::RecycleElementImpl`,
+    /// DataTemplateSelector_Partial.cpp:47-58): back into the template that produced it.
+    pub fn recycle_element(element: &Strong<DependencyObject>, parent: Option<&Strong<DependencyObject>>) {
+        if let Some(template) = selected_template(element) {
+            DataTemplate::recycle_element(&template, element, parent);
+        }
     }
 }

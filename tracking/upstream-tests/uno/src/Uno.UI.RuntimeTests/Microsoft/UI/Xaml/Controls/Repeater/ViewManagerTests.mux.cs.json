@@ -6,23 +6,23 @@
   "tests": [
     {
       "name": "CanChangeFocusAfterUniqueIdReset",
-      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items, the default StackLayout and ViewManager focus pinning (UpdateFocusedElement)"
+      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost, and ViewManager focus pinning (UpdateFocusedElement)"
     },
     {
       "name": "CanPinFocusedElements",
-      "disposition": "awaiting:07-34:needs MockElementFactory in nested repeaters and ViewManager focus pinning (UpdateFocusedElement); ignored upstream"
+      "disposition": "awaiting:07-30:needs ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex), ported with the ScrollViewer focus rows; ignored upstream"
     },
     {
       "name": "CanQueryElementFactory",
-      "disposition": "awaiting:07-34:needs MockElementFactory (IElementFactory GetElement/RecycleElement call recording)"
+      "disposition": "ported"
     },
     {
       "name": "CanResetLayoutAfterUniqueIdReset",
-      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items and the default StackLayout"
+      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost"
     },
     {
       "name": "CanReuseElementsDuringUniqueIdReset",
-      "disposition": "awaiting:07-34:needs MockElementFactory recycling and ViewManager focus pinning; ignored upstream"
+      "disposition": "awaiting:07-30:needs ViewManager focus pinning (the focused element survives the unique-id reset), ported with the ScrollViewer focus rows; ignored upstream"
     },
     {
       "name": "ValidateBringIntoViewOperations",
@@ -30,15 +30,15 @@
     },
     {
       "name": "ValidateDataContextDoesNotGetOverwritten",
-      "disposition": "awaiting:07-34:needs ItemTemplate DataContext propagation (MustClearDataContext) through an element factory"
+      "disposition": "ported"
     },
     {
       "name": "ValidateDataContextGetsPropagated",
-      "disposition": "awaiting:07-34:needs ItemTemplate DataContext propagation through an element factory"
+      "disposition": "ported"
     },
     {
       "name": "ValidateElementClearingClearsDataContext",
-      "disposition": "awaiting:07-34:needs MockElementFactory ClearElementFunc and DataContext clearing on recycle"
+      "disposition": "ported"
     },
     {
       "name": "ValidateElementClearingOrderFromFlowLayout",
@@ -50,23 +50,23 @@
     },
     {
       "name": "ValidateElementEvents",
-      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items in the default StackLayout viewport"
+      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost"
     },
     {
       "name": "ValidateElementIndexChangedEventOnStableReset",
-      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items in the default StackLayout viewport"
+      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost"
     },
     {
       "name": "ValidateFocusMoveOnElementCleared",
-      "disposition": "awaiting:07-34:needs DataTemplate Button items and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
+      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost, and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
     },
     {
       "name": "ValidateFocusMoveOnElementClearedWithUniqueIds",
-      "disposition": "awaiting:07-34:needs DataTemplate Button items and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
+      "disposition": "awaiting:07-30:needs SetupRepeater: StackLayout in a ScrollViewer/ItemsRepeaterScrollHost, and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
     },
     {
       "name": "ValidateGetElementAtCachingForLayout",
-      "disposition": "awaiting:07-34:int items from InspectingDataSource need a DataTemplate element factory"
+      "disposition": "ported"
     }
   ]
 }

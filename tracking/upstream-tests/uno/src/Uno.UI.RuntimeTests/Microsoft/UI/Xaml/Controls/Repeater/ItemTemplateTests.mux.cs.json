@@ -1,0 +1,76 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/ItemTemplateTests.mux.cs",
+  "blob": "3a872eb2274d60480700969276adeed020af2e66",
+  "tests": [
+    {
+      "name": "ValidateBindingAndTemplateSelection",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateCorrectSizeWhenEmptyDataTemplateInSelector",
+      "disposition": "awaiting:07-31:needs StackLayout sizing the repeater to its templated items"
+    },
+    {
+      "name": "ValidateCustomElementFactory",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateCustomRecyclingElementFactory",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateDataTemplateAsItemTemplate",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateDataTemplateSelectorAsItemTemplate",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateDataTemplateWithElementNameBinding",
+      "disposition": "awaiting:07-31:needs StackLayout and ElementName binding out of a DataTemplate (ignored upstream, uno#24477)"
+    },
+    {
+      "name": "ValidateDataTemplateWithNestedElementNameBinding",
+      "disposition": "awaiting:07-31:needs StackLayout and ElementName binding out of a DataTemplate (ignored upstream, uno#24477)"
+    },
+    {
+      "name": "ValidateNoSizeWhenEmptyDataTemplate",
+      "disposition": "awaiting:07-31:needs the default StackLayout (null Layout) measuring empty templated items"
+    },
+    {
+      "name": "ValidateNullItemTemplateAndContainerInItems",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateRecycling",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateRecyclingElementFactoryWithSingleTemplate",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateReyclingElementFactoryWithNoTemplate",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateTemplateSwitchingRefreshesElementsNonVirtualizingLayout",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "ValidateTemplateSwitchingRefreshesElementsVirtualizingLayout",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "VerifyNullTemplateGivesMeaningfullError",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    },
+    {
+      "name": "VerifySelectTemplateLayoutFallback",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting over StackLayout (CreateAndInitializeRepeater)"
+    }
+  ]
+}

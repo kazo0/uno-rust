@@ -1,0 +1,24 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/RecyclePoolTests.mux.cs",
+  "blob": "694cc7e6db91050ffbde00cdf2e072b8bbcb48bf",
+  "tests": [
+    {
+      "name": "ValidateChildRemovedFromParentWhenOwnerIsDifferent",
+      "disposition": "n/a:expects elements put with no owner to be detached from their parent, but RecyclePool.cpp:100-114 only detaches from a recorded owner, so the expectation contradicts the WinUI source (ignored upstream, uno#4529); the recorded-owner case is covered by recycle_pool_detaches_an_element_handed_to_another_owner"
+    },
+    {
+      "name": "ValidateElementsHaveCorrectKeys",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateOwnershipWithStackPanel",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateRecycledElementOwnerAffinity",
+      "disposition": "awaiting:07-30:needs two StackLayout repeaters in a ScrollViewer/ItemsRepeaterScrollHost sharing one RecyclePool"
+    }
+  ]
+}

@@ -537,6 +537,22 @@ fn public_repeater_types_activate_by_name() {
             uno_meta::tables::TYPE_ITEMSREPEATER,
         ),
         (
+            "Microsoft.UI.Xaml.Controls.ElementFactory",
+            uno_meta::tables::TYPE_ELEMENTFACTORY,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.RecyclePool",
+            uno_meta::tables::TYPE_RECYCLEPOOL,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.RecyclingElementFactory",
+            uno_meta::tables::TYPE_RECYCLINGELEMENTFACTORY,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs",
+            uno_meta::tables::TYPE_SELECTTEMPLATEEVENTARGS,
+        ),
+        (
             "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs",
             uno_meta::tables::TYPE_ITEMSREPEATERELEMENTCLEARINGEVENTARGS,
         ),
@@ -579,7 +595,7 @@ fn public_repeater_types_activate_by_name() {
         assert_eq!(object.type_index(), TypeIndex(expected), "{name}");
     }
     let vtables = uno_element::repeater::vtables();
-    assert_eq!(vtables.len(), 11);
+    assert_eq!(vtables.len(), 15);
     assert!(
         vtables
             .windows(2)
@@ -1536,4 +1552,713 @@ fn data_template_item_template_realises_and_recycles_through_the_template_pool()
         assert_eq!(text_of(&element), format!("New #{index}"));
     }
     assert_eq!(children_len(&repeater), 5, "no new element was created");
+}
+
+// --- 07-34 Task 2: element factories, RecyclingElementFactory and the upstream rows ---------
+
+use uno_element::repeater::{
+    ElementFactory, ElementFactoryError, ElementFactoryOverrides, RecyclePool,
+    RecyclingElementFactory, SelectTemplateEventArgs,
+};
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::{
+    PROP_CONTENTCONTROL_CONTENT, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_TEXTBLOCK_TEXT, TYPE_BORDER, TYPE_BUTTON, TYPE_DATATEMPLATESELECTOR, TYPE_ELEMENTFACTORY,
+    TYPE_STACKPANEL, TYPE_TEXTBLOCK,
+};
+
+fn content_of(element: &DependencyObject) -> Value {
+    element.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT))
+}
+
+/// A `DataTemplate` whose root is a `TextBlock` with the fixed text in its context.
+fn static_text_template(text: &'static str) -> Strong<DependencyObject> {
+    fn recipe(cx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+        let text = cx
+            .ctx()
+            .and_then(|ctx| ctx.downcast_ref::<&'static str>().copied())
+            .unwrap_or_default();
+        let text_block = uno_element::TextBlock::create();
+        let _ = text_block.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXT), str_value(text));
+        text_block
+    }
+    uno_element::DataTemplate::create(uno_element::TemplateFactory::with_context(
+        recipe,
+        Rc::new(text),
+    ))
+}
+
+/// `<DataTemplate><Border/></DataTemplate>`.
+fn border_template() -> Strong<DependencyObject> {
+    fn recipe(_cx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+        Border::create()
+    }
+    uno_element::DataTemplate::create(uno_element::TemplateFactory::new(recipe))
+}
+
+/// `<DataTemplate><Button Content="{Binding}" Height="100"/></DataTemplate>`.
+fn bound_button_template() -> Strong<DependencyObject> {
+    fn recipe(_cx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+        let button = uno_element::Button::create();
+        let _ = button.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(100.0));
+        let binding = uno_binding::Binding::with_path("");
+        uno_binding::set_binding(&button, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), &binding);
+        button
+    }
+    uno_element::DataTemplate::create(uno_element::TemplateFactory::new(recipe))
+}
+
+// Given_DataTemplateSelector element-factory rows.
+
+/// `ByTypeTemplateSelector(stringTemplate, otherTemplate)`: overrides `SelectTemplateCore(item)`.
+fn by_type_select(selector: &DependencyObject, item: &Value) -> Option<Strong<DependencyObject>> {
+    let ctx = uno_element::DataTemplateSelector::ctx(selector)?;
+    let (string_template, other_template) =
+        ctx.downcast_ref::<(Strong<DependencyObject>, Strong<DependencyObject>)>()?;
+    Some(if matches!(item, Value::Str(_)) {
+        string_template.clone()
+    } else {
+        other_template.clone()
+    })
+}
+
+static BY_TYPE_OVERRIDES: uno_element::DataTemplateSelectorOverrides =
+    uno_element::DataTemplateSelectorOverrides {
+        select_template_core: None,
+        select_template_for_item_core: Some(by_type_select),
+    };
+
+static BY_TYPE_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DATATEMPLATESELECTOR),
+    base: Some(uno_element::DataTemplateSelector::class_vtable()),
+    overrides: Some(&BY_TYPE_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+/// `ContainerOnlyTemplateSelector(template)`: overrides only `SelectTemplateCore(item, container)`.
+fn container_only_select(
+    selector: &DependencyObject,
+    _item: &Value,
+    _container: Option<&DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    let ctx = uno_element::DataTemplateSelector::ctx(selector)?;
+    ctx.downcast_ref::<Strong<DependencyObject>>().cloned()
+}
+
+static CONTAINER_ONLY_OVERRIDES: uno_element::DataTemplateSelectorOverrides =
+    uno_element::DataTemplateSelectorOverrides {
+        select_template_core: Some(container_only_select),
+        select_template_for_item_core: None,
+    };
+
+static CONTAINER_ONLY_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DATATEMPLATESELECTOR),
+    base: Some(uno_element::DataTemplateSelector::class_vtable()),
+    overrides: Some(&CONTAINER_ONLY_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn when_get_element_then_selected_template_is_used_and_element_is_recycled_into_it() {
+    let text_template = static_text_template("");
+    let border_template = border_template();
+    let ctx: Rc<dyn Any> = Rc::new((text_template.clone(), border_template.clone()));
+    let sut = uno_element::DataTemplateSelector::create_derived(
+        TypeIndex(TYPE_DATATEMPLATESELECTOR),
+        &BY_TYPE_VTABLE,
+        Some(ctx),
+    );
+    let parent = uno_element::StackPanel::create();
+
+    let text = ElementFactory::get_element(&sut, &str_value("a"), Some(&parent))
+        .expect("no error")
+        .expect("element");
+    let border = ElementFactory::get_element(&sut, &Value::I32(1), Some(&parent))
+        .expect("no error")
+        .expect("element");
+    assert_eq!(text.type_index(), TypeIndex(TYPE_TEXTBLOCK));
+    assert_eq!(border.type_index(), TypeIndex(TYPE_BORDER));
+
+    ElementFactory::recycle_element(&sut, &border, Some(&parent)).expect("recycled");
+    let again = ElementFactory::get_element(&border_template, &Value::Null, Some(&parent))
+        .expect("no error")
+        .expect("element");
+    assert!(
+        again.ptr_eq(&border),
+        "the element goes back to the template that produced it"
+    );
+}
+
+#[test]
+fn when_only_container_overload_is_implemented_then_get_element_uses_it() {
+    let ctx: Rc<dyn Any> = Rc::new(static_text_template(""));
+    let sut = uno_element::DataTemplateSelector::create_derived(
+        TypeIndex(TYPE_DATATEMPLATESELECTOR),
+        &CONTAINER_ONLY_VTABLE,
+        Some(ctx),
+    );
+    let parent = uno_element::StackPanel::create();
+    let element = ElementFactory::get_element(&sut, &str_value("a"), Some(&parent))
+        .expect("no error")
+        .expect("element");
+    assert_eq!(element.type_index(), TypeIndex(TYPE_TEXTBLOCK));
+}
+
+// RecyclePoolTests rows.
+
+#[test]
+fn validate_elements_have_correct_keys() {
+    const BUTTON_KEY: &str = "ButtonKey";
+    const TEXT_BLOCK_KEY: &str = "TextBlockKey";
+    const STACK_PANEL_KEY: &str = "StackPanelKey";
+    let pool = RecyclePool::create();
+    for _ in 0..3 {
+        RecyclePool::put_element(&pool, &uno_element::Button::create(), BUTTON_KEY, None).expect("put");
+        RecyclePool::put_element(&pool, &uno_element::TextBlock::create(), TEXT_BLOCK_KEY, None)
+            .expect("put");
+        RecyclePool::put_element(&pool, &uno_element::StackPanel::create(), STACK_PANEL_KEY, None)
+            .expect("put");
+    }
+    for (key, type_index) in [
+        (BUTTON_KEY, TYPE_BUTTON),
+        (TEXT_BLOCK_KEY, TYPE_TEXTBLOCK),
+        (STACK_PANEL_KEY, TYPE_STACKPANEL),
+    ] {
+        for _ in 0..3 {
+            let element = RecyclePool::try_get_element(&pool, key, None)
+                .expect("no error")
+                .expect("pooled element");
+            assert_eq!(element.type_index(), TypeIndex(type_index), "{key}");
+        }
+        assert!(RecyclePool::try_get_element(&pool, key, None).expect("no error").is_none());
+    }
+    // A null key is not expressible (`&str`); a non-panel owner is rejected (WinUI throws).
+    let not_a_panel = uno_element::Button::create();
+    assert_eq!(
+        RecyclePool::put_element(&pool, &uno_element::Button::create(), BUTTON_KEY, Some(&not_a_panel)),
+        Err(ElementFactoryError::OwnerNotPanel)
+    );
+    assert_eq!(
+        RecyclePool::try_get_element(&pool, BUTTON_KEY, Some(&not_a_panel)).err(),
+        Some(ElementFactoryError::OwnerNotPanel)
+    );
+}
+
+#[test]
+fn validate_ownership_with_stack_panel() {
+    let pool = RecyclePool::create();
+    let owner = uno_element::StackPanel::create();
+    let child = uno_element::Button::create();
+    let children = uno_element::Panel::children(&owner).expect("children");
+    UIElementCollection::append(&children, Value::Object(child.clone())).expect("append");
+    RecyclePool::put_element(&pool, &child, "Key", Some(&owner)).expect("put");
+    let recycled = RecyclePool::try_get_element(&pool, "Key", Some(&owner))
+        .expect("no error")
+        .expect("pooled element");
+    assert!(recycled.ptr_eq(&child));
+    assert_eq!(
+        UIElementCollection::index_of(&children, &Value::Object(child.clone())),
+        0,
+        "same owner: the element stays in its children"
+    );
+}
+
+#[test]
+fn recycle_pool_detaches_an_element_handed_to_another_owner() {
+    let pool = RecyclePool::create();
+    let first = uno_element::StackPanel::create();
+    let second = uno_element::StackPanel::create();
+    let child = uno_element::Button::create();
+    let children = uno_element::Panel::children(&first).expect("children");
+    UIElementCollection::append(&children, Value::Object(child.clone())).expect("append");
+    RecyclePool::put_element(&pool, &child, "Key", Some(&first)).expect("put");
+    let recycled = RecyclePool::try_get_element(&pool, "Key", Some(&second))
+        .expect("no error")
+        .expect("pooled element");
+    assert!(recycled.ptr_eq(&child));
+    assert_eq!(UIElementCollection::size(&children), 0, "removed from its old owner");
+    assert!(child.parent().is_none());
+}
+
+// ItemTemplateTests rows.
+
+extern "C" fn select_even_odd(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &mut uno_props::RoutedEventArgs,
+) {
+    let args = payload(args);
+    let Value::I32(value) = SelectTemplateEventArgs::data_context(&args) else {
+        return;
+    };
+    SelectTemplateEventArgs::set_template_key(&args, if value % 2 == 0 { "even" } else { "odd" });
+}
+
+#[test]
+fn validate_recycling() {
+    let factory = RecyclingElementFactory::create();
+    RecyclingElementFactory::set_recycle_pool(&factory, Some(&RecyclePool::create()));
+    RecyclingElementFactory::set_template(&factory, "even", &static_text_template("even"));
+    RecyclingElementFactory::set_template(&factory, "odd", &static_text_template("odd"));
+    RecyclingElementFactory::add_select_template_key(&factory, select_even_odd, std::ptr::null_mut());
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(value_collection((0..10).map(Value::I32))))
+        .expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    let get = |data: i32| {
+        ElementFactory::get_element(&factory, &Value::I32(data), Some(&repeater))
+            .expect("no error")
+            .expect("element")
+    };
+
+    // Element0 is of type even, a new one should be created.
+    let element0 = get(0);
+    assert_eq!(text_of(&element0), "even");
+    ElementFactory::recycle_element(&factory, &element0, Some(&repeater)).expect("recycled");
+
+    // Element1 is of type odd, a new one should be created.
+    let element1 = get(1);
+    assert!(!element0.ptr_eq(&element1));
+    assert_eq!(text_of(&element1), "odd");
+    ElementFactory::recycle_element(&factory, &element1, Some(&repeater)).expect("recycled");
+
+    // Element0 should be recycled for element2, element1 for element3.
+    let element2 = get(2);
+    assert_eq!(text_of(&element2), "even");
+    assert!(element0.ptr_eq(&element2));
+    let element3 = get(3);
+    assert_eq!(text_of(&element3), "odd");
+    assert!(element1.ptr_eq(&element3));
+}
+
+#[test]
+fn validate_reycling_element_factory_with_no_template() {
+    let factory = RecyclingElementFactory::create();
+    RecyclingElementFactory::set_recycle_pool(&factory, Some(&RecyclePool::create()));
+    assert_eq!(
+        ElementFactory::get_element(&factory, &Value::I32(0), None).err(),
+        Some(ElementFactoryError::NoTemplates)
+    );
+}
+
+#[test]
+fn recycling_element_factory_rejects_an_unknown_or_missing_template_key() {
+    extern "C" fn select_missing(
+        _ctx: *mut std::ffi::c_void,
+        _sender: &DependencyObject,
+        args: &mut uno_props::RoutedEventArgs,
+    ) {
+        SelectTemplateEventArgs::set_template_key(&payload(args), "missing");
+    }
+    let factory = RecyclingElementFactory::create();
+    RecyclingElementFactory::set_recycle_pool(&factory, Some(&RecyclePool::create()));
+    RecyclingElementFactory::set_template(&factory, "even", &static_text_template("even"));
+    RecyclingElementFactory::set_template(&factory, "odd", &static_text_template("odd"));
+    // No handler sets a key.
+    assert_eq!(
+        ElementFactory::get_element(&factory, &Value::I32(0), None).err(),
+        Some(ElementFactoryError::EmptyTemplateKey)
+    );
+    RecyclingElementFactory::add_select_template_key(&factory, select_missing, std::ptr::null_mut());
+    assert_eq!(
+        ElementFactory::get_element(&factory, &Value::I32(0), None).err(),
+        Some(ElementFactoryError::UnknownTemplateKey("missing".to_owned()))
+    );
+}
+
+#[test]
+fn data_template_selector_item_template_recycles_into_the_selected_templates() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let text_template = bound_text_template();
+    let border_template = border_template();
+    let ctx: Rc<dyn Any> = Rc::new((text_template.clone(), border_template.clone()));
+    let selector = uno_element::DataTemplateSelector::create_derived(
+        TypeIndex(TYPE_DATATEMPLATESELECTOR),
+        &BY_TYPE_VTABLE,
+        Some(ctx),
+    );
+    let source = value_collection([str_value("a"), Value::I32(1), str_value("b")]);
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_item_template(&repeater, Some(&selector)).expect("ItemTemplate");
+    ItemsRepeater::set_items_source(&repeater, Value::Object(source.clone())).expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&window_layout(0, 10))).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let types: Vec<TypeIndex> = (0..3)
+        .map(|index| ItemsRepeater::try_get_element(&repeater, index).expect("realised").type_index())
+        .collect();
+    assert_eq!(
+        types,
+        vec![TypeIndex(TYPE_TEXTBLOCK), TypeIndex(TYPE_BORDER), TypeIndex(TYPE_TEXTBLOCK)]
+    );
+    let border = ItemsRepeater::try_get_element(&repeater, 1).expect("realised");
+    ItemCollection::clear(&source);
+    root.layout().expect("layout");
+    let text_pool = RecyclePool::get_pool_instance(&text_template).expect("text pool");
+    let border_pool = RecyclePool::get_pool_instance(&border_template).expect("border pool");
+    let from_border_pool = RecyclePool::try_get_element(&border_pool, "", Some(&repeater))
+        .expect("no error")
+        .expect("pooled");
+    assert!(from_border_pool.ptr_eq(&border), "recycled into the template that made it");
+    for _ in 0..2 {
+        let text = RecyclePool::try_get_element(&text_pool, "", Some(&repeater))
+            .expect("no error")
+            .expect("pooled");
+        assert_eq!(text.type_index(), TypeIndex(TYPE_TEXTBLOCK));
+    }
+}
+
+// ViewManagerTests rows (MockElementFactory).
+
+enum MockBehavior {
+    /// `MockElementFactory.CreateElementFactory(mapping)`: the n-th call returns `mapping[n]`.
+    Mapping(Vec<Strong<DependencyObject>>),
+    /// `DataAsElementElementFactory`: the item is the element.
+    DataAsElement,
+    /// `ElementFromElementElementFactory` / `GetElementFunc = new Button { Content = data }`.
+    ButtonWithContent,
+}
+
+struct MockFactoryState {
+    behavior: MockBehavior,
+    get_calls: Vec<(Value, Option<Strong<DependencyObject>>)>,
+    /// `(element, parent, element.DataContext at recycle time)`.
+    recycle_calls: Vec<(Strong<DependencyObject>, Option<Strong<DependencyObject>>, Value)>,
+}
+
+fn mock_state(factory: &DependencyObject) -> Rc<RefCell<MockFactoryState>> {
+    match ElementFactory::ctx(factory).expect("mock state").downcast() {
+        Ok(state) => state,
+        Err(_) => panic!("MockFactoryState context"),
+    }
+}
+
+fn mock_get_element(
+    factory: &DependencyObject,
+    data: &Value,
+    parent: Option<&Strong<DependencyObject>>,
+) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
+    let state = mock_state(factory);
+    let mut state = state.borrow_mut();
+    state.get_calls.push((data.clone(), parent.cloned()));
+    let call = state.get_calls.len() - 1;
+    Ok(Some(match &state.behavior {
+        MockBehavior::Mapping(mapping) => mapping[call].clone(),
+        MockBehavior::DataAsElement => match data {
+            Value::Object(element) => element.clone(),
+            other => panic!("data is an element, got {other:?}"),
+        },
+        MockBehavior::ButtonWithContent => {
+            let button = uno_element::Button::create();
+            let _ = button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), data.clone());
+            button
+        }
+    }))
+}
+
+fn mock_recycle_element(
+    factory: &DependencyObject,
+    element: &Strong<DependencyObject>,
+    parent: Option<&Strong<DependencyObject>>,
+) -> Result<(), ElementFactoryError> {
+    let data_context = element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
+    mock_state(factory)
+        .borrow_mut()
+        .recycle_calls
+        .push((element.clone(), parent.cloned(), data_context));
+    Ok(())
+}
+
+static MOCK_FACTORY_OVERRIDES: ElementFactoryOverrides = ElementFactoryOverrides {
+    get_element_core: Some(mock_get_element),
+    recycle_element_core: Some(mock_recycle_element),
+};
+
+static MOCK_FACTORY_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_ELEMENTFACTORY),
+    base: Some(ElementFactory::class_vtable()),
+    overrides: Some(&MOCK_FACTORY_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn mock_factory(behavior: MockBehavior) -> Strong<DependencyObject> {
+    let ctx: Rc<dyn Any> = Rc::new(RefCell::new(MockFactoryState {
+        behavior,
+        get_calls: Vec::new(),
+        recycle_calls: Vec::new(),
+    }));
+    ElementFactory::create_derived(TypeIndex(TYPE_ELEMENTFACTORY), &MOCK_FACTORY_VTABLE, Some(ctx))
+}
+
+#[test]
+fn can_query_element_factory() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let data = value_collection(std::iter::empty());
+    let content_control = uno_element::ContentControl::create();
+    let factory = mock_factory(MockBehavior::Mapping(vec![content_control.clone()]));
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(data.clone())).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&stack_layout(StackState::default()))).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    {
+        let state = mock_state(&factory);
+        let state = state.borrow();
+        assert!(state.get_calls.is_empty());
+        assert!(state.recycle_calls.is_empty());
+    }
+
+    ItemCollection::append(&data, str_value("Item #1"));
+    root.layout().expect("layout");
+    let children = ItemsRepeater::children(&repeater).expect("children");
+    let Ok(Value::Object(item1)) = UIElementCollection::get_at(&children, 0) else {
+        panic!("child 0");
+    };
+    {
+        let state = mock_state(&factory);
+        let mut state = state.borrow_mut();
+        assert_eq!(state.get_calls.len(), 1);
+        let (data, parent) = state.get_calls.remove(0);
+        assert_eq!(data, str_value("Item #1"));
+        assert!(parent.expect("parent").ptr_eq(&repeater));
+        assert!(state.recycle_calls.is_empty());
+    }
+    assert!(ItemsRepeater::try_get_element(&repeater, 0).expect("realised").ptr_eq(&item1));
+    assert!(item1.ptr_eq(&content_control));
+
+    ItemCollection::remove_at(&data, 0).expect("remove");
+    root.layout().expect("layout");
+    let state = mock_state(&factory);
+    let state = state.borrow();
+    assert!(state.get_calls.is_empty());
+    assert_eq!(state.recycle_calls.len(), 1);
+    assert!(state.recycle_calls[0].0.ptr_eq(&item1));
+    assert!(state.recycle_calls[0].1.as_ref().expect("parent").ptr_eq(&repeater));
+}
+
+/// `new Button { Content = "Element1_Content", DataContext = "Element1_DataContext" }`.
+fn button_with_data_context() -> Strong<DependencyObject> {
+    let button = uno_element::Button::create();
+    let _ = button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), str_value("Element1_Content"));
+    let _ = button.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        str_value("Element1_DataContext"),
+    );
+    button
+}
+
+/// A repeater over `items` with `factory` as its `ItemTemplate`. Upstream leaves `Layout`
+/// null (the default `StackLayout`, 07-31); the test stack layout stands in for it.
+fn factory_repeater(
+    root: &support::TestRoot,
+    items: Vec<Value>,
+    factory: &Strong<DependencyObject>,
+) -> Strong<DependencyObject> {
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(ItemsSourceView::from_values(items)))
+        .expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(factory)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&stack_layout(StackState::default()))).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    repeater
+}
+
+#[test]
+fn validate_data_context_does_not_get_overwritten() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let data = button_with_data_context();
+    let factory = mock_factory(MockBehavior::DataAsElement);
+    let repeater = factory_repeater(&root, vec![Value::Object(data.clone())], &factory);
+    let first = ItemsRepeater::try_get_element(&repeater, 0).expect("realised");
+    assert!(first.ptr_eq(&data));
+    assert_eq!(data_context(&first), str_value("Element1_DataContext"));
+}
+
+#[test]
+fn validate_data_context_gets_propagated() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let data = button_with_data_context();
+    let factory = mock_factory(MockBehavior::ButtonWithContent);
+    let repeater = factory_repeater(&root, vec![Value::Object(data.clone())], &factory);
+    let first = ItemsRepeater::try_get_element(&repeater, 0).expect("realised");
+    assert_eq!(content_of(&first), Value::Object(data.clone()));
+    assert_eq!(
+        data_context(&first),
+        str_value("Element1_DataContext"),
+        "the item's DataContext propagates to the element"
+    );
+}
+
+#[test]
+fn validate_element_clearing_clears_data_context() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let factory = mock_factory(MockBehavior::ButtonWithContent);
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(value_collection((0..100).map(Value::I32))))
+        .expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    // StackLayout clears through its ElementManager on the reset; the windowed test layout
+    // does the same.
+    ItemsRepeater::set_layout(&repeater, Some(&window_layout(0, 15))).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    let realised = ItemsRepeater::try_get_element(&repeater, 3).expect("realised");
+    assert_eq!(data_context(&realised), Value::I32(3), "the item is the element's DataContext");
+
+    ItemsRepeater::set_items_source(&repeater, Value::Null).expect("ItemsSource");
+    let state = mock_state(&factory);
+    let state = state.borrow();
+    assert!(!state.recycle_calls.is_empty(), "ItemsRepeater should have cleared some elements");
+    for (_, _, data_context) in &state.recycle_calls {
+        assert_eq!(*data_context, Value::Null, "DataContext cleared before RecycleElement");
+    }
+}
+
+thread_local! {
+    /// What the caching layout saw: `[e0 != e1, get(1) again == e1, e10 distinct, get(0) after
+    /// recycling e1 == e0]`.
+    static CACHING_CHECKS: RefCell<Option<(i32, [bool; 4])>> = const { RefCell::new(None) };
+}
+
+fn caching_measure(
+    _layout: &DependencyObject,
+    context: &Strong<DependencyObject>,
+    _available: SizeF,
+) -> SizeF {
+    let get = |index| VirtualizingLayoutContext::get_or_create_element_at(context, index).expect("element");
+    let element0 = get(0);
+    let element1 = get(1);
+    let element1_again = get(1);
+    let element10 = get(10);
+    VirtualizingLayoutContext::recycle_element(context, &element1);
+    let element0_new = get(0);
+    VirtualizingLayoutContext::recycle_element(context, &element10);
+    VirtualizingLayoutContext::recycle_element(context, &element0);
+    let checks = [
+        !element0.ptr_eq(&element1),
+        element1.ptr_eq(&element1_again),
+        !element10.ptr_eq(&element0) && !element10.ptr_eq(&element1),
+        element0.ptr_eq(&element0_new),
+    ];
+    CACHING_CHECKS.with(|slot| {
+        *slot.borrow_mut() = Some((VirtualizingLayoutContext::item_count(context), checks));
+    });
+    SizeF {
+        width: 10.0,
+        height: 10.0,
+    }
+}
+
+static CACHING_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOverrides {
+    measure_override: Some(caching_measure),
+    ..VirtualizingLayoutOverrides::NONE
+};
+
+static CACHING_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+    base: Some(VirtualizingLayout::class_vtable()),
+    overrides: Some(&CACHING_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn validate_get_element_at_caching_for_layout() {
+    // Upstream hosts the repeater in a ScrollViewer (SetupRepeater) with a RecyclingElementFactory
+    // of bound Buttons; the layout's GetOrCreateElementAt caching does not depend on the host.
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    CACHING_CHECKS.with(|slot| *slot.borrow_mut() = None);
+    let factory = RecyclingElementFactory::create();
+    RecyclingElementFactory::set_recycle_pool(&factory, Some(&RecyclePool::create()));
+    RecyclingElementFactory::set_template(&factory, "Item", &bound_button_template());
+    let repeater = ItemsRepeater::create();
+    let source = InspectingDataSource::create(&Value::Object(value_collection((0..15).map(Value::I32))))
+        .expect("data source");
+    ItemsRepeater::set_items_source(&repeater, Value::Object(source)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    let layout = VirtualizingLayout::create_derived(TypeIndex(TYPE_VIRTUALIZINGLAYOUT), &CACHING_VTABLE, None);
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let (item_count, checks) = CACHING_CHECKS
+        .with(|slot| slot.borrow_mut().take())
+        .expect("layout ran");
+    assert_eq!(item_count, 15);
+    assert_eq!(checks, [true; 4]);
+}
+
+// LayoutTests row.
+
+#[test]
+fn validate_non_virtual_layout_with_items_repeater() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_layout(
+        &repeater,
+        Some(&non_virtual_stack_layout(NonVirtualStackState {
+            item_size: 100.0,
+            ..NonVirtualStackState::default()
+        })),
+    )
+    .expect("Layout");
+    ItemsRepeater::set_items_source(&repeater, Value::Object(value_collection((0..10).map(Value::I32))))
+        .expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&bound_button_template())).expect("ItemTemplate");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let view = ItemsRepeater::items_source_view(&repeater).expect("view");
+    let mut expected_y_offset = 0.0;
+    for index in 0..ItemsSourceView::count(&view) {
+        let child = ItemsRepeater::try_get_element(&repeater, index).expect("realised");
+        assert_eq!(child.type_index(), TypeIndex(TYPE_BUTTON));
+        assert_eq!(UIElement::layout_slot(&child).expect("arranged").y, expected_y_offset);
+        assert_eq!(content_of(&child), Value::I32(index));
+        expected_y_offset += 100.0;
+    }
 }

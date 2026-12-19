@@ -178,19 +178,24 @@ fn remove_from_owner(
     owner: &Strong<DependencyObject>,
     element: &Strong<DependencyObject>,
 ) -> Result<(), ElementFactoryError> {
-    if let Some(children) = Panel::children(owner) {
-        let index = UIElementCollection::index_of(&children, &Value::Object(element.clone()));
-        if index < 0 {
-            return Err(ElementFactoryError::ChildNotFound);
-        }
-        let _ = UIElementCollection::remove_at(&children, index as u32);
-        return Ok(());
-    }
-    if view_manager::detach_recycled_element(owner, element) {
+    if remove_from_panel(owner, element) {
         Ok(())
     } else {
         Err(ElementFactoryError::ChildNotFound)
     }
+}
+
+/// Removes `element` from the children of `owner` (a `Panel` or an `ItemsRepeater`); returns
+/// whether it was found there.
+pub(crate) fn remove_from_panel(
+    owner: &Strong<DependencyObject>,
+    element: &Strong<DependencyObject>,
+) -> bool {
+    if let Some(children) = Panel::children(owner) {
+        let index = UIElementCollection::index_of(&children, &Value::Object(element.clone()));
+        return index >= 0 && UIElementCollection::remove_at(&children, index as u32).is_ok();
+    }
+    view_manager::detach_recycled_element(owner, element)
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.RecyclePool`.

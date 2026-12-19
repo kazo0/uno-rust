@@ -4,6 +4,7 @@
 //! Port of:
 //!   winui@14364e6c src/controls/dev/Repeater/ItemTemplateWrapper.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Repeater/ItemTemplateWrapper.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/ItemTemplateTests.mux.cs
 //!
 //! `GetElement` (`ItemTemplateWrapper.cpp:41-94`) picks the template (the `DataTemplate`, or
 //! the selector's `SelectTemplate(item)` then `SelectTemplate(item, null)`), takes an element

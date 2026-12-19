@@ -96,7 +96,7 @@ use uno_types::{PointF, RectF, SizeF};
 use crate::data_template::DataTemplate;
 use crate::data_template_selector::DataTemplateSelector;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
-use crate::repeater::element_factory::ElementFactoryError;
+use crate::repeater::element_factory::{ElementFactory, ElementFactoryError};
 use crate::repeater::item_template_wrapper::ItemTemplateWrapper;
 use crate::repeater::inspecting_data_source::InspectingDataSource;
 use crate::repeater::items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
@@ -127,6 +127,8 @@ pub(crate) const CLEARED_ELEMENTS_ARRANGE_POSITION: PointF = PointF {
 pub(crate) enum ItemTemplateShim {
     /// A `DataTemplate` or `DataTemplateSelector` wrapped by the repeater.
     Wrapper(ItemTemplateWrapper),
+    /// Any other `IElementFactory` (an `ElementFactory` subclass), used as is.
+    Factory(Strong<DependencyObject>),
 }
 
 impl ItemTemplateShim {
@@ -138,6 +140,7 @@ impl ItemTemplateShim {
     ) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
         match self {
             ItemTemplateShim::Wrapper(wrapper) => wrapper.get_element(data, Some(parent)).map(Some),
+            ItemTemplateShim::Factory(factory) => ElementFactory::get_element(factory, data, Some(parent)),
         }
     }
 
@@ -149,6 +152,9 @@ impl ItemTemplateShim {
     ) -> Result<(), ElementFactoryError> {
         match self {
             ItemTemplateShim::Wrapper(wrapper) => wrapper.recycle_element(element, Some(parent)),
+            ItemTemplateShim::Factory(factory) => {
+                ElementFactory::recycle_element(factory, element, Some(parent))
+            }
         }
     }
 }
@@ -490,6 +496,9 @@ fn on_item_template_changed(
         Value::Object(selector) if DataTemplateSelector::is_data_template_selector(selector) => Some(
             ItemTemplateShim::Wrapper(ItemTemplateWrapper::from_selector(selector.clone())),
         ),
+        Value::Object(factory) if ElementFactory::is_element_factory(factory) => {
+            Some(ItemTemplateShim::Factory(factory.clone()))
+        }
         _ => None,
     };
     with_repeater_data(repeater, |data| data.item_template_shim = shim);

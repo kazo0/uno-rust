@@ -18,11 +18,11 @@
     },
     {
       "name": "ValidateSwitchingItemsSourceRefreshesElementsNonVirtualLayout",
-      "disposition": "awaiting:07-34:int items need the default DataTemplate (TextBlock bound to the item) and NonVirtualStackLayout; ignored upstream (uno#10167)"
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting the NonVirtualStackLayout repeater; ignored upstream (uno#10167)"
     },
     {
       "name": "ValidateSwitchingItemsSourceRefreshesElementsVirtualLayout",
-      "disposition": "awaiting:07-34:int items need the default DataTemplate (TextBlock bound to the item) and the default StackLayout (07-31); ignored upstream (uno#10167)"
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and the default StackLayout (07-31); ignored upstream (uno#10167)"
     },
     {
       "name": "VerifyCallingResetMultipleTimesOnUniqueIdItemsSource",

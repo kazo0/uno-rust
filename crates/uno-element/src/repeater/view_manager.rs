@@ -45,10 +45,10 @@
 //! takes the `DataContext` branch. A factory error (WinUI throws during measure) realises
 //! nothing for that index.
 //!
-//! Deferred: transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement` (:26-46,
-//! the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus pinning
-//! (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306 and
-//! :945-1013), which needs the element factories its upstream tests drive (07-34).
+//! Deferred: transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement`
+//! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus
+//! pinning (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306
+//! and :945-1013), which lands with the ScrollViewer-hosted focus rows that drive it (07-30).
 //!
 //! No class-data borrow is held across the children-collection mutations, the item reads or
 //! the element events (ADR 0003): every state access is a short `with_repeater_data` call and
