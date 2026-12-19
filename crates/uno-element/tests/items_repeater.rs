@@ -14,7 +14,8 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
 use uno_element::repeater::{
-    ElementManager, ElementOwner, ItemsRepeater, ItemsRepeaterElementClearingEventArgs,
+    ElementManager, ElementOwner, InspectingDataSource, ItemsRepeater,
+    ItemsRepeaterElementClearingEventArgs,
     ItemsRepeaterElementIndexChangedEventArgs, ItemsRepeaterElementPreparedEventArgs,
     ItemsSourceView, Layout, LayoutContext, NonVirtualizingLayout, NonVirtualizingLayoutContext,
     NonVirtualizingLayoutOverrides, NotifyCollectionChangedArgs, ScrollOrientation,
@@ -536,6 +537,18 @@ fn public_repeater_types_activate_by_name() {
             uno_meta::tables::TYPE_ITEMSREPEATER,
         ),
         (
+            "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs",
+            uno_meta::tables::TYPE_ITEMSREPEATERELEMENTCLEARINGEVENTARGS,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs",
+            uno_meta::tables::TYPE_ITEMSREPEATERELEMENTINDEXCHANGEDEVENTARGS,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs",
+            uno_meta::tables::TYPE_ITEMSREPEATERELEMENTPREPAREDEVENTARGS,
+        ),
+        (
             "Microsoft.UI.Xaml.Controls.ItemsSourceView",
             uno_meta::tables::TYPE_ITEMSSOURCEVIEW,
         ),
@@ -566,7 +579,7 @@ fn public_repeater_types_activate_by_name() {
         assert_eq!(object.type_index(), TypeIndex(expected), "{name}");
     }
     let vtables = uno_element::repeater::vtables();
-    assert_eq!(vtables.len(), 8);
+    assert_eq!(vtables.len(), 11);
     assert!(
         vtables
             .windows(2)
@@ -1076,4 +1089,347 @@ fn collection_change_during_measure_is_deferred_until_the_pass_ends() {
         ScrollOrientation::Vertical,
         false,
     ));
+}
+
+// --- 07-33 Task 2: InspectingDataSource rows, unique-id reset, LayoutContextAdapter ---------
+//
+// Rows of uno@2644c82a6f InspectingDataSourceTests.mux.cs. The core has one collection seam
+// (an object exposing an observable vector), so `ItemCollection` stands in for every .NET
+// collection shape the upstream rows build (IEnumerable, ObservableCollection, IObservableVector).
+
+fn str_value(text: &str) -> Value {
+    Value::Str(Rc::from(text))
+}
+
+fn value_collection(values: impl IntoIterator<Item = Value>) -> Strong<DependencyObject> {
+    let collection = ItemCollection::create();
+    for value in values {
+        ItemCollection::append(&collection, value);
+    }
+    collection
+}
+
+thread_local! {
+    static RECORDED: RefCell<Vec<NotifyCollectionChangedArgs>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_collection_change(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &NotifyCollectionChangedArgs,
+) {
+    RECORDED.with(|recorded| recorded.borrow_mut().push(*args));
+}
+
+/// Runs the upstream rows' mutation script (insert at 4, remove at 7, replace at 15, clear)
+/// against an `InspectingDataSource` over `collection`, returning the view, its count and
+/// item 4 before the script, and the `CollectionChanged` args it recorded.
+fn run_collection_change_script(
+    collection: &Strong<DependencyObject>,
+) -> (Strong<DependencyObject>, i32, Value, Vec<NotifyCollectionChangedArgs>) {
+    let view = InspectingDataSource::create(&Value::Object(collection.clone())).expect("view");
+    RECORDED.with(|recorded| recorded.borrow_mut().clear());
+    ItemsSourceView::add_collection_changed(&view, record_collection_change, std::ptr::null_mut());
+    let count = ItemsSourceView::count(&view);
+    let item4 = ItemsSourceView::get_at(&view, 4);
+    ItemCollection::insert_at(collection, 4, str_value("Inserted Item")).expect("insert");
+    ItemCollection::remove_at(collection, 7).expect("remove");
+    ItemCollection::set_at(collection, 15, str_value("Replaced Item")).expect("replace");
+    ItemCollection::clear(collection);
+    let recorded = RECORDED.with(|recorded| recorded.borrow().clone());
+    (view, count, item4, recorded)
+}
+
+fn expected_script_changes() -> Vec<NotifyCollectionChangedArgs> {
+    vec![
+        NotifyCollectionChangedArgs::add(4, 1),
+        NotifyCollectionChangedArgs::remove(7, 1),
+        NotifyCollectionChangedArgs::replace(15, 1, 1),
+        NotifyCollectionChangedArgs::RESET,
+    ]
+}
+
+fn item_strings() -> Strong<DependencyObject> {
+    value_collection((0..100).map(|i| str_value(&format!("Item #{i}"))))
+}
+
+#[test]
+fn can_create_from_ibindable_iterable() {
+    let view = InspectingDataSource::create(&Value::Object(value_collection(
+        (0..100).map(Value::I32),
+    )))
+    .expect("view");
+    assert_eq!(ItemsSourceView::count(&view), 100);
+    assert_eq!(ItemsSourceView::get_at(&view, 4), Value::I32(4));
+}
+
+#[test]
+fn can_create_from_incc_ibindable_vector() {
+    let (view, count, item4, recorded) = run_collection_change_script(&item_strings());
+    assert_eq!(count, 100);
+    assert_eq!(item4, str_value("Item #4"));
+    assert_eq!(recorded, expected_script_changes());
+    assert_eq!(ItemsSourceView::count(&view), 0, "count refreshed before each event");
+}
+
+#[test]
+fn can_create_from_iobservable_vector() {
+    let (view, count, item4, recorded) = run_collection_change_script(&item_strings());
+    assert_eq!(count, 100);
+    assert_eq!(item4, str_value("Item #4"));
+    assert!(!ItemsSourceView::has_key_index_mapping(&view));
+    assert_eq!(recorded, expected_script_changes());
+}
+
+/// `IKeyIndexMapping` over a collection: the key of an item is its text form (an `I32` item's
+/// decimal value, an object item's address), as `ObservableVectorWithUniqueIds` does.
+fn key_of(value: &Value) -> String {
+    match value {
+        Value::I32(i) => i.to_string(),
+        Value::Object(object) => format!("{:p}", &**object),
+        other => format!("{other:?}"),
+    }
+}
+
+fn key_from_index(source: &DependencyObject, index: i32) -> String {
+    ItemCollection::get_at(source, index as u32)
+        .map(|value| key_of(&value))
+        .unwrap_or_default()
+}
+
+fn index_from_key(source: &DependencyObject, key: &str) -> i32 {
+    (0..ItemCollection::size(source))
+        .find(|&i| key_from_index(source, i as i32) == key)
+        .map_or(-1, |i| i as i32)
+}
+
+static UNIQUE_IDS: uno_element::repeater::KeyIndexMapping = uno_element::repeater::KeyIndexMapping {
+    key_from_index,
+    index_from_key,
+};
+
+fn keyed_view(collection: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    InspectingDataSource::create_with_key_mapping(&Value::Object(collection.clone()), &UNIQUE_IDS)
+        .expect("keyed view")
+}
+
+#[test]
+fn verify_unique_id_mapping_interface() {
+    let view = keyed_view(&value_collection((0..10).map(Value::I32)));
+    assert_eq!(ItemsSourceView::count(&view), 10);
+    assert!(ItemsSourceView::has_key_index_mapping(&view));
+    assert_eq!(ItemsSourceView::index_from_key(&view, "5"), 5);
+    assert_eq!(ItemsSourceView::key_from_index(&view, 5), "5");
+}
+
+#[test]
+fn verify_index_of_behavior() {
+    let keyed = keyed_view(&value_collection((0..10).map(Value::I32)));
+    let plain = InspectingDataSource::create(&Value::Object(value_collection(
+        (0..10).map(Value::I32),
+    )))
+    .expect("view");
+    for view in [&keyed, &plain] {
+        for i in 0..10 {
+            assert_eq!(ItemsSourceView::index_of(view, &Value::I32(i)), i);
+        }
+        assert_eq!(ItemsSourceView::index_of(view, &Value::I32(11)), -1);
+    }
+
+    let null_containing = InspectingDataSource::create(&Value::Object(value_collection([
+        str_value("text"),
+        Value::Null,
+        str_value("foobar"),
+        str_value("WinUI is awesome"),
+    ])))
+    .expect("view");
+    assert_eq!(ItemsSourceView::index_of(&null_containing, &Value::Null), 1);
+}
+
+/// Upstream runs this row against the default `StackLayout` in a `ScrollViewer`; the windowed
+/// test layout drives the same `ElementManager` path (realise with SuppressAutoRecycle, clear the
+/// realised range on Reset), which is what the row exercises.
+#[test]
+fn verify_calling_reset_multiple_times_on_unique_id_items_source() {
+    let root = tall_root();
+    let (collection, items) = border_collection(5);
+    let layout = window_layout(0, 5);
+    let repeater = ItemsRepeater::create();
+    subscribe_element_events(&repeater);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(keyed_view(&collection)))
+        .expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let same: Vec<Value> = items.iter().map(|item| Value::Object(item.clone())).collect();
+    ItemCollection::replace_all(&collection, same.clone());
+    ItemCollection::replace_all(&collection, same);
+    root.layout().expect("layout after two resets");
+
+    let view = ItemsRepeater::items_source_view(&repeater).expect("view");
+    assert_eq!(ItemsSourceView::count(&view), 5);
+    for index in 0..5 {
+        assert!(ItemsRepeater::try_get_element(&repeater, index).is_some());
+    }
+}
+
+#[test]
+fn unique_id_reset_reuses_elements_by_key_and_empties_the_pool() {
+    let root = tall_root();
+    let (collection, items) = border_collection(5);
+    let layout = window_layout(0, 5);
+    let repeater = ItemsRepeater::create();
+    subscribe_element_events(&repeater);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(keyed_view(&collection)))
+        .expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    EVENTS.with(|log| *log.borrow_mut() = EventLog::default());
+
+    // Reset to: item0, item1, a new item, item4, item3 (item2 is gone, 3 and 4 swapped).
+    let replacement = Border::create();
+    ItemCollection::replace_all(
+        &collection,
+        [&items[0], &items[1], &replacement, &items[4], &items[3]]
+            .into_iter()
+            .map(|item| Value::Object(item.clone()))
+            .collect(),
+    );
+    // The realised elements wait in the reset pool: nothing is cleared yet, the old indices are
+    // still reported, and no element is realised.
+    assert!(EVENTS.with(|log| log.borrow().clearing.is_empty()));
+    assert_eq!(
+        ItemsRepeater::virtualization_info(&repeater, &items[2]).map(|info| info.owner()),
+        Some(ElementOwner::UniqueIdResetPool)
+    );
+    assert_eq!(ItemsRepeater::get_element_index(&repeater, &items[3]), 3);
+    assert!(ItemsRepeater::try_get_element(&repeater, 0).is_none());
+
+    root.layout().expect("layout after reset");
+    let (prepared, cleared, mut changed) = EVENTS.with(|log| {
+        let log = log.borrow();
+        (log.prepared.clone(), log.clearing.clone(), log.index_changed.clone())
+    });
+    assert_eq!(prepared.len(), 1, "only the new item is prepared");
+    assert_eq!(prepared[0].0, 2);
+    assert!(prepared[0].1.ptr_eq(&replacement));
+    changed.sort_unstable();
+    assert_eq!(changed, vec![(3, 4), (4, 3)], "reused elements take their new index");
+    assert_eq!(cleared.len(), 1, "the dropped item is cleared after arrange");
+    assert!(!items[2].parent().is_some_and(|parent| parent.ptr_eq(&repeater)));
+    assert!(ItemsRepeater::virtualization_info(&repeater, &items[2]).is_none());
+
+    // The pool is empty: every child is realised again.
+    assert_eq!(children_len(&repeater), 5);
+    for (index, item) in [&items[0], &items[1], &replacement, &items[4], &items[3]]
+        .into_iter()
+        .enumerate()
+    {
+        let info = ItemsRepeater::virtualization_info(&repeater, item).expect("realised");
+        assert_eq!(info.owner(), ElementOwner::Layout);
+        assert_eq!(info.index(), index as i32);
+    }
+}
+
+// LayoutContextAdapter: a virtualizing layout measured against a non-virtualizing context.
+
+thread_local! {
+    static ADAPTER_CHILDREN: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn adapter_children(_context: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+    ADAPTER_CHILDREN.with(|children| children.borrow().clone())
+}
+
+static CHILDREN_CONTEXT_OVERRIDES: uno_element::repeater::NonVirtualizingLayoutContextOverrides =
+    uno_element::repeater::NonVirtualizingLayoutContextOverrides {
+        children_core: Some(adapter_children),
+    };
+
+static CHILDREN_CONTEXT_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(uno_meta::tables::TYPE_NONVIRTUALIZINGLAYOUTCONTEXT),
+    base: Some(NonVirtualizingLayoutContext::class_vtable()),
+    overrides: Some(&CHILDREN_CONTEXT_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn virtualizing_layout_runs_against_a_non_virtualizing_context() {
+    let children: Vec<_> = (0..3).map(|_| Border::create()).collect();
+    ADAPTER_CHILDREN.with(|slot| *slot.borrow_mut() = children.clone());
+    let context = NonVirtualizingLayoutContext::create_derived(
+        TypeIndex(uno_meta::tables::TYPE_NONVIRTUALIZINGLAYOUTCONTEXT),
+        &CHILDREN_CONTEXT_VTABLE,
+    );
+    let layout = stack_layout(StackState {
+        item_size: 10.0,
+        ..StackState::default()
+    });
+    Layout::initialize_for_context(&layout, &context);
+    let desired = Layout::measure(
+        &layout,
+        &context,
+        SizeF {
+            width: 50.0,
+            height: 100.0,
+        },
+    );
+    assert_eq!(
+        desired,
+        SizeF {
+            width: 50.0,
+            height: 30.0,
+        },
+        "every child is realised through the adapter"
+    );
+    {
+        let state = stack_state(&layout);
+        let state = state.borrow();
+        assert_eq!(state.seen_item_counts, vec![3]);
+        assert_eq!(
+            state.seen_visible_rects,
+            vec![RectF {
+                x: 0.0,
+                y: 0.0,
+                width: f32::INFINITY,
+                height: f32::INFINITY,
+            }],
+            "the adapter's windows are infinite"
+        );
+    }
+    for child in &children {
+        assert!(UIElement::desired_size(child).height <= 10.0);
+    }
+
+    // LayoutState set by the virtualizing layout lands on the wrapped context.
+    let adapter_state = Value::Str(Rc::from("through-adapter"));
+    let adapter_seen = {
+        fn set_state(_layout: &DependencyObject, context: &Strong<DependencyObject>) {
+            LayoutContext::set_layout_state(context, Value::Str(Rc::from("through-adapter")));
+            VirtualizingLayoutContext::set_layout_origin(
+                context,
+                uno_types::PointF { x: 5.0, y: 5.0 },
+            );
+        }
+        static STATE_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOverrides {
+            initialize_for_context_core: Some(set_state),
+            ..VirtualizingLayoutOverrides::NONE
+        };
+        static STATE_VTABLE: ClassVTable = ClassVTable {
+            type_index: TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+            base: Some(VirtualizingLayout::class_vtable()),
+            overrides: Some(&STATE_OVERRIDES),
+            ..ClassVTable::EMPTY
+        };
+        let state_layout = VirtualizingLayout::create_derived(
+            TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+            &STATE_VTABLE,
+            None,
+        );
+        Layout::initialize_for_context(&state_layout, &context);
+        LayoutContext::layout_state(&context)
+    };
+    assert_eq!(adapter_seen, adapter_state);
 }

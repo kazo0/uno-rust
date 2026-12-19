@@ -352,6 +352,7 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         // change while the layout pass runs.
         return;
     }
+    view_manager::on_layout_changing(repeater);
     let old_layout = layout_from_value(old_value);
     let new_layout = layout_from_value(new_value);
     let context = get_layout_context(repeater);
@@ -680,6 +681,9 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
         let context = get_layout_context(&repeater);
         arrange_size = Layout::arrange(&layout, &context, size);
     }
+    // The view manager may clear elements here, so it runs before cleared elements are
+    // arranged off-screen (`:179-183`).
+    view_manager::on_owner_arranged_reset_pool(&repeater);
     view_manager::on_owner_arranged(&repeater);
 
     let pending = with_repeater_data(element, |data| {

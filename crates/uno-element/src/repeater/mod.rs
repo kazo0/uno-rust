@@ -18,9 +18,11 @@ pub mod items_repeater_element_prepared_event_args;
 pub mod items_source_view;
 pub mod layout;
 pub mod layout_context;
+pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
 pub mod repeater_layout_context;
+pub(crate) mod unique_id_element_pool;
 pub mod view_manager;
 pub mod virtual_layout_context_adapter;
 pub mod virtualization_info;
@@ -55,10 +57,13 @@ pub use virtualizing_layout_context::{
 
 /// Every class vtable owned by the repeater family, sorted by `TypeIndex` for binary search.
 ///
-/// The internal `RepeaterLayoutContext` and `VirtualLayoutContextAdapter` borrow the public
-/// base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 8] = [
-    ItemsRepeater::class_vtable(),                 // 1004
+/// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
+/// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
+static REPEATER_VTABLES: [&ClassVTable; 11] = [
+    ItemsRepeater::class_vtable(),                              // 1004
+    ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
+    ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
+    ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
     ItemsSourceView::class_vtable(),               // 1026
     Layout::class_vtable(),                        // 1027
     LayoutContext::class_vtable(),                 // 1028

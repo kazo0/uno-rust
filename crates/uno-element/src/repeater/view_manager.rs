@@ -4,14 +4,20 @@
 //! Port of:
 //!   winui@14364e6c src/controls/dev/Repeater/ViewManager.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Repeater/ViewManager.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/ViewManagerTests.mux.cs
 //!
 //! Every element the repeater holds has a [`VirtualizationInfo`] kept beside it in
 //! [`ViewManagerState::records`], in children order (WinUI attaches it to the element and walks
 //! `Children()`). What is ported from `ViewManager.cpp`:
 //!
 //! - `GetElement(index, forceCreate, suppressAutoRecycle)` (:22-96): an element already held by
-//!   the layout (unless `forceCreate`), else the pinned pool, else the element factory, then the
-//!   `AutoRecycleCandidate` / `KeepAlive` flags.
+//!   the layout (unless `forceCreate`), else the unique-id reset pool, else the pinned pool,
+//!   else the element factory, then the `AutoRecycleCandidate` / `KeepAlive` flags.
+//! - The unique-id reset (`ClearElementToUniqueIdResetPool`, :884-893,
+//!   `GetElementFromUniqueIdResetPool`, :644-672, `OnOwnerArranged`, :572-592,
+//!   `OnLayoutChanging`, :563-570): when the source has a key-index mapping, a Reset (or a layout
+//!   change) sends the realised elements to a [`UniqueIdElementPool`]; the next pass takes them
+//!   back by `KeyFromIndex`, and whatever is left is cleared after arrange.
 //! - `ClearElement(element, isClearedDueToCollectionChange)` (:98-136) with
 //!   `ClearElementToPinnedPool` (:914-943) and `ClearElementToElementFactory` (:148-206), which
 //!   raises `ElementClearing` before the element leaves the layout; and the first/last realised
@@ -27,8 +33,7 @@
 //! - `PrunePinnedElements` (:319-354), `UpdatePin` (:356-387, walking every ancestor
 //!   repeater), `GetElementIndex` (:308-317) and `GetElementFromPinnedElements` (:674-713).
 //!
-//! Deferred: the unique-id reset pool (`ClearElementToUniqueIdResetPool`, `OnOwnerArranged`,
-//! `OnLayoutChanging`) lands with `UniqueIdElementPool` (07-33 Task 2); `ItemTemplate` /
+//! Deferred: `ItemTemplate` /
 //! `ElementFactory` recycling, the default `DataTemplate` and `MustClearDataContext` (07-34);
 //! transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement` (:26-46,
 //! the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus pinning
@@ -51,6 +56,7 @@ use crate::repeater::items_repeater::{
 use crate::repeater::items_source_view::{
     ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
 };
+use crate::repeater::unique_id_element_pool::UniqueIdElementPool;
 use crate::repeater::virtualization_info::{ElementOwner, VirtualizationInfo};
 use crate::ui_element::{UIElement, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
@@ -72,6 +78,10 @@ pub(crate) struct ViewManagerState {
     pub(crate) records: Vec<ElementRecord>,
     /// `m_pinnedPool`: pinned elements the layout cleared, in the order they were cleared.
     pinned_pool: Vec<Strong<DependencyObject>>,
+    /// `m_resetPool`.
+    reset_pool: UniqueIdElementPool,
+    /// `m_isDataSourceStableResetPending`.
+    is_data_source_stable_reset_pending: bool,
     first_realized_element_index_held_by_layout: i32,
     last_realized_element_index_held_by_layout: i32,
 }
@@ -81,6 +91,8 @@ impl Default for ViewManagerState {
         ViewManagerState {
             records: Vec::new(),
             pinned_pool: Vec::new(),
+            reset_pool: UniqueIdElementPool::default(),
+            is_data_source_stable_reset_pending: false,
             first_realized_element_index_held_by_layout: FIRST_REALIZED_ELEMENT_INDEX_DEFAULT,
             last_realized_element_index_held_by_layout: LAST_REALIZED_ELEMENT_INDEX_DEFAULT,
         }
@@ -165,6 +177,9 @@ pub(crate) fn get_element(
         get_element_if_already_held_by_layout(repeater, index)
     };
     if element.is_none() {
+        element = get_element_from_unique_id_reset_pool(repeater, &view, index);
+    }
+    if element.is_none() {
         element = get_element_from_pinned_elements(repeater, index);
     }
     if element.is_none() {
@@ -220,6 +235,34 @@ fn get_element_if_already_held_by_layout(
         found
     })
     .flatten()
+}
+
+/// `GetElementFromUniqueIdResetPool` (ViewManager.cpp:644-672): during a pending unique-id
+/// reset, the element whose unique id is `KeyFromIndex(index)` returns to the layout at
+/// `index`, raising `ElementIndexChanged` when its index moved.
+fn get_element_from_unique_id_reset_pool(
+    repeater: &Strong<DependencyObject>,
+    view: &Strong<DependencyObject>,
+    index: i32,
+) -> Option<Strong<DependencyObject>> {
+    let pending = with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending)
+        .unwrap_or(false);
+    if !pending {
+        return None;
+    }
+    let key = ItemsSourceView::key_from_index(view, index);
+    let element = with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let element = view.reset_pool.remove(&key)?;
+        if let Some(info) = view.info_mut(&element) {
+            info.move_ownership_to_layout_from_unique_id_reset_pool();
+        }
+        Some(element)
+    })
+    .flatten()?;
+    update_element_index(repeater, &element, index);
+    with_repeater_data(repeater, |data| data.view.include_realized_index(index));
+    Some(element)
 }
 
 /// `GetElementFromPinnedElements` (ViewManager.cpp:674-713).
@@ -305,7 +348,8 @@ pub(crate) fn clear_element(
     let Some(index) = with_info(repeater, element, |info| info.index()) else {
         return;
     };
-    let cleared = clear_element_to_pinned_pool(repeater, element, is_cleared_due_to_collection_change);
+    let cleared = clear_element_to_unique_id_reset_pool(repeater, element)
+        || clear_element_to_pinned_pool(repeater, element, is_cleared_due_to_collection_change);
     if !cleared {
         clear_element_to_element_factory(repeater, element);
     }
@@ -321,6 +365,36 @@ pub(crate) fn clear_element(
             view.last_realized_element_index_held_by_layout -= 1;
         }
     });
+}
+
+/// `ClearElementToUniqueIdResetPool` (ViewManager.cpp:884-893): during a pending unique-id
+/// reset an element held by the layout goes to the reset pool under its unique id. An element
+/// already in the pool counts as cleared (WinUI would throw on the duplicate id).
+fn clear_element_to_unique_id_reset_pool(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+) -> bool {
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        if !view.is_data_source_stable_reset_pending {
+            return false;
+        }
+        let Some(info) = view.info_mut(element) else {
+            return false;
+        };
+        if info.is_in_unique_id_reset_pool() {
+            return true;
+        }
+        if !info.is_held_by_layout() {
+            return false;
+        }
+        let unique_id = info.unique_id().to_owned();
+        info.move_ownership_to_unique_id_reset_pool_from_layout();
+        let added = view.reset_pool.add(&unique_id, element);
+        debug_assert!(added, "unique id {unique_id:?} is not unique");
+        true
+    })
+    .unwrap_or(false)
 }
 
 /// `ClearElementToPinnedPool` (ViewManager.cpp:914-943): a pinned element cleared by layout
@@ -477,6 +551,39 @@ pub(crate) fn auto_recycle_unkept(repeater: &Strong<DependencyObject>) {
     }
 }
 
+/// `ViewManager::OnLayoutChanging` (ViewManager.cpp:563-570): a layout change on a keyed source
+/// starts a unique-id reset so the realised elements survive into the new layout.
+pub(crate) fn on_layout_changing(repeater: &DependencyObject) {
+    let keyed = items_source_view(repeater).is_some_and(|view| ItemsSourceView::has_key_index_mapping(&view));
+    if keyed {
+        with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending = true);
+    }
+}
+
+/// `ViewManager::OnOwnerArranged` (ViewManager.cpp:572-592): ends a pending unique-id reset by
+/// clearing every element the layout did not take back, which empties the pool (T-07-41).
+pub(crate) fn on_owner_arranged_reset_pool(repeater: &Strong<DependencyObject>) {
+    let leftovers = with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        if !view.is_data_source_stable_reset_pending {
+            return None;
+        }
+        view.is_data_source_stable_reset_pending = false;
+        Some(view.reset_pool.drain())
+    })
+    .flatten();
+    let Some(leftovers) = leftovers else {
+        return;
+    };
+    for element in leftovers {
+        clear_element(repeater, &element, true);
+    }
+    with_repeater_data(repeater, |data| {
+        debug_assert!(data.view.reset_pool.is_empty());
+        data.view.invalidate_realized_indices_held_by_layout();
+    });
+}
+
 /// `ItemsRepeater::ArrangeOverride`'s per-child pass (ItemsRepeater.cpp:189-220): every child
 /// stops being kept alive; factory-owned and pinned-pool elements are arranged off-screen at
 /// size 0 so XY focus skips them; the others record their layout slot as arrange bounds.
@@ -512,6 +619,7 @@ pub(crate) fn realized_elements(repeater: &DependencyObject) -> Vec<Strong<Depen
 pub(crate) fn clear_children(repeater: &DependencyObject) {
     let records = with_repeater_data(repeater, |data| {
         data.view.pinned_pool.clear();
+        drop(data.view.reset_pool.drain());
         data.view.invalidate_realized_indices_held_by_layout();
         std::mem::take(&mut data.view.records)
     })
@@ -633,9 +741,24 @@ pub(crate) fn on_items_source_changed(
             });
         }
         NotifyCollectionChangedAction::Reset => {
-            for (element, info) in snapshot(repeater) {
-                if info.is_realized() && info.auto_recycle_candidate() {
-                    clear_element_impl(repeater, &element);
+            // Back-to-back resets before a layout pass clear the elements only once.
+            let pending = with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending)
+                .unwrap_or(false);
+            if !pending {
+                let keyed = items_source_view(repeater)
+                    .is_some_and(|view| ItemsSourceView::has_key_index_mapping(&view));
+                with_repeater_data(repeater, |data| {
+                    debug_assert!(data.view.reset_pool.is_empty());
+                    data.view.is_data_source_stable_reset_pending = keyed;
+                });
+                // Elements cleared here go to the unique-id reset pool when the source is keyed.
+                for (element, _) in snapshot(repeater) {
+                    let Some(info) = try_get_virtualization_info(repeater, &element) else {
+                        continue;
+                    };
+                    if info.is_realized() && info.auto_recycle_candidate() {
+                        clear_element_impl(repeater, &element);
+                    }
                 }
             }
             with_repeater_data(repeater, |data| {

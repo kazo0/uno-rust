@@ -52,6 +52,9 @@ pub(crate) struct LayoutContextData {
     pub(crate) state_owner: Option<Weak<DependencyObject>>,
     /// The lazily created `NonVirtualizingLayoutContext` adapter of a virtualizing context.
     pub(crate) non_virtualizing_adapter: Option<Weak<DependencyObject>>,
+    /// The lazily created `LayoutContextAdapter` of a non-virtualizing context
+    /// (`m_contextAdapter`, held strongly; the adapter holds this context weakly).
+    pub(crate) virtualizing_adapter: Option<Strong<DependencyObject>>,
     /// The owning `ItemsRepeater` of a `RepeaterLayoutContext`.
     pub(crate) element_owner: Option<Weak<DependencyObject>>,
 }
@@ -62,6 +65,7 @@ impl Default for LayoutContextData {
             layout_state: Value::Null,
             state_owner: None,
             non_virtualizing_adapter: None,
+            virtualizing_adapter: None,
             element_owner: None,
         }
     }

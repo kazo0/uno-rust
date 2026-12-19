@@ -1,0 +1,72 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/ViewManagerTests.mux.cs",
+  "blob": "e4512bffeb64183748b3e47c017c66b862232b07",
+  "tests": [
+    {
+      "name": "CanChangeFocusAfterUniqueIdReset",
+      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items, the default StackLayout and ViewManager focus pinning (UpdateFocusedElement)"
+    },
+    {
+      "name": "CanPinFocusedElements",
+      "disposition": "awaiting:07-34:needs MockElementFactory in nested repeaters and ViewManager focus pinning (UpdateFocusedElement); ignored upstream"
+    },
+    {
+      "name": "CanQueryElementFactory",
+      "disposition": "awaiting:07-34:needs MockElementFactory (IElementFactory GetElement/RecycleElement call recording)"
+    },
+    {
+      "name": "CanResetLayoutAfterUniqueIdReset",
+      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items and the default StackLayout"
+    },
+    {
+      "name": "CanReuseElementsDuringUniqueIdReset",
+      "disposition": "awaiting:07-34:needs MockElementFactory recycling and ViewManager focus pinning; ignored upstream"
+    },
+    {
+      "name": "ValidateBringIntoViewOperations",
+      "disposition": "awaiting:07-30:needs ScrollViewer StartBringIntoView with cache-buffer growth over StackLayout"
+    },
+    {
+      "name": "ValidateDataContextDoesNotGetOverwritten",
+      "disposition": "awaiting:07-34:needs ItemTemplate DataContext propagation (MustClearDataContext) through an element factory"
+    },
+    {
+      "name": "ValidateDataContextGetsPropagated",
+      "disposition": "awaiting:07-34:needs ItemTemplate DataContext propagation through an element factory"
+    },
+    {
+      "name": "ValidateElementClearingClearsDataContext",
+      "disposition": "awaiting:07-34:needs MockElementFactory ClearElementFunc and DataContext clearing on recycle"
+    },
+    {
+      "name": "ValidateElementClearingOrderFromFlowLayout",
+      "disposition": "awaiting:07-30:needs StackLayout panning in a ScrollViewer (ChangeView) to clear elements from the edges"
+    },
+    {
+      "name": "ValidateElementCreationUponRemovals",
+      "disposition": "awaiting:07-30:needs ScrollViewer vertical cache growth over StackLayout with DataTemplate items"
+    },
+    {
+      "name": "ValidateElementEvents",
+      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items in the default StackLayout viewport"
+    },
+    {
+      "name": "ValidateElementIndexChangedEventOnStableReset",
+      "disposition": "awaiting:07-34:needs RecyclingElementFactory/DataTemplate Button items in the default StackLayout viewport"
+    },
+    {
+      "name": "ValidateFocusMoveOnElementCleared",
+      "disposition": "awaiting:07-34:needs DataTemplate Button items and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
+    },
+    {
+      "name": "ValidateFocusMoveOnElementClearedWithUniqueIds",
+      "disposition": "awaiting:07-34:needs DataTemplate Button items and ViewManager focus move on clear (MoveFocusFromClearedIndex)"
+    },
+    {
+      "name": "ValidateGetElementAtCachingForLayout",
+      "disposition": "awaiting:07-34:int items from InspectingDataSource need a DataTemplate element factory"
+    }
+  ]
+}
