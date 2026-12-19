@@ -128,9 +128,9 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Projection Readiness (ABI)
 
 - [x] **ABI-01**: Stable language-neutral C ABI — opaque handles, stable IDs, API model JSON with fingerprint, generated bindings.
-- [ ] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
+- [x] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
 - [x] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
-- [ ] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
+- [x] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
 - [x] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
 
 ### Fidelity Tooling and Method (TOOL)
@@ -281,9 +281,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | APP-05 | Phase 6 | Complete |
 | APP-06 | Phase 10 | Pending |
 | ABI-01 | Phase 2 | Complete |
-| ABI-02 | Phase 6 | Pending |
+| ABI-02 | Phase 6 | Complete |
 | ABI-03 | Phase 2 | Complete |
-| ABI-04 | Phase 6 | Pending |
+| ABI-04 | Phase 6 | Complete |
 | ABI-05 | Phase 5 | Complete |
 | TOOL-01 | Phase 2 | Complete |
 | TOOL-02 | Phase 2 | Complete |
