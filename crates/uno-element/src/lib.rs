@@ -279,6 +279,8 @@ pub use virtualization::item_container_generator::{
 pub use virtualization::virtualizing_panel::{
     VirtualizingPanel, VirtualizingPanelOverrides,
 };
+pub use virtualization::items_stack_panel::ItemsStackPanel;
+pub use virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;
 pub use style_selector::{StyleSelector, StyleSelectorOverrides};

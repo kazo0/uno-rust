@@ -239,6 +239,18 @@ impl UIElementCollection {
         Ok(())
     }
 
+    /// `CUIElementCollection::MoveInternal`: reorders a child within the collection without
+    /// leaving or re-entering the tree and without `VectorChanged` (`CDOCollection::MoveInternal`,
+    /// DOCollection.cpp:1255-1290). The child ends up at `destination`; the owner re-arranges.
+    pub(crate) fn move_internal(collection: &DependencyObject, index: u32, destination: u32) {
+        Self::vector(collection).move_internal(index, destination);
+        if index != destination
+            && let Some(owner) = Self::owner(collection)
+        {
+            UIElement::invalidate_arrange(&owner);
+        }
+    }
+
     /// Removes the child at `index` and clears its parent link when the collection owns it.
     pub fn remove_at(collection: &DependencyObject, index: u32) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
