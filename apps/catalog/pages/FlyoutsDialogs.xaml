@@ -1,0 +1,39 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12">
+            <TextBlock Text="Flyout" />
+            <Button x:Name="FlyoutButton" Content="Show flyout">
+                <Button.Flyout>
+                    <Flyout>
+                        <TextBlock Text="A flyout's content" />
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+
+            <TextBlock Text="MenuFlyout" />
+            <Button x:Name="MenuButton" Content="Show menu">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyout.Items>
+                        <MenuFlyoutItem Text="Open" />
+                        <MenuFlyoutSeparator />
+                        <ToggleMenuFlyoutItem Text="Word wrap" IsChecked="True" />
+                        <RadioMenuFlyoutItem Text="Small" GroupName="Size" IsChecked="True" />
+                        <RadioMenuFlyoutItem Text="Large" GroupName="Size" />
+                        <MenuFlyoutSubItem Text="More">
+                            <MenuFlyoutSubItem.Items>
+                                <MenuFlyoutItem Text="Settings" />
+                            </MenuFlyoutSubItem.Items>
+                        </MenuFlyoutSubItem>
+                        </MenuFlyout.Items>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+
+            <TextBlock Text="ContentDialog" />
+            <ContentDialog x:Name="SampleDialog" Title="Save changes?" Content="Your edits will be lost otherwise." PrimaryButtonText="Save" SecondaryButtonText="Don't save" CloseButtonText="Cancel" DefaultButton="Primary" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

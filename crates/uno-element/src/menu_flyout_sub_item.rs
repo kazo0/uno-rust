@@ -86,10 +86,19 @@ static SUB_ITEM_OVERRIDES: MenuFlyoutItemOverrides = MenuFlyoutItemOverrides {
     has_toggle: None,
 };
 
+/// The get-only `Items` vector (the XAML content property): reads return the collection the
+/// sub-item was created with.
+fn sub_item_default_value(item: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    (property.0 == uno_meta::tables::PROP_MENUFLYOUTSUBITEM_ITEMS)
+        .then(|| with_sub_data(item, |data| data.items.clone()).map(Value::Object))
+        .flatten()
+}
+
 pub(crate) static MENU_FLYOUT_SUB_ITEM_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_MENUFLYOUTSUBITEM),
     base: Some(&MENU_FLYOUT_ITEM_BASE_VTABLE),
     create: Some(create_menu_flyout_sub_item),
+    default_value: Some(sub_item_default_value),
     on_property_changed: Some(sub_item_property_changed),
     drain_class_data: MENU_FLYOUT_ITEM_BASE_VTABLE.drain_class_data,
     for_each_child: Some(item_for_each_child),

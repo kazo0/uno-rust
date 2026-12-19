@@ -55,10 +55,19 @@ pub(crate) static MENU_FLYOUT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_MENUFLYOUT),
     base: Some(&FLYOUT_BASE_VTABLE),
     create: Some(create_menu_flyout),
+    default_value: Some(menu_flyout_default_value),
     on_property_changed: Some(menu_flyout_property_changed),
     drain_class_data: Some(flyout_base_drain_class_data),
     ..ClassVTable::EMPTY
 };
+
+/// The get-only `Items` vector (the XAML content property): reads return the collection the
+/// flyout was created with, so `<MenuFlyout><MenuFlyoutItem/></MenuFlyout>` adds to it.
+fn menu_flyout_default_value(flyout: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    (property.0 == uno_meta::tables::PROP_MENUFLYOUT_ITEMS)
+        .then(|| crate::flyout_base::menu_items(flyout).map(Value::Object))
+        .flatten()
+}
 
 fn create_menu_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
     let flyout = create_flyout_base_with(type_index, &MENU_FLYOUT_VTABLE);

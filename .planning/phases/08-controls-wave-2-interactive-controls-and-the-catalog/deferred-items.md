@@ -38,3 +38,30 @@
 - **Pointer drag-and-drop reorder** (`ListViewBase_Partial_Reorder.cpp` `OnDragGesture`/
   `OnDragOver`/`OnDrop`, drop indicators, edge auto-scroll) needs a drag-and-drop service (v2
   TREE-10); `CanReorderItems` reorders through the keyboard and `reorder_items_to` meanwhile.
+
+## Found by 08-19 (catalog)
+
+The catalog pages load and pass their template contracts, but the headless renders show these
+pre-existing gaps (owners in brackets). The pages keep the plain WinUI XAML; none of these is
+worked around in markup except the loader rows, which use equivalent property-element syntax.
+
+- **XAML loader: no string -> `IconElement` conversion** (`Icon="Add"`, `QueryIcon="Find"`); WinUI
+  builds a `SymbolIcon`. Pages use `<X.Icon><SymbolIcon Symbol="Add"/></X.Icon>`. [uno-xaml]
+- **XAML loader: no string -> `Uri` conversion** (`HyperlinkButton NavigateUri="https://..."`
+  fails with TypeMismatch). The page omits `NavigateUri`. [uno-xaml]
+- **API model: no `ContentProperty` for `MenuFlyout` (Items), `MenuFlyoutSubItem` (Items) and
+  `SplitView` (Content)**, so bare children are rejected ("does not take content"). Pages use
+  `<MenuFlyout.Items>`, `<MenuFlyoutSubItem.Items>`, `<SplitView.Content>`. Needs an
+  `overrides.json` batch + regeneration. [api-gen / API model]
+- **Visual states lost on a theme walk**: after Light -> Dark -> Light, checked/indeterminate
+  CheckBoxes render as unchecked (the current state's storyboard values are not re-applied
+  after the theme references re-resolve). [VSM / uno-anim]
+- **HighContrast value sticks after HighContrast -> Light/Dark** for `NavigationViewDefaultPaneBackground`:
+  its Light/Dark value is an `AcrylicBrush` (dropped, deferred-v2 REND-04), so the lookup misses
+  and the HighContrast brush stays. [REND-04 / resource lookup on miss]
+- **Fluent rendering gaps seen on the pages**: the standard/accent Button and ToggleButton
+  backgrounds are not drawn (Accent and checked ToggleButton text is invisible); CommandBar's
+  AppBarButtons render nothing; InfoBar shows its background but no title/message; ListView
+  selection is not visible; GridView items render clipped; TabView shows the tab strip but not
+  the selected tab's content. [the owning control plans / 08-20 goldens will pin them]
+- **ProgressRing** keeps no Fluent style (AnimatedVisualPlayer, v2), as known.

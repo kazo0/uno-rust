@@ -391,8 +391,14 @@ pub(crate) static NAVIGATION_VIEW_VTABLE: ClassVTable = ClassVTable {
 };
 
 /// `NavigationView` metadata defaults (`NavigationView.Properties.cs`).
-fn navigation_view_default_value(_object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+fn navigation_view_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
     match property.0 {
+        // The get-only `MenuItems`/`FooterMenuItems` vectors: reads return the collections the
+        // control was created with, so `<NavigationView.MenuItems>` in XAML adds to them.
+        PROP_NAVIGATIONVIEW_MENUITEMS => with_data(object, |data| data.menu_items.clone()).flatten().map(Value::Object),
+        PROP_NAVIGATIONVIEW_FOOTERMENUITEMS => {
+            with_data(object, |data| data.footer_menu_items.clone()).flatten().map(Value::Object)
+        }
         PROP_NAVIGATIONVIEW_ALWAYSSHOWHEADER
         | PROP_NAVIGATIONVIEW_ISPANEOPEN
         | PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE

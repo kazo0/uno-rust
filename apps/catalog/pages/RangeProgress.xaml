@@ -1,0 +1,24 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12" Width="400" HorizontalAlignment="Left">
+            <TextBlock Text="Slider" />
+            <Slider x:Name="SliderDefault" Minimum="0" Maximum="100" Value="30" />
+            <Slider x:Name="SliderTicks" Header="With ticks" Minimum="0" Maximum="100" Value="60" TickFrequency="20" TickPlacement="Outside" />
+            <Slider x:Name="SliderDisabled" Header="Disabled" Minimum="0" Maximum="100" Value="50" IsEnabled="False" />
+
+            <TextBlock Text="ProgressBar" />
+            <ProgressBar x:Name="ProgressDeterminate" Maximum="100" Value="40" />
+            <ProgressBar x:Name="ProgressIndeterminate" IsIndeterminate="True" />
+            <ProgressBar x:Name="ProgressError" Maximum="100" Value="70" ShowError="True" />
+            <ProgressBar x:Name="ProgressPaused" Maximum="100" Value="70" ShowPaused="True" />
+
+            <TextBlock Text="ProgressRing" />
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <ProgressRing x:Name="RingIndeterminate" IsActive="True" />
+                <ProgressRing x:Name="RingDeterminate" IsIndeterminate="False" Value="60" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

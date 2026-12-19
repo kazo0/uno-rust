@@ -1,0 +1,25 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12" Width="400" HorizontalAlignment="Left">
+            <TextBlock Text="TextBox" />
+            <TextBox x:Name="TextEmpty" Header="Empty" PlaceholderText="Type here" />
+            <TextBox x:Name="TextFilled" Header="Filled" Text="Hello, Uno" />
+            <TextBox x:Name="TextLong" Header="Long text" TextWrapping="Wrap" Text="A long paragraph of text that wraps across several lines inside the box, so the template's scroll host and the text layout both have work to do." />
+            <TextBox x:Name="TextDisabled" Header="Disabled" Text="Read only" IsEnabled="False" />
+
+            <TextBlock Text="PasswordBox" />
+            <PasswordBox x:Name="PasswordEmpty" Header="Password" PlaceholderText="Password" />
+            <PasswordBox x:Name="PasswordFilled" Header="Filled" Password="secret" />
+
+            <TextBlock Text="NumberBox" />
+            <NumberBox x:Name="NumberInline" Header="Inline spin buttons" Value="42" SpinButtonPlacementMode="Inline" />
+            <NumberBox x:Name="NumberEmpty" Header="Empty" PlaceholderText="0" />
+
+            <TextBlock Text="AutoSuggestBox" />
+            <AutoSuggestBox x:Name="SuggestEmpty" Header="Search" PlaceholderText="Search controls" />
+            <AutoSuggestBox x:Name="SuggestFilled" Header="Filled" Text="Button" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

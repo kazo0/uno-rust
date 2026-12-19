@@ -380,8 +380,12 @@ fn tab_view_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<Dep
     out.push(data.tab_items);
 }
 
-fn tab_view_default_value(_object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+fn tab_view_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
     match property.0 {
+        // `TabView.TabItems` is a get-only vector (the XAML content property): reads return the
+        // collection the TabView was created with, so `<TabView><TabViewItem/></TabView>` adds
+        // to it.
+        PROP_TABVIEW_TABITEMS => with_data(object, |data| Value::Object(data.tab_items.clone())),
         PROP_TABVIEW_ISADDTABBUTTONVISIBLE | PROP_TABVIEW_CANREORDERTABS | PROP_TABVIEW_ALLOWDROPTABS => {
             Some(Value::Bool(true))
         }

@@ -46,7 +46,7 @@ pub use modified_value::BaseSource;
 pub use solid_color_brush::{Brush, SolidColorBrush};
 pub use text_formatting::{TextFamily, corresponding_property, family_of};
 pub use theming::{
-    Theme, ThemeChangedFn, effective_theme, notify_theme_changed,
+    Theme, ThemeChangedFn, effective_theme, notify_theme_changed, notify_theme_changed_force_refresh,
     register_post_theme_changed_listener, register_theme_changed_listener,
     unregister_theme_changed_listener,
 };
