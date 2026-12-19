@@ -165,7 +165,7 @@
       "name": "When_ToolTip_Dismissed_On_PointerCanceled"
     },
     {
-      "disposition": "awaiting:06-09:XAML loader, theme-resource dictionaries and ToolTip theme forwarding await the theme pass",
+      "disposition": "awaiting:07-09:needs ToolTip theme forwarding from the owner subtree and ThemeResource resolution on the label (ToolTip popup does not inherit the owner's theme)",
       "name": "When_ToolTip_Label_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {

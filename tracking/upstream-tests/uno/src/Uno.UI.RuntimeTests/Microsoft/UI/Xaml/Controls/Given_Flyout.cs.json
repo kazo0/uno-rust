@@ -73,11 +73,11 @@
       "name": "When_Flyout_Has_Focusable_Child"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter",
+      "disposition": "awaiting:08-11:needs XamlReader and FlyoutBase theme forwarding from the placement target's nearest RequestedTheme boundary to the presenter (FlyoutBase does not forward theme)",
       "name": "When_Flyout_Opened_From_Inner_Light_Boundary_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "awaiting:06-09:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter",
+      "disposition": "awaiting:08-11:needs XamlReader and FlyoutBase theme forwarding from the placement target's nearest RequestedTheme boundary to the presenter (FlyoutBase does not forward theme)",
       "name": "When_Flyout_Opened_From_Light_Subtree_Under_Dark_App_Resolves_Light_ThemeResource"
     },
     {

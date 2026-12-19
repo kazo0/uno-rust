@@ -145,15 +145,15 @@
       "name": "When_Flyout_Closed_Target_Does_Not_Hold_Flyout"
     },
     {
-      "disposition": "awaiting:06-09:needs FlyoutBase theme forwarding to the presenter (RequestedTheme/ActualTheme of the placement target) with XAML ThemeResource resolution",
+      "disposition": "awaiting:08-11:needs FlyoutBase.ForwardThemeToPresenter from the placement target's nearest RequestedTheme boundary (FlyoutBase does not forward theme to the presenter)",
       "name": "When_Flyout_Opened_From_Dark_Region_Has_Dark_Theme"
     },
     {
-      "disposition": "awaiting:06-09:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open",
+      "disposition": "awaiting:08-11:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open (FlyoutBase does not forward theme or track target theme changes)",
       "name": "When_Flyout_PlacementTarget_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "awaiting:06-09:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open",
+      "disposition": "awaiting:08-11:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open (FlyoutBase does not forward theme or track target theme changes)",
       "name": "When_Flyout_Target_Theme_Changes_Flyout_Updates"
     },
     {
@@ -201,7 +201,7 @@
       "name": "When_Multiple_Siblings_With_Subtrees_Each_Uses_Own_Theme"
     },
     {
-      "disposition": "awaiting:06-09:needs FlyoutBase theme forwarding to the presenter (nearest RequestedTheme boundary)",
+      "disposition": "awaiting:08-11:needs FlyoutBase theme forwarding from the nearest RequestedTheme boundary (FlyoutBase does not forward theme to the presenter)",
       "name": "When_Nested_Theme_Boundary_Flyout_Gets_Nearest_Theme"
     },
     {
