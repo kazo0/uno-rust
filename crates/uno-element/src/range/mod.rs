@@ -9,8 +9,11 @@
 use uno_props::ClassVTable;
 
 pub mod progress_bar;
+pub mod progress_bar_automation_peer;
+pub mod progress_bar_template_settings;
 
 pub use progress_bar::ProgressBar;
+pub use progress_bar_template_settings::ProgressBarTemplateSettings;
 
 /// Sorted by `TypeIndex`: ProgressBar 1054.
 static RANGE_VTABLES: &[&ClassVTable] = &[
