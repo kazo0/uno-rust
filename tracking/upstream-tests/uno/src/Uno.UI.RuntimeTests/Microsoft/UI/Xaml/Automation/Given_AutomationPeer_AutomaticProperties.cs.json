@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:07-15:needs-RaisePropertyChangedEvent-listener-and-ButtonAutomationPeer",
+      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and the Control IsEnabled-changed IsEnabledProperty raise (the raising hooks and sink exist since 07-15)",
       "name": "When_Peer_Created_While_Owner_Disabled_Then_Reenabling_Raises_IsEnabled"
     }
   ]

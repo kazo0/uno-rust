@@ -1,0 +1,16 @@
+{
+  "blob": "9466216836a80d18a4377b8724a0d01332a44bd2",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml_Automation/Given_AutomationPeerProviderTargets.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:08-07:needs ListView, ListViewAutomationPeer and ResolveProviderPeer/TryGetProviderOwner on item peers",
+      "name": "When_ListViewChildren_Are_Resolved_Then_ProviderOwners_Are_DistinctContainers"
+    },
+    {
+      "disposition": "awaiting:08-07:needs ListView, ListViewAutomationPeer and ResolveProviderPeer/TryGetProviderOwner on item peers",
+      "name": "When_ListViewItem_EventsSource_Resolved_Then_ItemPeer_Is_Preserved"
+    }
+  ]
+}

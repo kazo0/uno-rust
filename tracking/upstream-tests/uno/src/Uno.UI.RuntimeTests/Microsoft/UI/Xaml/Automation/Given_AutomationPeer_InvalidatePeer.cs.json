@@ -1,0 +1,12 @@
+{
+  "blob": "4e4e2eac2ec9c8d16e3420522d82ae4a89a1948d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer_InvalidatePeer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_InvalidatePeer_Then_Notifies_Listener_Without_StructureChanged"
+    }
+  ]
+}

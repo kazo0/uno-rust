@@ -1,0 +1,16 @@
+{
+  "blob": "3ffe091bfae97b5a59a4fd2f44e43ef8eb1735da",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_StructureChangedEvent.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ChildRemoved_With_Null_Child_Then_Throws"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RaiseStructureChangedEvent_Then_Listener_Gets_StructureChanged"
+    }
+  ]
+}

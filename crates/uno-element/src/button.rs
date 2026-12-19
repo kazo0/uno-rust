@@ -25,6 +25,12 @@
 //! activation, `Command` execution (no `ICommand` representation exists yet; the `Command` and
 //! `CommandParameter` properties are stored), `Flyout`, and the automation peer. See
 //! `tracking/deviations/06-09-minimal-button.md`.
+//!
+//! Automation: WinUI's `ButtonBase` has no `OnCreateAutomationPeer`, so neither vtable here
+//! fills `on_create_automation_peer`. `Button::OnCreateAutomationPeer` (Button_Partial.cpp:93)
+//! returns a `ButtonAutomationPeer`, which derives from `ButtonBaseAutomationPeer`
+//! (`automation/button_base_automation_peer.rs`) and arrives with the Phase 8 Button (08-02);
+//! until then `CreatePeerForElement(Button)` returns `None`.
 
 use std::ffi::c_void;
 
