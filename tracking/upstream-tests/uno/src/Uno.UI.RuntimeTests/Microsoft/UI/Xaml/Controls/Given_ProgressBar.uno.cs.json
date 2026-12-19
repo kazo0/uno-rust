@@ -1,0 +1,12 @@
+{
+  "blob": "0d165930c8d626c22003dc5cbe9cf4c5ad6aa8b5",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ProgressBar.uno.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ProgressBar_Automation_Listener_Attached"
+    }
+  ]
+}

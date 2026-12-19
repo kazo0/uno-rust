@@ -1,0 +1,58 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ProgressBar",
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.h:48"
+    },
+    {
+      "name": "DeterminateProgressBarIndicator",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.h:49"
+    },
+    {
+      "name": "IndeterminateProgressBarIndicator",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.h:50"
+    },
+    {
+      "name": "IndeterminateProgressBarIndicator2",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.h:51"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Determinate",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.cpp:117"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Indeterminate",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.cpp:101"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Error",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.cpp:109"
+    },
+    {
+      "group": "CommonStates",
+      "name": "IndeterminateError",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.cpp:93"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Paused",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.cpp:113"
+    },
+    {
+      "group": "CommonStates",
+      "name": "IndeterminatePaused",
+      "cite": "winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.cpp:97"
+    }
+  ],
+  "notes": "The pinned style is implicit (no x:Key), so no style_key. Part names are the ProgressBar.h s_*Name literals; the Uno Fluent template (uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ProgressBar.xaml:17-170) defines all four with these types. States are the GoToState literals of UpdateStates (ProgressBar.cpp:87-121), ordered so each differs from the one before it: Determinate and the error/paused states set only (Shape.Fill).(SolidColorBrush.Color), which the suite's path resolver does not reach, so they are checked against an Indeterminate* state whose Opacity setters it does. The transient Updating (:161) and UpdatingError (:157) states of SetProgressBarIndicatorWidth are empty or Fill.Color-only and are asserted by crates/uno-element/tests/range.rs instead; the template's Normal state (:77) is never entered."
+}

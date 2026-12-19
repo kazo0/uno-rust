@@ -1,0 +1,9 @@
+kind: behaviour
+files: crates/uno-element/src/range/slider.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/Slider_Partial.cpp:1446
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/Slider_Partial.cpp:590
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/Slider_Partial.cpp:625
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/Slider_Partial.cpp:1053
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/Slider_Partial.cpp:2058
+reason: Four narrow differences from Slider_Partial.cpp. (1) `UpdateTrackLayout` (:1446-1477, :1528-1559) hands the open thumb ToolTip a dock rect predicted from the decrease-rect length change (`ToolTip::PerformPlacement(&rcDockTo)`); this port's ToolTip has no external dock-rect entry, so an open thumb ToolTip is re-placed with `perform_placement_internal` on the thumb's current arranged bounds (the `m_isSliderThumbToolTip` thumb docking itself is ported in tool_tip.rs). (2) `OnPointerReleased` returns early when `GestureFollowing == RightTapped` (:590-596) and `OnRightTappedUnhandled` (:625-641) then runs `PerformPointerUpAction`; the port's pointer args carry no gesture-following flag, so every release handles the event and runs `PerformPointerUpAction` directly, which ends in the same state. (3) The `FocusVisualWhite*`/`FocusVisualBlack*` stroke rounding (:1053-1078) is not ported: the pinned Fluent template has none of those parts. (4) `SetDefaultThumbToolTip` (:2058-2081) passes the Slider as a `ValueWeakReference` ConverterParameter; here the default converter holds the weak reference itself and the binding has no ConverterParameter, so a custom `ThumbToolTipValueConverter` receives no parameter.
+evidence: crates/uno-element/tests/range.rs when_value_decimal, when_slider_dragged, slider_visual_states_and_thumb_drag; crates/uno-theme-fluent/tests/range_fluent.rs when_slider_tooltip_opens_after_dynamic_theme_switch_foreground_matches_theme

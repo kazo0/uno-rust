@@ -325,7 +325,7 @@
       "name": "When_Siblings_With_Different_Themes_Use_Correct_Resources"
     },
     {
-      "disposition": "awaiting:08-03:slider: needs a templated Slider (HorizontalThumb part) with its ToolTip foreground following a dynamic theme switch",
+      "disposition": "ported",
       "name": "When_Slider_Tooltip_Opens_After_Dynamic_Theme_Switch_Foreground_Matches_Theme"
     },
     {
