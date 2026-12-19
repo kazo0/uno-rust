@@ -18,6 +18,7 @@ pub(crate) mod scroll_fling_simulation;
 pub(crate) mod scroll_velocity_tracker;
 pub mod scroll_viewer;
 pub mod scroll_viewer_anchoring;
+pub mod scroll_viewer_scroll_chaining;
 pub mod scroll_viewer_automation_peer;
 pub(crate) mod scroll_viewer_focus;
 pub(crate) mod scroll_viewer_managed;
@@ -32,6 +33,7 @@ pub use repeat_button::RepeatButton;
 pub use scroll_bar::{ScrollBar, ScrollEventArgs, ScrollEventType};
 pub use scroll_viewer::{ScrollViewer, ScrollViewerViewChangedEventArgs};
 pub use scroll_viewer_anchoring::{AnchorRequestedEventArgs, IScrollAnchorProvider};
+pub use scroll_viewer_scroll_chaining::ChainedScroll;
 pub use thumb::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};
 
 use uno_props::ClassVTable;

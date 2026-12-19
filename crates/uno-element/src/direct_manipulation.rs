@@ -164,6 +164,9 @@ pub struct DmCompletedArgs {
 /// `on_inertia_starting` is offered the coast (`is_handled` says whether an inner handler already
 /// claimed it) and returns whether it claims it; the first claimer owns the inertial deltas.
 /// `on_completed` is called when the manipulation completes or is cancelled.
+/// `on_inertia_interrupted`, when set, is offered a press before `on_starting` and returns whether
+/// it stopped this handler's coast (Uno's `CanAddPointerAt`/`OnInertiaInterrupted` resume path,
+/// 07-25): that press only stops the content and is not routed to the tree.
 #[derive(Clone, Copy)]
 pub struct DirectManipulationHandlerFns {
     pub on_starting:
@@ -172,6 +175,7 @@ pub struct DirectManipulationHandlerFns {
     pub on_inertia_starting:
         fn(ctx: usize, args: &DmInertiaStartingArgs, is_handled: bool) -> bool,
     pub on_completed: fn(ctx: usize, args: Option<&DmCompletedArgs>),
+    pub on_inertia_interrupted: Option<fn(ctx: usize, contact: &DmContact) -> bool>,
 }
 
 struct HandlerEntry {
@@ -377,6 +381,8 @@ pub(crate) struct DirectManipulation {
     settings: ManipulationModes,
     /// The input time of the last sample fed to the recogniser, in microseconds.
     current_timestamp_us: u64,
+    /// The press stopped a coast: the contact never reaches the tree.
+    swallowed: bool,
 }
 
 impl DirectManipulation {
@@ -406,6 +412,7 @@ impl DirectManipulation {
             has_started: false,
             settings: modes,
             current_timestamp_us: 0,
+            swallowed: false,
         }
     }
 
@@ -793,18 +800,21 @@ fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
 
 /// Offers a pressed contact to the handlers registered on the hit element and its ancestors
 /// (innermost first). The handlers that claim a non-empty `ManipulationModes` share a new
-/// `DirectManipulation` driven by the recogniser; the press itself still routes normally.
-fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) {
+/// `DirectManipulation` driven by the recogniser; the press itself still routes normally, unless
+/// it stopped a handler's coast (`on_inertia_interrupted`), in which case it and the rest of the
+/// contact are swallowed, as Uno's `BeforePressTryRedirectToManipulations` resume does. Returns
+/// whether the press is swallowed.
+fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
     let root_state = root.state();
     let point = Point {
         x: event.x,
         y: event.y,
     };
     let Some(hit) = top_most_element_at(root, point) else {
-        return;
+        return false;
     };
     if !can_receive(&hit) {
-        return;
+        return false;
     }
     let contact = DmContact {
         pointer_id: event.pointer_id,
@@ -824,7 +834,13 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) {
         current = element.parent();
     }
     if entries.is_empty() {
-        return;
+        return false;
+    }
+    let mut swallowed = false;
+    for (_id, fns, ctx, _element) in &entries {
+        if let Some(interrupt) = fns.on_inertia_interrupted {
+            swallowed |= interrupt(*ctx, &contact);
+        }
     }
     let mut claimed = Vec::new();
     let mut modes = MANIPULATION_MODE_NONE;
@@ -836,7 +852,7 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) {
         }
     }
     if claimed.is_empty() {
-        return;
+        return swallowed;
     }
     // `CompleteInertialForHandler`: a new contact stops any inertial manipulation sharing a
     // claimed handler, so old inertial deltas do not fight the new manipulation's direction.
@@ -860,6 +876,7 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) {
         modes,
         root_state,
     );
+    manipulation.swallowed = swallowed;
     manipulation.feed_and_process(DmFeed::Down, sample_from_event(event));
     if !manipulation.is_completed() {
         root_state
@@ -868,6 +885,7 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) {
             .direct_manipulations
             .add(manipulation);
     }
+    swallowed
 }
 
 /// The key of the active manipulation tracking `pointer_id`, scavenging completed ones first.
@@ -891,10 +909,10 @@ fn handle_move(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult
     if matches!(manipulation.state, DmState::Preparing | DmState::Interacting) {
         manipulation.feed_and_process(DmFeed::Move, sample_from_event(event));
     }
-    if !was_started && manipulation.has_started {
+    if !was_started && manipulation.has_started && !manipulation.swallowed {
         steal_pointer(root, event);
     }
-    let redirected = manipulation.has_started;
+    let redirected = manipulation.has_started || manipulation.swallowed;
     put_dm(root_state, manipulation);
     redirected.then(InputResult::default)
 }
@@ -904,7 +922,7 @@ fn handle_up(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult> 
     let key = tracking_key(root_state, event.pointer_id)?;
     let mut manipulation = take_dm(root_state, key)?;
     manipulation.feed_up(sample_from_event(event));
-    let redirected = manipulation.has_started;
+    let redirected = manipulation.has_started || manipulation.swallowed;
     let coasting = manipulation.is_inertial();
     put_dm(root_state, manipulation);
     if coasting {
@@ -918,7 +936,7 @@ fn handle_cancel(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResu
     let key = tracking_key(root_state, event.pointer_id)?;
     let mut manipulation = take_dm(root_state, key)?;
     manipulation.feed_cancel();
-    let redirected = manipulation.has_started;
+    let redirected = manipulation.has_started || manipulation.swallowed;
     put_dm(root_state, manipulation);
     redirected.then(InputResult::default)
 }
@@ -931,10 +949,7 @@ pub(crate) fn before_pointer_dispatch(
     event: &InputEvent<'_>,
 ) -> Option<InputResult> {
     match event.kind {
-        InputKind::PointerDown => {
-            handle_down(root, event);
-            None
-        }
+        InputKind::PointerDown => handle_down(root, event).then(InputResult::default),
         InputKind::PointerMove => handle_move(root, event),
         InputKind::PointerUp => handle_up(root, event),
         InputKind::PointerCancel => handle_cancel(root, event),

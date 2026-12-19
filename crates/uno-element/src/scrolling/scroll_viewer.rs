@@ -1171,6 +1171,31 @@ impl ScrollViewer {
         scroll_viewer_anchoring::current_anchor(scroll_viewer)
     }
 
+    /// `ChainScrollFromDescendant` (internal in Uno): scrolls the ScrollViewer ancestry of
+    /// `origin` by a delta that did not come through the pointer pipeline, innermost first,
+    /// chaining the residual outwards. Non-finite deltas are rejected.
+    pub fn chain_scroll_from_descendant(
+        origin: &DependencyObject,
+        horizontal_delta: f64,
+        vertical_delta: f64,
+        is_intermediate: bool,
+        is_inertial: bool,
+    ) -> crate::scrolling::ChainedScroll {
+        crate::scrolling::scroll_viewer_scroll_chaining::chain_scroll_from_descendant(
+            origin,
+            horizontal_delta,
+            vertical_delta,
+            is_intermediate,
+            is_inertial,
+        )
+    }
+
+    /// `CompleteChainedScrollFromDescendant` (internal in Uno): ends a chained gesture with a
+    /// non-intermediate `ViewChanged`.
+    pub fn complete_chained_scroll_from_descendant(origin: &DependencyObject) {
+        crate::scrolling::scroll_viewer_scroll_chaining::complete_chained_scroll_from_descendant(origin);
+    }
+
     /// `ClearOffsetIntents` (internal in Uno): forgets the last programmatic offset request, as a
     /// touch press or wheel notch does.
     pub fn clear_offset_intents(scroll_viewer: &DependencyObject) {

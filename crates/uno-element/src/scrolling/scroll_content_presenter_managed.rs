@@ -46,15 +46,15 @@
 //! - `OnUnloaded` (`Managed.cs:215-232`): stops the wheel and the fling publishing their final
 //!   offsets, ends the manipulation and drops a running animated scroll.
 //!
-//! Differences forced by the 07-13 four-callback seam (deviation
+//! Differences forced by the 07-13 seam (deviation
 //! `tracking/deviations/07-13-managed-direct-manipulation-follows-uno.md`): there is no
-//! `OnStarted`/`OnInertiaInterrupted`, so the velocity tracker is reset in `on_starting`, a
-//! press over a coasting fling stops it there and publishes its offsets at once (Uno publishes
-//! them when the resumed manipulation completes), and the manipulation is marked in progress at
-//! its first delta. The handler cannot hold the recogniser's manipulation inertial, so a fling
-//! outlives a recogniser coast that completes first (Uno stretches the processor's deceleration
-//! to outlast the fling, `Managed.cs:1222-1227`), and a press during a fling is still routed to
-//! the element under it.
+//! `OnStarted`, so the velocity tracker is reset in `on_starting`, and the manipulation is marked
+//! in progress at its first delta. The handler cannot hold the recogniser's manipulation
+//! inertial, so a fling outlives a recogniser coast that completes first (Uno stretches the
+//! processor's deceleration to outlast the fling, `Managed.cs:1222-1227`); a press over the
+//! fling is offered to `on_inertia_interrupted` (07-25), which stops it, publishes its offsets at
+//! once (Uno publishes them when the resumed manipulation completes) and swallows the press, and
+//! the press then starts a new manipulation rather than resuming the old one.
 //!
 //! Every frame driver subscribes to Rendering only while it runs and removes itself when it
 //! settles or the ScrollViewer unloads (T-07-09, T-07-43).
@@ -74,9 +74,8 @@ use uno_base::{Strong, Weak};
 use uno_input::manipulation_types::ManipulationDelta;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISHORIZONTALSCROLLCHAININGENABLED,
-    PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
-    PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT,
+    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
+    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT,
     PROP_SCROLLVIEWER_SCROLLABLEWIDTH, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
@@ -98,7 +97,7 @@ use crate::scroll_content_presenter::{
 };
 use crate::scrolling::scroll_fling_simulation::ScrollFlingSimulation;
 use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
-use crate::scrolling::scroll_viewer;
+use crate::scrolling::{scroll_viewer, scroll_viewer_scroll_chaining};
 use crate::scrolling::scroll_wheel_simulation::ScrollWheelSimulation;
 use crate::ui_element::UIElement;
 
@@ -673,6 +672,7 @@ const DM_HANDLER: DirectManipulationHandlerFns = DirectManipulationHandlerFns {
     on_delta: dm_on_delta,
     on_inertia_starting: dm_on_inertia_starting,
     on_completed: dm_on_completed,
+    on_inertia_interrupted: Some(dm_on_inertia_interrupted),
 };
 
 /// `HookScrollEvents`'s touch half (`Managed.cs:253-257`): registers the presenter's
@@ -736,6 +736,23 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
     accepted_manipulation_modes(&presenter)
 }
 
+/// `CanAddPointerAt` + `OnInertiaInterrupted` (`Managed.cs:969-987`, `DirectManipulation.cs:177-192`):
+/// a touch or pen press on content this presenter is flinging stops the fling where it is
+/// (publishing the final offsets) and is swallowed, so nothing under the finger is invoked.
+fn dm_on_inertia_interrupted(ctx: usize, contact: &DmContact) -> bool {
+    if !matches!(contact.device, PointerDeviceType::Touch | PointerDeviceType::Pen) {
+        return false;
+    }
+    let Some(presenter) = lookup(ctx) else {
+        return false;
+    };
+    if !is_fling_running(&presenter) {
+        return false;
+    }
+    stop_fling_and_publish_final_offsets(&presenter);
+    true
+}
+
 /// `OnUpdated` (`Managed.cs:990-1066`): consumes what the presenter can scroll and returns the
 /// remainder for the next handler.
 fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
@@ -773,12 +790,8 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
         ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
     );
 
-    if !get_bool(&sv, PROP_SCROLLVIEWER_ISHORIZONTALSCROLLCHAININGENABLED) {
-        remainder.translation.x = 0.0;
-    }
-    if !get_bool(&sv, PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED) {
-        remainder.translation.y = 0.0;
-    }
+    // Scroll chaining: the remainder goes to the next handler out unless this ScrollViewer opts out.
+    scroll_viewer_scroll_chaining::absorb_unchained_remainder(&sv, &mut remainder, (true, true));
     remainder
 }
 
