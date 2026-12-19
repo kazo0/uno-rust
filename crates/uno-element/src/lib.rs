@@ -254,7 +254,8 @@ pub use namescope::{
 };
 pub use navigation::{
     Frame, FrameNavigationOptions, NavigatingCancelEventArgs, NavigationError,
-    NavigationEventArgs, NavigationFailedEventArgs, NavigationMode,
+    NavigationEventArgs, NavigationFailedEventArgs, NavigationMode, PageStackEntry,
+    PageStackEntryTrackerCollection,
 };
 pub use page::{Page, PageOverrides};
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};

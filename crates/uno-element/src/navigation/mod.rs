@@ -13,8 +13,14 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 pub mod frame;
+pub mod navigation_cache;
+pub mod navigation_history;
+pub mod page_stack_entry;
+pub mod page_stack_entry_tracker_collection;
 
 pub use frame::{Frame, NavigationError};
+pub use page_stack_entry::PageStackEntry;
+pub use page_stack_entry_tracker_collection::PageStackEntryTrackerCollection;
 
 /// `Microsoft.UI.Xaml.Navigation.NavigationMode` (values 0..3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -41,15 +47,6 @@ impl NavigationMode {
         }
     }
 
-    /// Parses a `Value::Enum` payload; unknown values read as `New`.
-    pub(crate) fn from_enum_value(value: i64) -> NavigationMode {
-        match value {
-            1 => NavigationMode::Back,
-            2 => NavigationMode::Forward,
-            3 => NavigationMode::Refresh,
-            _ => NavigationMode::New,
-        }
-    }
 }
 
 /// `Microsoft.UI.Xaml.Navigation.NavigationEventArgs` as the Frame events and Page overrides
@@ -118,7 +115,10 @@ impl FrameNavigationOptions {
     }
 }
 
-static NAVIGATION_VTABLES: [&ClassVTable; 1] = [Frame::class_vtable()];
+static NAVIGATION_VTABLES: [&ClassVTable; 2] = [
+    Frame::class_vtable(),
+    PageStackEntry::class_vtable(),
+];
 
 /// Every class vtable owned by the navigation family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
@@ -138,6 +138,12 @@ impl fmt::Display for NavigationError {
                 f.write_str("navigation parameter type cannot be serialized")
             }
             NavigationError::ContentNotAPage => f.write_str("frame content is not a Page"),
+            NavigationError::NullSourcePageType => f.write_str("SourcePageType cannot be null"),
+            NavigationError::FrameNavigating => f.write_str("frame is navigating"),
+            NavigationError::EntryOwnedByAnotherFrame => {
+                f.write_str("PageStackEntry is already owned by another frame")
+            }
+            NavigationError::Collection(error) => write!(f, "page stack edit failed: {error}"),
             NavigationError::Property(error) => write!(f, "frame property write failed: {error}"),
         }
     }
