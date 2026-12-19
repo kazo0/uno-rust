@@ -1,16 +1,19 @@
-//! `LinedFlowLayout` regular path (LAYT-04, D-08a): items of varying aspect ratio laid into lines
-//! of one height inside an `ItemsRepeater`, plus the `LinedFlowLayoutItemAspectRatios` rows.
+//! `LinedFlowLayout` (LAYT-04, D-08a): items of varying aspect ratio laid into lines of one height
+//! inside an `ItemsRepeater` (the regular path), the `ItemsInfoRequested` contract and the fast
+//! path it enables, plus the `LinedFlowLayoutItemAspectRatios` rows.
 
 mod support;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_PANEL,
 };
+use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
@@ -19,8 +22,11 @@ use uno_element::repeater::lined_flow_layout::{
     ITEMS_JUSTIFICATION_SPACE_BETWEEN, ITEMS_JUSTIFICATION_SPACE_EVENLY, ITEMS_JUSTIFICATION_START,
     ITEMS_STRETCH_FILL,
 };
-use uno_element::repeater::{ItemAspectRatio, ItemsRepeater, LinedFlowLayout, LinedFlowLayoutItemAspectRatios};
-use uno_element::{Border, ItemCollection, Panel, UIElement};
+use uno_element::repeater::{
+    ItemAspectRatio, ItemsInfoError, ItemsRepeater, LinedFlowLayout, LinedFlowLayoutItemAspectRatios,
+    LinedFlowLayoutItemsInfoRequestedEventArgs as InfoArgs,
+};
+use uno_element::{Border, ItemCollection, Panel, StackPanel, UIElement};
 
 // --- helpers ---------------------------------------------------------------------------------
 
@@ -473,4 +479,138 @@ fn when_shrunk_then_furthest_from_reference_removed() {
     sut.resize(64, 70);
     assert_eq!(sut.get_at(70).weight, 1, "the block nearest the reference index is kept");
     assert_eq!(sut.get_at(10).weight, 0, "the block furthest from the reference index is removed");
+}
+
+// --- 07-37: ItemsInfoRequested and the fast path ----------------------------------------------
+
+/// What the test `ItemsInfoRequested` handler does on each raise.
+#[derive(Clone, Default)]
+struct InfoHandler {
+    /// Supply ratios for the whole collection (lowering ItemsRangeStartIndex to 0).
+    whole_collection: bool,
+    /// The aspect ratio of item `i`; `None` supplies nothing.
+    ratio: Option<fn(usize) -> f64>,
+    min_width: Option<f64>,
+    max_width: Option<f64>,
+    /// Per-item minimum widths for the supplied range.
+    min_widths: Option<fn(usize) -> f64>,
+    /// Supply an aspect-ratio array this much shorter than required.
+    short_by: usize,
+    /// Try to move ItemsRangeStartIndex to this value first.
+    start_index: Option<i32>,
+    item_count: usize,
+}
+
+#[derive(Default)]
+struct InfoLog {
+    /// (ItemsRangeStartIndex, ItemsRangeRequestedLength) of every raise.
+    requests: Vec<(i32, i32)>,
+    errors: Vec<ItemsInfoError>,
+}
+
+thread_local! {
+    static HANDLER: RefCell<InfoHandler> = RefCell::new(InfoHandler::default());
+    static LOG: RefCell<InfoLog> = RefCell::new(InfoLog::default());
+}
+
+extern "C" fn on_items_info_requested(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let args = args.payload::<Strong<DependencyObject>>().expect("ItemsInfoRequested args").clone();
+    let handler = HANDLER.with(|handler| handler.borrow().clone());
+    let start = InfoArgs::items_range_start_index(&args);
+    let length = InfoArgs::items_range_requested_length(&args);
+    LOG.with(|log| log.borrow_mut().requests.push((start, length)));
+    let record = |result: Result<(), ItemsInfoError>| {
+        if let Err(error) = result {
+            LOG.with(|log| log.borrow_mut().errors.push(error));
+        }
+    };
+    if let Some(index) = handler.start_index {
+        record(InfoArgs::set_items_range_start_index(&args, index));
+    }
+    if let Some(width) = handler.min_width {
+        InfoArgs::set_min_width(&args, width);
+    }
+    if let Some(width) = handler.max_width {
+        InfoArgs::set_max_width(&args, width);
+    }
+    let Some(ratio) = handler.ratio else {
+        return;
+    };
+    let (first, count) = if handler.whole_collection {
+        record(InfoArgs::set_items_range_start_index(&args, 0));
+        (0, handler.item_count)
+    } else {
+        (InfoArgs::items_range_start_index(&args) as usize, (start + length) as usize - InfoArgs::items_range_start_index(&args) as usize)
+    };
+    let count = count - handler.short_by.min(count);
+    let ratios: Vec<f64> = (first..first + count).map(ratio).collect();
+    record(InfoArgs::set_desired_aspect_ratios(&args, &ratios));
+    if let Some(min_width) = handler.min_widths {
+        let widths: Vec<f64> = (first..first + count).map(min_width).collect();
+        record(InfoArgs::set_min_widths(&args, &widths));
+    }
+}
+
+fn take_log() -> InfoLog {
+    LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+/// A `count`-item repeater inside a vertical StackPanel (so its desired height is the layout's
+/// extent) in a 600x400 window, with `handler` answering ItemsInfoRequested.
+fn info_scene(
+    count: usize,
+    handler: InfoHandler,
+    configure: impl Fn(&Strong<DependencyObject>),
+) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    HANDLER.with(|slot| *slot.borrow_mut() = InfoHandler { item_count: count, ..handler });
+    take_log();
+    let root = root(600.0, 400.0);
+    let collection = items(count, |index| border(width_of(index), 100.0));
+    let layout = layout_with_line_height(100.0);
+    configure(&layout);
+    LinedFlowLayout::add_items_info_requested(&layout, on_items_info_requested, std::ptr::null_mut(), None);
+    let repeater = repeater(&collection, &layout);
+    support::set_f64(&repeater, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, 0.0);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &repeater);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    (root, repeater, layout)
+}
+
+#[test]
+fn items_info_requested_aspect_ratios_drive_the_fast_path_over_ten_thousand_items() {
+    let handler = InfoHandler { whole_collection: true, ratio: Some(|_| 2.0), ..InfoHandler::default() };
+    let (_root, repeater, layout) = info_scene(10_000, handler, |layout| {
+        LinedFlowLayout::set_line_spacing(layout, 10.0).expect("LineSpacing");
+    });
+
+    let log = take_log();
+    assert!(log.errors.is_empty(), "{:?}", log.errors);
+    assert!(!log.requests.is_empty(), "ItemsInfoRequested was raised");
+    for &(start, length) in &log.requests {
+        assert!(start >= 0 && length > 0 && start + length <= 10_000, "request ({start}, {length}) within the items");
+    }
+    assert!(log.requests[0].1 < 10_000, "the first request covers the items around the viewport only");
+
+    // Fast path: the info covers every item.
+    assert_eq!(LinedFlowLayout::requested_range_start_index(&layout), 0);
+    assert_eq!(LinedFlowLayout::requested_range_length(&layout), 10_000);
+
+    // Only the lines crossing the 400 px realization window are realised: 4 lines of 3.
+    let realised = realized(&repeater, 10_000);
+    assert_eq!(realised, (0..12).collect::<Vec<_>>(), "only the visible lines are realised");
+    for (line_index, line) in lines(&repeater, 12).iter().enumerate() {
+        assert_eq!(line.len(), 3, "200 px items fill 600 px lines three at a time");
+        for (column, rect) in line.iter().enumerate() {
+            assert_eq!(rect.y, 110.0 * line_index as f32);
+            assert_eq!(rect.x, 200.0 * column as f32);
+            assert_eq!(rect.width, 200.0, "arranged with the width the ratio gives");
+        }
+    }
+    // WinUI's fast-path extent: one line per 3 items plus the last, LineHeight each, LineSpacing
+    // between.
+    let line_count = 10_000f32 / 3.0;
+    let line_count = line_count.ceil();
+    assert_eq!(UIElement::desired_size(&repeater).height, line_count * 100.0 + (line_count - 1.0) * 10.0);
 }

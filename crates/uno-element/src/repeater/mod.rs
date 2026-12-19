@@ -27,6 +27,7 @@ pub mod layout;
 pub mod layout_context;
 pub mod lined_flow_layout;
 pub mod lined_flow_layout_item_aspect_ratios;
+pub mod lined_flow_layout_items_info_requested_event_args;
 pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
@@ -78,6 +79,9 @@ pub use layout::{Layout, LayoutOverrides};
 pub use layout_context::{LayoutContext, LayoutContextOverrides};
 pub use lined_flow_layout::LinedFlowLayout;
 pub use lined_flow_layout_item_aspect_ratios::{ItemAspectRatio, LinedFlowLayoutItemAspectRatios};
+pub use lined_flow_layout_items_info_requested_event_args::{
+    ItemsInfoError, LinedFlowLayoutItemsInfoRequestedEventArgs,
+};
 pub use non_virtualizing_layout::{
     NonVirtualizingLayout, NonVirtualizingLayoutOverrides,
 };
@@ -113,7 +117,7 @@ pub use virtualizing_layout_context::{
 ///
 /// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
 /// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 26] = [
+static REPEATER_VTABLES: [&ClassVTable; 27] = [
     ItemsRepeater::class_vtable(),                              // 1004
     ElementFactory::class_vtable(),                             // 1006
     FlowLayout::class_vtable(),                                 // 1008
@@ -126,6 +130,7 @@ static REPEATER_VTABLES: [&ClassVTable; 26] = [
     Layout::class_vtable(),                        // 1027
     LayoutContext::class_vtable(),                 // 1028
     LinedFlowLayout::class_vtable(),               // 1029
+    LinedFlowLayoutItemsInfoRequestedEventArgs::class_vtable(), // 1031
     NonVirtualizingLayout::class_vtable(),         // 1034
     NonVirtualizingLayoutContext::class_vtable(),  // 1035
     RecyclePool::class_vtable(),                   // 1036

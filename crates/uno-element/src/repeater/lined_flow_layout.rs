@@ -71,6 +71,14 @@ use uno_meta::tables::{
     PROP_LINEDFLOWLAYOUT_LINESPACING, PROP_LINEDFLOWLAYOUT_MINITEMSPACING, TYPE_FRAMEWORKELEMENT,
     TYPE_LINEDFLOWLAYOUT,
 };
+use uno_meta::tables::{
+    EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED, PROP_LINEDFLOWLAYOUT_REQUESTEDRANGELENGTH,
+    PROP_LINEDFLOWLAYOUT_REQUESTEDRANGESTARTINDEX,
+};
+use uno_props::events::{
+    EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs, RoutedEventHandlerFn, add_handler_record, has_handler,
+    raise_direct_event, remove_handler_record,
+};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{RectF, SizeF};
 
@@ -79,6 +87,9 @@ use crate::repeater::items_source_view::{NotifyCollectionChangedAction, NotifyCo
 use crate::repeater::layout::{Layout, create_layout_object_with_fields, layout_fields};
 use crate::repeater::lined_flow_layout_item_aspect_ratios::{
     ItemAspectRatio, LinedFlowLayoutItemAspectRatios,
+};
+use crate::repeater::lined_flow_layout_items_info_requested_event_args::{
+    ItemsInfoArray, LinedFlowLayoutItemsInfoRequestedEventArgs,
 };
 use crate::repeater::virtualizing_layout::{VIRTUALIZING_LAYOUT_VTABLE, VirtualizingLayoutOverrides};
 use crate::repeater::virtualizing_layout_context::{
@@ -121,6 +132,30 @@ fn key_of(element: &DependencyObject) -> usize {
     element as *const DependencyObject as usize
 }
 
+/// `LinedFlowLayout::ItemsInfo` (LinedFlowLayout.h:222-229): what one `ItemsInfoRequested`
+/// handler supplied.
+#[derive(Clone, Copy)]
+struct ItemsInfo {
+    items_range_start_index: i32,
+    items_range_length: i32,
+    min_width: f64,
+    max_width: f64,
+}
+
+/// `s_emptyItemsInfo`.
+const EMPTY_ITEMS_INFO: ItemsInfo =
+    ItemsInfo { items_range_start_index: -1, items_range_length: -1, min_width: -1.0, max_width: -1.0 };
+
+/// `m_itemsInfo*ForFastPath`: the arrays an `ItemsInfoRequested` handler hands over. They live
+/// beside the state, not in it, because the handler writes them while the measure pass has the
+/// state moved out of its cell.
+#[derive(Default)]
+struct FastPathItemsInfo {
+    desired_aspect_ratios: Vec<f64>,
+    min_widths: Vec<f64>,
+    max_widths: Vec<f64>,
+}
+
 /// `LinedFlowLayout::ItemsLayout`.
 #[derive(Clone, Default)]
 struct ItemsLayout {
@@ -149,10 +184,17 @@ struct State {
     element_available_widths: Option<WidthMap>,
     element_desired_widths: Option<WidthMap>,
     line_item_counts: Vec<i32>,
-    /// `m_itemsInfoArrangeWidths` (filled from `ItemsInfoRequested`, 07-37).
+    /// `m_itemsInfoArrangeWidths`: final item widths computed from the items info.
     items_info_arrange_widths: Vec<f32>,
-    /// `m_itemsInfoFirstIndex` (set from `ItemsInfoRequested`, 07-37).
+    /// `m_itemsInfo*ForRegularPath`: items info gathered by successive requests.
+    items_info_desired_aspect_ratios: Vec<f64>,
+    items_info_min_widths: Vec<f64>,
+    items_info_max_widths: Vec<f64>,
+    /// `m_itemsInfoFirstIndex`: the item of the regular-path vectors' first slot, -1 when none
+    /// (and on the fast path, which covers every item).
     items_info_first_index: i32,
+    items_info_min_width: f64,
+    items_info_max_width: f64,
     measure_countdown: i32,
     item_count: i32,
     unsized_near_line_count: i32,
@@ -187,7 +229,12 @@ impl Default for State {
             element_desired_widths: None,
             line_item_counts: Vec::new(),
             items_info_arrange_widths: Vec::new(),
+            items_info_desired_aspect_ratios: Vec::new(),
+            items_info_min_widths: Vec::new(),
+            items_info_max_widths: Vec::new(),
             items_info_first_index: -1,
+            items_info_min_width: -1.0,
+            items_info_max_width: -1.0,
             measure_countdown: MEASURE_COUNTDOWN_START,
             item_count: 0,
             unsized_near_line_count: -1,
@@ -227,6 +274,8 @@ struct Fields {
     timer: RefCell<Option<DispatcherQueueTimer>>,
     /// `m_invalidateMeasureTimerTickCount`.
     timer_tick_count: Cell<i32>,
+    /// `m_itemsInfo*ForFastPath`.
+    fast_path_items_info: RefCell<FastPathItemsInfo>,
     key: usize,
 }
 
@@ -244,6 +293,7 @@ fn new_fields() -> Rc<Fields> {
         force_relayout: Cell::new(false),
         timer: RefCell::new(None),
         timer_tick_count: Cell::new(0),
+        fast_path_items_info: RefCell::new(FastPathItemsInfo::default()),
         key,
     })
 }
@@ -289,8 +339,12 @@ fn create_lined_flow_layout(type_index: TypeIndex) -> Strong<DependencyObject> {
 }
 
 /// The `s_default*` values (LinedFlowLayout.h:22-27).
-fn lined_default_value(_object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+fn lined_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
     match property.0 {
+        PROP_LINEDFLOWLAYOUT_REQUESTEDRANGESTARTINDEX => {
+            Some(Value::I32(LinedFlowLayout::requested_range_start_index(object)))
+        }
+        PROP_LINEDFLOWLAYOUT_REQUESTEDRANGELENGTH => Some(Value::I32(LinedFlowLayout::requested_range_length(object))),
         PROP_LINEDFLOWLAYOUT_ITEMSJUSTIFICATION => Some(Value::Enum(ITEMS_JUSTIFICATION_START)),
         PROP_LINEDFLOWLAYOUT_ITEMSSTRETCH => Some(Value::Enum(ITEMS_STRETCH_NONE)),
         PROP_LINEDFLOWLAYOUT_ACTUALLINEHEIGHT
@@ -335,10 +389,30 @@ fn invalidate_layout(layout: &DependencyObject, force_relayout: bool, reset_item
     }
 }
 
-/// `ResetItemsInfo` (LinedFlowLayout.cpp:7277-7286).
+/// `ResetItemsInfo` (LinedFlowLayout.cpp:7274-7283).
 fn reset_items_info_of(state: &mut State) {
+    state.items_info_desired_aspect_ratios.clear();
+    state.items_info_min_widths.clear();
+    state.items_info_max_widths.clear();
     state.items_info_arrange_widths.clear();
     state.items_info_first_index = -1;
+    state.items_info_min_width = -1.0;
+    state.items_info_max_width = -1.0;
+}
+
+/// `SetDesiredAspectRatios` / `SetMinWidths` / `SetMaxWidths` (LinedFlowLayout.h:52-65), called
+/// by the event args while the `ItemsInfoRequested` handler runs.
+pub(crate) fn set_items_info_array(layout: &DependencyObject, array: ItemsInfoArray, values: &[f64]) {
+    if let Some(fields) = fields_of(layout)
+        && let Ok(mut info) = fields.fast_path_items_info.try_borrow_mut()
+    {
+        let target = match array {
+            ItemsInfoArray::DesiredAspectRatios => &mut info.desired_aspect_ratios,
+            ItemsInfoArray::MinWidths => &mut info.min_widths,
+            ItemsInfoArray::MaxWidths => &mut info.max_widths,
+        };
+        *target = values.to_vec();
+    }
 }
 
 /// Runs `f` on the layout's state moved out of its cell, so element callouts never run inside a
@@ -635,6 +709,895 @@ impl Engine<'_> {
         }
     }
 
+    /// `UsesFastPathLayout` (LinedFlowLayout.cpp:7845-7848): the handler supplied info for every
+    /// item.
+    fn uses_fast_path_layout(&self) -> bool {
+        self.uses_arrange_width_info() && self.s.items_info_first_index == -1
+    }
+
+    fn fast_path_items_info(&self) -> std::cell::Ref<'_, FastPathItemsInfo> {
+        self.fields.fast_path_items_info.borrow()
+    }
+
+    /// `ResetItemsInfoForFastPath` (LinedFlowLayout.cpp:7285-7292).
+    fn reset_items_info_for_fast_path(&self) {
+        *self.fields.fast_path_items_info.borrow_mut() = FastPathItemsInfo::default();
+    }
+
+    /// `ExitRegularPath` (LinedFlowLayout.cpp:3370-3378).
+    fn exit_regular_path(&mut self) {
+        self.s.items_info_first_index = -1;
+        self.s.unsized_near_line_count = -1;
+        self.s.unrealized_near_line_count = -1;
+        self.s.element_available_widths = None;
+        self.s.element_desired_widths = None;
+        self.reset_sized_lines();
+    }
+
+    /// `RaiseItemsInfoRequested` (LinedFlowLayout.cpp:7070-7105). The handler runs with no
+    /// borrow held; the args are disconnected when it returns.
+    fn raise_items_info_requested(&self, items_range_start_index: i32, items_range_requested_length: i32) -> ItemsInfo {
+        let event = EventIndex(EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED);
+        if !has_handler(self.layout, event) {
+            return EMPTY_ITEMS_INFO;
+        }
+        let args = LinedFlowLayoutItemsInfoRequestedEventArgs::create(
+            self.layout,
+            items_range_start_index,
+            items_range_requested_length,
+        );
+        let mut routed = RoutedEventArgs::new();
+        routed.set_payload(args.clone());
+        raise_direct_event(self.layout, event, &mut routed);
+        LinedFlowLayoutItemsInfoRequestedEventArgs::reset_lined_flow_layout(&args);
+        // A handler may have lowered ItemsRangeStartIndex to supply more than requested.
+        ItemsInfo {
+            items_range_start_index: LinedFlowLayoutItemsInfoRequestedEventArgs::items_range_start_index(&args),
+            items_range_length: LinedFlowLayoutItemsInfoRequestedEventArgs::items_range_length(&args),
+            min_width: f64::from(LinedFlowLayoutItemsInfoRequestedEventArgs::min_width(&args) as f32),
+            max_width: f64::from(LinedFlowLayoutItemsInfoRequestedEventArgs::max_width(&args) as f32),
+        }
+    }
+
+    /// `RequestItemsInfo` (LinedFlowLayout.cpp:7131-7272): true when the info covers the whole
+    /// collection and the fast path must be engaged.
+    fn request_items_info(&mut self, items_info: ItemsInfo, begin_sized_item_index: i32, end_sized_item_index: i32) -> bool {
+        let new_items_info = if items_info.items_range_start_index != -1
+            && begin_sized_item_index >= items_info.items_range_start_index
+            && end_sized_item_index < items_info.items_range_start_index + items_info.items_range_length
+        {
+            // The info gathered during the fast path attempt covers this request.
+            items_info
+        } else {
+            let new_items_info =
+                self.raise_items_info_requested(begin_sized_item_index, end_sized_item_index - begin_sized_item_index + 1);
+            if new_items_info.items_range_length <= 0 {
+                // No aspect ratios: discard all info and realise every sized item instead.
+                reset_items_info_of(self.s);
+                return false;
+            }
+            new_items_info
+        };
+        let desired_aspect_ratios_count = new_items_info.items_range_length;
+
+        self.s.items_info_min_width = if new_items_info.min_width < 0.0 { -1.0 } else { new_items_info.min_width };
+        self.s.items_info_max_width = if new_items_info.max_width < 0.0 { -1.0 } else { new_items_info.max_width };
+
+        let fast = self.fields.fast_path_items_info.borrow();
+        let min_widths_count = fast.min_widths.len();
+        let max_widths_count = fast.max_widths.len();
+        // The args reject arrays shorter than the request, so the supplied ratios cover it; the
+        // extra bound keeps the copy below in range regardless.
+        let items_range_length = desired_aspect_ratios_count
+            .min(self.s.item_count - new_items_info.items_range_start_index)
+            .min(i32::try_from(fast.desired_aspect_ratios.len()).unwrap_or(i32::MAX));
+        if items_range_length <= 0 {
+            drop(fast);
+            reset_items_info_of(self.s);
+            return false;
+        }
+        if items_range_length == self.s.item_count {
+            // Ratios for the entire collection: backtrack to the fast path.
+            return true;
+        }
+
+        let s = &mut *self.s;
+        s.items_info_first_index = if s.items_info_first_index == -1 {
+            new_items_info.items_range_start_index
+        } else {
+            new_items_info.items_range_start_index.min(s.items_info_first_index)
+        };
+        let min_required_size = (new_items_info.items_range_start_index + items_range_length - s.items_info_first_index)
+            .min(s.item_count) as usize;
+        if s.items_info_desired_aspect_ratios.len() < min_required_size {
+            s.items_info_desired_aspect_ratios.resize(min_required_size, -1.0);
+        }
+        if min_widths_count > 0 && s.items_info_min_widths.len() < min_required_size {
+            s.items_info_min_widths.resize(min_required_size, -1.0);
+        }
+        if max_widths_count > 0 && s.items_info_max_widths.len() < min_required_size {
+            s.items_info_max_widths.resize(min_required_size, -1.0);
+        }
+        if s.items_info_arrange_widths.len() < min_required_size {
+            s.items_info_arrange_widths.resize(min_required_size, -1.0);
+        }
+        let start = (new_items_info.items_range_start_index - s.items_info_first_index) as usize;
+        for index in 0..items_range_length as usize {
+            s.items_info_desired_aspect_ratios[start + index] = fast.desired_aspect_ratios[index];
+            if index < min_widths_count {
+                s.items_info_min_widths[start + index] = fast.min_widths[index];
+            }
+            if index < max_widths_count {
+                s.items_info_max_widths[start + index] = fast.max_widths[index];
+            }
+        }
+        false
+    }
+
+    /// `UpdateItemsInfo` (LinedFlowLayout.cpp:7682-7814): requests info for the sized items not
+    /// covered yet. True when the fast path must be engaged.
+    fn update_items_info(&mut self, items_info: ItemsInfo, old_first_items_info_index: i32, old_last_items_info_index: i32) -> bool {
+        let (first_sized, last_sized) = (self.s.first_sized_item_index, self.s.last_sized_item_index);
+        if old_first_items_info_index == -1 || last_sized < old_first_items_info_index || first_sized > old_last_items_info_index {
+            // No overlap: build the items info from scratch.
+            reset_items_info_of(self.s);
+            if self.request_items_info(items_info, first_sized, last_sized) {
+                return true;
+            }
+            self.update_aspect_ratios_with_items_info();
+        } else if first_sized < old_first_items_info_index || last_sized > old_last_items_info_index {
+            // Partial overlap: keep the overlapping old info, request the rest.
+            let old_desired = std::mem::take(&mut self.s.items_info_desired_aspect_ratios);
+            let old_min = std::mem::take(&mut self.s.items_info_min_widths);
+            let old_max = std::mem::take(&mut self.s.items_info_max_widths);
+            let old_arrange = std::mem::take(&mut self.s.items_info_arrange_widths);
+            let count = (last_sized - first_sized + 1).max(0) as usize;
+            self.s.items_info_desired_aspect_ratios = vec![-1.0; count];
+            if !old_min.is_empty() {
+                self.s.items_info_min_widths = vec![-1.0; count];
+            }
+            if !old_max.is_empty() {
+                self.s.items_info_max_widths = vec![-1.0; count];
+            }
+            self.s.items_info_arrange_widths = vec![-1.0; count];
+            self.s.items_info_first_index = first_sized;
+
+            let old_first_overlaps = old_first_items_info_index >= first_sized && old_first_items_info_index <= last_sized;
+            let old_last_overlaps = old_last_items_info_index >= first_sized && old_last_items_info_index <= last_sized;
+            let new_first_overlaps = first_sized >= old_first_items_info_index && first_sized <= old_last_items_info_index;
+            let new_last_overlaps = last_sized >= old_first_items_info_index && last_sized <= old_last_items_info_index;
+            let old = [&old_desired, &old_min, &old_max];
+            if old_first_overlaps && old_last_overlaps {
+                let copy_count = old_last_items_info_index - old_first_items_info_index + 1;
+                self.copy_items_info(old, &old_arrange, 0, old_first_items_info_index - first_sized, copy_count);
+            } else if new_first_overlaps && old_last_overlaps {
+                let copy_count = old_last_items_info_index - first_sized + 1;
+                self.copy_items_info(old, &old_arrange, first_sized - old_first_items_info_index, 0, copy_count);
+            } else if old_first_overlaps && new_last_overlaps {
+                let copy_count = last_sized - old_first_items_info_index + 1;
+                self.copy_items_info(old, &old_arrange, 0, old_first_items_info_index - first_sized, copy_count);
+            }
+
+            if first_sized < old_first_items_info_index
+                && self.request_items_info(items_info, first_sized, old_first_items_info_index - 1)
+            {
+                return true;
+            }
+            if last_sized > old_last_items_info_index
+                && self.request_items_info(items_info, old_last_items_info_index + 1, last_sized)
+            {
+                return true;
+            }
+            self.update_aspect_ratios_with_items_info();
+        }
+        // Else full overlap: the gathered info already covers the sized items.
+        false
+    }
+
+    /// `CopyItemsInfo` (LinedFlowLayout.cpp:2713-2755); out-of-range slots are skipped.
+    fn copy_items_info(
+        &mut self,
+        old: [&Vec<f64>; 3],
+        old_arrange_widths: &[f32],
+        old_start: i32,
+        new_start: i32,
+        copy_count: i32,
+    ) {
+        let [old_desired, old_min, old_max] = old;
+        let s = &mut *self.s;
+        for index in 0..copy_count.max(0) {
+            let (Ok(from), Ok(to)) = (usize::try_from(old_start + index), usize::try_from(new_start + index)) else {
+                break;
+            };
+            if from >= old_desired.len() || to >= s.items_info_desired_aspect_ratios.len() {
+                break;
+            }
+            s.items_info_desired_aspect_ratios[to] = old_desired[from];
+            if let (Some(&value), Some(slot)) = (old_min.get(from), s.items_info_min_widths.get_mut(to)) {
+                *slot = value;
+            }
+            if let (Some(&value), Some(slot)) = (old_max.get(from), s.items_info_max_widths.get_mut(to)) {
+                *slot = value;
+            }
+            if let (Some(&value), Some(slot)) = (old_arrange_widths.get(from), s.items_info_arrange_widths.get_mut(to)) {
+                *slot = value;
+            }
+        }
+    }
+
+    /// `UpdateAspectRatiosWithItemsInfo` (LinedFlowLayout.cpp:7591-7677): supplied ratios enter
+    /// the storage at the maximum weight; ratios <= 0 (placeholders) are not stored.
+    fn update_aspect_ratios_with_items_info(&mut self) {
+        let actual_line_height = self.actual_line_height();
+        let rounding = self.s.rounding_scale_factor;
+        let first = self.s.items_info_first_index;
+        for index in 0..self.s.items_info_desired_aspect_ratios.len() as i32 {
+            let mut desired_aspect_ratio = self.s.items_info_desired_aspect_ratios[index as usize];
+            if desired_aspect_ratio <= 0.0 {
+                continue;
+            }
+            let min_width = self.get_min_width_from_items_info(first + index);
+            let max_width = self.get_max_width_from_items_info(first + index);
+            if min_width > 0.0 || max_width >= 0.0 {
+                let mut desired_width = desired_aspect_ratio * actual_line_height;
+                if min_width > 0.0 && min_width > desired_width {
+                    desired_width = min_width;
+                }
+                if max_width >= 0.0 && max_width < desired_width {
+                    desired_width = max_width;
+                }
+                desired_aspect_ratio = desired_width / actual_line_height;
+            }
+            let Some(ratios) = self.s.aspect_ratios.as_mut() else {
+                return;
+            };
+            let mut item_aspect_ratio = ratios.get_at(first + index);
+            let aspect_ratio = desired_aspect_ratio as f32;
+            let mut update = false;
+            if item_aspect_ratio.weight == 0 {
+                item_aspect_ratio = ItemAspectRatio::new(aspect_ratio, MAX_ASPECT_RATIO_WEIGHT);
+                update = true;
+            } else {
+                if item_aspect_ratio.weight != MAX_ASPECT_RATIO_WEIGHT {
+                    item_aspect_ratio.weight = MAX_ASPECT_RATIO_WEIGHT;
+                    update = true;
+                }
+                // Deltas from pixel-snapping rounding keep the measured ratio.
+                if f64::from((item_aspect_ratio.aspect_ratio - aspect_ratio).abs()) > 0.5 / (rounding * actual_line_height) {
+                    item_aspect_ratio.aspect_ratio = aspect_ratio;
+                    update = true;
+                }
+            }
+            if update {
+                ratios.set_at(first + index, item_aspect_ratio);
+            }
+        }
+    }
+
+    /// `GetDesiredAspectRatioFromItemsInfo` (LinedFlowLayout.cpp:3561-3586); -1 (fall back to
+    /// the average) for an index outside the supplied range.
+    fn get_desired_aspect_ratio_from_items_info(&self, item_index: i32, uses_fast_path_layout: bool) -> f64 {
+        if uses_fast_path_layout {
+            usize::try_from(item_index)
+                .ok()
+                .and_then(|index| self.fast_path_items_info().desired_aspect_ratios.get(index).copied())
+                .unwrap_or(-1.0)
+        } else {
+            usize::try_from(item_index - self.s.items_info_first_index)
+                .ok()
+                .and_then(|index| self.s.items_info_desired_aspect_ratios.get(index).copied())
+                .unwrap_or(-1.0)
+        }
+    }
+
+    /// `GetMinWidthFromItemsInfo` (LinedFlowLayout.cpp:4923-4949).
+    fn get_min_width_from_items_info(&self, item_index: i32) -> f64 {
+        let per_item = if self.uses_fast_path_layout() {
+            usize::try_from(item_index).ok().and_then(|index| self.fast_path_items_info().min_widths.get(index).copied())
+        } else {
+            usize::try_from(item_index - self.s.items_info_first_index)
+                .ok()
+                .and_then(|index| self.s.items_info_min_widths.get(index).copied())
+        };
+        per_item.map_or(self.s.items_info_min_width, |width| self.s.items_info_min_width.max(width))
+    }
+
+    /// `GetMaxWidthFromItemsInfo` (LinedFlowLayout.cpp:4895-4921). As in WinUI a per-item
+    /// maximum is `std::min`-ed with the args' `MaxWidth`, which is -1 when unset.
+    fn get_max_width_from_items_info(&self, item_index: i32) -> f64 {
+        let per_item = if self.uses_fast_path_layout() {
+            usize::try_from(item_index).ok().and_then(|index| self.fast_path_items_info().max_widths.get(index).copied())
+        } else {
+            usize::try_from(item_index - self.s.items_info_first_index)
+                .ok()
+                .and_then(|index| self.s.items_info_max_widths.get(index).copied())
+        };
+        per_item.map_or(self.s.items_info_max_width, |width| self.s.items_info_max_width.min(width))
+    }
+
+    /// `GetArrangeWidthFromItemsInfo` (LinedFlowLayout.cpp:3425-3446).
+    fn get_arrange_width_from_items_info(
+        &self,
+        sized_item_index: i32,
+        actual_line_height: f64,
+        average_aspect_ratio: f64,
+        scale_factor: f64,
+    ) -> f32 {
+        let mut desired_aspect_ratio =
+            self.get_desired_aspect_ratio_from_items_info(sized_item_index, self.uses_fast_path_layout());
+        if desired_aspect_ratio <= 0.0 {
+            // The average aspect ratio stands in for a placeholder ratio.
+            desired_aspect_ratio = average_aspect_ratio;
+        }
+        get_arrange_width(
+            desired_aspect_ratio,
+            self.get_min_width_from_items_info(sized_item_index),
+            self.get_max_width_from_items_info(sized_item_index),
+            actual_line_height,
+            scale_factor,
+        ) as f32
+    }
+
+    /// The `m_itemsInfoArrangeWidths` index of `item_index`: offset by `m_itemsInfoFirstIndex`
+    /// on the regular path, absolute on the fast path.
+    fn items_info_arrange_widths_index(&self, item_index: i32) -> Option<usize> {
+        let offset = if self.s.items_info_first_index == -1 { 0 } else { self.s.items_info_first_index };
+        usize::try_from(item_index - offset).ok().filter(|&index| index < self.s.items_info_arrange_widths.len())
+    }
+
+    /// The `m_itemsInfoArrangeWidths` slot of `item_index`, if any.
+    fn items_info_arrange_width(&self, item_index: i32) -> Option<f32> {
+        self.items_info_arrange_widths_index(item_index).map(|index| self.s.items_info_arrange_widths[index])
+    }
+
+    /// `SetArrangeWidthFromItemsInfo` (LinedFlowLayout.cpp:7312-7340).
+    fn set_arrange_width_from_items_info(&mut self, item_index: i32, arrange_width: f32) {
+        if let Some(index) = self.items_info_arrange_widths_index(item_index) {
+            self.s.items_info_arrange_widths[index] = arrange_width;
+        }
+    }
+
+    /// `SetItemRangeArrangeWidth` (LinedFlowLayout.cpp:7399-7422): the range's total width.
+    fn set_item_range_arrange_width(
+        &mut self,
+        begin_item_index: i32,
+        end_item_index: i32,
+        actual_line_height: f64,
+        average_aspect_ratio: f64,
+        scale_factor: f64,
+    ) -> f32 {
+        let mut total_arrange_width = 0.0f32;
+        for item_index in begin_item_index..=end_item_index {
+            let arrange_width =
+                self.get_arrange_width_from_items_info(item_index, actual_line_height, average_aspect_ratio, scale_factor);
+            self.set_arrange_width_from_items_info(item_index, arrange_width);
+            total_arrange_width += arrange_width;
+        }
+        total_arrange_width
+    }
+
+    /// `ComputeItemsLayoutFastPath` (LinedFlowLayout.cpp:1823-2057): one forward pass over every
+    /// item's supplied width, never touching an element. Returns the widest line.
+    fn compute_items_layout_fast_path(&mut self, available_width: f32, actual_line_height: f64) -> f32 {
+        let item_count = self.s.item_count;
+        self.s.items_info_arrange_widths = vec![-1.0; item_count.max(0) as usize];
+        // The current average stands in for ratios <= 0.
+        let average_aspect_ratio = self.get_average_aspect_ratio(available_width, actual_line_height);
+        for item_index in 0..item_count {
+            let arrange_width =
+                self.get_arrange_width_from_items_info(item_index, actual_line_height, average_aspect_ratio, 1.0);
+            self.set_arrange_width_from_items_info(item_index, arrange_width);
+        }
+
+        // Lines are allocated for 5 items each, growing by 25% as needed.
+        const ITEMS_PER_LINE_ALLOCATION: i32 = 5;
+        const LINE_COUNT_GROWTH_FACTOR: f64 = 1.25;
+        let mut allocated_line_count = item_count / ITEMS_PER_LINE_ALLOCATION + 1;
+        self.ensure_line_item_counts(allocated_line_count);
+
+        let min_item_spacing = self.min_item_spacing() as f32;
+        let items_are_stretched = LinedFlowLayout::items_stretch(self.layout) == ITEMS_STRETCH_FILL;
+        let mut line_index = -1i32;
+        let mut line_item_count = 0i32;
+        let mut line_width = 0.0f32;
+        let mut max_line_width = 0.0f32;
+        let grow = |allocated: i32| (allocated + 1).max((LINE_COUNT_GROWTH_FACTOR * f64::from(allocated)) as i32);
+
+        for item_index in 0..item_count {
+            let arrange_width = self.s.items_info_arrange_widths[item_index as usize];
+            let mut scale_factor = 1.0f64;
+            if line_width == 0.0 || line_width + min_item_spacing + arrange_width > available_width {
+                let mut cumulate = line_width != 0.0;
+                if cumulate {
+                    // The item goes beyond the available width: shrink the line to take it, or
+                    // start a new line, whichever distorts less.
+                    let shrink_scale_factor = self.compute_line_shrink_factor(
+                        true,
+                        item_index - line_item_count,
+                        line_item_count + 1,
+                        f64::from(line_width) + f64::from(min_item_spacing) + f64::from(arrange_width),
+                        f64::from(available_width),
+                        f64::from(line_item_count) * f64::from(min_item_spacing),
+                        actual_line_height,
+                        average_aspect_ratio,
+                    );
+                    let expand_scale_factor = self.compute_line_expand_factor(
+                        true,
+                        item_index - line_item_count,
+                        line_item_count,
+                        f64::from(line_width),
+                        f64::from(available_width),
+                        (f64::from(line_item_count) - 1.0) * f64::from(min_item_spacing),
+                        actual_line_height,
+                        average_aspect_ratio,
+                    );
+                    if expand_scale_factor - 1.0 < 1.0 - shrink_scale_factor || shrink_scale_factor == 0.0 {
+                        cumulate = false;
+                        if items_are_stretched {
+                            scale_factor = expand_scale_factor;
+                        }
+                    } else {
+                        scale_factor = shrink_scale_factor;
+                    }
+                }
+
+                if cumulate {
+                    line_width += min_item_spacing + arrange_width;
+                    line_item_count += 1;
+                } else {
+                    if line_index >= 0 && self.s.line_item_counts[line_index as usize] == 0 {
+                        self.s.line_item_counts[line_index as usize] = line_item_count;
+                        if line_index + 1 == allocated_line_count {
+                            allocated_line_count = grow(allocated_line_count);
+                            self.s.line_item_counts.resize(allocated_line_count as usize, 0);
+                        }
+                        if scale_factor == 1.0 {
+                            max_line_width = max_line_width.max(line_width);
+                        } else {
+                            let total_arrange_width = self.set_item_range_arrange_width(
+                                item_index - line_item_count,
+                                item_index - 1,
+                                actual_line_height,
+                                average_aspect_ratio,
+                                scale_factor,
+                            );
+                            max_line_width = max_line_width
+                                .max(total_arrange_width + (line_item_count - 1) as f32 * min_item_spacing);
+                        }
+                    }
+                    line_width = arrange_width;
+                    line_item_count = 1;
+                    line_index += 1;
+                }
+            } else {
+                line_width += min_item_spacing + arrange_width;
+                line_item_count += 1;
+            }
+
+            if line_width >= available_width {
+                self.s.line_item_counts[line_index as usize] = line_item_count;
+                if line_index + 1 == allocated_line_count {
+                    allocated_line_count = grow(allocated_line_count);
+                    self.s.line_item_counts.resize(allocated_line_count as usize, 0);
+                }
+                if line_item_count == 1 && line_width != available_width {
+                    // A single item wider than the line.
+                    scale_factor = self.compute_line_shrink_factor(
+                        true,
+                        item_index,
+                        1,
+                        f64::from(line_width),
+                        f64::from(available_width),
+                        0.0,
+                        actual_line_height,
+                        average_aspect_ratio,
+                    );
+                }
+                if scale_factor != 0.0 && scale_factor != 1.0 {
+                    let total_arrange_width = self.set_item_range_arrange_width(
+                        item_index - line_item_count + 1,
+                        item_index,
+                        actual_line_height,
+                        average_aspect_ratio,
+                        scale_factor,
+                    );
+                    max_line_width =
+                        max_line_width.max(total_arrange_width + (line_item_count - 1) as f32 * min_item_spacing);
+                } else {
+                    max_line_width = max_line_width.max(line_width);
+                }
+                line_width = 0.0;
+                line_item_count = 0;
+            }
+        }
+
+        if line_item_count > 0 && line_index >= 0 {
+            max_line_width = max_line_width.max(line_width);
+            self.s.line_item_counts[line_index as usize] = line_item_count;
+        }
+        self.s.line_item_counts.truncate((line_index + 1).max(0) as usize);
+        max_line_width
+    }
+
+    /// `MeasureConstrainedLinesFastPath` (LinedFlowLayout.cpp:5740-5883): (line count, widest
+    /// line, items info). A line count of -1 hands the gathered info to the regular path.
+    fn measure_constrained_lines_fast_path(
+        &mut self,
+        context: &Strong<DependencyObject>,
+        available_width: f32,
+        actual_line_height: f64,
+        mut force_layout_without_items_info_request: bool,
+    ) -> (i32, f32, ItemsInfo) {
+        let mut max_line_width = 0.0f32;
+        let mut unlock_items = false;
+        loop {
+            if self.fields.force_relayout.get()
+                || self.s.previous_available_width != available_width
+                || force_layout_without_items_info_request
+            {
+                if force_layout_without_items_info_request {
+                    // The regular path already got the info for the whole collection.
+                    force_layout_without_items_info_request = false;
+                } else {
+                    let (start, length) = self.get_items_info_requested_range(context, available_width, actual_line_height);
+                    let items_info = self.raise_items_info_requested(start, length);
+                    // Fall back to the regular path unless the info starts at item 0 and covers
+                    // the whole collection.
+                    if items_info.items_range_start_index != 0 || items_info.items_range_length < self.s.item_count {
+                        if self.s.items_info_first_index == -1 {
+                            reset_items_info_of(self.s);
+                        }
+                        return (-1, 0.0, items_info);
+                    }
+                    reset_items_info_of(self.s);
+                    self.s.items_info_min_width = if items_info.min_width < 0.0 { -1.0 } else { items_info.min_width };
+                    self.s.items_info_max_width = if items_info.max_width < 0.0 { -1.0 } else { items_info.max_width };
+                }
+
+                max_line_width = self.compute_items_layout_fast_path(available_width, actual_line_height);
+                // The supplied arrays are only read by ComputeItemsLayoutFastPath.
+                self.reset_items_info_for_fast_path();
+                self.fields.force_relayout.set(false);
+                unlock_items = true;
+            } else if !self.uses_fast_path_layout() {
+                return (-1, 0.0, EMPTY_ITEMS_INFO);
+            }
+
+            self.ensure_item_range_fast_path(context, actual_line_height);
+            if !self.fields.force_relayout.get() {
+                break;
+            }
+        }
+
+        if self.s.is_virtualizing_context {
+            if self.realized_count() > 0 {
+                let first = self.first_realized();
+                self.measure_item_range(actual_line_height, first, first + self.realized_count() - 1);
+            }
+            if max_line_width == 0.0 {
+                max_line_width = self.s.max_line_width;
+            }
+        } else {
+            let last = self.s.item_count - 1;
+            self.measure_item_range(actual_line_height, 0, last);
+        }
+
+        // The average for the next request; the likely incomplete last line does not count.
+        let line_count = self.s.line_item_counts.len() as i32;
+        let average_items_per_line = if line_count <= 1 {
+            f64::from(self.s.item_count)
+        } else {
+            (f64::from(self.s.item_count) - f64::from(self.s.line_item_counts[line_count as usize - 1]))
+                / (f64::from(line_count) - 1.0)
+        };
+        self.set_average_items_per_line((average_items_per_line, average_items_per_line), false);
+        if unlock_items {
+            self.unlock_items();
+        }
+        (line_count, max_line_width, EMPTY_ITEMS_INFO)
+    }
+
+    /// `GetItemsInfoRequestedRange` (LinedFlowLayout.cpp:3927-4076): the items around the
+    /// realization rect worth 5 viewports, estimated from the average items per line.
+    fn get_items_info_requested_range(
+        &self,
+        context: &Strong<DependencyObject>,
+        available_width: f32,
+        actual_line_height: f64,
+    ) -> (i32, i32) {
+        let item_count = self.s.item_count;
+        if !self.s.is_virtualizing_context {
+            // Non-virtualizing: the whole collection.
+            return (0, item_count);
+        }
+        let realization_rect = Vlc::realization_rect(context);
+        let near_realization_rect = self.get_rounded_float(realization_rect.y);
+        let far_realization_rect = near_realization_rect + realization_rect.height;
+        let line_spacing = self.line_spacing();
+        let sized_items_rect_height = self.get_sized_items_rect_height(context, actual_line_height, line_spacing);
+        let deficit = (sized_items_rect_height - far_realization_rect + near_realization_rect).max(0.0);
+        let mut near_sized_items_rect = near_realization_rect - deficit / 2.0;
+        let mut far_sized_items_rect = far_realization_rect + deficit / 2.0;
+
+        let min_item_spacing = self.min_item_spacing();
+        // A recorded average, or square items for a first rough estimate (at least one per line,
+        // as GetLineIndexFromAverageItemsPerLine asserts).
+        let average_items_per_line = if self.s.average_items_per_line.1 == 0.0 {
+            ((f64::from(available_width) + min_item_spacing) / (actual_line_height + min_item_spacing)).max(1.0)
+        } else {
+            self.s.average_items_per_line.1
+        };
+        let line_count = self.get_line_count(average_items_per_line);
+        let new_recommended_anchor_index = Vlc::recommended_anchor_index(context);
+        let mut sized_items_rect_height = far_sized_items_rect - near_sized_items_rect;
+
+        if self.s.anchor_index != -1 || new_recommended_anchor_index != -1 {
+            let anchor = if new_recommended_anchor_index == -1 { self.s.anchor_index } else { new_recommended_anchor_index };
+            let anchor_line_index = (f64::from(anchor) / average_items_per_line) as i32;
+            let anchor_line_near_edge = (f64::from(anchor_line_index) * (actual_line_height + line_spacing)) as f32;
+            if f64::from(anchor_line_near_edge) - 2.0 * actual_line_height - line_spacing <= f64::from(near_sized_items_rect)
+                || f64::from(anchor_line_near_edge) + actual_line_height + line_spacing >= f64::from(far_sized_items_rect)
+            {
+                // Size the anchor: a non-inflated rect centred on its anticipated line.
+                let anchor_line_middle = (f64::from(anchor_line_near_edge) + actual_line_height / 2.0) as f32;
+                sized_items_rect_height = far_realization_rect - near_realization_rect;
+                near_sized_items_rect = self.get_rounded_float(anchor_line_middle - sized_items_rect_height / 2.0);
+                far_sized_items_rect = near_sized_items_rect + sized_items_rect_height;
+            }
+        }
+
+        let lines_spacing = if line_count == 0 { 0.0 } else { (f64::from(line_count) - 1.0) * line_spacing };
+        let lines_height = f64::from(line_count) * actual_line_height + lines_spacing;
+        let scroll_viewport = f64::from(Vlc::visible_rect(context).height);
+        let scrollable_size = (lines_height - scroll_viewport).max(0.0);
+        if near_sized_items_rect < 0.0 {
+            sized_items_rect_height += near_sized_items_rect;
+            near_sized_items_rect = 0.0;
+        }
+        if f64::from(far_sized_items_rect) > lines_height {
+            sized_items_rect_height += (lines_height - f64::from(far_sized_items_rect)) as f32;
+            far_sized_items_rect = lines_height as f32;
+        }
+        let sized_height = f64::from(sized_items_rect_height);
+        let mut clamped_near = scrollable_size.min(f64::from(near_sized_items_rect));
+        let clamped_far = (clamped_near + sized_height).max(f64::from(far_sized_items_rect)).min(lines_height);
+        clamped_near = (clamped_far - sized_height).min(clamped_near).max(0.0);
+
+        let (first_sized_line_index, last_sized_line_index) = match self.get_first_and_last_displayed_line_indexes(
+            clamped_far - clamped_near,
+            clamped_near,
+            line_spacing,
+            actual_line_height,
+            line_count,
+        ) {
+            // WinUI asserts a non-empty range; an empty one (a zero-height viewport) requests
+            // every line.
+            (-1, _) => (0, line_count - 1),
+            range => range,
+        };
+        let new_first = 0.max((f64::from(first_sized_line_index) * average_items_per_line) as i32 - 1).min(item_count - 1);
+        let new_last = (item_count - 1)
+            .min((f64::from(last_sized_line_index + 1) * average_items_per_line) as i32)
+            .max(new_first);
+        (new_first, new_last - new_first + 1)
+    }
+
+    /// `GetRealizedItemsFromSizedItems` (LinedFlowLayout.cpp:5045-5085): (unrealized near item
+    /// count, realized item count) when the items info sizes items without realising them.
+    fn get_realized_items_from_sized_items(&self, realized_line_count: i32, line_count: i32) -> (i32, i32) {
+        let s = &*self.s;
+        let average = s.average_items_per_line.1;
+        let unrealized_near_item_count = ((f64::from(s.unrealized_near_line_count) * average).round() as i32)
+            .min(s.item_count - 1)
+            .max(s.unrealized_near_line_count)
+            .max(s.first_sized_item_index);
+        let realized_item_count = if s.unrealized_near_line_count + realized_line_count == line_count {
+            s.item_count - unrealized_near_item_count
+        } else {
+            (f64::from(realized_line_count) * average).round() as i32
+        };
+        let realized_item_count = realized_item_count
+            .max(1)
+            .max(realized_line_count)
+            .min(s.last_sized_item_index - unrealized_near_item_count + 1);
+        (unrealized_near_item_count, realized_item_count)
+    }
+
+    /// `GetFirstItemIndexInLineIndex` (LinedFlowLayout.cpp:3813-3827).
+    fn get_first_item_index_in_line_index(&self, line_vector_index: i32) -> i32 {
+        self.s.line_item_counts.iter().take(line_vector_index.max(0) as usize).sum()
+    }
+
+    /// `GetLastItemIndexInLineIndex` (LinedFlowLayout.cpp:4706-4715).
+    fn get_last_item_index_in_line_index(&self, line_vector_index: i32) -> i32 {
+        self.get_first_item_index_in_line_index(line_vector_index)
+            + self.s.line_item_counts.get(line_vector_index.max(0) as usize).copied().unwrap_or(0)
+            - 1
+    }
+
+    /// `GetLineIndex(itemIndex, usesFastPathLayout = true)` (LinedFlowLayout.cpp:4753-4762):
+    /// walks the complete line vector; an index past the last line maps to the last line.
+    fn get_line_index_fast_path(&self, item_index: i32) -> i32 {
+        let mut line_index = 0usize;
+        let mut line_item_counts = 0;
+        while let Some(&count) = self.s.line_item_counts.get(line_index) {
+            if line_item_counts + count > item_index || line_index + 1 == self.s.line_item_counts.len() {
+                break;
+            }
+            line_item_counts += count;
+            line_index += 1;
+        }
+        line_index as i32
+    }
+
+    /// `EnsureItemRange` (LinedFlowLayout.cpp:2997-3052): realises without measuring.
+    fn ensure_item_range(&mut self, forward: bool, begin_realized_item_index: i32, end_realized_item_index: i32) {
+        if (forward && begin_realized_item_index > end_realized_item_index)
+            || (!forward && begin_realized_item_index < end_realized_item_index)
+        {
+            return;
+        }
+        let mut realized_new_element = false;
+        let mut realized_item_index = begin_realized_item_index;
+        loop {
+            if !self.realized(realized_item_index) {
+                self.s.element_manager.ensure_element_realized(forward, realized_item_index);
+                realized_new_element = true;
+            }
+            if realized_item_index == end_realized_item_index {
+                break;
+            }
+            realized_item_index += if forward { 1 } else { -1 };
+        }
+        if realized_new_element && !self.uses_arrange_width_info() {
+            self.invalidate_measure_timer_start(0);
+        }
+    }
+
+    /// `EnsureItemRangeFastPath` (LinedFlowLayout.cpp:3055-3333): realises exactly the items of
+    /// the lines crossing the realization rect.
+    fn ensure_item_range_fast_path(&mut self, context: &Strong<DependencyObject>, actual_line_height: f64) {
+        let new_recommended_anchor_index = Vlc::recommended_anchor_index(context);
+        let item_count = self.s.item_count;
+        let mut new_first_realized_item_index = 0;
+        let mut new_last_realized_item_index;
+
+        if self.s.is_virtualizing_context {
+            let realization_rect = Vlc::realization_rect(context);
+            let realization_rect_height = realization_rect.height;
+            if realization_rect_height == 0.0 {
+                return;
+            }
+            let line_count = self.s.line_item_counts.len() as i32;
+            let line_spacing = self.line_spacing();
+            let realized_lines = |engine: &Self, near: f32| match engine.get_first_and_last_displayed_line_indexes(
+                f64::from(realization_rect_height),
+                f64::from(near),
+                line_spacing,
+                actual_line_height,
+                line_count,
+            ) {
+                (-1, _) => (0, 0),
+                range => range,
+            };
+            let mut near_realization_rect = self.get_rounded_float(realization_rect.y);
+            let (mut first_realized_line_index, mut last_realized_line_index) = realized_lines(self, near_realization_rect);
+            new_first_realized_item_index = self.get_first_item_index_in_line_index(first_realized_line_index);
+            new_last_realized_item_index = self.get_last_item_index_in_line_index(last_realized_line_index);
+
+            let mut centered_around_anchor = false;
+            if self.s.anchor_index != -1 || new_recommended_anchor_index != -1 {
+                let anchor = if new_recommended_anchor_index == -1 { self.s.anchor_index } else { new_recommended_anchor_index };
+                let anchor_line_index = self.get_line_index_fast_path(anchor);
+                if anchor_line_index < first_realized_line_index || anchor_line_index > last_realized_line_index {
+                    // The anchor line is disconnected: centre the realization window on it.
+                    let anchor_line_near_edge = (f64::from(anchor_line_index) * (actual_line_height + line_spacing)) as f32;
+                    let anchor_line_middle = (f64::from(anchor_line_near_edge) + actual_line_height / 2.0) as f32;
+                    near_realization_rect = self.get_rounded_float(anchor_line_middle - realization_rect_height / 2.0);
+                    centered_around_anchor = true;
+                    if new_recommended_anchor_index == -1 {
+                        self.s.anchor_index_retention_countdown -= 1;
+                        if self.s.anchor_index_retention_countdown <= 0 {
+                            self.s.anchor_index = -1;
+                        }
+                    } else {
+                        self.s.anchor_index_retention_countdown = MAX_ANCHOR_INDEX_RETENTION_COUNT;
+                        self.s.anchor_index = new_recommended_anchor_index;
+                    }
+                    // Keep measuring until the retention countdown reaches 0.
+                    self.invalidate_measure_async();
+                }
+            }
+
+            if centered_around_anchor {
+                (first_realized_line_index, last_realized_line_index) = realized_lines(self, near_realization_rect);
+                new_first_realized_item_index = self.get_first_item_index_in_line_index(first_realized_line_index);
+                new_last_realized_item_index = self.get_last_item_index_in_line_index(last_realized_line_index);
+            } else {
+                self.s.anchor_index = -1;
+            }
+        } else {
+            // Non-virtualizing: every item is realised.
+            new_last_realized_item_index = item_count - 1;
+        }
+        new_last_realized_item_index = new_last_realized_item_index.clamp(new_first_realized_item_index, item_count - 1);
+
+        let new_realized_item_count = new_last_realized_item_index - new_first_realized_item_index + 1;
+        let old_first_realized_item_index = self.first_realized();
+        let old_last_realized_item_index =
+            if old_first_realized_item_index == -1 { -1 } else { old_first_realized_item_index + self.realized_count() - 1 };
+
+        // Discard the first realised items fallen off the realization window.
+        if old_first_realized_item_index != -1 && old_first_realized_item_index < new_first_realized_item_index {
+            let start = new_first_realized_item_index.min(old_first_realized_item_index + self.realized_count()) - 1;
+            self.s.element_manager.discard_elements_outside_window(false, start);
+        }
+
+        let mut first_still_realized_item_index = -1;
+        let mut last_still_realized_item_index = -1;
+        if old_first_realized_item_index != -1 && old_last_realized_item_index != -1 {
+            if new_first_realized_item_index >= old_first_realized_item_index
+                && new_first_realized_item_index <= old_last_realized_item_index
+            {
+                first_still_realized_item_index = new_first_realized_item_index;
+                last_still_realized_item_index = old_last_realized_item_index.min(new_last_realized_item_index);
+            } else if new_last_realized_item_index >= old_first_realized_item_index
+                && new_last_realized_item_index <= old_last_realized_item_index
+            {
+                last_still_realized_item_index = new_last_realized_item_index;
+                first_still_realized_item_index = old_first_realized_item_index.max(new_first_realized_item_index);
+            }
+        }
+
+        let end = new_first_realized_item_index + new_realized_item_count - 1;
+        if self.first_realized() != -1 && new_first_realized_item_index < self.first_realized() {
+            // Items before the old first realised item.
+            self.ensure_item_range(false, (old_first_realized_item_index - 1).min(end), new_first_realized_item_index);
+            if first_still_realized_item_index != -1 {
+                if first_still_realized_item_index > 0 && old_first_realized_item_index < first_still_realized_item_index {
+                    self.ensure_item_range(true, old_first_realized_item_index, first_still_realized_item_index - 1);
+                }
+                if last_still_realized_item_index < end {
+                    self.ensure_item_range(true, last_still_realized_item_index + 1, end);
+                }
+            } else if end >= old_first_realized_item_index {
+                self.ensure_item_range(true, old_first_realized_item_index, end);
+            }
+        } else if first_still_realized_item_index != -1 {
+            if first_still_realized_item_index > 0 && new_first_realized_item_index < first_still_realized_item_index {
+                self.ensure_item_range(true, new_first_realized_item_index, first_still_realized_item_index - 1);
+            }
+            if last_still_realized_item_index < end {
+                self.ensure_item_range(true, last_still_realized_item_index + 1, end);
+            }
+        } else {
+            self.ensure_item_range(true, new_first_realized_item_index, end);
+        }
+
+        // Discard the last realised items fallen off the realization window.
+        if old_last_realized_item_index != -1 && old_last_realized_item_index > new_last_realized_item_index {
+            self.s.element_manager.discard_elements_outside_window(true, new_last_realized_item_index + 1);
+        }
+    }
+
+    /// `MeasureItemRange` (LinedFlowLayout.cpp:6857-6903): measures realised items with their
+    /// final `m_itemsInfoArrangeWidths` width.
+    fn measure_item_range(&mut self, actual_line_height: f64, begin_realized_item_index: i32, end_realized_item_index: i32) {
+        for realized_item_index in begin_realized_item_index..=end_realized_item_index {
+            if !self.realized(realized_item_index) {
+                continue;
+            }
+            let Some(element) = self.realized_element(realized_item_index) else {
+                continue;
+            };
+            if let Some(arrange_width) = self.items_info_arrange_width(realized_item_index)
+                && arrange_width >= 0.0
+            {
+                UIElement::measure(&element, size(arrange_width, actual_line_height as f32));
+            }
+        }
+    }
+
     /// `MeasureOverride` (LinedFlowLayout.cpp:250-504). With no `ItemsInfoRequested` handler
     /// the regular path runs directly.
     fn measure_override(&mut self, context: &Strong<DependencyObject>, available_size: SizeF) -> SizeF {
@@ -659,7 +1622,7 @@ impl Engine<'_> {
             self.s.measure_countdown -= 1;
         }
 
-        self.update_actual_line_height(context, available_size);
+        let actual_line_height_changed = self.update_actual_line_height(context, available_size);
         let actual_line_height = self.actual_line_height();
         let mut desired_width = 0.0f32;
         let mut lines_spacing = 0.0f64;
@@ -671,11 +1634,51 @@ impl Engine<'_> {
                 desired_width = self.measure_unconstrained_line(context);
                 line_count = 1;
             } else {
-                if self.uses_arrange_width_info() {
-                    self.s.items_info_arrange_widths.clear();
+                // With no ItemsInfoRequested handler the fast path is not even attempted.
+                if has_handler(self.layout, EventIndex(EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED)) {
+                    if actual_line_height_changed && !self.fields.force_relayout.get() {
+                        // A new line height needs a complete fast-path re-layout, with a new
+                        // ItemsInfoRequested since the arrays were reset after the last one.
+                        self.fields.force_relayout.set(true);
+                    }
+                    let (fast_line_count, fast_max_line_width, items_info) =
+                        self.measure_constrained_lines_fast_path(context, available_width, actual_line_height, false);
+                    line_count = fast_line_count;
+                    if line_count == -1 {
+                        // The info gathered by the fast path attempt often serves the regular
+                        // path without a new request.
+                        line_count = self.measure_constrained_lines_regular_path(
+                            context,
+                            items_info,
+                            available_width,
+                            actual_line_height,
+                        );
+                        if line_count == -1 {
+                            // The regular path got info for the whole collection: switch.
+                            let (fast_line_count, fast_max_line_width, _) =
+                                self.measure_constrained_lines_fast_path(context, available_width, actual_line_height, true);
+                            line_count = fast_line_count.max(0);
+                            self.s.max_line_width = fast_max_line_width;
+                        } else {
+                            self.s.max_line_width = self.get_lines_desired_width();
+                        }
+                    } else {
+                        self.s.max_line_width = fast_max_line_width;
+                        self.exit_regular_path();
+                    }
+                } else {
+                    if self.uses_arrange_width_info() {
+                        // A prior fast path whose handler was removed.
+                        self.s.items_info_arrange_widths.clear();
+                    }
+                    line_count = self.measure_constrained_lines_regular_path(
+                        context,
+                        EMPTY_ITEMS_INFO,
+                        available_width,
+                        actual_line_height,
+                    );
+                    self.s.max_line_width = self.get_lines_desired_width();
                 }
-                line_count = self.measure_constrained_lines_regular_path(context, available_width, actual_line_height);
-                self.s.max_line_width = self.get_lines_desired_width();
 
                 desired_width = available_width;
                 let desired_extra_width = self.s.max_line_width - available_width;
@@ -745,6 +1748,7 @@ impl Engine<'_> {
             return;
         }
 
+        let uses_arrange_width_info = self.uses_arrange_width_info();
         let rounding = self.s.rounding_scale_factor;
         let last_sized_line_vector_index = self.s.line_item_counts.len() as i32 - 1;
         let mut sized_item_index = first_item_in_fully_realized_line;
@@ -755,8 +1759,11 @@ impl Engine<'_> {
             let mut cumulated_offset = 0.0f32;
             let mut item_spacing = min_item_spacing;
             let line_items_count = self.s.line_item_counts[sized_line_vector_index as usize];
-            let line_arrange_width =
-                self.get_items_range_arrange_width(sized_item_index, sized_item_index + line_items_count - 1);
+            let line_arrange_width = self.get_items_range_arrange_width(
+                sized_item_index,
+                sized_item_index + line_items_count - 1,
+                uses_arrange_width_info,
+            );
             let line_extra_available_width = f64::from(self.s.previous_available_width)
                 - f64::from(line_arrange_width)
                 - f64::from(item_spacing) * (f64::from(line_items_count) - 1.0);
@@ -811,7 +1818,12 @@ impl Engine<'_> {
                     return;
                 }
                 if let Some(element) = self.realized_element(sized_item_index) {
-                    let arrange_width = desired(&element).width;
+                    // The supplied info wins over a DesiredSize whose content failed to load.
+                    let arrange_width = if uses_arrange_width_info {
+                        self.items_info_arrange_width(sized_item_index).unwrap_or(0.0)
+                    } else {
+                        desired(&element).width
+                    };
                     let element_rect = RectF {
                         x: cumulated_offset,
                         y: (f64::from(line_index) * (actual_line_height + line_spacing)) as f32,
@@ -880,11 +1892,19 @@ impl Engine<'_> {
         (sized_line_index, sized_item_index)
     }
 
-    /// `GetItemsRangeArrangeWidth` (LinedFlowLayout.cpp:4670-4703), desired widths.
-    fn get_items_range_arrange_width(&mut self, begin_sized_item_index: i32, end_sized_item_index: i32) -> f32 {
+    /// `GetItemsRangeArrangeWidth` (LinedFlowLayout.cpp:4670-4703).
+    fn get_items_range_arrange_width(
+        &mut self,
+        begin_sized_item_index: i32,
+        end_sized_item_index: i32,
+        uses_arrange_width_info: bool,
+    ) -> f32 {
         let mut cumulated_arrange_width = 0.0f32;
         for sized_item_index in begin_sized_item_index..=end_sized_item_index {
-            if self.realized(sized_item_index)
+            if uses_arrange_width_info {
+                // The supplied info, consistent with ArrangeConstrainedLines.
+                cumulated_arrange_width += self.items_info_arrange_width(sized_item_index).unwrap_or(0.0);
+            } else if self.realized(sized_item_index)
                 && let Some(element) = self.realized_element(sized_item_index)
             {
                 cumulated_arrange_width += desired(&element).width;
@@ -893,15 +1913,22 @@ impl Engine<'_> {
         cumulated_arrange_width
     }
 
-    /// `GetLinesDesiredWidth` (LinedFlowLayout.cpp:4829-4893): the widest frozen line.
+    /// `GetLinesDesiredWidth` (LinedFlowLayout.cpp:4829-4893): the widest sized line with items
+    /// info, else the widest frozen line.
     fn get_lines_desired_width(&mut self) -> f32 {
         if self.s.first_frozen_line_index == -1 {
             return 0.0;
         }
+        // With items info the sized lines count, otherwise only the frozen ones.
+        let uses_arrange_width_info = self.uses_arrange_width_info();
         let min_item_spacing = self.min_item_spacing() as f32;
-        let mut item_index = self.s.first_frozen_item_index;
+        let (first_line_index, last_line_index, mut item_index) = if uses_arrange_width_info {
+            (self.s.first_sized_line_index, self.s.last_sized_line_index, self.s.first_sized_item_index)
+        } else {
+            (self.s.first_frozen_line_index, self.s.last_frozen_line_index, self.s.first_frozen_item_index)
+        };
         let mut max_line_width = 0.0f32;
-        for line_index in self.s.first_frozen_line_index..=self.s.last_frozen_line_index {
+        for line_index in first_line_index..=last_line_index {
             let line_items_count = self
                 .s
                 .line_item_counts
@@ -910,7 +1937,9 @@ impl Engine<'_> {
                 .unwrap_or(0);
             let mut line_width = 0.0f32;
             for line_item_index in 0..line_items_count {
-                let item_width = if self.realized(item_index) {
+                let item_width = if uses_arrange_width_info {
+                    self.items_info_arrange_width(item_index).unwrap_or(0.0)
+                } else if self.realized(item_index) {
                     self.realized_element(item_index).map_or(0.0, |element| desired(&element).width)
                 } else {
                     0.0
@@ -1026,7 +2055,8 @@ impl Engine<'_> {
                     && self.realized(0)
                     && let Some(element) = self.realized_element(0)
                 {
-                    let size = self.get_desired_size_for_available_size(&element, available_size, old_actual_line_height);
+                    let size =
+                        self.get_desired_size_for_available_size(0, &element, available_size, old_actual_line_height);
                     desired_height = size.height;
                     if desired_height != -1.0 {
                         new_actual_line_height = f64::from(desired_height);
@@ -1058,12 +2088,19 @@ impl Engine<'_> {
     /// `available_size`, then restores the recorded width; (-1, -1) with nothing recorded.
     fn get_desired_size_for_available_size(
         &self,
+        item_index: i32,
         element: &Strong<DependencyObject>,
         available_size: SizeF,
         actual_line_height_to_restore: f64,
     ) -> SizeF {
         let mut measure_width_to_restore = 0.0f32;
-        if let (Some(available), Some(desired_widths)) =
+        if let Some(arrange_width) = self.items_info_arrange_width(item_index) {
+            if arrange_width < 0.0 {
+                // No arrange width recorded yet: the measure could not be undone.
+                return size(-1.0, -1.0);
+            }
+            measure_width_to_restore = arrange_width;
+        } else if let (Some(available), Some(desired_widths)) =
             (self.s.element_available_widths.as_ref(), self.s.element_desired_widths.as_ref())
         {
             let key = key_of(element);
@@ -1215,10 +2252,13 @@ impl Engine<'_> {
         self.s.line_item_counts.iter().sum()
     }
 
-    /// `MeasureConstrainedLinesRegularPath` (LinedFlowLayout.cpp:6029-6255): the line count.
+    /// `MeasureConstrainedLinesRegularPath` (LinedFlowLayout.cpp:6026-6252): the line count, or
+    /// -1 when the `ItemsInfoRequested` handler covered the whole collection and the fast path
+    /// must be engaged.
     fn measure_constrained_lines_regular_path(
         &mut self,
         context: &Strong<DependencyObject>,
+        items_info: ItemsInfo,
         available_width: f32,
         actual_line_height: f64,
     ) -> i32 {
@@ -1316,6 +2356,7 @@ impl Engine<'_> {
                 line_count = self.measure_constrained_lines(
                     context,
                     &processed,
+                    items_info,
                     force_relayout,
                     available_width,
                     near_realization_rect,
@@ -1325,6 +2366,10 @@ impl Engine<'_> {
                     actual_line_height,
                     &mut new_average,
                 );
+                if line_count == -1 {
+                    // Ratios for the entire collection: the fast path takes over.
+                    return -1;
+                }
 
                 if new_average.1 == self.s.average_items_per_line.1 {
                     // Guaranteed to end the loop: a value is never processed twice.
@@ -1365,6 +2410,8 @@ impl Engine<'_> {
                 break;
             }
         }
+        // Clear the arrays collected from the ItemsInfoRequested handler.
+        self.reset_items_info_for_fast_path();
         line_count
     }
 
@@ -1374,6 +2421,7 @@ impl Engine<'_> {
         &mut self,
         context: &Strong<DependencyObject>,
         average_items_per_line_processed: &[f64],
+        items_info: ItemsInfo,
         force_relayout: bool,
         available_width: f32,
         near_realization_rect: f32,
@@ -1426,6 +2474,12 @@ impl Engine<'_> {
         let old_last_sized_item_index = self.s.last_sized_item_index;
         let old_first_sized_line_index = self.s.first_sized_line_index;
         let old_last_sized_line_index = self.s.last_sized_line_index;
+        let old_first_items_info_index = self.s.items_info_first_index;
+        let old_last_items_info_index = if old_first_items_info_index == -1 {
+            -1
+        } else {
+            old_first_items_info_index + self.s.items_info_desired_aspect_ratios.len() as i32 - 1
+        };
 
         self.s.first_sized_line_index = self.s.unsized_near_line_count;
         self.s.last_sized_line_index = self.s.unsized_near_line_count + sized_line_count - 1;
@@ -1555,14 +2609,22 @@ impl Engine<'_> {
 
         self.ensure_and_resize_item_aspect_ratios(scroll_viewport, actual_line_height, line_spacing);
 
-        // `UpdateItemsInfo`: with no ItemsInfoRequested handler no info is gathered (07-37).
-        if self.s.is_virtualizing_context {
-            reset_items_info_of(self.s);
+        if self.s.is_virtualizing_context
+            && self.update_items_info(items_info, old_first_items_info_index, old_last_items_info_index)
+        {
+            // Ratios for the entire collection: leave the regular path for the fast one.
+            self.exit_regular_path();
+            return -1;
         }
 
-        // No items info: every sized item is realised.
-        let unrealized_near_item_count = unsized_near_item_count;
-        let realized_item_count = sized_item_count;
+        let (unrealized_near_item_count, realized_item_count) = if !self.s.is_virtualizing_context
+            || (self.s.items_info_desired_aspect_ratios.len() as i32) < sized_item_count
+        {
+            // No info for every sized item (or no virtualization): realise all the sized items.
+            (unsized_near_item_count, sized_item_count)
+        } else {
+            self.get_realized_items_from_sized_items(realized_line_count, line_count)
+        };
 
         if first_still_sized_line_index != -1 {
             let new_first = unrealized_near_item_count;
@@ -1703,7 +2765,9 @@ impl Engine<'_> {
                 realized_new_element = true;
                 is_element_newly_realized = true;
             }
-            if self.realized(realized_item_index)
+            // With items info the items are only realised: their widths come from the info.
+            if self.s.items_info_first_index == -1
+                && self.realized(realized_item_index)
                 && let Some(element) = self.realized_element(realized_item_index)
             {
                 let key = key_of(&element);
@@ -1820,7 +2884,10 @@ impl Engine<'_> {
                 [first_still_sized_item_index, last_still_sized_item_index],
             );
 
-        if !force_relayout
+        if !force_relayout && self.s.items_info_first_index != -1 {
+            // Items info: measure the realised items with their computed arrange widths.
+            self.measure_item_range(actual_line_height, first_realized_item_index, last_realized_item_index);
+        } else if !force_relayout
             && let (Some(old_desired), Some(old_available)) =
                 (old_element_desired_widths.as_ref(), old_element_available_widths.as_ref())
         {
@@ -2168,6 +3235,7 @@ impl Engine<'_> {
 
         let request = LayoutRequest {
             scroll_viewport,
+            average_aspect_ratio,
             available_width: available,
             line_spacing,
             actual_line_height,
@@ -2381,11 +3449,29 @@ impl Engine<'_> {
 
         let mut sized_item_index = begin_sized_item_index;
         loop {
-            let item_width = if self.realized(sized_item_index) {
-                self.realized_element(sized_item_index)
-                    .map_or(0.0, |element| f64::from(desired(&element).width))
+            let item_width = if self.s.items_info_first_index == -1 {
+                if self.realized(sized_item_index) {
+                    self.realized_element(sized_item_index)
+                        .map_or(0.0, |element| f64::from(desired(&element).width))
+                } else {
+                    0.0
+                }
             } else {
-                0.0
+                // The width the items info gives the item.
+                let mut desired_aspect_ratio = self.get_desired_aspect_ratio_from_items_info(sized_item_index, false);
+                if desired_aspect_ratio <= 0.0 {
+                    desired_aspect_ratio = request.average_aspect_ratio;
+                }
+                let mut item_width = desired_aspect_ratio * request.actual_line_height;
+                let desired_min_width = self.get_min_width_from_items_info(sized_item_index);
+                if desired_min_width >= 0.0 {
+                    item_width = item_width.max(desired_min_width);
+                }
+                let desired_max_width = self.get_max_width_from_items_info(sized_item_index);
+                if desired_max_width >= 0.0 {
+                    item_width = item_width.min(desired_max_width);
+                }
+                item_width
             };
             let internal_locked_line_index = internal_locked_item_indexes.get(&sized_item_index).copied();
             let is_internal_locked_item = internal_locked_line_index.is_some();
@@ -2654,6 +3740,7 @@ impl Engine<'_> {
                         line_items_width,
                         available_width,
                         min_item_spacings,
+                        actual_line_height,
                         average_aspect_ratio,
                     );
                 } else if (!forward || line_vector_index < stretch_limit)
@@ -2674,7 +3761,21 @@ impl Engine<'_> {
             }
 
             for _ in 0..line_items_count {
-                if self.realized(sized_item_index)
+                if self.s.items_info_first_index != -1 {
+                    // Partial items info: the arrange width comes from the info, scaled.
+                    let arrange_width = self.get_arrange_width_from_items_info(
+                        sized_item_index,
+                        actual_line_height,
+                        average_aspect_ratio,
+                        scale_factor,
+                    );
+                    self.set_arrange_width_from_items_info(sized_item_index, arrange_width);
+                    if self.realized(sized_item_index)
+                        && let Some(element) = self.realized_element(sized_item_index)
+                    {
+                        UIElement::measure(&element, size(arrange_width, actual_line_height as f32));
+                    }
+                } else if self.realized(sized_item_index)
                     && let Some(element) = self.realized_element(sized_item_index)
                 {
                     if scale_factor != 1.0 {
@@ -2715,8 +3816,9 @@ impl Engine<'_> {
         available_width: f64,
         min_item_spacings: f64,
         actual_line_height: f64,
-        _average_aspect_ratio: f64,
+        average_aspect_ratio: f64,
     ) -> f64 {
+        let uses_fast_path_layout = self.uses_fast_path_layout();
         let mut available_width = available_width - min_item_spacings;
         let mut line_items_width = line_items_width - min_item_spacings;
         let mut ignored: Vec<i32> = Vec::new();
@@ -2731,17 +3833,35 @@ impl Engine<'_> {
                     let mut min_width = 0.0;
                     let mut max_width = f64::INFINITY;
                     let mut desired_width = 0.0;
-                    let element = if self.realized(sized_item_index_tmp) {
-                        self.realized_element(sized_item_index_tmp)
+                    let mut element = None;
+                    if !uses_fast_path_layout && self.s.items_info_first_index == -1 {
+                        element = if self.realized(sized_item_index_tmp) {
+                            self.realized_element(sized_item_index_tmp)
+                        } else {
+                            None
+                        };
+                        if let Some(element) = element.as_ref()
+                            && let Some(min) = min_width_of(element)
+                        {
+                            min_width = min;
+                            max_width = max_width_of(element);
+                            desired_width = f64::from(desired(element).width);
+                        }
                     } else {
-                        None
-                    };
-                    if let Some(element) = element.as_ref()
-                        && let Some(min) = min_width_of(element)
-                    {
-                        min_width = min;
-                        max_width = max_width_of(element);
-                        desired_width = f64::from(desired(element).width);
+                        let (min, max, width) = self.items_info_width_limits(
+                            sized_item_index_tmp,
+                            uses_fast_path_layout,
+                            actual_line_height,
+                            average_aspect_ratio,
+                            true,
+                        );
+                        if let Some(min) = min {
+                            min_width = min;
+                        }
+                        if let Some(max) = max {
+                            max_width = max;
+                        }
+                        desired_width = width;
                     }
                     if max_width < desired_width * scale_factor {
                         available_width = (available_width - max_width).max(0.0);
@@ -2750,14 +3870,19 @@ impl Engine<'_> {
                         larger_scale_factor_needed = true;
                         break;
                     }
+                    // Only elements measured without items info can stick to their MinWidth.
                     if let Some(element) = element.as_ref()
                         && (scale_factor - 1.0) * min_width > 1.0 / rounding
                         && (min_width - desired_width).abs() <= 1.0 / rounding
                     {
                         let scaled_available_size =
                             size((desired_width * scale_factor) as f32, actual_line_height as f32);
-                        let scaled_desired_size =
-                            self.get_desired_size_for_available_size(element, scaled_available_size, actual_line_height);
+                        let scaled_desired_size = self.get_desired_size_for_available_size(
+                            sized_item_index_tmp,
+                            element,
+                            scaled_available_size,
+                            actual_line_height,
+                        );
                         if scaled_desired_size.width != -1.0
                             && (min_width - f64::from(scaled_desired_size.width)).abs() <= 1.0 / rounding
                         {
@@ -2779,6 +3904,43 @@ impl Engine<'_> {
         scale_factor
     }
 
+    /// The items-info branch shared by `ComputeLineExpandFactor` and `ComputeLineShrinkFactor`:
+    /// (min width, max width, desired width) from the supplied ratio, the average standing in
+    /// for a placeholder. The expand factor applies the minimum first, the shrink factor the
+    /// maximum first, as upstream does.
+    fn items_info_width_limits(
+        &self,
+        item_index: i32,
+        uses_fast_path_layout: bool,
+        actual_line_height: f64,
+        average_aspect_ratio: f64,
+        min_first: bool,
+    ) -> (Option<f64>, Option<f64>, f64) {
+        let mut desired_aspect_ratio = self.get_desired_aspect_ratio_from_items_info(item_index, uses_fast_path_layout);
+        if desired_aspect_ratio <= 0.0 {
+            desired_aspect_ratio = average_aspect_ratio;
+        }
+        let mut desired_width = desired_aspect_ratio * actual_line_height;
+        let min_width = Some(self.get_min_width_from_items_info(item_index)).filter(|&width| width >= 0.0);
+        let max_width = Some(self.get_max_width_from_items_info(item_index)).filter(|&width| width >= 0.0);
+        if min_first {
+            if let Some(min) = min_width {
+                desired_width = desired_width.max(min);
+            }
+            if let Some(max) = max_width {
+                desired_width = desired_width.min(max);
+            }
+        } else {
+            if let Some(max) = max_width {
+                desired_width = desired_width.min(max);
+            }
+            if let Some(min) = min_width {
+                desired_width = desired_width.max(min);
+            }
+        }
+        (min_width, max_width, desired_width)
+    }
+
     /// `ComputeLineShrinkFactor` (LinedFlowLayout.cpp:2611-2710): the scale (< 1) fitting the
     /// available width, or 0 when MinWidths prevent it.
     #[allow(clippy::too_many_arguments)]
@@ -2790,8 +3952,10 @@ impl Engine<'_> {
         line_items_width: f64,
         available_width: f64,
         min_item_spacings: f64,
-        _average_aspect_ratio: f64,
+        actual_line_height: f64,
+        average_aspect_ratio: f64,
     ) -> f64 {
+        let uses_fast_path_layout = self.uses_fast_path_layout();
         let mut available_width = available_width - min_item_spacings;
         let mut line_items_width = line_items_width - min_item_spacings;
         let mut ignored: Vec<i32> = Vec::new();
@@ -2805,11 +3969,25 @@ impl Engine<'_> {
                 if !ignored.contains(&item_index) {
                     let mut min_width = 0.0;
                     let mut desired_width = 0.0;
-                    if self.realized(sized_item_index_tmp)
-                        && let Some(element) = self.realized_element(sized_item_index_tmp)
-                    {
-                        min_width = min_width_of(&element).unwrap_or(0.0);
-                        desired_width = f64::from(desired(&element).width);
+                    if !uses_fast_path_layout && self.s.items_info_first_index == -1 {
+                        if self.realized(sized_item_index_tmp)
+                            && let Some(element) = self.realized_element(sized_item_index_tmp)
+                        {
+                            min_width = min_width_of(&element).unwrap_or(0.0);
+                            desired_width = f64::from(desired(&element).width);
+                        }
+                    } else {
+                        let (min, _, width) = self.items_info_width_limits(
+                            sized_item_index_tmp,
+                            uses_fast_path_layout,
+                            actual_line_height,
+                            average_aspect_ratio,
+                            false,
+                        );
+                        if let Some(min) = min {
+                            min_width = min;
+                        }
+                        desired_width = width;
                     }
                     if min_width > desired_width * scale_factor {
                         available_width = (available_width - min_width).max(0.0);
@@ -2948,6 +4126,7 @@ impl Engine<'_> {
 /// The fixed inputs of one `GetItemsLayout` evaluation.
 struct LayoutRequest {
     scroll_viewport: f64,
+    average_aspect_ratio: f64,
     available_width: f64,
     line_spacing: f64,
     actual_line_height: f64,
@@ -3025,6 +4204,26 @@ fn line_has_internal_locked_item(map: &BTreeMap<i32, i32>, line_index: i32, befo
     map.iter().any(|(&locked_item, &locked_line)| {
         locked_line == line_index && ((before && locked_item <= item_index) || (!before && locked_item >= item_index))
     })
+}
+
+/// `GetArrangeWidth` (LinedFlowLayout.cpp:3380-3416): the ratio's width clamped to the limits
+/// (< 0 meaning none), then scaled and clamped again on the side the scale moves towards.
+fn get_arrange_width(desired_aspect_ratio: f64, min_width: f64, max_width: f64, actual_line_height: f64, scale_factor: f64) -> f64 {
+    let min_width = min_width.max(0.0);
+    let mut arrange_width = (desired_aspect_ratio * actual_line_height).max(min_width);
+    if max_width >= 0.0 {
+        arrange_width = arrange_width.min(max_width);
+    }
+    if scale_factor != 1.0 {
+        arrange_width *= scale_factor;
+        if scale_factor < 1.0 {
+            arrange_width = arrange_width.max(min_width);
+        }
+        if max_width >= 0.0 && scale_factor > 1.0 {
+            arrange_width = arrange_width.min(max_width);
+        }
+    }
+    arrange_width
 }
 
 /// `GetLineIndexFromAverageItemsPerLine` (LinedFlowLayout.cpp:4815-4824).
@@ -3162,6 +4361,67 @@ impl LinedFlowLayout {
     pub fn actual_line_height(layout: &DependencyObject) -> f64 {
         f64_value(layout, PROP_LINEDFLOWLAYOUT_ACTUALLINEHEIGHT, 0.0)
     }
+
+    /// Subscribes to `ItemsInfoRequested` (`EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED`): the
+    /// handler's `RoutedEventArgs` payload is the `LinedFlowLayoutItemsInfoRequestedEventArgs`
+    /// (`Strong<DependencyObject>`). While a handler is attached, measure passes with a
+    /// constrained width try the fast path first.
+    pub fn add_items_info_requested(
+        layout: &Strong<DependencyObject>,
+        handler: RoutedEventHandlerFn,
+        ctx: *mut c_void,
+        release: Option<ReleaseFn>,
+    ) -> HandlerToken {
+        add_handler_record(layout, EventIndex(EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED), handler, ctx, release, false)
+    }
+
+    /// Unsubscribes an `ItemsInfoRequested` handler; whether one was removed.
+    pub fn remove_items_info_requested(layout: &DependencyObject, token: HandlerToken) -> bool {
+        remove_handler_record(layout, token).is_some()
+    }
+
+    /// `InvalidateItemsInfo()` (LinedFlowLayout.cpp:5133-5138): discards the gathered items info
+    /// and forces a complete re-layout, so `ItemsInfoRequested` is raised again.
+    pub fn invalidate_items_info(layout: &DependencyObject) {
+        invalidate_layout(layout, true, true, true);
+    }
+
+    /// `RequestedRangeStartIndex` (LinedFlowLayout.cpp:7114-7117): the first item the items
+    /// info covers (0 on the fast path, -1 with none). An app whose sizing info changed outside
+    /// the requested range need not call [`Self::invalidate_items_info`].
+    pub fn requested_range_start_index(layout: &DependencyObject) -> i32 {
+        with_state(layout, -1, |state| {
+            if uses_fast_path_layout_of(state) { 0 } else { state.items_info_first_index }
+        })
+    }
+
+    /// `RequestedRangeLength` (LinedFlowLayout.cpp:7123-7126): how many items the items info
+    /// covers (the item count on the fast path).
+    pub fn requested_range_length(layout: &DependencyObject) -> i32 {
+        with_state(layout, 0, |state| {
+            if uses_fast_path_layout_of(state) {
+                state.item_count
+            } else {
+                state.items_info_desired_aspect_ratios.len() as i32
+            }
+        })
+    }
+}
+
+/// Reads the layout's state outside a measure pass (`default` while one has it moved out).
+fn with_state<R>(layout: &DependencyObject, default: R, f: impl FnOnce(&State) -> R) -> R {
+    match fields_of(layout) {
+        Some(fields) => match fields.state.try_borrow() {
+            Ok(state) => f(&state),
+            Err(_) => default,
+        },
+        None => default,
+    }
+}
+
+/// `UsesFastPathLayout` over a borrowed state.
+fn uses_fast_path_layout_of(state: &State) -> bool {
+    !state.items_info_arrange_widths.is_empty() && state.items_info_first_index == -1
 }
 
 #[cfg(test)]
