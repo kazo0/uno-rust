@@ -547,16 +547,33 @@ Plans:
   2. Style, ControlTemplate, VisualStateManager, ThemeResource and part names behave identically in compiled output: the template-contract suite passes on both backends and a theme flip updates compiled templates.
   3. `x:Bind` works with OneTime as the default, OneWay and TwoWay, function binding, event binding and `x:Phase`, and a bad path fails the build with file, line and column.
   4. The loader and the compiler consume one IR from one front end (a test feeds the same files to both and compares the IR), and the size report shows the by-use theme build smaller than the whole-theme build.
-**Plans**: 7 plans
+**Plans**: 9 plans in 8 waves (the ROADMAP's seven, plus 09-08 and 09-09 for the `awaiting:phase9` tracker rows; every emitter plan regenerates the checked-in output, so emitter plans run in sequence)
 
 Plans:
-- [ ] 09-01: IR hardening and shared helper layer - one front end for both backends, IR comparison test (XAML-06)
-- [ ] 09-02: Rust emitter - object graph, `x:Name` fields, `InitializeComponent`, helpers instead of inline literals (XAML-05)
-- [ ] 09-03: Template, Style, VisualStateManager and ThemeResource emission through the shared TemplateFactory seam (XAML-05)
-- [ ] 09-04: Event wiring, markup extensions and conditional XAML at compile time, with file/line/column diagnostics (XAML-05)
-- [ ] 09-05: `x:Bind` code generation - OneTime default, modes, function and event binding, `x:Phase` (BIND-03)
-- [ ] 09-06: Per-control theme units and by-use linking, with the size report against the Phase 1 baseline (XAML-05)
-- [ ] 09-07: Golden equality between compiled and loader catalogs, theme-flip on compiled templates (XAML-05, XAML-06)
+**Wave 1**
+- [ ] 09-01-PLAN.md — IR hardening and shared helper layer: one front end for both backends, IR comparison test, whitespace rules, `crates/uno-xamlc` (XAML-06)
+- [ ] 09-08-PLAN.md — Port the 53 Repeater rows whose upstream harness builds templates with `XamlReader.Load`, through the runtime loader (XAML-06)
+
+**Wave 2** *(blocked on 09-01)*
+- [ ] 09-02-PLAN.md — Rust emitter: page structs, `x:Name` fields, `InitializeComponent`, page-init hook, helpers, CLI, `xaml-gen`/`xaml-check` drift gate (XAML-05)
+
+**Wave 3**
+- [ ] 09-03-PLAN.md — Template, Style, VisualStateManager and ThemeResource emission through TemplateFactory; Fluent corpus compiled to per-file units; contract suite on both backends (XAML-05)
+
+**Wave 4**
+- [ ] 09-09-PLAN.md — Port the ThemeResource/ResourceDictionary/VSM rows through compiled `x:Class` test pages (XAML-05)
+
+**Wave 5**
+- [ ] 09-04-PLAN.md — Event wiring, markup extensions and conditional XAML at compile time, opt-out and coverage report, file/line/column diagnostics (XAML-05)
+
+**Wave 6**
+- [ ] 09-05-PLAN.md — `x:Bind` code generation: OneTime default, modes, function and event binding, `x:Phase` (BIND-03)
+
+**Wave 7** *(also blocked on Phase 8: 08-21)*
+- [ ] 09-06-PLAN.md — By-use theme linking, catalog `compiled` feature, size report against the Phase 1 baseline (XAML-05)
+
+**Wave 8**
+- [ ] 09-07-PLAN.md — Golden equality between compiled and loader catalogs, theme flip on compiled templates, Phase 9 CI gates and tracker closure (XAML-05, XAML-06)
 
 ### Phase 10: WebAssembly Host
 **Goal**: The same core and the same catalog run in a browser from a Rust-owned wasm module with one Skia, a requestAnimationFrame frame source and no threads required.

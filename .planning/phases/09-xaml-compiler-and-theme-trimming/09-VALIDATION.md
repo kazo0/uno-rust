@@ -42,7 +42,27 @@ Filled by the planner from each PLAN.md task's `<verify>` block; every task carr
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | TBD | XAML-05, XAML-06, BIND-03 | T-9-SC | See PLAN.md `<threat_model>` | unit/integration/golden | see PLAN.md | ❌ W0 | ⬜ pending |
+| 09-01-T1 | 09-01 | 1 | XAML-06 | T-9-01 | parse limits kept | integration | `cargo test -p uno-xamlc --test ir_equivalence` | ❌ W0 | ⬜ pending |
+| 09-01-T2 | 09-01 | 1 | XAML-06 | T-9-03 | narrow public surface | integration | `cargo test -p uno-xamlc --test ir_equivalence && cargo test -p uno-theme-fluent` | ❌ W0 | ⬜ pending |
+| 09-01-T3 | 09-01 | 1 | XAML-06 | T-9-02 | — | unit | `cargo test -p uno-xaml --test parse && cargo xtask port-status --check` | ✅ | ⬜ pending |
+| 09-08-T1..T3 | 09-08 | 1 | XAML-06 | T-9-04 | recorded dispositions | integration | `cargo test -p uno-xaml --test repeater_templates && cargo xtask port-status --check` | ❌ W0 | ⬜ pending |
+| 09-02-T1 | 09-02 | 2 | XAML-05 | T-9-07, T-9-09 | drift gate, init hook | integration | `cargo test -p uno-xamlc --test emit_pages && cargo xtask xaml-check` | ❌ W0 | ⬜ pending |
+| 09-02-T2 | 09-02 | 2 | XAML-05 | T-9-06, T-9-08 | identifier/literal escaping | integration | `cargo test -p uno-xamlc && cargo xtask xaml-check` | ❌ W0 | ⬜ pending |
+| 09-02-T3 | 09-02 | 2 | XAML-05 | T-9-07 | — | integration | `cargo test -p uno-xamlc --test ported_pages` | ❌ W0 | ⬜ pending |
+| 09-03-T1 | 09-03 | 3 | XAML-05 | T-9-12 | live ThemeResource | integration | `cargo test -p uno-xamlc --test templates` | ❌ W0 | ⬜ pending |
+| 09-03-T2 | 09-03 | 3 | XAML-05 | T-9-10, T-9-11 | corpus parity | integration | `cargo test -p uno-theme-fluent --features compiled --test compiled_theme` | ❌ W0 | ⬜ pending |
+| 09-03-T3 | 09-03 | 3 | XAML-05 | T-9-12 | — | integration/pixel | `cargo test -p uno-theme-fluent --features compiled && cargo xtask template-contract --check` | ✅ | ⬜ pending |
+| 09-09-T1..T3 | 09-09 | 4 | XAML-05 | T-9-13, T-9-14 | — | integration | `cargo test -p uno-xamlc --test ported_resources && cargo xtask port-status --check` | ❌ W0 | ⬜ pending |
+| 09-04-T1 | 09-04 | 5 | XAML-05 | T-9-15 | no pointer deref in trampolines | integration | `cargo test -p uno-xamlc --test events` | ❌ W0 | ⬜ pending |
+| 09-04-T2 | 09-04 | 5 | XAML-05 | T-9-16, T-9-18 | no silent fallback | unit/integration | `cargo test -p uno-xamlc --test markup && cargo test -p uno-xamlc --test diagnostics` | ❌ W0 | ⬜ pending |
+| 09-04-T3 | 09-04 | 5 | XAML-05 | T-9-17 | — | integration | `cargo test -p uno-xamlc --test ported_events && cargo test -p uno-styling` | ❌ W0 | ⬜ pending |
+| 09-05-T1 | 09-05 | 6 | BIND-03 | T-9-19 | typed path emission | unit/integration | `cargo test -p uno-xamlc --test xbind && cargo test -p uno-xamlc --test xbind_parser` | ❌ W0 | ⬜ pending |
+| 09-05-T2 | 09-05 | 6 | BIND-03 | T-9-20, T-9-22 | no borrow across callbacks | integration | `cargo test -p uno-xamlc --test xbind` | ❌ W0 | ⬜ pending |
+| 09-05-T3 | 09-05 | 6 | BIND-03 | T-9-21 | — | integration | `cargo test -p uno-xamlc --test xbind && cargo test -p uno-xamlc --test ported_xbind` | ❌ W0 | ⬜ pending |
+| 09-06-T1..T2 | 09-06 | 7 | XAML-05 | T-9-23 | missing unit = build error | integration/pixel | `cargo test -p uno-xamlc --test theme_units` | ❌ W0 | ⬜ pending |
+| 09-06-T3 | 09-06 | 7 | XAML-05 | T-9-24, T-9-25 | no published claim | integration/size | `cargo test -p catalog --features compiled --test compiled_reachability && cargo xtask size-report --check` | ❌ W0 | ⬜ pending |
+| 09-07-T1..T2 | 09-07 | 8 | XAML-05, XAML-06 | T-9-26, T-9-27 | frozen tolerance | golden | `cargo xtask image-diff --compare-dirs target/golden-candidates-compiled target/golden-candidates --prefix catalog-` | ❌ W0 | ⬜ pending |
+| 09-07-T3 | 09-07 | 8 | XAML-05, XAML-06, BIND-03 | T-9-28 | CI gates | gate | `cargo xtask port-status --check --test-log target/test.log --closed-phase phase9` | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -50,8 +70,9 @@ Filled by the planner from each PLAN.md task's `<verify>` block; every task carr
 
 ## Wave 0 Requirements
 
-- [ ] `crates/uno-xamlc` crate skeleton and IR-equality test harness (09-01)
-- [ ] `cargo xtask xaml-gen` / `xaml-check` gate wired into CI
+- [ ] `crates/uno-xamlc` crate skeleton and IR-equality test harness (09-01 Task 1)
+- [ ] `cargo xtask xaml-gen` / `xaml-check` gate wired into CI (09-02 Task 1)
+- [ ] Each later test file is created by the tracer task of the plan that owns it (see map above)
 
 *Existing test infrastructure (cargo test, xtask gates, image-diff, template-contract) covers the rest.*
 
