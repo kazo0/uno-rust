@@ -363,9 +363,10 @@ typedef struct UnoDisplayInfo {
 /**
  * Host services table passed by pointer to `uno_host_services_install` (ABI-05).
  *
- * Mirrors `uno_host::services::HostServices`: `size` must be at least the core's table size
- * and `abi_version` must be `1`; a larger host table is accepted and its tail ignored. The
- * host keeps `ctx` alive while the table is installed.
+ * Mirrors `uno_host::services::HostServices`: `size` must cover at least the first-version
+ * table (through `get_hover_time_ms`) and `abi_version` must be `1`. A first-version table
+ * reads the Phase 6 entries as absent; a larger host table is accepted and its tail ignored.
+ * The host keeps `ctx` alive while the table is installed.
  */
 typedef struct UnoHostServices {
   /**
@@ -1209,14 +1210,16 @@ int32_t uno_application_window(uint64_t *out_handle);
  *
  * UI thread only. The host keeps the table's `ctx` alive until it clears the table with a
  * null call or replaces it. Only the leading `size` field is read before the size check, so
- * a table smaller than the core's is rejected (`UNO_ERR_INVALID_ARGUMENT`) without reading
- * past its declared size. A table with another `abi_version` is rejected
+ * a table smaller than the first-version table is rejected (`UNO_ERR_INVALID_ARGUMENT`)
+ * without reading past its declared size. At most `min(size, sizeof(UnoHostServices))` bytes
+ * are read: a first-version table (from a host built before the Phase 6 entries) is accepted
+ * and reads those entries as absent. A table with another `abi_version` is rejected
  * (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
  *
  * # Safety
  * `services` must be null or valid for reads of at least its leading `size` field (4 bytes);
- * when `size >= sizeof(UnoHostServices)`, it must be valid for reads of its `size` bytes for
- * the duration of the call.
+ * when `size` covers the first-version table, it must be valid for reads of
+ * `min(size, sizeof(UnoHostServices))` bytes for the duration of the call.
  */
 int32_t uno_host_services_install(const struct UnoHostServices *services);
 

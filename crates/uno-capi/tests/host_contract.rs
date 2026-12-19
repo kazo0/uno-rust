@@ -600,10 +600,10 @@ fn host_services_install_rejects_small_size_without_reading_full_table() {
     init();
     // A 4-byte buffer holding only the leading `size` field; the rest of the table does not
     // exist. The export must reject on the size alone, without reading past the buffer.
-    let size = (std::mem::size_of::<UnoHostServices>() - 1) as u32;
+    let size = uno_host::services::HOST_SERVICES_V1_SIZE - 1;
     let buffer = size.to_ne_bytes();
     // SAFETY: `buffer` is valid for reads of its leading `size` field (4 bytes); the declared
-    // size is smaller than the core's table, so no further bytes are read.
+    // size is smaller than the first-version table, so no further bytes are read.
     let status = unsafe { uno_host_services_install(buffer.as_ptr().cast::<UnoHostServices>()) };
     assert_eq!(status, UNO_ERR_INVALID_ARGUMENT);
     assert!(!last_error().is_empty(), "rejection must set uno_last_error");
@@ -616,7 +616,7 @@ fn host_services_install_rejects_small_or_wrong_version_table() {
     let state = FrameState::default();
 
     let mut small = services_table(&state);
-    small.size = std::mem::size_of::<UnoHostServices>() as u32 - 1;
+    small.size = uno_host::services::HOST_SERVICES_V1_SIZE - 1;
     // SAFETY: `small` is valid for reads of its size for the call.
     assert_rejected(unsafe { uno_host_services_install(&small) }, "small table");
 
@@ -869,6 +869,45 @@ fn host_services_phase6_entries_reach_the_core() {
     assert_eq!(display.raw_pixels_per_view_pixel, 2.0);
     assert_eq!(display.current_orientation, 1);
     assert_eq!(uno_host::services::clipboard_get(), None, "absent entry stays absent");
+    // SAFETY: null clears the installed table.
+    assert_eq!(unsafe { uno_host_services_install(ptr::null()) }, UNO_OK);
+}
+
+/// 06-REVIEW WR-01: a C host built against the Phase 5 header passes the first-version table
+/// size. It is accepted (append-only growth), its entries work, and the Phase 6 entries past
+/// its `size` read as absent without the core reading past the host's table.
+#[test]
+fn host_services_install_accepts_a_first_version_table() {
+    let _guard = lock();
+    init();
+    let state = FrameState::default();
+    let v1_size = uno_host::services::HOST_SERVICES_V1_SIZE as usize;
+    let full = UnoHostServices {
+        size: v1_size as u32,
+        launcher_launch_uri: Some(host_launch),
+        ..services_table(&state)
+    };
+    // Only the first-version bytes exist, as in a Phase 5 host's table.
+    // SAFETY: `full` is a live table of at least `v1_size` bytes.
+    let bytes = unsafe {
+        std::slice::from_raw_parts((&full as *const UnoHostServices).cast::<u8>(), v1_size)
+    }
+    .to_vec();
+    // SAFETY: `bytes` is valid for reads of its declared size (`v1_size`) for the call.
+    let status = unsafe { uno_host_services_install(bytes.as_ptr().cast::<UnoHostServices>()) };
+    assert_eq!(status, UNO_OK);
+    uno_host::services::request_frame(7);
+    assert_eq!(
+        state.calls.load(Ordering::SeqCst),
+        1,
+        "first-version entries reach the core"
+    );
+    assert_eq!(state.window.load(Ordering::SeqCst), 7);
+    assert_eq!(
+        uno_host::services::launch_uri("https://platform.uno/"),
+        None,
+        "Phase 6 entries read as absent"
+    );
     // SAFETY: null clears the installed table.
     assert_eq!(unsafe { uno_host_services_install(ptr::null()) }, UNO_OK);
 }

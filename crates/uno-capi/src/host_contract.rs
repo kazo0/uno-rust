@@ -180,9 +180,10 @@ const MAX_CLAUSE_COUNT: usize = 1_024;
 
 /// Host services table passed by pointer to `uno_host_services_install` (ABI-05).
 ///
-/// Mirrors `uno_host::services::HostServices`: `size` must be at least the core's table size
-/// and `abi_version` must be `1`; a larger host table is accepted and its tail ignored. The
-/// host keeps `ctx` alive while the table is installed.
+/// Mirrors `uno_host::services::HostServices`: `size` must cover at least the first-version
+/// table (through `get_hover_time_ms`) and `abi_version` must be `1`. A first-version table
+/// reads the Phase 6 entries as absent; a larger host table is accepted and its tail ignored.
+/// The host keeps `ctx` alive while the table is installed.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct UnoHostServices {
@@ -270,6 +271,14 @@ pub struct UnoDisplayInfo {
     /// LandscapeFlipped = 4, PortraitFlipped = 8).
     pub current_orientation: u32,
 }
+
+/// Size of the first-version [`UnoHostServices`] table (through `get_hover_time_ms`).
+const HOST_SERVICES_V1_SIZE: usize = std::mem::offset_of!(UnoHostServices, get_hover_time_ms)
+    + size_of::<Option<extern "C" fn(*mut c_void) -> u32>>();
+const _: () = {
+    assert!(HOST_SERVICES_V1_SIZE == uno_host::services::HOST_SERVICES_V1_SIZE as usize);
+    assert!(size_of::<UnoHostServices>() == uno_host::services::HOST_SERVICES_SIZE as usize);
+};
 
 const _: () = {
     use uno_host::services::DisplayInfo;
@@ -474,14 +483,16 @@ fn map_live_tree_error(error: LiveTreeError) -> i32 {
 ///
 /// UI thread only. The host keeps the table's `ctx` alive until it clears the table with a
 /// null call or replaces it. Only the leading `size` field is read before the size check, so
-/// a table smaller than the core's is rejected (`UNO_ERR_INVALID_ARGUMENT`) without reading
-/// past its declared size. A table with another `abi_version` is rejected
+/// a table smaller than the first-version table is rejected (`UNO_ERR_INVALID_ARGUMENT`)
+/// without reading past its declared size. At most `min(size, sizeof(UnoHostServices))` bytes
+/// are read: a first-version table (from a host built before the Phase 6 entries) is accepted
+/// and reads those entries as absent. A table with another `abi_version` is rejected
 /// (`UNO_ERR_INVALID_ARGUMENT`); a larger table is accepted and its tail ignored.
 ///
 /// # Safety
 /// `services` must be null or valid for reads of at least its leading `size` field (4 bytes);
-/// when `size >= sizeof(UnoHostServices)`, it must be valid for reads of its `size` bytes for
-/// the duration of the call.
+/// when `size` covers the first-version table, it must be valid for reads of
+/// `min(size, sizeof(UnoHostServices))` bytes for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServices) -> i32 {
     guard(|| {
@@ -494,18 +505,30 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
             // SAFETY: non-null; the caller guarantees `services` is valid for reads of its
             // leading `size` field (4 bytes).
             let size = unsafe { std::ptr::read_unaligned::<u32>(services.cast::<u32>()) };
-            if (size as usize) < std::mem::size_of::<UnoHostServices>() {
+            if (size as usize) < HOST_SERVICES_V1_SIZE {
                 return Err(fail(
                     UNO_ERR_INVALID_ARGUMENT,
                     format!(
-                        "host services table size {size} is smaller than {}",
-                        std::mem::size_of::<UnoHostServices>()
+                        "host services table size {size} is smaller than {HOST_SERVICES_V1_SIZE}"
                     ),
                 ));
             }
-            // SAFETY: non-null and `size` is at least the core's table size; the caller
-            // guarantees `services` is valid for reads of its `size` bytes.
-            let raw = unsafe { std::ptr::read_unaligned(services) };
+            // Append-only growth: copy the bytes the host declared into a zeroed table, so an
+            // entry past an older host's `size` reads as `None` (06-REVIEW WR-01).
+            let mut raw = std::mem::MaybeUninit::<UnoHostServices>::zeroed();
+            let len = (size as usize).min(size_of::<UnoHostServices>());
+            // SAFETY: non-null; the caller guarantees `services` is valid for reads of
+            // `min(size, sizeof)` bytes, and `raw` is a distinct local of at least `len` bytes.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    services.cast::<u8>(),
+                    raw.as_mut_ptr().cast::<u8>(),
+                    len,
+                );
+            }
+            // SAFETY: every field is an integer, a raw pointer or an `Option` of a function
+            // pointer, for which all-zero bytes are valid (`0`, null, `None`).
+            let raw = unsafe { raw.assume_init() };
             // SAFETY: `UnoDisplayInfo` and `DisplayInfo` have the same `repr(C)` layout (asserted
             // above), so the two function pointer types have the same ABI.
             let display_information = raw.display_information.map(|f| unsafe {
@@ -515,7 +538,9 @@ pub unsafe extern "C" fn uno_host_services_install(services: *const UnoHostServi
                 >(f)
             });
             let table = uno_host::services::HostServices {
-                size: uno_host::services::HOST_SERVICES_SIZE,
+                // The host's own size, so a first-version table reads the Phase 6 entries as
+                // absent (`uno_host::services` gates them on it).
+                size: size.min(uno_host::services::HOST_SERVICES_SIZE),
                 abi_version: raw.abi_version,
                 ctx: raw.ctx,
                 request_frame: raw.request_frame,
