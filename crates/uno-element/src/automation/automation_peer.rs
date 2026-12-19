@@ -53,6 +53,9 @@ pub enum AutomationError {
     /// `E_INVALIDARG` / `E_POINTER`: an argument the method rejects (a non-finite number, a value
     /// outside its enum, a required peer that is null).
     InvalidArgument,
+    /// `UIA_E_INVALIDOPERATION`: the requested action cannot be performed in the current state
+    /// (for example a Scroll pattern action on a non-scrollable axis).
+    InvalidOperation,
 }
 
 /// The result of a peer call.

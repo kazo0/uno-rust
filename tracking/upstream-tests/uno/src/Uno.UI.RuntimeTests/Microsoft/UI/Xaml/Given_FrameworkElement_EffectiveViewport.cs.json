@@ -1,0 +1,92 @@
+{
+  "blob": "7eefc85e5d20429555c4f9149314c5e19393179e",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_EffectiveViewport.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "EVP_When_BasicVisualTree"
+    },
+    {
+      "disposition": "awaiting:phase8:requires UIElement.Clip-aware effective viewport clipping inside a ScrollViewer (not modelled)",
+      "name": "EVP_When_ClippedInSV"
+    },
+    {
+      "disposition": "awaiting:phase8:DataRow alignment/size constraint matrix over a layout-slot harness; constrained effective-viewport values are not validated in this port",
+      "name": "EVP_When_Constrained"
+    },
+    {
+      "disposition": "awaiting:phase8:DataRow alignment/size constraint matrix in a non-scrollable ScrollViewer",
+      "name": "EVP_When_ConstrainedInNonScrollableSV"
+    },
+    {
+      "disposition": "awaiting:phase8:DataRow alignment/size constraint matrix inside a ScrollViewer",
+      "name": "EVP_When_ConstrainedInSV"
+    },
+    {
+      "disposition": "awaiting:phase8:requires ItemsControl/ItemsRepeater item containers (07-26/07-30) inside a ScrollViewer",
+      "name": "EVP_When_ItemsInSV"
+    },
+    {
+      "disposition": "n/a:upstream [Ignore]d empty-body test for a native-only element; there are no native elements in the port",
+      "name": "EVP_When_NativeOnlyElement_Then_PassThrough"
+    },
+    {
+      "disposition": "awaiting:phase8:nested ScrollViewers effective-viewport scenario (no ported test)",
+      "name": "EVP_When_NestedSV"
+    },
+    {
+      "disposition": "ported",
+      "name": "EVP_When_RemoveHandlerWhileRaisingEvent"
+    },
+    {
+      "disposition": "ported",
+      "name": "EVP_When_SVTree"
+    },
+    {
+      "disposition": "ported",
+      "name": "EVP_When_ScrollViewer"
+    },
+    {
+      "disposition": "awaiting:phase8:effective viewport under a RenderTransform (transforms in the viewport walk are not ported)",
+      "name": "EVP_When_Transform"
+    },
+    {
+      "disposition": "awaiting:phase8:effective viewport under a RenderTransform inside a ScrollViewer",
+      "name": "EVP_When_TransformInSV"
+    },
+    {
+      "disposition": "awaiting:phase8:effective viewport under a scaling RenderTransform inside a ScrollViewer",
+      "name": "EVP_When_TransformWithScalingInSV"
+    },
+    {
+      "disposition": "awaiting:phase8:the effective-viewport walk clips to scroller viewports only; UIElement.Clip/layout-clip clipping of the effective viewport is not modelled",
+      "name": "EVP_When_UnconstrainedClipped"
+    },
+    {
+      "disposition": "ported",
+      "name": "EVP_When_UnconstrainedNotClipped"
+    },
+    {
+      "disposition": "ported",
+      "name": "EffectiveViewport_When_BottomRightAligned"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_EVP_Initial_Proc_Base"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_EVP_Initial_Proc_SVNested"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_EVP_ScrollContentPresenter"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_EVP_ZeroHeight_ScrollViewer_Then_Empty"
+    }
+  ]
+}

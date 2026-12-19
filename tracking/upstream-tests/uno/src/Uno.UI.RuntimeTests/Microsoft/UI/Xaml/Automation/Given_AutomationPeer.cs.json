@@ -193,11 +193,11 @@
       "name": "When_ColorSpectrumAutomationPeer_GetClickablePoint"
     },
     {
-      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element scrolled out of a ScrollViewer inside a Popup",
+      "disposition": "ported",
       "name": "When_Element_Scrolled_Out_Inside_Popup_IsOffscreen"
     },
     {
-      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element scrolled out of a ScrollViewer",
+      "disposition": "ported",
       "name": "When_Element_Scrolled_Out_Of_ScrollViewer_IsOffscreen"
     },
     {
@@ -205,7 +205,7 @@
       "name": "When_FrameworkElementAutomationPeer_GetClickablePoint"
     },
     {
-      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element inside a ScrollViewer",
+      "disposition": "ported",
       "name": "When_PartiallyClipped_FrameworkElementAutomationPeer_GetClickablePoint"
     },
     {
@@ -217,11 +217,11 @@
       "name": "When_Popup_Content_InWindow_IsOffscreen"
     },
     {
-      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element clipped by the window",
+      "disposition": "ported",
       "name": "When_Popup_Content_Outside_Window_IsOffscreen"
     },
     {
-      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element with its own Clip",
+      "disposition": "ported",
       "name": "When_SelfClipped_FrameworkElementAutomationPeer_GetClickablePoint"
     },
     {

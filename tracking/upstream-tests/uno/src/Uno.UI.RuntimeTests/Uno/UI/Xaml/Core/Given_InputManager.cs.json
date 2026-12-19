@@ -85,11 +85,11 @@
       "name": "When_ProtectedCursor_PointerCaptured"
     },
     {
-      "disposition": "awaiting:07-18:scrolls a ScrollViewer of plain Buttons (06-09 minimal Button) under the pointer and asserts the cursor follows post-scroll hit testing (with and without capture)",
+      "disposition": "awaiting:phase8:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); wheel-scroll cursor retargeting needs the protected-cursor pipeline",
       "name": "When_ProtectedCursor_Scrolled"
     },
     {
-      "disposition": "awaiting:07-18:scrolls a ScrollViewer of plain Buttons (06-09 minimal Button) under the pointer and asserts the cursor follows post-scroll hit testing (with and without capture)",
+      "disposition": "awaiting:phase8:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); scroll with pointer capture needs the protected-cursor pipeline",
       "name": "When_ProtectedCursor_Scrolled_PointerCaptured"
     },
     {

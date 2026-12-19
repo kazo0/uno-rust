@@ -325,7 +325,8 @@ impl XyFocus {
     }
 
     /// `XYFocus::GetAllValidFocusableChildren` (`XYFocus.cpp:223-276`): walks the search scope
-    /// (or the root visual) for candidates. Focus engagement and scrollers are later phases.
+    /// (or the root visual) for candidates. Focus engagement is a later phase; the active
+    /// scroller is the nearest scroll container above the currently focused element.
     fn get_all_valid_focusable_children(
         &self,
         root_visual: &Strong<DependencyObject>,
@@ -335,9 +336,11 @@ impl XyFocus {
     ) -> Vec<XyFocusParams> {
         // If asked to scope the search within the given container, honor it without exceptions.
         let root_for_tree_walk = search_scope.unwrap_or(root_visual);
-        tree_walker::find_elements(
+        let active = current_element.and_then(|element| tree_walker::active_scroller(element));
+        tree_walker::find_elements_in(
             root_for_tree_walk,
             current_element,
+            active.as_ref(),
             should_consider_xy_focus_keyboard_navigation,
         )
     }

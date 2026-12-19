@@ -83,4 +83,9 @@ pub struct BringIntoViewRequestedEventArgs {
     pub horizontal_offset: f64,
     /// `VerticalOffset`.
     pub vertical_offset: f64,
+    /// Whether the request came from a focus change (`InputManager.NotifyFocusChanged`); a
+    /// ScrollViewer's `BringIntoViewOnFocusChange` can suppress those. Not a public WinUI
+    /// member: WinUI carries the same distinction on the core args as `ForceIntoView`/the
+    /// focus bring-into-view handler.
+    pub from_focus: bool,
 }

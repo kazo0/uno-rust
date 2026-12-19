@@ -45,7 +45,7 @@ use uno_meta::tables::{
     PROP_SCROLLCONTENTPRESENTER_VERTICALOFFSET, PROP_SCROLLCONTENTPRESENTER_VIEWPORTHEIGHT,
     PROP_SCROLLCONTENTPRESENTER_VIEWPORTWIDTH, TYPE_SCROLLCONTENTPRESENTER,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, ScrollerViewport, Value};
 use uno_types::{RectF, SizeF};
 
 use crate::content_presenter::{
@@ -78,6 +78,27 @@ pub(crate) struct ScrollState {
 fn scroll_content_presenter_hit_test_local(_element: &DependencyObject, _point: uno_types::PointF) -> bool {
     true
 }
+
+/// The presenter's viewport for the effective-viewport walk and BringIntoView
+/// (WinUI `CUIElement::IsScroller` + `TransformToGlobalCoordinateSpaceThroughViewports`,
+/// uielement.cpp:4545-4565; Uno `ScrollContentPresenter` is a scroll port): its render bounds
+/// in its own local space, i.e. the visible window of the content. The content is arranged at
+/// the negative offset inside the presenter, so the offset is not part of this rect — the
+/// walk transforms the descendant through the presenter's local matrix, which puts the visible
+/// content window at `(offset, viewport)` in content space. `ArrangeOverride`'s clip is the
+/// same bounds unless `CanContentRenderOutsideBounds` is set.
+fn scroll_content_presenter_viewport(element: &DependencyObject) -> Option<ScrollerViewport> {
+    let size = UIElement::render_size(element);
+    Some(ScrollerViewport {
+        visible: RectF {
+            x: 0.0,
+            y: 0.0,
+            width: size.width,
+            height: size.height,
+        },
+    })
+}
+
 pub(crate) static SCROLL_CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_SCROLLCONTENTPRESENTER),
     base: Some(&CONTENT_PRESENTER_VTABLE),
@@ -90,6 +111,7 @@ pub(crate) static SCROLL_CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(scroll_content_presenter_measure),
     arrange_override: Some(scroll_content_presenter_arrange),
     hit_test_local: Some(scroll_content_presenter_hit_test_local),
+    scroller_viewport: Some(scroll_content_presenter_viewport),
     ..ClassVTable::EMPTY
 };
 

@@ -215,7 +215,9 @@ pub(crate) fn register_handler(
 
 /// Removes the handler `id` names; an unknown or already removed id is ignored.
 pub(crate) fn unregister_handler(id: DmHandlerId) {
-    HANDLERS.with(|handlers| {
+    // A ScrollViewer dropped during thread teardown (a pending Loaded event) must not abort the
+    // process: the registry is already gone.
+    let _ = HANDLERS.try_with(|handlers| {
         handlers.borrow_mut().retain(|entry| entry.id != id.0);
     });
 }

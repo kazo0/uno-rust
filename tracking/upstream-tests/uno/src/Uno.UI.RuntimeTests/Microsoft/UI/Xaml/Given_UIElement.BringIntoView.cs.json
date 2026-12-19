@@ -1,0 +1,12 @@
+{
+  "blob": "7108cfdd864adb362e9a4e954be187f9b46bc7b0",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.BringIntoView.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_StartBringIntoView_In_Live_Tree_Before_Loaded"
+    }
+  ]
+}
