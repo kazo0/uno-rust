@@ -30,6 +30,7 @@ pub mod control_template;
 pub mod data_template;
 pub mod data_template_selector;
 pub mod dependency_object_collection;
+pub mod direct_manipulation;
 pub mod documents;
 pub mod double_collection;
 pub mod dynamic_transition_storyboard_generator;
@@ -323,7 +324,18 @@ pub mod text_input;
 pub mod pointer;
 pub mod pointer_capture;
 pub mod pointer_input;
-pub use input_manager::{InputError, InputResult, window_input};
+pub use input_manager::{
+    InputError, InputResult, register_direct_manipulation_handler,
+    unregister_direct_manipulation_handler, window_input,
+};
+pub use direct_manipulation::{
+    DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId,
+    DmInertiaStartingArgs, MANIPULATION_MODE_ALL, MANIPULATION_MODE_NONE,
+    MANIPULATION_MODE_ROTATE, MANIPULATION_MODE_ROTATE_INERTIA, MANIPULATION_MODE_SCALE,
+    MANIPULATION_MODE_SCALE_INERTIA, MANIPULATION_MODE_SYSTEM, MANIPULATION_MODE_TRANSLATE_INERTIA,
+    MANIPULATION_MODE_TRANSLATE_RAILS_X, MANIPULATION_MODE_TRANSLATE_RAILS_Y,
+    MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes,
+};
 pub use keyboard::{
     CharacterReceivedRoutedEventArgs, CorePhysicalKeyStatus, KeyRoutedEventArgs,
 };

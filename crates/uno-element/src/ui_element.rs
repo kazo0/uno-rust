@@ -862,12 +862,12 @@ impl UIElement {
         crate::pointer_capture::captures_of(element)
     }
 
-    /// `UIElement.CancelDirectManipulations()`: cancels a system direct manipulation on this
-    /// element. No system direct manipulation exists in this port — manipulations are always
-    /// recognised in-process by the `uno-input` engine (D-12; `InteractionTracker` is deferred)
-    /// — so this always returns `false` (WinUI's own return when there is none to cancel).
-    pub fn cancel_direct_manipulations(_element: &Strong<DependencyObject>) -> bool {
-        false
+    /// `UIElement.CancelDirectManipulations()`: cancels the managed direct manipulations owned
+    /// by this element or any of its ancestors when they conflict with its `ManipulationMode`
+    /// (Uno `InputManager.Pointers.ManagedDirectManip.cs:154`; plan 07-13). Returns whether any
+    /// active manipulation was cancelled.
+    pub fn cancel_direct_manipulations(element: &Strong<DependencyObject>) -> bool {
+        crate::direct_manipulation::cancel_direct_manipulations(element)
     }
 
     /// `UIElement.TryStartDirectManipulation(pointer)`: starts a system direct manipulation.
