@@ -77,7 +77,7 @@ pub use items_source_view::{
 };
 pub use layout::{Layout, LayoutOverrides};
 pub use layout_context::{LayoutContext, LayoutContextOverrides};
-pub use lined_flow_layout::LinedFlowLayout;
+pub use lined_flow_layout::{LinedFlowLayout, LinedFlowLayoutError};
 pub use lined_flow_layout_item_aspect_ratios::{ItemAspectRatio, LinedFlowLayoutItemAspectRatios};
 pub use lined_flow_layout_items_info_requested_event_args::{
     ItemsInfoError, LinedFlowLayoutItemsInfoRequestedEventArgs,

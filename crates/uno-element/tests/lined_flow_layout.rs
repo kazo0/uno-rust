@@ -4,7 +4,7 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 
@@ -23,7 +23,8 @@ use uno_element::repeater::lined_flow_layout::{
     ITEMS_STRETCH_FILL,
 };
 use uno_element::repeater::{
-    ItemAspectRatio, ItemsInfoError, ItemsRepeater, LinedFlowLayout, LinedFlowLayoutItemAspectRatios,
+    ItemAspectRatio, ItemsInfoError, ItemsRepeater, LinedFlowLayout, LinedFlowLayoutError,
+    LinedFlowLayoutItemAspectRatios,
     LinedFlowLayoutItemsInfoRequestedEventArgs as InfoArgs,
 };
 use uno_element::{Border, ItemCollection, Panel, StackPanel, UIElement};
@@ -761,4 +762,94 @@ fn removing_the_handler_returns_to_the_regular_path() {
         first += line.len();
     }
     assert!(lines.iter().any(|line| line.len() != 3), "not the ratio-driven three-per-line layout");
+}
+
+// --- 07-38: locked and frozen items -----------------------------------------------------------
+
+thread_local! {
+    static UNLOCKED_COUNT: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn on_items_unlocked(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    UNLOCKED_COUNT.with(|count| count.set(count.get() + 1));
+}
+
+#[test]
+fn lock_item_to_line_pins_item_57_across_a_resize() {
+    UNLOCKED_COUNT.with(|count| count.set(0));
+    let root = root(600.0, 3000.0);
+    let collection = items(200, |index| border(width_of(index), 100.0));
+    let layout = layout_with_line_height(100.0);
+    let token = LinedFlowLayout::add_items_unlocked(&layout, on_items_unlocked, std::ptr::null_mut(), None);
+    let repeater = repeater(&collection, &layout);
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let before_line = (slot(&repeater, 57).y / 100.0).round() as i32;
+    let before_lines: Vec<usize> = lines(&repeater, 57).iter().map(Vec::len).collect();
+    let locked_line = LinedFlowLayout::lock_item_to_line(&layout, 57).expect("in range");
+    assert_eq!(locked_line, before_line, "LockItemToLine returns the item's current line");
+    assert_eq!(UNLOCKED_COUNT.with(Cell::get), 0, "locking raises no ItemsUnlocked");
+
+    // A 620 px resize changes the line assignment but keeps the snapped average items per line
+    // (4.18), so the lock holds: item 57 stays on its line while the surrounding lines re-flow.
+    root.content_root().set_size(SizeF { width: 620.0, height: 3000.0 });
+    root.layout().expect("relayout");
+    assert_eq!(
+        (slot(&repeater, 57).y / 100.0).round() as i32,
+        locked_line,
+        "item 57 stays on its locked line at 620 px"
+    );
+    let after_lines: Vec<usize> = lines(&repeater, 57).iter().map(Vec::len).collect();
+    assert_ne!(after_lines, before_lines, "the surrounding lines re-flow");
+    assert_eq!(UNLOCKED_COUNT.with(Cell::get), 0, "the lock survived the resize");
+
+    // A 500 px resize changes the snapped average items per line (4.18 -> 3.45): WinUI's
+    // SetAverageItemsPerLine unlocks the items and UnlockItems raises ItemsUnlocked once.
+    root.content_root().set_size(SizeF { width: 500.0, height: 3000.0 });
+    root.layout().expect("relayout");
+    assert_eq!(UNLOCKED_COUNT.with(Cell::get), 1, "UnlockItems raised ItemsUnlocked once");
+    assert_ne!(
+        (slot(&repeater, 57).y / 100.0).round() as i32,
+        locked_line,
+        "the unlocked item re-flows with the new average items per line"
+    );
+    assert!(LinedFlowLayout::remove_items_unlocked(&layout, token));
+    assert!(!LinedFlowLayout::remove_items_unlocked(&layout, token), "a token is removed once");
+}
+
+#[test]
+fn lock_item_to_line_rejects_out_of_range_and_defers_before_measure() {
+    let root = root(600.0, 3000.0);
+    let collection = items(10, |index| border(width_of(index), 100.0));
+    let layout = layout_with_line_height(100.0);
+    // Before the layout is attached to a repeater there are no items to lock.
+    assert_eq!(
+        LinedFlowLayout::lock_item_to_line(&layout, 0),
+        Err(LinedFlowLayoutError::OutOfRange),
+        "no items: out of range"
+    );
+    let host = repeater(&collection, &layout);
+    root.set_content(&host);
+    root.layout().expect("layout");
+    for index in [-1, 10, 11] {
+        assert_eq!(
+            LinedFlowLayout::lock_item_to_line(&layout, index),
+            Err(LinedFlowLayoutError::OutOfRange),
+            "item index {index} is outside 0..10"
+        );
+    }
+    assert_eq!(LinedFlowLayout::lock_item_to_line(&layout, 9).expect("in range"), 2, "the last item is in range");
+
+    // LineHeight 0: the measure pass sets no average items per line, so locking is deferred (-1).
+    let zero_root = support::TestRoot::new(SizeF { width: 600.0, height: 3000.0 }, 1.0);
+    let zero_layout = layout_with_line_height(0.0);
+    let zero_repeater = repeater(&collection, &zero_layout);
+    zero_root.set_content(&zero_repeater);
+    zero_root.layout().expect("layout");
+    assert_eq!(
+        LinedFlowLayout::lock_item_to_line(&zero_layout, 4),
+        Ok(-1),
+        "LockItemToLine returns -1 when ActualLineHeight <= 0"
+    );
 }
