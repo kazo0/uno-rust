@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "8e3f90a78b6050ba",
+  "fingerprint": "8faff40ed3cdb0e7",
   "types": [
     {
       "id": 22,
@@ -35020,6 +35020,22 @@
       "template_parts": []
     },
     {
+      "id": 1050,
+      "name": "Microsoft.UI.Xaml.Documents.TextHighlighterCollection",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 532,
       "name": "Microsoft.UI.Xaml.Documents.TextPointer",
       "kind": "class",
@@ -35116,6 +35132,22 @@
           "type": "i32"
         }
       ],
+      "template_parts": []
+    },
+    {
+      "id": 1051,
+      "name": "Microsoft.UI.Xaml.Documents.TextRangeCollection",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
       "template_parts": []
     },
     {

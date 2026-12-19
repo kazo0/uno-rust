@@ -19,20 +19,28 @@
 //! replays the layout's glyph runs (`TextBlock.cs:1966-2000`). The font collection is the one
 //! installed on the UI thread (D-09); no font file is opened here (D-18).
 
+use std::cell::RefCell;
+use std::ffi::c_void;
 use std::rc::Rc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
+use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_gfx::{Color, DrawingFactory, DrawingSession, FontStretch, FontStyle, FontWeight, PointF};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_FONTFAMILY_SOURCE, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED, PROP_FONTFAMILY_SOURCE,
+    PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_TEXTBLOCK_BASELINEOFFSET,
     PROP_TEXTBLOCK_CHARACTERSPACING, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
     PROP_TEXTBLOCK_FONTSTRETCH, PROP_TEXTBLOCK_FONTSTYLE, PROP_TEXTBLOCK_FONTWEIGHT,
     PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_INLINES, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
     PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
-    PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTLINEBOUNDS, PROP_TEXTBLOCK_TEXTTRIMMING,
-    PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTELEMENT_CHARACTERSPACING, PROP_TEXTELEMENT_FONTFAMILY,
+    PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTHIGHLIGHTERS,
+    PROP_TEXTBLOCK_ISTEXTTRIMMED, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_RUN_FLOWDIRECTION,
+    PROP_TEXTELEMENT_CHARACTERSPACING,
+    PROP_TEXTELEMENT_FONTFAMILY,
     PROP_TEXTELEMENT_FONTSIZE, PROP_TEXTELEMENT_FONTSTRETCH, PROP_TEXTELEMENT_FONTSTYLE,
     PROP_TEXTELEMENT_FONTWEIGHT, PROP_TEXTELEMENT_FOREGROUND,
     PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED, PROP_TEXTELEMENT_TEXTDECORATIONS, TYPE_FONTFAMILY,
@@ -40,12 +48,14 @@ use uno_meta::tables::{
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
 use uno_text::{
-    FlowDirection, LineStackingStrategy, ShapingCache, TextAlignment, TextLineBounds,
+    FlowDirection, LineStackingStrategy, ShapingCache, TextAlignment, TextHighlight, TextLineBounds,
     TextParagraphProperties, TextRunProperties, TextTrimming, TextWrapping, UnicodeText,
 };
 use uno_types::{RectF, SizeF};
 
 use crate::content_root::rasterization_scale_for;
+use crate::documents::text_highlighter::TextHighlighter;
+use crate::documents::text_highlighter_collection::TextHighlighterCollection;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::inline_collection::{InlineCollection, create_inline_collection_with_owner};
 use crate::line_break::LineBreak;
@@ -92,6 +102,32 @@ struct TextBlockData {
     /// next record re-parses at the last available size so glyphs pick up the new colour (Uno's
     /// `UnicodeText.Draw` resolves the run brushes at draw time).
     foreground_stale: bool,
+    /// `TextBlock.CustomTextLayout` is set (Uno's internal `ICustomTextLayout`): the block's
+    /// parsed text is not a `UnicodeText`, so its shaping cannot be reused.
+    custom_text_layout: bool,
+}
+
+/// Sets or clears `TextBlock.CustomTextLayout` (`TextBlock.CustomLayout.cs`). A custom
+/// layout's result is not a `UnicodeText`, so the block's shaping cache is dropped and the
+/// next layout of its own shapes the text again
+/// (`Given_TextBlock_ShapingCache.When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again`).
+#[allow(dead_code)] // set by the rich-text layout host (Uno's internal ICustomTextLayout seam)
+pub(crate) fn set_custom_text_layout(block: &DependencyObject, active: bool) {
+    let changed = block
+        .class_data_mut::<TextBlockData, _>(|data| {
+            if data.custom_text_layout == active {
+                return false;
+            }
+            data.custom_text_layout = active;
+            data.shaping_cache = ShapingCache::new();
+            data.layout = None;
+            true
+        })
+        .unwrap_or(false);
+    if changed {
+        UIElement::invalidate_measure(block);
+        UIElement::invalidate_render(block);
+    }
 }
 
 /// A foreground brush of `block` changed (`brush_paint` live invalidation).
@@ -107,6 +143,11 @@ fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {
     object
         .set_value(PropertyIndex(PROP_TEXTBLOCK_INLINES), Value::Object(inlines))
         .expect("TextBlock.Inlines");
+    let highlighters = TextHighlighterCollection::create_with_owner(&object);
+    let _ = object.set_value_internal(
+        PropertyIndex(PROP_TEXTBLOCK_TEXTHIGHLIGHTERS),
+        Value::Object(highlighters),
+    );
     object
 }
 
@@ -133,7 +174,7 @@ fn text_block_property_changed(object: &DependencyObject, change: &PropertyChang
         }
     }
     match change.property.0 {
-        PROP_TEXTBLOCK_FOREGROUND => {
+        PROP_TEXTBLOCK_FOREGROUND | PROP_TEXTBLOCK_TEXTHIGHLIGHTERS => {
             mark_foreground_stale(object);
             UIElement::invalidate_render(object);
         }
@@ -253,6 +294,73 @@ fn foreground_color(element: &DependencyObject, property: u32) -> Color {
         Value::Object(brush) => crate::brush_paint::text_color(&brush),
         _ => 0xFF00_0000,
     }
+}
+
+/// `TextHighlightRenderer.GetDefaultHighlighterBrushes`: the application's
+/// `TextControlHighlighterBackground` / `TextControlHighlighterForeground` resources, falling
+/// back to WinUI's yellow and black.
+fn default_highlighter_brushes(element: &DependencyObject) -> (Color, Color) {
+    let theme = uno_props::theming::effective_theme(element);
+    let resolve = |name: &str, fallback: Color| -> Color {
+        match uno_styling::lookup(element, &uno_styling::ResourceKey::string(name), theme, false) {
+            Some(Value::Object(brush)) => crate::brush_paint::text_color(&brush),
+            _ => fallback,
+        }
+    };
+    (
+        resolve("TextControlHighlighterBackground", 0xFFFF_FF00),
+        resolve("TextControlHighlighterForeground", 0xFF00_0000),
+    )
+}
+
+/// The `TextBlock.TextHighlighters` ranges resolved to colors for the current text
+/// (`UnicodeText.Draw`'s `RangeSlicer` input): out-of-range and empty ranges are ignored and
+/// every range is clamped to the text length in UTF-16 units (T-07-30).
+fn text_highlight_ranges(element: &DependencyObject) -> Vec<TextHighlight> {
+    let collection = match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTHIGHLIGHTERS)) {
+        Value::Object(collection) => collection,
+        _ => return Vec::new(),
+    };
+    let count = TextHighlighterCollection::size(&collection);
+    if count == 0 {
+        return Vec::new();
+    }
+    let text_len = inlines_text(element).encode_utf16().count();
+    if text_len == 0 {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let mut defaults: Option<(Color, Color)> = None;
+    for index in 0..count {
+        let Some(highlighter) = TextHighlighterCollection::get_at(&collection, index) else {
+            continue;
+        };
+        let background = TextHighlighter::background(&highlighter)
+            .map(|brush| crate::brush_paint::text_color(&brush));
+        let foreground = TextHighlighter::foreground(&highlighter)
+            .map(|brush| crate::brush_paint::text_color(&brush));
+        let (default_background, default_foreground) =
+            *defaults.get_or_insert_with(|| default_highlighter_brushes(element));
+        let background = background.unwrap_or(default_background);
+        let foreground = foreground.unwrap_or(default_foreground);
+        for range in TextHighlighter::ranges_of(&highlighter) {
+            if range.length <= 0 || range.start_index < 0 {
+                continue;
+            }
+            let start = (range.start_index as usize).min(text_len);
+            let end = start.saturating_add(range.length as usize).min(text_len);
+            if end <= start {
+                continue;
+            }
+            ranges.push(TextHighlight {
+                start,
+                end,
+                background,
+                foreground,
+            });
+        }
+    }
+    ranges
 }
 
 fn text_alignment(element: &DependencyObject) -> TextAlignment {
@@ -425,19 +533,40 @@ fn push_inlines_reversed(collection: &DependencyObject, stack: &mut Vec<Strong<D
     }
 }
 
+/// An inline's flow direction (`InlineState.Read`: `Run.FlowDirection`, inherited from the
+/// owning `TextBlock` when unset). Uno inherits the parent's `FlowDirection` by property name
+/// (`DependencyObject.Store.cs` `GetLocalPropertyDetails`), so a `Run` with no local value
+/// takes the owning `TextBlock`'s direction.
+fn inline_flow_direction(inline: &DependencyObject, block_direction: FlowDirection) -> FlowDirection {
+    match inline.read_local_value(PropertyIndex(PROP_RUN_FLOWDIRECTION)) {
+        uno_props::LocalValue::Value(Value::Enum(1)) => FlowDirection::RightToLeft,
+        uno_props::LocalValue::Value(Value::Enum(_)) => FlowDirection::LeftToRight,
+        _ => block_direction,
+    }
+}
+
 /// Flattens the inline tree into `UnicodeText` runs (leaf `Run`s and `LineBreak`s with their
-/// inherited formatting), iterative with an explicit stack (T-03-36).
-fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties)> {
+/// inherited formatting and direction), iterative with an explicit stack (T-03-36).
+fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties, FlowDirection)> {
     let collection = inlines_collection(block);
+    let block_direction = flow_direction(block);
     let mut runs = Vec::new();
     let mut stack: Vec<Strong<DependencyObject>> = Vec::new();
     push_inlines_reversed(&collection, &mut stack);
     while let Some(inline) = stack.pop() {
         if Run::is_run(&inline) {
             let units: Vec<u16> = Run::text(&inline).encode_utf16().collect();
-            runs.push((units, inline_run_properties(&inline)));
+            runs.push((
+                units,
+                inline_run_properties(&inline),
+                inline_flow_direction(&inline, block_direction),
+            ));
         } else if LineBreak::is_line_break(&inline) {
-            runs.push((vec![0x000A], inline_run_properties(&inline)));
+            runs.push((
+                vec![0x000A],
+                inline_run_properties(&inline),
+                inline_flow_direction(&inline, block_direction),
+            ));
         } else if Span::is_span(&inline) {
             let span_inlines = Span::inlines(&inline);
             push_inlines_reversed(&span_inlines, &mut stack);
@@ -446,7 +575,11 @@ fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties)> 
     if runs.is_empty() {
         // `UnicodeText` derives the empty block's line height from the default font; give it
         // the TextBlock's own formatting when there are no leaf inlines.
-        runs.push((Vec::new(), block_run_properties(block)));
+        runs.push((
+            Vec::new(),
+            block_run_properties(block),
+            flow_direction(block),
+        ));
     }
     runs
 }
@@ -470,26 +603,45 @@ fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
         alignment_includes_trailing_whitespace: false,
         default_foreground: foreground_color(element, PROP_TEXTBLOCK_FOREGROUND),
     };
-    UnicodeText::with_runs(runs, paragraph)
+    UnicodeText::with_directed_runs(runs, paragraph)
 }
 
 /// Parses the text at `inner_available` (the available size without padding), stores the
 /// layout and returns its calculated size (`TextBlock.ParseText`). Without an installed font
 /// collection the layout is empty.
 fn layout_text_block(element: &DependencyObject, inner_available: SizeF) -> SizeF {
+    let custom_text_layout = element
+        .class_data::<TextBlockData, _>(|data| data.custom_text_layout)
+        .unwrap_or(false);
+    if custom_text_layout {
+        element.class_data_mut::<TextBlockData, _>(|data| {
+            data.layout = None;
+            data.measured_available = Some(inner_available);
+            data.calculated = SizeF::default();
+        });
+        return SizeF::default();
+    }
     let mut layout = build_unicode_text(element);
-    element
+    let (calculated, baseline) = element
         .class_data_mut::<TextBlockData, _>(|data| {
             let calculated = uno_text::with_font_source(|source| {
                 layout.measure(source, inner_available, Some(&mut data.shaping_cache))
             })
             .unwrap_or_default();
+            let baseline = layout.baseline_offset();
             data.layout = Some(layout);
             data.measured_available = Some(inner_available);
             data.calculated = calculated;
-            calculated
+            (calculated, baseline)
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // `CTextBlock::GetBaselineOffset`: the first line's font ascent from the content top; the
+    // padding is not part of it.
+    let _ = element.set_value_internal(
+        PropertyIndex(PROP_TEXTBLOCK_BASELINEOFFSET),
+        Value::F64(f64::from(baseline)),
+    );
+    calculated
 }
 
 /// `TextBlock.MeasureOverride` (`TextBlock.cs:1680-1708`): parses at the available size minus
@@ -545,9 +697,101 @@ fn text_block_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
         layout_text_block(element, inner);
         UIElement::invalidate_render(element);
     }
+    let calculated = element
+        .class_data::<TextBlockData, _>(|data| data.calculated)
+        .unwrap_or_default();
+    update_is_text_trimmed(element, calculated, (left, top, right, bottom), final_size);
     SizeF {
         width: final_size.width,
         height: final_size.height,
+    }
+}
+
+thread_local! {
+    /// Queued `IsTextTrimmedChanged` raises: WinUI delivers the event after the layout pass
+    /// that changed the value, not during it (#26187).
+    static PENDING_TRIMMED_CHANGED: RefCell<(Vec<Strong<DependencyObject>>, bool)> =
+        const { RefCell::new((Vec::new(), false)) };
+}
+
+/// `TextBlock.UpdateIsTextTrimmed` (`TextBlock.cs:2126-2132`): `IsTextTrimmed` is true when
+/// the text is trimmable (`TextTrimming != None || MaxLines != 0`) and the parsed content
+/// (with padding) is larger than the arranged box.
+fn update_is_text_trimmed(
+    element: &DependencyObject,
+    calculated: SizeF,
+    padding: (f32, f32, f32, f32),
+    final_size: RectF,
+) {
+    let trimmable = text_trimming(element) != TextTrimming::None
+        || i32_value(element, PROP_TEXTBLOCK_MAXLINES) != 0;
+    let (left, top, right, bottom) = padding;
+    // The arranged box is the layout slot: an over-constrained TextBlock's ArrangeCore expands
+    // the arrange size to its unclipped desired size, which would hide the trim.
+    let slot = UIElement::layout_slot(element).unwrap_or(final_size);
+    let trimmed = trimmable
+        && (calculated.width + left + right > slot.width
+            || calculated.height + top + bottom > slot.height);
+    let current = bool_value(element, PROP_TEXTBLOCK_ISTEXTTRIMMED, false);
+    if trimmed == current {
+        return;
+    }
+    let _ = element.set_value_internal(
+        PropertyIndex(PROP_TEXTBLOCK_ISTEXTTRIMMED),
+        Value::Bool(trimmed),
+    );
+    queue_is_text_trimmed_changed(element);
+}
+
+/// Queues `IsTextTrimmedChanged` for the next dispatcher pump (`NativeDispatcher.Main.Enqueue`
+/// in Uno's `OnIsTextTrimmedChanged`).
+fn queue_is_text_trimmed_changed(element: &DependencyObject) {
+    let Some(strong) = Weak::from_ref(element).upgrade() else {
+        return;
+    };
+    let should_schedule = PENDING_TRIMMED_CHANGED.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        pending.0.push(strong);
+        if pending.1 {
+            false
+        } else {
+            pending.1 = true;
+            true
+        }
+    });
+    if !should_schedule {
+        return;
+    }
+    let queued = DispatcherQueue::get_for_current_thread().is_some_and(|queue| {
+        queue.try_enqueue(
+            DispatcherQueuePriority::Normal,
+            raise_pending_trimmed_changed,
+            std::ptr::null_mut(),
+        )
+    });
+    if !queued {
+        PENDING_TRIMMED_CHANGED.with(|pending| pending.borrow_mut().1 = false);
+    }
+}
+
+extern "C" fn raise_pending_trimmed_changed(_ctx: *mut c_void) {
+    let elements = PENDING_TRIMMED_CHANGED.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        pending.1 = false;
+        std::mem::take(&mut pending.0)
+    });
+    for element in elements {
+        if crate::event_manager::has_handler(
+            &element,
+            crate::routed_event::EventIndex(EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED),
+        ) {
+            let mut args = uno_props::RoutedEventArgs::new();
+            crate::event_manager::raise_direct_event(
+                &element,
+                crate::routed_event::EventIndex(EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED),
+                &mut args,
+            );
+        }
     }
 }
 
@@ -570,14 +814,16 @@ fn text_block_record(
         layout_text_block(element, available);
     }
     let (left, top, _, _) = padding(element);
+    let highlights = text_highlight_ranges(element);
     element.class_data::<TextBlockData, _>(|data| {
         if let Some(layout) = &data.layout {
-            layout.draw(
+            layout.draw_with_highlighters(
                 session,
                 PointF {
                     x: left,
                     y: top,
                 },
+                &highlights,
             );
         }
     });
@@ -603,6 +849,19 @@ impl TextBlock {
         inlines_collection(block)
     }
 
+    /// The TextBlock's `TextHighlighters` collection (`TextHighlighterCollection`).
+    pub fn text_highlighters(block: &DependencyObject) -> Strong<DependencyObject> {
+        match block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTHIGHLIGHTERS)) {
+            Value::Object(collection) => collection,
+            _ => panic!("a TextBlock always carries its TextHighlighters collection"),
+        }
+    }
+
+    /// `TextBlock.IsTextTrimmed` (read-only): the last layout found the text trimmed.
+    pub fn is_text_trimmed(block: &DependencyObject) -> bool {
+        bool_value(block, PROP_TEXTBLOCK_ISTEXTTRIMMED, false)
+    }
+
     /// The `Text` property (default empty string).
     pub fn text(block: &DependencyObject) -> Value {
         block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT))
@@ -611,5 +870,92 @@ impl TextBlock {
     /// Sets `Text` (`SetValue(TextProperty, value)`).
     pub fn set_text(block: &DependencyObject, text: Value) -> Result<(), PropertyError> {
         block.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXT), text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use uno_gfx_skia::SkiaFontProvider;
+    use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
+
+    fn install_fonts() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let fonts: Vec<Vec<u8>> = [
+            "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+            "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+            "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+        ]
+        .iter()
+        .map(|relative| std::fs::read(root.join(relative)).expect("committed font"))
+        .collect();
+        let provider = SkiaFontProvider::load_default().expect("libSkiaSharp loads");
+        reset_font_cache();
+        install_font_provider(Arc::new(provider));
+        install_font_source(FontSource::committed(fonts));
+    }
+
+    /// Uno `Given_TextBlock_ShapingCache.When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again`:
+    /// setting a custom layout invalidates the shaping cache, so the block's next layout of its
+    /// own shapes the text again instead of reusing the old shaping.
+    #[test]
+    fn when_a_custom_layout_was_set_text_is_shaped_again() {
+        install_fonts();
+        let block = TextBlock::create();
+        block
+            .set_value(
+                PropertyIndex(PROP_TEXTBLOCK_FONTFAMILY),
+                Value::Object(crate::font_family::FontFamily::create("Noto Sans")),
+            )
+            .expect("FontFamily");
+        block
+            .set_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE), Value::F64(16.0))
+            .expect("FontSize");
+        TextBlock::set_text(&block, Value::Str(Rc::from("The quick brown fox"))).expect("Text");
+        let available = SizeF {
+            width: 300.0,
+            height: 100.0,
+        };
+
+        let _ = layout_text_block(&block, available);
+        let shaped = block
+            .class_data::<TextBlockData, _>(|data| data.shaping_cache.shape_operations())
+            .unwrap();
+        assert!(shaped > 0, "the first layout shaped the text");
+        assert!(
+            block
+                .class_data::<TextBlockData, _>(|data| data.layout.is_some())
+                .unwrap()
+        );
+
+        set_custom_text_layout(&block, true);
+        let _ = layout_text_block(&block, available);
+        assert!(
+            block
+                .class_data::<TextBlockData, _>(|data| data.layout.is_none())
+                .unwrap(),
+            "a custom layout's result is not UnicodeText"
+        );
+
+        set_custom_text_layout(&block, false);
+        let _ = layout_text_block(&block, available);
+        let reshaped = block
+            .class_data::<TextBlockData, _>(|data| data.shaping_cache.shape_operations())
+            .unwrap();
+        assert!(
+            block
+                .class_data::<TextBlockData, _>(|data| data.layout.is_some())
+                .unwrap()
+        );
+        assert_eq!(
+            reshaped, shaped,
+            "the block's next layout has no shaping to reuse"
+        );
     }
 }

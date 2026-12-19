@@ -30,7 +30,7 @@ use crate::text_run_properties::{
     TextRunProperties, TextTrimming, TextWrapping,
 };
 use crate::unicode_text_icu::{
-    FlowDirection, bidi_paragraph_with_base, line_breaks, visual_order,
+    FlowDirection, bidi_paragraph_with_initial_levels, line_breaks, visual_order,
 };
 use crate::unicode_text_shaped_text::{
     ShapeRequest, ShapedRun, ShapingFeature, TextDirection, shape,
@@ -108,6 +108,21 @@ struct LineVisual {
     prefix_widths: Vec<f32>,
 }
 
+/// One `TextBlock.TextHighlighters` range resolved to concrete colors, in collection order
+/// (`TextHighlighter.Ranges` clamped to the text length; later entries win on overlap, as
+/// Uno's `RangeSlicer.Mark`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextHighlight {
+    /// Start offset in UTF-16 code units.
+    pub start: usize,
+    /// End offset (exclusive) in UTF-16 code units.
+    pub end: usize,
+    /// Background color painted behind the range's clusters.
+    pub background: Color,
+    /// Foreground color used for the range's glyphs.
+    pub foreground: Color,
+}
+
 /// Public per-line metrics of the last layout (for tests and callers).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLineInfo {
@@ -138,6 +153,8 @@ struct Layout {
     line_visuals: Vec<LineVisual>,
     line_tops: Vec<f32>,
     run_breaks: Vec<RunBreak>,
+    text_len: usize,
+    terminal_baseline: f32,
     size: SizeF,
     rtl: bool,
     resolved_alignment: TextAlignment,
@@ -247,7 +264,7 @@ impl ShapingCache {
 ///
 /// Construct once, call [`UnicodeText::measure`] at an available size, then [`UnicodeText::draw`].
 pub struct UnicodeText {
-    runs: Vec<(Vec<u16>, TextRunProperties)>,
+    runs: Vec<(Vec<u16>, TextRunProperties, FlowDirection)>,
     paragraph: TextParagraphProperties,
     layout: Option<Layout>,
 }
@@ -258,9 +275,25 @@ impl UnicodeText {
         Self::with_runs(vec![(text_utf16.to_vec(), run)], paragraph)
     }
 
-    /// A multi-run layout: each entry is one inline's UTF-16 text and its formatting.
+    /// A multi-run layout: each entry is one inline's UTF-16 text and its formatting; every run
+    /// takes the paragraph's flow direction.
     pub fn with_runs(
         runs: Vec<(Vec<u16>, TextRunProperties)>,
+        paragraph: TextParagraphProperties,
+    ) -> Self {
+        let direction = paragraph.flow_direction;
+        Self::with_directed_runs(
+            runs.into_iter()
+                .map(|(text, properties)| (text, properties, direction))
+                .collect(),
+            paragraph,
+        )
+    }
+
+    /// A multi-run layout with a per-run flow direction (`InlineState.Read`:
+    /// `Run.FlowDirection`, inherited from the owning `TextBlock` when unset).
+    pub fn with_directed_runs(
+        runs: Vec<(Vec<u16>, TextRunProperties, FlowDirection)>,
         paragraph: TextParagraphProperties,
     ) -> Self {
         Self {
@@ -315,14 +348,38 @@ impl UnicodeText {
         })
     }
 
+    /// The baseline offset of the first line from the content top, or the terminal line's
+    /// baseline for empty text (`TextBlock.BaselineOffset`, `CTextBlock::GetBaselineOffset`).
+    pub fn baseline_offset(&self) -> f32 {
+        self.layout.as_ref().map_or(0.0, |layout| {
+            layout
+                .lines
+                .first()
+                .map_or(layout.terminal_baseline, |line| line.baseline_offset)
+        })
+    }
+
     /// Draws the last layout's glyph runs into `session`, offset by `origin`.
     ///
     /// Underline/strikethrough decorations are filled rects at the font's decoration metrics,
     /// drawn before the glyphs (`UnicodeText.Draw`'s `textDecorationLines`).
     pub fn draw(&self, session: &mut dyn DrawingSession, origin: PointF) {
+        self.draw_with_highlighters(session, origin, &[]);
+    }
+
+    /// [`UnicodeText::draw`] with `TextBlock.TextHighlighters` ranges: each range's background
+    /// rects are painted from the cluster geometry before the glyphs, and its foreground
+    /// replaces the run's glyph color (`UnicodeText.Draw`'s highlighter slices).
+    pub fn draw_with_highlighters(
+        &self,
+        session: &mut dyn DrawingSession,
+        origin: PointF,
+        highlights: &[TextHighlight],
+    ) {
         let Some(layout) = &self.layout else {
             return;
         };
+        let highlight_slices = build_highlight_slices(layout.text_len, highlights);
         let mut decoration_lines: Vec<(f32, f32, f32, f32, Color)> = Vec::new();
         for (line_index, line) in layout.lines.iter().enumerate() {
             let line_top = layout.line_tops[line_index];
@@ -419,6 +476,24 @@ impl UnicodeText {
                 let cluster = &layout.clusters[cluster_index];
                 let cluster_x = previous_prefix + alignment_offset;
                 previous_prefix = visual.prefix_widths[position];
+                let highlight = highlight_slice_at(&highlight_slices, cluster.start);
+                if let Some((background, _)) = highlight {
+                    // Uno floors every edge and +1s the trailing edges so adjacent background
+                    // rects overlap by 1 px (no antialiased-edge seams).
+                    let left = (origin.x + cluster_x).floor();
+                    let right = (origin.x + cluster_x + cluster.width).floor() + 1.0;
+                    let top = (origin.y + line_top).floor();
+                    let bottom = (origin.y + line_top + line.line_height).floor() + 1.0;
+                    session.draw_rect_color(
+                        &uno_gfx::RectF {
+                            x: left,
+                            y: top,
+                            width: right - left,
+                            height: bottom - top,
+                        },
+                        background,
+                    );
+                }
                 if cluster.contains_tab || cluster.contains_only_whitespace {
                     // FeatureConfiguration.TextBlock.RenderWhiteSpace defaults to false.
                     continue;
@@ -429,10 +504,11 @@ impl UnicodeText {
                 {
                     continue;
                 }
-                let color = cluster
+                let run_foreground = cluster
                     .run_index
                     .and_then(|index| layout.run_breaks.get(index))
                     .map_or(layout.default_foreground, |run| run.foreground);
+                let color = highlight.map_or(run_foreground, |(_, foreground)| foreground);
                 let baseline_y = origin.y + line_top + line.baseline_offset;
                 let mut glyphs = Vec::with_capacity(cluster.glyphs.len());
                 let mut positions = Vec::with_capacity(cluster.glyphs.len());
@@ -533,7 +609,7 @@ impl UnicodeText {
         };
 
         if text.is_empty() {
-            let (natural_height, _) =
+            let (natural_height, natural_baseline) =
                 line_height_and_baseline(paragraph, &default_font, false, true);
             return Layout {
                 available,
@@ -542,6 +618,8 @@ impl UnicodeText {
                 line_visuals: Vec::new(),
                 line_tops: Vec::new(),
                 run_breaks,
+                text_len: 0,
+                terminal_baseline: natural_baseline,
                 size: SizeF {
                     width: 0.0,
                     height: natural_height,
@@ -812,7 +890,7 @@ impl UnicodeText {
         );
 
         let text_ends_in_line_break = is_hard_line_break_at(&text, text.len());
-        let (terminal_natural_height, _) =
+        let (terminal_natural_height, terminal_natural_baseline) =
             line_height_and_baseline(paragraph, &default_font, false, true);
         let terminal_block_height = terminal_natural_height;
         let mut total_height = 0.0f32;
@@ -1074,6 +1152,8 @@ impl UnicodeText {
             line_visuals,
             line_tops,
             run_breaks,
+            text_len: text.len(),
+            terminal_baseline: terminal_natural_baseline,
             size: SizeF {
                 width: max_line_width,
                 height: final_height,
@@ -1086,6 +1166,61 @@ impl UnicodeText {
             default_foreground: paragraph.default_foreground,
         }
     }
+}
+
+/// A highlighted slice: `(start, end, Some((background, foreground)))`, or `None` unmarked.
+type HighlightSlice = (usize, usize, Option<(Color, Color)>);
+
+/// `RangeSlicer.Mark`: overlays each highlight on the `[0, text_len)` segmentation; later
+/// entries replace earlier ones on overlap. Segments are `(start, end, value)`.
+fn build_highlight_slices(text_len: usize, highlights: &[TextHighlight]) -> Vec<HighlightSlice> {
+    let mut segments: Vec<HighlightSlice> = vec![(0, text_len, None)];
+    for highlight in highlights {
+        let start = highlight.start.min(text_len);
+        let end = highlight.end.min(text_len);
+        if start >= end {
+            continue;
+        }
+        let value = Some((highlight.background, highlight.foreground));
+        let mut next = Vec::with_capacity(segments.len() + 2);
+        let mut inserted = false;
+        for &(segment_start, segment_end, segment_value) in &segments {
+            if segment_end <= start {
+                next.push((segment_start, segment_end, segment_value));
+                continue;
+            }
+            if segment_start >= end {
+                if !inserted {
+                    next.push((start, end, value));
+                    inserted = true;
+                }
+                next.push((segment_start, segment_end, segment_value));
+                continue;
+            }
+            if segment_start < start {
+                next.push((segment_start, start, segment_value));
+            }
+            if !inserted {
+                next.push((start, end, value));
+                inserted = true;
+            }
+            if segment_end > end {
+                next.push((end, segment_end, segment_value));
+            }
+        }
+        if !inserted {
+            next.push((start, end, value));
+        }
+        segments = next;
+    }
+    segments
+}
+
+fn highlight_slice_at(slices: &[HighlightSlice], offset: usize) -> Option<(Color, Color)> {
+    slices
+        .iter()
+        .find(|(start, end, _)| *start <= offset && offset < *end)
+        .and_then(|(_, _, value)| *value)
 }
 
 fn make_line(
@@ -1461,8 +1596,9 @@ fn itemize_and_shape(
     let scripts = CodePointMapData::<IcuScript>::new();
 
     let mut default_font: Option<FontDetails> = None;
+    let mut initial_levels: Vec<u8> = Vec::new();
 
-    for (run_text, run) in &unicode_text.runs {
+    for (run_text, run, run_direction) in &unicode_text.runs {
         let scaled_size = scale_font_size(
             run.font_size,
             paragraph.text_scale_factor,
@@ -1479,13 +1615,26 @@ fn itemize_and_shape(
         if default_font.is_none() {
             default_font = Some(base_font.clone());
         }
-        all_runs_ltr &= paragraph.flow_direction == FlowDirection::LeftToRight;
+        all_runs_ltr &= *run_direction == FlowDirection::LeftToRight;
         if run_text.is_empty() {
             continue;
         }
         let inline_start = text.len();
         let inline_end = inline_start + run_text.len();
         text.extend_from_slice(run_text);
+        // Uno `ParagraphBiDi.Create` (`UnicodeText.ShapedText.cs:610-620`): the run direction
+        // presets the run's embedding level relative to the element's flow direction.
+        let initial_level = match paragraph.flow_direction {
+            FlowDirection::LeftToRight => match run_direction {
+                FlowDirection::LeftToRight => 0,
+                FlowDirection::RightToLeft => 1,
+            },
+            FlowDirection::RightToLeft => match run_direction {
+                FlowDirection::RightToLeft => 1,
+                FlowDirection::LeftToRight => 2,
+            },
+        };
+        initial_levels.extend(std::iter::repeat_n(initial_level, run_text.len()));
 
         let mut current_font = base_font.clone();
         let mut current_script = IcuScript::Common;
@@ -1586,16 +1735,15 @@ fn itemize_and_shape(
         bidi_breaks.push((text.len(), FlowDirection::LeftToRight));
         alignment_from_text = TextAlignment::Left;
     } else {
-        // Uno hands ICU the run directions as explicit embedding levels
-        // (`ParagraphBiDi.Create`, UnicodeText.ShapedText.cs:610-620); for a TextBlock all
-        // runs carry the element's FlowDirection, so the paragraph base level is the flow
-        // direction (0 LTR / 1 RTL) rather than P2-P3's first strong character.
-        let flow_level = if paragraph.flow_direction == FlowDirection::RightToLeft {
-            1
-        } else {
-            0
-        };
-        let bidi = bidi_paragraph_with_base(&text, Some(flow_level), paragraph.flow_direction);
+        // Uno hands ICU the run directions as explicit embedding levels and opens the paragraph
+        // with `UBIDI_DEFAULT_LTR`/`_RTL` (`ParagraphBiDi.Create`, UnicodeText.ShapedText.cs:598-621):
+        // the paragraph level comes from P2-P3 (the flow direction only defaults it) and the
+        // preset levels resolve through the implicit rules.
+        let bidi = bidi_paragraph_with_initial_levels(
+            &text,
+            &initial_levels,
+            paragraph.flow_direction,
+        );
         rtl = bidi.para_level % 2 == 1;
         para_level = bidi.para_level;
         bidi_levels = bidi.levels;

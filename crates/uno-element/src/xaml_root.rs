@@ -77,6 +77,14 @@ pub struct XamlRoot {
     state: Rc<ContentRootState>,
 }
 
+impl PartialEq for XamlRoot {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.state, &other.state)
+    }
+}
+
+impl Eq for XamlRoot {}
+
 impl XamlRoot {
     /// `XamlRoot.Changed`, identified by its API-model event ID (the event is not routed).
     pub const CHANGED: EventIndex = EventIndex(EVENT_XAMLROOT_CHANGED);

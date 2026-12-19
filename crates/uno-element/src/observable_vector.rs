@@ -56,6 +56,9 @@ pub enum CollectionError {
     Cycle,
     /// The collection's owner object has been released; no parent can be assigned.
     Detached,
+    /// WinUI `ArgumentException` for a structurally invalid item (`InlineCollection`
+    /// rejects an `InlineUIContainer` inside a `TextBlock`).
+    ArgumentException,
     /// The owner is in a live tree and this thread has no `DispatcherQueue` to raise
     /// Loaded/Unloaded from; nothing was mutated.
     NoDispatcherQueue,
@@ -71,6 +74,9 @@ impl fmt::Display for CollectionError {
             }
             CollectionError::Cycle => f.write_str("element cannot be added to its own descendant"),
             CollectionError::Detached => f.write_str("collection has no live owner"),
+            CollectionError::ArgumentException => {
+                f.write_str("InlineUIContainer is not supported in a TextBlock")
+            }
             CollectionError::NoDispatcherQueue => {
                 f.write_str("no DispatcherQueue on the current thread")
             }

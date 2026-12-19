@@ -223,14 +223,17 @@ pub use image_brush::ImageBrush;
 pub use grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
-pub use inline::Inline;
+pub use inline::{Inline, TextElement};
 pub use inline_collection::InlineCollection;
+pub use documents::inline_ui_container::InlineUIContainer;
+pub use documents::text_highlighter::{TextHighlighter, TextRange};
+pub use documents::text_highlighter_collection::TextHighlighterCollection;
 pub use item_collection::ItemCollection;
 pub use items_control::{ItemsControl, ItemsControlOverrides};
 pub use items_panel_template::{ItemsPanelTemplate, ItemsPanelTemplateError};
 pub use items_presenter::ItemsPresenter;
 pub use line_break::LineBreak;
-pub use run::Run;
+pub use run::{Run, RunSegment};
 #[cfg(feature = "sample-edit")]
 pub use sample_edit::SampleEdit;
 pub use span::{Bold, Italic, Span, Underline};

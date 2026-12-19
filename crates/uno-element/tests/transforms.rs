@@ -783,16 +783,22 @@ fn corner_radius_clip_clips_child_to_inner_rounded_rect() {
         "the rounded bottom-left corner cuts the child"
     );
 
-    // With CornerRadius 0 the overflowing child paints past the border's 60x60 bounds.
+    // With CornerRadius 0 the WinUI layout clip still confines the oversized child to its
+    // 60x60 layout slot (CUIElement::UpdateLayoutClip); only the rounded corners differ.
     let unclipped = render_root(build(0.0), 80.0, 64.0, 1.0);
     assert_pixel(
         &unclipped,
         80,
-        70,
+        30,
         30,
         [255, 193, 7],
         2,
-        "no corner radius leaves the overflowing child unclipped",
+        "center is the child",
+    );
+    assert!(
+        is_transparent(pixel(&unclipped, 80, 70, 30)),
+        "layout clip keeps the overflowing child inside its slot: {:?}",
+        pixel(&unclipped, 80, 70, 30)
     );
 }
 

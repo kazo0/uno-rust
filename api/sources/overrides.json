@@ -4942,6 +4942,30 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer is a public class at winui@14364e6c src/controls/dev/Repeater/RepeaterAutomationPeer.idl:6 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Documents.TextRangeCollection",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Documents.TextRangeCollection",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c: XamlOM declares the internal collection at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs:875-890 (sealed, internal ctor, hidden from IDL), so the public extraction excluded it, while the model already types TextHighlighter.Ranges with it (D-19). Added so the referenced collection type resolves."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Documents.TextHighlighterCollection",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Documents.TextHighlighterCollection",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not present in xamlom.json at winui@14364e6c: XamlOM declares the internal collection at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs:893-912 (sealed, internal ctor, hidden from IDL), so the public extraction excluded it, while the model already types TextBlock.TextHighlighters and RichTextBlock.TextHighlighters with it (D-19). Added so the referenced collection type resolves."
     }
   ]
 }
