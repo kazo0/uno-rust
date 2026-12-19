@@ -16,7 +16,18 @@ include!(concat!(env!("OUT_DIR"), "/pages_table.rs"));
 
 /// The family pages in shell order. `Settings` is the NavigationView settings item, not a menu
 /// item.
-pub const FAMILIES: &[&str] = &["Buttons"];
+pub const FAMILIES: &[&str] = &[
+    "Buttons",
+    "Toggles",
+    "RangeProgress",
+    "TextInput",
+    "Lists",
+    "Dropdowns",
+    "FlyoutsDialogs",
+    "CommandsLayout",
+    "NavigationView",
+    "TabView",
+];
 
 /// Every registered page name: the families, then `Settings`.
 pub fn all_pages() -> impl Iterator<Item = &'static str> {

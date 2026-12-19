@@ -1,0 +1,36 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Margin="24" Spacing="12" Width="480" HorizontalAlignment="Left">
+            <TextBlock Text="ListBox" />
+            <ListBox x:Name="SampleListBox" SelectedIndex="1" Height="140">
+                <ListBoxItem Content="Apple" />
+                <ListBoxItem Content="Banana" />
+                <ListBoxItem Content="Cherry" />
+            </ListBox>
+
+            <TextBlock Text="ListView" />
+            <ListView x:Name="SampleListView" SelectionMode="Single" SelectedIndex="0" Height="140">
+                <ListViewItem Content="Inbox" />
+                <ListViewItem Content="Drafts" />
+                <ListViewItem Content="Sent" />
+            </ListView>
+            <ListView x:Name="EmptyListView" Header="Empty list" Height="60" />
+
+            <TextBlock Text="GridView" />
+            <GridView x:Name="SampleGridView" SelectedIndex="2" Height="140">
+                <GridViewItem Content="One" />
+                <GridViewItem Content="Two" />
+                <GridViewItem Content="Three" />
+                <GridViewItem Content="Four" />
+            </GridView>
+
+            <TextBlock Text="FlipView" />
+            <FlipView x:Name="SampleFlipView" Height="120" SelectedIndex="0">
+                <Border Background="LightSteelBlue"><TextBlock Text="First" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                <Border Background="LightSalmon"><TextBlock Text="Second" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+            </FlipView>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

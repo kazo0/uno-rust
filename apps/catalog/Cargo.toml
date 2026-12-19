@@ -21,6 +21,11 @@ uno-xaml.workspace = true
 uno-theme-fluent.workspace = true
 uno-host-headless.workspace = true
 
+# The template-contract JSON (crates/uno-theme-fluent/tests/contract) the page tests read;
+# already a workspace dependency (uno-theme-fluent's suite), not a new crate.
+[dev-dependencies]
+serde_json.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 uno-host-win32.workspace = true
 uno-composition.workspace = true

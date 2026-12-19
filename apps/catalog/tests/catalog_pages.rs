@@ -11,13 +11,15 @@ mod settings;
 #[allow(dead_code)]
 mod shell;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use uno_base::Strong;
-use uno_element::FrameworkElement;
 use uno_element::buttons::ToggleButton;
+use uno_element::{Control, FrameworkElement, VisualState, VisualStateGroup, VisualStateManager, VisualTreeHelper};
 use uno_element::navigation::Frame;
 use uno_host_headless::HeadlessHost;
-use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::PROP_FRAMEWORKELEMENT_ACTUALWIDTH;
+use uno_meta::metadata_api::{PropertyIndex, type_by_name, type_info};
+use uno_meta::tables::{PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_ACTUALWIDTH};
 use uno_props::{DependencyObject, Theme, Value};
 use settings::CatalogSettings;
 
@@ -132,4 +134,158 @@ fn settings_page_radio_buttons_apply_the_settings() {
     host.run_until_idle().expect("settles");
     assert_eq!(settings::current().text_scale, 2.0);
     assert!(before != host.pixels(), "200% changes the frame");
+}
+
+// ---- family pages (SC1, A11Y-02) ---------------------------------------------------------------
+
+/// The page `root` and every visual descendant, plus each button's `Flyout` (flyouts are not in
+/// the visual tree until shown).
+fn elements_of(root: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        if let Value::Object(flyout) = element.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) {
+            out.push(flyout);
+        }
+        let count = VisualTreeHelper::get_children_count(&element);
+        stack.extend((0..count as i32).filter_map(|index| VisualTreeHelper::get_child(&element, index)));
+        out.push(element);
+    }
+    out
+}
+
+/// `Microsoft.UI.Xaml.Controls.Button` -> `Button`.
+fn short_name(element: &DependencyObject) -> String {
+    type_info(element.type_index()).map_or_else(String::new, |info| info.name().rsplit('.').next().unwrap_or("").to_string())
+}
+
+/// The template contracts (`crates/uno-theme-fluent/tests/contract/*.json`, CTRL-04) by control
+/// type name.
+fn contracts() -> BTreeMap<String, serde_json::Value> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/uno-theme-fluent/tests/contract");
+    std::fs::read_dir(dir)
+        .expect("contract directory")
+        .map(|entry| {
+            let text = std::fs::read_to_string(entry.expect("entry").path()).expect("contract file");
+            let json: serde_json::Value = serde_json::from_str(&text).expect("contract JSON");
+            (json["type"].as_str().expect("contract type").to_string(), json)
+        })
+        .collect()
+}
+
+/// The contract's parts (by name and type) and states (by group) checked on a live, templated
+/// control: the page renders the control with its real Fluent template.
+fn contract_failures(control: &DependencyObject, contract: &serde_json::Value) -> Vec<String> {
+    let mut failures = Vec::new();
+    for part in contract["parts"].as_array().into_iter().flatten() {
+        let (name, type_name) = (part["name"].as_str().unwrap_or(""), part["type"].as_str().unwrap_or(""));
+        let found = if name == "(template root)" {
+            Control::template_root(control)
+        } else {
+            Control::get_template_child(control, name)
+        };
+        match found {
+            Some(found) if type_by_name(type_name) == Some(found.type_index()) => {}
+            Some(found) => failures.push(format!("part {name} is a {}, expected {type_name}", short_name(&found))),
+            None => failures.push(format!("part {name} is missing")),
+        }
+    }
+    let groups = Control::template_root(control).map(|root| VisualStateManager::visual_state_groups(&root)).unwrap_or_default();
+    for state in contract["states"].as_array().into_iter().flatten() {
+        let (group_name, state_name) = (state["group"].as_str().unwrap_or(""), state["name"].as_str().unwrap_or(""));
+        let in_group = groups.iter().any(|group| {
+            VisualStateGroup::name(group).as_deref() == Some(group_name)
+                && VisualStateGroup::states(group).iter().any(|s| VisualState::name(s).as_deref() == Some(state_name))
+        });
+        if !in_group {
+            failures.push(format!("state {group_name}.{state_name} is missing"));
+        }
+    }
+    failures
+}
+
+/// Loads family page `name` in the shell, checks that every control family in `required` is on
+/// it, that every templated control with a template contract passes it, and that the page
+/// renders.
+fn check_page(name: &str, required: &[&str]) {
+    let host = show(name);
+    let page = shell::current_page().expect("page");
+    let elements = elements_of(&page);
+    let present: BTreeSet<String> = elements.iter().map(|element| short_name(element)).collect();
+    for family in required {
+        assert!(present.contains(*family), "{name}: no {family} on the page");
+    }
+    let contracts = contracts();
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for element in &elements {
+        let Some(info) = type_info(element.type_index()) else { continue };
+        // Page-authored controls only: a template part (ToggleSwitch's thumb, AutoSuggestBox's
+        // TextBox) wears its owner's style, not the default style the contract describes.
+        if let Some(contract) = contracts.get(info.name())
+            && Control::template_root(element).is_some()
+            && uno_props::namescope::templated_parent(element).is_none()
+        {
+            checked += 1;
+            failures.extend(contract_failures(element, contract).into_iter().map(|f| format!("{}: {f}", short_name(element))));
+        }
+    }
+    assert!(checked > 0, "{name}: no templated control with a contract");
+    assert!(failures.is_empty(), "{name}: template contracts fail:\n{}", failures.join("\n"));
+    assert!(distinct_colors(&host.pixels()) > 8, "{name}: the page is blank");
+}
+
+#[test]
+fn buttons_page() {
+    check_page("Buttons", &["Button", "RepeatButton", "HyperlinkButton"]);
+}
+
+#[test]
+fn toggles_page() {
+    check_page("Toggles", &["ToggleButton", "CheckBox", "RadioButton", "ToggleSwitch"]);
+}
+
+#[test]
+fn range_progress_page() {
+    check_page("RangeProgress", &["Slider", "ProgressBar", "ProgressRing"]);
+}
+
+#[test]
+fn text_input_page() {
+    check_page("TextInput", &["TextBox", "PasswordBox", "NumberBox", "AutoSuggestBox"]);
+}
+
+#[test]
+fn lists_page() {
+    check_page("Lists", &["ListBox", "ListView", "GridView", "FlipView"]);
+}
+
+#[test]
+fn dropdowns_page() {
+    check_page("Dropdowns", &["ComboBox", "AutoSuggestBox"]);
+}
+
+#[test]
+fn flyouts_dialogs_page() {
+    check_page("FlyoutsDialogs", &["Flyout", "MenuFlyout", "ContentDialog"]);
+}
+
+#[test]
+fn commands_layout_page() {
+    check_page("CommandsLayout", &["CommandBar", "AppBarButton", "AppBarToggleButton", "SplitView", "Expander", "InfoBar"]);
+}
+
+#[test]
+fn navigation_view_page() {
+    check_page("NavigationView", &["NavigationView", "NavigationViewItem"]);
+}
+
+#[test]
+fn tab_view_page() {
+    check_page("TabView", &["TabView", "TabViewItem"]);
+}
+
+#[test]
+fn settings_page() {
+    check_page("Settings", &["RadioButton"]);
 }
