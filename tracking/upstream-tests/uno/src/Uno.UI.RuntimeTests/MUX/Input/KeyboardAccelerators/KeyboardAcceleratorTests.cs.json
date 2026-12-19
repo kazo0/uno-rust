@@ -145,7 +145,7 @@
       "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
     },
     {
-      "disposition": "awaiting:08-11:needs XAML load, MenuFlyoutSubItem/MenuFlyoutItem and Button.Flyout",
+      "disposition": "n/a:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, plan 08-06)",
       "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
     },
     {
@@ -157,27 +157,27 @@
       "name": "VerifyAcceleratorsWorkOnPivotControl"
     },
     {
-      "disposition": "awaiting:08-11:MenuFlyoutItem accelerator text representation not ported",
+      "disposition": "n/a:KeyboardAccelerator::GetStringRepresentation is not ported; MenuFlyoutItem.KeyboardAcceleratorTextOverride stores the app's value",
       "name": "VerifyAllVirtualKeysAccountedForInKeyboardAcceleratorStringRepresentations"
     },
     {
-      "disposition": "awaiting:08-11:needs a XAML-loaded page, Button.ContextFlyout and FlyoutBase.TryInvokeKeyboardAccelerator",
+      "disposition": "n/a:needs UIElement.ContextFlyout (not ported) and a XAML-loaded page",
       "name": "VerifyButtonContextFlyoutWithFlyoutCanInvokeAcceleratorDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:08-11:needs XAML load, Button.ContextFlyout and MenuFlyoutItem",
+      "disposition": "n/a:needs UIElement.ContextFlyout (not ported) and a XAML-loaded page",
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
-      "disposition": "awaiting:08-11:Button.Flyout exists (08-02); needs a XAML-loaded page and FlyoutBase.TryInvokeKeyboardAccelerator (Button::OnProcessKeyboardAcceleratorsImplLocal)",
+      "disposition": "n/a:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, plan 08-06) and a XAML-loaded page",
       "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:08-11:needs a XAML-loaded page, Button.ContextFlyout and FlyoutBase.TryInvokeKeyboardAccelerator",
+      "disposition": "n/a:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, plan 08-06) and a XAML-loaded page",
       "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
     },
     {
-      "disposition": "awaiting:08-11:needs XAML load, Button.Flyout and MenuFlyoutItem",
+      "disposition": "n/a:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, plan 08-06) and a XAML-loaded page",
       "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
     },
     {
@@ -185,11 +185,11 @@
       "name": "VerifyKeyboardAcceleratorCanOverrideControlAccelerator"
     },
     {
-      "disposition": "awaiting:08-11:needs ListView, ListViewItem and MenuFlyoutItem",
+      "disposition": "n/a:needs ListView.ContextFlyout (not ported) and a XAML-loaded page",
       "name": "VerifyListViewContextFlyoutCanInvokeHiddenAccelerator"
     },
     {
-      "disposition": "awaiting:08-11:needs ListView, ListViewItem and MenuFlyoutItem",
+      "disposition": "n/a:needs ListView.ContextFlyout (not ported) and a XAML-loaded page",
       "name": "VerifyListViewContextFlyoutCanNotInvokeHiddenLocallyScopedAccelerator"
     },
     {

@@ -366,9 +366,15 @@ fn apply_control_template(control: &Strong<DependencyObject>) -> Result<bool, Pr
         templated_parent = namescope::templated_parent(&parent);
     }
 
-    // `ValidateTargetType` (framework.cpp:1350-1360).
+    // `ValidateTargetType` (framework.cpp:1350-1360). WinUI's `RadioMenuFlyoutItem` secretly
+    // derives from `ToggleMenuFlyoutItem`, so the pinned Fluent
+    // `DefaultRadioMenuFlyoutItemStyle` template is valid with
+    // `TargetType="ToggleMenuFlyoutItem"` (RadioMenuFlyoutItem_themeresources.xaml:16); this port
+    // follows the public base `MenuFlyoutItem` (Uno's choice), so accept that one pair.
     if let Some(target) = ControlTemplate::target_type(&template)
         && !is_assignable_from(target, control.type_index())
+        && !(target.0 == uno_meta::tables::TYPE_TOGGLEMENUFLYOUTITEM
+            && control.type_index().0 == uno_meta::tables::TYPE_RADIOMENUFLYOUTITEM)
     {
         return Err(PropertyError::TypeMismatch);
     }

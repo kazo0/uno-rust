@@ -1,0 +1,18 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.MenuFlyoutPresenter",
+  "style_key": "DefaultMenuFlyoutPresenterStyle",
+  "framework_keys": [
+    "property 1676",
+    "MenuFlyoutPresenterBackground"
+  ],
+  "parts": [
+    {
+      "name": "MenuFlyoutPresenterScrollViewer",
+      "type": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:290"
+    }
+  ],
+  "states": [],
+  "style_setters": [],
+  "notes": "MenuFlyoutPresenter_Partial.cpp:546-565 looks up one template part, MenuFlyoutPresenterScrollViewer (a ScrollViewer). The pinned Fluent DefaultMenuFlyoutPresenterStyle (Priority02/MenuFlyout_themeresources.xaml:270) is a Border > ScrollViewer > ItemsPresenter template with no VisualStateGroups, so the contract lists no states. The unresolved setters are the acrylic SystemBackdrop (property 1676, StaticResource MenuFlyoutSystemBackdrop -> AcrylicBackgroundFillColorDefaultBackdrop, a backdrop type not in the model) and Background (ThemeResource MenuFlyoutPresenterBackground -> StaticResource DesktopAcrylicTransparentBrush, absent from the corpus); FlyoutThemeMinWidth is not defined in the embedded corpus either (TemplateSettings.FlyoutContentMinWidth falls back to 0)."
+}

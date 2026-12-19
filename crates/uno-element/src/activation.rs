@@ -164,7 +164,14 @@ pub static VTABLES: &[&ClassVTable] = &[
     ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322
     MenuFlyout::class_vtable(),                 // 343 TYPE_MENUFLYOUT
+    crate::menu_flyout_item::MenuFlyoutItem::class_vtable(), // 344 TYPE_MENUFLYOUTITEM
+    crate::menu_flyout_item::MenuFlyoutItemBase::class_vtable(), // 345 TYPE_MENUFLYOUTITEMBASE
+    crate::menu_flyout_presenter::MenuFlyoutPresenter::class_vtable(), // 346 TYPE_MENUFLYOUTPRESENTER
+    crate::menu_flyout_separator::MenuFlyoutSeparator::class_vtable(), // 347 TYPE_MENUFLYOUTSEPARATOR
+    crate::menu_flyout_sub_item::MenuFlyoutSubItem::class_vtable(), // 348 TYPE_MENUFLYOUTSUBITEM
     FlyoutShowOptions::class_vtable(),          // 375 TYPE_FLYOUTSHOWOPTIONS
+    crate::menu_flyout_item::MenuFlyoutItemTemplateSettings::class_vtable(), // 388 TYPE_MENUFLYOUTITEMTEMPLATESETTINGS
+    &crate::menu_flyout_presenter::MENU_FLYOUT_PRESENTER_TEMPLATE_SETTINGS_VTABLE, // 389 TYPE_MENUFLYOUTPRESENTERTEMPLATESETTINGS
     crate::popup::Popup::class_vtable(),        // 392
     crate::selector::Selector::class_vtable(),  // 401 TYPE_SELECTOR
     ToolTipTemplateSettings::class_vtable(),    // 411
@@ -173,6 +180,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RowDefinitionCollection::class_vtable(),    // 423
     ScrollContentPresenter::class_vtable(),     // 425
     StyleSelector::class_vtable(),              // 445
+    crate::toggle_menu_flyout_item::ToggleMenuFlyoutItem::class_vtable(), // 465 TYPE_TOGGLEMENUFLYOUTITEM
     crate::tool_tip::ToolTip::class_vtable(),   // 467 TYPE_TOOLTIP
     VariableSizedWrapGrid::class_vtable(),      // 470
     Viewbox::class_vtable(),                    // 471
@@ -264,6 +272,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     RadialGradientBrush::class_vtable(),        // 974
     TemplateBinding::class_vtable(),            // 977
     crate::element_stub::ElementStub::class_vtable(), // 990 TYPE_ELEMENTSTUB
+    crate::radio_menu_flyout_item::RadioMenuFlyoutItem::class_vtable(), // 1105 TYPE_RADIOMENUFLYOUTITEM
 ];
 
 fn search_vtables(

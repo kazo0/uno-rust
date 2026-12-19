@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-11:needs Button.Flyout, MenuFlyoutItem and name-scope lookup of flyout items",
+      "disposition": "n/a:needs a XamlReader-loaded page and name-scope lookup of Button.Flyout items",
       "name": "When_ButtonFlyout"
     },
     {
-      "disposition": "awaiting:08-11:needs FrameworkElement.ContextFlyout, MenuFlyoutItem and name-scope lookup of flyout items",
+      "disposition": "n/a:needs FrameworkElement.ContextFlyout (not ported) and a XamlReader-loaded page",
       "name": "When_ContextFlyout"
     },
     {

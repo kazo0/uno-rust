@@ -29,7 +29,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
-    TYPE_CONTENTCONTROL,
+    TYPE_MENUFLYOUTPRESENTER,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_styling::{Setter, SetterBaseCollection, Style};
@@ -1090,7 +1090,7 @@ thread_local! {
 /// `MenuFlyoutPresenterStyle` (the D-09 presenter has no menu items to size it).
 fn menu_flyout_with_presenter_size(width: f64, height: f64) -> Strong<DependencyObject> {
     let menu = MenuFlyout::create();
-    let style = Style::create_for_target(TypeIndex(TYPE_CONTENTCONTROL));
+    let style = Style::create_for_target(TypeIndex(TYPE_MENUFLYOUTPRESENTER));
     let setters = Style::setters(&style);
     for (property, value) in [
         (PROP_FRAMEWORKELEMENT_WIDTH, width),

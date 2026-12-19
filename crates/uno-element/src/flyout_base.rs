@@ -47,11 +47,12 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_CLOSING, EVENT_FLYOUTBASE_OPENED,
     EVENT_FLYOUTBASE_OPENING, PROP_FLYOUTBASE_ALLOWFOCUSONINTERACTION,
+    PROP_FLYOUTBASE_ALLOWFOCUSWHENDISABLED,
     PROP_FLYOUTBASE_ATTACHEDFLYOUT, PROP_FLYOUTBASE_ISCONSTRAINEDTOROOTBOUNDS,
     PROP_FLYOUTBASE_LIGHTDISMISSOVERLAYMODE, PROP_FLYOUTBASE_OVERLAYINPUTPASSTHROUGHELEMENT,
     PROP_FLYOUTBASE_PLACEMENT, PROP_FLYOUTBASE_SHOULDCONSTRAINTOROOTBOUNDS,
     PROP_FLYOUTBASE_SHOWMODE, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION,
-    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_FLYOUT, TYPE_FLYOUTBASE,
@@ -133,6 +134,17 @@ pub(crate) struct FlyoutBaseState {
     /// `m_allowPresenterResizing`.
     pub(crate) allow_presenter_resizing: bool,
     is_open: bool,
+    /// `m_inputDeviceTypeUsedToOpen` (`MenuFlyout`): 0 None until a host records the device.
+    pub(crate) input_device_type_used_to_open: i64,
+    /// `FlyoutBase.XamlRoot`: set from the placement target on show (weak: the flyout must not
+    /// keep the content root alive).
+    xaml_root: Option<std::rc::Weak<crate::content_root::ContentRootState>>,
+    /// The logical owner for a `Button.Flyout` (WinUI `LogicalChild` metadata), for `XamlRoot`
+    /// resolution before the flyout is shown.
+    attached_owner: Option<Weak<DependencyObject>>,
+    /// `MenuFlyout.Items` (a `MenuFlyoutItemBaseCollection` the API model does not carry as a
+    /// type): owned by the flyout and released with it.
+    menu_items: Option<Strong<DependencyObject>>,
 }
 
 impl Default for FlyoutBaseState {
@@ -158,6 +170,10 @@ impl Default for FlyoutBaseState {
             opening_canceled: false,
             allow_presenter_resizing: true,
             is_open: false,
+            input_device_type_used_to_open: 0,
+            xaml_root: None,
+            attached_owner: None,
+            menu_items: None,
         }
     }
 }
@@ -191,14 +207,19 @@ pub(crate) fn flyout_base_drain_class_data(
     object: &DependencyObject,
     out: &mut Vec<Strong<DependencyObject>>,
 ) {
-    let (popup, presenter) = object
-        .class_data_mut::<FlyoutBaseState, _>(|state| (state.popup.take(), state.presenter.take()))
-        .unwrap_or((None, None));
+    let (popup, presenter, items) = object
+        .class_data_mut::<FlyoutBaseState, _>(|state| {
+            (state.popup.take(), state.presenter.take(), state.menu_items.take())
+        })
+        .unwrap_or((None, None, None));
     if let Some(popup) = popup {
         out.push(popup);
     }
     if let Some(presenter) = presenter {
         out.push(presenter);
+    }
+    if let Some(items) = items {
+        out.push(items);
     }
 }
 
@@ -233,8 +254,32 @@ fn flyout_base_property_changed(object: &DependencyObject, change: &PropertyChan
                 let _ = Popup::set_should_constrain_to_root_bounds(&popup, constrain);
             }
         }
+        PROP_FLYOUTBASE_ALLOWFOCUSONINTERACTION | PROP_FLYOUTBASE_ALLOWFOCUSWHENDISABLED => {
+            propagate_focus_properties(&flyout);
+        }
         _ => {}
     }
+}
+
+/// Live propagation of the flyout's `AllowFocusOnInteraction`/`AllowFocusWhenDisabled` to its
+/// presenter (Uno `FlyoutBase` inherits these onto the presenter; the presenter's are inherited
+/// properties, so the content follows).
+fn propagate_focus_properties(flyout: &Strong<DependencyObject>) {
+    let Some(presenter) = state(flyout, |state| state.presenter.clone()).flatten() else {
+        return;
+    };
+    let target_allow = target(flyout)
+        .map(|target| prop_bool(&target, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION, true))
+        .unwrap_or(true);
+    let allow_interaction = allow_focus_on_interaction(flyout) && target_allow;
+    let _ = presenter.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION),
+        Value::Bool(allow_interaction),
+    );
+    let _ = presenter.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED),
+        Value::Bool(allow_focus_when_disabled(flyout)),
+    );
 }
 
 fn prop_bool(object: &DependencyObject, property: u32, default: bool) -> bool {
@@ -417,6 +462,10 @@ fn forward_target_properties_to_presenter(
         let _ = presenter.set_value(
             PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION),
             Value::Bool(allow),
+        );
+        let _ = presenter.set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED),
+            Value::Bool(allow_focus_when_disabled(flyout)),
         );
     }
 }
@@ -700,6 +749,13 @@ fn show_at_impl(
     if !live_tree::is_live(target) {
         return Ok(());
     }
+    // `XamlRoot = placementTarget?.XamlRoot` (Uno FlyoutBase.cs ShowAtCore), set before Opening.
+    let target_xaml_root = UIElement::xaml_root(target);
+    state_mut(flyout, |state| {
+        state.xaml_root = target_xaml_root
+            .as_ref()
+            .map(|root| std::rc::Rc::downgrade(root.state()));
+    });
 
     // `ShowAtWithOptionsImpl`: the placement override applies only to this show.
     let has_override = options.placement != flyout_base_placement::PLACEMENT_AUTO;
@@ -893,6 +949,9 @@ fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
     if raise_closing_event(flyout) {
         return true;
     }
+    if is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), flyout.type_index()) {
+        crate::menu_flyout::close_sub_menu(flyout);
+    }
     state_mut(flyout, |state| state.opening_canceled = true);
     let popup = state(flyout, |state| state.popup.clone()).flatten();
     if let Some(popup) = popup
@@ -906,6 +965,75 @@ fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
 /// `FlyoutBase.Hide` — the public entry point.
 pub fn hide(flyout: &Strong<DependencyObject>) {
     hide_internal(flyout);
+}
+
+/// `FlyoutBase.XamlRoot`: the root of the placement target the flyout is shown against (or the
+/// logical owner for a `Button.Flyout` before it is shown).
+pub fn xaml_root(flyout: &DependencyObject) -> Option<crate::xaml_root::XamlRoot> {
+    let stored = state(flyout, |state| state.xaml_root.clone())
+        .flatten()
+        .and_then(|weak| weak.upgrade())
+        .map(crate::xaml_root::XamlRoot::from_state);
+    if stored.is_some() {
+        return stored;
+    }
+    let owner = state(flyout, |state| state.attached_owner.clone())
+        .flatten()
+        .and_then(|owner| owner.upgrade());
+    owner.and_then(|owner| UIElement::xaml_root(&owner))
+}
+
+/// Records the flyout's logical owner (`Button.Flyout`), for `XamlRoot` before the flyout opens.
+pub(crate) fn set_attached_owner(
+    flyout: &DependencyObject,
+    owner: Option<&Strong<DependencyObject>>,
+) {
+    state_mut(flyout, |state| {
+        state.attached_owner = owner.map(|owner| owner.downgrade());
+    });
+}
+
+/// Sets `MenuFlyout.Items` (the flyout owns the collection).
+pub(crate) fn set_menu_items(
+    flyout: &DependencyObject,
+    items: Option<Strong<DependencyObject>>,
+) {
+    state_mut(flyout, |state| state.menu_items = items);
+}
+
+/// `MenuFlyout.Items`, while the flyout is alive.
+pub(crate) fn menu_items(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    state(flyout, |state| state.menu_items.clone()).flatten()
+}
+
+/// `MenuFlyout.InputDeviceTypeUsedToOpen` (0 = None; no device tracking yet).
+pub(crate) fn input_device_type_used_to_open(flyout: &DependencyObject) -> i64 {
+    state(flyout, |state| state.input_device_type_used_to_open).unwrap_or(0)
+}
+
+/// Sets `InputDeviceTypeUsedToOpen` (for hosts/tests that know the opening device).
+pub fn set_input_device_type_used_to_open(
+    flyout: &DependencyObject,
+    device_type: i64,
+) -> Result<(), PropertyError> {
+    state_mut(flyout, |state| state.input_device_type_used_to_open = device_type);
+    Ok(())
+}
+
+/// `FlyoutBase.AllowFocusWhenDisabled` (default false).
+pub fn allow_focus_when_disabled(flyout: &DependencyObject) -> bool {
+    prop_bool(flyout, PROP_FLYOUTBASE_ALLOWFOCUSWHENDISABLED, false)
+}
+
+/// Sets `FlyoutBase.AllowFocusWhenDisabled`.
+pub fn set_allow_focus_when_disabled(
+    flyout: &DependencyObject,
+    value: bool,
+) -> Result<(), PropertyError> {
+    flyout.set_value(
+        PropertyIndex(PROP_FLYOUTBASE_ALLOWFOCUSWHENDISABLED),
+        Value::Bool(value),
+    )
 }
 
 fn add_open_flyout(flyout: &Strong<DependencyObject>) {
@@ -1368,6 +1496,24 @@ impl FlyoutBase {
         value: bool,
     ) -> Result<(), PropertyError> {
         crate::flyout_base::set_allow_focus_on_interaction(flyout, value)
+    }
+
+    /// `FlyoutBase.AllowFocusWhenDisabled`.
+    pub fn allow_focus_when_disabled(flyout: &DependencyObject) -> bool {
+        crate::flyout_base::allow_focus_when_disabled(flyout)
+    }
+
+    /// Sets `FlyoutBase.AllowFocusWhenDisabled`.
+    pub fn set_allow_focus_when_disabled(
+        flyout: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        crate::flyout_base::set_allow_focus_when_disabled(flyout, value)
+    }
+
+    /// `FlyoutBase.XamlRoot`: the placement target's root (or the `Button.Flyout` owner's).
+    pub fn xaml_root(flyout: &DependencyObject) -> Option<crate::xaml_root::XamlRoot> {
+        crate::flyout_base::xaml_root(flyout)
     }
 
     /// `FlyoutBase.ShouldConstrainToRootBounds`.

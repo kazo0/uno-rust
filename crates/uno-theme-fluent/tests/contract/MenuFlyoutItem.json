@@ -1,0 +1,102 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+  "style_key": "DefaultMenuFlyoutItemStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:313"
+    },
+    {
+      "name": "IconRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Viewbox",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:388"
+    },
+    {
+      "name": "IconContent",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:389"
+    },
+    {
+      "name": "TextBlock",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:391"
+    },
+    {
+      "name": "KeyboardAcceleratorTextBlock",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:392"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:726"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:730"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:722"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:718"
+    },
+    {
+      "group": "CheckPlaceholderStates",
+      "name": "NoPlaceholder",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:751"
+    },
+    {
+      "group": "CheckPlaceholderStates",
+      "name": "CheckPlaceholder",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:741"
+    },
+    {
+      "group": "CheckPlaceholderStates",
+      "name": "IconPlaceholder",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:745"
+    },
+    {
+      "group": "CheckPlaceholderStates",
+      "name": "CheckAndIconPlaceholder",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:737"
+    },
+    {
+      "group": "PaddingSizeStates",
+      "name": "DefaultPadding",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:763"
+    },
+    {
+      "group": "PaddingSizeStates",
+      "name": "NarrowPadding",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:759"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextCollapsed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:777"
+    },
+    {
+      "group": "KeyboardAcceleratorTextVisibility",
+      "name": "KeyboardAcceleratorTextVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutItem_Partial.cpp:773"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/MenuFlyout_themeresources.xaml:307"
+    }
+  ],
+  "notes": "MenuFlyoutItem_Partial.cpp drives CommonStates (Normal/PointerOver/Pressed/Disabled), CheckPlaceholderStates (the presenter's HasToggle/Icon flags), PaddingSizeStates and KeyboardAcceleratorTextVisibility; its FocusStates calls find no group in the pinned Fluent template (focus visuals come from UseSystemFocusVisuals), so FocusStates is not listed. The template parts are the ones the template names and the item code looks up (KeyboardAcceleratorTextBlock)."
+}

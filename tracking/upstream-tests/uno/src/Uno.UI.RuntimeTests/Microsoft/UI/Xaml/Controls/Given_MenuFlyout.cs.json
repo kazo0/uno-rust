@@ -13,7 +13,7 @@
       "name": "When_Add_MenuFlyoutSeparator_To_MenuBarItem"
     },
     {
-      "disposition": "awaiting:08-11:needs XamlReader, ThemeResource resolution and FlyoutBase theme forwarding to the presenter (FlyoutBase does not forward the owner subtree's theme)",
+      "disposition": "n/a:needs XamlReader and ThemeResource resolution against the owner subtree's theme dictionaries (FlyoutBase does not forward theme)",
       "name": "When_Flyout_Menu_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
@@ -21,35 +21,35 @@
       "name": "When_MenuFlyoutItem_CommandChanging"
     },
     {
-      "disposition": "awaiting:08-11:needs MenuFlyoutSubItem cascading placement and Button.Flyout",
+      "disposition": "ported",
       "name": "When_MenuFlyoutSubItem_Should_Have_Correct_Placement"
     },
     {
-      "disposition": "awaiting:08-11:needs MenuFlyoutItem, MenuFlyout.Items and MenuFlyoutPresenter.GetContainsIconItems",
+      "disposition": "ported",
       "name": "When_MenuFlyout_Added_In_Opening"
     },
     {
-      "disposition": "awaiting:08-11:needs XamlReader page, MenuFlyoutItem and Button.Flyout (MenuFlyoutItem is not ported; tests cannot reach the XAML loader without a cyclic dev-dependency)",
+      "disposition": "n/a:needs a XamlReader-loaded page and DataContext binding through the flyout presenter",
       "name": "When_MenuFlyout_DataContext_Changes_In_Opening"
     },
     {
-      "disposition": "awaiting:08-11:needs MenuFlyoutItem and FlyoutBase theme forwarding from the owner subtree (MenuFlyoutItem is not ported; FlyoutBase does not forward theme)",
+      "disposition": "n/a:needs XamlReader and owner-subtree ThemeResource resolution (FlyoutBase does not forward theme)",
       "name": "When_MenuFlyout_Item_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
-      "disposition": "awaiting:08-11:needs MenuFlyoutItem, ThemeResource resolution and FlyoutBase theme forwarding before the first frame (MenuFlyoutItem is not ported; FlyoutBase does not forward theme)",
+      "disposition": "n/a:needs XamlReader and owner-subtree ThemeResource resolution before the first frame (FlyoutBase does not forward theme)",
       "name": "When_MenuFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme"
     },
     {
-      "disposition": "awaiting:08-11:needs ToggleMenuFlyoutItem and MenuFlyoutPresenter.GetContainsToggleItems",
+      "disposition": "ported",
       "name": "When_Menu_Contains_Toggle"
     },
     {
-      "disposition": "awaiting:08-11:needs MenuFlyoutItem, ToggleMenuFlyoutItem and Button automation Invoke",
+      "disposition": "n/a:needs the XamlReader page's view-model binding (Flyout_ToggleMenu_IsEnabled)",
       "name": "When_Toggle_IsEnabled_Via_Binding"
     },
     {
-      "disposition": "awaiting:08-11:needs ToggleMenuFlyoutItem and its toggle state",
+      "disposition": "ported",
       "name": "When_Toggle_Item_HasToggle"
     }
   ]

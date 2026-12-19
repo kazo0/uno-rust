@@ -291,6 +291,18 @@ pub(crate) fn button_base_property_changed(object: &DependencyObject, change: &P
         }
         update_can_execute(&button);
     }
+    // `Button.Flyout` is a logical child (FrameworkPropertyMetadataOptions.LogicalChild): the
+    // flyout resolves its `XamlRoot` through the button before it is shown.
+    if property == PROP_BUTTON_FLYOUT
+        && let Some(button) = Weak::from_ref(object).upgrade()
+    {
+        if let Value::Object(flyout) = &change.old_value {
+            crate::flyout_base::set_attached_owner(flyout, None);
+        }
+        if let Value::Object(flyout) = &change.new_value {
+            crate::flyout_base::set_attached_owner(flyout, Some(&button));
+        }
+    }
 }
 
 /// The `ButtonBase` class-data drain: detaches the `CanExecuteChanged` handler

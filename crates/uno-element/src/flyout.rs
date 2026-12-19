@@ -7,6 +7,11 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Flyout/Flyout.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Flyout/Flyout.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Flyout
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CommandBarFlyout.cs
+//!
+//! `Given_CommandBarFlyout.cs` is listed here because `CommandBarFlyout` is a `FlyoutBase`
+//! subtype (its port lands with plan 08-06 in `text_editing/command_bar_flyout.rs`); the 08-11
+//! rows are dispositioned in that inventory (CommandBar/AppBarButton are 08-13 work).
 //!
 //! `CreatePresenterImpl` (Flyout_partial.cpp) builds a `FlyoutPresenter` holding the flyout's
 //! `Content` and applies `FlyoutPresenterStyle` to the presenter's `Style` property. No
