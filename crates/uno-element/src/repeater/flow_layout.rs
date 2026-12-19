@@ -137,6 +137,7 @@ static FLOW_LAYOUT_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOv
     measure_override: Some(FlowLayout::measure_override),
     arrange_override: Some(FlowLayout::arrange_override),
     on_items_changed_core: Some(flow_on_items_changed),
+    create_default_item_transition_provider: None,
 };
 
 pub(crate) static FLOW_LAYOUT_VTABLE: ClassVTable = ClassVTable {

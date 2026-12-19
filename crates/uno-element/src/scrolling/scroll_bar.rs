@@ -181,6 +181,12 @@ thread_local! {
     static ANIMATIONS_ENABLED: Cell<bool> = const { Cell::new(true) };
 }
 
+/// `DXamlCore::IsAnimationEnabled`: the host's animation setting, read by the repeater's
+/// `ItemCollectionTransitionProvider` (`SharedHelpers::IsAnimationsEnabled`).
+pub(crate) fn animations_enabled() -> bool {
+    ANIMATIONS_ENABLED.try_with(Cell::get).unwrap_or(true)
+}
+
 fn with_data<R>(scroll_bar: &DependencyObject, f: impl FnOnce(&mut ScrollBarData) -> R) -> Option<R> {
     with_subclass_data::<ScrollBarData, R>(scroll_bar, f)
 }

@@ -64,11 +64,12 @@
 //!   context on first use (`EnsureDefaultLayoutState`, `:789-799`). The StackLayout cycle
 //!   shortcut (`:87-100`) returns the last extent after 60 measures without a settled
 //!   `LayoutUpdated`.
-//! - **No `ItemTransitionProvider` / `Background` behaviour.** `ItemTransitionProvider`
-//!   (`:738-742`) and the `TransitionManager` land in 07-39; `Background` painting is not wired
-//!   in the spine. An `ItemTemplate` value that is not an element factory throws
-//!   `hresult_invalid_argument` in WinUI (`:671-674`) and leaves the repeater with no template
-//!   here.
+//! - **`ItemTransitionProvider` / `Background`.** `ItemTransitionProvider` (`:738-742`) and
+//!   the `TransitionManager` (`transition_manager.rs`, 07-39) run item transitions through the
+//!   provider; a layout's `CreateDefaultItemTransitionProvider` installs while no provider was
+//!   set (`:728`). `Background` painting is not wired in the spine. An `ItemTemplate` value that
+//!   is not an element factory throws `hresult_invalid_argument` in WinUI (`:671-674`) and
+//!   leaves the repeater with no template here.
 //! - **Not wired here.** `AutomationProperties`/tab focus/XY focus setup (`:34-36`), and the
 //!   `Loaded`/`Unloaded` handlers (`:38-39`, `:494-521`), which reset the scrollers and the
 //!   cache buffer when the repeater re-enters the tree: no scroller exists before 07-30, which
@@ -87,8 +88,8 @@ use uno_meta::tables::{
     EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
     EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH,
     PROP_ITEMSREPEATER_ITEMSSOURCE, PROP_ITEMSREPEATER_ITEMSSOURCEVIEW,
-    PROP_ITEMSREPEATER_ITEMTEMPLATE, PROP_ITEMSREPEATER_LAYOUT,
-    PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_ITEMSREPEATER,
+    PROP_ITEMSREPEATER_ITEMTEMPLATE, PROP_ITEMSREPEATER_ITEMTRANSITIONPROVIDER,
+    PROP_ITEMSREPEATER_LAYOUT, PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_ITEMSREPEATER,
 };
 use uno_props::events::{EventIndex, RoutedEventArgs, has_handler, raise_direct_event};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
@@ -100,6 +101,7 @@ use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, FrameworkElement};
 use crate::repeater::element_factory::{ElementFactory, ElementFactoryError};
 use crate::repeater::item_template_wrapper::ItemTemplateWrapper;
 use crate::repeater::inspecting_data_source::InspectingDataSource;
+use crate::repeater::item_collection_transition_provider::ItemCollectionTransitionProvider;
 use crate::repeater::items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
 use crate::repeater::items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
 use crate::repeater::items_repeater_element_prepared_event_args::ItemsRepeaterElementPreparedEventArgs;
@@ -111,6 +113,7 @@ use crate::repeater::layout::{Layout, is_layout, is_virtualizing_layout};
 use crate::repeater::layout_context::LayoutContext;
 use crate::repeater::repeater_layout_context;
 use crate::repeater::stack_layout::StackLayout;
+use crate::repeater::transition_manager::{self, TransitionManager};
 use crate::repeater::viewport_manager_with_platform_features::{self as viewport_manager, ViewportManagerState};
 use crate::repeater::view_manager::{self, ViewManagerState};
 use crate::repeater::virtualization_info::VirtualizationInfo;
@@ -199,6 +202,10 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) element_index_changed_args: Option<Strong<DependencyObject>>,
     /// `m_itemTemplateWrapper`.
     pub(crate) item_template_shim: Option<ItemTemplateShim>,
+    /// `m_ownsTransitionProvider`: whether a layout's default provider may be installed.
+    pub(crate) owns_transition_provider: bool,
+    /// `m_transitionManager`: item-transition context and provider subscription.
+    pub(crate) transition: TransitionManager,
 }
 
 thread_local! {
@@ -261,6 +268,8 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         element_clearing_args: None,
         element_index_changed_args: None,
         item_template_shim: None,
+        owns_transition_provider: true,
+        transition: TransitionManager::default(),
     });
     // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40).
     UIElement::add_handler(
@@ -352,6 +361,12 @@ fn items_repeater_drain_class_data(
         .class_data_mut::<ItemsRepeaterData, _>(|data| data.item_template_shim.take())
         .flatten();
     drop(shim);
+    // Unsubscribe the provider's TransitionCompleted; the provider itself is released outside
+    // the class-data borrow.
+    let transition_provider = transition_manager::detach(object);
+    if let Some(provider) = transition_provider {
+        out.push(provider);
+    }
     object.class_data_mut::<ItemsRepeaterData, _>(|data| {
         out.push(data.children.clone());
         out.extend(data.view.records.drain(..).map(|record| record.element));
@@ -440,6 +455,9 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
         PROP_ITEMSREPEATER_ITEMTEMPLATE => {
             on_item_template_changed(&repeater, &change.old_value, &change.new_value);
         }
+        PROP_ITEMSREPEATER_ITEMTRANSITIONPROVIDER => {
+            on_transition_provider_changed(&repeater, &change.new_value);
+        }
         PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH => {
             if let Value::F64(value) = change.new_value {
                 viewport_manager::set_horizontal_cache_length(&repeater, value);
@@ -454,6 +472,19 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
     }
 }
 
+/// `OnTransitionProviderChanged` (ItemsRepeater.cpp:738-742): an app-supplied provider (or
+/// null) stops the layout's default provider from being installed.
+fn on_transition_provider_changed(repeater: &Strong<DependencyObject>, new_value: &Value) {
+    with_repeater_data(repeater, |data| data.owns_transition_provider = false);
+    let provider = match new_value {
+        Value::Object(provider) if ItemCollectionTransitionProvider::is_provider(provider) => {
+            Some(provider.clone())
+        }
+        _ => None,
+    };
+    transition_manager::on_transition_provider_changed(repeater, provider);
+}
+
 /// `OnLayoutChanged` (ItemsRepeater.cpp:678-736).
 fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new_value: &Value) {
     let is_initial_setup = !with_repeater_data(repeater, |data| {
@@ -466,6 +497,7 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         return;
     }
     view_manager::on_layout_changing(repeater);
+    transition_manager::on_layout_changing(repeater);
     // A null layout is the default StackLayout (`:691-698`).
     let old_layout = layout_from_value(old_value)
         .or_else(|| (!is_initial_setup).then(default_layout));
@@ -511,6 +543,11 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
             data.layout_measure_token = Some(measure_token);
             data.layout_arrange_token = Some(arrange_token);
         });
+        // The layout's default transition provider installs while no provider was set (`:728`).
+        if with_repeater_data(repeater, |data| data.owns_transition_provider).unwrap_or(false) {
+            let provider = Layout::create_default_item_transition_provider(&new_layout);
+            transition_manager::on_transition_provider_changed(repeater, provider);
+        }
     }
     viewport_manager::on_layout_changed(repeater, is_virtualizing_layout);
     UIElement::invalidate_measure(repeater);
@@ -670,6 +707,7 @@ fn process_items_source_view_change(
     args: &NotifyCollectionChangedArgs,
 ) {
     with_repeater_data(repeater, |data| data.processing_change = Some(*args));
+    transition_manager::on_items_source_changed(repeater, args);
     view_manager::on_items_source_changed(repeater, args);
     if let Some(layout) = effective_layout(repeater) {
         if is_virtualizing_layout(&layout) {
@@ -890,6 +928,7 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     view_manager::on_owner_arranged_reset_pool(&repeater);
     view_manager::on_owner_arranged(&repeater);
     viewport_manager::on_owner_arranged(&repeater);
+    transition_manager::on_owner_arranged(&repeater);
 
     let pending = with_repeater_data(element, |data| {
         let pending = data.pending_invalidate_measure;
@@ -1000,6 +1039,30 @@ impl ItemsRepeater {
         repeater.set_value(
             PropertyIndex(PROP_ITEMSREPEATER_LAYOUT),
             layout.map_or(Value::Null, |layout| Value::Object(layout.clone())),
+        )
+    }
+
+    /// `ItemTransitionProvider`: the provider animating the repeater's item transitions, if any.
+    pub fn item_transition_provider(
+        repeater: &DependencyObject,
+    ) -> Option<Strong<DependencyObject>> {
+        match repeater.get_value(PropertyIndex(PROP_ITEMSREPEATER_ITEMTRANSITIONPROVIDER)) {
+            Value::Object(provider) if ItemCollectionTransitionProvider::is_provider(&provider) => {
+                Some(provider)
+            }
+            _ => None,
+        }
+    }
+
+    /// Sets `ItemTransitionProvider`: an `ItemCollectionTransitionProvider` subclass, or `None`
+    /// to clear it. Setting it stops a layout's default provider from being installed.
+    pub fn set_item_transition_provider(
+        repeater: &DependencyObject,
+        provider: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        repeater.set_value(
+            PropertyIndex(PROP_ITEMSREPEATER_ITEMTRANSITIONPROVIDER),
+            provider.map_or(Value::Null, |provider| Value::Object(provider.clone())),
         )
     }
 
