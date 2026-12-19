@@ -1,110 +1,120 @@
 ---
 phase: 06-xaml-loader-fluent-theme-and-readiness-gate
-verified: 2026-12-18T21:30:00Z
-status: gaps_found
-score: 4/5 success criteria verified (SC2 fails as written); 12/12 requirement IDs accounted for; 2 project CI gates red
-tree: main @ 95472d1 (plus uncommitted .planning/state, config and TOOLCHAIN.md edits, none of them code)
-gaps:
-  - id: G-06-01
-    criterion: "ROADMAP SC2"
-    kind: scope
-    summary: "The parsed corpus is Uno.UI.FluentTheme (114 files + 1 generated merged dictionary + Material AppBarButton.xaml), not 'Themes (127 files) and Toolkit (49 files)'. The ranked unknowns report holds 142 names: 74 deferred-v2, 68 not (6 phase-7, 38 phase-8, 24 unscheduled: Pivot, WinUI ScrollView). SC2 asks for a report that contains only deferred-v2 controls."
-    evidence: "tracking/xaml-unknowns-baseline.txt; tracking/deviations/06-09-unknowns-baseline-scope.md; 06-CONTEXT.md 'Deferred' (Toolkit corpus); `cargo xtask corpus-unknowns --check` -> '142 names, all in baseline'"
-    closure: "Owner decision. Either (a) accept an override that amends SC2 to 'Fluent corpus; baseline classed deferred-v2 / phase-7 / phase-8 / unscheduled and ratcheting', moving the Toolkit corpus and the full Uno.Themes corpus to Phase 8-9, and scheduling Pivot / WinUI ScrollView in a tier or v2; or (b) keep SC2 and add those types to the API model before Phase 7."
-  - id: G-06-02
-    criterion: "CI gate (port-status) / project rule 'upstream tests ported with the code'"
-    kind: tracking
-    summary: "`cargo xtask port-status --check` exits 1 with 21 violations, all 'awaiting:<completed plan>'. 19 of 21 name Phase 6 plans (06-07 x4, 06-08 x3, 06-09 x12); 2 name 06-04 and come from Phase 5 inventories. Phase 6 plans promised these rows and completed without porting or re-dispositioning them."
-    evidence: "port-status output 2026-12-18 (Given_Flyout, Given_MenuFlyout, Given_ToolTip, Given_ElementTheme, Given_ResourceDictionary incl. When_External_Source_Miscased, When_XamlControlsResources, When_Created_From_Local_Source_In_Codebehind[_Ensure_Lazy]); deferred-items.md 06-05..06-10"
-    closure: "One gap-closure plan: port each row or give it a new disposition (e.g. awaiting:phase7:<reason>), so that port-status --check is green. Cheap; no design change."
-  - id: G-06-03
-    criterion: "CI gate (size budget, TOOL-05)"
-    kind: owner-decision
-    summary: "`cargo xtask size`: x86_64-pc-windows-msvc actual=4289536 max=4262400, OVER BUDGET by 27136 bytes. Phase 5 closed at delta=+0, so the growth is from Phase 6. The 06-09 SUMMARY measured the pre-06-09 tree (3542f6a) at +25088, and 06-09 added 1024. The MSVC toolset also moved from 14.51 to 14.52 during the phase (uncommitted TOOLCHAIN.md edit), which may account for part of it. That was not measured."
-    evidence: "size-budget.toml max_bytes=4262400 (05-30); cargo xtask size output 2026-12-18"
-    closure: "The owner applies G-01 (extend, never trim) to the measured value with a dated reason line, as was done in 04/05, or asks for an investigation first."
+verified: 2026-12-19T06:00:00Z
+status: human_needed
+score: 5/5 success criteria verified (SC2 via owner override); 12/12 requirement IDs accounted for; all project CI gates green
+tree: main @ c21edd5 (uncommitted changes only in .planning/config.json, milestone.lock, state.json; no code)
+covered_files: [".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-01-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-01-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-02-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-02-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-03-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-03-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-04-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-04-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-05-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-05-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-06-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-06-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-07-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-07-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-08-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-08-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-09-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-09-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-10-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-10-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-11-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-11-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-12-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-12-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-13-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-13-SUMMARY.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-14-PLAN.md", ".planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-14-SUMMARY.md", "TOOLCHAIN.md", "size-budget.toml", "tools/xtask/src/corpus_unknowns.rs", "tracking/deviations/06-11-sc2-scope-override.md", "tracking/upstream-tests/uno/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout.cs.json", "tracking/upstream-tests/uno/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_MenuFlyout.cs.json", "tracking/upstream-tests/uno/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToolTip.cs.json", "tracking/upstream-tests/uno/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_ElementTheme.cs.json", "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs.json", "tracking/xaml-unknowns-baseline.txt"]
+covered_digest: "v4:sha256:966c73957fca45e5fbf104bfb0d68ec5fa668711c600a1f187292a6bb7176b52"
+behavior_unverified: 0
 overrides_applied: 1
 overrides:
   - must_have: "Themes (127) and Toolkit (49) corpus parse into the IR; platform prefixes and mc:Ignorable resolve per platform id; every unknown is in a ranked report that contains only deferred v2 controls"
     reason: "Narrowed by owner decision (G-06-01): the parsed corpus is the Fluent corpus as landed (114 Uno.UI.FluentTheme files, the generated merged themeresources.xaml and Material AppBarButton.xaml); the Uno.Themes and Toolkit corpora are not vendored; the unknowns report is fully attributed (deferred-v2 / phase-7..phase-10) and ratcheting, enforced by `cargo xtask corpus-unknowns --check`; see tracking/deviations/06-11-sc2-scope-override.md."
     accepted_by: "Steve Bilogan"
     accepted_at: "2026-12-18T00:00:00Z"
+re_verification:
+  previous_status: gaps_found
+  previous_score: "4/5 success criteria verified (SC2 fails as written)"
+  gaps_closed:
+    - "G-06-01 SC2 scope: closed by owner override; 142/142 baseline names attributed (deferred-v2 98, phase-7 17, phase-8 27, unscheduled 0) and the gate now rejects unattributed entries"
+    - "G-06-02 port-status: `cargo xtask port-status --check` exits 0; no `awaiting:06-*` row remains in tracking/upstream-tests"
+    - "G-06-03 size budget: `cargo xtask size` exits 0 (actual 4289536, max 4290048, delta -512); breakdown recorded (toolset 0, Phase 6 code 27648)"
+  gaps_remaining: []
+  regressions: []
 human_verification:
-  - "APP-05 member table and UNO_ERR_NOT_SUPPORTED list were decided by the orchestrator under the 06-CONTEXT delegation while the owner was away (tracking/deviations/06-08-app05-unsupported-members.md). Owner review pending, including UISettings.GetDisplayRange (in the approved table but not a real WinRT member, so it was not implemented) and Launcher.LaunchFileAsync always returning NotSupported."
-  - "SC5 says 'live-object counters at zero'. The C gate gets live handles to 0, and live objects back to the baseline taken after launch and one warm-up frame. The first frame leaves 7-8 unidentified thread-lifetime framework objects (deferred-items 06-10), and the launched Application/Window are part of that baseline. Owner to accept this reading or ask for the caches to be identified."
-  - "WR-08 (skipped): the xaml-strict gate does not materialize the Fluent merged dictionary's lazy entries. A trial that did reported ~1,900 findings (System*Color keys, unresolved StaticResource aliases). SC3 is met by the four checked-in unresolved fixtures, but the corpus-wide 'loads clean' check is close to vacuous."
-  - "WR-05 (skipped): attribute-value prefixes resolve against the first document-wide xmlns declaration, not the in-scope one. Needs a planned refactor of the node model."
-  - "WR-09 (partial): the Win32 host still runs input dispatch, the dispatcher pump and app.frame under the CORE RefCell borrow."
+  - test: "Review the APP-05 member table and the UNO_ERR_NOT_SUPPORTED list (tracking/deviations/06-08-app05-unsupported-members.md)"
+    expected: "Owner accepts the table, including UISettings.GetDisplayRange not implemented (not a real WinRT member) and Launcher.LaunchFileAsync always returning NotSupported"
+    why_human: "Decided by the orchestrator under the 06-CONTEXT delegation while the owner was away; scope acceptance is an owner call"
+  - test: "Accept or reject the SC5 'live-object counters at zero' reading"
+    expected: "Live handles reach 0 (checked by live_handles_zero); live objects return to a post-launch, post-warm-up baseline (live_objects_back_to_start), which includes 7-8 unidentified thread-lifetime framework objects and the launched Application/Window"
+    why_human: "Whether a baseline-relative counter satisfies 'at zero' is an interpretation of the criterion"
+  - test: "Decide WR-08: should xaml-strict materialize the Fluent merged dictionary's lazy entries?"
+    expected: "Owner either accepts the current gate (SC3 met by four checked-in unresolved fixtures) or schedules the ~1,900 findings a materializing trial produced"
+    why_human: "Skipped review finding waiting on an owner decision; the corpus-wide 'loads clean' check is close to vacuous today"
+  - test: "Schedule WR-05 (attribute-value prefixes resolve against the first document-wide xmlns, not the in-scope one)"
+    expected: "A planned node-model refactor is assigned to a phase, or the limitation is accepted"
+    why_human: "Skipped review finding; needs planning, not a gate"
 ---
 
-# Phase 6: XAML Loader, Fluent Theme and Readiness Gate — Verification
+# Phase 6: XAML Loader, Fluent Theme and Readiness Gate — Verification (re-verification)
 
-**Goal:** Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
+**Phase Goal:** Real WinUI XAML (the Fluent `generic.xaml` and the Themes templates) loads at runtime into the Rust object model, a templated Button reacts to input, an application launches, and the C ABI proves it can host a foreign subclass before the control wave starts.
+**Verified:** 2026-12-19
+**Status:** human_needed
+**Re-verification:** Yes, after gap closure (plans 06-11..06-14)
 
-**Verdict: gaps_found.** The goal is achieved in substance. Fluent XAML loads at runtime, the Fluent-templated Button walks its visual states on real pointer input, an Application subclass launches a Window, and a pure C program hosts a foreign Control subclass end to end. SC2 is not met as written (corpus scope, and the unknowns report is not deferred-v2 only). Two project CI gates are red on `main`: `port-status --check` (stale Phase 6 tracking rows) and `size` (+27 KB over budget). All three gaps need either a small closure plan or an owner decision. None of them needs object-model work, so the SC5 condition "if it fails, the object model changes before Phase 7" is not triggered.
+**Verdict.** All three prior gaps are closed against the live tree. SC2 passes under the owner override. Every project CI gate is green on `main`, and the workspace tests pass. The remaining items are four owner decisions carried from the first verification. None of them is a code gap.
 
-## Commands run (main checkout, `X:/src/uno-rust`, this session)
+## Commands run (main checkout `X:/src/uno-rust` @ c21edd5, this session)
 
 | Command | Result |
 |---------|--------|
-| `cargo test --workspace` | **2652 passed, 0 failed**, 1 ignored (a doctest ` ```ignore ` block in `crates/uno-element/src/control_template.rs`, not a test stub) |
-| `cargo run -q -p api-gen -- check` | exit 0 |
-| `cargo xtask capi-header-check` | exit 0, `capi-header-check: ok` |
-| `cargo xtask capi-readiness-gate` | exit 0; all checks `ok`, incl. `live_handles_zero`, `live_objects_back_to_start`, `stale_handle_after_teardown` |
-| `cargo xtask stub-gate` | exit 0 |
-| `cargo xtask core-purity` | exit 0 |
-| `cargo xtask xaml-strict` | exit 0 |
+| `cargo test --workspace --no-fail-fast` (run once) | exit 0; **2653 passed, 0 failed**, 1 ignored. This is +1 over the prior 2652: the new `check_fails_on_an_unattributed_baseline_entry` |
+| `cargo xtask port-status --check` | **exit 0**, no violation lines (was exit 1, 21 violations) |
 | `cargo xtask corpus-unknowns --check` | exit 0, `142 names, all in tracking/xaml-unknowns-baseline.txt` |
-| `cargo xtask port-status --check` | **exit 1, 21 violations** (G-06-02) |
-| `cargo xtask size` | **exit 1, OVER BUDGET by 27136 bytes** (G-06-03) |
+| `cargo xtask size` | **exit 0**, `x86_64-pc-windows-msvc actual=4289536 max=4290048 delta=-512` (was OVER BUDGET by 27136) |
+| `cargo xtask stub-gate` / `core-purity` / `xaml-strict` | exit 0 / 0 / 0 |
+| `cargo xtask capi-header-check` | exit 0, `ok` |
+| `cargo xtask capi-readiness-gate` | exit 0; `live_handles_zero`, `live_objects_back_to_start`, `stale_handle_after_teardown` ok |
+| `cargo run -q -p api-gen -- check` | exit 0 |
 
-The orchestrator's numbers (2652/0, the green gates, and port-status and size red) match what I measured. CI wires `xaml-strict`, `corpus-unknowns --check`, `port-status --check`, `size` and `capi-readiness-gate` (`.github/workflows/ci.yml` lines 51, 56, 70, 78, 164), so CI on `main` would be red for the two failing gates.
+## Gap closure
+
+| Gap | Status | Evidence in the live tree |
+|-----|--------|---------------------------|
+| G-06-01 (SC2 scope) | **CLOSED (override)** | Override in this file's frontmatter (accepted_by/at), with a matching record in `tracking/deviations/06-11-sc2-scope-override.md`. `tools/xtask/src/corpus_unknowns.rs:25` `CLASSES = [deferred-v2, phase-7, phase-8, phase-9, phase-10]`. `unattributed()` (line 116) makes `--check` print `unattributed baseline entry` and fail (line 68). The unit test `check_fails_on_an_unattributed_baseline_entry` (line 183) passes in the workspace run. Class tags in the baseline: deferred-v2 98, phase-7 17, phase-8 27, sum 142, with no `unscheduled` left. The Pivot/ScrollView/ScrollPresenter → deferred-v2 call matches 07-CONTEXT D-01/D-19 and 07-06-PLAN, which exclude ScrollPresenter from the API model. |
+| G-06-02 (port-status) | **CLOSED** | `port-status --check` exits 0. A grep finds no `"awaiting:06-` row anywhere under `tracking/upstream-tests`. The re-pointed targets exist and are unexecuted: 07-09-PLAN.md, 08-02-PLAN.md and 08-11-PLAN.md are present, with no SUMMARY yet. The phase9 re-points use an existing valid token. |
+| G-06-03 (size budget) | **CLOSED** | `size-budget.toml` lines 18-22 record the f44d992 rebuild on 14.52 (4262400, so the toolset share is 0), the Phase 6 measurement (4290048), the breakdown line and the G-01 reason naming G-06-03. `max_bytes = 4290048`. The Linux entry is unchanged. `TOOLCHAIN.md:32,34` records toolset 14.52.37025 and the 0-byte note. The main checkout has no leftover uncommitted TOOLCHAIN.md edit. |
 
 ## Success criteria
 
 | # | Criterion | Status | Evidence |
 |---|-----------|--------|----------|
-| 1 | Material `AppBarButton.xaml` and the Fluent Button section load through `XamlReader.Load`, `Application.LoadComponent` and dictionary-from-URI; the templated Button changes visual state on hover, press, focus and disabled with WinUI's exact part and state names | **VERIFIED** | `crates/uno-theme-fluent/tests/corpus.rs` `material_app_bar_button_loads_through_xaml_reader_and_load_component` (XamlReader.Load, LoadComponent, LoadComponent-into, all via `ms-appx:///`; parts Root/AppBarButtonInnerBorder/ContentRoot/ContentViewbox/IconPresenter/ContentPresenter and the 4 states present) and `fluent_button_section_loads_from_uri_and_from_the_registered_dictionary` (`load_dictionary_from_uri`, merged dictionary, registered generic). `template_contract.rs` `button_pointer_input_drives_the_fluent_visual_states`: real `window_input` pointer events drive Normal → PointerOver → Pressed (FocusState::Pointer) → PointerOver → Disabled → Normal, and check `ContentPresenter.Background` against `ButtonBackground*` theme brushes. Focus: the pinned Fluent template has no Focused state (the test asserts this). Focus is expressed by the `UseSystemFocusVisuals=True` / `FocusVisualMargin=-3` setters, asserted live by `focus_visual_setters_are_the_focus_contract`. This reading matches the upstream template and is recorded in `tracking/deviations/06-09-minimal-button.md`. Material's `Ripple` is registered as a dynamic ContentControl for the test; Material's template is loaded and checked by name only, not driven by input. |
-| 2 | Themes (127) and Toolkit (49) corpus parse into the IR; platform prefixes and `mc:Ignorable` resolve per platform id; every unknown is in a ranked report that contains **only deferred v2 controls** | **FAILED as written** (G-06-01) | Met: the 114 vendored Fluent files parse under the default profile (`every_vendored_file_parses_under_the_default_profile`). Conditional namespaces are checked in the 4 files that have them at the pin (`conditional_namespace_files_keep_the_expected_branch`). `mc:Ignorable` / `win`/`not_win` and the Skia/WASM profiles are covered by `crates/uno-xaml/tests/conditional.rs` (06-03). The ranked report and its gate exist and ratchet (`corpus_unknowns.rs` tests for new and stale names). Not met: the Toolkit corpus is not parsed (deferred in 06-CONTEXT); the 134-file Uno.Themes library is not parsed (only AppBarButton.xaml); 68 of 142 baseline names are phase-7/phase-8/unscheduled, not deferred-v2. |
-| 3 | Parse error reports file/line/column as `XamlParseException`; strict mode turns unresolved `Storyboard.TargetName`, `TemplateBinding`, `ThemeResource` key or VSM state into a failing CI check | **VERIFIED** (with WR-08 caveat) | `crates/uno-xaml/tests/diagnostics.rs` (positioned exception, `file:line:column` format; each of the 4 kinds records in strict mode and is permissive by default; the strict flag comes only from the host). `tools/xtask/src/xaml_strict.rs` unit tests `unresolved_theme_resource_fails_at_load`, `unresolved_template_binding_fails_on_apply`, `unresolved_storyboard_target_fails_on_go_to_state`, `unresolved_visual_state_fails_on_go_to_state` show the gate fails on each kind. CI runs `cargo xtask xaml-strict`. The C ABI maps parse errors to `UNO_ERR_XAML_PARSE` with `<string>:1:…` (readiness gate `xaml_parse_error_positioned`). Caveat: WR-08, the corpus check does not materialize lazy entries. |
-| 4 | Application subclass launches a Window and loads `ms-appx:///` resources; `x:Uid` localises from `.resw`; `x:Load` realises on `FindName`; Clipboard, UISettings, DisplayInformation, Launcher, ApplicationData, ResourceLoader callable; unsupported areas return typed NotSupported | **VERIFIED** | `crates/uno-element/tests/application.rs` (OnLaunched fills the core Window, which binds to a root; Activate/Closed/SizeChanged; Exit closes). `Application::load_component` via `ms-appx:///` in corpus.rs. `crates/uno-xaml/tests/resources.rs` (`tracer_xuid_sets_text_block_text_from_resw`, x:Uid overrides, attached/using-qualified members, `ms-resource:`, traversal refused, strict diagnostics). `crates/uno-xaml/tests/deferred.rs` (x:Load=False / DeferLoadStrategy=Lazy → stub; FindName realises, same object on repeat; template-part realisation). `crates/uno-appmodel/tests/appmodel.rs` covers the APP-05 members headlessly. `crates/uno-capi/tests/capi.rs` `every_unsupported_member_returns_not_supported_naming_type_member` checks that model flags equal the approved list, -13 at the ABI, `uno_last_error` naming `Type.Member`, and the Rust `ApiError::NotSupported`. The member table needs owner review (human_verification). |
-| 5 | C program (no Rust, no C#) subclasses `Control` with `on_measure` and a `Foreign` custom property, loads a template from XAML text, binds to a foreign view-model, handles `Click`, tears down with live-object counters at zero | **VERIFIED** (counter nuance) | `tests/c/readiness_gate.c` (363 lines, compiled against generated headers only), run by `cargo xtask capi-readiness-gate` (green here; CI line 164). It registers a foreign Application → `uno_application_start` → `on_launched_ran`. It registers a Control subclass with `UNO_SLOT_MEASURE_OVERRIDE` (`measure_callback_invoked`, available width 200 from a real window frame) and OnApplyTemplate, plus a `UNO_VALUE_KIND_FOREIGN` property (set/get/released once). It creates the subclass from XAML by `using:` name, loads a ControlTemplate from text, sets `{Binding Name}` on a foreign bindable DataContext and follows a host change, and handles Click subscribe/raise/unsubscribe via `UNO_EVENT_BUTTONBASE_CLICK`. At teardown, `live_handles_zero` passes and `live_objects_back_to_start` passes against a post-launch, post-warm-up baseline (see human_verification). The Rust test `bases_every_abi02_base_is_subclassable` covers all nine ABI-02 bases. |
+| 1 | Material AppBarButton + Fluent Button load via XamlReader.Load / LoadComponent / dictionary-from-URI; templated Button walks visual states with WinUI's part and state names | ✓ VERIFIED | Unchanged since the first verification; no gap plan touched production code. `uno-theme-fluent/tests/corpus.rs` and `template_contract.rs` `button_pointer_input_drives_the_fluent_visual_states` pass in this session's workspace run. Focus is expressed by the template's focus-visual setters, because the pinned Fluent template has no Focused state (deviation 06-09-minimal-button.md). |
+| 2 | Corpus parses into the IR; platform prefixes and mc:Ignorable resolve; ranked unknowns report | ✓ PASSED (override) | Override: corpus narrowed to the landed Fluent corpus, and the report is attributed and ratcheting. Accepted by Steve Bilogan on 2026-12-18. Against the narrowed wording: the 114 Fluent files parse (`every_vendored_file_parses_under_the_default_profile`); conditional namespaces are covered by `conditional.rs` and `conditional_namespace_files_keep_the_expected_branch`; and the report is 142/142 attributed and gated. |
+| 3 | Positioned XamlParseException; strict mode fails CI on unresolved TargetName/TemplateBinding/ThemeResource/VSM state | ✓ VERIFIED | `diagnostics.rs` and the four `xaml_strict.rs` unit tests pass. `xaml-strict` exit 0. WR-08 caveat routed to human. |
+| 4 | Application subclass launches a Window, ms-appx resources, x:Uid from .resw, x:Load on FindName, APP-05 services callable, typed NotSupported | ✓ VERIFIED | `application.rs`, `resources.rs`, `deferred.rs`, `appmodel.rs` and capi `every_unsupported_member_returns_not_supported_naming_type_member` pass. The member table awaits owner review (human item). |
+| 5 | C program subclasses Control, foreign property, XAML template, foreign view-model binding, Click, teardown with counters at zero | ✓ VERIFIED | `tests/c/readiness_gate.c` via `capi-readiness-gate`, all checks ok this session. The counter reading goes to human review. |
 
-## Requirement traceability
+**Score:** 5/5 (1 by override), 0 present-but-behavior-unverified.
 
-Every phase requirement ID is claimed by at least one plan's frontmatter and is marked Complete for Phase 6 in `REQUIREMENTS.md`. No ID is orphaned and none is extra.
+## Requirements coverage
 
-| ID | Plan(s) | Status | Note |
-|----|---------|--------|------|
-| XAML-01 | 06-01 | Satisfied | `crates/uno-xaml/{scanner,parser,node,namespace,type_registry}.rs`, `tests/parse.rs`; roxmltree owner-approved (D-15, TOOLCHAIN.md) and confined to `scanner.rs` |
-| XAML-02 | 06-02 | Satisfied | `markup_extensions.rs`, `tests/markup_extensions.rs`; WR-10 fix converts custom-extension args. WR-05 (prefix scoping) open |
-| XAML-03 | 06-03 | Satisfied | `namespace.rs` keep/skip before resolution; `tests/conditional.rs`; deviation 06-03 |
-| XAML-04 | 06-04 | Satisfied | `object_writer.rs`, `loader.rs`, `tests/{loader,templates,dictionary}.rs`; `SourceLoadPhase6` removed (no occurrences) |
-| XAML-07 | 06-05 | Satisfied | see SC3 |
-| TMPL-06 | 06-06 | Satisfied | `element_stub.rs`, `deferred.rs`; WR-06 fix extends materialisation to content hosts. The name-restore path is untestable today |
-| RES-07 | 06-07 | Satisfied | `uno-appmodel/{resw,resource_loader,application_languages}.rs`, `uno-xaml/xuid.rs`; CR-01 (stack overflow) fixed with regression test |
-| RES-06 | 06-09 | Satisfied (requirement text) / SC2 gap | The requirement ("Fluent theme consumed as XAML data") is met. The SC2 corpus and report wording is not (G-06-01) |
-| APP-01 | 06-08, 06-10 | Satisfied | Rust and C launch through `start_with_object` (one path) |
-| APP-05 | 06-08 | Satisfied, owner review pending | CR-02 (`ms_appdata` backslash traversal), WR-02 (launcher `file:`/drive), WR-03, WR-04 fixed. Win32 clipboard/launcher have no automated test (they would touch the real OS) |
-| ABI-02 | 06-10 | Satisfied | nine bases, callbacks, C gate |
-| ABI-04 | 06-10 | Satisfied | `uno_type_by_name`, `uno_register_type/class/property`, assignability, XAML activation of host types (capi.rs tests and C gate `type_by_name`, `xaml_creates_foreign_control`) |
+All 12 IDs are claimed by plan frontmatter (06-01..06-10; the gap plans also list XAML-04/07, RES-06/07 and APP-05). None is orphaned. The per-ID evidence from the first verification still holds, since the gap plans changed only xtask, tracking and budget files.
 
-## Must-have and prohibition spot checks
+| ID | Status |
+|----|--------|
+| XAML-01, XAML-02, XAML-03, XAML-04, XAML-07, TMPL-06, RES-07, APP-01, ABI-02, ABI-04 | ✓ SATISFIED |
+| RES-06 | ✓ SATISFIED (SC2 via override) |
+| APP-05 | ✓ SATISFIED, owner review pending |
 
-- Corpus is embedded through a generated `include_str!` table (`crates/uno-theme-fluent/build.rs:64`). It is not inlined and not compiled to Rust (Pitfall 10, XAML-05 kept for Phase 9). The merged `themeresources.xaml` is regenerated and its provenance recorded (`tracking/deviations/06-09-fluent-corpus-provenance.md`, `corpus/README.md`). 115 `.xaml` files are on disk under `corpus/` (114 Uno + Material).
-- No `todo!()` / `unimplemented!()` in `uno-xaml`, `uno-capi`, `uno-appmodel`, `uno-theme-fluent`, and `stub-gate` is green.
-- `SourceLoadPhase6` is gone from `crates/`.
-- Every ABI-02 base is subclassable in the Rust test, and Page/Selector vtables exist (06-10).
-- Review: CR-01 and CR-02 are fixed with regression tests. 10 of 12 Critical/Warning findings are fixed, and WR-05 and WR-08 are skipped with reasons (06-REVIEW-FIX.md). The IN-01..IN-07 findings remain open as Info.
+REQUIREMENTS.md lines 248-286 still say "Gaps Found" for these 12 IDs. The orchestrator should update them after this verification. This is tracking only.
 
-## Known open items (not blocking the goal; already logged in deferred-items.md)
+## Anti-patterns (gap-plan files)
 
-- XAML whitespace collapsing (`xml:space`, mixed inline runs): 3 TextBlock rows are `awaiting:phase9:xaml-whitespace`.
-- Default text foreground brush and theme-change refreeze: `awaiting:phase7:default-text-brush`.
-- `ContentControlThemeFontFamily` (a framework resource outside Uno.UI.FluentTheme) is unresolved. It is listed in the template-contract `framework_keys`.
-- `ENUM_LIGHTDISMISSOVERLAYMODE_ON` compares a member id where it should compare a value (`popup.rs:803`, `popup_root.rs:343`). This is latent and will bite once the value is set from XAML.
-- Foreign-class callback chaining and object-valued foreign-bindable properties are not supported yet (06-10 notes).
+No TBD/FIXME/XXX markers in `corpus_unknowns.rs`, `size-budget.toml` or the deviation record. No production code changed in 06-11..06-14.
 
-## Recommendation
+| File | Note | Severity |
+|------|------|----------|
+| `tracking/deviations/06-11-sc2-scope-override.md` | Cites `07-06-no-scroll-presenter.md`, which does not exist yet; 07-06 will create it | Info |
+| `tracking/xaml-unknowns-baseline.txt` | CornerRadius*Converter primitives are classed phase-7, but no 07 plan names them. 06-11 flags this for the Phase 7 planner | Info |
+| 06-12 rows re-pointed to `phase9` | Phase 9 has no plans yet. These rows can only be revisited once it is planned | Info |
 
-Run a short gap-closure plan for G-06-02: port or re-disposition the 21 stale rows. Get owner decisions on G-06-01 (override SC2 wording or extend scope) and G-06-03 (G-01 budget extension). Then re-verify. Phase 7 needs no object-model change from this phase's results.
+## Human Verification Required
+
+1. **APP-05 member table.** Review `tracking/deviations/06-08-app05-unsupported-members.md`, including GetDisplayRange (not implemented) and LaunchFileAsync (always NotSupported).
+2. **SC5 counter reading.** Decide whether a baseline-relative live-object count, with live handles at 0, satisfies "counters at zero".
+3. **WR-08.** Decide whether xaml-strict should materialize the lazy Fluent entries (about 1,900 findings in a trial).
+4. **WR-05.** Schedule the in-scope xmlns resolution refactor, or accept the limitation.
+
+The first report's WR-09 item (partial) is marked `fixed` in 06-REVIEW-DISPOSITION.md, so it is no longer carried here.
+
+## Gaps Summary
+
+None. The three prior gaps are closed: one by an owner override backed by a stricter gate, and two by changes the gates confirm. The status is human_needed only because the four owner-decision items above are still open.
+
+---
+
+_Verified: 2026-12-19_
+_Verifier: Claude (gsd-verifier)_
