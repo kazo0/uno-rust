@@ -1,0 +1,24 @@
+{
+  "blob": "83b19377f868a5f9512dd203faf6c56bae02d35a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPropertiesDefaults.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Properties_Are_Unset_Then_WinUI_Defaults_Are_Returned"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_String_Properties_Are_Cleared_Then_Empty_String_Is_Returned"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_String_Properties_Are_Unset_Then_Empty_String_Is_Returned"
+    },
+    {
+      "disposition": "awaiting:08-02:needs-ButtonAutomationPeer-from-CreatePeerForElement(Button)",
+      "name": "When_String_Properties_Are_Unset_Then_Peer_Returns_Empty_String"
+    }
+  ]
+}

@@ -14,12 +14,18 @@
 //! true, `Level`/`PositionInSet`/`SizeOfSet` -1, strings empty). The five collection-valued
 //! properties are read-only: their getter creates the collection on first use and stores it on
 //! the element, as `GetDescribedByStatic` and its siblings do (AutomationProperties.cpp:358-383,
-//! 666-690). WinUI stores a non-owning `TrackerCollection` there, so the port stores a
-//! [`DependencyObjectCollection`] (which never reparents its items) rather than an owning
-//! `UIElementCollection` for `ControlledPeers`.
+//! 666-690). WinUI stores a non-owning `TrackerCollection` there. `DescribedBy`/`FlowsTo`/
+//! `FlowsFrom` get a [`DependencyObjectCollection`] (which never reparents its items);
+//! `ControlledPeers`, typed `UIElementCollection` in the model, gets the same non-owning vector
+//! under the `UIElementCollection` type index (an owning `UIElementCollection` would reparent
+//! the controlled elements), read with the `DependencyObjectCollection` accessors.
+//! `Annotations` is typed `AutomationAnnotationCollection`, which is not an API-model type yet,
+//! so the property cannot hold a value (`tracking/deviations/07-01-automation-annotations.md`).
+
+use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY, PROP_AUTOMATIONPROPERTIES_ACCESSIBILITYVIEW,
     PROP_AUTOMATIONPROPERTIES_ACCESSKEY, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS,
@@ -35,11 +41,12 @@ use uno_meta::tables::{
     PROP_AUTOMATIONPROPERTIES_LEVEL, PROP_AUTOMATIONPROPERTIES_LIVESETTING,
     PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
     PROP_AUTOMATIONPROPERTIES_NAME, PROP_AUTOMATIONPROPERTIES_POSITIONINSET,
-    PROP_AUTOMATIONPROPERTIES_SIZEOFSET,
+    PROP_AUTOMATIONPROPERTIES_SIZEOFSET, TYPE_UIELEMENTCOLLECTION,
 };
 use uno_props::{DependencyObject, PropertyError, Value};
 
 use crate::dependency_object_collection::DependencyObjectCollection;
+use crate::observable_vector::ObservableVector;
 
 /// `AccessibilityView.Raw`.
 pub const ACCESSIBILITY_VIEW_RAW: i64 = 0;
@@ -97,7 +104,16 @@ fn collection(element: &DependencyObject, property: u32) -> Strong<DependencyObj
     if let Value::Object(existing) = element.get_value(PropertyIndex(property)) {
         return existing;
     }
-    let created = DependencyObjectCollection::create();
+    let created = if property == PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS {
+        let tracker = DependencyObject::with_type(
+            TypeIndex(TYPE_UIELEMENTCOLLECTION),
+            DependencyObjectCollection::class_vtable(),
+        );
+        tracker.set_class_data(Rc::new(ObservableVector::new()));
+        tracker
+    } else {
+        DependencyObjectCollection::create()
+    };
     // The store accepts the internal write of a read-only property; a refusal (a validating
     // class hook) leaves the element without a collection and the fresh one is returned.
     let _ = element.set_value_internal(PropertyIndex(property), Value::Object(created.clone()));
@@ -188,8 +204,17 @@ typed_property! {
     get_size_of_set, set_size_of_set, PROP_AUTOMATIONPROPERTIES_SIZEOFSET, "SizeOfSet (default -1)", i32, int_value, set_int, -1;
 }
 
+/// `AutomationProperties.GetAnnotations`: the stored `AutomationAnnotationCollection`. Always
+/// `None` until that collection type enters the API model (the property's value kind is
+/// unresolved, so no object can be stored).
+pub fn get_annotations(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match element.get_value(PropertyIndex(PROP_AUTOMATIONPROPERTIES_ANNOTATIONS)) {
+        Value::Object(annotations) => Some(annotations),
+        _ => None,
+    }
+}
+
 collection_property! {
-    get_annotations, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS, "Annotations";
     get_controlled_peers, PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS, "ControlledPeers";
     get_described_by, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY, "DescribedBy";
     get_flows_from, PROP_AUTOMATIONPROPERTIES_FLOWSFROM, "FlowsFrom";

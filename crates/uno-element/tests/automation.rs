@@ -4,7 +4,9 @@
 //!
 //! Written from WinUI `FrameworkElementAutomationPeer_partial.cpp` (`GetChildrenCore` :241,
 //! `ChildIsAcceptable` :810, `CreatePeerForElement` :792), `UIElement_Partial.cpp`
-//! (`GetOrCreateAutomationPeer` :1477) and `AutomationPeer_Partial.cpp` first.
+//! (`GetOrCreateAutomationPeer` :1477) and `AutomationPeer_Partial.cpp` first; the Uno
+//! `Given_AutomationPropertiesDefaults` and `Given_AutomationProperties` cases are ported at the
+//! end under their mapped names.
 
 mod support;
 
@@ -14,7 +16,7 @@ use uno_element::automation::{
     AutomationError, AutomationPeer, AutomationPeerOverrides, AutomationResult,
     FrameworkElementAutomationPeer, window_root_children,
 };
-use uno_element::{Border, ContentControl, Panel, Popup};
+use uno_element::{Border, Button, ContentControl, DependencyObjectCollection, Panel, Popup};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_NAME, TYPE_FRAMEWORKELEMENTAUTOMATIONPEER, TYPE_PANEL};
 use uno_props::{ClassVTable, DependencyObject, Value};
@@ -301,4 +303,128 @@ fn collapsed_element_has_no_peer() {
         .expect("Visible");
     let again = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
     assert!(!again.ptr_eq(&peer), "collapsing dropped the cached peer (UIElement_Partial.cpp:1515)");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 3: AutomationProperties accessors and the ported Uno tests.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn automation_properties_round_trip() {
+    let element = Border::create();
+    ap::set_name(&element, "n").expect("Name");
+    ap::set_help_text(&element, "h").expect("HelpText");
+    ap::set_live_setting(&element, 2).expect("LiveSetting");
+    ap::set_heading_level(&element, 3).expect("HeadingLevel");
+    ap::set_landmark_type(&element, 3).expect("LandmarkType");
+    ap::set_is_dialog(&element, true).expect("IsDialog");
+    ap::set_is_data_valid_for_form(&element, false).expect("IsDataValidForForm");
+    ap::set_level(&element, 4).expect("Level");
+    ap::set_culture(&element, 1033).expect("Culture");
+    assert_eq!(ap::get_name(&element), "n");
+    assert_eq!(ap::get_help_text(&element), "h");
+    assert_eq!(ap::get_live_setting(&element), 2);
+    assert_eq!(ap::get_heading_level(&element), 3);
+    assert_eq!(ap::get_landmark_type(&element), 3);
+    assert!(ap::get_is_dialog(&element));
+    assert!(!ap::get_is_data_valid_for_form(&element));
+    assert_eq!(ap::get_level(&element), 4);
+    assert_eq!(ap::get_culture(&element), 1033);
+    assert_eq!(ap::get_accessibility_view(&element), ap::ACCESSIBILITY_VIEW_CONTENT, "default Content");
+
+    // The relation collections are created once and reach the peer as peers.
+    let described = ap::get_described_by(&element);
+    assert!(ap::get_described_by(&element).ptr_eq(&described), "created on first use, then kept");
+    let target = peer_panel();
+    DependencyObjectCollection::append(&described, Value::Object(target.clone())).expect("append");
+    let controlled = ap::get_controlled_peers(&element);
+    DependencyObjectCollection::append(&controlled, Value::Object(target.clone())).expect("append");
+    assert!(target.parent().is_none(), "relation collections never reparent their items");
+    let peer = FrameworkElementAutomationPeer::create(&element);
+    let target_peer = FrameworkElementAutomationPeer::from_element(&target).expect("target peer");
+    let described_peers = AutomationPeer::get_described_by_core(&peer).expect("described by");
+    assert_eq!(described_peers.len(), 1);
+    assert!(described_peers[0].ptr_eq(&target_peer));
+    let controlled_peers = AutomationPeer::get_controlled_peers(&peer).expect("controlled");
+    assert_eq!(controlled_peers.len(), 1);
+    assert!(controlled_peers[0].ptr_eq(&target_peer));
+    assert!(AutomationPeer::get_flows_to_core(&peer).expect("flows to").is_empty());
+    assert!(ap::get_controlled_peers(&element).ptr_eq(&controlled), "ControlledPeers is kept");
+    assert!(ap::get_annotations(&element).is_none());
+    assert!(AutomationPeer::get_annotations(&peer).expect("annotations").is_empty());
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPropertiesDefaults.cs
+
+#[test]
+fn when_properties_are_unset_then_win_ui_defaults_are_returned() {
+    let button = Button::create();
+    assert_eq!(ap::get_name(&button), "");
+    assert_eq!(ap::get_level(&button), -1);
+    assert_eq!(ap::get_position_in_set(&button), -1);
+    assert_eq!(ap::get_size_of_set(&button), -1);
+}
+
+#[test]
+fn when_string_properties_are_unset_then_empty_string_is_returned() {
+    let button = Button::create();
+    assert_eq!(ap::get_accelerator_key(&button), "", "AcceleratorKey");
+    assert_eq!(ap::get_access_key(&button), "", "AccessKey");
+    assert_eq!(ap::get_automation_id(&button), "", "AutomationId");
+    assert_eq!(ap::get_full_description(&button), "", "FullDescription");
+    assert_eq!(ap::get_help_text(&button), "", "HelpText");
+    assert_eq!(ap::get_item_status(&button), "", "ItemStatus");
+    assert_eq!(ap::get_item_type(&button), "", "ItemType");
+    assert_eq!(ap::get_localized_control_type(&button), "", "LocalizedControlType");
+    assert_eq!(ap::get_localized_landmark_type(&button), "", "LocalizedLandmarkType");
+}
+
+#[test]
+fn when_string_properties_are_cleared_then_empty_string_is_returned() {
+    use uno_meta::tables::{
+        PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY, PROP_AUTOMATIONPROPERTIES_ACCESSKEY,
+        PROP_AUTOMATIONPROPERTIES_FULLDESCRIPTION, PROP_AUTOMATIONPROPERTIES_HELPTEXT,
+        PROP_AUTOMATIONPROPERTIES_ITEMSTATUS, PROP_AUTOMATIONPROPERTIES_ITEMTYPE,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
+    };
+    let button = Button::create();
+    for property in [
+        PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY,
+        PROP_AUTOMATIONPROPERTIES_ACCESSKEY,
+        PROP_AUTOMATIONPROPERTIES_FULLDESCRIPTION,
+        PROP_AUTOMATIONPROPERTIES_HELPTEXT,
+        PROP_AUTOMATIONPROPERTIES_ITEMSTATUS,
+        PROP_AUTOMATIONPROPERTIES_ITEMTYPE,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
+    ] {
+        button.set_value(PropertyIndex(property), Value::Str("value".into())).expect("set");
+        button.clear_value(PropertyIndex(property)).expect("clear");
+    }
+    assert_eq!(ap::get_accelerator_key(&button), "", "AcceleratorKey");
+    assert_eq!(ap::get_access_key(&button), "", "AccessKey");
+    assert_eq!(ap::get_full_description(&button), "", "FullDescription");
+    assert_eq!(ap::get_help_text(&button), "", "HelpText");
+    assert_eq!(ap::get_item_status(&button), "", "ItemStatus");
+    assert_eq!(ap::get_item_type(&button), "", "ItemType");
+    assert_eq!(ap::get_localized_control_type(&button), "", "LocalizedControlType");
+    assert_eq!(ap::get_localized_landmark_type(&button), "", "LocalizedLandmarkType");
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_AutomationProperties.cs
+
+#[test]
+fn when_relation_collection_outlives_owner_owner_is_collectible() {
+    let described_by = DependencyObjectCollection::create();
+    let owner = Border::create();
+    owner
+        .set_value_internal(
+            PropertyIndex(uno_meta::tables::PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY),
+            Value::Object(described_by.clone()),
+        )
+        .expect("DescribedBy");
+    let weak = owner.downgrade();
+    drop(owner);
+    assert!(weak.upgrade().is_none(), "the relation collection must not retain its owner");
+    assert_eq!(DependencyObjectCollection::size(&described_by), 0);
 }
