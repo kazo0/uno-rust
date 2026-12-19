@@ -5,18 +5,23 @@
 //!   winui@14364e6c src/controls/dev/Repeater/Layout.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Repeater/Layout.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Layout
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/LayoutTests.mux.cs
 //!
 //! `Layout.cpp` routes `InitializeForContext`, `UninitializeForContext`, `Measure` and
 //! `Arrange` to whichever overridables interface the layout implements: a virtualizing layout
 //! supplies [`VirtualizingLayoutOverrides`], a non-virtualizing layout supplies
-//! `NonVirtualizingLayoutOverrides`, and a bare `Layout` subclass supplies
+//! [`NonVirtualizingLayoutOverrides`], and a bare `Layout` subclass supplies
 //! [`LayoutOverrides`]. In Rust a class vtable carries one `overrides` table, so each layout
 //! family owns a table type and the dispatch below reads the matching table with
 //! `overrides_chain` (most derived first), converting the context to the kind the override
-//! expects exactly as `Layout.cpp:47-82` does. `NonVirtualizingLayout` and the
-//! `VirtualLayoutContextAdapter` are added in Task 2; a `VirtualizingLayout` given a
-//! `NonVirtualizingLayoutContext` needs that context's `LayoutContextAdapter`
-//! (`LayoutContextAdapter.cpp`, ported with 07-33).
+//! expects exactly as `Layout.cpp:47-82` does:
+//!
+//! - a `VirtualizingLayout` given a `VirtualizingLayoutContext` receives it unchanged; given a
+//!   `NonVirtualizingLayoutContext` it needs that context's `LayoutContextAdapter`
+//!   (`LayoutContextAdapter.cpp`, ported with 07-33), so it is skipped until then;
+//! - a `NonVirtualizingLayout` given a `VirtualizingLayoutContext` receives its
+//!   `VirtualLayoutContextAdapter` (`virtual_layout_context_adapter.rs`); given a
+//!   `NonVirtualizingLayoutContext` it receives it unchanged.
 //!
 //! `MeasureInvalidated` / `ArrangeInvalidated` are handler lists on the layout: a layout raises
 //! them through the protected [`Layout::invalidate_measure`] /
@@ -42,6 +47,8 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::SizeF;
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+use crate::repeater::non_virtualizing_layout::{NonVirtualizingLayoutOverrides, is_non_virtualizing_layout};
+use crate::repeater::non_virtualizing_layout_context::adapter_or_self;
 use crate::repeater::virtualizing_layout::VirtualizingLayoutOverrides;
 use crate::repeater::virtualizing_layout_context::is_virtualizing_layout_context;
 
@@ -148,6 +155,15 @@ pub(crate) fn get_virtualizing_layout_context(
     None
 }
 
+/// The layout context a non-virtualizing layout override receives (`Layout.cpp:66-81`): a
+/// `NonVirtualizingLayoutContext` unchanged, else the adapter of a virtualizing context
+/// (`VirtualLayoutContextAdapter.cpp`).
+fn get_non_virtualizing_layout_context(
+    context: &Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    adapter_or_self(context)
+}
+
 /// Whether `layout` implements the virtualizing layout overridables (`Layout.cpp`'s
 /// `try_as<IVirtualizingLayoutOverrides>`).
 pub(crate) fn is_virtualizing_layout(layout: &DependencyObject) -> bool {
@@ -205,6 +221,17 @@ impl Layout {
             }
             return;
         }
+        if is_non_virtualizing_layout(layout) {
+            if let Some(context) = get_non_virtualizing_layout_context(context)
+                && let Some(hook) = layout
+                    .class()
+                    .overrides_chain::<NonVirtualizingLayoutOverrides>()
+                    .find_map(|table| table.initialize_for_context_core)
+            {
+                hook(layout, &context);
+            }
+            return;
+        }
         if let Some(hook) = layout
             .class()
             .overrides_chain::<LayoutOverrides>()
@@ -224,6 +251,17 @@ impl Layout {
                 && let Some(hook) = layout
                     .class()
                     .overrides_chain::<VirtualizingLayoutOverrides>()
+                    .find_map(|table| table.uninitialize_for_context_core)
+            {
+                hook(layout, &context);
+            }
+            return;
+        }
+        if is_non_virtualizing_layout(layout) {
+            if let Some(context) = get_non_virtualizing_layout_context(context)
+                && let Some(hook) = layout
+                    .class()
+                    .overrides_chain::<NonVirtualizingLayoutOverrides>()
                     .find_map(|table| table.uninitialize_for_context_core)
             {
                 hook(layout, &context);
@@ -255,6 +293,16 @@ impl Layout {
                 .find_map(|table| table.measure_override)
                 .map_or(SizeF::default(), |hook| hook(layout, &context, available_size));
         }
+        if is_non_virtualizing_layout(layout) {
+            let Some(context) = get_non_virtualizing_layout_context(context) else {
+                return SizeF::default();
+            };
+            return layout
+                .class()
+                .overrides_chain::<NonVirtualizingLayoutOverrides>()
+                .find_map(|table| table.measure_override)
+                .map_or(SizeF::default(), |hook| hook(layout, &context, available_size));
+        }
         SizeF::default()
     }
 
@@ -271,6 +319,16 @@ impl Layout {
             return layout
                 .class()
                 .overrides_chain::<VirtualizingLayoutOverrides>()
+                .find_map(|table| table.arrange_override)
+                .map_or(final_size, |hook| hook(layout, &context, final_size));
+        }
+        if is_non_virtualizing_layout(layout) {
+            let Some(context) = get_non_virtualizing_layout_context(context) else {
+                return final_size;
+            };
+            return layout
+                .class()
+                .overrides_chain::<NonVirtualizingLayoutOverrides>()
                 .find_map(|table| table.arrange_override)
                 .map_or(final_size, |hook| hook(layout, &context, final_size));
         }
