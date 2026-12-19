@@ -81,7 +81,7 @@
       "name": "When_Theme_Changed_Static"
     },
     {
-      "disposition": "awaiting:08-18:default-text-brush: an unstyled ContentControl's Foreground is CCoreServices::GetDefaultTextBrush (DefaultTextForegroundThemeBrush from the framework generic.xaml theme dictionaries, SolidColorBrush Color=SystemBaseHighColor at generic.xaml:1101, looked up in the app base theme, xcpcore.cpp:1740) with the theme-change refreeze (framework.cpp:3433); the port has neither the framework generic.xaml theme dictionaries nor the default text brush, and the test asserts Black/White without XamlControlsResources",
+      "disposition": "awaiting:08-21:default-text-brush (08-18 added the built-in system colors, so SystemBaseHighColor now resolves without a theme, but not the framework DefaultTextForegroundThemeBrush itself): an unstyled ContentControl's Foreground is CCoreServices::GetDefaultTextBrush (DefaultTextForegroundThemeBrush from the framework generic.xaml theme dictionaries, SolidColorBrush Color=SystemBaseHighColor at generic.xaml:1101, looked up in the app base theme, xcpcore.cpp:1740) with the theme-change refreeze (framework.cpp:3433); the port has neither the framework generic.xaml theme dictionaries nor the default text brush, and the test asserts Black/White without XamlControlsResources",
       "name": "When_Theme_Changed_ContentControl"
     },
     {

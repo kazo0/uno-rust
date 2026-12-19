@@ -11,13 +11,25 @@
 //! templated parent; [`lookup_with_scope`] then falls back to the template's captured definition
 //! scope (`ScopedResources.cpp` / cached parser context). Plan 04-05 installs
 //! `Application.Resources`; until then [`application_resources`] returns `None`.
+//!
+//! [`update_system_color_and_brush_resources`] ports Uno's
+//! `ResourceResolver.UpdateSystemColorAndBrushResources` (uno@2644c82a6f
+//! src/Uno.UI/UI/Xaml/ResourceResolver.cs:1366-1610): the high-contrast pass that rewrites
+//! existing system color/brush entries of HighContrast theme dictionaries in place, remembering
+//! each overridden entry's baseline so a later pass can restore it.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_CONTROL, TYPE_FRAMEWORKELEMENT};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_CONTROL, TYPE_FRAMEWORKELEMENT, TYPE_SOLIDCOLORBRUSH,
+};
 use uno_props::namescope;
 use uno_props::{DependencyObject, Theme, Value};
 
+use crate::framework_theming::ColorAndBrushResourceInfo;
 use crate::resource_dictionary::{ResourceDictionary, ResourceKey};
 use crate::scoped_resources::{self, ResourceScope};
 
@@ -90,8 +102,18 @@ pub fn lookup_with_scope(
     {
         return Some(value);
     }
-    let application = application_resources()?;
-    ResourceDictionary::lookup(&application, key, theme, high_contrast)
+    if let Some(application) = application_resources()
+        && let Some(value) = ResourceDictionary::lookup(&application, key, theme, high_contrast)
+    {
+        return Some(value);
+    }
+    // Uno's system-dictionary fallback: the framework's built-in system colors.
+    match key {
+        ResourceKey::String(name) => {
+            crate::framework_theming::built_in_system_resource(name, theme, high_contrast)
+        }
+        ResourceKey::Type(_) => None,
+    }
 }
 
 /// `ResourceResolver::ResolveImplicitStyleKeyImpl`: the implicit/type-keyed walk.
@@ -172,5 +194,213 @@ pub(crate) fn resources_dictionary(element: &DependencyObject) -> Option<Strong<
             Some(dictionary)
         }
         _ => None,
+    }
+}
+
+/// The HighContrast theme-dictionary keys the pass updates.
+const HIGH_CONTRAST_THEME_KEYS: [&str; 4] = [
+    "HighContrast",
+    "HighContrastBlack",
+    "HighContrastWhite",
+    "HighContrastCustom",
+];
+
+/// Uno `HighContrastResourceState`: per theme dictionary, each key's baseline (pre-override)
+/// color and the color the last pass applied.
+#[derive(Default)]
+struct HighContrastResourceState {
+    baseline_colors: HashMap<&'static str, uno_types::Color>,
+    last_applied_colors: HashMap<&'static str, uno_types::Color>,
+}
+
+impl HighContrastResourceState {
+    /// `GetTargetColor`: re-captures the baseline when the entry changed since the last pass
+    /// (an app write), then returns the baseline on restore, else the system color.
+    fn target_color(
+        &mut self,
+        key: &'static str,
+        current: uno_types::Color,
+        system: uno_types::Color,
+        restore_default: bool,
+    ) -> uno_types::Color {
+        let stale = self
+            .last_applied_colors
+            .get(key)
+            .is_some_and(|last| *last != current);
+        if stale || !self.baseline_colors.contains_key(key) {
+            self.baseline_colors.insert(key, current);
+        }
+        let target = if restore_default {
+            self.baseline_colors[key]
+        } else {
+            system
+        };
+        self.last_applied_colors.insert(key, target);
+        target
+    }
+}
+
+thread_local! {
+    /// Uno's `ConditionalWeakTable<ResourceDictionary, HighContrastResourceState>`, keyed weakly.
+    static HIGH_CONTRAST_STATES: RefCell<Vec<(uno_base::Weak<DependencyObject>, HighContrastResourceState)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn state_index(states: &[(uno_base::Weak<DependencyObject>, HighContrastResourceState)], dictionary: &DependencyObject) -> Option<usize> {
+    states.iter().position(|(weak, _)| {
+        weak.upgrade()
+            .is_some_and(|candidate| std::ptr::eq(&*candidate, dictionary))
+    })
+}
+
+fn has_state(dictionary: &DependencyObject) -> bool {
+    HIGH_CONTRAST_STATES.with(|states| state_index(&states.borrow(), dictionary).is_some())
+}
+
+fn live_state_count() -> usize {
+    HIGH_CONTRAST_STATES.with(|states| {
+        let mut states = states.borrow_mut();
+        states.retain(|(weak, _)| weak.upgrade().is_some());
+        states.len()
+    })
+}
+
+fn target_color(
+    dictionary: &DependencyObject,
+    key: &'static str,
+    current: uno_types::Color,
+    system: uno_types::Color,
+    restore_default: bool,
+) -> uno_types::Color {
+    HIGH_CONTRAST_STATES.with(|states| {
+        let mut states = states.borrow_mut();
+        let index = match state_index(&states, dictionary) {
+            Some(index) => index,
+            None => {
+                states.push((uno_base::Weak::from_ref(dictionary), HighContrastResourceState::default()));
+                states.len() - 1
+            }
+        };
+        states[index].1.target_color(key, current, system, restore_default)
+    })
+}
+
+fn remove_state(dictionary: &DependencyObject) {
+    HIGH_CONTRAST_STATES.with(|states| {
+        let mut states = states.borrow_mut();
+        if let Some(index) = state_index(&states, dictionary) {
+            states.remove(index);
+        }
+    });
+}
+
+fn color_value(value: Option<Value>) -> Option<uno_types::Color> {
+    match value? {
+        Value::Struct(uno_props::StructValue::Color(color)) => Some(color),
+        _ => None,
+    }
+}
+
+/// Uno `ResourceResolver.UpdateSystemColorAndBrushResources(rootDictionary, resources,
+/// restoreDefaults)`: walks `root` and its merged dictionaries for HighContrast theme
+/// dictionaries and, in each (and its merged dictionaries), rewrites the color entries and the
+/// solid brushes of the listed keys that already exist there. Missing keys are not added. With
+/// `restore_defaults` the recorded baseline colors come back; when nothing was ever overridden
+/// the walk is skipped so lazy theme dictionaries stay unmaterialized. Iterative, with one
+/// visited guard (Pitfall 4).
+pub fn update_system_color_and_brush_resources(
+    root: &Strong<DependencyObject>,
+    resources: &[ColorAndBrushResourceInfo],
+    restore_defaults: bool,
+) {
+    if restore_defaults && live_state_count() == 0 {
+        return;
+    }
+    enum Walk {
+        Dictionary(Strong<DependencyObject>),
+        ThemeDictionary(Strong<DependencyObject>),
+    }
+    let mut visited: HashSet<usize> = HashSet::new();
+    let mut stack = vec![Walk::Dictionary(root.clone())];
+    while let Some(item) = stack.pop() {
+        match item {
+            Walk::Dictionary(dictionary) => {
+                if !visited.insert(address(&dictionary)) {
+                    continue;
+                }
+                // Pushed in reverse so the walk visits theme dictionaries, then merged ones, in
+                // Uno's order.
+                for merged in ResourceDictionary::merged_dictionaries(&dictionary).into_iter().rev() {
+                    stack.push(Walk::Dictionary(merged));
+                }
+                for key in HIGH_CONTRAST_THEME_KEYS.iter().rev() {
+                    if let Some(theme_dictionary) = ResourceDictionary::theme_dictionary(&dictionary, key) {
+                        stack.push(Walk::ThemeDictionary(theme_dictionary));
+                    }
+                }
+            }
+            Walk::ThemeDictionary(dictionary) => {
+                if !visited.insert(address(&dictionary)) {
+                    continue;
+                }
+                if !restore_defaults || has_state(&dictionary) {
+                    update_theme_dictionary(&dictionary, resources, restore_defaults);
+                }
+                for merged in ResourceDictionary::merged_dictionaries(&dictionary).into_iter().rev() {
+                    stack.push(Walk::ThemeDictionary(merged));
+                }
+            }
+        }
+    }
+}
+
+fn address(object: &DependencyObject) -> usize {
+    std::ptr::from_ref(object) as usize
+}
+
+fn update_theme_dictionary(
+    dictionary: &Strong<DependencyObject>,
+    resources: &[ColorAndBrushResourceInfo],
+    restore_defaults: bool,
+) {
+    let color_property = PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR);
+    for resource in resources {
+        let [alpha, r, g, b] = resource.rgb_value.to_be_bytes();
+        let system = uno_types::Color {
+            a: if resource.override_alpha { 0xFF } else { alpha },
+            r,
+            g,
+            b,
+        };
+        let color_key = ResourceKey::string(resource.color_key);
+        if let Some(current) = color_value(ResourceDictionary::lookup_own(dictionary, &color_key)) {
+            let target = target_color(dictionary, resource.color_key, current, system, restore_defaults);
+            if current != target {
+                ResourceDictionary::insert(
+                    dictionary,
+                    color_key,
+                    Value::Struct(uno_props::StructValue::Color(target)),
+                );
+            }
+        }
+        let Some(brush_key) = resource.brush_key else {
+            continue;
+        };
+        if let Some(Value::Object(brush)) =
+            ResourceDictionary::lookup_own(dictionary, &ResourceKey::string(brush_key))
+            && is_assignable_from(TypeIndex(TYPE_SOLIDCOLORBRUSH), brush.type_index())
+        {
+            let current = color_value(Some(brush.get_value(color_property))).unwrap_or_default();
+            let target = target_color(dictionary, brush_key, current, system, restore_defaults);
+            if current != target {
+                let _ = brush.set_value(
+                    color_property,
+                    Value::Struct(uno_props::StructValue::Color(target)),
+                );
+            }
+        }
+    }
+    if restore_defaults {
+        remove_state(dictionary);
     }
 }

@@ -15,8 +15,11 @@
 //! theme root so live `ThemeResource` references re-resolve.
 //!
 //! `SystemColor*Color`, `SystemAccentColor` and the rest of WinUI's system-color key set are
-//! resolved from the provider before dictionary lookup (see [`system_resource`]).
-//! High-contrast palette fidelity beyond key selection stays with A11Y-02 (Phase 8, D-02).
+//! resolved from the provider before dictionary lookup (see [`system_resource`]). The
+//! framework's theme-dependent `SystemAlt*`/`SystemBase*`/`SystemChrome*`/`SystemList*` colors
+//! resolve after every dictionary misses (see [`built_in_system_resource`]), and a provider change
+//! updates existing HighContrast theme-dictionary entries in place (A11Y-02,
+//! [`notify_system_settings_changed`]).
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -185,7 +188,8 @@ pub fn unregister_theme_root(root: &DependencyObject) {
     });
 }
 
-fn live_roots() -> Vec<Strong<DependencyObject>> {
+/// The registered theme roots that are still alive (the content roots a settings change walks).
+pub fn live_theme_roots() -> Vec<Strong<DependencyObject>> {
     THEME_ROOTS.with(|roots| {
         let mut roots = roots.borrow_mut();
         roots.retain(|candidate| candidate.upgrade().is_some());
@@ -193,18 +197,88 @@ fn live_roots() -> Vec<Strong<DependencyObject>> {
     })
 }
 
-/// Notifies the core that the system settings changed (D-02 change notification): walks every
-/// registered theme root with the new effective base theme, which re-resolves every live
-/// `ThemeResource` reference and raises `ActualThemeChanged` on elements whose theme changed.
+/// Notifies the core that the system settings changed (D-02 change notification): rebuilds the
+/// system color list and updates `Application.Resources`' HighContrast theme dictionaries in
+/// place (restoring their defaults when high contrast is off, Uno
+/// `ResourceResolver.UpdateSystemColorAndBrushResources`), then walks every registered theme root
+/// with the new effective base theme, which re-resolves every live `ThemeResource` reference and
+/// raises `ActualThemeChanged` on elements whose theme changed.
 pub fn notify_system_settings_changed() {
+    if let Some(application) = crate::resource_resolver::application_resources() {
+        let restore_defaults = !high_contrast();
+        let resources = if restore_defaults {
+            // A restore writes back recorded baselines, so every key is listed whatever the
+            // provider reports now.
+            system_color_keys()
+                .map(|(color_key, brush_key)| ColorAndBrushResourceInfo {
+                    color_key,
+                    brush_key,
+                    rgb_value: 0,
+                    override_alpha: true,
+                })
+                .collect()
+        } else {
+            rebuild_color_and_brush_resources()
+        };
+        crate::resource_resolver::update_system_color_and_brush_resources(
+            &application,
+            &resources,
+            restore_defaults,
+        );
+    }
     notify_theme_changed_roots();
+}
+
+/// One system color/brush pair (`ColorAndBrushResourceInfo`): the value a high-contrast pass
+/// writes into an existing theme-dictionary entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ColorAndBrushResourceInfo {
+    /// The color resource key.
+    pub color_key: &'static str,
+    /// The brush resource key, if the color has one.
+    pub brush_key: Option<&'static str>,
+    /// `0xAARRGGBB`.
+    pub rgb_value: u32,
+    /// Whether the alpha byte is forced to `0xFF` (Win32 system colors carry no alpha).
+    pub override_alpha: bool,
+}
+
+fn system_color_keys() -> impl Iterator<Item = (&'static str, Option<&'static str>)> {
+    SYSTEM_COLOR_KEYS
+        .into_iter()
+        .chain(std::iter::once((SYSTEM_LIST_ACCENT_HIGH_COLOR, None)))
+}
+
+fn to_argb(color: Color) -> u32 {
+    u32::from_be_bytes([color.a, color.r, color.g, color.b])
+}
+
+/// `FrameworkTheming::RebuildColorAndBrushResources` (`FrameworkTheming.cpp:138-260`): the
+/// system color/brush list for the current provider. Keys the provider and the accent
+/// derivation have no value for are left out.
+pub fn rebuild_color_and_brush_resources() -> Vec<ColorAndBrushResourceInfo> {
+    system_color_keys()
+        .filter_map(|(color_key, brush_key)| {
+            let color = with_provider(|provider| provider.system_color(color_key))
+                .flatten()
+                .or_else(|| derive_system_color(color_key))?;
+            Some(ColorAndBrushResourceInfo {
+                color_key,
+                brush_key,
+                rgb_value: to_argb(color),
+                // Only the accent entries keep their own alpha (Uno
+                // `UpdateSystemAccentColorAndBrushResources`).
+                override_alpha: color_key.starts_with("SystemColor"),
+            })
+        })
+        .collect()
 }
 
 /// Walks every registered theme root with the current effective base theme. Called on a
 /// provider change and when `Application.RequestedTheme` is set at runtime (D-13).
 pub fn notify_theme_changed_roots() {
     let theme = effective_base_theme();
-    for root in live_roots() {
+    for root in live_theme_roots() {
         uno_props::theming::notify_theme_changed(&root, theme);
     }
 }
@@ -303,6 +377,64 @@ fn derive_system_color(key: &str) -> Option<Color> {
         SYSTEM_LIST_ACCENT_HIGH_COLOR => Some(with_alpha(accent, 0xB2)),
         _ => None,
     }
+}
+
+/// The framework's built-in system colors (winui@14364e6c `src/dxaml/xcp/dxaml/themes/generic.xaml`
+/// :202-226 `Default`, :1978-2002 `HighContrast`, :4127-4151 `Light`): `(key, Default (dark),
+/// HighContrast, Light)` as `0xAARRGGBB`. Uno resolves the same keys from its master system
+/// dictionary when no app dictionary defines them (`Given_ResourceDictionary.When_Accessing_System_Resource`).
+const BUILT_IN_SYSTEM_COLORS: [(&str, u32, u32, u32); 25] = [
+    ("SystemAltHighColor", 0xFF000000, 0xFF000000, 0xFFFFFFFF),
+    ("SystemAltLowColor", 0x33000000, 0x33000000, 0x33FFFFFF),
+    ("SystemAltMediumColor", 0x99000000, 0x99000000, 0x99FFFFFF),
+    ("SystemAltMediumHighColor", 0xCC000000, 0xCC000000, 0xCCFFFFFF),
+    ("SystemAltMediumLowColor", 0x66000000, 0x66000000, 0x66FFFFFF),
+    ("SystemBaseHighColor", 0xFFFFFFFF, 0xFFFFFFFF, 0xFF000000),
+    ("SystemBaseLowColor", 0x33FFFFFF, 0x33FFFFFF, 0x33000000),
+    ("SystemBaseMediumColor", 0x99FFFFFF, 0x99FFFFFF, 0x99000000),
+    ("SystemBaseMediumHighColor", 0xCCFFFFFF, 0xCCFFFFFF, 0xCC000000),
+    ("SystemBaseMediumLowColor", 0x66FFFFFF, 0x66FFFFFF, 0x66000000),
+    ("SystemChromeAltLowColor", 0xFFF2F2F2, 0xFFF9F9F9, 0xFF171717),
+    ("SystemChromeBlackHighColor", 0xFF000000, 0xFF000000, 0xFF000000),
+    ("SystemChromeBlackLowColor", 0x33000000, 0x33000000, 0x33000000),
+    ("SystemChromeBlackMediumLowColor", 0x66000000, 0x66000000, 0x66000000),
+    ("SystemChromeBlackMediumColor", 0xCC000000, 0xCC000000, 0xCC000000),
+    ("SystemChromeDisabledHighColor", 0xFF333333, 0xFF333333, 0xFFCCCCCC),
+    ("SystemChromeDisabledLowColor", 0xFF858585, 0xFF7A7A7A, 0xFF7A7A7A),
+    ("SystemChromeHighColor", 0xFF767676, 0xFF767676, 0xFFCCCCCC),
+    ("SystemChromeLowColor", 0xFF171717, 0xFF1F1F1F, 0xFFF2F2F2),
+    ("SystemChromeMediumColor", 0xFF1F1F1F, 0xFF393939, 0xFFE6E6E6),
+    ("SystemChromeMediumLowColor", 0xFF2B2B2B, 0xFF2B2B2B, 0xFFF2F2F2),
+    ("SystemChromeWhiteColor", 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF),
+    ("SystemChromeGrayColor", 0xFF767676, 0xFF767676, 0xFF767676),
+    ("SystemListLowColor", 0x19FFFFFF, 0x19FFFFFF, 0x19000000),
+    ("SystemListMediumColor", 0x33FFFFFF, 0x33FFFFFF, 0x33000000),
+];
+
+fn from_argb(argb: u32) -> Color {
+    let [a, r, g, b] = argb.to_be_bytes();
+    Color { a, r, g, b }
+}
+
+/// The last step of resource lookup (Uno's system-dictionary fallback): a built-in system color
+/// for `key` under `theme`/`high_contrast`, after every app dictionary missed. An installed
+/// provider's [`SystemSettingsProvider::system_color`] wins over the built-in table; a provider
+/// without a value for the key (an empty palette) leaves the built-in default in place.
+/// `Theme::None` resolves as `Light` (Uno's default theme).
+pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) -> Option<Value> {
+    let (name, dark, contrast, light) = BUILT_IN_SYSTEM_COLORS
+        .iter()
+        .find(|(name, ..)| *name == key)?;
+    let color = with_provider(|provider| provider.system_color(name))
+        .flatten()
+        .unwrap_or_else(|| {
+            from_argb(match (high_contrast, theme) {
+                (true, _) => *contrast,
+                (false, Theme::Dark) => *dark,
+                (false, _) => *light,
+            })
+        });
+    Some(Value::Struct(StructValue::Color(color)))
 }
 
 /// Resolves a WinUI system color/brush resource key from the installed provider before

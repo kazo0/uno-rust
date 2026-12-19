@@ -9,7 +9,7 @@
       "name": "When_Focused_Element_In_Scaled_Viewbox"
     },
     {
-      "disposition": "awaiting:08-18:mis-tagged ScrollViewer focus-visual row (ScrollViewer is ported in Phase 7): a focused Button scrolled inside a ScrollViewer must move its FocusVisualRoot rectangle; needs the Button template and the system focus-visual pass",
+      "disposition": "ported",
       "name": "When_Focused_Element_Scrolled"
     },
     {
