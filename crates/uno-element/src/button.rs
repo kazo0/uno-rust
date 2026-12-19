@@ -26,6 +26,10 @@
 //! `CommandParameter` properties are stored), `Flyout`, and the automation peer. See
 //! `tracking/deviations/06-09-minimal-button.md`.
 //!
+//! Plan 07-16 adds [`ButtonBaseOverrides`] so `RepeatButton` (`scrolling/repeat_button.rs`)
+//! replaces the virtual `OnClick` and `ChangeVisualState` and reuses these pointer class handlers
+//! from its own; Button's behaviour is unchanged.
+//!
 //! Automation: WinUI's `ButtonBase` has no `OnCreateAutomationPeer`, so neither vtable here
 //! fills `on_create_automation_peer`. `Button::OnCreateAutomationPeer` (Button_Partial.cpp:93)
 //! returns a `ButtonAutomationPeer`, which derives from `ButtonBaseAutomationPeer`
@@ -76,6 +80,22 @@ pub(crate) static BUTTON_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
+/// The `ButtonBase` overridables a subclass replaces (`OnClick`, `ChangeVisualState`), on the
+/// subclass's `overrides` slot. A `None` slot inherits the base behaviour: `OnClick` raises
+/// `Click` ([`ButtonBase::on_click_base`]) and `ChangeVisualState` is Button's CommonStates walk.
+pub struct ButtonBaseOverrides {
+    /// `OnClick` (ButtonBase_Partial.cpp:876); an override that wants the base behaviour calls
+    /// [`ButtonBase::on_click_base`].
+    pub on_click: Option<fn(&Strong<DependencyObject>)>,
+    /// `ChangeVisualState(useTransitions)`.
+    pub change_visual_state: Option<fn(&Strong<DependencyObject>, bool)>,
+}
+
+impl ButtonBaseOverrides {
+    /// A table that overrides nothing.
+    pub const NONE: ButtonBaseOverrides = ButtonBaseOverrides { on_click: None, change_visual_state: None };
+}
+
 /// `ClickMode` values (`Microsoft.UI.Xaml.Controls.ClickMode`; the `ENUM_CLICKMODE_*` table
 /// constants are member ids, not values).
 pub const CLICK_MODE_RELEASE: i64 = 0;
@@ -121,15 +141,15 @@ fn click_mode(button: &DependencyObject) -> i64 {
     }
 }
 
-fn is_hover(button: &DependencyObject) -> bool {
+pub(crate) fn is_hover(button: &DependencyObject) -> bool {
     click_mode(button) == CLICK_MODE_HOVER
 }
 
-fn is_enabled(button: &DependencyObject) -> bool {
+pub(crate) fn is_enabled(button: &DependencyObject) -> bool {
     !matches!(button.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(false))
 }
 
-fn button_base_property_changed(object: &DependencyObject, change: &PropertyChange) {
+pub(crate) fn button_base_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = CONTENT_CONTROL_VTABLE.find_property_changed() {
         base(object, change);
     }
@@ -156,8 +176,18 @@ fn button_base_on_apply_template(button: &Strong<DependencyObject>) {
     update_visual_state(button, false);
 }
 
+/// `UpdateVisualState`: the class's `ChangeVisualState` override, else Button's.
+pub(crate) fn update_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
+    let change = button
+        .class()
+        .overrides_chain::<ButtonBaseOverrides>()
+        .find_map(|table| table.change_visual_state)
+        .unwrap_or(button_change_visual_state);
+    change(button, use_transitions);
+}
+
 /// `Button::ChangeVisualState` (Button_Partial.cpp:12-44), CommonStates only.
-fn update_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
+fn button_change_visual_state(button: &Strong<DependencyObject>, use_transitions: bool) {
     let state = if !is_enabled(button) {
         "Disabled"
     } else if flag(button, PROP_BUTTONBASE_ISPRESSED) {
@@ -174,7 +204,7 @@ fn sender_button(sender: &DependencyObject) -> Option<Strong<DependencyObject>> 
     Weak::from_ref(sender).upgrade()
 }
 
-extern "C" fn on_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(button) = sender_button(sender) else { return };
     set_flag(&button, PROP_BUTTONBASE_ISPOINTEROVER, true);
     if is_hover(&button) && is_enabled(&button) {
@@ -183,7 +213,7 @@ extern "C" fn on_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _
     }
 }
 
-extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(button) = sender_button(sender) else { return };
     set_flag(&button, PROP_BUTTONBASE_ISPOINTEROVER, false);
     if is_hover(&button) && is_enabled(&button) {
@@ -191,7 +221,7 @@ extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _a
     }
 }
 
-extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     if args.handled() {
         return;
     }
@@ -214,7 +244,7 @@ extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, a
     }
 }
 
-extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     if args.handled() {
         return;
     }
@@ -233,7 +263,7 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
     UIElement::release_pointer_capture(&button, &pointer);
 }
 
-extern "C" fn on_pointer_capture_lost(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_pointer_capture_lost(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(button) = sender_button(sender) else { return };
     // Touch clears PointerOver here (the finger is gone); a mouse waits for PointerExited.
     let touch = args
@@ -269,9 +299,21 @@ impl ButtonBase {
         click_mode(button)
     }
 
-    /// `ButtonBase::OnClick`: raises `Click` on the button (a direct event whose
-    /// `OriginalSource` is the button).
+    /// `OnClick`: the class's `OnClick` override ([`ButtonBaseOverrides::on_click`]), else
+    /// [`ButtonBase::on_click_base`].
     pub fn on_click(button: &Strong<DependencyObject>) {
+        let on_click = button
+            .class()
+            .overrides_chain::<ButtonBaseOverrides>()
+            .find_map(|table| table.on_click)
+            .unwrap_or(Self::on_click_base);
+        on_click(button);
+    }
+
+    /// `ButtonBase::OnClick` (ButtonBase_Partial.cpp:876-898): raises `Click` on the button (a
+    /// direct event whose `OriginalSource` is the button). `Command` execution and the invoke
+    /// sound are not ported (see the module header).
+    pub fn on_click_base(button: &Strong<DependencyObject>) {
         let mut args = RoutedEventArgs::new();
         args.set_original_source(Some(button.clone()));
         raise_direct_event(button, EventIndex(EVENT_BUTTONBASE_CLICK), &mut args);

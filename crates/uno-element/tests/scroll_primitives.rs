@@ -11,10 +11,13 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 
 use uno_base::Strong;
-use uno_element::scrolling::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};
+use uno_element::scrolling::{
+    DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, RangeBase, RangeBaseOverrides,
+    RangeBaseValueChangedEventArgs, RepeatButton, Thumb,
+};
 use uno_element::{
-    Control, EventIndex, Grid, RoutedEventArgs, UIElement, VisualState, VisualStateGroup, VisualStateManager,
-    activate, window_input,
+    Border, ButtonBase, Control, ControlTemplate, EventIndex, Grid, RoutedEventArgs, TemplateContext,
+    TemplateFactory, UIElement, VisualState, VisualStateGroup, VisualStateManager, activate, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
@@ -22,11 +25,14 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
+    EVENT_BUTTONBASE_CLICK, EVENT_RANGEBASE_VALUECHANGED, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE,
+    PROP_RANGEBASE_LARGECHANGE, PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_SMALLCHANGE,
+    PROP_RANGEBASE_VALUE, PROP_REPEATBUTTON_DELAY, PROP_REPEATBUTTON_INTERVAL, TYPE_RANGEBASE, TYPE_REPEATBUTTON,
     EVENT_THUMB_DRAGCOMPLETED, EVENT_THUMB_DRAGDELTA, EVENT_THUMB_DRAGSTARTED, PROP_CONTROL_BACKGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_THUMB,
 };
-use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyError, SolidColorBrush, Value};
 use uno_types::{SizeF, Thickness};
 
 const TS: u64 = 1_000_000;
@@ -217,4 +223,344 @@ fn ignore_touch_input_skips_touch_presses() {
     send(&root, touch);
     assert!(!Thumb::is_dragging(&thumb));
     assert!(take_drags().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// RepeatButton
+
+thread_local! {
+    static CLICKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn count_click(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    CLICKS.with(|clicks| clicks.set(clicks.get() + 1));
+}
+
+fn clicks() -> usize {
+    CLICKS.with(std::cell::Cell::get)
+}
+
+/// A Border root with the RepeatButton template's CommonStates and focus states
+/// (RepeatButton_Partial.cpp:54-85).
+fn repeat_button_template_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    root.set_value(
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        Value::Object(SolidColorBrush::from_string("#FF0000FF").expect("brush")),
+    )
+    .expect("Background");
+    cx.register_name("Root", &root).expect("register Root");
+    let common = VisualStateGroup::create_named("CommonStates");
+    for name in ["Normal", "PointerOver", "Pressed", "Disabled"] {
+        VisualStateGroup::add_state(&common, &VisualState::create_named(name)).expect(name);
+    }
+    let focus = VisualStateGroup::create_named("FocusStates");
+    for name in ["Focused", "Unfocused", "PointerFocused"] {
+        VisualStateGroup::add_state(&focus, &VisualState::create_named(name)).expect(name);
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[common, focus]).expect("groups");
+    root
+}
+
+fn laid_out_repeat_button() -> (support::TestRoot, Strong<DependencyObject>) {
+    let button = RepeatButton::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_REPEATBUTTON),
+        TemplateFactory::new(repeat_button_template_root),
+    );
+    Control::set_template(&button, Some(&template)).expect("Template");
+    let root = laid_out(&button);
+    UIElement::add_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+    (root, button)
+}
+
+#[test]
+fn repeat_button_defaults_follow_winui() {
+    let button = activate("Microsoft.UI.Xaml.Controls.Primitives.RepeatButton").expect("RepeatButton activates");
+    assert_eq!(button.type_index(), TypeIndex(TYPE_REPEATBUTTON));
+    assert_eq!(RepeatButton::delay(&button), 500, "Delay metadata default");
+    assert_eq!(RepeatButton::interval(&button), 33, "Interval metadata default");
+    assert_eq!(ButtonBase::click_mode(&button), 1, "Initialize sets ClickMode.Press");
+    assert!(
+        matches!(button.read_local_value(PropertyIndex(PROP_BUTTONBASE_CLICKMODE)), LocalValue::Value(_)),
+        "ClickMode.Press is a local value (put_ClickMode in Initialize)"
+    );
+    assert_eq!(
+        button.set_value(PropertyIndex(PROP_REPEATBUTTON_DELAY), Value::I32(-1)),
+        Err(PropertyError::InvalidValue)
+    );
+    assert_eq!(
+        button.set_value(PropertyIndex(PROP_REPEATBUTTON_INTERVAL), Value::I32(0)),
+        Err(PropertyError::InvalidValue)
+    );
+    assert_eq!(RepeatButton::delay(&button), 500, "a rejected Delay is not stored");
+}
+
+#[test]
+fn holding_a_repeat_button_clicks_on_press_then_after_delay_and_every_interval_of_pump_time() {
+    const MS: u64 = 1_000_000;
+    let (root, button) = laid_out_repeat_button();
+    button.set_value(PropertyIndex(PROP_REPEATBUTTON_DELAY), Value::I32(250)).expect("Delay");
+    button.set_value(PropertyIndex(PROP_REPEATBUTTON_INTERVAL), Value::I32(50)).expect("Interval");
+    root.pump_at(0);
+    let before = clicks();
+    send(&root, mouse(InputKind::PointerMove, 50.0, 30.0, false));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 30.0, true));
+    assert_eq!(clicks(), before + 1, "ClickMode.Press clicks on the press");
+    assert_eq!(current_state(&button, "CommonStates").as_deref(), Some("Pressed"));
+    for ms in 1..=600 {
+        root.pump_at(ms * MS);
+        if ms == 249 {
+            assert_eq!(clicks(), before + 1, "no repeat before Delay");
+        }
+    }
+    // Ticks at 250 (Delay) and then every 50 ms (Interval) up to 600: 250, 300, ..., 600.
+    let repeats = 1 + (600 - 250) / 50;
+    assert_eq!(clicks(), before + 1 + repeats);
+    send(&root, mouse(InputKind::PointerUp, 50.0, 30.0, false));
+    for ms in 601..=1000 {
+        root.pump_at(ms * MS);
+    }
+    assert_eq!(clicks(), before + 1 + repeats, "the release stops the repeats");
+    assert_eq!(current_state(&button, "CommonStates").as_deref(), Some("PointerOver"));
+}
+
+#[test]
+fn a_repeat_button_stops_repeating_when_the_pointer_is_no_longer_over_it() {
+    const MS: u64 = 1_000_000;
+    let (root, button) = laid_out_repeat_button();
+    root.pump_at(0);
+    let before = clicks();
+    send(&root, mouse(InputKind::PointerMove, 50.0, 30.0, false));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 30.0, true));
+    send(&root, mouse(InputKind::PointerMove, 190.0, 190.0, true));
+    assert!(!ButtonBase::is_pointer_over(&button));
+    for ms in 1..=1000 {
+        root.pump_at(ms * MS);
+    }
+    assert_eq!(clicks(), before + 1, "TickCallback stops the timer: pressed but not under the pointer");
+}
+
+#[test]
+fn repeat_button_focus_states_include_pointer_focused() {
+    let (root, button) = laid_out_repeat_button();
+    assert_eq!(current_state(&button, "FocusStates").as_deref(), Some("Unfocused"));
+    send(&root, mouse(InputKind::PointerMove, 50.0, 30.0, false));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 30.0, true));
+    send(&root, mouse(InputKind::PointerUp, 50.0, 30.0, false));
+    assert_eq!(current_state(&button, "FocusStates").as_deref(), Some("PointerFocused"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// RangeBase
+
+thread_local! {
+    static VALUE_CHANGES: RefCell<Vec<(f64, f64)>> = const { RefCell::new(Vec::new()) };
+    static INVARIANT_BROKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Records each `ValueChanged` and checks `Minimum <= Maximum` and `Value` in range when it runs
+/// (the IsRangeValueKeptBetweenMaxAndMin handler).
+extern "C" fn record_value_changed(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let (min, max, value) = (RangeBase::minimum(sender), RangeBase::maximum(sender), RangeBase::value(sender));
+    if !(min <= max && value >= min && value <= max) {
+        INVARIANT_BROKEN.with(|broken| broken.set(true));
+    }
+    if let Some(change) = args.payload::<RangeBaseValueChangedEventArgs>() {
+        VALUE_CHANGES.with(|changes| changes.borrow_mut().push((change.old_value, change.new_value)));
+    }
+}
+
+fn take_value_changes() -> Vec<(f64, f64)> {
+    VALUE_CHANGES.with(|changes| std::mem::take(&mut *changes.borrow_mut()))
+}
+
+/// A RangeBase (abstract in WinUI; Slider/ProgressBar are Phase 8) with a recording handler.
+fn range_base() -> Strong<DependencyObject> {
+    let range = RangeBase::create_with_vtable(TypeIndex(TYPE_RANGEBASE), RangeBase::class_vtable());
+    UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), record_value_changed, std::ptr::null_mut(), None, false);
+    take_value_changes();
+    INVARIANT_BROKEN.with(|broken| broken.set(false));
+    range
+}
+
+fn set(range: &DependencyObject, property: u32, value: f64) {
+    range.set_value(PropertyIndex(property), Value::F64(value)).expect("finite RangeBase value");
+}
+
+fn values(range: &DependencyObject) -> (f64, f64, f64) {
+    (RangeBase::minimum(range), RangeBase::value(range), RangeBase::maximum(range))
+}
+
+#[test]
+fn does_fire_range_value_changed_event() {
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_VALUE, 0.0);
+    set(&range, PROP_RANGEBASE_VALUE, 1.0);
+    assert_eq!(take_value_changes(), [(0.0, 1.0)]);
+}
+
+#[test]
+fn is_range_value_kept_between_max_and_min() {
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_VALUE, 0.0);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+    set(&range, PROP_RANGEBASE_MINIMUM, 0.0);
+    take_value_changes();
+    // (minimum, maximum, value) in the upstream order of the seven cases.
+    for (case, (min, max, value)) in [
+        (0.0, 100.0, 50.0),
+        (0.0, 100.0, -50.0),
+        (100.0, 0.0, 150.0),
+        (50.0, 0.0, -50.0),
+        (-100.0, 100.0, 50.0),
+        (-100.0, -50.0, -100.0),
+        (-0.5, 0.5, 0.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Case 4 sets Maximum before Minimum.
+        if case == 3 {
+            set(&range, PROP_RANGEBASE_MAXIMUM, max);
+            set(&range, PROP_RANGEBASE_MINIMUM, min);
+        } else {
+            set(&range, PROP_RANGEBASE_MINIMUM, min);
+            set(&range, PROP_RANGEBASE_MAXIMUM, max);
+        }
+        set(&range, PROP_RANGEBASE_VALUE, value);
+        assert!(!take_value_changes().is_empty(), "case {}: ValueChanged fired", case + 1);
+        assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get), "case {}: Minimum <= Value <= Maximum in every ValueChanged", case + 1);
+        let (min, value, max) = values(&range);
+        assert!(min <= max && (min..=max).contains(&value), "case {}: {min} <= {value} <= {max}", case + 1);
+    }
+    assert_eq!(values(&range), (-0.5, 0.5, 0.5));
+}
+
+#[test]
+fn when_value_set_before_maximum_will_be_recoerced_progress_bar() {
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_MINIMUM, 0.0);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 1.0);
+    set(&range, PROP_RANGEBASE_VALUE, 0.0);
+    set(&range, PROP_RANGEBASE_VALUE, 25.0);
+    assert_eq!(RangeBase::value(&range), 1.0, "clamped to Maximum 1");
+    set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+    assert_eq!(RangeBase::value(&range), 25.0, "re-coerced from the uncoerced value");
+}
+
+#[test]
+fn when_value_set_before_maximum_will_be_recoerced_slider() {
+    // Slider and ProgressBar run the same RangeBase coercion (RangeBase.cpp:77-184); a style
+    // supplying Maximum after the local Value is the same write order.
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_MINIMUM, 0.0);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 1.0);
+    set(&range, PROP_RANGEBASE_VALUE, 0.0);
+    set(&range, PROP_RANGEBASE_VALUE, 25.0);
+    range
+        .set_value_with_source(PropertyIndex(PROP_RANGEBASE_MAXIMUM), Value::F64(100.0), uno_props::BaseSource::Style)
+        .expect("style Maximum");
+    // The local Maximum (1) still wins over the style's; clearing it exposes the style value.
+    range.clear_value(PropertyIndex(PROP_RANGEBASE_MAXIMUM)).expect("clear");
+    assert_eq!(RangeBase::maximum(&range), 100.0);
+    assert_eq!(RangeBase::value(&range), 25.0, "Value is re-coerced against the style's Maximum");
+}
+
+#[test]
+fn min_max_value_set_through_markup_work() {
+    // The XAML loader writes attributes in document order; each of the six upstream orders.
+    for order in [
+        [PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_VALUE, PROP_RANGEBASE_MAXIMUM],
+        [PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_VALUE],
+        [PROP_RANGEBASE_VALUE, PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_MAXIMUM],
+        [PROP_RANGEBASE_VALUE, PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_MINIMUM],
+        [PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_VALUE, PROP_RANGEBASE_MINIMUM],
+        [PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_VALUE],
+    ] {
+        let range = range_base();
+        for property in order {
+            let value = match property {
+                PROP_RANGEBASE_MINIMUM => 10.0,
+                PROP_RANGEBASE_VALUE => 15.0,
+                _ => 20.0,
+            };
+            set(&range, property, value);
+        }
+        assert_eq!(values(&range), (10.0, 15.0, 20.0), "order {order:?}");
+    }
+}
+
+#[test]
+fn range_base_rejects_nan_and_infinity_and_has_winui_defaults() {
+    let range = range_base();
+    assert_eq!(values(&range), (0.0, 0.0, 1.0), "Maximum defaults to 1 (GetDefaultValue2)");
+    assert_eq!(RangeBase::small_change(&range), 0.1);
+    assert_eq!(RangeBase::large_change(&range), 1.0);
+    for property in [
+        PROP_RANGEBASE_MINIMUM,
+        PROP_RANGEBASE_MAXIMUM,
+        PROP_RANGEBASE_VALUE,
+        PROP_RANGEBASE_SMALLCHANGE,
+        PROP_RANGEBASE_LARGECHANGE,
+    ] {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                range.set_value(PropertyIndex(property), Value::F64(bad)),
+                Err(PropertyError::InvalidValue),
+                "EnsureValidDoubleValue rejects {bad} for property {property}"
+            );
+        }
+    }
+    assert_eq!(values(&range), (0.0, 0.0, 1.0), "nothing was stored");
+}
+
+thread_local! {
+    static OVERRIDE_CALLS: RefCell<Vec<(&'static str, f64, f64)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn on_minimum(_range: &Strong<DependencyObject>, old: f64, new: f64) {
+    OVERRIDE_CALLS.with(|calls| calls.borrow_mut().push(("min", old, new)));
+}
+
+fn on_maximum(_range: &Strong<DependencyObject>, old: f64, new: f64) {
+    OVERRIDE_CALLS.with(|calls| calls.borrow_mut().push(("max", old, new)));
+}
+
+fn on_value(range: &Strong<DependencyObject>, old: f64, new: f64) {
+    OVERRIDE_CALLS.with(|calls| calls.borrow_mut().push(("value", old, new)));
+    RangeBase::on_value_changed_base(range, old, new);
+}
+
+static RECORDING_OVERRIDES: RangeBaseOverrides = RangeBaseOverrides {
+    on_minimum_changed: Some(on_minimum),
+    on_maximum_changed: Some(on_maximum),
+    on_value_changed: Some(on_value),
+};
+
+static RECORDING_RANGE_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_RANGEBASE),
+    base: Some(RangeBase::class_vtable()),
+    for_each_child: RangeBase::class_vtable().for_each_child,
+    drain_class_data: RangeBase::class_vtable().drain_class_data,
+    overrides: Some(&RECORDING_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn range_base_overridables_run_in_winui_order_for_a_contracting_minimum() {
+    let range = RangeBase::create_with_vtable(TypeIndex(TYPE_RANGEBASE), &RECORDING_RANGE_VTABLE);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 10.0);
+    set(&range, PROP_RANGEBASE_VALUE, 5.0);
+    OVERRIDE_CALLS.with(|calls| calls.borrow_mut().clear());
+    // Contracting past Maximum: Maximum, then Value, then Minimum (RangeBase.cpp:118-134).
+    set(&range, PROP_RANGEBASE_MINIMUM, 20.0);
+    assert_eq!(
+        OVERRIDE_CALLS.with(|calls| calls.borrow().clone()),
+        [("max", 10.0, 20.0), ("value", 5.0, 20.0), ("min", 0.0, 20.0)]
+    );
+    // Expanding: Maximum first, then the re-coerced Value (RangeBase.cpp:146-155).
+    OVERRIDE_CALLS.with(|calls| calls.borrow_mut().clear());
+    set(&range, PROP_RANGEBASE_MAXIMUM, 30.0);
+    assert_eq!(OVERRIDE_CALLS.with(|calls| calls.borrow().clone()), [("max", 20.0, 30.0)], "the uncoerced Value 5 stays clamped to Minimum 20");
 }
