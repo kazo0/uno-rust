@@ -1,0 +1,40 @@
+{
+  "blob": "3f9d4e6585acd79ce051e18f37af22735eda7833",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/RepeaterTests/Given_LinedFlowLayoutItemAspectRatios.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Cleared_Then_Empty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GetAverageAspectRatio_Then_WeightedByRange"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_HasLowerWeight_Then_DetectsBelowThresholdInRange"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsInSeparateBlocks_Then_BothTracked"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MoreBlocksNeededThanAllocated_Then_FurthestRecycled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_New_Then_Empty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SetAt_Then_GetAt_RoundTrips"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Shrunk_Then_FurthestFromReferenceRemoved"
+    }
+  ]
+}

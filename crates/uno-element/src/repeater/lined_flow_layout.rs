@@ -778,12 +778,9 @@ impl Engine<'_> {
                                 (line_extra_available_width / f64::from(line_items_count) / 2.0) as f32;
                             item_spacing += cumulated_offset * 2.0;
                         }
-                        ITEMS_JUSTIFICATION_SPACE_BETWEEN => {
-                            if line_items_count > 1 {
-                                item_spacing += (line_extra_available_width
-                                    / (f64::from(line_items_count) - 1.0))
-                                    as f32;
-                            }
+                        ITEMS_JUSTIFICATION_SPACE_BETWEEN if line_items_count > 1 => {
+                            item_spacing +=
+                                (line_extra_available_width / (f64::from(line_items_count) - 1.0)) as f32;
                         }
                         _ => {}
                     }
@@ -1595,7 +1592,7 @@ impl Engine<'_> {
                 unrealized_near_item_count,
             );
             if first_still_realized_item_index != -1 {
-                if first_still_realized_item_index > 0 && old_first_realized_data_index <= first_still_realized_item_index - 1 {
+                if first_still_realized_item_index > 0 && old_first_realized_data_index < first_still_realized_item_index {
                     self.ensure_and_measure_item_range(
                         actual_line_height,
                         true,
@@ -1603,14 +1600,14 @@ impl Engine<'_> {
                         first_still_realized_item_index - 1,
                     );
                 }
-                if last_still_realized_item_index + 1 <= end_realized {
+                if last_still_realized_item_index < end_realized {
                     self.ensure_and_measure_item_range(actual_line_height, true, last_still_realized_item_index + 1, end_realized);
                 }
             } else if end_realized >= old_first_realized_data_index {
                 self.ensure_and_measure_item_range(actual_line_height, true, old_first_realized_data_index, end_realized);
             }
         } else if first_still_realized_item_index != -1 {
-            if first_still_realized_item_index > 0 && unrealized_near_item_count <= first_still_realized_item_index - 1 {
+            if first_still_realized_item_index > 0 && unrealized_near_item_count < first_still_realized_item_index {
                 self.ensure_and_measure_item_range(
                     actual_line_height,
                     true,
@@ -1618,7 +1615,7 @@ impl Engine<'_> {
                     first_still_realized_item_index - 1,
                 );
             }
-            if last_still_realized_item_index + 1 <= end_realized {
+            if last_still_realized_item_index < end_realized {
                 self.ensure_and_measure_item_range(actual_line_height, true, last_still_realized_item_index + 1, end_realized);
             }
         } else {
@@ -1848,7 +1845,7 @@ impl Engine<'_> {
                 } else {
                     let (first_frozen, last_frozen) = (self.s.first_frozen_item_index, self.s.last_frozen_item_index);
                     self.measure_item_range_regular_path(old_available, actual_line_height, first_frozen, last_frozen);
-                    if !pre && clamped_first <= first_frozen - 1 {
+                    if !pre && clamped_first < first_frozen {
                         self.measure_item_range_regular_path(old_available, actual_line_height, clamped_first, first_frozen - 1);
                     }
                     if !post && last_frozen < clamped_last {
