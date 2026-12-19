@@ -21,14 +21,27 @@
 //! - `OnLayoutChanged` (`:678-736`): uninitialize the old layout and revoke its invalidation
 //!   handlers, clear the realised elements and the layout state, initialize the new layout and
 //!   subscribe to `MeasureInvalidated`/`ArrangeInvalidated`, which re-invalidate the repeater.
-//! - `OnDataSourcePropertyChanged` (`:530-589`): a new `ItemsSource` becomes the
-//!   `ItemsSourceView`, the layout's `OnItemsChangedCore` is called with a Reset, and measure is
-//!   invalidated (a non-virtualizing layout clears every realised element instead, `:572-585`).
+//! - `OnDataSourcePropertyChanged` (`:529-588`): a new `ItemsSource` becomes the
+//!   `ItemsSourceView` (an app collection is wrapped in an `InspectingDataSource`, `:379-392`),
+//!   the repeater subscribes to its `CollectionChanged`, the layout's `OnItemsChangedCore` is
+//!   called with a Reset, and measure is invalidated (a non-virtualizing layout clears every
+//!   realised element instead, `:572-585`).
+//! - `OnItemsSourceViewChanged` (`:743-777`): a collection change runs through
+//!   `ViewManager::OnItemsSourceChanged` (index updates, `ElementIndexChanged`), then the
+//!   virtualizing layout's `OnItemsChangedCore`, with the change recorded so `ClearElementImpl`
+//!   knows a Remove/Replace/Reset clear is due to a collection change (`:268-281`).
+//! - `OnElementPrepared` / `OnElementClearing` / `OnElementIndexChanged` (`:419-469`) raise
+//!   `ElementPrepared` / `ElementClearing` / `ElementIndexChanged` with one reused args object
+//!   each, only when a handler is attached.
 //! - `GetElementImpl`/`ClearElementImpl`/`GetElementIndexImpl`/`GetElementFromIndexImpl`/
-//!   `GetOrCreateElementImpl` (`:236-349`) over `ViewManager`.
+//!   `GetOrCreateElementImpl` (`:262-349`) over `ViewManager`.
 //!
 //! Deviations and deferred pieces:
 //!
+//! - **Collection changes during layout.** WinUI throws `E_FAIL` when the items source changes
+//!   during a layout pass or during another change (`:745-753`). The port defers the change: it
+//!   is queued and replayed, in order, as soon as the layout pass or the current change ends,
+//!   and measure is invalidated (ADR 0003, T-07-40).
 //! - **Re-entrancy.** WinUI throws `E_FAIL` when `MeasureOverride`/`ArrangeOverride` re-enters
 //!   while a layout is in progress (`:76-79`, `:162-165`) and when `Layout` changes during
 //!   layout. The port has no exception channel: a re-entrant measure returns the previous
@@ -46,9 +59,9 @@
 //! - **No `ItemTemplate` / `ItemTransitionProvider` / `Background` behaviour.** `ItemTemplate`
 //!   wrapping (`:591-676`) lands in 07-34; `ItemTransitionProvider` (`:738-742`) and the
 //!   `TransitionManager` in 07-39; `Background` painting is not wired in the spine.
-//! - **Viewport manager, events and ElementManager.** `ViewportManagerWithPlatformFeatures`
-//!   (07-31), `ElementPrepared`/`ElementClearing`/`ElementIndexChanged` and `ElementManager`
-//!   (07-33), `StartBringIntoView` forwarding (`:63-66`, with 07-30), `AutomationProperties`/
+//! - **Viewport manager.** `ViewportManagerWithPlatformFeatures` (07-31; its
+//!   `OnElementPrepared`/`OnElementCleared`/`OnMakeAnchor` hooks), `StartBringIntoView`
+//!   forwarding (`:63-66`, with 07-30), `AutomationProperties`/
 //!   tab focus/XY focus setup (`:34-36`) and `Loaded`/`Unloaded`/`LayoutUpdated` subscriptions
 //!   (`:38-40`, `:494-528`) are not wired here.
 //!
@@ -56,30 +69,45 @@
 //! (ADR 0003): the layout and context handles are cloned out, then invoked.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH, PROP_ITEMSREPEATER_ITEMSSOURCE,
-    PROP_ITEMSREPEATER_ITEMSSOURCEVIEW, PROP_ITEMSREPEATER_LAYOUT,
+    EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
+    EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH,
+    PROP_ITEMSREPEATER_ITEMSSOURCE, PROP_ITEMSREPEATER_ITEMSSOURCEVIEW, PROP_ITEMSREPEATER_LAYOUT,
     PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_ITEMSREPEATER,
 };
-use uno_props::{
-    ClassVTable, CollectionChange, DependencyObject, PropertyChange, PropertyError, Value,
-};
+use uno_props::events::{EventIndex, RoutedEventArgs, has_handler, raise_direct_event};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
-use crate::repeater::items_source_view::{ItemsSourceView, is_items_source_view};
+use crate::repeater::inspecting_data_source::InspectingDataSource;
+use crate::repeater::items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
+use crate::repeater::items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
+use crate::repeater::items_repeater_element_prepared_event_args::ItemsRepeaterElementPreparedEventArgs;
+use crate::repeater::items_source_view::{
+    ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
+    is_items_source_view,
+};
 use crate::repeater::layout::{Layout, is_layout, is_virtualizing_layout};
 use crate::repeater::layout_context::LayoutContext;
 use crate::repeater::repeater_layout_context;
 use crate::repeater::view_manager::{self, ViewManagerState};
+use crate::repeater::virtualization_info::VirtualizationInfo;
 use crate::repeater::virtualizing_layout::VirtualizingLayout;
 use crate::repeater::virtualizing_layout_context::VirtualizingLayoutContext;
 use crate::ui_element::UIElement;
 use crate::ui_element_collection::UIElementCollection;
+
+/// `ItemsRepeater::ClearedElementsArrangePosition` (ItemsRepeater.cpp:24).
+pub(crate) const CLEARED_ELEMENTS_ARRANGE_POSITION: PointF = PointF {
+    x: -10000.0,
+    y: -10000.0,
+};
 
 /// Per-repeater state in the repeater's class data.
 pub(crate) struct ItemsRepeaterData {
@@ -106,6 +134,16 @@ pub(crate) struct ItemsRepeaterData {
     /// `SuggestedAnchor()`: the element made the anchor by `GetOrCreateElement`.
     pub(crate) suggested_anchor: Option<Weak<DependencyObject>>,
     pub(crate) view: ViewManagerState,
+    /// Token of the `ItemsSourceView.CollectionChanged` subscription.
+    pub(crate) items_source_view_changed: Option<u64>,
+    /// `m_processingItemsSourceChange`: the collection change being processed.
+    pub(crate) processing_change: Option<NotifyCollectionChangedArgs>,
+    /// Collection changes raised during layout or during another change, replayed in order.
+    pub(crate) deferred_changes: VecDeque<(Strong<DependencyObject>, NotifyCollectionChangedArgs)>,
+    /// The reused `ElementPrepared` / `ElementClearing` / `ElementIndexChanged` args.
+    pub(crate) element_prepared_args: Option<Strong<DependencyObject>>,
+    pub(crate) element_clearing_args: Option<Strong<DependencyObject>>,
+    pub(crate) element_index_changed_args: Option<Strong<DependencyObject>>,
 }
 
 thread_local! {
@@ -161,6 +199,12 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         layout_origin: PointF::default(),
         suggested_anchor: None,
         view: ViewManagerState::default(),
+        items_source_view_changed: None,
+        processing_change: None,
+        deferred_changes: VecDeque::new(),
+        element_prepared_args: None,
+        element_clearing_args: None,
+        element_index_changed_args: None,
     });
     object
 }
@@ -228,13 +272,31 @@ fn items_repeater_drain_class_data(
             Layout::remove_arrange_invalidated_handler(&layout, token);
         }
     }
+    let view_subscription = object
+        .class_data_mut::<ItemsRepeaterData, _>(|data| {
+            data.items_source_view
+                .clone()
+                .zip(data.items_source_view_changed.take())
+        })
+        .flatten();
+    if let Some((view, token)) = view_subscription {
+        ItemsSourceView::remove_collection_changed(&view, token);
+    }
     object.class_data_mut::<ItemsRepeaterData, _>(|data| {
         out.push(data.children.clone());
-        if let Some(context) = data.layout_context.take() {
-            out.push(context);
-        }
-        if let Some(view) = data.items_source_view.take() {
-            out.push(view);
+        out.extend(data.view.records.drain(..).map(|record| record.element));
+        out.extend(data.deferred_changes.drain(..).map(|(view, _)| view));
+        for slot in [
+            data.layout_context.take(),
+            data.items_source_view.take(),
+            data.element_prepared_args.take(),
+            data.element_clearing_args.take(),
+            data.element_index_changed_args.take(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            out.push(slot);
         }
     });
     let _ = LINKS.try_with(|links| links.borrow_mut().retain(|(id, _)| *id != link));
@@ -306,7 +368,10 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         if let Some(token) = arrange_token {
             Layout::remove_arrange_invalidated_handler(&old_layout, token);
         }
-        view_manager::clear_all(repeater);
+        // Walk through all the elements and make sure they are cleared (`:705-714`).
+        for element in view_manager::realized_elements(repeater) {
+            clear_element_impl(repeater, &element);
+        }
     }
     // `m_layoutState.set(nullptr)` (`:718`): the new layout starts with no state.
     LayoutContext::set_layout_state(&context, Value::Null);
@@ -335,38 +400,200 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
     UIElement::invalidate_measure(repeater);
 }
 
-/// `OnDataSourcePropertyChanged` (ItemsRepeater.cpp:530-589).
+/// `OnPropertyChanged(ItemsSource)` -> `OnDataSourcePropertyChanged` (ItemsRepeater.cpp:
+/// 383-392, 529-588).
 fn on_items_source_changed(repeater: &Strong<DependencyObject>, new_value: &Value) {
     if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false) {
+        // WinUI throws E_FAIL ("Cannot set ItemsSourceView during layout.").
         return;
     }
     let new_view = match new_value {
         Value::Object(object) if is_items_source_view(object) => Some(object.clone()),
-        _ => None,
+        Value::Null => None,
+        other => InspectingDataSource::create(other),
     };
-    with_repeater_data(repeater, |data| data.items_source_view = new_view.clone());
+    let old_subscription = with_repeater_data(repeater, |data| {
+        let old = data.items_source_view.clone().zip(data.items_source_view_changed.take());
+        data.items_source_view = new_view.clone();
+        old
+    })
+    .flatten();
+    if let Some((old_view, token)) = old_subscription {
+        ItemsSourceView::remove_collection_changed(&old_view, token);
+    }
+    if let Some(view) = &new_view {
+        let link = with_repeater_data(repeater, |data| data.link).unwrap_or(0);
+        let token = ItemsSourceView::add_collection_changed(
+            view,
+            on_items_source_view_changed,
+            link_ctx(link),
+        );
+        with_repeater_data(repeater, |data| data.items_source_view_changed = Some(token));
+    }
     let view_value = new_view.map_or(Value::Null, Value::Object);
     let _ = repeater.set_value_internal(
         PropertyIndex(PROP_ITEMSREPEATER_ITEMSSOURCEVIEW),
-        view_value,
+        view_value.clone(),
     );
 
+    if let Some(layout) = property_layout(repeater) {
+        let args = NotifyCollectionChangedArgs::RESET;
+        with_repeater_data(repeater, |data| data.processing_change = Some(args));
+        if is_virtualizing_layout(&layout) {
+            let context = get_layout_context(repeater);
+            VirtualizingLayout::on_items_changed(&layout, &context, &view_value, &args);
+        } else {
+            // NonVirtualizingLayout: clear every realised element, then the children (`:572-585`).
+            for element in view_manager::realized_elements(repeater) {
+                clear_element_impl(repeater, &element);
+            }
+            view_manager::clear_children(repeater);
+        }
+        with_repeater_data(repeater, |data| data.processing_change = None);
+    }
+    UIElement::invalidate_measure(repeater);
+    flush_deferred_changes(repeater);
+}
+
+/// `ItemsSourceView.CollectionChanged` handler -> `OnItemsSourceViewChanged`
+/// (ItemsRepeater.cpp:743-777). A change raised during layout or during another change is
+/// deferred (WinUI throws `E_FAIL`).
+extern "C" fn on_items_source_view_changed(
+    ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &NotifyCollectionChangedArgs,
+) {
+    let Some(repeater) = repeater_for(ctx) else {
+        return;
+    };
+    let Some(sender) = Weak::from_ref(sender).upgrade() else {
+        return;
+    };
+    with_repeater_data(&repeater, |data| {
+        data.deferred_changes.push_back((sender, *args));
+    });
+    flush_deferred_changes(&repeater);
+}
+
+/// Replays the deferred collection changes, in order, unless a layout pass or another change
+/// is in progress.
+fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
+    loop {
+        let next = with_repeater_data(repeater, |data| {
+            if data.is_layout_in_progress || data.processing_change.is_some() {
+                None
+            } else {
+                data.deferred_changes.pop_front()
+            }
+        })
+        .flatten();
+        let Some((sender, args)) = next else {
+            return;
+        };
+        process_items_source_view_change(repeater, &sender, &args);
+    }
+}
+
+fn process_items_source_view_change(
+    repeater: &Strong<DependencyObject>,
+    sender: &Strong<DependencyObject>,
+    args: &NotifyCollectionChangedArgs,
+) {
+    with_repeater_data(repeater, |data| data.processing_change = Some(*args));
+    view_manager::on_items_source_changed(repeater, args);
     if let Some(layout) = property_layout(repeater) {
         if is_virtualizing_layout(&layout) {
             let context = get_layout_context(repeater);
             VirtualizingLayout::on_items_changed(
                 &layout,
                 &context,
-                new_value,
-                CollectionChange::Reset,
-                0,
+                &Value::Object(sender.clone()),
+                args,
             );
         } else {
-            // NonVirtualizingLayout: clear every realised element (`:572-585`).
-            view_manager::clear_all(repeater);
+            UIElement::invalidate_measure(repeater);
         }
     }
-    UIElement::invalidate_measure(repeater);
+    with_repeater_data(repeater, |data| data.processing_change = None);
+}
+
+/// Raises `event` on `repeater` with `args` as the payload when a handler is attached.
+fn raise_element_event(repeater: &DependencyObject, event: u32, args: Strong<DependencyObject>) {
+    let mut routed = RoutedEventArgs::new();
+    routed.set_payload(args);
+    raise_direct_event(repeater, EventIndex(event), &mut routed);
+}
+
+/// `OnElementPrepared(element, index)` (ItemsRepeater.cpp:419-435).
+pub(crate) fn on_element_prepared(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+    index: i32,
+) {
+    if !has_handler(repeater, EventIndex(EVENT_ITEMSREPEATER_ELEMENTPREPARED)) {
+        return;
+    }
+    let cached = with_repeater_data(repeater, |data| data.element_prepared_args.clone()).flatten();
+    let args = match cached {
+        Some(args) => {
+            ItemsRepeaterElementPreparedEventArgs::update(&args, element, index);
+            args
+        }
+        None => {
+            let args = ItemsRepeaterElementPreparedEventArgs::create(element, index);
+            with_repeater_data(repeater, |data| data.element_prepared_args = Some(args.clone()));
+            args
+        }
+    };
+    raise_element_event(repeater, EVENT_ITEMSREPEATER_ELEMENTPREPARED, args);
+}
+
+/// `OnElementClearing(element)` (ItemsRepeater.cpp:437-452).
+pub(crate) fn on_element_clearing(repeater: &DependencyObject, element: &Strong<DependencyObject>) {
+    if !has_handler(repeater, EventIndex(EVENT_ITEMSREPEATER_ELEMENTCLEARING)) {
+        return;
+    }
+    let cached = with_repeater_data(repeater, |data| data.element_clearing_args.clone()).flatten();
+    let args = match cached {
+        Some(args) => {
+            ItemsRepeaterElementClearingEventArgs::update(&args, element);
+            args
+        }
+        None => {
+            let args = ItemsRepeaterElementClearingEventArgs::create(element);
+            with_repeater_data(repeater, |data| data.element_clearing_args = Some(args.clone()));
+            args
+        }
+    };
+    raise_element_event(repeater, EVENT_ITEMSREPEATER_ELEMENTCLEARING, args);
+}
+
+/// `OnElementIndexChanged(element, oldIndex, newIndex)` (ItemsRepeater.cpp:454-469).
+pub(crate) fn on_element_index_changed(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+    old_index: i32,
+    new_index: i32,
+) {
+    if !has_handler(repeater, EventIndex(EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED)) {
+        return;
+    }
+    let cached =
+        with_repeater_data(repeater, |data| data.element_index_changed_args.clone()).flatten();
+    let args = match cached {
+        Some(args) => {
+            ItemsRepeaterElementIndexChangedEventArgs::update(&args, element, old_index, new_index);
+            args
+        }
+        None => {
+            let args = ItemsRepeaterElementIndexChangedEventArgs::create(element, old_index, new_index);
+            with_repeater_data(repeater, |data| {
+                data.element_index_changed_args = Some(args.clone());
+            });
+            args
+        }
+    };
+    raise_element_event(repeater, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED, args);
 }
 
 extern "C" fn on_layout_measure_invalidated(ctx: *mut c_void) {
@@ -423,6 +650,14 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
         data.last_desired = desired;
         data.is_layout_in_progress = false;
     });
+    // Changes deferred during the pass run now; this element is still on the measure stack,
+    // so the re-measure they need is requested from ArrangeOverride.
+    let deferred = with_repeater_data(element, |data| !data.deferred_changes.is_empty())
+        .unwrap_or(false);
+    if deferred {
+        flush_deferred_changes(&repeater);
+        with_repeater_data(element, |data| data.pending_invalidate_measure = true);
+    }
     desired
 }
 
@@ -454,7 +689,12 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
         pending
     })
     .unwrap_or(false);
-    if pending {
+    let deferred = with_repeater_data(element, |data| !data.deferred_changes.is_empty())
+        .unwrap_or(false);
+    if deferred {
+        flush_deferred_changes(&repeater);
+    }
+    if pending || deferred {
         UIElement::invalidate_measure(element);
     }
     arrange_size
@@ -470,12 +710,24 @@ pub(crate) fn get_element_impl(
     view_manager::get_element(repeater, index, force_create, suppress_auto_recycle)
 }
 
-/// `ItemsRepeater::ClearElementImpl` (ItemsRepeater.cpp:269-282).
+/// `ItemsRepeater::ClearElementImpl` (ItemsRepeater.cpp:268-281): a clear during a Remove,
+/// Replace or Reset collection change forcibly unpins and returns the element to the factory.
 pub(crate) fn clear_element_impl(
     repeater: &Strong<DependencyObject>,
     element: &Strong<DependencyObject>,
 ) {
-    view_manager::clear_element(repeater, element);
+    let is_cleared_due_to_collection_change = with_repeater_data(repeater, |data| {
+        data.processing_change.is_some_and(|change| {
+            matches!(
+                change.action,
+                NotifyCollectionChangedAction::Remove
+                    | NotifyCollectionChangedAction::Replace
+                    | NotifyCollectionChangedAction::Reset
+            )
+        })
+    })
+    .unwrap_or(false);
+    view_manager::clear_element(repeater, element, is_cleared_due_to_collection_change);
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.ItemsRepeater`.
@@ -502,8 +754,8 @@ impl ItemsRepeater {
         property_layout(repeater)
     }
 
-    /// Sets `ItemsSource`: an `ItemsSourceView` object (InspectingDataSource over app
-    /// collections lands in 07-33).
+    /// Sets `ItemsSource`: an `ItemsSourceView`, or an object exposing a collection (wrapped in
+    /// an `InspectingDataSource`).
     pub fn set_items_source(
         repeater: &DependencyObject,
         source: Value,
@@ -527,7 +779,8 @@ impl ItemsRepeater {
         with_repeater_data(repeater, |data| data.children.clone())
     }
 
-    /// `TryGetElement(index)`: the realised element for `index`, if any.
+    /// `TryGetElement(index)`: the realised element (held by the layout or in the pinned pool)
+    /// for `index`, if any.
     pub fn try_get_element(
         repeater: &Strong<DependencyObject>,
         index: i32,
@@ -577,14 +830,24 @@ impl ItemsRepeater {
         Some(element)
     }
 
-    /// `IRepeater.PinElement` (ItemsRepeater.cpp:246-249): pins `element` against auto-recycle.
-    pub fn pin_element(repeater: &Strong<DependencyObject>, element: &DependencyObject) {
-        view_manager::update_pin(repeater, element, true);
+    /// `IRepeater.PinElement` (ItemsRepeater.cpp:245-248): pins `element` in every ancestor
+    /// repeater; a pinned element cleared by layout moves to the pinned pool.
+    pub fn pin_element(_repeater: &Strong<DependencyObject>, element: &DependencyObject) {
+        view_manager::update_pin(element, true);
     }
 
-    /// `IRepeater.UnpinElement` (ItemsRepeater.cpp:251-254): removes one pin; the last pin
+    /// `IRepeater.UnpinElement` (ItemsRepeater.cpp:250-253): removes one pin; the last pin
     /// removed invalidates measure so the next pass can clear the element.
-    pub fn unpin_element(repeater: &Strong<DependencyObject>, element: &DependencyObject) {
-        view_manager::update_pin(repeater, element, false);
+    pub fn unpin_element(_repeater: &Strong<DependencyObject>, element: &DependencyObject) {
+        view_manager::update_pin(element, false);
+    }
+
+    /// `TryGetVirtualizationInfo(element)` (ItemsRepeater.cpp:351-356): a copy of the
+    /// bookkeeping this repeater keeps for `element`, `None` when it is not one of its elements.
+    pub fn virtualization_info(
+        repeater: &DependencyObject,
+        element: &DependencyObject,
+    ) -> Option<VirtualizationInfo> {
+        view_manager::try_get_virtualization_info(repeater, element)
     }
 }

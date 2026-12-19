@@ -14,11 +14,13 @@ use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
 use uno_element::repeater::{
-    ItemsRepeater, ItemsSourceView, Layout, LayoutContext, NonVirtualizingLayout,
-    NonVirtualizingLayoutContext, NonVirtualizingLayoutOverrides, VirtualizingLayout,
-    VirtualizingLayoutContext, VirtualizingLayoutOverrides,
+    ElementManager, ElementOwner, ItemsRepeater, ItemsRepeaterElementClearingEventArgs,
+    ItemsRepeaterElementIndexChangedEventArgs, ItemsRepeaterElementPreparedEventArgs,
+    ItemsSourceView, Layout, LayoutContext, NonVirtualizingLayout, NonVirtualizingLayoutContext,
+    NonVirtualizingLayoutOverrides, NotifyCollectionChangedArgs, ScrollOrientation,
+    VirtualizingLayout, VirtualizingLayoutContext, VirtualizingLayoutOverrides,
 };
-use uno_element::{Border, UIElement, UIElementCollection};
+use uno_element::{Border, ItemCollection, UIElement, UIElementCollection};
 
 /// State of the test virtualizing layout: stacks every requested index vertically.
 #[derive(Default)]
@@ -318,16 +320,23 @@ fn pinned_element_survives_auto_recycle_until_unpinned() {
     UIElement::invalidate_measure(&repeater);
     root.layout().expect("second layout");
 
-    // A pin keeps the element from the auto-recycle sweep, so it stays held by the layout.
+    // The auto-recycle sweep clears the pinned element into the pinned pool: still realised
+    // (TryGetElement returns it, ItemsRepeater.cpp:295-311) and still a child.
     assert!(ItemsRepeater::try_get_element(&repeater, 4).is_some());
     assert_eq!(children_len(&repeater), 2, "element 0 plus the pinned element");
+    assert_eq!(
+        ItemsRepeater::virtualization_info(&repeater, &pinned).map(|info| info.owner()),
+        Some(ElementOwner::PinnedPool)
+    );
 
-    // An explicit RecycleElement on a pinned element moves it to the pinned pool: still a
-    // child, no longer held by the layout, arranged off-screen at size 0.
+    // An explicit RecycleElement on a pinned element held by the layout sends it back to the
+    // pinned pool: still a child, no longer held by the layout, arranged off-screen at size 0.
     stack_state(&layout).borrow_mut().recycle_index = Some(4);
     UIElement::invalidate_measure(&repeater);
     root.layout().expect("pinned-pool layout");
-    assert!(ItemsRepeater::try_get_element(&repeater, 4).is_none());
+    let info = ItemsRepeater::virtualization_info(&repeater, &pinned).expect("pinned info");
+    assert_eq!(info.owner(), ElementOwner::PinnedPool);
+    assert_eq!(info.pin_count(), 1);
     assert_eq!(children_len(&repeater), 2);
     let slot = UIElement::layout_slot(&pinned).expect("pinned element arranged");
     assert!(
@@ -626,4 +635,445 @@ fn repeater_remeasures_when_its_layout_invalidates() {
     Layout::invalidate_measure(&layout);
     root.layout().expect("re-layout after layout invalidation");
     assert_eq!(stack_state(&layout).borrow().measure_count, 2);
+}
+
+// --- 07-33 Task 1: ElementManager, VirtualizationInfo, element events, collection changes ---
+
+/// State of the test windowed layout: realises data indices `first..first + count` through an
+/// `ElementManager`, stacked vertically, and forwards collection changes to it.
+struct WindowState {
+    elements: ElementManager,
+    first: i32,
+    count: i32,
+    item_size: f32,
+    changes: Vec<NotifyCollectionChangedArgs>,
+}
+
+fn window_state(layout: &DependencyObject) -> Rc<RefCell<WindowState>> {
+    let ctx = VirtualizingLayout::ctx(layout).expect("window layout carries its state");
+    match ctx.downcast::<RefCell<WindowState>>() {
+        Ok(state) => state,
+        Err(_) => panic!("WindowState context"),
+    }
+}
+
+fn window_initialize(layout: &DependencyObject, context: &Strong<DependencyObject>) {
+    window_state(layout).borrow_mut().elements.set_context(context);
+}
+
+fn window_measure(
+    layout: &DependencyObject,
+    context: &Strong<DependencyObject>,
+    available: SizeF,
+) -> SizeF {
+    let state = window_state(layout);
+    let mut state = state.borrow_mut();
+    state.elements.set_context(context);
+    let item_count = VirtualizingLayoutContext::item_count(context);
+    let first = state.first;
+    let end = (state.first + state.count).min(item_count);
+    let item_size = state.item_size;
+    let elements = &mut state.elements;
+    elements.discard_elements_outside_window(true, end);
+    elements.discard_elements_outside_window(false, first - 1);
+    if elements.realized_element_count() == 0 {
+        for index in first..end {
+            elements.ensure_element_realized(true, index);
+        }
+    } else {
+        let realized_first = elements.first_realized_data_index();
+        for index in (first..realized_first).rev() {
+            elements.ensure_element_realized(false, index);
+        }
+        let realized_last =
+            elements.first_realized_data_index() + elements.realized_element_count() - 1;
+        for index in realized_last + 1..end {
+            elements.ensure_element_realized(true, index);
+        }
+    }
+    for index in first..end {
+        let bounds = RectF {
+            x: 0.0,
+            y: item_size * (index - first) as f32,
+            width: available.width,
+            height: item_size,
+        };
+        if let Some(element) = elements.get_realized_element(index) {
+            UIElement::measure(
+                &element,
+                SizeF {
+                    width: available.width,
+                    height: item_size,
+                },
+            );
+        }
+        elements.set_layout_bounds_for_data_index(index, bounds);
+    }
+    SizeF {
+        width: available.width,
+        height: item_size * (end - first).max(0) as f32,
+    }
+}
+
+fn window_arrange(
+    layout: &DependencyObject,
+    _context: &Strong<DependencyObject>,
+    final_size: SizeF,
+) -> SizeF {
+    let state = window_state(layout);
+    let mut state = state.borrow_mut();
+    for realized in 0..state.elements.realized_element_count() {
+        let bounds = state.elements.layout_bounds_for_realized_index(realized);
+        if let Some(element) = state.elements.get_at(realized) {
+            UIElement::arrange(&element, bounds);
+        }
+    }
+    final_size
+}
+
+fn window_items_changed(
+    layout: &DependencyObject,
+    _context: &Strong<DependencyObject>,
+    _source: &Value,
+    args: &NotifyCollectionChangedArgs,
+) {
+    {
+        let state = window_state(layout);
+        let mut state = state.borrow_mut();
+        state.changes.push(*args);
+        state.elements.data_source_changed(args);
+    }
+    Layout::invalidate_measure(layout);
+}
+
+static WINDOW_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOverrides {
+    initialize_for_context_core: Some(window_initialize),
+    measure_override: Some(window_measure),
+    arrange_override: Some(window_arrange),
+    on_items_changed_core: Some(window_items_changed),
+    ..VirtualizingLayoutOverrides::NONE
+};
+
+static WINDOW_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+    base: Some(VirtualizingLayout::class_vtable()),
+    overrides: Some(&WINDOW_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn window_layout(first: i32, count: i32) -> Strong<DependencyObject> {
+    let ctx: Rc<dyn Any> = Rc::new(RefCell::new(WindowState {
+        elements: ElementManager::new(true),
+        first,
+        count,
+        item_size: 20.0,
+        changes: Vec::new(),
+    }));
+    VirtualizingLayout::create_derived(TypeIndex(TYPE_VIRTUALIZINGLAYOUT), &WINDOW_VTABLE, Some(ctx))
+}
+
+/// An `ItemCollection` (an observable vector) of `count` Borders.
+fn border_collection(count: usize) -> (Strong<DependencyObject>, Vec<Strong<DependencyObject>>) {
+    let collection = ItemCollection::create();
+    let items: Vec<_> = (0..count).map(|_| Border::create()).collect();
+    for item in &items {
+        ItemCollection::append(&collection, Value::Object(item.clone()));
+    }
+    (collection, items)
+}
+
+fn collection_item(collection: &DependencyObject, index: u32) -> Strong<DependencyObject> {
+    match ItemCollection::get_at(collection, index).expect("item") {
+        Value::Object(item) => item,
+        other => panic!("not an object item: {other:?}"),
+    }
+}
+
+#[derive(Default)]
+struct EventLog {
+    prepared: Vec<(i32, Strong<DependencyObject>)>,
+    clearing: Vec<i32>,
+    index_changed: Vec<(i32, i32)>,
+    /// Insert a new Border at index 0 of this collection when the element at this index is
+    /// prepared.
+    insert_on_prepared: Option<(i32, Strong<DependencyObject>)>,
+}
+
+thread_local! {
+    static EVENTS: RefCell<EventLog> = RefCell::new(EventLog::default());
+}
+
+fn payload(args: &uno_props::RoutedEventArgs) -> Strong<DependencyObject> {
+    args.payload::<Strong<DependencyObject>>()
+        .expect("repeater event args payload")
+        .clone()
+}
+
+extern "C" fn record_prepared(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &mut uno_props::RoutedEventArgs,
+) {
+    let args = payload(args);
+    let element = ItemsRepeaterElementPreparedEventArgs::element(&args).expect("prepared element");
+    let index = ItemsRepeaterElementPreparedEventArgs::index(&args);
+    let insert = EVENTS.with(|log| {
+        let mut log = log.borrow_mut();
+        log.prepared.push((index, element));
+        match log.insert_on_prepared.take() {
+            Some((at, collection)) if at == index => Some(collection),
+            other => {
+                log.insert_on_prepared = other;
+                None
+            }
+        }
+    });
+    // Mutating the source from a handler that runs during measure: the repeater defers it.
+    if let Some(collection) = insert {
+        ItemCollection::insert_at(&collection, 0, Value::Object(Border::create())).expect("insert");
+    }
+}
+
+extern "C" fn record_clearing(
+    _ctx: *mut std::ffi::c_void,
+    sender: &DependencyObject,
+    args: &mut uno_props::RoutedEventArgs,
+) {
+    let args = payload(args);
+    let element = ItemsRepeaterElementClearingEventArgs::element(&args).expect("cleared element");
+    let repeater = uno_base::Weak::from_ref(sender).upgrade().expect("repeater");
+    let index = ItemsRepeater::get_element_index(&repeater, &element);
+    EVENTS.with(|log| log.borrow_mut().clearing.push(index));
+}
+
+extern "C" fn record_index_changed(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &mut uno_props::RoutedEventArgs,
+) {
+    let args = payload(args);
+    let pair = (
+        ItemsRepeaterElementIndexChangedEventArgs::old_index(&args),
+        ItemsRepeaterElementIndexChangedEventArgs::new_index(&args),
+    );
+    EVENTS.with(|log| log.borrow_mut().index_changed.push(pair));
+}
+
+fn subscribe_element_events(repeater: &Strong<DependencyObject>) {
+    use uno_meta::tables::{
+        EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
+        EVENT_ITEMSREPEATER_ELEMENTPREPARED,
+    };
+    use uno_props::EventIndex;
+    EVENTS.with(|log| *log.borrow_mut() = EventLog::default());
+    for (event, handler) in [
+        (
+            EVENT_ITEMSREPEATER_ELEMENTPREPARED,
+            record_prepared as uno_props::RoutedEventHandlerFn,
+        ),
+        (EVENT_ITEMSREPEATER_ELEMENTCLEARING, record_clearing),
+        (EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED, record_index_changed),
+    ] {
+        UIElement::add_handler(
+            repeater,
+            EventIndex(event),
+            handler,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+    }
+}
+
+fn windowed_repeater(
+    collection: &Strong<DependencyObject>,
+    layout: &Strong<DependencyObject>,
+) -> Strong<DependencyObject> {
+    let repeater = ItemsRepeater::create();
+    subscribe_element_events(&repeater);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection.clone()))
+        .expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(layout)).expect("Layout");
+    repeater
+}
+
+fn tall_root() -> support::TestRoot {
+    support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    )
+}
+
+#[test]
+fn insert_before_realized_window_shifts_indices_and_raises_element_index_changed() {
+    let root = tall_root();
+    let (collection, items) = border_collection(100);
+    let layout = window_layout(10, 10);
+    let repeater = windowed_repeater(&collection, &layout);
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let prepared: Vec<i32> = EVENTS.with(|log| log.borrow().prepared.iter().map(|p| p.0).collect());
+    assert_eq!(prepared, (10..20).collect::<Vec<_>>(), "ElementPrepared once per element");
+    for index in 10..20 {
+        let element = ItemsRepeater::try_get_element(&repeater, index).expect("realised");
+        assert!(element.ptr_eq(&items[index as usize]));
+    }
+    assert_eq!(children_len(&repeater), 10);
+
+    ItemCollection::insert_at(&collection, 0, Value::Object(Border::create())).expect("insert");
+
+    let changed = EVENTS.with(|log| log.borrow().index_changed.clone());
+    assert_eq!(
+        changed,
+        (10..20).map(|old| (old, old + 1)).collect::<Vec<_>>(),
+        "each shifted element raises ElementIndexChanged(old, new)"
+    );
+    for (offset, item) in items[10..20].iter().enumerate() {
+        let new_index = 11 + offset as i32;
+        assert_eq!(ItemsRepeater::get_element_index(&repeater, item), new_index);
+        assert!(
+            ItemsRepeater::try_get_element(&repeater, new_index)
+                .expect("still realised")
+                .ptr_eq(item),
+            "the realised element keeps its data at the shifted index"
+        );
+    }
+    {
+        let state = window_state(&layout);
+        let state = state.borrow();
+        assert_eq!(state.elements.first_realized_data_index(), 11);
+        assert_eq!(state.changes, vec![NotifyCollectionChangedArgs::add(0, 1)]);
+    }
+    assert_eq!(EVENTS.with(|log| log.borrow().prepared.len()), 10, "no element re-prepared");
+
+    // The next pass realises data index 10 (old item 9) and drops index 20 (old item 19).
+    root.layout().expect("relayout");
+    let (prepared, cleared) = EVENTS.with(|log| {
+        let log = log.borrow();
+        (log.prepared.clone(), log.clearing.clone())
+    });
+    assert_eq!(prepared.len(), 11);
+    assert_eq!(prepared[10].0, 10);
+    assert!(prepared[10].1.ptr_eq(&items[9]));
+    assert_eq!(cleared, vec![20], "old item 19, now at index 20, leaves the window");
+    assert!(ItemsRepeater::try_get_element(&repeater, 20).is_none());
+    for index in 10..20 {
+        let expected = collection_item(&collection, index as u32);
+        assert!(ItemsRepeater::try_get_element(&repeater, index)
+            .expect("window realised")
+            .ptr_eq(&expected));
+    }
+    assert_eq!(children_len(&repeater), 10);
+}
+
+#[test]
+fn remove_inside_window_clears_the_element_and_shifts_later_indices() {
+    let root = tall_root();
+    let (collection, items) = border_collection(30);
+    let layout = window_layout(10, 5);
+    let repeater = windowed_repeater(&collection, &layout);
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    ItemCollection::remove_at(&collection, 12).expect("remove");
+    let (cleared, changed) = EVENTS.with(|log| {
+        let log = log.borrow();
+        (log.clearing.clone(), log.index_changed.clone())
+    });
+    assert_eq!(cleared, vec![12], "ElementClearing for the removed item, index still readable");
+    assert_eq!(changed, vec![(13, 12), (14, 13)]);
+    assert!(UIElement::layout_slot(&items[12]).is_some());
+    assert_eq!(ItemsRepeater::get_element_index(&repeater, &items[12]), -1);
+
+    root.layout().expect("relayout");
+    for index in 10..15 {
+        let expected = collection_item(&collection, index as u32);
+        assert!(ItemsRepeater::try_get_element(&repeater, index)
+            .expect("window realised")
+            .ptr_eq(&expected));
+    }
+    assert_eq!(children_len(&repeater), 5);
+}
+
+#[test]
+fn virtualization_info_tracks_owner_index_and_arrange_bounds() {
+    let root = tall_root();
+    let (collection, items) = border_collection(10);
+    let layout = window_layout(2, 3);
+    let repeater = windowed_repeater(&collection, &layout);
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let info = ItemsRepeater::virtualization_info(&repeater, &items[3]).expect("info");
+    assert_eq!(info.owner(), ElementOwner::Layout);
+    assert_eq!(info.index(), 3);
+    assert!(!info.auto_recycle_candidate(), "ElementManager realises with SuppressAutoRecycle");
+    assert!(!info.keep_alive(), "keep-alive resets after arrange");
+    assert_eq!(
+        info.arrange_bounds(),
+        RectF {
+            x: 0.0,
+            y: 20.0,
+            width: 400.0,
+            height: 20.0,
+        }
+    );
+    assert!(ItemsRepeater::virtualization_info(&repeater, &items[0]).is_none());
+
+    ItemsRepeater::pin_element(&repeater, &items[3]);
+    assert_eq!(
+        ItemsRepeater::virtualization_info(&repeater, &items[3]).map(|info| info.pin_count()),
+        Some(1)
+    );
+    ItemsRepeater::unpin_element(&repeater, &items[3]);
+    assert_eq!(
+        ItemsRepeater::virtualization_info(&repeater, &items[3]).map(|info| info.pin_count()),
+        Some(0)
+    );
+}
+
+#[test]
+fn collection_change_during_measure_is_deferred_until_the_pass_ends() {
+    let root = tall_root();
+    let (collection, _) = border_collection(30);
+    let layout = window_layout(10, 5);
+    let repeater = ItemsRepeater::create();
+    subscribe_element_events(&repeater);
+    // The last element of the first pass mutates the source: the repeater's bookkeeping for
+    // the change waits for the pass to end (the data itself changed at once).
+    EVENTS.with(|log| log.borrow_mut().insert_on_prepared = Some((14, collection.clone())));
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection.clone()))
+        .expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("deferred change settles");
+
+    // The insert raised during measure was processed after the pass: every realised element
+    // shifted by one, and the next pass re-realised the window against the new data.
+    let changed = EVENTS.with(|log| log.borrow().index_changed.clone());
+    assert_eq!(changed, (10..15).map(|old| (old, old + 1)).collect::<Vec<_>>());
+    assert_eq!(ItemCollection::size(&collection), 31);
+    for index in 10..15 {
+        let expected = collection_item(&collection, index as u32);
+        assert!(ItemsRepeater::try_get_element(&repeater, index)
+            .expect("window realised")
+            .ptr_eq(&expected));
+    }
+    assert_eq!(children_len(&repeater), 5);
+    let window = window_state(&layout);
+    assert_eq!(window.borrow().elements.first_realized_data_index(), 10);
+    assert!(window.borrow().elements.is_window_connected(
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 300.0,
+        },
+        ScrollOrientation::Vertical,
+        false,
+    ));
 }

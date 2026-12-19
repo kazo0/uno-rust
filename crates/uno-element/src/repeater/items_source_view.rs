@@ -12,12 +12,15 @@
 //! overridables in an [`ItemsSourceViewOverrides`] table; the base table reads the vector held
 //! in the view's class data (`from_values`).
 //!
-//! `InspectingDataSource` (the `ItemsSourceView` over an app collection, with
-//! `CollectionChanged` and `IKeyIndexMapping`), `OnItemsSourceChanged` and the
-//! `CollectionChanged` event land in 07-33; the base table reports no key-index mapping and
-//! `KeyFromIndex`/`IndexFromKey` return `""`/`-1`.
+//! `CollectionChanged` (ItemsSourceView.cpp:49-57) is a list of plain callbacks with a context
+//! pointer; the protected `OnItemsSourceChanged` (ItemsSourceView.cpp:63-67) refreshes the
+//! cached size, then raises the event to a snapshot of the handlers, so a handler that adds or
+//! removes a handler is safe (ADR 0003). `inspecting_data_source.rs` is the subclass over app
+//! collections; the base table reports no key-index mapping and `KeyFromIndex`/`IndexFromKey`
+//! return `""`/`-1`, where WinUI's base `*Core` throws `E_NOTIMPL`.
 
 use std::any::Any;
+use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::Strong;
@@ -62,11 +65,83 @@ impl ItemsSourceViewOverrides {
     };
 }
 
+/// `Microsoft.UI.Xaml.Interop.NotifyCollectionChangedAction`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotifyCollectionChangedAction {
+    Add = 0,
+    Remove = 1,
+    Replace = 2,
+    Move = 3,
+    Reset = 4,
+}
+
+/// `Microsoft.UI.Xaml.Interop.NotifyCollectionChangedEventArgs` as the repeater reads it: the
+/// action, the starting indices and the sizes of `NewItems` / `OldItems` (WinUI's repeater only
+/// reads their counts; `InspectingDataSource::OnVectorChanged` fills them with nulls).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotifyCollectionChangedArgs {
+    pub action: NotifyCollectionChangedAction,
+    pub new_starting_index: i32,
+    pub new_items_count: i32,
+    pub old_starting_index: i32,
+    pub old_items_count: i32,
+}
+
+impl NotifyCollectionChangedArgs {
+    /// A `Reset` with no items and both indices -1 (ItemsRepeater.cpp:551-556).
+    pub const RESET: NotifyCollectionChangedArgs = NotifyCollectionChangedArgs {
+        action: NotifyCollectionChangedAction::Reset,
+        new_starting_index: -1,
+        new_items_count: 0,
+        old_starting_index: -1,
+        old_items_count: 0,
+    };
+
+    /// `count` items added at `index`.
+    pub const fn add(index: i32, count: i32) -> NotifyCollectionChangedArgs {
+        NotifyCollectionChangedArgs {
+            action: NotifyCollectionChangedAction::Add,
+            new_starting_index: index,
+            new_items_count: count,
+            old_starting_index: -1,
+            old_items_count: 0,
+        }
+    }
+
+    /// `count` items removed at `index`.
+    pub const fn remove(index: i32, count: i32) -> NotifyCollectionChangedArgs {
+        NotifyCollectionChangedArgs {
+            action: NotifyCollectionChangedAction::Remove,
+            new_starting_index: -1,
+            new_items_count: 0,
+            old_starting_index: index,
+            old_items_count: count,
+        }
+    }
+
+    /// `old_count` items at `index` replaced by `new_count` items.
+    pub const fn replace(index: i32, old_count: i32, new_count: i32) -> NotifyCollectionChangedArgs {
+        NotifyCollectionChangedArgs {
+            action: NotifyCollectionChangedAction::Replace,
+            new_starting_index: index,
+            new_items_count: new_count,
+            old_starting_index: index,
+            old_items_count: old_count,
+        }
+    }
+}
+
+/// `CollectionChanged` handler: `sender` is the `ItemsSourceView`.
+pub type CollectionChangedFn =
+    extern "C" fn(ctx: *mut c_void, sender: &DependencyObject, args: &NotifyCollectionChangedArgs);
+
 /// Per-view state in the view's class data.
 struct ItemsSourceViewData {
     values: Vec<Value>,
     cached_size: i32,
     ctx: Option<Rc<dyn Any>>,
+    next_token: u64,
+    collection_changed: Vec<(u64, CollectionChangedFn, *mut c_void)>,
 }
 
 fn default_get_size_core(view: &DependencyObject) -> i32 {
@@ -139,6 +214,8 @@ fn create_items_source_view_object(
         values,
         cached_size: -1,
         ctx,
+        next_token: 1,
+        collection_changed: Vec::new(),
     });
     object
 }
@@ -243,5 +320,54 @@ impl ItemsSourceView {
             .overrides_chain::<ItemsSourceViewOverrides>()
             .find_map(|table| table.index_of_core)
             .map_or(-1, |hook| hook(view, value))
+    }
+    /// Subscribes to `CollectionChanged`; returns the token for
+    /// [`Self::remove_collection_changed`].
+    pub fn add_collection_changed(
+        view: &DependencyObject,
+        handler: CollectionChangedFn,
+        ctx: *mut c_void,
+    ) -> u64 {
+        view.class_data_mut::<ItemsSourceViewData, _>(|data| {
+            let token = data.next_token;
+            data.next_token += 1;
+            data.collection_changed.push((token, handler, ctx));
+            token
+        })
+        .unwrap_or(0)
+    }
+
+    /// Unsubscribes a `CollectionChanged` handler.
+    pub fn remove_collection_changed(view: &DependencyObject, token: u64) {
+        view.class_data_mut::<ItemsSourceViewData, _>(|data| {
+            data.collection_changed.retain(|(t, _, _)| *t != token);
+        });
+    }
+
+    /// The protected `OnItemsSourceChanged(args)` (ItemsSourceView.cpp:63-67): refreshes the
+    /// cached size from `GetSizeCore`, then raises `CollectionChanged`. A handler removed by an
+    /// earlier handler of the same raise is skipped.
+    pub fn on_items_source_changed(view: &DependencyObject, args: &NotifyCollectionChangedArgs) {
+        let size = view
+            .class()
+            .overrides_chain::<ItemsSourceViewOverrides>()
+            .find_map(|table| table.get_size_core)
+            .map_or(0, |hook| hook(view));
+        let handlers = view
+            .class_data_mut::<ItemsSourceViewData, _>(|data| {
+                data.cached_size = size;
+                data.collection_changed.clone()
+            })
+            .unwrap_or_default();
+        for (token, handler, ctx) in handlers {
+            let registered = view
+                .class_data::<ItemsSourceViewData, _>(|data| {
+                    data.collection_changed.iter().any(|(t, _, _)| *t == token)
+                })
+                .unwrap_or(false);
+            if registered {
+                handler(ctx, view, args);
+            }
+        }
     }
 }
