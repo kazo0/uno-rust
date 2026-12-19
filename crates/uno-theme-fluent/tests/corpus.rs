@@ -1,8 +1,21 @@
 //! The embedded Fluent corpus: table shape, package-provider resolution and the registered
 //! generic dictionary (RES-06).
 
-use uno_props::Theme;
-use uno_styling::{ResourceDictionary, ResourceKey};
+use std::ffi::c_void;
+use std::rc::Rc;
+
+use uno_dispatch::DispatcherQueue;
+use uno_element::{
+    AnimatedIcon, ContentRoot, Control, Grid, IconElement, Panel, UIElementCollection, update_layout,
+};
+use uno_host::HostCallbacks;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_STYLE, TYPE_ANIMATEDICON, TYPE_FONTICON, TYPE_SYMBOLICON,
+};
+use uno_props::{Theme, Value};
+use uno_styling::{Application, ResourceDictionary, ResourceKey};
+use uno_types::SizeF;
 
 /// Vendored Uno files at `2644c82a6f` (`git ls-tree` count of `src/Uno.UI.FluentTheme/**/*.xaml`).
 const UNO_FILES: usize = 114;
@@ -213,4 +226,68 @@ fn fluent_button_section_loads_from_uri_and_from_the_registered_dictionary() {
     for dictionary in [&merged, &registered] {
         assert!(ResourceDictionary::contains_key(dictionary, &ResourceKey::string("DefaultButtonStyle"), Theme::Light, false));
     }
+}
+
+extern "C" fn noop(_: *mut c_void) {}
+
+/// The Fluent styles that use `AnimatedIcon` as a glyph (CheckBox, NavigationView's
+/// PaneToggleButtonStyle, ComboBox) load with a real `AnimatedIcon` part instead of dropping
+/// the style or substituting a placeholder `ContentControl` (quick task 261219-oaa).
+#[test]
+fn animated_icon_styles_load_with_a_real_animated_icon_part() {
+    let _ = uno_xaml::take_deferred_errors();
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme install");
+    let dropped = uno_theme_fluent::dropped_entries();
+    assert!(
+        !dropped.iter().any(|error| error.message().contains("AnimatedIcon")),
+        "AnimatedIcon is modelled, so no dropped entry may name it: {dropped:?}"
+    );
+    let deferred = uno_xaml::take_deferred_errors();
+    assert!(
+        !deferred.iter().any(|error| error.message().contains("AnimatedIcon")),
+        "no deferred error may name AnimatedIcon: {deferred:?}"
+    );
+
+    for key in ["DefaultCheckBoxStyle", "PaneToggleButtonStyle", "DefaultComboBoxStyle"] {
+        assert!(
+            ResourceDictionary::lookup(&dictionary, &ResourceKey::string(key), Theme::Light, false).is_some(),
+            "{key} resolves"
+        );
+    }
+
+    let resources = Application::resources();
+    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    }
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 300.0, height: 200.0 });
+    root.set_rasterization_scale(1.0);
+
+    let checkbox = uno_element::activate("Microsoft.UI.Xaml.Controls.CheckBox").expect("CheckBox activates");
+    let style = ResourceDictionary::lookup(&dictionary, &ResourceKey::string("DefaultCheckBoxStyle"), Theme::Light, false)
+        .expect("DefaultCheckBoxStyle");
+    checkbox.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), style).expect("Style");
+    let host = Grid::create();
+    UIElementCollection::append(&Panel::children(&host).expect("Grid children"), Value::Object(checkbox.clone()))
+        .expect("append CheckBox");
+    root.set_root_visual(Some(host)).expect("root visual");
+    for _ in 0..3 {
+        update_layout(&root).expect("layout");
+        queue.pump(0).expect("pump");
+    }
+
+    let glyph = Control::get_template_child(&checkbox, "CheckGlyph").expect("CheckGlyph part");
+    assert_eq!(glyph.type_index(), TypeIndex(TYPE_ANIMATEDICON));
+    assert_eq!(AnimatedIcon::get_state(&glyph), "NormalOff", "the template sets AnimatedIcon.State");
+    let fallback = IconElement::child(&glyph).expect("fallback icon child");
+    assert!(
+        matches!(fallback.type_index(), TypeIndex(TYPE_FONTICON) | TypeIndex(TYPE_SYMBOLICON)),
+        "CheckGlyph shows its fallback icon, got type {}",
+        fallback.type_index().0
+    );
 }

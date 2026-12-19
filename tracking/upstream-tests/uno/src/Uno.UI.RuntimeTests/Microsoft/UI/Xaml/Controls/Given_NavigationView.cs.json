@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "n/a:back-button style metrics live in Fluent NavigationBackButton_themeresources, dropped from the merged corpus with the deferred-v2 AnimatedIcon; no style metrics to assert here",
+      "disposition": "n/a:the Fluent NavigationBackButton style now loads (static AnimatedIcon landed); its 40x36 metrics and margin are covered by when_navigation_view_button_styles in the template contract suite, so no separate NavigationView-level metric row is ported",
       "name": "When_BackButtonVisible_Matches_WinUI_Metrics"
     },
     {
@@ -41,7 +41,7 @@
       "name": "When_Pane_Reopened_After_Close_Expanded_State_Restored"
     },
     {
-      "disposition": "n/a:asserts the AnimatedIcon toggle glyph colour across theme flips; AnimatedIcon is deferred-v2 (REND-05)",
+      "disposition": "awaiting:08-21:PaneToggleButtonStyle Icon is now a real AnimatedIcon and inherits the Button Foreground, but the style's ThemeResource Foreground does not re-resolve when RequestedTheme flips Light to Dark (stays the light-theme dark colour); 08-21 theme walk",
       "name": "When_SelectedItem_Set_Before_Load_And_Theme_Changed"
     },
     {

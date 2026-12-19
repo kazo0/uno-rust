@@ -1,0 +1,44 @@
+{
+  "blob": "e5906ae1333d60269184bd402c0a84d833bf00e1",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_AnimatedIcon.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Ancestor_State_Changes_Then_Icon_State_Follows"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs built-in AnimatedVisuals sources",
+      "name": "When_Builtin_Source_Then_Renders_Foreground"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FallbackIconSource_Changes_Then_Single_Fallback_Shown"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: brush colour reaches Source",
+      "name": "When_Foreground_Brush_Swapped_While_Loaded_Then_New_Brush_Is_Tracked"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: withSource=true variant needs Source",
+      "name": "When_Foreground_Changes_After_Unload_Then_Not_Rooted_By_Brush"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: withSource=true variant needs Source",
+      "name": "When_Foreground_Set_While_Never_Loaded_Then_Not_Rooted_By_Brush"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: brush colour reaches Source",
+      "name": "When_Loaded_Then_Brush_Color_Change_Reaches_Source"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: brush colour reaches Source",
+      "name": "When_Reloaded_Then_Current_Color_Applied_And_Brush_Tracked"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Unloaded_From_Ancestor_With_State_Then_Not_Rooted_By_Ancestor"
+    }
+  ]
+}

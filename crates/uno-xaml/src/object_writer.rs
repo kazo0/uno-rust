@@ -552,6 +552,24 @@ fn apply_member(
         if !member.implicit && env.doc.drop_unresolved_entries {
             return Ok(());
         }
+        // An omitted content property (AnimatedIcon's `Source`, deferred-v2 REND-05) whose bare
+        // child is an unknown type: record the child and skip it, like the unknown-type element
+        // path above, instead of failing the template on the parent.
+        if member.implicit && (env.template_mode() || env.doc.drop_unresolved_entries) {
+            let mut skipped_unknown = false;
+            for value in &member.values {
+                if let ValueNode::Object(child) = value
+                    && child.ty.is_none()
+                    && env.doc.namespace(child.prefix()) != XamlNamespace::Xaml
+                {
+                    record_deferred_error(env.doc.error(child.pos, format!("unknown type '{}'", child.name)));
+                    skipped_unknown = true;
+                }
+            }
+            if skipped_unknown {
+                return Ok(());
+            }
+        }
         return Err(if member.implicit {
             env.doc.error(member.pos, format!("'{}' does not take content", node.name))
         } else {

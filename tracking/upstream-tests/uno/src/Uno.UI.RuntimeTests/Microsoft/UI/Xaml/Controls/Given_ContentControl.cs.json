@@ -9,11 +9,11 @@
       "name": "When_Binding_Within_Control_Template"
     },
     {
-      "disposition": "awaiting:08-21:iterates Button, RepeatButton, ToggleButton, CheckBox, RadioButton and DropDownButton with their Fluent default styles; the Fluent CheckBox and DropDownButton styles are dropped while AnimatedIcon is deferred and DropDownButton is not ported",
+      "disposition": "awaiting:08-21:iterates Button, RepeatButton, ToggleButton, CheckBox, RadioButton and DropDownButton with their Fluent default styles; DropDownButton is not ported",
       "name": "When_ContentTemplateSelector_And_Default_Style"
     },
     {
-      "disposition": "awaiting:08-21:same Tier 2 button family under StyleHelper.UseUwpStyles; the Fluent CheckBox and DropDownButton styles are dropped while AnimatedIcon is deferred and DropDownButton is not ported",
+      "disposition": "awaiting:08-21:same Tier 2 button family under StyleHelper.UseUwpStyles; DropDownButton is not ported",
       "name": "When_ContentTemplateSelector_And_Default_Style_And_Uwp"
     },
     {

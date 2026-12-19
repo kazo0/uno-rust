@@ -1,0 +1,48 @@
+{
+  "blob": "667c644b61585c5ae31e5c981b2dfd2b60a05186",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/AnimatedIcon/AnimatedIconTests.mux.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "AddingAnimatedIconToGridWithoutAStateDoesNotPropogateState"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs Source (IAnimatedVisualSource2)",
+      "name": "CanChangeSourceAfterState"
+    },
+    {
+      "disposition": "ported",
+      "name": "CanSetStateOnAnimatedIconDirectlyWithoutPropagationToChild"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs Source",
+      "name": "ChangingSourcePropertyChangesRenderSize"
+    },
+    {
+      "disposition": "ported",
+      "name": "ChangingVisualTrees"
+    },
+    {
+      "disposition": "ported",
+      "name": "ForegroundInheritsFromParent"
+    },
+    {
+      "disposition": "ported",
+      "name": "SettingStateOnGrandParentPropagatesToGrandChildAnimatedIcon"
+    },
+    {
+      "disposition": "ported",
+      "name": "SettingStateOnParentDoesNotPropagateToChildNonAnimatedIcon"
+    },
+    {
+      "disposition": "ported",
+      "name": "SettingStateOnParentPropagatesToChildAnimatedIcon"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs Source and transition animation",
+      "name": "TransitionFallbackLogic"
+    }
+  ]
+}

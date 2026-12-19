@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:v2:compares a CheckBox inside a ListView/ListViewItem against a standalone one; needs the Fluent CheckBox style, which the corpus drops while AnimatedIcon is deferred to v2 (REND-05, tracking/deviations/08-02-checkbox-fluent-style-animated-icon.md)",
+      "disposition": "awaiting:08-21:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListView",
       "name": "When_Disabled_In_Disabled_ListView_Matches_Standalone"
     },
     {
-      "disposition": "awaiting:v2:compares a CheckBox inside a ListView/ListViewItem against a standalone one; needs the Fluent CheckBox style, which the corpus drops while AnimatedIcon is deferred to v2 (REND-05, tracking/deviations/08-02-checkbox-fluent-style-animated-icon.md)",
+      "disposition": "awaiting:08-21:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListViewItem",
       "name": "When_ListViewItem_Disabled_After_Load_Content_Dimmed"
     },
     {
-      "disposition": "awaiting:v2:compares a CheckBox inside a ListView/ListViewItem against a standalone one; needs the Fluent CheckBox style, which the corpus drops while AnimatedIcon is deferred to v2 (REND-05, tracking/deviations/08-02-checkbox-fluent-style-animated-icon.md)",
+      "disposition": "awaiting:08-21:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListViewItem",
       "name": "When_ListViewItem_Locally_Disabled_Matches_Enabled"
     }
   ]

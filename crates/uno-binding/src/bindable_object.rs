@@ -170,7 +170,11 @@ pub(crate) fn subscribe_property_observer(
 /// Removes the observer registered under `token` (a token returned by
 /// [`subscribe_property_observer`]).
 pub(crate) fn unsubscribe_property_observer(token: u64) {
-    let entry = BRIDGES.with(|bridges| bridges.borrow_mut().remove(&token));
+    // At thread exit the bridge table may already be destroyed; the observer dies with its
+    // owner then, so there is nothing left to unregister.
+    let Ok(entry) = BRIDGES.try_with(|bridges| bridges.borrow_mut().remove(&token)) else {
+        return;
+    };
     if let Some(entry) = entry
         && let Some(object) = entry.object.upgrade()
     {

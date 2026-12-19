@@ -1,0 +1,99 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.CheckBox",
+  "style_key": "DefaultCheckBoxStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "RootGrid",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/CheckBox_themeresources.xaml:299"
+    },
+    {
+      "name": "NormalRectangle",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/CheckBox_themeresources.xaml:604"
+    },
+    {
+      "name": "CheckGlyph",
+      "type": "Microsoft.UI.Xaml.Controls.AnimatedIcon",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/CheckBox_themeresources.xaml:605"
+    },
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/CheckBox_themeresources.xaml:612"
+    }
+  ],
+  "states": [
+    {
+      "group": "CombinedStates",
+      "name": "UncheckedNormal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:206"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "UncheckedPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:202"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "UncheckedPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:198"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "UncheckedDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:194"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "CheckedNormal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:187"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "CheckedPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:183"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "CheckedPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:179"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "CheckedDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:175"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "IndeterminateNormal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:168"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "IndeterminatePointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:164"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "IndeterminatePressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:160"
+    },
+    {
+      "group": "CombinedStates",
+      "name": "IndeterminateDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp:156"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/CheckBox_themeresources.xaml:293"
+    }
+  ],
+  "notes": "CheckBox_Partial.cpp:82 looks up CheckGlyph; the Fluent template's CheckGlyph is a controls:AnimatedIcon (static v1, fallback glyph only) and its DownLevelCheckGlyph is the FontIconSource fallback named inside FallbackIconSource, so it is not a visual template part. The pinned template groups every state in CombinedStates and has no separate CommonStates/CheckStates or focus group (PointerFocused :256, Focused :260, Unfocused :265 are absent). The AnimatedVisuals source child inside CheckGlyph is skipped as a deferred-v2 REND-05 unknown."
+}

@@ -6,7 +6,8 @@ with these recorded differences.
 ## Embedded corpus loader: unknown template elements become placeholders
 
 The Fluent `DefaultComboBoxStyle` template contains `<controls:AnimatedIcon x:Name="DropDownGlyph">`
-(deferred-v2 REND-05, not in the API model). The merged corpus previously dropped the whole
+(static v1 since quick 261219-oaa; its `Source` / animated visuals stay deferred-v2 REND-05).
+The merged corpus previously dropped the whole
 `Template` setter of any style whose template contained an unknown element, so the real Fluent
 ComboBox template could not load. `uno-xaml` (`object_writer.rs`) now, under
 `ParseOptions::drop_unresolved_entries`:
@@ -37,7 +38,9 @@ starting the storyboard (WinUI's storyboard ignores such a timeline), recording 
 - `CarouselPanel` is deferred-v2 and has no vtable; the Fluent `ItemsPanel` setter falls back to
   a `StackPanel` items panel. Items are therefore not virtualised; `MaxDropDownHeight` bounds the
   dropdown height on `PopupBorder`.
-- The `DropDownGlyph` placeholder is a `ContentControl` (not the animated glyph).
+- `DropDownGlyph` is a static `AnimatedIcon` showing its `FontIconSource` fallback glyph (its
+  `animatedvisuals:` source child is skipped as a deferred-v2 REND-05 unknown); it is listed as a
+  contract part in `tests/contract/ComboBox.json`.
 - Inline mode (`IsInline`, the `PresenterStates` `InlineNormal`/`InlinePlaceholder` states) is
   not ported: the Fluent template has no inline parts and the control always goes to `Full`.
 - Editable mode is implemented against the `EditableText` (`TextBox`) and `DropDownOverlay`
@@ -52,8 +55,10 @@ starting the storyboard (WinUI's storyboard ignores such a timeline), recording 
   `SplitCloseThemeAnimation`, which carry no Storyboard `TargetName`/`TargetProperty` the contract
   suite can snapshot.
 - `PointerFocused` is empty; `FocusedDropDown` sets `PopupBorder.Visibility` to `Visible`, the
-  template default. Of `EditableModeStates` only `TextBoxFocused` is distinguishable (the other
-  five target the deferred `DropDownOverlay` stub or repeat the glyph foreground value).
+  template default. All six `EditableModeStates` are omitted: they target the deferred
+  `DropDownOverlay` stub or repeat the glyph foreground value (`TextBoxFocused` sets
+  `DropDownGlyph.Foreground` to the same Light brush the template already applies now that
+  `DropDownGlyph` is a real `AnimatedIcon`).
 - `ComboBoxItem` `GameControllerInputMode` sets the same `ContentPresenter.Margin` as
   `TouchInputMode` (`ComboBoxItemThemeGameControllerPadding` is `11,11,11,13`), so it is omitted
   from the contract's state list.

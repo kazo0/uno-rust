@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "74ef1782a9c3b727",
+  "fingerprint": "7da6dfe71b830465",
   "types": [
     {
       "id": 22,
@@ -9855,6 +9855,49 @@
           "name": "AnchorCandidates",
           "value_type": "Microsoft.UI.Xaml.Controls.UIElementCollection",
           "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1120,
+      "name": "Microsoft.UI.Xaml.Controls.AnimatedIcon",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.IconElement",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5401,
+          "name": "FallbackIconSource",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconSource",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5402,
+          "name": "MirroredWhenRightToLeft",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5403,
+          "name": "State",
+          "value_type": "string",
+          "flags": [
+            "attached",
+            "dp_handle_public"
+          ],
+          "target_type": "Microsoft.UI.Xaml.DependencyObject"
         }
       ],
       "events": [],

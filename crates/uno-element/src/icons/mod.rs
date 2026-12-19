@@ -1,6 +1,6 @@
 //! Icons family vtables (Phase 7 plan 07-21): `IconElement`, `FontIcon`, `SymbolIcon`,
-//! `PathIcon`, `BitmapIcon`, `ImageIcon`, `IconSourceElement` and the `IconSource` family
-//! (CTRL-01).
+//! `PathIcon`, `BitmapIcon`, `ImageIcon`, `IconSourceElement`, `AnimatedIcon` and the
+//! `IconSource` family (CTRL-01, CTRL-02, CTRL-03).
 //!
 //! `activation::find_vtable` consults this slice after the shared `VTABLES`, so later Phase 7
 //! plans register a type by adding its vtable here, sorted by `TypeIndex`, and touch no shared
@@ -9,6 +9,7 @@
 
 use uno_props::ClassVTable;
 
+pub mod animated_icon;
 pub mod bitmap_icon;
 pub mod font_icon;
 pub mod icon_element;
@@ -18,6 +19,7 @@ pub mod image_icon;
 pub mod path_icon;
 pub mod symbol_icon;
 
+pub use animated_icon::AnimatedIcon;
 pub use bitmap_icon::BitmapIcon;
 pub use font_icon::FontIcon;
 pub use icon_element::IconElement;
@@ -44,6 +46,7 @@ static ICON_VTABLES: &[&ClassVTable] = &[
     SymbolIconSource::class_vtable(),  // 450 TYPE_SYMBOLICONSOURCE
     ImageIcon::class_vtable(),         // 1013 TYPE_IMAGEICON
     ImageIconSource::class_vtable(),   // 1052 TYPE_IMAGEICONSOURCE
+    AnimatedIcon::class_vtable(),      // 1120 TYPE_ANIMATEDICON
 ];
 
 /// Every class vtable owned by the icons family, sorted by `TypeIndex` for binary search.

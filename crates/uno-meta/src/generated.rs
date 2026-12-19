@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x74ef1782a9c3b727;
+pub const API_FINGERPRINT: u64 = 0x7da6dfe71b830465;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6625,6 +6625,10 @@ pub const ENUM_TABVIEWWIDTHMODE_COMPACT: u32 = 5398;
 pub const ENUM_TABVIEWWIDTHMODE_EQUAL: u32 = 5399;
 pub const ENUM_TABVIEWWIDTHMODE_SIZETOCONTENT: u32 = 5400;
 pub const TYPE_TEXTCOMMANDBARFLYOUT: u32 = 1119;
+pub const TYPE_ANIMATEDICON: u32 = 1120;
+pub const PROP_ANIMATEDICON_FALLBACKICONSOURCE: u32 = 5401;
+pub const PROP_ANIMATEDICON_MIRROREDWHENRIGHTTOLEFT: u32 = 5402;
+pub const PROP_ANIMATEDICON_STATE: u32 = 5403;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -30197,6 +30201,26 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1120,
+        name: "Microsoft.UI.Xaml.Controls.AnimatedIcon",
+        base: 305,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5401, name: "FallbackIconSource", value_kind: 7, value_type: 306, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5402, name: "MirroredWhenRightToLeft", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5403, name: "State", value_kind: 6, value_type: 0, flags: 9, target_type: 15, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -30422,6 +30446,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.BrushTransition", 200),
     ("Microsoft.UI.Xaml.ColorPaletteResources", 201),
     ("Microsoft.UI.Xaml.Controls.AnchorRequestedEventArgs", 202),
+    ("Microsoft.UI.Xaml.Controls.AnimatedIcon", 1120),
     ("Microsoft.UI.Xaml.Controls.AppBar", 203),
     ("Microsoft.UI.Xaml.Controls.AppBarButton", 204),
     ("Microsoft.UI.Xaml.Controls.AppBarClosedDisplayMode", 205),
@@ -34099,6 +34124,9 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5395, 1117),
     (5396, 1117),
     (5397, 1117),
+    (5401, 1120),
+    (5402, 1120),
+    (5403, 1120),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns

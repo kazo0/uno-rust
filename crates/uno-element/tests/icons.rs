@@ -16,11 +16,11 @@ use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_element::automation::FrameworkElementAutomationPeer;
 use uno_element::{
-    activate, composition_target, BitmapIcon, BitmapIconSource, Border, ContentControl,
+    activate, composition_target, AnimatedIcon, BitmapIcon, BitmapIconSource, Border, ContentControl,
     EllipseGeometry, FontFamily, FontIcon, FontIconSource, GradientStop, GradientStopCollection,
-    IconElement, IconSource, IconSourceElement, Image, ImageIcon, ImageIconSource,
-    LinearGradientBrush, PathIcon, PathIconSource, RectangleGeometry, StackPanel, SymbolIcon,
-    SymbolIconSource, TextBlock, UIElement,
+    Grid, IconElement, IconSource, IconSourceElement, Image, ImageIcon, ImageIconSource,
+    LinearGradientBrush, Panel, PathIcon, PathIconSource, RectangleGeometry, StackPanel,
+    SymbolIcon, SymbolIconSource, TextBlock, UIElement, UIElementCollection,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -28,9 +28,10 @@ use uno_imaging::{
     AssetLoader, BitmapImage, LoadError, complete_load, install_asset_loader, install_image_decoder,
     set_display_scale,
 };
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_BITMAPICON_SHOWASMONOCHROME, PROP_BITMAPICONSOURCE_SHOWASMONOCHROME,
+    PROP_ANIMATEDICON_STATE, PROP_BITMAPICON_SHOWASMONOCHROME,
+    PROP_BITMAPICONSOURCE_SHOWASMONOCHROME,
     PROP_BORDER_BACKGROUND, PROP_CONTROL_FONTWEIGHT, PROP_FONTFAMILY_SOURCE,
     PROP_FONTICON_FONTFAMILY, PROP_FONTICON_FONTSIZE, PROP_FONTICON_FONTSTYLE,
     PROP_FONTICON_FONTWEIGHT, PROP_FONTICON_GLYPH, PROP_FONTICON_ISTEXTSCALEFACTORENABLED,
@@ -46,8 +47,9 @@ use uno_meta::tables::{
     PROP_SCALETRANSFORM_SCALEX, PROP_SHAPE_FILL, PROP_SOLIDCOLORBRUSH_COLOR,
     PROP_SYMBOLICON_SYMBOL, PROP_SYMBOLICONSOURCE_SYMBOL, PROP_TEXTBLOCK_FONTFAMILY,
     PROP_TEXTBLOCK_FONTWEIGHT, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
-    PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_RENDERTRANSFORM, TYPE_BITMAPICON, TYPE_FONTICON,
-    TYPE_IMAGEICON, TYPE_PATHICON, TYPE_SCALETRANSFORM, TYPE_SYMBOLICON,
+    PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_RENDERTRANSFORM, TYPE_ANIMATEDICON, TYPE_BITMAPICON,
+    TYPE_FONTICON, TYPE_ICONELEMENT, TYPE_IMAGEICON, TYPE_PATHICON, TYPE_SCALETRANSFORM,
+    TYPE_SYMBOLICON,
 };
 use uno_props::{DependencyObject, LocalValue, SolidColorBrush, StructValue, Value};
 use uno_styling::{
@@ -264,6 +266,7 @@ fn icon_types_have_no_automation_peer() {
         BitmapIcon::create(),
         ImageIcon::create(),
         IconSourceElement::create(),
+        AnimatedIcon::create(),
     ];
     for icon in &icons {
         assert!(
@@ -1339,4 +1342,274 @@ fn path_icon_source_test() {
     assert!(source_data.ptr_eq(&rectangle));
     assert!(icon_data.ptr_eq(&rectangle));
 }
+}
+
+// --- Task 1: AnimatedIcon static v1 (quick task 261219-oaa) ---------------------------------
+
+mod animated_icon_tests {
+    use super::*;
+
+    fn grid_with(child: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+        let grid = Grid::create();
+        let children = Panel::children(&grid).expect("Grid children");
+        UIElementCollection::append(&children, Value::Object(child.clone())).expect("append");
+        grid
+    }
+
+    fn append_child(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+        let children = Panel::children(parent).expect("children");
+        UIElementCollection::append(&children, Value::Object(child.clone())).expect("append");
+    }
+
+    fn clear_children(parent: &Strong<DependencyObject>) {
+        let children = Panel::children(parent).expect("children");
+        UIElementCollection::clear(&children).expect("clear");
+    }
+
+    fn load(root: &support::TestRoot, content: &Strong<DependencyObject>) {
+        root.set_content(content);
+        root.pump();
+        root.layout().expect("layout");
+    }
+
+    /// The static v1 type is an activatable `IconElement`.
+    #[test]
+    fn animated_icon_activates_by_name() {
+        let icon = activate("Microsoft.UI.Xaml.Controls.AnimatedIcon").expect("activates");
+        assert_eq!(icon.type_index(), TypeIndex(TYPE_ANIMATEDICON));
+        assert!(is_assignable_from(TypeIndex(TYPE_ICONELEMENT), icon.type_index()));
+        assert!(IconElement::child(&icon).is_none(), "no child until a fallback source is set");
+    }
+
+    /// Uno `AnimatedIconTests.SettingStateOnParentPropagatesToChildAnimatedIcon`.
+    #[test]
+    fn setting_state_on_parent_propagates_to_child_animated_icon() {
+        let icon = AnimatedIcon::create();
+        let parent = grid_with(&icon);
+        AnimatedIcon::set_state(&parent, "Initial State").expect("State");
+        let root = window(100.0, 100.0);
+        load(&root, &parent);
+
+        AnimatedIcon::set_state(&parent, "Test State").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Test State");
+    }
+
+    /// Uno `AnimatedIconTests.SettingStateOnGrandParentPropagatesToGrandChildAnimatedIcon`.
+    #[test]
+    fn setting_state_on_grand_parent_propagates_to_grand_child_animated_icon() {
+        let icon = AnimatedIcon::create();
+        let parent = grid_with(&icon);
+        let grand_parent = grid_with(&parent);
+        AnimatedIcon::set_state(&grand_parent, "Initial State").expect("State");
+        let root = window(100.0, 100.0);
+        load(&root, &grand_parent);
+
+        AnimatedIcon::set_state(&grand_parent, "Test State").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Test State");
+    }
+
+    /// Uno `AnimatedIconTests.ChangingVisualTrees`: the icon follows the ancestor it is loaded
+    /// under, not the one it left.
+    #[test]
+    fn changing_visual_trees() {
+        let icon = AnimatedIcon::create();
+        let parent = grid_with(&icon);
+        let grand_parent = grid_with(&parent);
+        let new_parent = Grid::create();
+        AnimatedIcon::set_state(&parent, "Initial State").expect("State");
+        let root = window(100.0, 100.0);
+        load(&root, &grand_parent);
+
+        AnimatedIcon::set_state(&parent, "Test State").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Test State");
+
+        clear_children(&parent);
+        append_child(&new_parent, &icon);
+        clear_children(&grand_parent);
+        append_child(&grand_parent, &new_parent);
+        AnimatedIcon::set_state(&new_parent, "Initial State").expect("State");
+        root.layout().expect("layout");
+        root.pump();
+
+        AnimatedIcon::set_state(&new_parent, "Test State2").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Test State2");
+
+        AnimatedIcon::set_state(&parent, "Bad State").expect("State");
+        assert_ne!(AnimatedIcon::get_state(&icon), "Bad State");
+    }
+
+    /// Uno `AnimatedIconTests.SettingStateOnParentDoesNotPropagateToChildNonAnimatedIcon`.
+    #[test]
+    fn setting_state_on_parent_does_not_propagate_to_child_non_animated_icon() {
+        let icon = AnimatedIcon::create();
+        let child_grid = grid_with(&icon);
+        let parent = grid_with(&child_grid);
+        AnimatedIcon::set_state(&parent, "Initial State").expect("State");
+        let root = window(100.0, 100.0);
+        load(&root, &parent);
+
+        AnimatedIcon::set_state(&parent, "Test State").expect("State");
+        assert_ne!(AnimatedIcon::get_state(&child_grid), "Test State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Test State");
+    }
+
+    /// Uno `AnimatedIconTests.AddingAnimatedIconToGridWithoutAStateDoesNotPropogateState`.
+    #[test]
+    fn adding_animated_icon_to_grid_without_astate_does_not_propogate_state() {
+        let icon = AnimatedIcon::create();
+        let parent = grid_with(&icon);
+        let root = window(100.0, 100.0);
+        load(&root, &parent);
+
+        AnimatedIcon::set_state(&parent, "Test State").expect("State");
+        assert_ne!(AnimatedIcon::get_state(&icon), "Test State");
+    }
+
+    /// Uno `AnimatedIconTests.CanSetStateOnAnimatedIconDirectlyWithoutPropagationToChild`.
+    #[test]
+    fn can_set_state_on_animated_icon_directly_without_propagation_to_child() {
+        let icon = AnimatedIcon::create();
+        let source = SymbolIconSource::create();
+        source
+            .set_value(PropertyIndex(PROP_SYMBOLICONSOURCE_SYMBOL), Value::Enum(57615))
+            .expect("Symbol.Home");
+        AnimatedIcon::set_fallback_icon_source(&icon, Some(&source)).expect("FallbackIconSource");
+        let root = window(100.0, 100.0);
+        load(&root, &icon);
+
+        AnimatedIcon::set_state(&icon, "Test State").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Test State");
+        let child = IconElement::child(&icon).expect("fallback child");
+        assert_ne!(AnimatedIcon::get_state(&child), "Test State");
+    }
+
+    /// Uno `AnimatedIconTests.ForegroundInheritsFromParent`: the icon inherits its parent's
+    /// foreground, and the fallback element inherits the icon's foreground.
+    #[test]
+    fn foreground_inherits_from_parent() {
+        install_default_text_brushes();
+        let icon = AnimatedIcon::create();
+        let source = SymbolIconSource::create();
+        source
+            .set_value(PropertyIndex(PROP_SYMBOLICONSOURCE_SYMBOL), Value::Enum(57615))
+            .expect("Symbol.Home");
+        AnimatedIcon::set_fallback_icon_source(&icon, Some(&source)).expect("FallbackIconSource");
+        let parent = ContentControl::create();
+        ContentControl::set_content(&parent, Value::Object(icon.clone())).expect("Content");
+        let root = window(100.0, 100.0);
+        load(&root, &parent);
+
+        let red = solid(0xFFFF_0000);
+        set_object(&parent, uno_meta::tables::PROP_CONTROL_FOREGROUND, &red);
+        assert_eq!(
+            brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+            Some(Color { a: 255, r: 255, g: 0, b: 0 })
+        );
+        let fallback = IconElement::child(&icon).expect("fallback child");
+        assert_eq!(
+            brush_color(&fallback.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+            Some(Color { a: 255, r: 255, g: 0, b: 0 }),
+            "the fallback icon inherits AnimatedIcon.Foreground"
+        );
+
+        let blue = solid(0xFF00_00FF);
+        set_object(&icon, PROP_ICONELEMENT_FOREGROUND, &blue);
+        assert_eq!(
+            brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+            Some(Color { a: 255, r: 0, g: 0, b: 255 })
+        );
+        assert_eq!(
+            brush_color(&fallback.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+            Some(Color { a: 255, r: 0, g: 0, b: 255 }),
+            "the fallback icon follows the icon's own Foreground"
+        );
+    }
+}
+
+mod given_animated_icon {
+    use super::*;
+
+    fn symbol_source(symbol: i64) -> Strong<DependencyObject> {
+        let source = SymbolIconSource::create();
+        source
+            .set_value(PropertyIndex(PROP_SYMBOLICONSOURCE_SYMBOL), Value::Enum(symbol))
+            .expect("Symbol");
+        source
+    }
+
+    /// Uno `Given_AnimatedIcon.When_FallbackIconSource_Changes_Then_Single_Fallback_Shown`:
+    /// replacing the fallback replaces the single child; clearing it removes the child.
+    #[test]
+    fn when_fallback_icon_source_changes_then_single_fallback_shown() {
+        let icon = AnimatedIcon::create();
+        assert!(IconElement::child(&icon).is_none());
+        AnimatedIcon::set_fallback_icon_source(&icon, Some(&symbol_source(57615)))
+            .expect("FallbackIconSource");
+        let root = window(100.0, 100.0);
+        root.set_content(&icon);
+        root.pump();
+        root.layout().expect("layout");
+
+        let child = IconElement::child(&icon).expect("SymbolIcon fallback");
+        assert_eq!(child.type_index(), TypeIndex(TYPE_SYMBOLICON));
+        assert_eq!(enum_value(&child, PROP_SYMBOLICON_SYMBOL), 57615, "Symbol.Home");
+
+        let font_source = FontIconSource::create();
+        font_source
+            .set_value(PropertyIndex(PROP_FONTICONSOURCE_GLYPH), Value::Str("\u{E909}".into()))
+            .expect("Glyph");
+        AnimatedIcon::set_fallback_icon_source(&icon, Some(&font_source)).expect("FallbackIconSource");
+        root.layout().expect("layout");
+        let child = IconElement::child(&icon).expect("FontIcon fallback");
+        assert_eq!(child.type_index(), TypeIndex(TYPE_FONTICON));
+        let text = IconElement::child(&child).expect("TextBlock child");
+        assert_eq!(glyph_text(&text), "\u{E909}");
+
+        AnimatedIcon::set_fallback_icon_source(&icon, None).expect("clear FallbackIconSource");
+        assert!(IconElement::child(&icon).is_none(), "clearing removes the fallback child");
+    }
+
+    /// Uno `Given_AnimatedIcon.When_Ancestor_State_Changes_Then_Icon_State_Follows`.
+    #[test]
+    fn when_ancestor_state_changes_then_icon_state_follows() {
+        let icon = AnimatedIcon::create();
+        let host = Grid::create();
+        support::append_child(&host, &icon);
+        AnimatedIcon::set_state(&host, "Normal").expect("State");
+        let root = window(100.0, 100.0);
+        root.set_content(&host);
+        root.pump();
+        assert_eq!(AnimatedIcon::get_state(&icon), "Normal");
+
+        AnimatedIcon::set_state(&host, "PointerOver").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "PointerOver");
+    }
+
+    /// Uno `Given_AnimatedIcon.When_Unloaded_From_Ancestor_With_State_Then_Not_Rooted_By_Ancestor`.
+    #[test]
+    fn when_unloaded_from_ancestor_with_state_then_not_rooted_by_ancestor() {
+        let host = Grid::create();
+        AnimatedIcon::set_state(&host, "Normal").expect("State");
+        let icon = AnimatedIcon::create();
+        support::append_child(&host, &icon);
+        let root = window(100.0, 100.0);
+        root.set_content(&host);
+        root.pump();
+        assert_eq!(AnimatedIcon::get_state(&icon), "Normal");
+        assert_eq!(
+            host.property_changed_callback_count(PropertyIndex(PROP_ANIMATEDICON_STATE)),
+            1
+        );
+
+        let weak = icon.downgrade();
+        UIElementCollection::clear(&Panel::children(&host).expect("children")).expect("clear");
+        root.pump();
+        assert_eq!(
+            host.property_changed_callback_count(PropertyIndex(PROP_ANIMATEDICON_STATE)),
+            0,
+            "unload revokes the ancestor State subscription"
+        );
+        drop(icon);
+        assert!(weak.upgrade().is_none(), "the ancestor does not root the icon");
+    }
 }

@@ -7715,6 +7715,44 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:279, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.AnimatedIcon",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.AnimatedIcon",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.IconElement",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "FallbackIconSource",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconSource",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MirroredWhenRightToLeft",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "State",
+            "value_type": "string",
+            "flags": [
+              "attached",
+              "dp_handle_public"
+            ],
+            "target_type": "Microsoft.UI.Xaml.DependencyObject"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.AnimatedIcon is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/AnimatedIcon/AnimatedIcon.idl:15, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. `Source` (and the [contentproperty(\"Source\")] at AnimatedIcon.idl:14) is omitted: its type IAnimatedVisualSource2 is a Lottie interface (REND-05, v2) not in the model. Quick task 261219-oaa (static AnimatedIcon v1 API)."
     }
   ]
 }
