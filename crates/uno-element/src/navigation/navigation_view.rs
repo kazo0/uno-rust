@@ -630,7 +630,7 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
     update_pane_visibility(nav);
     update_pane_toggle_button_visibility(nav);
     update_pane_buttons_widths(nav);
-    update_open_pane_length(nav, actual_width(nav));
+    apply_open_pane_length(nav, actual_width(nav));
     update_pane_title(nav);
     update_pane_header_content(nav);
     update_visual_state(nav);
@@ -1108,7 +1108,7 @@ fn update_pane_buttons_widths(nav: &Strong<DependencyObject>) {
 
 /// `UpdateOpenPaneLength` (:1400-1410): the template's open pane length is the pane length
 /// clamped to the available width.
-fn update_open_pane_length(nav: &Strong<DependencyObject>, width: f64) {
+fn apply_open_pane_length(nav: &Strong<DependencyObject>, width: f64) {
     if is_top_navigation_view(nav) {
         return;
     }
@@ -1388,7 +1388,7 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
             update_pane_buttons_widths(&nav);
             update_items_visual_state(&nav);
         }
-        PROP_NAVIGATIONVIEW_OPENPANELENGTH => update_open_pane_length(&nav, actual_width(&nav)),
+        PROP_NAVIGATIONVIEW_OPENPANELENGTH => apply_open_pane_length(&nav, actual_width(&nav)),
         PROP_NAVIGATIONVIEW_PANEHEADER
         | PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT
         | PROP_NAVIGATIONVIEW_PANEFOOTER => update_pane_header_content(&nav),
@@ -1396,7 +1396,7 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         PROP_FRAMEWORKELEMENT_ACTUALWIDTH => {
             // `OnSizeChanged` (:1385-1393): the pane length, adaptive layout and buttons follow
             // the new width.
-            update_open_pane_length(&nav, actual_width(&nav));
+            apply_open_pane_length(&nav, actual_width(&nav));
             update_adaptive_layout(&nav, actual_width(&nav), false);
             update_back_and_close_buttons_visibility(&nav);
         }

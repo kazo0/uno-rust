@@ -2,7 +2,6 @@
   "type": "Microsoft.UI.Xaml.Controls.HyperlinkButton",
   "style_key": "DefaultHyperlinkButtonStyle",
   "framework_keys": [
-    "HyperlinkButtonForeground",
     "ContentControlThemeFontFamily"
   ],
   "parts": [
@@ -46,5 +45,5 @@
       "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/HyperlinkButton_themeresources.xaml:64"
     }
   ],
-  "notes": "HyperLinkButton_Partial.cpp looks up ContentPresenter (c_ContentPresenterName) to underline its generated TextBlock; the legacy TextBlockButtonStyle part name Text (:16) is only a fallback for the back-plate override, which is not ported. The pinned Fluent template has no FocusStates group, so ChangeVisualState's PointerFocused (:97), Focused (:101) and Unfocused (:106) resolve to no state. The extractor cannot read this file (the pinned name is HyperLinkButton_Partial.cpp, not HyperlinkButton_Partial.cpp), so the contract was curated by hand. HyperlinkButtonForeground resolves to AccentTextFillColorPrimaryBrush, whose Color is the system accent (SystemAccentColorDark2/Light3), a framework-supplied key the corpus does not define."
+  "notes": "HyperLinkButton_Partial.cpp looks up ContentPresenter (c_ContentPresenterName) to underline its generated TextBlock; the legacy TextBlockButtonStyle part name Text (:16) is only a fallback for the back-plate override, which is not ported. The pinned Fluent template has no FocusStates group, so ChangeVisualState's PointerFocused (:97), Focused (:101) and Unfocused (:106) resolve to no state. The extractor cannot read this file (the pinned name is HyperLinkButton_Partial.cpp, not HyperlinkButton_Partial.cpp), so the contract was curated by hand. HyperlinkButtonForeground resolves to the AccentTextFillColorPrimaryBrush SolidColorBrush object (the brush itself is corpus-defined), whose Color is the system accent (SystemAccentColorDark2/Light3), a framework-supplied key that stays unresolved without a system settings provider; the Foreground setter therefore sets a brush object and is not listed as unresolved."
 }

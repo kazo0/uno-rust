@@ -2,7 +2,6 @@
   "type": "Microsoft.UI.Xaml.Controls.Slider",
   "style_key": "DefaultSliderStyle",
   "framework_keys": [
-    "SliderTrackValueFill",
     "ContentControlThemeFontFamily"
   ],
   "parts": [
@@ -73,5 +72,5 @@
     }
   ],
   "states": [],
-  "notes": "Parts are the GetTemplateChild literals of OnApplyTemplate (Slider_Partial.cpp:910-934); the Uno Fluent template (uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Slider_themeresources.xaml:400-435) defines all of them, and the TickBars load through range/tick_bar.rs. The FocusVisualWhite*/FocusVisualBlack* parts (:1058-1070) and the Focused/Unfocused (:788-792) and TopHeader/LeftHeader (:820-824, Feature_HeaderPlacement) states are not in the pinned Fluent template. No states are listed: in this suite's provider-less environment the CommonStates storyboards differ only in accent brushes (SliderThumbBackground*, SliderTrackValueFill* resolve through AccentFillColor*Brush to the host-supplied SystemAccentColor*), Disabled first targets the x:DeferLoadStrategy=Lazy HeaderContentPresenter stub, and the FocusEngagementStates animate the (Control.IsTemplateFocusTarget) attached property; the Slider state names and order (ChangeVisualState, :749-830) are asserted in crates/uno-element/tests/range.rs and the Fluent states with a system settings provider in crates/uno-theme-fluent/tests/range_fluent.rs. SliderTrackValueFill is unresolved for the same accent reason."
+  "notes": "Parts are the GetTemplateChild literals of OnApplyTemplate (Slider_Partial.cpp:910-934); the Uno Fluent template (uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Slider_themeresources.xaml:400-435) defines all of them, and the TickBars load through range/tick_bar.rs. The FocusVisualWhite*/FocusVisualBlack* parts (:1058-1070) and the Focused/Unfocused (:788-792) and TopHeader/LeftHeader (:820-824, Feature_HeaderPlacement) states are not in the pinned Fluent template. No states are listed: in this suite's provider-less environment the CommonStates storyboards differ only in accent brushes (SliderThumbBackground*, SliderTrackValueFill* resolve through AccentFillColor*Brush to the host-supplied SystemAccentColor*), Disabled first targets the x:DeferLoadStrategy=Lazy HeaderContentPresenter stub, and the FocusEngagementStates animate the (Control.IsTemplateFocusTarget) attached property; the Slider state names and order (ChangeVisualState, :749-830) are asserted in crates/uno-element/tests/range.rs and the Fluent states with a system settings provider in crates/uno-theme-fluent/tests/range_fluent.rs. SliderTrackValueFill resolves to its SolidColorBrush object in the theme dictionary; only the brush Color (system accent) stays unresolved without a provider."
 }
