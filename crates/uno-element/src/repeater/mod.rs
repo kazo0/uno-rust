@@ -9,6 +9,26 @@
 
 use uno_props::ClassVTable;
 
+pub mod items_repeater;
+pub mod items_source_view;
+pub mod layout;
+pub mod layout_context;
+pub mod repeater_layout_context;
+pub mod view_manager;
+pub mod virtualizing_layout;
+pub mod virtualizing_layout_context;
+
+pub use items_repeater::ItemsRepeater;
+pub use items_source_view::{ItemsSourceView, ItemsSourceViewOverrides};
+pub use layout::{Layout, LayoutOverrides};
+pub use layout_context::{LayoutContext, LayoutContextOverrides};
+pub use virtualizing_layout::{VirtualizingLayout, VirtualizingLayoutOverrides};
+pub use virtualizing_layout_context::{
+    ELEMENT_REALIZATION_FORCE_CREATE, ELEMENT_REALIZATION_NONE,
+    ELEMENT_REALIZATION_SUPPRESS_AUTO_RECYCLE, VirtualizingLayoutContext,
+    VirtualizingLayoutContextOverrides,
+};
+
 /// Every class vtable owned by the repeater family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
     &[]
