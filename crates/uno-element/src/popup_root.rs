@@ -24,6 +24,10 @@
 //! behaviour applies; the overlay rectangle's themed fill is not drawn until theme-resource
 //! lookup is available to Phase 5 code — see
 //! `tracking/deviations/05-19-light-dismiss-overlay-fill.md`.
+//!
+//! **Automation.** While the topmost popup is light dismiss the popup root has a
+//! `PopupRootAutomationPeer` (`popup_root_automation_peer`), the "Light Dismiss" button UIA
+//! clients invoke to close it.
 
 use uno_base::{ObjFlags, Strong};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -49,8 +53,47 @@ pub(crate) static POPUP_ROOT_VTABLE: ClassVTable = ClassVTable {
     base: Some(&UI_ELEMENT_VTABLE),
     create: Some(create_popup_root),
     for_each_child: Some(popup_root_for_each_child),
+    on_create_automation_peer: Some(popup_root_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
+
+mod popup_root_automation_peer;
+
+/// `CPopupRoot::GetTopmostPopupInLightDismissChain` (Popup.cpp:5214-5240): the most recently
+/// opened popup when it, or a popup above it in the tree, is light dismiss
+/// (`CPopup::IsSelfOrAncestorLightDismiss`).
+pub(crate) fn topmost_in_light_dismiss_chain(
+    root: &DependencyObject,
+) -> Option<Strong<DependencyObject>> {
+    let topmost = root
+        .class_data::<PopupRootState, _>(|s| s.open_popups.last().cloned())
+        .flatten()?;
+    let mut current = Some(topmost.clone());
+    while let Some(element) = current {
+        if popup::is_popup(&element) && popup::is_light_dismiss(&element) {
+            return Some(topmost);
+        }
+        current = element.parent();
+    }
+    None
+}
+
+/// `CPopupRoot::CloseTopmostPopup(FocusState::Programmatic, PopupFilter::All)` (Popup.cpp:
+/// 5106-5137), the light-dismiss peer's Invoke: closes the most recently opened popup unless an
+/// associated flyout cancels.
+fn close_topmost_popup(root: &DependencyObject) {
+    let Some(topmost) = root
+        .class_data::<PopupRootState, _>(|s| s.open_popups.last().cloned())
+        .flatten()
+    else {
+        return;
+    };
+    if popup::on_closing(&topmost) {
+        return;
+    }
+    popup::set_focus_state_after_closing(&topmost, FocusState::Programmatic);
+    popup::set_open(&topmost, false);
+}
 
 /// Per-root popup-root state: the open popups in opening order (last = most recent, matching
 /// WinUI's most-recent-at-head list read in reverse).

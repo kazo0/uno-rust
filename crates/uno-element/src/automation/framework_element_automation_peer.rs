@@ -17,11 +17,12 @@
 //! - `GetChildrenCore` (FrameworkElementAutomationPeer_partial.cpp:241-300): for each visual
 //!   child accepted by `ChildIsAcceptable` (:810-831, visible and, for a popup, open) the child's
 //!   peer, or, when it has none, the same walk over the child's children. The walk uses an
-//!   explicit stack (T-07-02). A popup's `Child` is not one of its visual children (it lives under
-//!   the popup root), so the walk does not descend into a `Popup`.
+//!   explicit stack (T-07-02). An open popup has its own peer (`PopupAutomationPeer`); its one
+//!   child is its `Child` (`Popup::GetChildrenCount`), although that element's visual lives under
+//!   the popup root.
 //! - [`window_root_children`] is the window-root entry point (SC5): the same peer-or-descend rule
-//!   over the content root's public root visual, then its popup root (RootVisual.cpp:218 orders
-//!   the public root before the popup root).
+//!   over the content root's public root visual, then the open popups that are not in the live
+//!   tree and the light-dismiss `PopupRootAutomationPeer` (`CUIElement::GetAPPopupChildren`).
 
 use std::cell::RefCell;
 
@@ -187,11 +188,12 @@ fn child_is_acceptable(child: &DependencyObject) -> bool {
         && (!popup::is_popup(child) || popup::is_open(child))
 }
 
-/// The element's visual children as `UIElement::GetChildrenCount`/`GetChild` see them. A popup's
-/// `Child` is parented under the popup root, not the popup.
+/// The element's visual children as `UIElement::GetChildrenCount`/`GetChild` see them. A popup
+/// reports its `Child` (`Popup::GetChildrenCount`/`GetChild`, Popup_Partial.cpp:376-406), open
+/// or not; the popup's own peer gates the walk on `IsOpen` (`ChildIsAcceptable`).
 fn visual_children(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
     if popup::is_popup(element) {
-        return Vec::new();
+        return popup::popup_child(element).into_iter().collect();
     }
     crate::live_tree::children_of(element)
 }
@@ -213,17 +215,39 @@ fn peers_for(roots: Vec<Strong<DependencyObject>>) -> PeerList {
     peers
 }
 
-/// The SC5 window-root entry point: the peers reached from `root`'s public root visual, then
-/// from its popup root (the two `RootVisual` children, RootVisual.cpp:218), each by the
-/// `GetChildrenCore` peer-or-descend rule. [`AutomationPeer::get_children`] continues the walk
-/// below each returned peer.
+/// The SC5 window-root entry point: the peers reached from `root`'s public root visual by the
+/// `GetChildrenCore` peer-or-descend rule (RootVisual.cpp:218 orders the public root first),
+/// then `CUIElement::GetAPPopupChildren` (uielement.cpp:5169-5245): the peer of each open popup
+/// whose logical parent is absent, or neither live nor a popup (`ShouldSkipForAPPopupChildren`,
+/// :5100-5131; a popup in the live tree is reached through the content walk instead), in
+/// opening order, and, when there is one and the topmost popup is in the light-dismiss chain,
+/// the popup root's `PopupRootAutomationPeer` last. [`AutomationPeer::get_children`] continues
+/// the walk below each returned peer.
 pub fn window_root_children(root: &ContentRoot) -> PeerList {
     let mut peers = root
         .root_visual()
         .map(|visual| peers_for(vec![visual]))
         .unwrap_or_default();
-    if let Some(popup_root) = root.state().popup_root() {
-        peers.extend(peers_for(visual_children(&popup_root)));
+    let Some(popup_root) = root.state().popup_root() else {
+        return peers;
+    };
+    let popup_count = peers.len();
+    for open in crate::popup_root::open_popups(root.state()) {
+        let skip = open
+            .parent()
+            .is_some_and(|parent| is_live(&parent) || popup::is_popup(&parent));
+        if !skip
+            && popup::popup_child(&open).is_some()
+            && let Some(peer) = get_or_create_peer(&open)
+        {
+            peers.push(peer);
+        }
+    }
+    if peers.len() > popup_count
+        && crate::popup_root::topmost_in_light_dismiss_chain(&popup_root).is_some()
+        && let Some(peer) = get_or_create_peer(&popup_root)
+    {
+        peers.push(peer);
     }
     peers
 }

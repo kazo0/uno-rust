@@ -80,29 +80,23 @@ fn tracer_window_root_walk_reaches_content_and_popup_peers() {
     let top = window_root_children(&root.content_root());
     assert_eq!(
         top.len(),
-        2,
-        "the outer content peer and the popup child's peer"
+        1,
+        "the outer content peer; a popup in the live tree is not a window-root child \
+         (ShouldSkipForAPPopupChildren)"
     );
-    assert!(
-        owner_of(&top[0]).ptr_eq(&outer),
-        "content first (public root before popup root)"
-    );
-    assert!(
-        owner_of(&top[1]).ptr_eq(&popup_child),
-        "then the open popup's child"
-    );
+    assert!(owner_of(&top[0]).ptr_eq(&outer));
 
     let children = AutomationPeer::get_children(&top[0]).expect("children");
-    assert_eq!(
-        children.len(),
-        1,
-        "the inner element; the popup's child is not under the popup"
-    );
+    assert_eq!(children.len(), 2, "the inner element, then the open popup's peer");
     assert!(owner_of(&children[0]).ptr_eq(&inner));
+    assert!(owner_of(&children[1]).ptr_eq(&popup));
     assert!(
         AutomationPeer::get_parent(&children[0]).is_some_and(|parent| parent.ptr_eq(&top[0])),
         "GetChildren records the UIA parent"
     );
+    let popup_children = AutomationPeer::get_children(&children[1]).expect("popup children");
+    assert_eq!(popup_children.len(), 1, "the popup's Child (Popup::GetChildrenCount)");
+    assert!(owner_of(&popup_children[0]).ptr_eq(&popup_child));
 
     // The peers are the cached ones (PeerFromElement).
     let again = FrameworkElementAutomationPeer::from_element(&outer).expect("peer");
@@ -110,7 +104,8 @@ fn tracer_window_root_walk_reaches_content_and_popup_peers() {
 
     Popup::set_is_open(&popup, false).expect("IsOpen");
     let top = window_root_children(&root.content_root());
-    assert_eq!(top.len(), 1, "a closed popup's child leaves the walk");
+    let children = AutomationPeer::get_children(&top[0]).expect("children");
+    assert_eq!(children.len(), 1, "a closed popup leaves the walk");
 }
 
 #[test]

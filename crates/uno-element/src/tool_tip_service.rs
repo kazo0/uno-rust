@@ -46,6 +46,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED,
     EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERENTERED,
     EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED, PROP_CONTROL_ISENABLED,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_TOOLTIPSERVICE_PLACEMENT, PROP_TOOLTIPSERVICE_PLACEMENTTARGET,
     PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_VISIBILITY,
 };
@@ -584,6 +585,20 @@ extern "C" fn on_owner_lost_focus(
 
 /// Owner `Visibility` / `IsEnabled` changed: a collapsed or disabled owner closes its tooltip
 /// and cancels a pending show (Uno `OnOwnerVisibilityChanged`, ToolTipService.cs:255-264).
+/// `FrameworkElement::NotifyOfDataContextChange` (FrameworkElement_partial.cpp:497-512): the
+/// owner's new `DataContext` is written to its registered tooltip, over a local value or binding.
+extern "C" fn on_owner_data_context_changed(
+    ctx: *mut c_void,
+    _sender: *const DependencyObject,
+    _change: *const PropertyChange,
+) {
+    let Some((owner, tooltip)) = registration_by_id(ctx.addr() as u64) else {
+        return;
+    };
+    let data_context = owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
+    let _ = tooltip.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
+}
+
 extern "C" fn on_owner_property_changed(
     ctx: *mut c_void,
     _sender: *const DependencyObject,
@@ -844,6 +859,9 @@ fn register_tool_tip(owner: &Strong<DependencyObject>, tooltip: &Strong<Dependen
         let token = owner.register_property_changed_callback(index, on_owner_property_changed, ctx);
         callbacks.push((index, token));
     }
+    let index = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    let token = owner.register_property_changed_callback(index, on_owner_data_context_changed, ctx);
+    callbacks.push((index, token));
     if let Some(root_state) = root_state_for_element(owner) {
         ensure_root_handlers(&root_state);
     }

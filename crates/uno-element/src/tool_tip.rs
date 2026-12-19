@@ -26,10 +26,21 @@
 //! remaining side, and finally the preferred side pushed into the constraint. Both paths stay
 //! inside the root bounds (in-window only, D-10).
 //!
-//! **Not built here (D-09):** `TemplateSettings` (the property stays table-only),
-//! `OnApplyTemplate`'s `LayoutRoot` shadow, visual states (`Opened`/`Closed` transitions) and
-//! the automation peer await the control pass (ROADMAP plan 07-09).
+//! **Control pass (07-09).** `PrepareState` (:237-249) gives every tooltip a
+//! `ToolTipTemplateSettings`; WinUI no longer fills its offsets (the open animation is a fade,
+//! :1297-1307), so they stay 0. `OnApplyTemplate` (:413-514) hooks the `Closed` state's
+//! storyboard `Completed` to `ForceFinishClosing` and goes to `Opened`; the first placement of an
+//! open goes to `Closed` then `Opened` with transitions (`PerformPlacement`, :723-770). Closing
+//! goes to `Closed` with transitions and closes the popup at once when there is no `Closed`
+//! state or the template is already in it, else when the storyboard completes
+//! (`ChangeVisualState`, :2105-2158; `ForceFinishClosing`, :2057-2073); `Closed` is raised when the
+//! popup closes. An owner's `DataContext` changes are written to its registered tooltip
+//! (`FrameworkElement::NotifyOfDataContextChange`, FrameworkElement_partial.cpp:497-512, in
+//! `tool_tip_service`). `OnCreateAutomationPeer` returns a `ToolTipAutomationPeer`
+//! (`tool_tip_automation_peer`). The `LayoutRoot` elevation shadow (`OpenPopup`, :629-655) waits
+//! for `ThemeShadow` and the `Translation` facade: `tracking/deviations/07-09-tooltip-layout-root-shadow.md`.
 
+use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -38,7 +49,8 @@ use uno_meta::tables::{
     EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_TOOLTIP_HORIZONTALOFFSET, PROP_TOOLTIP_ISOPEN, PROP_TOOLTIP_PLACEMENT,
-    PROP_TOOLTIP_PLACEMENTRECT, PROP_TOOLTIP_PLACEMENTTARGET, PROP_TOOLTIP_VERTICALOFFSET,
+    PROP_TOOLTIP_PLACEMENTRECT, PROP_TOOLTIP_PLACEMENTTARGET, PROP_TOOLTIP_TEMPLATESETTINGS,
+    PROP_TOOLTIP_VERTICALOFFSET,
     PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_ISTABSTOP, TYPE_TOOLTIP,
 };
 use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs, RoutedEventHandlerFn};
@@ -57,7 +69,13 @@ use crate::content_root::{ContentRootState, root_state_for_element};
 use crate::focus_properties;
 use crate::live_tree;
 use crate::popup::{self, Popup};
+use crate::tool_tip_template_settings::ToolTipTemplateSettings;
 use crate::ui_element::{UIElement, is_ui_element};
+use crate::visual_state::VisualState;
+use crate::visual_state_group::VisualStateGroup;
+use crate::visual_state_manager::{VisualStateManager, find_state};
+
+mod tool_tip_automation_peer;
 
 /// `PlacementMode.Top` (API model enum value 10; `ToolTip::DefaultPlacementMode`).
 pub const PLACEMENT_TOP: i64 = 10;
@@ -107,6 +125,8 @@ pub(crate) static TOOL_TIP_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(tool_tip_measure),
     arrange_override: Some(tool_tip_arrange),
     drain_class_data: Some(tool_tip_drain_class_data),
+    on_apply_template: Some(tool_tip_on_apply_template),
+    on_create_automation_peer: Some(tool_tip_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
@@ -128,7 +148,8 @@ struct ToolTipData {
     placement_override: Option<i64>,
     /// `m_wrTargetOverride`.
     target_override: Option<Weak<DependencyObject>>,
-    /// `m_bClosing`: re-entrancy guard around close.
+    /// `m_bClosing`: going to the `Closed` state; the popup closes when it finishes
+    /// (`ForceFinishClosing`).
     closing: bool,
     /// `m_bIsPopupPositioned`.
     popup_positioned: bool,
@@ -166,7 +187,69 @@ fn create_tool_tip(type_index: TypeIndex) -> Strong<DependencyObject> {
     tooltip.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(ToolTipData::default()));
     });
+    // `ToolTip::PrepareState` (ToolTip_Partial.cpp:237-249).
+    let _ = tooltip.set_value_internal(
+        PropertyIndex(PROP_TOOLTIP_TEMPLATESETTINGS),
+        Value::Object(ToolTipTemplateSettings::create()),
+    );
     tooltip
+}
+
+/// The last handler id, and the tooltips whose template `Closed` storyboard finishes their close.
+type ClosedHooks = (usize, Vec<(usize, Weak<DependencyObject>)>);
+
+thread_local! {
+    /// The tooltips whose template `Closed` storyboard finishes their close: (handler id, tooltip).
+    static CLOSED_HOOKS: std::cell::RefCell<ClosedHooks> =
+        const { std::cell::RefCell::new((0, Vec::new())) };
+}
+
+/// `ToolTip::OnApplyTemplate` (ToolTip_Partial.cpp:413-514): the template root's `Closed` state
+/// storyboard finishes closing when it completes; then the template goes to `Opened`.
+fn tool_tip_on_apply_template(tooltip: &Strong<DependencyObject>) {
+    if let Some(root) = template_child(tooltip)
+        && let Some((_, state)) = find_state(&root, "Closed")
+        && let Some(storyboard) = VisualState::storyboard(&state)
+    {
+        let id = CLOSED_HOOKS.with(|hooks| {
+            let mut hooks = hooks.borrow_mut();
+            hooks.0 += 1;
+            let id = hooks.0;
+            hooks.1.push((id, tooltip.downgrade()));
+            id
+        });
+        uno_anim::register_completed_callback(
+            &storyboard,
+            on_closed_storyboard_completed,
+            std::ptr::without_provenance_mut::<c_void>(id),
+            Some(release_closed_hook),
+        );
+    }
+    VisualStateManager::go_to_state(tooltip, "Opened", false);
+}
+
+extern "C" fn on_closed_storyboard_completed(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let id = ctx.addr();
+    let tooltip = CLOSED_HOOKS.with(|hooks| {
+        hooks
+            .borrow()
+            .1
+            .iter()
+            .find(|(hook, _)| *hook == id)
+            .and_then(|(_, tooltip)| tooltip.upgrade())
+    });
+    if let Some(tooltip) = tooltip {
+        force_finish_closing(&tooltip);
+    }
+}
+
+extern "C" fn release_closed_hook(ctx: *mut c_void) {
+    let id = ctx.addr();
+    CLOSED_HOOKS.with(|hooks| hooks.borrow_mut().1.retain(|(hook, _)| *hook != id));
 }
 
 fn tool_tip_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
@@ -496,9 +579,10 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
     } else {
         with_data(tooltip, |data| data.container.as_ref().and_then(Weak::upgrade)).flatten()
     };
+    // `OnIsOpenChanged` (:330-334): finish a close still playing its `Closed` transition.
+    force_finish_closing(tooltip);
     with_data_mut(tooltip, |data| {
         data.is_open_as_automatic = automatic;
-        data.closing = false;
         data.popup_positioned = false;
         data.suppress_events = false;
     });
@@ -514,23 +598,56 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
         let _ = Popup::set_is_open(popup, true);
     }
     perform_placement_internal(tooltip);
-    with_data_mut(tooltip, |data| data.popup_positioned = true);
+    // `PerformPlacement` (:750-764): the first placement of this open plays Closed -> Opened.
+    let first = with_data_mut(tooltip, |data| !std::mem::replace(&mut data.popup_positioned, true))
+        .unwrap_or(false);
+    if first && is_open(tooltip) {
+        VisualStateManager::go_to_state(tooltip, "Closed", false);
+        VisualStateManager::go_to_state(tooltip, "Opened", true);
+    }
     raise_tool_tip_event(tooltip, EVENT_TOOLTIP_OPENED);
     crate::tool_tip_service::on_tool_tip_opened(tooltip, automatic);
 }
 
-/// `ToolTip::Close` (ToolTip_Partial.cpp:666-694): clears the popup child, closes the popup,
-/// raises `Closed` and clears the automatic state.
+/// `ToolTip::OnIsOpenChanged` close branch (ToolTip_Partial.cpp:378-407) with
+/// `ChangeVisualState` (:2105-2158): clears the placement overrides and automatic state, goes to
+/// `Closed` with transitions and closes the popup now when that state is missing or already
+/// current; otherwise the `Closed` storyboard's `Completed` closes it (`ForceFinishClosing`).
 fn close_tool_tip(tooltip: &Strong<DependencyObject>) {
-    let (popup, was_automatic, suppress) = with_data(tooltip, |data| {
-        (
-            data.popup.clone(),
-            data.is_open_as_automatic,
-            data.suppress_events,
-        )
-    })
-    .unwrap_or((None, false, false));
+    let was_automatic = with_data(tooltip, |data| data.is_open_as_automatic).unwrap_or(false);
+    with_data_mut(tooltip, |data| {
+        data.input_mode = InputMode::None;
+        data.is_open_as_automatic = false;
+        data.placement_override = None;
+        data.target_override = None;
+    });
+    let already_closed = template_child(tooltip)
+        .and_then(|root| find_state(&root, "Closed"))
+        .is_some_and(|(group, state)| {
+            VisualStateGroup::current_state(&group).is_some_and(|current| current.ptr_eq(&state))
+        });
     with_data_mut(tooltip, |data| data.closing = true);
+    let went = VisualStateManager::go_to_state(tooltip, "Closed", true);
+    if !went || already_closed {
+        force_finish_closing(tooltip);
+    }
+    if was_automatic {
+        crate::tool_tip_service::on_automatic_tool_tip_closed(tooltip);
+    }
+    crate::tool_tip_service::on_tool_tip_closed(tooltip);
+}
+
+/// `ToolTip::ForceFinishClosing` (ToolTip_Partial.cpp:2057-2073): when a close is in progress,
+/// `ToolTip::Close` (:666-694) clears the popup child and closes the popup, and the popup's
+/// close raises `Closed` (`OnPopupClosed`, :1945-1969).
+fn force_finish_closing(tooltip: &Strong<DependencyObject>) {
+    let (closing, popup, suppress) = with_data(tooltip, |data| {
+        (data.closing, data.popup.clone(), data.suppress_events)
+    })
+    .unwrap_or((false, None, false));
+    if !closing {
+        return;
+    }
     if let Some(popup) = &popup {
         if popup::popup_child(popup).is_some_and(|child| child.ptr_eq(tooltip)) {
             let _ = Popup::set_child(popup, None);
@@ -540,23 +657,13 @@ fn close_tool_tip(tooltip: &Strong<DependencyObject>) {
         }
     }
     with_data_mut(tooltip, |data| {
-        data.input_mode = InputMode::None;
-        data.is_open_as_automatic = false;
-        data.placement_override = None;
-        data.target_override = None;
         data.popup_positioned = false;
+        data.closing = false;
+        data.suppress_events = false;
     });
     if !suppress {
         raise_tool_tip_event(tooltip, EVENT_TOOLTIP_CLOSED);
     }
-    with_data_mut(tooltip, |data| {
-        data.closing = false;
-        data.suppress_events = false;
-    });
-    if was_automatic {
-        crate::tool_tip_service::on_automatic_tool_tip_closed(tooltip);
-    }
-    crate::tool_tip_service::on_tool_tip_closed(tooltip);
 }
 
 /// The internal popup closed (possibly not through `ToolTip.IsOpen`, e.g. an external

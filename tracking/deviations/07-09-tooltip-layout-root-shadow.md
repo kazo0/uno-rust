@@ -1,0 +1,6 @@
+kind: scope
+files: crates/uno-element/src/tool_tip.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp:629-655
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/ElevationHelper.cpp:25-69
+reason: `ToolTip::OpenPopup` (ToolTip_Partial.cpp:629-655) applies `ApplyElevationEffect` to the template's `LayoutRoot` ContentPresenter: it sets `UIElement.Translation` to a Z depth (32, or 16 in drop-shadow mode) and `UIElement.Shadow` to a new `ThemeShadow` (ElevationHelper.cpp:25-69). The port has neither a `ThemeShadow` class nor the `Translation` facade or a shadow renderer yet (the API model carries `TYPE_THEMESHADOW` and the two properties with no implementation), so `LayoutRoot` is found by name in the contract but receives no elevation; the tooltip draws without its shadow. Everything else in the control pass (TemplateSettings, OnApplyTemplate's Closed-storyboard hook, the Opened/Closed transitions, the automation peer, owner DataContext forwarding) is ported.
+evidence: crates/uno-theme-fluent/tests/contract/ToolTip.json asserts the LayoutRoot ContentPresenter part; `grep -rn "THEMESHADOW\|UIELEMENT_TRANSLATION" crates --include=*.rs` finds only the generated metadata tables.

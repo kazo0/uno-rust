@@ -34,6 +34,9 @@
 //! 2758-2809) and a content root going away closes its popups (`CPopupRoot::
 //! CloseAllPopupsForTreeReset`); both close silently, with no `Closed` raised on an element that
 //! is no longer live.
+//!
+//! **Automation.** `OnCreateAutomationPeer` returns a `PopupAutomationPeer`
+//! (`popup_automation_peer`), which carries the UIA Window pattern for a light-dismiss popup.
 
 use std::rc::Rc;
 
@@ -61,6 +64,8 @@ use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
 use crate::live_tree;
 use crate::ui_element::{UIElement, is_self_or_ancestor, is_ui_element};
 
+mod popup_automation_peer;
+
 pub(crate) static POPUP_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_POPUP),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
@@ -70,6 +75,7 @@ pub(crate) static POPUP_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(popup_for_each_child),
     measure_override: Some(popup_measure),
     arrange_override: Some(popup_arrange),
+    on_create_automation_peer: Some(popup_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 

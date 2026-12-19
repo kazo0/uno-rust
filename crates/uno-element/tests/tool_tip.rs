@@ -1569,3 +1569,504 @@ fn root_input_in_one_window_does_not_close_tooltip_in_another() {
     );
     uninstall();
 }
+
+// ---- 07-09: the ToolTip control pass (ToolTip_Partial.cpp PrepareState :237, OnApplyTemplate
+// :413, PerformPlacement :723, ChangeVisualState :2105, ForceFinishClosing :2057;
+// ToolTipAutomationPeer_Partial.cpp) ----
+
+mod control_pass {
+    use super::*;
+    use uno_anim::{DoubleAnimation, Storyboard};
+    use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+    use uno_element::{
+        Control, ControlTemplate, TemplateContext, TemplateFactory, ToolTipTemplateSettings,
+        VisualState, VisualStateGroup, VisualStateManager,
+    };
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_meta::tables::{
+        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION,
+        PROP_TOOLTIP_TEMPLATESETTINGS, TYPE_TOOLTIP,
+    };
+    use uno_props::StructValue;
+    use uno_types::Duration;
+
+    fn tick_ms(ms: u64) {
+        uno_anim::time_manager::tick(ms * 1_000_000);
+    }
+
+    /// `<ControlTemplate><ContentPresenter x:Name="LayoutRoot">` with an `OpenStates` group whose
+    /// `Closed` state fades LayoutRoot out over 100 ms (the Fluent shape, with a DoubleAnimation in
+    /// place of FadeOutThemeAnimation).
+    fn open_states_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = uno_element::ContentPresenter::create();
+        cx.register_name("LayoutRoot", &root).expect("register LayoutRoot");
+        let group = VisualStateGroup::create_named("OpenStates");
+        let closed = VisualState::create_named("Closed");
+        let opened = VisualState::create_named("Opened");
+        let animation = DoubleAnimation::create();
+        animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_FROM), Value::F64(1.0)).expect("From");
+        animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_TO), Value::F64(0.0)).expect("To");
+        animation
+            .set_value(
+                PropertyIndex(PROP_TIMELINE_DURATION),
+                Value::Struct(StructValue::Duration(Duration::TimeSpan(100 * 10_000))),
+            )
+            .expect("Duration");
+        Storyboard::set_target_name(&animation, "LayoutRoot").expect("TargetName");
+        Storyboard::set_target_property(&animation, "Opacity").expect("TargetProperty");
+        let storyboard = Storyboard::create();
+        Storyboard::add_child(&storyboard, &animation).expect("child");
+        VisualState::set_storyboard(&closed, Some(&storyboard)).expect("Storyboard");
+        VisualStateGroup::add_state(&group, &closed).expect("Closed");
+        VisualStateGroup::add_state(&group, &opened).expect("Opened");
+        VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+        root
+    }
+
+    fn current_state(tooltip: &DependencyObject) -> Option<String> {
+        let root = Control::template_root(tooltip)?;
+        let group = VisualStateManager::visual_state_groups(&root).into_iter().next()?;
+        VisualStateGroup::current_state(&group).and_then(|state| VisualState::name(&state))
+    }
+
+    #[test]
+    fn tool_tip_has_template_settings_with_unfilled_offsets() {
+        let tooltip = ToolTip::create();
+        let Value::Object(settings) =
+            tooltip.get_value(PropertyIndex(PROP_TOOLTIP_TEMPLATESETTINGS))
+        else {
+            panic!("PrepareState gives every ToolTip a ToolTipTemplateSettings");
+        };
+        assert_eq!(ToolTipTemplateSettings::from_horizontal_offset(&settings), 0.0);
+        assert_eq!(ToolTipTemplateSettings::from_vertical_offset(&settings), 0.0);
+        assert!(
+            tooltip
+                .set_value(PropertyIndex(PROP_TOOLTIP_TEMPLATESETTINGS), Value::Null)
+                .is_err(),
+            "TemplateSettings is read-only for app code"
+        );
+    }
+
+    #[test]
+    fn tool_tip_peer_reports_tool_tip_class_and_control_type() {
+        let tooltip = ToolTip::create();
+        let peer = FrameworkElementAutomationPeer::from_element(&tooltip).expect("peer");
+        assert_eq!(AutomationPeer::get_class_name(&peer).as_deref(), Ok("ToolTip"));
+        assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(22));
+    }
+
+    #[test]
+    fn templated_tool_tip_plays_open_states_and_closes_after_the_closed_storyboard() {
+        install_hover(hover_400);
+        reset_events();
+        let root = window(400.0, 300.0);
+        let target = border_owner(&root, 100.0, 100.0, 100.0, 40.0);
+        let tooltip = ToolTip::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_TOOLTIP),
+            TemplateFactory::new(open_states_root),
+        );
+        Control::set_template(&tooltip, Some(&template)).expect("Template");
+        let _ = ContentControl::set_content(&tooltip, Value::Str("tip".into()));
+        ToolTip::set_placement_target(&tooltip, Some(&target)).expect("PlacementTarget");
+        watch_tooltip(&tooltip);
+        tick_ms(0);
+
+        ToolTip::set_is_open(&tooltip, true).expect("open");
+        assert!(
+            Control::get_template_child(&tooltip, "LayoutRoot").is_some(),
+            "opening applies the template"
+        );
+        assert_eq!(current_state(&tooltip).as_deref(), Some("Opened"));
+        assert_eq!(open_popups(&root).len(), 1);
+
+        ToolTip::set_is_open(&tooltip, false).expect("close");
+        assert_eq!(current_state(&tooltip).as_deref(), Some("Closed"));
+        assert_eq!(open_popups(&root).len(), 1, "the popup stays while Closed plays");
+        assert_eq!(closed_count(), 0, "Closed is raised when the popup closes");
+
+        tick_ms(16);
+        tick_ms(200);
+        assert!(open_popups(&root).is_empty(), "the Closed storyboard's Completed closes the popup");
+        assert_eq!(closed_count(), 1);
+
+        // Reopening during a close finishes it first (OnIsOpenChanged :330).
+        ToolTip::set_is_open(&tooltip, true).expect("reopen");
+        ToolTip::set_is_open(&tooltip, false).expect("close again");
+        ToolTip::set_is_open(&tooltip, true).expect("reopen while closing");
+        assert_eq!(closed_count(), 2, "the pending close finished before reopening");
+        assert_eq!(open_popups(&root).len(), 1);
+        assert_eq!(current_state(&tooltip).as_deref(), Some("Opened"));
+        ToolTip::set_is_open(&tooltip, false).expect("close");
+        tick_ms(300);
+        tick_ms(500);
+        uninstall();
+    }
+
+    fn set_data_context(element: &DependencyObject, value: &str) {
+        element
+            .set_value(
+                PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT),
+                Value::Str(value.into()),
+            )
+            .expect("DataContext");
+    }
+
+    #[test]
+    fn owner_data_context_changes_reach_the_registered_tool_tip() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let panel = uno_element::StackPanel::create();
+        let owner = TextBlock::create();
+        support::append_child(&panel, &owner);
+        root.set_content(&panel);
+        root.layout().expect("layout");
+        let tooltip = ToolTip::create();
+        set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("set ToolTip");
+
+        let dc = |object: &DependencyObject| object.get_value(PropertyIndex(
+            uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT,
+        ));
+        set_data_context(&panel, "DataContext1");
+        assert_eq!(dc(&tooltip), Value::Str("DataContext1".into()), "inherited change on the owner");
+        ToolTip::set_is_open(&tooltip, true).expect("open");
+        set_data_context(&panel, "DataContext2");
+        assert_eq!(dc(&tooltip), Value::Str("DataContext2".into()), "while open");
+        ToolTip::set_is_open(&tooltip, false).expect("close");
+        assert_eq!(dc(&tooltip), Value::Str("DataContext2".into()), "kept after close");
+        uninstall();
+    }
+}
+
+// ---- 07-09: Uno Given_ToolTip rows that needed the ToolTip control pass, under their mapped
+// names (uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToolTip.cs) ----
+
+mod given_tool_tip_control_pass {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use uno_binding::{Binding, set_binding};
+    use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
+    use uno_element::{Button, Image, ItemCollection, ItemsControl, StackPanel};
+    use uno_gfx::DrawingFactory;
+    use uno_gfx_skia::SkiaDrawingFactory;
+    use uno_imaging::{
+        AssetLoader, BitmapImage, LoadError, complete_load, install_asset_loader,
+        install_image_decoder,
+    };
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_IMAGE_SOURCE, PROP_TEXTBLOCK_TEXT,
+    };
+
+    fn dc(object: &DependencyObject) -> Value {
+        object.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT))
+    }
+
+    fn set_dc(object: &DependencyObject, value: &str) {
+        object
+            .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), Value::Str(value.into()))
+            .expect("DataContext");
+    }
+
+    fn s(value: &str) -> Value {
+        Value::Str(value.into())
+    }
+
+    fn button(content: &str) -> Strong<DependencyObject> {
+        let button = Button::create();
+        let _ = ContentControl::set_content(&button, s(content));
+        button
+    }
+
+    fn text_of(block: &DependencyObject) -> Value {
+        block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT))
+    }
+
+    fn load(root: &support::TestRoot, content: &Strong<DependencyObject>) {
+        root.set_content(content);
+        root.layout().expect("layout");
+    }
+
+    #[test]
+    fn when_data_context_set_on_tool_tip_owner() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let text_block = TextBlock::create();
+        let sut = ToolTip::create();
+        set_tool_tip(&text_block, Value::Object(sut.clone())).expect("SetToolTip");
+        let stack_panel = StackPanel::create();
+        support::append_child(&stack_panel, &text_block);
+        load(&root, &stack_panel);
+
+        set_dc(&stack_panel, "DataContext1");
+        assert_eq!(dc(&text_block), s("DataContext1"));
+        assert_eq!(dc(&sut), s("DataContext1"));
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        set_dc(&stack_panel, "DataContext2");
+        root.layout().expect("layout");
+        assert_eq!(dc(&text_block), s("DataContext2"));
+        assert_eq!(dc(&sut), s("DataContext2"));
+        ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
+
+    #[test]
+    fn when_closed_then_data_context_kept() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = button("owner");
+        let content = TextBlock::create();
+        set_binding(&content, PropertyIndex(PROP_TEXTBLOCK_TEXT), &Binding::create());
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, Value::Object(content.clone()));
+        set_tool_tip(&owner, Value::Object(sut.clone())).expect("SetToolTip");
+        load(&root, &owner);
+        set_dc(&owner, "VM1");
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        root.layout().expect("layout");
+        assert_eq!(text_of(&content), s("VM1"), "the content received the DataContext");
+        assert_eq!(dc(&sut), s("VM1"));
+
+        ToolTip::set_is_open(&sut, false).expect("close");
+        root.layout().expect("layout");
+        assert_eq!(dc(&sut), s("VM1"), "The DataContext was lost on close.");
+        assert_eq!(text_of(&content), s("VM1"), "The content lost the DataContext on close.");
+
+        set_dc(&owner, "VM2");
+        assert_eq!(dc(&sut), s("VM2"));
+
+        ToolTip::set_is_open(&sut, true).expect("reopen");
+        root.layout().expect("layout");
+        set_dc(&owner, "VM3");
+        assert_eq!(text_of(&content), s("VM3"), "second open");
+        assert_eq!(dc(&sut), s("VM3"));
+
+        ToolTip::set_is_open(&sut, false).expect("close");
+        assert_eq!(dc(&sut), s("VM3"), "The DataContext was lost on the second close.");
+        assert_eq!(text_of(&content), s("VM3"), "The content lost the DataContext on the second close.");
+        uninstall();
+    }
+
+    #[test]
+    fn when_placement_target_then_data_context_from_owner() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = button("owner");
+        set_dc(&owner, "Owner");
+        let target = button("target");
+        set_dc(&target, "Target");
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, s("tooltip"));
+        uno_element::tool_tip_service::set_placement_target(&owner, Some(&target))
+            .expect("PlacementTarget");
+        set_tool_tip(&owner, Value::Object(sut.clone())).expect("SetToolTip");
+        let panel = StackPanel::create();
+        support::append_child(&panel, &owner);
+        support::append_child(&panel, &target);
+        load(&root, &panel);
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        assert_eq!(dc(&sut), s("Owner"));
+        set_dc(&owner, "Owner2");
+        assert_eq!(dc(&sut), s("Owner2"));
+        set_dc(&target, "Target2");
+        assert_eq!(dc(&sut), s("Owner2"), "The placement target only positions the tooltip.");
+        ToolTip::set_is_open(&sut, false).expect("close");
+        assert_eq!(dc(&sut), s("Owner2"));
+        uninstall();
+    }
+
+    #[test]
+    fn when_moved_to_another_owner_while_open_then_former_owner_not_followed() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let first = button("first");
+        set_dc(&first, "First");
+        let second = button("second");
+        set_dc(&second, "Second");
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, s("tooltip"));
+        set_tool_tip(&first, Value::Object(sut.clone())).expect("SetToolTip first");
+        let panel = StackPanel::create();
+        support::append_child(&panel, &first);
+        support::append_child(&panel, &second);
+        load(&root, &panel);
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        assert_eq!(dc(&sut), s("First"));
+        set_tool_tip(&second, Value::Object(sut.clone())).expect("SetToolTip second");
+        ToolTip::set_is_open(&sut, false).expect("close");
+        set_tool_tip(&first, Value::Null).expect("clear first");
+        set_dc(&first, "First2");
+        assert_ne!(
+            dc(&sut),
+            s("First2"),
+            "The tooltip still follows an element it is no longer set on."
+        );
+        uninstall();
+    }
+
+    #[test]
+    fn when_local_data_context_cleared_after_close_then_not_kept() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = button("owner");
+        set_dc(&owner, "Owner");
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, s("tooltip"));
+        set_tool_tip(&owner, Value::Object(sut.clone())).expect("SetToolTip");
+        load(&root, &owner);
+        set_dc(&sut, "Local");
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        assert_eq!(dc(&sut), s("Local"));
+        ToolTip::set_is_open(&sut, false).expect("close");
+        assert!(sut.parent().is_none(), "The popup kept the closed tooltip.");
+        assert_eq!(dc(&sut), s("Local"));
+
+        sut.clear_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)).expect("ClearValue");
+        assert_ne!(dc(&sut), s("Local"), "The tooltip's own DataContext outlived it.");
+        set_dc(&owner, "Owner2");
+        assert_eq!(dc(&sut), s("Owner2"));
+        uninstall();
+    }
+
+    #[test]
+    fn when_content_realizes_on_load_then_measured_on_first_open() {
+        install_hover(hover_400);
+        support::install_committed_fonts();
+        let root = window(400.0, 300.0);
+        let items = ItemsControl::create();
+        let source = ItemCollection::create();
+        ItemCollection::append(&source, s("first error"));
+        ItemCollection::append(&source, s("second error"));
+        ItemsControl::set_items_source(&items, Value::Object(source)).expect("ItemsSource");
+        let owner = button("owner");
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, Value::Object(items.clone()));
+        set_tool_tip(&owner, Value::Object(sut.clone())).expect("SetToolTip");
+        load(&root, &owner);
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        root.layout().expect("layout");
+        let size = UIElement::render_size(&items);
+        assert!(
+            size.width > 0.0 && size.height > 0.0,
+            "The tooltip content was never measured on its first open."
+        );
+        ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
+
+    // ---- When_Image_Source_Loads_While_Open: the image.rs deferred package loader ----
+
+    type Completion = (u64, Result<Arc<[u8]>, LoadError>);
+
+    thread_local! {
+        static COMPLETIONS: RefCell<Vec<Completion>> = const { RefCell::new(Vec::new()) };
+        static IMAGE_LOG: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn package_root() -> PathBuf {
+        support::repo_root().join("tests/assets/package")
+    }
+
+    extern "C" fn deferred_loader(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
+        let Some(path) = uno_imaging::request_path(request_id) else {
+            return;
+        };
+        let result = match std::fs::read(package_root().join(path.as_str())) {
+            Ok(bytes) => Ok(Arc::from(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
+            Err(error) => Err(LoadError::Io(error.to_string())),
+        };
+        COMPLETIONS.with(|completions| completions.borrow_mut().push((request_id, result)));
+        let queue = DispatcherQueue::get_for_current_thread().expect("test dispatcher");
+        queue.try_enqueue(DispatcherQueuePriority::Normal, complete_deferred, std::ptr::null_mut());
+    }
+
+    extern "C" fn complete_deferred(_ctx: *mut c_void) {
+        let completed = COMPLETIONS.with(|completions| std::mem::take(&mut *completions.borrow_mut()));
+        for (request_id, result) in completed {
+            complete_load(request_id, result);
+        }
+    }
+
+    extern "C" fn image_opened(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        IMAGE_LOG.with(|log| log.borrow_mut().push("opened"));
+    }
+
+    extern "C" fn image_failed(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        IMAGE_LOG.with(|log| log.borrow_mut().push("failed"));
+    }
+
+    fn take_image_log() -> Vec<&'static str> {
+        IMAGE_LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+    }
+
+    fn settle(root: &support::TestRoot) {
+        root.layout().expect("layout");
+        for _ in 0..256 {
+            if !root.has_posted_work() {
+                break;
+            }
+            root.pump();
+            root.layout().expect("layout");
+        }
+    }
+
+    fn set_source(image: &DependencyObject, uri: &str) {
+        let source = BitmapImage::create();
+        BitmapImage::set_uri_source_from_string(&source, Some(uri));
+        image
+            .set_value(PropertyIndex(PROP_IMAGE_SOURCE), Value::Object(source))
+            .expect("Source");
+    }
+
+    /// Upstream's second asset (`StoreLogo.png`) is not in the test package; `square100.png`
+    /// stands in for it.
+    #[test]
+    fn when_image_source_loads_while_open() {
+        install_hover(hover_400);
+        let factory = SkiaDrawingFactory::load_default().expect("libSkiaSharp loads");
+        install_image_decoder(factory.create_image_decoder());
+        install_asset_loader(AssetLoader::new(std::ptr::null_mut(), deferred_loader));
+        take_image_log();
+        let root = window(400.0, 300.0);
+        let owner = button("owner");
+        let image = Image::create();
+        support::set_f64(&image, PROP_FRAMEWORKELEMENT_WIDTH, 180.0);
+        support::set_f64(&image, PROP_FRAMEWORKELEMENT_HEIGHT, 120.0);
+        UIElement::add_handler(&image, Image::IMAGE_OPENED, image_opened, std::ptr::null_mut(), None, false);
+        UIElement::add_handler(&image, Image::IMAGE_FAILED, image_failed, std::ptr::null_mut(), None, false);
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, Value::Object(image.clone()));
+        set_tool_tip(&owner, Value::Object(sut.clone())).expect("SetToolTip");
+        load(&root, &owner);
+
+        ToolTip::set_is_open(&sut, true).expect("open");
+        settle(&root);
+        set_source(&image, "ms-appx:///Assets/my500x200.jpg");
+        settle(&root);
+        assert_eq!(take_image_log(), vec!["opened"], "The image did not open while the tooltip was showing.");
+        let size = UIElement::render_size(&image);
+        assert!(size.width > 0.0 && size.height > 0.0, "The image was not laid out with its bitmap.");
+
+        ToolTip::set_is_open(&sut, false).expect("close");
+        settle(&root);
+        ToolTip::set_is_open(&sut, true).expect("reopen");
+        settle(&root);
+        set_source(&image, "ms-appx:///Assets/square100.png");
+        settle(&root);
+        assert_eq!(
+            take_image_log(),
+            vec!["opened"],
+            "The image did not open while the reopened tooltip was showing."
+        );
+        ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
+}
