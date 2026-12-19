@@ -521,37 +521,43 @@ match result {
 
 **If this table is not empty:** A1, A2, A3 and A5 need confirmation during planning/execution before their decisions are treated as locked; A4 and A6 are design/phase-order dependencies.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **How should a compiled page be constructed and initialized under `Frame::navigate`?**
    - What we know: `Frame` calls `activate_type(key)`; `create_foreign` for `TYPE_PAGE` calls `create_page_with(type_index, vtable)`; `on_created` runs in `DependencyObject::with_type` and does not chain; `framework_element_created` is private.
    - What's unclear: whether the phase adds a public page initializer hook to `uno-element`, changes `find_on_created` to chain (a broader behavior change), or wraps activation in the catalog page registry.
    - Recommendation: 09-01/09-02 decide and record it; prefer a narrow public `Page`/`uno-element` initializer or catalog wrapper over changing `find_on_created` semantics globally.
+   - **RESOLVED (09-02 Task 1):** additive `PageOverrides::initialize_component` hook called once by `create_page_with` after `PageData` and the namescope exist; `on_created` untouched, `find_on_created` unchanged.
 
 2. **What is the exact `x:Phase` runtime mapping in the items machinery?**
    - What we know: WinUI parses `x:Phase` as an integer (default 0, ascending) `[CITED: PhaseAssignment.cs:19-39]`; the items machinery (Phase 7) realizes containers.
    - What's unclear: whether Phase 7's items machinery exposes a phased-realization hook or whether the compiler's generated item template evaluates phases itself on realize.
    - Recommendation: inspect `crates/uno-element/src/items_*`/`repeater` in 09-05; if no hook exists, add a minimal additive hook or evaluate phases at realize time and document.
+   - **RESOLVED (09-13):** the generated template component implements the existing `repeater::DataTemplateComponent` (ItemsRepeater `Phaser`) and also observes the template root's DataContext for non-phasing hosts (ContentPresenter, ListViewBase), mirroring WinUI's generated `DataContextChangedHandler`/`ProcessBindings`; no new `uno-element` hook. ListViewBase container phasing is not ported (deviation in 09-13).
 
 3. **What is the exact opt-out directive syntax and coverage-report format (D-13)?**
    - What we know: CONTEXT suggests an `x:Compile="false"`-style attribute; the parser currently retains only known `DirectiveKind` values and would report `x:Compile` as an unknown attribute unless added.
    - What's unclear: whether to add a new `DirectiveKind` (e.g. `Compile`) or an attribute in the presentation namespace; report location/format.
    - Recommendation: add a `DirectiveKind::Compile` (or a recognized attribute) in 09-01/09-04, record opted-out pages in a checked-in coverage report (e.g. `tracking/deviations/09-*.md` + a machine-readable list beside the generated output), and fail if an opted-out page has an uncompilable construct without the directive.
+   - **RESOLVED (09-11 Task 1):** `xamlc:Compile="False"` in namespace `urn:uno-rust:xamlc` (declared `mc:Ignorable`) maps to `DirectiveKind::Compile`; every output directory carries a drift-checked `xamlc-coverage.json` (mode, profile, conditional branches per page).
 
 4. **What is the exact generated-file layout under `apps/catalog` and `crates/uno-xamlc`?**
    - What we know: D-01/D-03 leave layout to discretion; `api-gen` writes `crates/uno-meta/src/generated.rs` and `bindings/c/uno.h`.
    - What's unclear: whether generated pages live in `apps/catalog/src/generated/` as modules per page or one file; how the `compiled` feature swaps the page table.
    - Recommendation: one module per page or one `generated/pages.rs` + per-page files, with a `generated/mod.rs` exposing `register_all()` and `page_type(name)`; the `compiled` feature in `apps/catalog/Cargo.toml` gates `mod generated;` and the registry swap.
+   - **RESOLVED (09-02 context, 09-15 Task 1):** each job's output directory holds `mod.rs` (`register_all()`), `helpers.rs` and one module per page; fixtures under `crates/uno-xamlc/tests/generated/<area>/`, the catalog under `apps/catalog/src/generated/` behind the `compiled` feature.
 
 5. **Which Uno/WinUI tests are ported for the compiler and `x:Bind`?**
    - What we know: Uno `XamlGenerationTests/` (134 files), `Given_XBindParser.cs`, `Given_xBindPathParser.cs`, `XamlCodeGeneratorTests/`; WinUI `BindAssignment`/`PhaseAssignment`/`BindStatus` rules.
    - What's unclear: which tests are unit-level (can port directly to Rust compiler tests) versus generated-code snapshot tests requiring a C# build.
    - Recommendation: port the parser/path tests and construct-level generator tests as Rust `uno-xamlc` tests; record the rest in `tracking/upstream-tests` with dispositions and reasons.
+   - **RESOLVED (09-05 Task 2, 09-11 Task 3, plus the row-porting plans 09-01, 09-04, 09-08, 09-09, 09-10, 09-13, 09-14):** `Given_XBindParser.cs`, `Given_xBindPathParser.cs` and `Given_Parser.Errors.cs` are tracked and ported where they apply to a Rust emitter (`n/a:<reason>` for C#-only cases); all 112 `awaiting:phase9` rows are assigned to a plan.
 
 6. **Does the size report need per-unit rodata attribution, and how is it measured?**
    - What we know: D-10 says per-unit rodata bytes and totals in a checked-in JSON record; the Phase 1 baseline conventions are in `baseline/results.json` / `stress-07.json`; `cargo xtask size` measures the `hello` binary against `size-budget.toml`.
    - What's unclear: whether per-unit bytes come from linker map/symbol sizes, `cargo-bloat`, or a generated table's `.rodata` size measured by `size`/`objdump` per build.
    - Recommendation: build the same app twice (whole-theme vs by-use) and measure the binary + the embedded theme table's symbol/rodata size; record per-unit sizes from the compiler's unit table plus binary totals; test asserts by-use < whole-theme. No published claim (D-10).
+   - **RESOLVED (09-15 Task 3, with 09-03 Task 2):** per-unit `rodata_bytes`/`text_bytes` are measured from a linker map (MSVC `/MAP`, GNU `-Map`) by the unit's symbol path, with each unit's literal data in one named per-unit static; unattributed read-only bytes are reported per build; binary totals from the two `dist` builds; corpus-XAML absence is checked in both binaries.
 
 ## Environment Availability
 
