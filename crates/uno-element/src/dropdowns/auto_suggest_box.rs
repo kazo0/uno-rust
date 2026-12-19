@@ -108,6 +108,9 @@ struct AutoSuggestBoxData {
     user_input: String,
     /// `m_ignoreSelectionChanges`: ignore suggestion-list selection changes while syncing.
     ignore_selection_changes: bool,
+    /// `m_suppressSuggestionListVisibility`: a popup close moving focus back into the control
+    /// must not reopen the list from `GotFocus` (AutoSuggestBox_Partial.cpp:400, :951).
+    suppress_suggestion_list_visibility: bool,
 }
 
 static AUTO_SUGGEST_BOX_OVERRIDES: ItemsControlOverrides = ItemsControlOverrides {
@@ -379,7 +382,7 @@ fn on_apply_template(control: &Strong<DependencyObject>) {
         }
     }
     layout_popup(control);
-    update_suggestion_list(control);
+    mirror_suggestions(control);
 }
 
 /// Mirrors the AutoSuggestBox properties the Fluent template binds to the embedded TextBox.
@@ -467,7 +470,15 @@ extern "C" fn on_text_box_text_changed(
         with_data_mut(&control, |data| data.user_input = new_text.clone());
     }
 
-    update_suggestion_list(&control);
+    mirror_suggestions(&control);
+    if reason == AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT {
+        update_suggestion_list_visibility(&control);
+    } else if suggestion_count(&control) == 0 && is_suggestion_list_open(&control) {
+        let _ = control.set_value(
+            PropertyIndex(PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
+            Value::Bool(false),
+        );
+    }
 
     let mut event_args = RoutedEventArgs::new();
     event_args.set_original_source(Some(control.clone()));
@@ -519,38 +530,57 @@ fn auto_suggest_box_property_changed(object: &DependencyObject, change: &Propert
     }
 }
 
-/// `UpdateSuggestionList` (Uno AutoSuggestBox.cs:139-171): mirror the Items into the
-/// suggestion list, close when empty, open when the TextBox is focused, and re-lay the popup.
-fn update_suggestion_list(control: &Strong<DependencyObject>) {
+fn suggestion_count(control: &DependencyObject) -> usize {
+    ItemCollection::size(&ItemsControl::items(control)) as usize
+}
+
+/// `UpdateSuggestionListItemsSource`: mirror the Items into the suggestion list.
+fn mirror_suggestions(control: &Strong<DependencyObject>) -> usize {
     let Some(list) = suggestions_list(control) else {
-        return;
+        return suggestion_count(control);
     };
     let items = ItemsControl::items(control);
     let values: Vec<Value> = (0..ItemCollection::size(&items))
         .filter_map(|index| ItemCollection::get_at(&items, index).ok())
         .collect();
     let count = values.len();
-    ItemCollection::replace_all(&ItemsControl::items(&list), values);
-    if count == 0 {
-        if is_suggestion_list_open(control) {
-            let _ = control.set_value(
-                PropertyIndex(PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
-                Value::Bool(false),
-            );
-        }
-    } else if text_box_is_focused(control) && !is_suggestion_list_open(control) {
-        let _ = control.set_value(
-            PropertyIndex(PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
-            Value::Bool(true),
-        );
+    let list_items = ItemsControl::items(&list);
+    let current: Vec<Value> = (0..ItemCollection::size(&list_items))
+        .filter_map(|index| ItemCollection::get_at(&list_items, index).ok())
+        .collect();
+    if current != values {
+        ItemCollection::replace_all(&list_items, values);
     }
     layout_popup(control);
+    count
+}
+
+/// `UpdateSuggestionListVisibility` (AutoSuggestBox_Partial.cpp:1283-1317): the list is open
+/// while there are items and `MaxSuggestionListHeight` is positive. Callers gate on the TextBox
+/// being focused (UserInput typing, an items change while focused, GotFocus with text).
+fn update_suggestion_list_visibility(control: &Strong<DependencyObject>) {
+    let open = suggestion_count(control) > 0 && max_suggestion_list_height(control) > 0.0;
+    if open != is_suggestion_list_open(control) {
+        let _ = control.set_value(
+            PropertyIndex(PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
+            Value::Bool(open),
+        );
+    }
 }
 
 /// `AutoSuggestBox::OnItemsChanged` (AutoSuggestBox_Partial.cpp:1500-1563): the suggestion
-/// list follows the items and announces a layout invalidation to automation clients.
+/// list follows the items, visibility updates while the TextBox is focused, and the list
+/// announces a layout invalidation to automation clients.
 fn on_items_changed(control: &Strong<DependencyObject>, _change: uno_props::CollectionChange, _index: u32) {
-    update_suggestion_list(control);
+    mirror_suggestions(control);
+    if text_box_is_focused(control) {
+        update_suggestion_list_visibility(control);
+    } else if suggestion_count(control) == 0 && is_suggestion_list_open(control) {
+        let _ = control.set_value(
+            PropertyIndex(PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
+            Value::Bool(false),
+        );
+    }
     raise_suggestions_layout_invalidated(control);
 }
 
@@ -584,11 +614,16 @@ fn layout_popup(control: &DependencyObject) {
         return;
     };
     let width = UIElement::render_size(control).width as f64;
-    if width > 0.0 {
+    if width > 0.0
+        && container.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)) != Value::F64(width)
+    {
         let _ = container.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(width));
     }
     let max_height = max_suggestion_list_height(control);
-    if max_height.is_finite() && max_height > 0.0 {
+    if max_height.is_finite()
+        && max_height > 0.0
+        && container.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MAXHEIGHT)) != Value::F64(max_height)
+    {
         let _ = container.set_value(
             PropertyIndex(PROP_FRAMEWORKELEMENT_MAXHEIGHT),
             Value::F64(max_height),
@@ -623,6 +658,7 @@ fn on_is_suggestion_list_open_changed(control: &Strong<DependencyObject>, open: 
             let _ = UIElement::focus(&embedded, FocusState::Programmatic);
         }
     } else {
+        with_data_mut(control, |data| data.suppress_suggestion_list_visibility = true);
         if popup::is_open(&popup_part) {
             popup::set_open(&popup_part, false);
         }
@@ -678,8 +714,18 @@ extern "C" fn on_got_focus(_ctx: *mut c_void, sender: &DependencyObject, _args: 
     let Some(control) = Weak::from_ref(sender).upgrade() else {
         return;
     };
-    if text_box_is_focused(&control) {
-        update_suggestion_list(&control);
+    let suppressed = with_data_mut(&control, |data| {
+        std::mem::replace(&mut data.suppress_suggestion_list_visibility, false)
+    })
+    .unwrap_or(false);
+    if suppressed {
+        return;
+    }
+    if text_box_is_focused(&control)
+        && text_box(&control).is_some_and(|embedded| !TextBox::text(&embedded).is_empty())
+    {
+        mirror_suggestions(&control);
+        update_suggestion_list_visibility(&control);
     }
 }
 
@@ -832,7 +878,9 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
                 PropertyIndex(PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN),
                 Value::Bool(false),
             );
-            if let Some(embedded) = text_box(&control) {
+            if let Some(embedded) = text_box(&control)
+                && !text_box_is_focused(&control)
+            {
                 let _ = UIElement::focus(&embedded, FocusState::Keyboard);
             }
             args.set_handled(true);
@@ -898,62 +946,10 @@ fn get_container_for_item(_control: &Strong<DependencyObject>) -> Strong<Depende
     ListViewItem::create()
 }
 
-/// `Microsoft.UI.Xaml.Controls.AutoSuggestBoxTextChangedEventArgs` payload: the reason and the
-/// text at the time of the change (`CheckCurrent`).
-#[derive(Clone)]
-pub struct AutoSuggestBoxTextChangedEventArgs {
-    reason: i64,
-    original_text: String,
-    owner: Option<Weak<DependencyObject>>,
-}
-
-impl AutoSuggestBoxTextChangedEventArgs {
-    /// `AutoSuggestBoxTextChangedEventArgs.Reason`.
-    pub fn reason(&self) -> i64 {
-        self.reason
-    }
-
-    /// `AutoSuggestBoxTextChangedEventArgs.CheckCurrent`: whether `Text` is still the text this
-    /// event reported.
-    pub fn check_current(&self) -> bool {
-        self.owner
-            .as_ref()
-            .and_then(Weak::upgrade)
-            .is_some_and(|owner| text(&owner) == self.original_text)
-    }
-}
-
-/// `Microsoft.UI.Xaml.Controls.AutoSuggestBoxQuerySubmittedEventArgs` payload.
-#[derive(Clone)]
-pub struct AutoSuggestBoxQuerySubmittedEventArgs {
-    chosen_suggestion: Value,
-    query_text: String,
-}
-
-impl AutoSuggestBoxQuerySubmittedEventArgs {
-    /// `AutoSuggestBoxQuerySubmittedEventArgs.ChosenSuggestion` (`Null` when text was submitted).
-    pub fn chosen_suggestion(&self) -> Value {
-        self.chosen_suggestion.clone()
-    }
-
-    /// `AutoSuggestBoxQuerySubmittedEventArgs.QueryText`.
-    pub fn query_text(&self) -> &str {
-        &self.query_text
-    }
-}
-
-/// `Microsoft.UI.Xaml.Controls.AutoSuggestBoxSuggestionChosenEventArgs` payload.
-#[derive(Clone)]
-pub struct AutoSuggestBoxSuggestionChosenEventArgs {
-    selected_item: Value,
-}
-
-impl AutoSuggestBoxSuggestionChosenEventArgs {
-    /// `AutoSuggestBoxSuggestionChosenEventArgs.SelectedItem`.
-    pub fn selected_item(&self) -> Value {
-        self.selected_item.clone()
-    }
-}
+pub use crate::dropdowns::auto_suggest_box_event_args::{
+    AutoSuggestBoxQuerySubmittedEventArgs, AutoSuggestBoxSuggestionChosenEventArgs,
+    AutoSuggestBoxTextChangedEventArgs,
+};
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.AutoSuggestBox`; instances are
 /// `Strong<DependencyObject>`.

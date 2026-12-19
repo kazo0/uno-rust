@@ -1,0 +1,120 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_AutoSuggestBox.cs",
+  "blob": "0d4fbb773045c331d886bc655d056ae41d081a93",
+  "tests": [
+    {
+      "name": "When_ArrowKeys_Handled",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Choose_Selection",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Enter_Escape_Handled",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ItemsSource_Changes_Then_SuggestionsList_Raises_LayoutInvalidated",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Keyboard_Handled",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Keyboard_Navigation_Scrolls_SuggestionsList",
+      "disposition": "n/a:asserts keyboard navigation scrolls the suggestion list's ScrollViewer into view; the port's ListView does not call ScrollIntoView/BringIntoView on navigation"
+    },
+    {
+      "name": "When_Loaded_Unloaded",
+      "disposition": "n/a:the headless TestRoot has no unload/reload path (it attaches the root visual once; Loaded/Unloaded swap is not driven)"
+    },
+    {
+      "name": "When_Popup_Above",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Popup_Above_AutoSuggestBox_And_SuggestionsList_changes",
+      "disposition": "n/a:the open popup is not re-positioned when the suggestion list's item count changes (placement is computed when the popup opens)"
+    },
+    {
+      "name": "When_Popup_Above_With_Header_Should_Overlap_Header",
+      "disposition": "n/a:the port's popup placement comes from the Phase 5 placement target and does not subtract the embedded TextBox's header height when flipping above"
+    },
+    {
+      "name": "When_Popup_Below",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Selecting_Suggest_With_UpDown_Key",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Size_Changes_SuggestionsList_Size_Also_Changes",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Submitting_After_Typing_Text",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SuggestionChosen_TextBox_Moves_To_The_End",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SymbolIcon_Verify_Size",
+      "disposition": "n/a:asserts a 12px SymbolIcon glyph TextBlock inside the Fluent template; the port does not port QueryIcon/IconElement glyph rendering"
+    },
+    {
+      "name": "When_Text_Changed_And_Focused_Should_Open_Suggestion_List",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_And_Not_Focused_Should_Not_Open_Suggestion_List",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_Programmatic",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_Sequence",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_Should_Reflect_In_DataTemplate_TextBox",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_SuggestionChosen",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_UserInput",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Text_Changed_UserInput_Skia",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Typing_Should_Keep_Focus",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_UserInput_Paste",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_UserInput_Undo_Redo",
+      "disposition": "n/a:the port's TextBox does not implement undo/redo (08-04 module header)"
+    },
+    {
+      "name": "When_Using_Custom_ItemContainerStyle",
+      "disposition": "ported"
+    }
+  ]
+}
