@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xa6c60f2e1480b6bc;
+pub const API_FINGERPRINT: u64 = 0xc52c22bde5efa940;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -5970,6 +5970,21 @@ pub const TYPE_UISETTINGS: u32 = 1003;
 pub const PROP_UISETTINGS_ANIMATIONSENABLED: u32 = 4859;
 pub const PROP_UISETTINGS_TEXTSCALEFACTOR: u32 = 4860;
 pub const METHOD_UISETTINGS_GETCOLORVALUE: u32 = 4861;
+pub const TYPE_ITEMSREPEATER: u32 = 1004;
+pub const PROP_ITEMSREPEATER_BACKGROUND: u32 = 4862;
+pub const PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH: u32 = 4863;
+pub const PROP_ITEMSREPEATER_ITEMTEMPLATE: u32 = 4864;
+pub const PROP_ITEMSREPEATER_ITEMTRANSITIONPROVIDER: u32 = 4865;
+pub const PROP_ITEMSREPEATER_ITEMSSOURCE: u32 = 4866;
+pub const PROP_ITEMSREPEATER_ITEMSSOURCEVIEW: u32 = 4867;
+pub const PROP_ITEMSREPEATER_LAYOUT: u32 = 4868;
+pub const PROP_ITEMSREPEATER_VERTICALCACHELENGTH: u32 = 4869;
+pub const EVENT_ITEMSREPEATER_ELEMENTCLEARING: u32 = 4870;
+pub const EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED: u32 = 4871;
+pub const EVENT_ITEMSREPEATER_ELEMENTPREPARED: u32 = 4872;
+pub const METHOD_ITEMSREPEATER_GETELEMENTINDEX: u32 = 4873;
+pub const METHOD_ITEMSREPEATER_GETORCREATEELEMENT: u32 = 4874;
+pub const METHOD_ITEMSREPEATER_TRYGETELEMENT: u32 = 4875;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -27166,6 +27181,34 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1004,
+        name: "Microsoft.UI.Xaml.Controls.ItemsRepeater",
+        base: 16,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4862, name: "Background", value_kind: 7, value_type: 767, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4863, name: "HorizontalCacheLength", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4864, name: "ItemTemplate", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4865, name: "ItemTransitionProvider", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4866, name: "ItemsSource", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4867, name: "ItemsSourceView", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4868, name: "Layout", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4869, name: "VerticalCacheLength", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 4870, name: "ElementClearing", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 4871, name: "ElementIndexChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 4872, name: "ElementPrepared", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+        ],
+        methods: &[MemberInfo { id: 4873, name: "GetElementIndex" }, MemberInfo { id: 4874, name: "GetOrCreateElement" }, MemberInfo { id: 4875, name: "TryGetElement" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -27508,6 +27551,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.ItemsControl", 8),
     ("Microsoft.UI.Xaml.Controls.ItemsPanelTemplate", 321),
     ("Microsoft.UI.Xaml.Controls.ItemsPresenter", 322),
+    ("Microsoft.UI.Xaml.Controls.ItemsRepeater", 1004),
     ("Microsoft.UI.Xaml.Controls.ItemsStackPanel", 323),
     ("Microsoft.UI.Xaml.Controls.ItemsUpdatingScrollMode", 324),
     ("Microsoft.UI.Xaml.Controls.ItemsWrapGrid", 325),
@@ -30664,6 +30708,14 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4856, 1001),
     (4859, 1003),
     (4860, 1003),
+    (4862, 1004),
+    (4863, 1004),
+    (4864, 1004),
+    (4865, 1004),
+    (4866, 1004),
+    (4867, 1004),
+    (4868, 1004),
+    (4869, 1004),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns
@@ -30723,6 +30775,7 @@ pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
     (912, "States"),
     (914, "Storyboard"),
     (915, "Content"),
+    (1004, "ItemTemplate"),
 ];
 
 /// The content property a type declares itself (`[ContentProperty]`); callers walk the

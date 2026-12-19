@@ -2567,6 +2567,106 @@
         ]
       },
       "reason": "Not in XamlOM at 14364e6c: DisplayInformation is a Windows.Graphics.Display runtimeclass from the Windows SDK metadata, outside the Microsoft.UI.Xaml*/Microsoft.UI.Dispatching extraction (D-14). Uno declares it in src/Uno.WinRT/Graphics/Display/DisplayInformation.cs. crates/uno-appmodel/src/display_information.rs Implements it from the HostServices display_information slot (APP-05)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsRepeater",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemsRepeater",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.FrameworkElement",
+        "flags": [
+          "activatable"
+        ],
+        "content_property": "ItemTemplate",
+        "properties": [
+          {
+            "name": "Background",
+            "value_type": "Microsoft.UI.Xaml.Media.Brush"
+          },
+          {
+            "name": "HorizontalCacheLength",
+            "value_type": "f64"
+          },
+          {
+            "name": "ItemTemplate",
+            "value_type": "object"
+          },
+          {
+            "name": "ItemTransitionProvider",
+            "value_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider"
+          },
+          {
+            "name": "ItemsSource",
+            "value_type": "object"
+          },
+          {
+            "name": "ItemsSourceView",
+            "value_type": "Microsoft.UI.Xaml.Controls.ItemsSourceView",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Layout",
+            "value_type": "Microsoft.UI.Xaml.Controls.Layout"
+          },
+          {
+            "name": "VerticalCacheLength",
+            "value_type": "f64"
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetElementIndex",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "i32"
+          },
+          {
+            "name": "GetOrCreateElement",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          },
+          {
+            "name": "TryGetElement",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          }
+        ],
+        "events": [
+          {
+            "name": "ElementClearing",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs"
+          },
+          {
+            "name": "ElementIndexChanged",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs"
+          },
+          {
+            "name": "ElementPrepared",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsRepeater is a public runtimeclass at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:154 (properties, methods and events copied from that block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
     }
   ]
 }

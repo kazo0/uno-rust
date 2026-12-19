@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "a6c60f2e1480b6bc",
+  "fingerprint": "c52c22bde5efa940",
   "types": [
     {
       "id": 22,
@@ -17318,6 +17318,127 @@
       "enum_values": [],
       "fields": [],
       "template_parts": []
+    },
+    {
+      "id": 1004,
+      "name": "Microsoft.UI.Xaml.Controls.ItemsRepeater",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.FrameworkElement",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 4862,
+          "name": "Background",
+          "value_type": "Microsoft.UI.Xaml.Media.Brush",
+          "flags": []
+        },
+        {
+          "id": 4863,
+          "name": "HorizontalCacheLength",
+          "value_type": "f64",
+          "flags": []
+        },
+        {
+          "id": 4864,
+          "name": "ItemTemplate",
+          "value_type": "object",
+          "flags": []
+        },
+        {
+          "id": 4865,
+          "name": "ItemTransitionProvider",
+          "value_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider",
+          "flags": []
+        },
+        {
+          "id": 4866,
+          "name": "ItemsSource",
+          "value_type": "object",
+          "flags": []
+        },
+        {
+          "id": 4867,
+          "name": "ItemsSourceView",
+          "value_type": "Microsoft.UI.Xaml.Controls.ItemsSourceView",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 4868,
+          "name": "Layout",
+          "value_type": "Microsoft.UI.Xaml.Controls.Layout",
+          "flags": []
+        },
+        {
+          "id": 4869,
+          "name": "VerticalCacheLength",
+          "value_type": "f64",
+          "flags": []
+        }
+      ],
+      "events": [
+        {
+          "id": 4870,
+          "name": "ElementClearing",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs"
+        },
+        {
+          "id": 4871,
+          "name": "ElementIndexChanged",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs"
+        },
+        {
+          "id": 4872,
+          "name": "ElementPrepared",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs"
+        }
+      ],
+      "methods": [
+        {
+          "id": 4873,
+          "name": "GetElementIndex",
+          "params": [
+            {
+              "name": "element",
+              "type": "Microsoft.UI.Xaml.UIElement"
+            }
+          ],
+          "returns": "i32"
+        },
+        {
+          "id": 4874,
+          "name": "GetOrCreateElement",
+          "params": [
+            {
+              "name": "index",
+              "type": "i32"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.UIElement"
+        },
+        {
+          "id": 4875,
+          "name": "TryGetElement",
+          "params": [
+            {
+              "name": "index",
+              "type": "i32"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.UIElement"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": [],
+      "content_property": "ItemTemplate"
     },
     {
       "id": 323,
