@@ -136,6 +136,9 @@ struct ImageData {
     /// The layout-rounded drawn size (`_imageSprite.Size`).
     sprite: SizeF,
     animation: Option<Animation>,
+    /// Uno `Image.MonochromeColor` (used by `BitmapIcon.ShowAsMonochrome`): the image is drawn
+    /// through a tint colour filter.
+    monochrome: Option<uno_gfx::Color>,
 }
 
 struct SourceLink {
@@ -192,6 +195,7 @@ fn create_image(type_index: TypeIndex) -> Strong<DependencyObject> {
         frame_index: 0,
         sprite: SizeF::default(),
         animation: None,
+        monochrome: None,
     });
     image
 }
@@ -636,7 +640,7 @@ fn nine_grid(image: &DependencyObject) -> Thickness {
 /// Draws the current frame stretched to the sprite size (Uno `CompositionSurfaceBrush.TryPaint`
 /// with the `Image`'s scale `TransformMatrix`: a linear-sampled `DrawImage` under a scale), or a
 /// nine-slice when `NineGrid` is set.
-fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, _factory: &dyn DrawingFactory) {
+fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, factory: &dyn DrawingFactory) {
     let Some((frames, index, sprite)) = element
         .class_data::<ImageData, _>(|data| data.frames.clone().map(|frames| (frames, data.frame_index, data.sprite)))
         .flatten()
@@ -649,6 +653,13 @@ fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, _f
     let (pixel_w, pixel_h) = (frame.width() as f32, frame.height() as f32);
     if !(sprite.width > 0.0 && sprite.height > 0.0 && pixel_w > 0.0 && pixel_h > 0.0) {
         return;
+    }
+    let monochrome = element
+        .class_data::<ImageData, _>(|data| data.monochrome)
+        .flatten();
+    let tint = monochrome.and_then(|color| factory.create_tint_color_filter(color).ok());
+    if let Some(filter) = &tint {
+        session.save_layer_color_filter(filter.as_ref());
     }
     let grid = nine_grid(element);
     if grid != Thickness::default() {
@@ -665,18 +676,21 @@ fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, _f
             height: sprite.height,
         };
         session.draw_image_nine_slice(frame.as_ref(), center, dst, false);
-        return;
+    } else {
+        let full = RectF {
+            x: 0.0,
+            y: 0.0,
+            width: pixel_w,
+            height: pixel_h,
+        };
+        session.save();
+        session.scale(sprite.width / pixel_w, sprite.height / pixel_h);
+        session.draw_image(frame.as_ref(), full, full, ImageSampling::Linear, 1.0);
+        session.restore();
     }
-    let full = RectF {
-        x: 0.0,
-        y: 0.0,
-        width: pixel_w,
-        height: pixel_h,
-    };
-    session.save();
-    session.scale(sprite.width / pixel_w, sprite.height / pixel_h);
-    session.draw_image(frame.as_ref(), full, full, ImageSampling::Linear, 1.0);
-    session.restore();
+    if tint.is_some() {
+        session.restore();
+    }
 }
 
 /// Uno `Image.OnUnloaded`: an image leaving the live tree releases the frames it holds and stops
@@ -730,5 +744,25 @@ impl Image {
     /// The layout-rounded size the image is drawn at.
     pub fn drawn_size(image: &DependencyObject) -> SizeF {
         image.class_data::<ImageData, _>(|data| data.sprite).unwrap_or_default()
+    }
+
+    /// Uno `Image.MonochromeColor`: tints the drawn image with `color` (ARGB), or `None` to draw
+    /// the image untinted. Not an API-model property (Uno's internal surface tint).
+    pub fn set_monochrome_color(image: &DependencyObject, color: Option<uno_gfx::Color>) {
+        let changed = image
+            .class_data_mut::<ImageData, _>(|data| {
+                let changed = data.monochrome != color;
+                data.monochrome = color;
+                changed
+            })
+            .unwrap_or(false);
+        if changed {
+            UIElement::invalidate_render(image);
+        }
+    }
+
+    /// The current `MonochromeColor`, if set.
+    pub fn monochrome_color(image: &DependencyObject) -> Option<uno_gfx::Color> {
+        image.class_data::<ImageData, _>(|data| data.monochrome).flatten()
     }
 }

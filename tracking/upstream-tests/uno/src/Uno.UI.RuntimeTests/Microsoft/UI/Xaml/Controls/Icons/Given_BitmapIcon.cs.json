@@ -1,0 +1,44 @@
+{
+  "blob": "1728dc79b3907e3a80f78a86e22aabe7c5eca939",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Icons/Given_BitmapIcon.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Foreground_Changed_With_ShowAsMonochrome_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Foreground_Not_Solid_Then_Monochrome_White"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Foreground_Set_With_ShowAsMonochrome_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Foreground_Set_With_ShowAsMonochrome_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ShowAsMonochrome_False_Foreground_Change_Does_Not_Reload_Image"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ShowAsMonochrome_Toggled_False_To_True_Image_Picks_Up_Foreground"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ShowAsMonochrome_Toggled_True_To_False_Image_Reflects_Change"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_Uwp"
+    }
+  ]
+}

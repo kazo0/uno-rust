@@ -417,6 +417,24 @@ pub(crate) fn get_min_max(element: &DependencyObject, scale: f32) -> (f32, f32, 
     (min_width, max_width, min_height, max_height)
 }
 
+/// `CCoreServices::GetDefaultTextBrush` (xcpcore.cpp:1468-1510): the inherited default of the
+/// text foreground properties (`TextBlock.Foreground`, `Control.Foreground`,
+/// `IconElement.Foreground`, ...) is the theme's `DefaultTextForegroundThemeBrush`. Returns
+/// `None` when the resource is not defined, so the property keeps its zero default.
+pub(crate) fn default_text_foreground(element: &DependencyObject) -> Option<Value> {
+    let theme = match uno_props::theming::effective_theme(element) {
+        Theme::None => uno_styling::framework_theming::effective_base_theme(),
+        theme => theme,
+    };
+    uno_styling::lookup(
+        element,
+        &uno_styling::ResourceKey::string("DefaultTextForegroundThemeBrush"),
+        theme,
+        false,
+    )
+    .filter(|value| matches!(value, Value::Object(_)))
+}
+
 /// `CFrameworkElement::MeasureCore` (`framework.cpp:1474-1721`): subtracts the (layout
 /// rounded) margin, applies `Min*`/`Max*` to the available size, calls the class
 /// `measure_override`, then rounds, stores the unclipped desired size, clamps to Max and to the
@@ -540,6 +558,10 @@ pub(crate) fn invoke_apply_template(element: &Strong<DependencyObject>) {
         // without visuals; layout continues (WinUI's MeasureCore returns the error code, which
         // the layout manager logs and skips).
         let _ = crate::control::apply_template(element);
+    } else if let Some(hook) = element.class().find_on_apply_template() {
+        // A non-Control FrameworkElement with an `ApplyTemplate` override (IconElement
+        // subclasses build their internal child here, icon.cpp:749-799).
+        hook(element);
     }
 }
 

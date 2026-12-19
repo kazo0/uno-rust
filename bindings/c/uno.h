@@ -2,7 +2,7 @@
 #ifndef UNO_H
 #define UNO_H
 
-#define UNO_API_FINGERPRINT 0x8faff40ed3cdb0e7ULL
+#define UNO_API_FINGERPRINT 0x3ae89fb9d7ccd307ULL
 #define UNO_ABI_VERSION 1u
 
 #define UNO_VALUE_KIND_F64 1
@@ -8288,5 +8288,9 @@
 
 /* Microsoft.UI.Xaml.Documents.TextRangeCollection */
 #define UNO_TYPE_TEXTRANGECOLLECTION 1051u
+
+/* Microsoft.UI.Xaml.Controls.ImageIconSource */
+#define UNO_TYPE_IMAGEICONSOURCE 1052u
+#define UNO_PROP_IMAGEICONSOURCE_IMAGESOURCE 5120u
 
 #endif /* UNO_H */

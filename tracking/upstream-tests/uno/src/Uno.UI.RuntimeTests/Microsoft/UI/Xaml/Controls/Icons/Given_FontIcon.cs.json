@@ -1,0 +1,40 @@
+{
+  "blob": "e524b3faf6c3b8394c7a513e697b42f843d3f769",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Icons/Given_FontIcon.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Defaults"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inside_Bold_Parent_Then_Glyph_Not_Bold"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Loaded_Then_Glyph_TextBlock_Layout"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MirroredWhenRightToLeft_In_RightToLeft_Parent"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed_TextBlock"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_TextBlock_Uwp"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_Uwp"
+    }
+  ]
+}

@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x8faff40ed3cdb0e7;
+pub const API_FINGERPRINT: u64 = 0x3ae89fb9d7ccd307;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6276,6 +6276,8 @@ pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_RECYCLEELEMENTCORE: u32 = 5118;
 pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_VISIBLERECTCORE: u32 = 5119;
 pub const TYPE_TEXTHIGHLIGHTERCOLLECTION: u32 = 1050;
 pub const TYPE_TEXTRANGECOLLECTION: u32 = 1051;
+pub const TYPE_IMAGEICONSOURCE: u32 = 1052;
+pub const PROP_IMAGEICONSOURCE_IMAGESOURCE: u32 = 5120;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -28417,6 +28419,24 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1052,
+        name: "Microsoft.UI.Xaml.Controls.ImageIconSource",
+        base: 306,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5120, name: "ImageSource", value_kind: 7, value_type: 789, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -28752,6 +28772,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.IconSourceElement", 307),
     ("Microsoft.UI.Xaml.Controls.Image", 7),
     ("Microsoft.UI.Xaml.Controls.ImageIcon", 1013),
+    ("Microsoft.UI.Xaml.Controls.ImageIconSource", 1052),
     ("Microsoft.UI.Xaml.Controls.IncrementalLoadingTrigger", 308),
     ("Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation", 1014),
     ("Microsoft.UI.Xaml.Controls.IndexPath", 1015),
@@ -32043,6 +32064,7 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5107, 1049),
     (5108, 1049),
     (5109, 1049),
+    (5120, 1052),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns

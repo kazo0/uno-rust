@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "8faff40ed3cdb0e7",
+  "fingerprint": "3ae89fb9d7ccd307",
   "types": [
     {
       "id": 22,
@@ -17104,6 +17104,29 @@
         {
           "id": 4941,
           "name": "Source",
+          "value_type": "Microsoft.UI.Xaml.Media.ImageSource",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1052,
+      "name": "Microsoft.UI.Xaml.Controls.ImageIconSource",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.IconSource",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5120,
+          "name": "ImageSource",
           "value_type": "Microsoft.UI.Xaml.Media.ImageSource",
           "flags": []
         }

@@ -1,0 +1,24 @@
+{
+  "blob": "05e1284c29aecf12605c8a55632ceb9542d48457",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Icons/Given_PathIcon.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Themed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Themed_Path"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_Path_Uwp"
+    },
+    {
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
+      "name": "When_Themed_Uwp"
+    }
+  ]
+}
