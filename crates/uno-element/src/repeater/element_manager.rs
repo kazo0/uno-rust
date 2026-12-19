@@ -24,8 +24,8 @@
 //! `debug_assert!`s; an out-of-range realised index is a layout bug and panics on the slice
 //! index as WinUI's vector access would fault.
 //!
-//! `ScrollOrientation` lives in WinUI's `OrientationBasedMeasures.h`; this file owns it until
-//! `OrientationBasedMeasures` is ported with the flow layouts (07-31).
+//! `ScrollOrientation` lives in `orientation_based_measures.rs` (WinUI's
+//! `OrientationBasedMeasures.h`) and is re-exported here.
 
 use uno_base::{Strong, Weak};
 use uno_props::DependencyObject;
@@ -37,12 +37,7 @@ use crate::repeater::virtualizing_layout_context::{
     VirtualizingLayoutContext,
 };
 
-/// `ScrollOrientation` (OrientationBasedMeasures.h).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScrollOrientation {
-    Vertical,
-    Horizontal,
-}
+pub use crate::repeater::orientation_based_measures::ScrollOrientation;
 
 const FORCE_CREATE_SUPPRESS: i64 =
     ELEMENT_REALIZATION_FORCE_CREATE | ELEMENT_REALIZATION_SUPPRESS_AUTO_RECYCLE;

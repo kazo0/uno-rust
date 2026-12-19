@@ -686,6 +686,12 @@ pub(crate) fn on_owner_arranged(repeater: &Strong<DependencyObject>) {
     }
 }
 
+/// Every child of the repeater (`Children()`), for the viewport manager's anchor-candidate walks
+/// (ViewportManagerWithPlatformFeatures.cpp:611-621, :1017-1028).
+pub(crate) fn all_children(repeater: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    snapshot(repeater).into_iter().map(|(element, _)| element).collect()
+}
+
 /// The realised children, for the non-virtualizing data-source change (ItemsRepeater.cpp:
 /// 572-583) and a layout change (:705-714).
 pub(crate) fn realized_elements(repeater: &DependencyObject) -> Vec<Strong<DependencyObject>> {
