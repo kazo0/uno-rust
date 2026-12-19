@@ -10,6 +10,9 @@
 //! `VTABLES`); `selectors/selector.rs` ports its selection model behind that vtable. The
 //! abstract bases `SelectorItem` and `ListViewBase` are base-only (never activated by name).
 
+pub mod flip_view;
+pub mod flip_view_automation_peer;
+pub mod flip_view_item;
 pub mod grid_view;
 pub mod grid_view_automation_peer;
 pub mod grid_view_item;
@@ -28,6 +31,8 @@ pub mod selector_item;
 
 use uno_props::ClassVTable;
 
+use self::flip_view::FlipView;
+use self::flip_view_item::FlipViewItem;
 use self::grid_view::GridView;
 use self::grid_view_item::{GridViewItem, GridViewItemTemplateSettings};
 use self::list_box::ListBox;
@@ -39,6 +44,8 @@ use self::list_view_item_presenter::ListViewItemPresenter;
 
 /// Sorted by `TypeIndex`.
 static SELECTOR_VTABLES: &[&ClassVTable] = &[
+    FlipView::class_vtable(),                      // 273 TYPE_FLIPVIEW
+    FlipViewItem::class_vtable(),                  // 274 TYPE_FLIPVIEWITEM
     GridView::class_vtable(),                      // 282 TYPE_GRIDVIEW
     GridViewItem::class_vtable(),                  // 284 TYPE_GRIDVIEWITEM
     ListBox::class_vtable(),                       // 329 TYPE_LISTBOX

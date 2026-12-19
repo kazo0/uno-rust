@@ -1166,3 +1166,391 @@ fn selector_item_activates_by_name_and_is_selected_defaults_false() {
     assert!(ListViewItem::template_settings(&list_view_item).is_some());
     assert!(GridViewItem::template_settings(&grid_view_item).is_some());
 }
+
+// ---------------------------------------------------------------------------------------------
+// FlipView (08-08): selection, navigation buttons, keyboard, wheel, touch swipe, peer.
+// ---------------------------------------------------------------------------------------------
+
+mod flip_view {
+    use super::*;
+    use uno_element::scrolling::ScrollViewer;
+    use uno_element::selectors::flip_view::FlipView;
+    use uno_element::selectors::flip_view_item::FlipViewItem;
+    use uno_element::{Grid, ItemsPresenter, prepare_frame};
+    use uno_meta::tables::{
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
+        PROP_STACKPANEL_ORIENTATION, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON, TYPE_FLIPVIEW,
+        TYPE_SCROLLVIEWER,
+    };
+
+    const FRAME_NS: u64 = 16_666_667;
+    const VK_LEFT: u32 = 37;
+    const VK_RIGHT: u32 = 39;
+
+    fn brush(color: &str) -> Value {
+        Value::Object(SolidColorBrush::from_string(color).expect("brush"))
+    }
+
+    /// `<Border Background="..."/>`: a clickable button template.
+    fn button_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let border = Border::create();
+        border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), brush("#FFCCCCCC")).expect("Background");
+        border
+    }
+
+    fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let grid = Grid::create();
+        let presenter = uno_element::ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+        support::append_child(&grid, &presenter);
+        grid
+    }
+
+    fn nav_button(cx: &mut TemplateContext, name: &str, width: f64, height: f64, h: i64, v: i64) -> Strong<DependencyObject> {
+        let button = uno_element::Button::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(button_template));
+        Control::set_template(&button, Some(&template)).expect("button template");
+        set_size(&button, width, height);
+        support::set_enum(&button, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, h);
+        support::set_enum(&button, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, v);
+        cx.register_name(name, &button).expect(name);
+        button
+    }
+
+    /// The Fluent `DefaultFlipViewStyle` template shape (FlipView_themeresources.xaml:101-305):
+    /// a Grid holding the `ScrollingHost` ScrollViewer around the ItemsPresenter and the four
+    /// navigation buttons.
+    fn flip_view_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let grid = Grid::create();
+        let sv = ScrollViewer::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(scroll_viewer_template));
+        Control::set_template(&sv, Some(&template)).expect("sv template");
+        support::set_enum(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, 2);
+        support::set_enum(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, 2);
+        // `HorizontalSnapPointsType="MandatorySingle"` / `VerticalSnapPointsType="MandatorySingle"`.
+        support::set_enum(&sv, uno_meta::tables::PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, 4);
+        support::set_enum(&sv, uno_meta::tables::PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE, 4);
+        ContentControl::set_content(&sv, Value::Object(ItemsPresenter::create())).expect("content");
+        cx.register_name("ScrollingHost", &sv).expect("ScrollingHost");
+        support::append_child(&grid, &sv);
+        for button in [
+            nav_button(cx, "PreviousButtonHorizontal", 16.0, 38.0, 0, 1),
+            nav_button(cx, "NextButtonHorizontal", 16.0, 38.0, 2, 1),
+            nav_button(cx, "PreviousButtonVertical", 38.0, 16.0, 1, 0),
+            nav_button(cx, "NextButtonVertical", 38.0, 16.0, 1, 2),
+        ] {
+            support::append_child(&grid, &button);
+        }
+        grid
+    }
+
+    fn horizontal_panel(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let panel = StackPanel::create();
+        support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, 1);
+        panel
+    }
+
+    fn colored(color: &str) -> Value {
+        let border = Border::create();
+        set_size(&border, 100.0, 100.0);
+        border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), brush(color)).expect("Background");
+        Value::Object(border)
+    }
+
+    /// A templated 100x100 FlipView at the window origin (the Uno tests' `Width = 100,
+    /// Height = 100` FlipView) with `items`, laid out and with its deferred offset fix run.
+    fn load(flip: &Strong<DependencyObject>, items: Vec<Value>) -> (TestRoot, u64) {
+        let root = window();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_FLIPVIEW), TemplateFactory::new(flip_view_template));
+        Control::set_template(flip, Some(&template)).expect("template");
+        ItemsControl::set_items_panel(flip, Some(&ItemsPanelTemplate::create(TemplateFactory::new(horizontal_panel))))
+            .expect("ItemsPanel");
+        let collection = ItemsControl::items(flip);
+        for item in items {
+            ItemCollection::append(&collection, item);
+        }
+        set_size(flip, 100.0, 100.0);
+        set_top_left(flip);
+        root.set_content(flip);
+        root.layout().expect("layout");
+        let mut now = 0;
+        settle(&root, &mut now);
+        (root, now)
+    }
+
+    fn three_colors() -> Vec<Value> {
+        vec![colored("#FFFF0000"), colored("#FF00FF00"), colored("#FF0000FF")]
+    }
+
+    fn settle(root: &TestRoot, now: &mut u64) {
+        for _ in 0..240 {
+            *now += FRAME_NS;
+            prepare_frame(&root.content_root(), *now).expect("frame");
+            root.pump_at(*now);
+            root.layout().expect("layout");
+        }
+    }
+
+    fn scrolling_host(flip: &DependencyObject) -> Strong<DependencyObject> {
+        Control::get_template_child(flip, "ScrollingHost").expect("ScrollingHost")
+    }
+
+    fn visible(element: &DependencyObject) -> bool {
+        element.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)) == Value::Enum(0)
+    }
+
+    fn touch(kind: InputKind, x: f64, y: f64, ts_ms: f64) -> InputEvent<'static> {
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        if kind != InputKind::PointerUp {
+            flags |= UNO_INPUT_FLAG_IN_CONTACT;
+        }
+        let event = InputEvent::new(kind, (ts_ms * 1_000_000.0) as u64)
+            .with_pointer(1, PointerDeviceKind::Touch, x, y)
+            .with_flags(flags);
+        if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) }
+    }
+
+    /// `finger.Drag(from, to, steps, stepOffsetInMilliseconds)` along y = 50.
+    fn finger_drag(root: &TestRoot, from_x: f64, to_x: f64, steps: u32, step_ms: f64, start_ms: f64) {
+        send(root, &touch(InputKind::PointerDown, from_x, 50.0, start_ms));
+        for i in 1..=steps {
+            let x = from_x + (to_x - from_x) * f64::from(i) / f64::from(steps);
+            send(root, &touch(InputKind::PointerMove, x, 50.0, start_ms + step_ms * f64::from(i)));
+        }
+        send(root, &touch(InputKind::PointerUp, to_x, 50.0, start_ms + step_ms * f64::from(steps)));
+    }
+
+    fn wheel(root: &TestRoot, delta: i32, ts_ms: u64) {
+        let event = support::pointer_event(InputKind::PointerWheel, 1, PointerDeviceKind::Mouse, 50.0, 50.0, ts_ms * 1_000_000)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+            .with_wheel_delta(delta);
+        send(root, &event);
+    }
+
+    /// Tracer (Task 1): FlipView end to end — activation, first-item selection, the buttons,
+    /// the keyboard, a touch swipe through the ScrollViewer seam, and the peer.
+    #[test]
+    fn tracer_flip_view_navigates_by_buttons_keyboard_swipe_and_reports_selection() {
+        let flip = activate("Microsoft.UI.Xaml.Controls.FlipView").expect("FlipView activates");
+        assert!(FlipView::use_touch_animations_for_all_navigation(&flip), "default true");
+        FlipView::set_use_touch_animations_for_all_navigation(&flip, false).expect("UseTouchAnimations");
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0, "the first item selects itself");
+        assert!(!FlipView::is_vertical(&flip));
+        let first = container_at(&flip, 0);
+        assert_eq!(first.type_index(), TypeIndex(uno_meta::tables::TYPE_FLIPVIEWITEM));
+        assert_eq!(UIElement::render_size(&first), SizeF { width: 100.0, height: 100.0 }, "items take the whole FlipView");
+
+        // A mouse over the FlipView shows the buttons that can navigate.
+        send(&root, &mouse(InputKind::PointerMove, 50.0, 50.0, false));
+        assert!(FlipView::are_navigation_buttons_shown(&flip));
+        let next = Control::get_template_child(&flip, "NextButtonHorizontal").expect("next");
+        let previous = Control::get_template_child(&flip, "PreviousButtonHorizontal").expect("previous");
+        let next_vertical = Control::get_template_child(&flip, "NextButtonVertical").expect("next v");
+        assert!(visible(&next), "Next is shown");
+        assert!(!visible(&previous), "nothing before the first item");
+        assert!(!visible(&next_vertical), "the vertical buttons stay collapsed on a horizontal host");
+
+        // Next button.
+        root.layout().expect("layout");
+        click_at(&root, 92.0, 50.0);
+        assert_eq!(Selector::selected_index(&flip), 1, "Next selects the second item");
+        settle(&root, &mut now);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0, "the view follows the selection");
+        assert!(visible(&previous) && visible(&next));
+
+        // Keyboard on the focused item.
+        assert!(UIElement::focus(&container_at(&flip, 1), FocusState::Keyboard));
+        send(&root, &key_event(VK_RIGHT, 0));
+        assert_eq!(Selector::selected_index(&flip), 2);
+        root.layout().expect("layout");
+        assert!(!visible(&next), "nothing after the last item");
+        send(&root, &key_event(VK_RIGHT, 0));
+        assert_eq!(Selector::selected_index(&flip), 2, "clamped at the last item");
+        send(&root, &key_event(VK_HOME, 0));
+        assert_eq!(Selector::selected_index(&flip), 0);
+        send(&root, &key_event(VK_END, 0));
+        assert_eq!(Selector::selected_index(&flip), 2);
+        send(&root, &key_event(VK_LEFT, 0));
+        assert_eq!(Selector::selected_index(&flip), 1);
+        settle(&root, &mut now);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0);
+
+        // A touch swipe of more than half an item flips one item (started off the Next button,
+        // which the mouse made visible).
+        finger_drag(&root, 75.0, 5.0, 10, 50.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 2, "the swipe flipped to the next item");
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 200.0, "the view snapped to the item");
+
+        // The peer: Selection pattern, FlipView control type, only the visible item as a child.
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(&flip).expect("peer");
+        assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "FlipView");
+        assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 41, "FlipView");
+        let pattern = AutomationPeer::get_pattern(&peer, PATTERN_SELECTION).expect("GetPattern").expect("Selection");
+        let selection_peers = selection::get_selection(&pattern).expect("GetSelection");
+        assert_eq!(selection_peers.len(), 1);
+        assert!(peer_owner(&selection_peers[0]).ptr_eq(&container_at(&flip, 2)));
+        let children = AutomationPeer::get_children(&peer).expect("children");
+        assert!(
+            children.iter().any(|child| peer_owner(child).ptr_eq(&container_at(&flip, 2))),
+            "the selected item is a child"
+        );
+        assert!(
+            !children.iter().any(|child| peer_owner(child).ptr_eq(&container_at(&flip, 0))),
+            "off-screen items are not children"
+        );
+        let item_peer = FrameworkElementAutomationPeer::create_peer_for_element(&container_at(&flip, 2)).expect("item peer");
+        assert_eq!(AutomationPeer::get_class_name(&item_peer).expect("class"), "FlipViewItem");
+        let item_pattern = AutomationPeer::get_pattern(&item_peer, PATTERN_SELECTION_ITEM)
+            .expect("GetPattern")
+            .expect("SelectionItem");
+        assert!(selection_item::is_selected(&item_pattern).expect("IsSelected"));
+        let first_peer = FrameworkElementAutomationPeer::create_peer_for_element(&container_at(&flip, 0)).expect("peer 0");
+        let first_pattern = AutomationPeer::get_pattern(&first_peer, PATTERN_SELECTION_ITEM).expect("GetPattern").expect("SelectionItem");
+        selection_item::select(&first_pattern).expect("Select");
+        assert_eq!(Selector::selected_index(&flip), 0, "SelectionItem.Select selects through the FlipView");
+    }
+
+    #[test]
+    fn flip_view_with_no_items_has_no_selection_and_no_buttons() {
+        let flip = FlipView::create();
+        let (root, _) = load(&flip, Vec::new());
+        assert_eq!(Selector::selected_index(&flip), -1);
+        send(&root, &mouse(InputKind::PointerMove, 50.0, 50.0, false));
+        for part in ["PreviousButtonHorizontal", "NextButtonHorizontal", "PreviousButtonVertical", "NextButtonVertical"] {
+            assert!(!visible(&Control::get_template_child(&flip, part).expect(part)), "{part} collapsed");
+        }
+        assert!(!FlipView::move_next(&flip));
+        assert_eq!(Selector::selected_index(&flip), -1);
+    }
+
+    #[test]
+    fn when_observable_items_source_and_added() {
+        // Given_FlipView.cs: When_Observable_ItemsSource_And_Added
+        let flip = FlipView::create();
+        let source = ItemCollection::create();
+        for index in 1..=3 {
+            ItemCollection::append(&source, text(&format!("Item {index}")));
+        }
+        ItemsControl::set_items_source(&flip, Value::Object(source.clone())).expect("ItemsSource");
+        let (_root, _) = load(&flip, Vec::new());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        Selector::set_selected_index(&flip, 1).expect("SelectedIndex");
+        assert_eq!(Selector::selected_index(&flip), 1);
+        ItemCollection::append(&source, text("Item 4"));
+        assert_eq!(Selector::selected_index(&flip), 1, "adding an item keeps the selection");
+    }
+
+    #[test]
+    fn when_inline_items_selected_index() {
+        // Given_FlipView.cs: When_Inline_Items_SelectedIndex
+        let flip = FlipView::create();
+        let items: Vec<Value> = ["Inline item 1", "Inline item 2"]
+            .iter()
+            .map(|content| {
+                let item = FlipViewItem::create();
+                ContentControl::set_content(&item, text(content)).expect("Content");
+                Value::Object(item)
+            })
+            .collect();
+        let (_root, _) = load(&flip, items.clone());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        let Value::Object(first) = &items[0] else { unreachable!() };
+        assert!(container_at(&flip, 0).ptr_eq(first), "a FlipViewItem is its own container");
+        Selector::set_selected_index(&flip, 1).expect("SelectedIndex");
+        assert_eq!(Selector::selected_index(&flip), 1);
+    }
+
+    #[test]
+    fn flip_view_items_modified_keeps_previous_index_clamped() {
+        // Given_FlipView.cs: When_Flipview_Items_Modified runs only off WinUI (Uno's selector
+        // deselects before FlipView.OnItemsChanged); WinUI's OnItemsChanged
+        // (FlipView_Partial.cpp:837-905) keeps the previous index clamped to the new count.
+        let flip = FlipView::create();
+        let source = ItemCollection::create();
+        for index in 1..=3 {
+            ItemCollection::append(&source, text(&format!("Item {index}")));
+        }
+        ItemsControl::set_items_source(&flip, Value::Object(source.clone())).expect("ItemsSource");
+        let (_root, _) = load(&flip, Vec::new());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        Selector::set_selected_item(&flip, text("Item 3")).expect("SelectedItem");
+        assert_eq!(Selector::selected_index(&flip), 2);
+        ItemCollection::remove_at(&source, 2).expect("RemoveAt");
+        assert_eq!(Selector::selected_index(&flip), 1, "the removed last item's index is clamped");
+        ItemCollection::remove_at(&source, 0).expect("RemoveAt");
+        assert_eq!(Selector::selected_index(&flip), 0, "a removal before the selection follows it");
+        assert_eq!(Selector::selected_item(&flip), text("Item 2"));
+        ItemCollection::clear(&source);
+        assert_eq!(Selector::selected_index(&flip), -1);
+    }
+
+    #[test]
+    fn when_scroll_wheel() {
+        // Given_FlipView.cs: When_ScrollWheel
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        let mut ts = 1_000;
+        for (delta, expected) in [(-120, 1), (-120, 2), (-120, 2), (120, 1), (120, 0), (120, 0)] {
+            ts += 250;
+            wheel(&root, delta, ts);
+            settle(&root, &mut now);
+            assert_eq!(Selector::selected_index(&flip), expected, "wheel {delta}");
+        }
+        // Wheel deltas closer than 200 ms in the same direction flip once.
+        wheel(&root, -120, ts + 250);
+        wheel(&root, -120, ts + 300);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1, "a burst of same-direction deltas flips once");
+    }
+
+    #[test]
+    fn when_touch_move_less_than_half_item_then_do_not_flip() {
+        // Given_FlipView.cs: When_TouchMoveLessThanHalfItem_Then_DoNotFlip
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        finger_drag(&root, 90.0, 70.0, 5, 500.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 0);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 0.0, "the view snaps back");
+    }
+
+    #[test]
+    fn when_touch_move_more_than_half_item_then_flip_one_item() {
+        // Given_FlipView.cs: When_TouchMoveMoreThanHalfItem_Then_FlipOneItem
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        finger_drag(&root, 90.0, 20.0, 5, 500.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0);
+    }
+
+    #[test]
+    fn when_touch_flick_then_flip_one_item() {
+        // Given_FlipView.cs: When_TouchFlick_Then_FlipOneItem
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        assert_eq!(Selector::selected_index(&flip), 0);
+        finger_drag(&root, 90.0, 70.0, 5, 1.0, 10_000.0);
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1);
+    }
+
+    #[test]
+    fn flip_view_animated_navigation_reaches_the_new_item() {
+        // UseTouchAnimationsForAllNavigation (default true): an adjacent index animates the view.
+        let flip = FlipView::create();
+        let (root, mut now) = load(&flip, three_colors());
+        Selector::set_selected_index(&flip, 1).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(Selector::selected_index(&flip), 1);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 100.0);
+        Selector::set_selected_index(&flip, 0).expect("SelectedIndex");
+        settle(&root, &mut now);
+        assert_eq!(ScrollViewer::horizontal_offset(&scrolling_host(&flip)), 0.0);
+    }
+}

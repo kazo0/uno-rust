@@ -1,0 +1,35 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.FlipView",
+  "style_key": "DefaultFlipViewStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "ScrollingHost",
+      "type": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/FlipView_Partial.cpp:390"
+    },
+    {
+      "name": "PreviousButtonHorizontal",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/FlipView_Partial.cpp:555"
+    },
+    {
+      "name": "NextButtonHorizontal",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/FlipView_Partial.cpp:574"
+    },
+    {
+      "name": "PreviousButtonVertical",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/FlipView_Partial.cpp:593"
+    },
+    {
+      "name": "NextButtonVertical",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/FlipView_Partial.cpp:612"
+    }
+  ],
+  "states": [],
+  "style_setters": [],
+  "notes": "Curated from `cargo xtask template-contract --extract FlipView`: the five GetTemplatePart literals of FlipView_Partial.cpp, typed from the Fluent template (FlipView_themeresources.xaml:297-303). FlipView::ChangeVisualState (:1219-1300) goes to Focused/PointerFocused/Unfocused, which the Fluent FlipView template does not define (GoToState returns false, as in WinUI), so the contract lists no states. The Normal/PointerOver/Pressed states and the Root/Arrow/ScaleTransform names the extractor finds belong to the four navigation buttons' own ControlTemplates (Grid.Resources HorizontalNextTemplate etc.), not to the FlipView template namescope."
+}
