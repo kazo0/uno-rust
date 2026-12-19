@@ -14,6 +14,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/NavigationView/NavigationView.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/NavigationView/NavigationViewItem.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.uno.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_FocusManager.cs
 
 mod support;
@@ -320,6 +322,10 @@ fn item_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     Control::set_template(&presenter, Some(&template)).expect("presenter template");
     cx.register_name("NavigationViewItemPresenter", &presenter).expect("presenter");
     support::append_child(&root, &presenter);
+    let children_host = ItemsRepeater::create();
+    support::set_visibility(&children_host, false);
+    cx.register_name("NavigationViewItemMenuItemsHost", &children_host).expect("children host");
+    support::append_child(&root, &children_host);
     root
 }
 
@@ -399,12 +405,16 @@ fn item_center(item: &Strong<DependencyObject>) -> (f64, f64) {
 }
 
 fn send(root: &support::TestRoot, kind: InputKind, x: f64, y: f64, pressed: bool) {
+    send_at(root, kind, x, y, pressed, TS);
+}
+
+fn send_at(root: &support::TestRoot, kind: InputKind, x: f64, y: f64, pressed: bool, time: u64) {
     let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
     if pressed {
         flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
     }
     let event: InputEvent<'static> =
-        support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags);
+        support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, time).with_flags(flags);
     window_input(&root.content_root(), &event).expect("valid input event");
 }
 
@@ -1508,6 +1518,224 @@ fn closing_the_pane_restores_focus_to_the_pane_toggle_button() {
         is_focused(&toggle),
         "focus moves to the pane toggle button when the pane closes"
     );
+}
+
+// ---- remaining ported Given_NavigationView.uno rows ----
+
+thread_local! {
+    static TAPPED_TAGS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+const TAP_TAGS: [&str; 3] = ["settings", "profile", "manageAccount"];
+
+extern "C" fn on_item_tapped(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let index = ctx.addr();
+    let tag = TAP_TAGS.get(index).copied().unwrap_or("").to_owned();
+    TAPPED_TAGS.with(|tags| tags.borrow_mut().push(tag));
+}
+
+fn tap_item(root: &support::TestRoot, item: &Strong<DependencyObject>, time: u64) {
+    let (x, y) = item_center(item);
+    send_at(root, InputKind::PointerMove, x, y, false, time);
+    send_at(root, InputKind::PointerDown, x, y, true, time);
+    send_at(root, InputKind::PointerUp, x, y, false, time);
+}
+
+#[test]
+fn when_navigation_view_item_menu_source_vector_changed() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let nvi1 = make_item("Level 1");
+    let source = ItemCollection::create();
+    ItemCollection::append(&source, Value::Object(nvi1.clone()));
+    NavigationView::set_menu_items_source(&nav, Value::Object(source.clone())).expect("MenuItemsSource");
+    let _root = layout(&nav);
+
+    let nvi2 = make_item("Level 1 item 1");
+    nvi2.set_value(
+        PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_NAME),
+        Value::Str("RuntimeTestNVI".into()),
+    )
+    .expect("Name");
+    let child_items = NavigationViewItem::menu_items(&nvi1).expect("nvi1 MenuItems");
+    ItemCollection::append(&child_items, Value::Object(nvi2.clone()));
+    relayout(&_root);
+
+    NavigationViewItem::set_is_expanded(&nvi1, true).expect("IsExpanded");
+    relayout(&_root);
+    let host = Control::get_template_child(&nvi1, "NavigationViewItemMenuItemsHost")
+        .expect("NavigationViewItemMenuItemsHost");
+    let realized = ItemsRepeater::try_get_element(&host, 0)
+        .expect("the nested MenuItems child is realized in the expanded item's repeater");
+    assert!(realized.ptr_eq(&nvi2));
+    assert_eq!(
+        realized.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_NAME)),
+        Value::Str("RuntimeTestNVI".into())
+    );
+}
+
+#[test]
+fn when_navigation_view_menu_items_clear() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT_COMPACT);
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let _root = layout(&nav);
+    let items = menu_items(&nav);
+    for _ in 0..5 {
+        for index in 0..10 {
+            let item = make_item(&format!("Item {index}"));
+            ItemCollection::append(&items, Value::Object(item));
+        }
+        assert_eq!(ItemCollection::size(&items), 10);
+        let first = match ItemCollection::get_at(&items, 0).expect("first") {
+            Value::Object(object) => object,
+            other => panic!("expected an item, got {other:?}"),
+        };
+        NavigationView::set_selected_item(&nav, Value::Object(first)).expect("SelectedItem");
+        ItemCollection::clear(&items);
+        assert_eq!(ItemCollection::size(&items), 0, "MenuItems is empty after Clear");
+    }
+}
+
+#[test]
+fn when_top_nav_resize_selected_item_moves_to_overflow_does_not_throw() {
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let mut items = Vec::new();
+    for index in 0..10 {
+        let item = make_top_item(&format!("Item {index}"), 50.0);
+        add_menu_item(&nav, &item);
+        items.push(item);
+    }
+    let root = layout_width(&nav, 800.0);
+    let last = items[9].clone();
+    assert!(
+        NavigationViewItemBase::position(&last) == POSITION_TOP_PRIMARY,
+        "sanity: the last item is visible (not overflowed) at 800px"
+    );
+    NavigationView::set_selected_item(&nav, Value::Object(last.clone())).expect("SelectedItem");
+
+    resize(&nav, &root, 250.0);
+    let settings = NavigationView::template_settings(&nav).expect("TemplateSettings");
+    assert_eq!(
+        NavigationViewTemplateSettings::overflow_button_visibility(&settings),
+        VISIBLE,
+        "TopNavOverflowButton is visible once items overflow"
+    );
+    let flyout = overflow_flyout(&nav);
+    assert!(!flyout_item_texts(&flyout).is_empty());
+    assert!(
+        !flyout_item_texts(&flyout).contains(&"Item 9".to_string()),
+        "the selected item stays in the primary list"
+    );
+
+    resize(&nav, &root, 500.0);
+    resize(&nav, &root, 250.0);
+    assert!(
+        matches!(NavigationView::selected_item(&nav), Value::Object(object) if object.ptr_eq(&last)),
+        "SelectedItem remains the last item after resizing"
+    );
+}
+
+#[test]
+fn when_top_nav_select_overflow_item_overflow_button_remains() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    subscribe(&nav);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    NavigationView::set_is_pane_toggle_button_visible(&nav, false).expect("toggle");
+    let widths = [180.0, 180.0, 180.0, 180.0, 240.0];
+    let titles = [
+        "First Tab with large text",
+        "Second Tab with large text",
+        "Third Tab with large text",
+        "Fourth Tab with large text",
+        "Fifth Tab with large text and the last is larger then the other",
+    ];
+    let mut items = Vec::new();
+    for (title, width) in titles.iter().zip(widths) {
+        let item = make_top_item(title, width);
+        add_menu_item(&nav, &item);
+        items.push(item);
+    }
+    let _root = layout_width(&nav, 500.0);
+    let settings = NavigationView::template_settings(&nav).expect("TemplateSettings");
+    assert_eq!(NavigationViewTemplateSettings::overflow_button_visibility(&settings), VISIBLE);
+    let flyout = overflow_flyout(&nav);
+    let texts = flyout_item_texts(&flyout);
+    assert!(
+        texts.contains(&titles[4].to_string()),
+        "the widest item is in the overflow menu: {texts:?}"
+    );
+
+    let flyout_items = MenuFlyout::items(&flyout);
+    let widest_index = texts.iter().position(|text| text == titles[4]).expect("widest overflow entry");
+    let menu_item = match ItemCollection::get_at(&flyout_items, widest_index as u32).expect("entry") {
+        Value::Object(item) => item,
+        other => panic!("expected a MenuFlyoutItem, got {other:?}"),
+    };
+    MenuFlyoutItem::invoke(&menu_item);
+
+    assert!(
+        matches!(NavigationView::selected_item(&nav), Value::Object(object) if object.ptr_eq(&items[4])),
+        "the overflow item is selected"
+    );
+    assert_eq!(
+        NavigationViewTemplateSettings::overflow_button_visibility(&settings),
+        VISIBLE,
+        "the overflow button remains visible while other items still overflow"
+    );
+    assert!(!flyout_item_texts(&flyout).is_empty());
+}
+
+#[test]
+fn when_navigation_view_item_tapped_multiple_times_event_fires_each_time() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    NavigationView::set_is_pane_toggle_button_visible(&nav, false).expect("toggle");
+    let mut items = Vec::new();
+    for (index, tag) in TAP_TAGS.iter().enumerate() {
+        let item = make_item(tag);
+        UIElement::add_handler(
+            &item,
+            EventIndex(uno_meta::tables::EVENT_UIELEMENT_TAPPED),
+            on_item_tapped,
+            index as *mut c_void,
+            None,
+            false,
+        );
+        add_menu_item(&nav, &item);
+        items.push(item);
+    }
+    let root = layout(&nav);
+    TAPPED_TAGS.with(|t| t.borrow_mut().clear());
+
+    tap_item(&root, &items[0], TS);
+    tap_item(&root, &items[1], TS + 500_000_000);
+    tap_item(&root, &items[0], TS + 1_000_000_000);
+
+    assert_eq!(
+        TAPPED_TAGS.with(|t| t.borrow().clone()),
+        vec!["settings".to_string(), "profile".to_string(), "settings".to_string()],
+        "each tap fires Tapped"
+    );
+}
+
+/// Ported from uno@2644c82a6f Given_ScrollViewer.cs `When_Key_Press_Cannot_Scroll`: Down in
+/// a NavigationView moves focus to the next item.
+#[test]
+fn when_key_press_cannot_scroll() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("back");
+    NavigationView::set_is_pane_open(&nav, true).expect("IsPaneOpen");
+    let first = make_item("First Item");
+    let second = make_item("Second Item");
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &second);
+    let root = layout_width(&nav, 200.0);
+    assert!(UIElement::focus(&first, FocusState::Programmatic));
+    press_key(&root, VK_DOWN);
+    assert!(is_focused(&second), "Down focuses the second item");
 }
 
 fn assert_eq_state(control: &DependencyObject, group: &str, expected: &str) {

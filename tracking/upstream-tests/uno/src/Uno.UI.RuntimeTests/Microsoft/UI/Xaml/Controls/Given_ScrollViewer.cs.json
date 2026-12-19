@@ -89,15 +89,15 @@
       "name": "When_Hosting_TextBlock_With_Margin"
     },
     {
-      "disposition": "awaiting:08-16:drives keyboard Down through NavigationViewItems in a ScrollViewer; NavigationView keyboard/focus traversal is 08-16",
+      "disposition": "awaiting:08-21:asserts the Fluent NavigationView pane's ScrollViewer scrolls a keyboard-focused item into view; keyboard traversal is ported in 08-16, scroll-into-view inside the real theme template belongs with the 08-21 focus/accessibility suite",
       "name": "When_Key_Press_Can_Scroll"
     },
     {
-      "disposition": "awaiting:08-16:drives keyboard Down through NavigationViewItems in a ScrollViewer; NavigationView keyboard/focus traversal is 08-16",
+      "disposition": "ported",
       "name": "When_Key_Press_Cannot_Scroll"
     },
     {
-      "disposition": "awaiting:08-16:drives keyboard Down through NavigationViewItems in a ScrollViewer; NavigationView keyboard/focus traversal is 08-16",
+      "disposition": "awaiting:08-21:asserts the Fluent NavigationView pane's ScrollViewer scrolls a keyboard-focused item into view; keyboard traversal is ported in 08-16, scroll-into-view inside the real theme template belongs with the 08-21 focus/accessibility suite",
       "name": "When_Key_Press_Must_Scroll"
     },
     {

@@ -9,15 +9,19 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/NavigationView/NavigationView.Header.cs
 //! Implements: Microsoft.UI.Xaml.Controls.NavigationView
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.uno.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_FocusManager.cs
 //!
 //! The core port covers the left-side pane display modes (`Left`, `LeftCompact`, `LeftMinimal`
 //! and `Auto`'s thresholds), the pane toggle button, the back button (`BackRequested`),
 //! `MenuItems`/`FooterMenuItems`/`MenuItemsSource`, the typed settings item, selection
 //! (`SelectedItem` -> `SelectionChanged`, `IsSelected` on items), `ItemInvoked`, and the
-//! `NavigationViewTemplateSettings` the template binds to. `PaneDisplayMode = Top`, the overflow
-//! menu, keyboard traversal and the automation peers are 08-16 (`NavigationView` top mode,
-//! overflow, keyboard/focus and peers).
+//! `NavigationViewTemplateSettings` the template binds to. 08-16 adds `PaneDisplayMode = Top`
+//! (a horizontal top pane whose trailing items that do not fit move into an overflow
+//! `MenuFlyout` of `MenuFlyoutItem`s, recomputed on size change), item keyboard traversal
+//! (Enter/Space invoke, Home/End, Up/Down in left mode, Left/Right in top mode),
+//! `SelectionFollowsFocus`, focus restoration to the pane toggle button when the pane closes,
+//! and the `NavigationViewAutomationPeer`/`NavigationViewItemAutomationPeer` peers.
 //!
 //! **Template.** `OnApplyTemplate` looks up the Fluent template parts (`TogglePaneButton`,
 //! `NavigationViewBackButton`, `NavigationViewCloseButton`, `MenuItemsHost`,
