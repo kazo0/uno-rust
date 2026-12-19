@@ -29,11 +29,11 @@
       "name": "When_TransformToVisual_From_ScrollViewer"
     },
     {
-      "disposition": "awaiting:08-04:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
+      "disposition": "awaiting:08-07:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
       "name": "When_TransformToVisual_ThroughListView"
     },
     {
-      "disposition": "awaiting:08-04:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
+      "disposition": "awaiting:08-07:TransformToVisual through ListView items (ListViewItem containers, scrolled ListView ScrollViewer); needs ListView",
       "name": "When_TransformToVisual_Through_ListView_Scrolled"
     },
     {

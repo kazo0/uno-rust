@@ -17,7 +17,7 @@
       "name": "When_A_Run_Is_Added_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:phase8:hyperlink: needs Hyperlink inline layout and ParsedText.GetIndexAt/GetHyperlinkAt hit testing (Hyperlink is ported with the Phase 8 text-input/control pass)",
+      "disposition": "awaiting:08-06:hyperlink: needs Hyperlink inline layout and ParsedText.GetIndexAt/GetHyperlinkAt hit testing (Hyperlink is ported with the Phase 8 text-input/control pass)",
       "name": "When_Arrange_Reuses_Layout_Hit_Testing_Matches_A_Fresh_Layout"
     },
     {
@@ -97,15 +97,15 @@
       "name": "When_SymbolsFont_Changes_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:08-03:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
+      "disposition": "awaiting:08-04:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
       "name": "When_TextBox_Default_Alignment_Comes_From_The_Text"
     },
     {
-      "disposition": "awaiting:08-03:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
+      "disposition": "awaiting:08-04:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
       "name": "When_TextBox_IsSpellCheckEnabled_Changes_The_Corrections_Follow"
     },
     {
-      "disposition": "awaiting:08-03:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
+      "disposition": "awaiting:08-04:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
       "name": "When_TextBox_Narrows_Layout_Matches_A_Fresh_TextBox"
     },
     {

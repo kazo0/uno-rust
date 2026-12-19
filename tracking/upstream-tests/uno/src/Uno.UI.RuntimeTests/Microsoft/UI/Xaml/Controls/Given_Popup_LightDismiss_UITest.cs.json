@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase8:ComboBox not ported (control pass)",
+      "disposition": "awaiting:08-09:ComboBox not ported",
       "name": "When_ComboBox_OutsideTap_ClosesDropdownWithoutClickThrough"
     },
     {

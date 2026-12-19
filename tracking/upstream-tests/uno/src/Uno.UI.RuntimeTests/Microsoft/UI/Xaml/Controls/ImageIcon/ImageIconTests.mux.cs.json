@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase8:needs-SvgImageSource-(not-ported)",
+      "disposition": "awaiting:v2:svg-image-source-not-in-milestone: needs-SvgImageSource-(not-ported)",
       "name": "ImageIconTest"
     }
   ]

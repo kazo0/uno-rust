@@ -45,7 +45,7 @@
       "name": "When_BaselineOffset_Reflects_First_Line"
     },
     {
-      "disposition": "awaiting:08-03:textbox-and-binding: a TextBlock bound to a TextBox's Text; needs TextBox",
+      "disposition": "awaiting:08-04:textbox-and-binding: a TextBlock bound to a TextBox's Text; needs TextBox",
       "name": "When_Bound_To_TextBox_Text"
     },
     {
@@ -65,7 +65,7 @@
       "name": "When_FlowDirection_Changes_Then_Text_Moves_To_Start"
     },
     {
-      "disposition": "awaiting:phase8:hyperlink: needs Documents.Hyperlink inline layout and rendering for an RTL TextBlock (Hyperlink is ported with the Phase 8 controls/text-input pass)",
+      "disposition": "awaiting:08-06:hyperlink: needs Documents.Hyperlink inline layout and rendering for an RTL TextBlock (Hyperlink is ported with the Phase 8 controls/text-input pass)",
       "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
     },
     {
@@ -73,7 +73,7 @@
       "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock.IsTextSelectionEnabled selection highlight rendering and clearing on focus change (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock.IsTextSelectionEnabled selection highlight rendering and clearing on focus change",
       "name": "When_Focus_Changes_Selection_Is_Not_Shown"
     },
     {
@@ -109,19 +109,19 @@
       "name": "When_Inlines_XamlRoot"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock text selection by double-tap, CRLF word boundaries and clipboard copy (Phase 8 text input, 08-03; clipboard APP-05)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock text selection by double-tap, CRLF word boundaries and clipboard copy (clipboard APP-05)",
       "name": "When_IsTextSelectionEnabled_CRLF"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock pointer selection, TextCommandBarFlyout context menu and clipboard copy (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock pointer selection, TextCommandBarFlyout context menu and clipboard copy",
       "name": "When_IsTextSelectionEnabled_ContextMenu_Copy"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock selection highlight, Ctrl+A/Ctrl+C handling and clipboard copy (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock selection highlight, Ctrl+A/Ctrl+C handling and clipboard copy",
       "name": "When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock double-tap word selection over a surrogate pair and clipboard copy (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock double-tap word selection over a surrogate pair and clipboard copy",
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
     },
     {
@@ -173,7 +173,7 @@
       "name": "When_Padding"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs pointer-driven TextBlock selection on trimmed/MaxLines text (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs pointer-driven TextBlock selection on trimmed/MaxLines text",
       "name": "When_Pointer_Selection_Lines_Trimmed"
     },
     {
@@ -189,31 +189,31 @@
       "name": "When_SolidColorBrush_With_Opacity"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock's default TextCommandBarFlyout ContextFlyout when IsTextSelectionEnabled (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock's default TextCommandBarFlyout ContextFlyout when IsTextSelectionEnabled",
       "name": "When_TextBlock_ContextFlyout_IsTextCommandBarFlyout"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextCommandBarFlyout shown at a TextBlock and its Select All/Copy command availability (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextCommandBarFlyout shown at a TextBlock and its Select All/Copy command availability",
       "name": "When_TextBlock_FullText_Selected_Commands_Available"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock selection plus TextCommandBarFlyout command availability (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock selection plus TextCommandBarFlyout command availability",
       "name": "When_TextBlock_HasSelection_Commands_Available"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock's default TextCommandBarFlyout and the IsTextSelectionEnabled guard (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock's default TextCommandBarFlyout and the IsTextSelectionEnabled guard",
       "name": "When_TextBlock_IsTextSelectionDisabled_NoContextFlyout"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextCommandBarFlyout command availability with no selection (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextCommandBarFlyout command availability with no selection",
       "name": "When_TextBlock_NoSelection_Commands_Available"
     },
     {
-      "disposition": "awaiting:phase8:text-selection: needs TextBlock's default TextCommandBarFlyout SelectionFlyout when IsTextSelectionEnabled (Phase 8 text input, 08-03)",
+      "disposition": "awaiting:08-06:text-selection: needs TextBlock's default TextCommandBarFlyout SelectionFlyout when IsTextSelectionEnabled",
       "name": "When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout"
     },
     {
-      "disposition": "awaiting:08-03:textbox: asserts TextBox TextAlignment relative to its FlowDirection; needs TextBox",
+      "disposition": "awaiting:08-04:textbox: asserts TextBox TextAlignment relative to its FlowDirection; needs TextBox",
       "name": "When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
@@ -261,7 +261,7 @@
       "name": "When_Text_Contains_Tabs_Does_Not_Throw"
     },
     {
-      "disposition": "awaiting:08-04:listview-scrollviewer: a TextBlock in a ListView item inside a ScrollViewer; needs ListView",
+      "disposition": "awaiting:08-07:listview-scrollviewer: a TextBlock in a ListView item inside a ScrollViewer; needs ListView",
       "name": "When_Text_Does_Not_Fit"
     },
     {

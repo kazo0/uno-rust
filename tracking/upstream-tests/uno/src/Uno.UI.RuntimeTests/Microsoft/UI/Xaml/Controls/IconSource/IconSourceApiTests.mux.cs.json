@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase8:needs-AnimatedIcon-and-AnimatedIconSource-(not-ported)",
+      "disposition": "awaiting:v2:animated-icon-not-in-milestone: needs-AnimatedIcon-and-AnimatedIconSource-(not-ported)",
       "name": "AnimatedIconSourceTest"
     },
     {

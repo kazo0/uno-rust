@@ -21,7 +21,7 @@
       "name": "When_InsertBelow_Then_Drawn_Under_Sibling"
     },
     {
-      "disposition": "awaiting:08-04:selects a ListViewItem and asserts its content draws over the selection backplate; needs ListView",
+      "disposition": "awaiting:08-07:selects a ListViewItem and asserts its content draws over the selection backplate; needs ListView",
       "name": "When_ListViewItem_Selected_Then_Content_Drawn_Over_Backplate"
     },
     {

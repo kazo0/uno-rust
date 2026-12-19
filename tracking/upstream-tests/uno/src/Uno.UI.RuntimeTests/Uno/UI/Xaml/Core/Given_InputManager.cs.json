@@ -57,7 +57,7 @@
       "name": "When_DirectManipulation_Then_AllTreeSetOverAndPressedFalse"
     },
     {
-      "disposition": "awaiting:08-05:hovers a ComboBoxItem and asserts its PointerOver visual state updates without delay; needs ComboBoxItem",
+      "disposition": "awaiting:08-09:hovers a ComboBoxItem and asserts its PointerOver visual state updates without delay; needs ComboBoxItem",
       "name": "When_Hover_No_Delay_For_VisualState_Update"
     },
     {
@@ -85,11 +85,11 @@
       "name": "When_ProtectedCursor_PointerCaptured"
     },
     {
-      "disposition": "awaiting:phase8:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); wheel-scroll cursor retargeting needs the protected-cursor pipeline",
+      "disposition": "awaiting:08-21:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); wheel-scroll cursor retargeting needs the protected-cursor pipeline",
       "name": "When_ProtectedCursor_Scrolled"
     },
     {
-      "disposition": "awaiting:phase8:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); scroll with pointer capture needs the protected-cursor pipeline",
+      "disposition": "awaiting:08-21:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); scroll with pointer capture needs the protected-cursor pipeline",
       "name": "When_ProtectedCursor_Scrolled_PointerCaptured"
     },
     {
@@ -101,15 +101,15 @@
       "name": "When_ReleaseOnSibling_Then_GetLeave"
     },
     {
-      "disposition": "awaiting:08-01:scrolls Buttons under the pointer and asserts the Button PointerOver visual state updates without delay; needs Button visual states",
+      "disposition": "awaiting:08-02:scrolls Buttons under the pointer and asserts the Button PointerOver visual state updates without delay; needs Button visual states",
       "name": "When_Scroll_No_Delay_For_VisualState_Update"
     },
     {
-      "disposition": "awaiting:08-04:a SwipeControl in a ListView must not block vertical scrolling; needs ListView (SwipeControl ownership is decided by 08-01)",
+      "disposition": "awaiting:v2:swipecontrol-not-in-milestone: a SwipeControl in a ListView must not block vertical scrolling; needs ListView",
       "name": "When_SwipeControlInListView_Then_VerticalScrollStillWorks"
     },
     {
-      "disposition": "awaiting:08-01:toggling a ToggleSwitch in a ScrollViewer must not break scrolling; needs ToggleSwitch",
+      "disposition": "awaiting:08-02:toggling a ToggleSwitch in a ScrollViewer must not break scrolling; needs ToggleSwitch",
       "name": "When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks"
     },
     {

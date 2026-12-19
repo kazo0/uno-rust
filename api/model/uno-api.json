@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "3ae89fb9d7ccd307",
+  "fingerprint": "74ef1782a9c3b727",
   "types": [
     {
       "id": 22,
@@ -5336,6 +5336,22 @@
       "template_parts": []
     },
     {
+      "id": 1056,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 86,
       "name": "Microsoft.UI.Xaml.Automation.Peers.FlipViewAutomationPeer",
       "kind": "class",
@@ -5580,6 +5596,22 @@
     {
       "id": 99,
       "name": "Microsoft.UI.Xaml.Automation.Peers.ImageAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1057,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
       "flags": [
@@ -5876,6 +5908,54 @@
       "template_parts": []
     },
     {
+      "id": 1058,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.NavigationViewAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1059,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.NavigationViewItemAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1060,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.NumberBoxAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 115,
       "name": "Microsoft.UI.Xaml.Automation.Peers.PasswordBoxAutomationPeer",
       "kind": "class",
@@ -6073,6 +6153,38 @@
           "value": 10
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1053,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1061,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.ProgressRingAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },
@@ -6296,6 +6408,38 @@
       "name": "Microsoft.UI.Xaml.Automation.Peers.SliderAutomationPeer",
       "kind": "class",
       "base": "Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1062,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.TabViewAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1063,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer",
       "flags": [
         "activatable"
       ],
@@ -12435,6 +12579,46 @@
       "template_parts": []
     },
     {
+      "id": 1064,
+      "name": "Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5136,
+          "name": "AlwaysExpanded",
+          "value_type": "bool",
+          "flags": []
+        },
+        {
+          "id": 5137,
+          "name": "PrimaryCommands",
+          "value_type": "Windows.Foundation.Collections.IObservableVector",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5138,
+          "name": "SecondaryCommands",
+          "value_type": "Windows.Foundation.Collections.IObservableVector",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": [],
+      "content_property": "PrimaryCommands"
+    },
+    {
       "id": 243,
       "name": "Microsoft.UI.Xaml.Controls.CommandBarLabelPosition",
       "kind": "enum",
@@ -14842,6 +15026,174 @@
           "type": "Microsoft.UI.Xaml.Controls.ElementType"
         }
       ],
+      "template_parts": []
+    },
+    {
+      "id": 1065,
+      "name": "Microsoft.UI.Xaml.Controls.ExpandDirection",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5139,
+          "name": "Down",
+          "value": 0
+        },
+        {
+          "id": 5140,
+          "name": "Up",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1066,
+      "name": "Microsoft.UI.Xaml.Controls.Expander",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5141,
+          "name": "ExpandDirection",
+          "value_type": "Microsoft.UI.Xaml.Controls.ExpandDirection",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5142,
+          "name": "Header",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5143,
+          "name": "HeaderTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5144,
+          "name": "HeaderTemplateSelector",
+          "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5145,
+          "name": "IsExpanded",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5146,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 5147,
+          "name": "Collapsed",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs"
+        },
+        {
+          "id": 5148,
+          "name": "Expanding",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs"
+        }
+      ],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1067,
+      "name": "Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1068,
+      "name": "Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1069,
+      "name": "Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5149,
+          "name": "ContentHeight",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5150,
+          "name": "NegativeContentHeight",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
       "template_parts": []
     },
     {
@@ -17312,6 +17664,293 @@
           "value": 3
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1070,
+      "name": "Microsoft.UI.Xaml.Controls.InfoBar",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5151,
+          "name": "ActionButton",
+          "value_type": "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5152,
+          "name": "CloseButtonCommand",
+          "value_type": "Microsoft.UI.Xaml.Input.ICommand",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5153,
+          "name": "CloseButtonCommandParameter",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5154,
+          "name": "CloseButtonStyle",
+          "value_type": "Microsoft.UI.Xaml.Style",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5155,
+          "name": "Content",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5156,
+          "name": "ContentTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5157,
+          "name": "IconSource",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconSource",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5158,
+          "name": "IsClosable",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5159,
+          "name": "IsIconVisible",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5160,
+          "name": "IsOpen",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5161,
+          "name": "Message",
+          "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5162,
+          "name": "Severity",
+          "value_type": "Microsoft.UI.Xaml.Controls.InfoBarSeverity",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5163,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5164,
+          "name": "Title",
+          "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 5165,
+          "name": "CloseButtonClick",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "object"
+        },
+        {
+          "id": 5166,
+          "name": "Closed",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs"
+        },
+        {
+          "id": 5167,
+          "name": "Closing",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs"
+        }
+      ],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": [],
+      "content_property": "Content"
+    },
+    {
+      "id": 1071,
+      "name": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5168,
+          "name": "CloseButton",
+          "value": 0
+        },
+        {
+          "id": 5169,
+          "name": "Programmatic",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1072,
+      "name": "Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [],
+      "properties": [
+        {
+          "id": 5170,
+          "name": "Reason",
+          "value_type": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1073,
+      "name": "Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [],
+      "properties": [
+        {
+          "id": 5171,
+          "name": "Cancel",
+          "value_type": "bool",
+          "flags": []
+        },
+        {
+          "id": 5172,
+          "name": "Reason",
+          "value_type": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1074,
+      "name": "Microsoft.UI.Xaml.Controls.InfoBarSeverity",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5173,
+          "name": "Error",
+          "value": 3
+        },
+        {
+          "id": 5174,
+          "name": "Informational",
+          "value": 0
+        },
+        {
+          "id": 5175,
+          "name": "Success",
+          "value": 1
+        },
+        {
+          "id": 5176,
+          "name": "Warning",
+          "value": 2
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1075,
+      "name": "Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5177,
+          "name": "IconElement",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },
@@ -20806,6 +21445,1092 @@
       "template_parts": []
     },
     {
+      "id": 1076,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationView",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5178,
+          "name": "AlwaysShowHeader",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5179,
+          "name": "AutoSuggestBox",
+          "value_type": "Microsoft.UI.Xaml.Controls.AutoSuggestBox",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5180,
+          "name": "CompactModeThresholdWidth",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5181,
+          "name": "CompactPaneLength",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5182,
+          "name": "ContentOverlay",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5183,
+          "name": "DisplayMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5184,
+          "name": "ExpandedModeThresholdWidth",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5185,
+          "name": "FooterMenuItems",
+          "value_type": "Windows.Foundation.Collections.IVector",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5186,
+          "name": "FooterMenuItemsSource",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5187,
+          "name": "Header",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5188,
+          "name": "HeaderTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5189,
+          "name": "IsBackButtonVisible",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5190,
+          "name": "IsBackEnabled",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5191,
+          "name": "IsPaneOpen",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5192,
+          "name": "IsPaneToggleButtonVisible",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5193,
+          "name": "IsPaneVisible",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5194,
+          "name": "IsSettingsVisible",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5195,
+          "name": "IsTitleBarAutoPaddingEnabled",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5196,
+          "name": "MenuItemContainerStyle",
+          "value_type": "Microsoft.UI.Xaml.Style",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5197,
+          "name": "MenuItemContainerStyleSelector",
+          "value_type": "Microsoft.UI.Xaml.Controls.StyleSelector",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5198,
+          "name": "MenuItemTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5199,
+          "name": "MenuItemTemplateSelector",
+          "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5200,
+          "name": "MenuItems",
+          "value_type": "Windows.Foundation.Collections.IVector",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5201,
+          "name": "MenuItemsSource",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5202,
+          "name": "OpenPaneLength",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5203,
+          "name": "OverflowLabelMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5204,
+          "name": "PaneCustomContent",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5205,
+          "name": "PaneDisplayMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5206,
+          "name": "PaneFooter",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5207,
+          "name": "PaneHeader",
+          "value_type": "Microsoft.UI.Xaml.UIElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5208,
+          "name": "PaneTitle",
+          "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5209,
+          "name": "PaneToggleButtonStyle",
+          "value_type": "Microsoft.UI.Xaml.Style",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5210,
+          "name": "SelectedItem",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5211,
+          "name": "SelectionFollowsFocus",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5212,
+          "name": "SettingsItem",
+          "value_type": "object",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5213,
+          "name": "ShoulderNavigationEnabled",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5214,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 5215,
+          "name": "BackRequested",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs"
+        },
+        {
+          "id": 5216,
+          "name": "Collapsed",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs"
+        },
+        {
+          "id": 5217,
+          "name": "DisplayModeChanged",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs"
+        },
+        {
+          "id": 5218,
+          "name": "Expanding",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs"
+        },
+        {
+          "id": 5219,
+          "name": "ItemInvoked",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs"
+        },
+        {
+          "id": 5220,
+          "name": "PaneClosed",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "object"
+        },
+        {
+          "id": 5221,
+          "name": "PaneClosing",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs"
+        },
+        {
+          "id": 5222,
+          "name": "PaneOpened",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "object"
+        },
+        {
+          "id": 5223,
+          "name": "PaneOpening",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "object"
+        },
+        {
+          "id": 5224,
+          "name": "SelectionChanged",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs"
+        }
+      ],
+      "methods": [
+        {
+          "id": 5225,
+          "name": "Collapse",
+          "params": [
+            {
+              "name": "item",
+              "type": "Microsoft.UI.Xaml.Controls.NavigationViewItem"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 5226,
+          "name": "ContainerFromMenuItem",
+          "params": [
+            {
+              "name": "item",
+              "type": "object"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.DependencyObject"
+        },
+        {
+          "id": 5227,
+          "name": "Expand",
+          "params": [
+            {
+              "name": "item",
+              "type": "Microsoft.UI.Xaml.Controls.NavigationViewItem"
+            }
+          ],
+          "returns": "void"
+        },
+        {
+          "id": 5228,
+          "name": "MenuItemFromContainer",
+          "params": [
+            {
+              "name": "container",
+              "type": "Microsoft.UI.Xaml.DependencyObject"
+            }
+          ],
+          "returns": "object"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1077,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5229,
+          "name": "Auto",
+          "value": 2
+        },
+        {
+          "id": 5230,
+          "name": "Collapsed",
+          "value": 0
+        },
+        {
+          "id": 5231,
+          "name": "Visible",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1078,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1079,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5232,
+          "name": "Compact",
+          "value": 1
+        },
+        {
+          "id": 5233,
+          "name": "Expanded",
+          "value": 2
+        },
+        {
+          "id": 5234,
+          "name": "Minimal",
+          "value": 0
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1080,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5235,
+          "name": "DisplayMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1081,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItem",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5236,
+          "name": "CompactPaneLength",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5237,
+          "name": "HasUnrealizedChildren",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5238,
+          "name": "Icon",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5239,
+          "name": "InfoBadge",
+          "value_type": "Microsoft.UI.Xaml.Controls.InfoBadge",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5240,
+          "name": "IsChildSelected",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5241,
+          "name": "IsExpanded",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5242,
+          "name": "MenuItems",
+          "value_type": "Windows.Foundation.Collections.IVector",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5243,
+          "name": "MenuItemsSource",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5244,
+          "name": "SelectsOnInvoked",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1082,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "flags": [],
+      "properties": [
+        {
+          "id": 5245,
+          "name": "IsSelected",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1083,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5246,
+          "name": "CollapsedItem",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5247,
+          "name": "CollapsedItemContainer",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1084,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5248,
+          "name": "ExpandingItem",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5249,
+          "name": "ExpandingItemContainer",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1085,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemHeader",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1086,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed",
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5250,
+          "name": "InvokedItem",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5251,
+          "name": "InvokedItemContainer",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5252,
+          "name": "IsSettingsInvoked",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5253,
+          "name": "RecommendedNavigationTransitionInfo",
+          "value_type": "Microsoft.UI.Xaml.Media.Animation.NavigationTransitionInfo",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1087,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1088,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5254,
+          "name": "MoreLabel",
+          "value": 0
+        },
+        {
+          "id": 5255,
+          "name": "NoLabel",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1089,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5256,
+          "name": "Cancel",
+          "value_type": "bool",
+          "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1090,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5257,
+          "name": "Auto",
+          "value": 0
+        },
+        {
+          "id": 5258,
+          "name": "Left",
+          "value": 1
+        },
+        {
+          "id": 5259,
+          "name": "LeftCompact",
+          "value": 3
+        },
+        {
+          "id": 5260,
+          "name": "LeftMinimal",
+          "value": 4
+        },
+        {
+          "id": 5261,
+          "name": "Top",
+          "value": 2
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1091,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5262,
+          "name": "IsSettingsSelected",
+          "value_type": "bool",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5263,
+          "name": "RecommendedNavigationTransitionInfo",
+          "value_type": "Microsoft.UI.Xaml.Media.Animation.NavigationTransitionInfo",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5264,
+          "name": "SelectedItem",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5265,
+          "name": "SelectedItemContainer",
+          "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1092,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5266,
+          "name": "Disabled",
+          "value": 0
+        },
+        {
+          "id": 5267,
+          "name": "Enabled",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1093,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5268,
+          "name": "Always",
+          "value": 1
+        },
+        {
+          "id": 5269,
+          "name": "Never",
+          "value": 2
+        },
+        {
+          "id": 5270,
+          "name": "WhenSelectionFollowsFocus",
+          "value": 0
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1094,
+      "name": "Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5271,
+          "name": "BackButtonVisibility",
+          "value_type": "Microsoft.UI.Xaml.Visibility",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5272,
+          "name": "LeftPaneVisibility",
+          "value_type": "Microsoft.UI.Xaml.Visibility",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5273,
+          "name": "OpenPaneLength",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5274,
+          "name": "OverflowButtonVisibility",
+          "value_type": "Microsoft.UI.Xaml.Visibility",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5275,
+          "name": "PaneToggleButtonVisibility",
+          "value_type": "Microsoft.UI.Xaml.Visibility",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5276,
+          "name": "PaneToggleButtonWidth",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5277,
+          "name": "SingleSelectionFollowsFocus",
+          "value_type": "bool",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5278,
+          "name": "SmallerPaneToggleButtonWidth",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5279,
+          "name": "TopPadding",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5280,
+          "name": "TopPaneVisibility",
+          "value_type": "Microsoft.UI.Xaml.Visibility",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 1034,
       "name": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayout",
       "kind": "class",
@@ -20887,6 +22612,270 @@
           "id": 5030,
           "name": "Children",
           "value_type": "Windows.Foundation.Collections.IVectorView",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1095,
+      "name": "Microsoft.UI.Xaml.Controls.NumberBox",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5281,
+          "name": "AcceptsExpression",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5282,
+          "name": "Description",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5283,
+          "name": "Header",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5284,
+          "name": "HeaderTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5285,
+          "name": "IsWrapEnabled",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5286,
+          "name": "LargeChange",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5287,
+          "name": "Maximum",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5288,
+          "name": "Minimum",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5289,
+          "name": "NumberFormatter",
+          "value_type": "Windows.Globalization.NumberFormatting.INumberFormatter2",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5290,
+          "name": "PlaceholderText",
+          "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5291,
+          "name": "PreventKeyboardDisplayOnProgrammaticFocus",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5292,
+          "name": "SelectionFlyout",
+          "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5293,
+          "name": "SelectionHighlightColor",
+          "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5294,
+          "name": "SmallChange",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5295,
+          "name": "SpinButtonPlacementMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5296,
+          "name": "Text",
+          "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5297,
+          "name": "TextReadingOrder",
+          "value_type": "Microsoft.UI.Xaml.TextReadingOrder",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5298,
+          "name": "ValidationMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.NumberBoxValidationMode",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5299,
+          "name": "Value",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 5300,
+          "name": "ValueChanged",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs"
+        }
+      ],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1096,
+      "name": "Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5301,
+          "name": "Compact",
+          "value": 1
+        },
+        {
+          "id": 5302,
+          "name": "Hidden",
+          "value": 0
+        },
+        {
+          "id": 5303,
+          "name": "Inline",
+          "value": 2
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1097,
+      "name": "Microsoft.UI.Xaml.Controls.NumberBoxValidationMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5304,
+          "name": "Disabled",
+          "value": 1
+        },
+        {
+          "id": 5305,
+          "name": "InvalidInputOverwritten",
+          "value": 0
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1098,
+      "name": "Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5306,
+          "name": "NewValue",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5307,
+          "name": "OldValue",
+          "value_type": "f64",
           "flags": [
             "read_only"
           ]
@@ -23066,6 +25055,59 @@
       "template_parts": []
     },
     {
+      "id": 1099,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Panel",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5308,
+          "name": "HorizontalOrientationMargin",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "flags": [
+            "attached",
+            "dp_handle_public"
+          ],
+          "target_type": "Microsoft.UI.Xaml.DependencyObject"
+        },
+        {
+          "id": 5309,
+          "name": "HorizontalOrientationPadding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5310,
+          "name": "VerticalOrientationMargin",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "flags": [
+            "attached",
+            "dp_handle_public"
+          ],
+          "target_type": "Microsoft.UI.Xaml.DependencyObject"
+        },
+        {
+          "id": 5311,
+          "name": "VerticalOrientationPadding",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 382,
       "name": "Microsoft.UI.Xaml.Controls.Primitives.ItemsChangedEventArgs",
       "kind": "class",
@@ -23789,6 +25831,83 @@
           "name": "FlyoutContentMinWidth",
           "value_type": "f64",
           "flags": []
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1100,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5312,
+          "name": "Icon",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5313,
+          "name": "InfoBadge",
+          "value_type": "Microsoft.UI.Xaml.Controls.InfoBadge",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5314,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1101,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5315,
+          "name": "IconWidth",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5316,
+          "name": "SmallerIconWidth",
+          "value_type": "f64",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
         }
       ],
       "events": [],
@@ -24824,6 +26943,22 @@
       "template_parts": []
     },
     {
+      "id": 1102,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.TabViewListView",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ListView",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 406,
       "name": "Microsoft.UI.Xaml.Controls.Primitives.Thumb",
       "kind": "class",
@@ -25107,6 +27242,266 @@
       "template_parts": []
     },
     {
+      "id": 1054,
+      "name": "Microsoft.UI.Xaml.Controls.ProgressBar",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Primitives.RangeBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5121,
+          "name": "IsIndeterminate",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5122,
+          "name": "ShowError",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5123,
+          "name": "ShowPaused",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5124,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1055,
+      "name": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5125,
+          "name": "ClipRect",
+          "value_type": "Microsoft.UI.Xaml.Media.RectangleGeometry",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5126,
+          "name": "Container2AnimationEndPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5127,
+          "name": "Container2AnimationStartPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5128,
+          "name": "ContainerAnimationEndPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5129,
+          "name": "ContainerAnimationMidPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5130,
+          "name": "ContainerAnimationStartPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5131,
+          "name": "EllipseAnimationEndPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5132,
+          "name": "EllipseAnimationWellPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5133,
+          "name": "EllipseDiameter",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5134,
+          "name": "EllipseOffset",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5135,
+          "name": "IndicatorLengthDelta",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1103,
+      "name": "Microsoft.UI.Xaml.Controls.ProgressRing",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5317,
+          "name": "IsActive",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5318,
+          "name": "IsIndeterminate",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5319,
+          "name": "Maximum",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5320,
+          "name": "Minimum",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5321,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5322,
+          "name": "Value",
+          "value_type": "f64",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1104,
+      "name": "Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5323,
+          "name": "EllipseDiameter",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5324,
+          "name": "EllipseOffset",
+          "value_type": "Microsoft.UI.Xaml.Thickness",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5325,
+          "name": "MaxSideLength",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 412,
       "name": "Microsoft.UI.Xaml.Controls.RadioButton",
       "kind": "class",
@@ -25119,6 +27514,49 @@
           "id": 2095,
           "name": "GroupName",
           "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1105,
+      "name": "Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5326,
+          "name": "AreCheckStatesEnabled",
+          "value_type": "bool",
+          "flags": [
+            "attached",
+            "dp_handle_public"
+          ],
+          "target_type": "Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem"
+        },
+        {
+          "id": 5327,
+          "name": "GroupName",
+          "value_type": "string",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5328,
+          "name": "IsChecked",
+          "value_type": "bool",
           "flags": [
             "dp_handle_public"
           ]
@@ -29919,6 +32357,759 @@
       "template_parts": []
     },
     {
+      "id": 1106,
+      "name": "Microsoft.UI.Xaml.Controls.TabView",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Control",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5329,
+          "name": "AddTabButtonCommand",
+          "value_type": "Microsoft.UI.Xaml.Input.ICommand",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5330,
+          "name": "AddTabButtonCommandParameter",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5331,
+          "name": "AllowDropTabs",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5332,
+          "name": "CanDragTabs",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5333,
+          "name": "CanReorderTabs",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5334,
+          "name": "CanTearOutTabs",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5335,
+          "name": "CloseButtonOverlayMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5336,
+          "name": "IsAddTabButtonVisible",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5337,
+          "name": "SelectedIndex",
+          "value_type": "i32",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5338,
+          "name": "SelectedItem",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5339,
+          "name": "TabItemTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5340,
+          "name": "TabItemTemplateSelector",
+          "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5341,
+          "name": "TabItems",
+          "value_type": "Windows.Foundation.Collections.IVector",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5342,
+          "name": "TabItemsSource",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5343,
+          "name": "TabStripFooter",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5344,
+          "name": "TabStripFooterTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5345,
+          "name": "TabStripHeader",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5346,
+          "name": "TabStripHeaderTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5347,
+          "name": "TabWidthMode",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewWidthMode",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 5348,
+          "name": "AddTabButtonClick",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "object"
+        },
+        {
+          "id": 5349,
+          "name": "ExternalTornOutTabsDropped",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs"
+        },
+        {
+          "id": 5350,
+          "name": "ExternalTornOutTabsDropping",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs"
+        },
+        {
+          "id": 5351,
+          "name": "SelectionChanged",
+          "handler": "Microsoft.UI.Xaml.Controls.SelectionChangedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs"
+        },
+        {
+          "id": 5352,
+          "name": "TabCloseRequested",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs"
+        },
+        {
+          "id": 5353,
+          "name": "TabDragCompleted",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs"
+        },
+        {
+          "id": 5354,
+          "name": "TabDragStarting",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs"
+        },
+        {
+          "id": 5355,
+          "name": "TabDroppedOutside",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs"
+        },
+        {
+          "id": 5356,
+          "name": "TabItemsChanged",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Windows.Foundation.Collections.IVectorChangedEventArgs"
+        },
+        {
+          "id": 5357,
+          "name": "TabStripDragOver",
+          "handler": "Microsoft.UI.Xaml.DragEventHandler",
+          "args_type": "Microsoft.UI.Xaml.DragEventArgs"
+        },
+        {
+          "id": 5358,
+          "name": "TabStripDrop",
+          "handler": "Microsoft.UI.Xaml.DragEventHandler",
+          "args_type": "Microsoft.UI.Xaml.DragEventArgs"
+        },
+        {
+          "id": 5359,
+          "name": "TabTearOutRequested",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs"
+        },
+        {
+          "id": 5360,
+          "name": "TabTearOutWindowRequested",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs"
+        }
+      ],
+      "methods": [
+        {
+          "id": 5361,
+          "name": "ContainerFromIndex",
+          "params": [
+            {
+              "name": "index",
+              "type": "i32"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.DependencyObject"
+        },
+        {
+          "id": 5362,
+          "name": "ContainerFromItem",
+          "params": [
+            {
+              "name": "item",
+              "type": "object"
+            }
+          ],
+          "returns": "Microsoft.UI.Xaml.DependencyObject"
+        }
+      ],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": [],
+      "content_property": "TabItems"
+    },
+    {
+      "id": 1107,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5363,
+          "name": "Always",
+          "value": 2
+        },
+        {
+          "id": 5364,
+          "name": "Auto",
+          "value": 0
+        },
+        {
+          "id": 5365,
+          "name": "OnPointerOver",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1108,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5366,
+          "name": "DropIndex",
+          "value_type": "i32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5367,
+          "name": "Items",
+          "value_type": "object[]",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5368,
+          "name": "Tabs",
+          "value_type": "Microsoft.UI.Xaml.UIElement[]",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1109,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5369,
+          "name": "AllowDrop",
+          "value_type": "bool",
+          "flags": []
+        },
+        {
+          "id": 5370,
+          "name": "DropIndex",
+          "value_type": "i32",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5371,
+          "name": "Items",
+          "value_type": "object[]",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5372,
+          "name": "Tabs",
+          "value_type": "Microsoft.UI.Xaml.UIElement[]",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1110,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewItem",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.ListViewItem",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5373,
+          "name": "Header",
+          "value_type": "object",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5374,
+          "name": "HeaderTemplate",
+          "value_type": "Microsoft.UI.Xaml.DataTemplate",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5375,
+          "name": "IconSource",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconSource",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5376,
+          "name": "IsClosable",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5377,
+          "name": "TabViewTemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings",
+          "flags": [
+            "read_only",
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": 5378,
+          "name": "CloseRequested",
+          "handler": "Windows.Foundation.TypedEventHandler",
+          "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs"
+        }
+      ],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1111,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5379,
+          "name": "IconElement",
+          "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5380,
+          "name": "TabGeometry",
+          "value_type": "Microsoft.UI.Xaml.Media.Geometry",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1112,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5381,
+          "name": "Item",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5382,
+          "name": "Tab",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1113,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5383,
+          "name": "DropResult",
+          "value_type": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5384,
+          "name": "Item",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5385,
+          "name": "Tab",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1114,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5386,
+          "name": "Cancel",
+          "value_type": "bool",
+          "flags": []
+        },
+        {
+          "id": 5387,
+          "name": "Data",
+          "value_type": "Windows.ApplicationModel.DataTransfer.DataPackage",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5388,
+          "name": "Item",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5389,
+          "name": "Tab",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1115,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5390,
+          "name": "Item",
+          "value_type": "object",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5391,
+          "name": "Tab",
+          "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1116,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5392,
+          "name": "Items",
+          "value_type": "object[]",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5393,
+          "name": "NewWindowId",
+          "value_type": "Microsoft.UI.WindowId",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5394,
+          "name": "Tabs",
+          "value_type": "Microsoft.UI.Xaml.UIElement[]",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1117,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs",
+      "kind": "class",
+      "base": null,
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5395,
+          "name": "Items",
+          "value_type": "object[]",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5396,
+          "name": "NewWindowId",
+          "value_type": "Microsoft.UI.WindowId",
+          "flags": []
+        },
+        {
+          "id": 5397,
+          "name": "Tabs",
+          "value_type": "Microsoft.UI.Xaml.UIElement[]",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1118,
+      "name": "Microsoft.UI.Xaml.Controls.TabViewWidthMode",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5398,
+          "name": "Compact",
+          "value": 2
+        },
+        {
+          "id": 5399,
+          "name": "Equal",
+          "value": 0
+        },
+        {
+          "id": 5400,
+          "name": "SizeToContent",
+          "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
       "id": 13,
       "name": "Microsoft.UI.Xaml.Controls.TextBlock",
       "kind": "class",
@@ -30844,6 +34035,22 @@
       "base": "Microsoft.UI.Xaml.RoutedEventArgs",
       "flags": [
         "sealed",
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1119,
+      "name": "Microsoft.UI.Xaml.Controls.TextCommandBarFlyout",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+      "flags": [
         "activatable"
       ],
       "properties": [],

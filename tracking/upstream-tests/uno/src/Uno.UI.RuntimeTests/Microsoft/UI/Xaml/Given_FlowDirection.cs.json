@@ -13,7 +13,7 @@
       "name": "When_Flyout_Opened_From_RTL_Target"
     },
     {
-      "disposition": "awaiting:08-06:needs MenuFlyoutItem and RTL flow-direction forwarding to the menu presenter",
+      "disposition": "awaiting:08-11:needs MenuFlyoutItem and RTL flow-direction forwarding to the menu presenter",
       "name": "When_MenuFlyout_Opened_From_RTL_Target"
     },
     {

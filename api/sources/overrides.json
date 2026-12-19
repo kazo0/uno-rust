@@ -4985,6 +4985,2736 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ImageIconSource is a public runtimeclass at winui@14364e6c src/controls/dev/IconSource/IconSource.idl:6 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (CTRL-01, plan 07-21)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "ContainerAnimationStartPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ContainerAnimationEndPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Container2AnimationStartPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Container2AnimationEndPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ContainerAnimationMidPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IndicatorLengthDelta",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ClipRect",
+            "value_type": "Microsoft.UI.Xaml.Media.RectangleGeometry",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseAnimationEndPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseAnimationWellPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseDiameter",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseOffset",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings is a public runtimeclass at winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.idl:7, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ProgressBar",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ProgressBar",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Primitives.RangeBase",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IsIndeterminate",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ShowError",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ShowPaused",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ProgressBar is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.idl:26, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.idl:54, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "EllipseDiameter",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseOffset",
+            "value_type": "Microsoft.UI.Xaml.Thickness",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "MaxSideLength",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings is a public runtimeclass at winui@14364e6c src/controls/dev/ProgressRing/ProgressRing.idl:7, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ProgressRing",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ProgressRing",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Control",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IsActive",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsIndeterminate",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Value",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Minimum",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Maximum",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ProgressRing is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/ProgressRing/ProgressRing.idl:17, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Members inside the IDL's [MUX_PREVIEW] groups are omitted: Microsoft.UI.Xaml.Controls.idl:135 defines MUX_PREVIEW as feature(Feature_Experimental), which is not stable public API. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.ProgressRingAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.ProgressRingAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.ProgressRingAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/ProgressRing/ProgressRing.idl:74, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. The implemented provider interfaces (Microsoft.UI.Xaml.Automation.Provider.IRangeValueProvider) are not modelled: TypeDef has no interface list; the peer plan implements the pattern. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Hidden",
+            "value": 0
+          },
+          {
+            "name": "Compact",
+            "value": 1
+          },
+          {
+            "name": "Inline",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode is a public enum at winui@14364e6c src/controls/dev/NumberBox/NumberBox.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NumberBoxValidationMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NumberBoxValidationMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "InvalidInputOverwritten",
+            "value": 0
+          },
+          {
+            "name": "Disabled",
+            "value": 1
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NumberBoxValidationMode is a public enum at winui@14364e6c src/controls/dev/NumberBox/NumberBox.idl:15, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "OldValue",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "NewValue",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NumberBox/NumberBox.idl:23, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NumberBox",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NumberBox",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Control",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Minimum",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Maximum",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Value",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SmallChange",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "LargeChange",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Text",
+            "value_type": "string",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Header",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HeaderTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PlaceholderText",
+            "value_type": "string",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectionFlyout",
+            "value_type": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectionHighlightColor",
+            "value_type": "Microsoft.UI.Xaml.Media.SolidColorBrush",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TextReadingOrder",
+            "value_type": "Microsoft.UI.Xaml.TextReadingOrder",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PreventKeyboardDisplayOnProgrammaticFocus",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Description",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ValidationMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.NumberBoxValidationMode",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SpinButtonPlacementMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsWrapEnabled",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AcceptsExpression",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "NumberFormatter",
+            "value_type": "Windows.Globalization.NumberFormatting.INumberFormatter2",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "name": "ValueChanged",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NumberBox is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NumberBox/NumberBox.idl:31, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Members inside the IDL's [MUX_PREVIEW] groups are omitted: Microsoft.UI.Xaml.Controls.idl:135 defines MUX_PREVIEW as feature(Feature_Experimental), which is not stable public API. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.NumberBoxAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.NumberBoxAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.NumberBoxAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NumberBox/NumberBox.idl:145, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "AlwaysExpanded",
+            "value_type": "bool"
+          },
+          {
+            "name": "PrimaryCommands",
+            "value_type": "Windows.Foundation.Collections.IObservableVector",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "SecondaryCommands",
+            "value_type": "Windows.Foundation.Collections.IObservableVector",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "content_property": "PrimaryCommands"
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.CommandBarFlyout is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/CommandBarFlyout/CommandBarFlyout.idl:7, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TextCommandBarFlyout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TextCommandBarFlyout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TextCommandBarFlyout is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/CommandBarFlyout/CommandBarFlyout.idl:22, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IsChecked",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "GroupName",
+            "value_type": "string",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AreCheckStatesEnabled",
+            "value_type": "bool",
+            "flags": [
+              "attached",
+              "dp_handle_public"
+            ],
+            "target_type": "Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/RadioMenuFlyoutItem/RadioMenuFlyoutItem.idl:8, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ExpandDirection",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ExpandDirection",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Down",
+            "value": 0
+          },
+          {
+            "name": "Up",
+            "value": 1
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ExpandDirection is a public enum at winui@14364e6c src/controls/dev/Expander/Expander.idl:46, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "ContentHeight",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "NegativeContentHeight",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings is a public runtimeclass at winui@14364e6c src/controls/dev/Expander/Expander.idl:7, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/Expander/Expander.idl:55, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/Expander/Expander.idl:62, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Expander",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Expander",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Header",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HeaderTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HeaderTemplateSelector",
+            "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsExpanded",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ExpandDirection",
+            "value_type": "Microsoft.UI.Xaml.Controls.ExpandDirection",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "name": "Expanding",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs"
+          },
+          {
+            "name": "Collapsed",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Expander is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/Expander/Expander.idl:15, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/Expander/ExpanderAutomationPeer.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. The implemented provider interfaces (Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider) are not modelled: TypeDef has no interface list; the peer plan implements the pattern. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.InfoBarSeverity",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.InfoBarSeverity",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Informational",
+            "value": 0
+          },
+          {
+            "name": "Success",
+            "value": 1
+          },
+          {
+            "name": "Warning",
+            "value": 2
+          },
+          {
+            "name": "Error",
+            "value": 3
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.InfoBarSeverity is a public enum at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:14, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "CloseButton",
+            "value": 0
+          },
+          {
+            "name": "Programmatic",
+            "value": 1
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.InfoBarCloseReason is a public enum at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs",
+        "kind": "class",
+        "properties": [
+          {
+            "name": "Reason",
+            "value_type": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:24, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs",
+        "kind": "class",
+        "properties": [
+          {
+            "name": "Reason",
+            "value_type": "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Cancel",
+            "value_type": "bool"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:31, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IconElement",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:39, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Panel",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "HorizontalOrientationPadding",
+            "value_type": "Microsoft.UI.Xaml.Thickness",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "VerticalOrientationPadding",
+            "value_type": "Microsoft.UI.Xaml.Thickness",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HorizontalOrientationMargin",
+            "value_type": "Microsoft.UI.Xaml.Thickness",
+            "flags": [
+              "attached",
+              "dp_handle_public"
+            ],
+            "target_type": "Microsoft.UI.Xaml.DependencyObject"
+          },
+          {
+            "name": "VerticalOrientationMargin",
+            "value_type": "Microsoft.UI.Xaml.Thickness",
+            "flags": [
+              "attached",
+              "dp_handle_public"
+            ],
+            "target_type": "Microsoft.UI.Xaml.DependencyObject"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:120, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.InfoBar",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.InfoBar",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Control",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IsOpen",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Title",
+            "value_type": "string",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Message",
+            "value_type": "string",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Severity",
+            "value_type": "Microsoft.UI.Xaml.Controls.InfoBarSeverity",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IconSource",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconSource",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsIconVisible",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsClosable",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CloseButtonStyle",
+            "value_type": "Microsoft.UI.Xaml.Style",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CloseButtonCommand",
+            "value_type": "Microsoft.UI.Xaml.Input.ICommand",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CloseButtonCommandParameter",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ActionButton",
+            "value_type": "Microsoft.UI.Xaml.Controls.Primitives.ButtonBase",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Content",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ContentTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "name": "CloseButtonClick",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          },
+          {
+            "name": "Closing",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs"
+          },
+          {
+            "name": "Closed",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs"
+          }
+        ],
+        "content_property": "Content"
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.InfoBar is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:51, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/InfoBar/InfoBar.idl:147, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Minimal",
+            "value": 0
+          },
+          {
+            "name": "Compact",
+            "value": 1
+          },
+          {
+            "name": "Expanded",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode is a public enum at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Collapsed",
+            "value": 0
+          },
+          {
+            "name": "Visible",
+            "value": 1
+          },
+          {
+            "name": "Auto",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible is a public enum at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:15, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Auto",
+            "value": 0
+          },
+          {
+            "name": "Left",
+            "value": 1
+          },
+          {
+            "name": "Top",
+            "value": 2
+          },
+          {
+            "name": "LeftCompact",
+            "value": 3
+          },
+          {
+            "name": "LeftMinimal",
+            "value": 4
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode is a public enum at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:24, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Disabled",
+            "value": 0
+          },
+          {
+            "name": "Enabled",
+            "value": 1
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus is a public enum at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:35, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "WhenSelectionFollowsFocus",
+            "value": 0
+          },
+          {
+            "name": "Always",
+            "value": 1
+          },
+          {
+            "name": "Never",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled is a public enum at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:43, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "MoreLabel",
+            "value": 0
+          },
+          {
+            "name": "NoLabel",
+            "value": 1
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode is a public enum at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:52, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+        "properties": [
+          {
+            "name": "IsSelected",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItemBase is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:310, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItem",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItem",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Icon",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CompactPaneLength",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectsOnInvoked",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsExpanded",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HasUnrealizedChildren",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsChildSelected",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItems",
+            "value_type": "Windows.Foundation.Collections.IVector",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItemsSource",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "InfoBadge",
+            "value_type": "Microsoft.UI.Xaml.Controls.InfoBadge",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItem is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:323, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItemHeader",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemHeader",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItemHeader is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:384, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:377, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IconWidth",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SmallerIconWidth",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationViewItemPresenter.idl:26, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Icon",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "InfoBadge",
+            "value_type": "Microsoft.UI.Xaml.Controls.InfoBadge",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationViewItemPresenter.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "TopPadding",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "OverflowButtonVisibility",
+            "value_type": "Microsoft.UI.Xaml.Visibility",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneToggleButtonVisibility",
+            "value_type": "Microsoft.UI.Xaml.Visibility",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "BackButtonVisibility",
+            "value_type": "Microsoft.UI.Xaml.Visibility",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TopPaneVisibility",
+            "value_type": "Microsoft.UI.Xaml.Visibility",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "LeftPaneVisibility",
+            "value_type": "Microsoft.UI.Xaml.Visibility",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SingleSelectionFollowsFocus",
+            "value_type": "bool",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneToggleButtonWidth",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SmallerPaneToggleButtonWidth",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "OpenPaneLength",
+            "value_type": "f64",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:127, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "DisplayMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:60, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "SelectedItem",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsSettingsSelected",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "SelectedItemContainer",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RecommendedNavigationTransitionInfo",
+            "value_type": "Microsoft.UI.Xaml.Media.Animation.NavigationTransitionInfo",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:67, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "InvokedItem",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IsSettingsInvoked",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "InvokedItemContainer",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RecommendedNavigationTransitionInfo",
+            "value_type": "Microsoft.UI.Xaml.Media.Animation.NavigationTransitionInfo",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:81, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Cancel",
+            "value_type": "bool"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:97, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:105, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "ExpandingItemContainer",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ExpandingItem",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:111, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "CollapsedItemContainer",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "CollapsedItem",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:119, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NavigationView",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NavigationView",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ContentControl",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IsPaneOpen",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CompactModeThresholdWidth",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ExpandedModeThresholdWidth",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "FooterMenuItems",
+            "value_type": "Windows.Foundation.Collections.IVector",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "FooterMenuItemsSource",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneFooter",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Header",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HeaderTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "DisplayMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsSettingsVisible",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsPaneToggleButtonVisible",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AlwaysShowHeader",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CompactPaneLength",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "OpenPaneLength",
+            "value_type": "f64",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneToggleButtonStyle",
+            "value_type": "Microsoft.UI.Xaml.Style",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectedItem",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItems",
+            "value_type": "Windows.Foundation.Collections.IVector",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItemsSource",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SettingsItem",
+            "value_type": "object",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AutoSuggestBox",
+            "value_type": "Microsoft.UI.Xaml.Controls.AutoSuggestBox",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItemTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItemTemplateSelector",
+            "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItemContainerStyle",
+            "value_type": "Microsoft.UI.Xaml.Style",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "MenuItemContainerStyleSelector",
+            "value_type": "Microsoft.UI.Xaml.Controls.StyleSelector",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsBackButtonVisible",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsBackEnabled",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneTitle",
+            "value_type": "string",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneDisplayMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneHeader",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "PaneCustomContent",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ContentOverlay",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsPaneVisible",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectionFollowsFocus",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ShoulderNavigationEnabled",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "OverflowLabelMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsTitleBarAutoPaddingEnabled",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "MenuItemFromContainer",
+            "params": [
+              {
+                "name": "container",
+                "type": "Microsoft.UI.Xaml.DependencyObject"
+              }
+            ],
+            "returns": "object"
+          },
+          {
+            "name": "ContainerFromMenuItem",
+            "params": [
+              {
+                "name": "item",
+                "type": "object"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.DependencyObject"
+          },
+          {
+            "name": "Expand",
+            "params": [
+              {
+                "name": "item",
+                "type": "Microsoft.UI.Xaml.Controls.NavigationViewItem"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "Collapse",
+            "params": [
+              {
+                "name": "item",
+                "type": "Microsoft.UI.Xaml.Controls.NavigationViewItem"
+              }
+            ],
+            "returns": "void"
+          }
+        ],
+        "events": [
+          {
+            "name": "SelectionChanged",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs"
+          },
+          {
+            "name": "ItemInvoked",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs"
+          },
+          {
+            "name": "DisplayModeChanged",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs"
+          },
+          {
+            "name": "BackRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs"
+          },
+          {
+            "name": "PaneClosed",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          },
+          {
+            "name": "PaneClosing",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs"
+          },
+          {
+            "name": "PaneOpened",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          },
+          {
+            "name": "PaneOpening",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          },
+          {
+            "name": "Expanding",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs"
+          },
+          {
+            "name": "Collapsed",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NavigationView is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl:170, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.NavigationViewAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.NavigationViewAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.NavigationViewAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationViewItemAutomationPeer.idl:14, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.NavigationViewItemAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.NavigationViewItemAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.NavigationViewItemAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/NavigationView/NavigationViewItemAutomationPeer.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. The implemented provider interfaces (Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider) are not modelled: TypeDef has no interface list; the peer plan implements the pattern. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewWidthMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewWidthMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Equal",
+            "value": 0
+          },
+          {
+            "name": "SizeToContent",
+            "value": 1
+          },
+          {
+            "name": "Compact",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewWidthMode is a public enum at winui@14364e6c src/controls/dev/TabView/TabView.idl:6, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Auto",
+            "value": 0
+          },
+          {
+            "name": "OnPointerOver",
+            "value": 1
+          },
+          {
+            "name": "Always",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode is a public enum at winui@14364e6c src/controls/dev/TabView/TabView.idl:15, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IconElement",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconElement",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabGeometry",
+            "value_type": "Microsoft.UI.Xaml.Media.Geometry",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:234, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewItem",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ListViewItem",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Header",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "HeaderTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IconSource",
+            "value_type": "Microsoft.UI.Xaml.Controls.IconSource",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsClosable",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabViewTemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "name": "CloseRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewItem is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:205, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.TabViewListView",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Primitives.TabViewListView",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ListView",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.TabViewListView is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:260, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Item",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tab",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:24, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Item",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tab",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:32, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Cancel",
+            "value_type": "bool"
+          },
+          {
+            "name": "Data",
+            "value_type": "Windows.ApplicationModel.DataTransfer.DataPackage",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Item",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tab",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:40, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "DropResult",
+            "value_type": "Windows.ApplicationModel.DataTransfer.DataPackageOperation",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Item",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tab",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewItem",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:50, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Items",
+            "value_type": "object[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tabs",
+            "value_type": "Microsoft.UI.Xaml.UIElement[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "NewWindowId",
+            "value_type": "Microsoft.UI.WindowId"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:59, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Items",
+            "value_type": "object[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tabs",
+            "value_type": "Microsoft.UI.Xaml.UIElement[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "NewWindowId",
+            "value_type": "Microsoft.UI.WindowId",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:69, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Items",
+            "value_type": "object[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tabs",
+            "value_type": "Microsoft.UI.Xaml.UIElement[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "DropIndex",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "AllowDrop",
+            "value_type": "bool"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:79, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Items",
+            "value_type": "object[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Tabs",
+            "value_type": "Microsoft.UI.Xaml.UIElement[]",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "DropIndex",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs is a public runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:90, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.TabView",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.TabView",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Control",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "TabWidthMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewWidthMode",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CloseButtonOverlayMode",
+            "value_type": "Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabStripHeader",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabStripHeaderTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabStripFooter",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabStripFooterTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "IsAddTabButtonVisible",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AddTabButtonCommand",
+            "value_type": "Microsoft.UI.Xaml.Input.ICommand",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AddTabButtonCommandParameter",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabItemsSource",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabItems",
+            "value_type": "Windows.Foundation.Collections.IVector",
+            "flags": [
+              "read_only",
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabItemTemplate",
+            "value_type": "Microsoft.UI.Xaml.DataTemplate",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TabItemTemplateSelector",
+            "value_type": "Microsoft.UI.Xaml.Controls.DataTemplateSelector",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CanDragTabs",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CanReorderTabs",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AllowDropTabs",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "CanTearOutTabs",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectedIndex",
+            "value_type": "i32",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "SelectedItem",
+            "value_type": "object",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "ContainerFromItem",
+            "params": [
+              {
+                "name": "item",
+                "type": "object"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.DependencyObject"
+          },
+          {
+            "name": "ContainerFromIndex",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.DependencyObject"
+          }
+        ],
+        "events": [
+          {
+            "name": "TabCloseRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs"
+          },
+          {
+            "name": "TabDroppedOutside",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs"
+          },
+          {
+            "name": "AddTabButtonClick",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          },
+          {
+            "name": "TabItemsChanged",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Windows.Foundation.Collections.IVectorChangedEventArgs"
+          },
+          {
+            "name": "TabTearOutWindowRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs"
+          },
+          {
+            "name": "TabTearOutRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs"
+          },
+          {
+            "name": "ExternalTornOutTabsDropping",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs"
+          },
+          {
+            "name": "ExternalTornOutTabsDropped",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs"
+          },
+          {
+            "name": "SelectionChanged",
+            "handler": "Microsoft.UI.Xaml.Controls.SelectionChangedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs"
+          },
+          {
+            "name": "TabDragStarting",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs"
+          },
+          {
+            "name": "TabDragCompleted",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs"
+          },
+          {
+            "name": "TabStripDragOver",
+            "handler": "Microsoft.UI.Xaml.DragEventHandler",
+            "args_type": "Microsoft.UI.Xaml.DragEventArgs"
+          },
+          {
+            "name": "TabStripDrop",
+            "handler": "Microsoft.UI.Xaml.DragEventHandler",
+            "args_type": "Microsoft.UI.Xaml.DragEventArgs"
+          }
+        ],
+        "content_property": "TabItems"
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.TabView is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:101, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.TabViewAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.TabViewAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.TabViewAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:272, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/TabView/TabView.idl:279, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
     }
   ]
 }

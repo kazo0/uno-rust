@@ -29,7 +29,7 @@
       "name": "Border_CornerRadius_GradientBrush"
     },
     {
-      "disposition": "awaiting:08-03:textbox: the Border_LinearGradientBrush page samples colours at its TextBox (MyTextBox) bounds; needs TextBox",
+      "disposition": "awaiting:08-04:textbox: the Border_LinearGradientBrush page samples colours at its TextBox (MyTextBox) bounds; needs TextBox",
       "name": "Border_LinearGradient"
     },
     {
