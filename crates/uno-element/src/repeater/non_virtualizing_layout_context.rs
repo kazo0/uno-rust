@@ -15,7 +15,8 @@
 //! (`VirtualLayoutContextAdapter.ChildrenCollection.cs`).
 //!
 //! `GetVirtualizingContextAdapter` (the `LayoutContextAdapter` that lets a virtualizing layout
-//! run against a non-virtualizing context, `LayoutContextAdapter.cpp`) lands with 07-33.
+//! run against a non-virtualizing context) is `layout_context_adapter::adapter_for`, cached in
+//! the context's `LayoutContextData`.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};

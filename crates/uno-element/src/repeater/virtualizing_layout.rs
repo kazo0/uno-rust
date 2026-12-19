@@ -27,9 +27,10 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_VIRTUALIZINGLAYOUT;
-use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
+use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::SizeF;
 
+use crate::repeater::items_source_view::NotifyCollectionChangedArgs;
 use crate::repeater::layout::{
     Layout, LayoutInitializeForContextFn, LayoutUninitializeForContextFn, create_layout_object,
     get_virtualizing_layout_context,
@@ -47,13 +48,12 @@ pub type VirtualizingLayoutArrangeFn = fn(
     context: &Strong<DependencyObject>,
     final_size: SizeF,
 ) -> SizeF;
-/// `OnItemsChangedCore(context, source, args)`: `change`/`index` carry the collection change.
+/// `OnItemsChangedCore(context, source, args)`: `source` is the `ItemsSourceView`.
 pub type VirtualizingLayoutOnItemsChangedFn = fn(
     layout: &DependencyObject,
     context: &Strong<DependencyObject>,
     source: &Value,
-    change: CollectionChange,
-    index: u32,
+    args: &NotifyCollectionChangedArgs,
 );
 
 /// The overridables of `VirtualizingLayout`. A `None` slot inherits the base class's.
@@ -109,8 +109,7 @@ fn virtualizing_on_items_changed_default(
     layout: &DependencyObject,
     _context: &Strong<DependencyObject>,
     _source: &Value,
-    _change: CollectionChange,
-    _index: u32,
+    _args: &NotifyCollectionChangedArgs,
 ) {
     Layout::invalidate_measure(layout);
 }
@@ -171,8 +170,7 @@ impl VirtualizingLayout {
         layout: &DependencyObject,
         context: &Strong<DependencyObject>,
         source: &Value,
-        change: CollectionChange,
-        index: u32,
+        args: &NotifyCollectionChangedArgs,
     ) {
         let Some(context) = get_virtualizing_layout_context(context) else {
             return;
@@ -182,7 +180,7 @@ impl VirtualizingLayout {
             .overrides_chain::<VirtualizingLayoutOverrides>()
             .find_map(|table| table.on_items_changed_core)
         {
-            hook(layout, &context, source, change, index);
+            hook(layout, &context, source, args);
         }
     }
 }

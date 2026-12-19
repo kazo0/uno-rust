@@ -1,0 +1,48 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/InspectingDataSourceTests.mux.cs",
+  "blob": "cc164ca80b51e7988763533bfe3aec404d657c78",
+  "tests": [
+    {
+      "name": "CanCreateFromIBindableIterable",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanCreateFromIObservableVector",
+      "disposition": "ported"
+    },
+    {
+      "name": "CanCreateFromInccIBindableVector",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateSwitchingItemsSourceRefreshesElementsNonVirtualLayout",
+      "disposition": "awaiting:07-34:int items need the default DataTemplate (TextBlock bound to the item) and NonVirtualStackLayout; ignored upstream (uno#10167)"
+    },
+    {
+      "name": "ValidateSwitchingItemsSourceRefreshesElementsVirtualLayout",
+      "disposition": "awaiting:07-34:int items need the default DataTemplate (TextBlock bound to the item) and the default StackLayout (07-31); ignored upstream (uno#10167)"
+    },
+    {
+      "name": "VerifyCallingResetMultipleTimesOnUniqueIdItemsSource",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyIndexOfBehavior",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyNotifyCollectionChangeWithReadonlyListBehavior",
+      "disposition": "n/a:exercises a .NET IReadOnlyList whose INotifyPropertyChanged Data swap raises Reset; the core collection seam is one observable vector with no IReadOnlyList/INotifyPropertyChanged shape"
+    },
+    {
+      "name": "VerifyReadOnlyListCompatibility",
+      "disposition": "n/a:exercises a .NET IReadOnlyList wrapper over an ObservableCollection; the core collection seam is one observable vector with no IReadOnlyList shape"
+    },
+    {
+      "name": "VerifyUniqueIdMappingInterface",
+      "disposition": "ported"
+    }
+  ]
+}

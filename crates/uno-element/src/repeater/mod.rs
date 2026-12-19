@@ -9,20 +9,36 @@
 
 use uno_props::ClassVTable;
 
+pub mod element_manager;
+pub mod inspecting_data_source;
 pub mod items_repeater;
+pub mod items_repeater_element_clearing_event_args;
+pub mod items_repeater_element_index_changed_event_args;
+pub mod items_repeater_element_prepared_event_args;
 pub mod items_source_view;
 pub mod layout;
 pub mod layout_context;
+pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
 pub mod repeater_layout_context;
+pub(crate) mod unique_id_element_pool;
 pub mod view_manager;
 pub mod virtual_layout_context_adapter;
+pub mod virtualization_info;
 pub mod virtualizing_layout;
 pub mod virtualizing_layout_context;
 
+pub use element_manager::{ElementManager, ScrollOrientation};
+pub use inspecting_data_source::{InspectingDataSource, KeyIndexMapping};
 pub use items_repeater::ItemsRepeater;
-pub use items_source_view::{ItemsSourceView, ItemsSourceViewOverrides};
+pub use items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
+pub use items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
+pub use items_repeater_element_prepared_event_args::ItemsRepeaterElementPreparedEventArgs;
+pub use items_source_view::{
+    CollectionChangedFn, ItemsSourceView, ItemsSourceViewOverrides, NotifyCollectionChangedAction,
+    NotifyCollectionChangedArgs,
+};
 pub use layout::{Layout, LayoutOverrides};
 pub use layout_context::{LayoutContext, LayoutContextOverrides};
 pub use non_virtualizing_layout::{
@@ -31,6 +47,7 @@ pub use non_virtualizing_layout::{
 pub use non_virtualizing_layout_context::{
     NonVirtualizingLayoutContext, NonVirtualizingLayoutContextOverrides,
 };
+pub use virtualization_info::{ElementOwner, INVALID_RECT, VirtualizationInfo};
 pub use virtualizing_layout::{VirtualizingLayout, VirtualizingLayoutOverrides};
 pub use virtualizing_layout_context::{
     ELEMENT_REALIZATION_FORCE_CREATE, ELEMENT_REALIZATION_NONE,
@@ -40,10 +57,13 @@ pub use virtualizing_layout_context::{
 
 /// Every class vtable owned by the repeater family, sorted by `TypeIndex` for binary search.
 ///
-/// The internal `RepeaterLayoutContext` and `VirtualLayoutContextAdapter` borrow the public
-/// base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 8] = [
-    ItemsRepeater::class_vtable(),                 // 1004
+/// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
+/// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
+static REPEATER_VTABLES: [&ClassVTable; 11] = [
+    ItemsRepeater::class_vtable(),                              // 1004
+    ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
+    ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
+    ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
     ItemsSourceView::class_vtable(),               // 1026
     Layout::class_vtable(),                        // 1027
     LayoutContext::class_vtable(),                 // 1028

@@ -1,249 +1,531 @@
-//! `ViewManager`: the `ItemsRepeater`'s element realisation, pinning and clearing path
-//! (LAYT-04, D-07).
+//! `ViewManager`: the `ItemsRepeater`'s element realisation, pinning, clearing and
+//! collection-change bookkeeping (LAYT-04, D-07).
 //!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/Repeater/ViewManager.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Repeater/ViewManager.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/ViewManagerTests.mux.cs
 //!
-//! What is ported from `ViewManager.cpp`:
+//! Every element the repeater holds has a [`VirtualizationInfo`] kept beside it in
+//! [`ViewManagerState::records`], in children order (WinUI attaches it to the element and walks
+//! `Children()`). What is ported from `ViewManager.cpp`:
 //!
-//! - `GetElement(index, forceCreate, suppressAutoRecycle)` (`ViewManager.cpp:936-1010`): return
-//!   the element already held by the layout for `index` unless `forceCreate`, else an element
-//!   from the pinned pool for `index`, else a new one from the element factory. The spine's
-//!   element factory is the no-template UIElement case (`ViewManager.cpp:738`): a `UIElement`
-//!   item is its own element. A non-`UIElement` item without an `ItemTemplate` needs the
-//!   default binding template (`DataTemplate` / `ItemTemplateWrapper`, 07-34) and returns
-//!   `None` until then. `AutoRecycleCandidate`/`KeepAlive` follow lines 987-998: a requested
-//!   element is a recycle candidate with `KeepAlive(true)` unless `SuppressAutoRecycle`.
-//! - `ClearElement` (`ViewManager.cpp:1012-1051`): a pinned element moves to the pinned pool
-//!   (`ClearElementToPinnedPool`, :1828-1855) and stays a child, arranged off-screen by the
-//!   repeater; any other element leaves the children collection (the no-`ItemTemplate` branch of
-//!   `ClearElementToElementFactory`, :1095-1107).
-//! - `PrunePinnedElements` (`:1233-1268`), `UpdatePin` (`:1270-1301`), `GetElementIndex`
-//!   (`:1222-1231`), `GetElementIfAlreadyHeldByLayout` (`:1514-1556`) and
-//!   `GetElementFromPinnedElements` (`:1588-1626`).
+//! - `GetElement(index, forceCreate, suppressAutoRecycle)` (:22-96): an element already held by
+//!   the layout (unless `forceCreate`), else the unique-id reset pool, else the pinned pool,
+//!   else the element factory, then the `AutoRecycleCandidate` / `KeepAlive` flags.
+//! - The unique-id reset (`ClearElementToUniqueIdResetPool`, :884-893,
+//!   `GetElementFromUniqueIdResetPool`, :644-672, `OnOwnerArranged`, :572-592,
+//!   `OnLayoutChanging`, :563-570): when the source has a key-index mapping, a Reset (or a layout
+//!   change) sends the realised elements to a [`UniqueIdElementPool`]; the next pass takes them
+//!   back by `KeyFromIndex`, and whatever is left is cleared after arrange.
+//! - `ClearElement(element, isClearedDueToCollectionChange)` (:98-136) with
+//!   `ClearElementToPinnedPool` (:914-943) and `ClearElementToElementFactory` (:148-206), which
+//!   raises `ElementClearing` before the element leaves the layout; and the first/last realised
+//!   index tracking (`GetElementIfAlreadyHeldByLayout`, :600-642,
+//!   `InvalidateRealizedIndicesHeldByLayout`, :1025-1029).
+//! - `GetElementFromElementFactory` (:729-880): the element factory is the no-template case
+//!   (`ViewManager.cpp:735-741`): a `UIElement` item is its own element. It gets its unique id
+//!   from `KeyFromIndex` when the source has a key-index mapping, joins the children before
+//!   `ElementPrepared` is raised (:851-858), and updates the realised range.
+//! - `OnItemsSourceChanged` (:389-552): Add / Replace / Remove / Reset keep realised indices
+//!   right and raise `ElementIndexChanged` through `UpdateElementIndex` (:1015-1023); a Remove or
+//!   Reset clears the affected auto-recycle candidates.
+//! - `PrunePinnedElements` (:319-354), `UpdatePin` (:356-387, walking every ancestor
+//!   repeater), `GetElementIndex` (:308-317) and `GetElementFromPinnedElements` (:674-713).
 //!
-//! Deferred: `ElementManager`/`VirtualizationInfo` and the stable-id reset pool (07-33),
-//! `ElementFactory`/`ItemTemplateWrapper` recycling (07-34), transitions (`TransitionManager`,
-//! 07-39), the viewport manager's prepared/anchor tracking (07-31) and focus-based pinning
-//! (`UpdateFocusedElement`, :1859-1912 — focus pinning lands with the scroll anchor provider).
-//! No class-data borrow is held across the children-collection mutations or the item reads
-//! (ADR 0003): every state read is a short `with_repeater_data` call.
+//! Deferred: `ItemTemplate` /
+//! `ElementFactory` recycling, the default `DataTemplate` and `MustClearDataContext` (07-34);
+//! transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement` (:26-46,
+//! the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus pinning
+//! (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306 and
+//! :945-1013), which needs the element factories its upstream tests drive (07-34).
+//!
+//! No class-data borrow is held across the children-collection mutations, the item reads or
+//! the element events (ADR 0003): every state access is a short `with_repeater_data` call and
+//! the loops walk a snapshot of the records.
 
 use uno_base::Strong;
+use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
+use uno_meta::tables::TYPE_ITEMSREPEATER;
 use uno_props::{DependencyObject, Value};
-use uno_types::RectF;
 
-use crate::repeater::items_repeater::with_repeater_data;
-use crate::repeater::items_source_view::ItemsSourceView;
+use crate::repeater::items_repeater::{
+    self, clear_element_impl, on_element_clearing, on_element_index_changed, on_element_prepared,
+    with_repeater_data,
+};
+use crate::repeater::items_source_view::{
+    ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
+};
+use crate::repeater::unique_id_element_pool::UniqueIdElementPool;
+use crate::repeater::virtualization_info::{ElementOwner, VirtualizationInfo};
 use crate::ui_element::{UIElement, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
 
-/// One element the `ViewManager` tracks (`VirtualizationInfo`'s role until 07-33).
-pub(crate) struct RealizedRecord {
-    pub(crate) index: i32,
+/// `FirstRealizedElementIndexDefault` (ViewManager.h).
+const FIRST_REALIZED_ELEMENT_INDEX_DEFAULT: i32 = i32::MAX;
+/// `LastRealizedElementIndexDefault` (ViewManager.h).
+const LAST_REALIZED_ELEMENT_INDEX_DEFAULT: i32 = i32::MIN;
+
+/// One child of the repeater and its [`VirtualizationInfo`].
+pub(crate) struct ElementRecord {
     pub(crate) element: Strong<DependencyObject>,
-    pub(crate) pinned: u32,
-    pub(crate) auto_recycle_candidate: bool,
-    pub(crate) keep_alive: bool,
-    /// The element is in the pinned pool (`ElementOwner::PinnedPool`): kept alive by a pin,
-    /// still a child, arranged off-screen.
-    pub(crate) in_pinned_pool: bool,
+    pub(crate) info: VirtualizationInfo,
 }
 
 /// The `ViewManager` state carried in the repeater's class data.
-#[derive(Default)]
 pub(crate) struct ViewManagerState {
-    pub(crate) records: Vec<RealizedRecord>,
+    /// Every child with its info, in children order.
+    pub(crate) records: Vec<ElementRecord>,
+    /// `m_pinnedPool`: pinned elements the layout cleared, in the order they were cleared.
+    pinned_pool: Vec<Strong<DependencyObject>>,
+    /// `m_resetPool`.
+    reset_pool: UniqueIdElementPool,
+    /// `m_isDataSourceStableResetPending`.
+    is_data_source_stable_reset_pending: bool,
+    first_realized_element_index_held_by_layout: i32,
+    last_realized_element_index_held_by_layout: i32,
 }
 
-/// `ViewManager.cpp:936-1010`: the element for `index`, realising it when needed.
+impl Default for ViewManagerState {
+    fn default() -> Self {
+        ViewManagerState {
+            records: Vec::new(),
+            pinned_pool: Vec::new(),
+            reset_pool: UniqueIdElementPool::default(),
+            is_data_source_stable_reset_pending: false,
+            first_realized_element_index_held_by_layout: FIRST_REALIZED_ELEMENT_INDEX_DEFAULT,
+            last_realized_element_index_held_by_layout: LAST_REALIZED_ELEMENT_INDEX_DEFAULT,
+        }
+    }
+}
+
+impl ViewManagerState {
+    fn info_mut(&mut self, element: &DependencyObject) -> Option<&mut VirtualizationInfo> {
+        self.records
+            .iter_mut()
+            .find(|record| std::ptr::eq(&*record.element, element))
+            .map(|record| &mut record.info)
+    }
+
+    fn info(&self, element: &DependencyObject) -> Option<&VirtualizationInfo> {
+        self.records
+            .iter()
+            .find(|record| std::ptr::eq(&*record.element, element))
+            .map(|record| &record.info)
+    }
+
+    fn include_realized_index(&mut self, index: i32) {
+        self.first_realized_element_index_held_by_layout =
+            self.first_realized_element_index_held_by_layout.min(index);
+        self.last_realized_element_index_held_by_layout =
+            self.last_realized_element_index_held_by_layout.max(index);
+    }
+
+    /// `InvalidateRealizedIndicesHeldByLayout` (ViewManager.cpp:1025-1029).
+    fn invalidate_realized_indices_held_by_layout(&mut self) {
+        self.first_realized_element_index_held_by_layout = FIRST_REALIZED_ELEMENT_INDEX_DEFAULT;
+        self.last_realized_element_index_held_by_layout = LAST_REALIZED_ELEMENT_INDEX_DEFAULT;
+    }
+}
+
+/// A clone of `element`'s info in `repeater` (`ItemsRepeater::TryGetVirtualizationInfo`).
+pub(crate) fn try_get_virtualization_info(
+    repeater: &DependencyObject,
+    element: &DependencyObject,
+) -> Option<VirtualizationInfo> {
+    with_repeater_data(repeater, |data| data.view.info(element).cloned()).flatten()
+}
+
+fn with_info<R>(
+    repeater: &DependencyObject,
+    element: &DependencyObject,
+    f: impl FnOnce(&mut VirtualizationInfo) -> R,
+) -> Option<R> {
+    with_repeater_data(repeater, |data| data.view.info_mut(element).map(f)).flatten()
+}
+
+/// The children with their infos, cloned out so callers can raise events while walking.
+fn snapshot(repeater: &DependencyObject) -> Vec<(Strong<DependencyObject>, VirtualizationInfo)> {
+    with_repeater_data(repeater, |data| {
+        data.view
+            .records
+            .iter()
+            .map(|record| (record.element.clone(), record.info.clone()))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+fn items_source_view(repeater: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_repeater_data(repeater, |data| data.items_source_view.clone()).flatten()
+}
+
+/// `ViewManager::GetElement` (ViewManager.cpp:22-96).
 pub(crate) fn get_element(
     repeater: &Strong<DependencyObject>,
     index: i32,
     force_create: bool,
     suppress_auto_recycle: bool,
 ) -> Option<Strong<DependencyObject>> {
-    if index < 0 {
+    let view = items_source_view(repeater)?;
+    if index < 0 || index >= ItemsSourceView::count(&view) {
         return None;
     }
-    let view = with_repeater_data(repeater, |data| data.items_source_view.clone()).flatten()?;
-    if index >= ItemsSourceView::count(&view) {
-        return None;
+    let mut element = if force_create {
+        None
+    } else {
+        get_element_if_already_held_by_layout(repeater, index)
+    };
+    if element.is_none() {
+        element = get_element_from_unique_id_reset_pool(repeater, &view, index);
     }
-
-    if !force_create
-        && let Some(element) = with_repeater_data(repeater, |data| {
-            data.view
-                .records
-                .iter_mut()
-                .find(|record| record.index == index && !record.in_pinned_pool)
-                .map(|record| {
-                    set_recycle_flags(record, suppress_auto_recycle);
-                    record.element.clone()
-                })
-        })
-        .flatten()
-    {
-        return Some(element);
+    if element.is_none() {
+        element = get_element_from_pinned_elements(repeater, index);
     }
+    if element.is_none() {
+        element = get_element_from_element_factory(repeater, &view, index);
+    }
+    let element = element?;
+    with_info(repeater, &element, |info| {
+        if suppress_auto_recycle {
+            info.set_auto_recycle_candidate(false);
+        } else {
+            info.set_auto_recycle_candidate(true);
+            info.set_keep_alive(true);
+        }
+        debug_assert_eq!(info.owner(), ElementOwner::Layout);
+    });
+    Some(element)
+}
 
-    if let Some(element) = with_repeater_data(repeater, |data| {
-        let record = data
-            .view
-            .records
-            .iter_mut()
-            .find(|record| record.index == index && record.in_pinned_pool)?;
-        record.in_pinned_pool = false;
-        set_recycle_flags(record, suppress_auto_recycle);
-        Some(record.element.clone())
+/// `GetElementIfAlreadyHeldByLayout` (ViewManager.cpp:600-642): walks the children only when
+/// the cached first/last realised indices are unknown or bracket `index`.
+fn get_element_if_already_held_by_layout(
+    repeater: &DependencyObject,
+    index: i32,
+) -> Option<Strong<DependencyObject>> {
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let cached_invalid =
+            view.first_realized_element_index_held_by_layout == FIRST_REALIZED_ELEMENT_INDEX_DEFAULT;
+        let in_range = view.first_realized_element_index_held_by_layout <= index
+            && index <= view.last_realized_element_index_held_by_layout;
+        if !cached_invalid && !in_range {
+            return None;
+        }
+        let mut found = None;
+        let mut first = view.first_realized_element_index_held_by_layout;
+        let mut last = view.last_realized_element_index_held_by_layout;
+        for record in &view.records {
+            if !record.info.is_held_by_layout() {
+                continue;
+            }
+            let child_index = record.info.index();
+            first = first.min(child_index);
+            last = last.max(child_index);
+            if child_index == index {
+                found = Some(record.element.clone());
+                if !cached_invalid {
+                    break;
+                }
+            }
+        }
+        view.first_realized_element_index_held_by_layout = first;
+        view.last_realized_element_index_held_by_layout = last;
+        found
     })
     .flatten()
-    {
-        return Some(element);
-    }
+}
 
-    // `GetElementFromElementFactory`: the spine has no ItemTemplate yet (07-34), so only the
-    // no-template UIElement case exists (`ViewManager.cpp:738`).
-    let item = ItemsSourceView::get_at(&view, index);
-    let Value::Object(object) = item else {
+/// `GetElementFromUniqueIdResetPool` (ViewManager.cpp:644-672): during a pending unique-id
+/// reset, the element whose unique id is `KeyFromIndex(index)` returns to the layout at
+/// `index`, raising `ElementIndexChanged` when its index moved.
+fn get_element_from_unique_id_reset_pool(
+    repeater: &Strong<DependencyObject>,
+    view: &Strong<DependencyObject>,
+    index: i32,
+) -> Option<Strong<DependencyObject>> {
+    let pending = with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending)
+        .unwrap_or(false);
+    if !pending {
+        return None;
+    }
+    let key = ItemsSourceView::key_from_index(view, index);
+    let element = with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let element = view.reset_pool.remove(&key)?;
+        if let Some(info) = view.info_mut(&element) {
+            info.move_ownership_to_layout_from_unique_id_reset_pool();
+        }
+        Some(element)
+    })
+    .flatten()?;
+    update_element_index(repeater, &element, index);
+    with_repeater_data(repeater, |data| data.view.include_realized_index(index));
+    Some(element)
+}
+
+/// `GetElementFromPinnedElements` (ViewManager.cpp:674-713).
+fn get_element_from_pinned_elements(
+    repeater: &DependencyObject,
+    index: i32,
+) -> Option<Strong<DependencyObject>> {
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let position = view.pinned_pool.iter().position(|element| {
+            view.records
+                .iter()
+                .any(|record| record.element.ptr_eq(element) && record.info.index() == index)
+        })?;
+        let element = view.pinned_pool.remove(position);
+        if let Some(info) = view.info_mut(&element) {
+            info.move_ownership_to_layout_from_pinned_pool();
+        }
+        view.include_realized_index(index);
+        Some(element)
+    })
+    .flatten()
+}
+
+/// `GetElementFromElementFactory` (ViewManager.cpp:729-880), no-template branch: a `UIElement`
+/// item is its own element (`:735-741`). A non-`UIElement` item needs the default binding
+/// `DataTemplate` (07-34) and returns `None` until then.
+fn get_element_from_element_factory(
+    repeater: &Strong<DependencyObject>,
+    view: &Strong<DependencyObject>,
+    index: i32,
+) -> Option<Strong<DependencyObject>> {
+    let Value::Object(element) = ItemsSourceView::get_at(view, index) else {
         return None;
     };
-    if !is_ui_element(&object) {
+    if !is_ui_element(&element) {
         return None;
     }
-    let children = with_repeater_data(repeater, |data| data.children.clone())?;
-    if !object.parent().is_some_and(|parent| parent.ptr_eq(repeater)) {
-        let _ = UIElementCollection::append(&children, Value::Object(object.clone()));
-    }
-    with_repeater_data(repeater, |data| {
-        data.view.records.push(RealizedRecord {
-            index,
-            element: object.clone(),
-            pinned: 0,
-            auto_recycle_candidate: !suppress_auto_recycle,
-            keep_alive: !suppress_auto_recycle,
-            in_pinned_pool: false,
-        });
-    });
-    Some(object)
-}
-
-fn set_recycle_flags(record: &mut RealizedRecord, suppress_auto_recycle: bool) {
-    if suppress_auto_recycle {
-        record.auto_recycle_candidate = false;
+    let unique_id = if ItemsSourceView::has_key_index_mapping(view) {
+        ItemsSourceView::key_from_index(view, index)
     } else {
-        record.auto_recycle_candidate = true;
-        record.keep_alive = true;
+        String::new()
+    };
+
+    let is_child = element.parent().is_some_and(|parent| parent.ptr_eq(repeater));
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        match view.info_mut(&element) {
+            Some(info) if info.owner() == ElementOwner::ElementFactory => {
+                info.move_ownership_to_layout_from_element_factory(index, &unique_id);
+            }
+            Some(info) => {
+                // The same UIElement item requested again with ForceCreate while the layout
+                // still holds it: it stays the layout's element at its current index.
+                info.update_index(index);
+            }
+            None => {
+                let mut info = VirtualizationInfo::new();
+                info.move_ownership_to_layout_from_element_factory(index, &unique_id);
+                view.records.push(ElementRecord {
+                    element: element.clone(),
+                    info,
+                });
+            }
+        }
+    });
+
+    // Join the children before ElementPrepared so handlers can walk up the tree (:851-858).
+    if !is_child && let Some(children) = children_of(repeater) {
+        let _ = UIElementCollection::append(&children, Value::Object(element.clone()));
     }
+    on_element_prepared(repeater, &element, index);
+    with_repeater_data(repeater, |data| data.view.include_realized_index(index));
+    Some(element)
 }
 
-/// `ViewManager.cpp:1012-1051`: clear `element`, moving a pinned element to the pinned pool.
+/// `ViewManager::ClearElement` (ViewManager.cpp:98-136).
 pub(crate) fn clear_element(
     repeater: &Strong<DependencyObject>,
     element: &Strong<DependencyObject>,
+    is_cleared_due_to_collection_change: bool,
 ) {
-    let removed = with_repeater_data(repeater, |data| {
+    let Some(index) = with_info(repeater, element, |info| info.index()) else {
+        return;
+    };
+    let cleared = clear_element_to_unique_id_reset_pool(repeater, element)
+        || clear_element_to_pinned_pool(repeater, element, is_cleared_due_to_collection_change);
+    if !cleared {
+        clear_element_to_element_factory(repeater, element);
+    }
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let first = view.first_realized_element_index_held_by_layout;
+        let last = view.last_realized_element_index_held_by_layout;
+        if index == first && index == last {
+            view.invalidate_realized_indices_held_by_layout();
+        } else if index == first {
+            view.first_realized_element_index_held_by_layout += 1;
+        } else if index == last {
+            view.last_realized_element_index_held_by_layout -= 1;
+        }
+    });
+}
+
+/// `ClearElementToUniqueIdResetPool` (ViewManager.cpp:884-893): during a pending unique-id
+/// reset an element held by the layout goes to the reset pool under its unique id. An element
+/// already in the pool counts as cleared (WinUI would throw on the duplicate id).
+fn clear_element_to_unique_id_reset_pool(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+) -> bool {
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        if !view.is_data_source_stable_reset_pending {
+            return false;
+        }
+        let Some(info) = view.info_mut(element) else {
+            return false;
+        };
+        if info.is_in_unique_id_reset_pool() {
+            return true;
+        }
+        if !info.is_held_by_layout() {
+            return false;
+        }
+        let unique_id = info.unique_id().to_owned();
+        info.move_ownership_to_unique_id_reset_pool_from_layout();
+        let added = view.reset_pool.add(&unique_id, element);
+        debug_assert!(added, "unique id {unique_id:?} is not unique");
+        true
+    })
+    .unwrap_or(false)
+}
+
+/// `ClearElementToPinnedPool` (ViewManager.cpp:914-943): a pinned element cleared by layout
+/// moves to the pinned pool; an element already there counts as cleared.
+fn clear_element_to_pinned_pool(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+    is_cleared_due_to_collection_change: bool,
+) -> bool {
+    with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let Some(info) = view.info_mut(element) else {
+            return false;
+        };
+        let is_in_pinned_pool = info.is_in_pinned_pool();
+        let move_to_pinned_pool =
+            !is_cleared_due_to_collection_change && info.is_pinned() && !is_in_pinned_pool;
+        if move_to_pinned_pool {
+            info.move_ownership_to_pinned_pool();
+            debug_assert!(!view.pinned_pool.iter().any(|pinned| pinned.ptr_eq(element)));
+            view.pinned_pool.push(element.clone());
+        }
+        is_in_pinned_pool || move_to_pinned_pool
+    })
+    .unwrap_or(false)
+}
+
+/// `ClearElementToElementFactory` (ViewManager.cpp:148-206), no-template branch: raise
+/// `ElementClearing`, hand the element back to the factory and remove it from the children.
+fn clear_element_to_element_factory(
+    repeater: &Strong<DependencyObject>,
+    element: &Strong<DependencyObject>,
+) {
+    on_element_clearing(repeater, element);
+    let record = with_repeater_data(repeater, |data| {
         let position = data
             .view
             .records
             .iter()
             .position(|record| record.element.ptr_eq(element))?;
-        Some(data.view.records.remove(position))
+        let mut record = data.view.records.remove(position);
+        record.info.move_ownership_to_element_factory();
+        Some(record)
     })
     .flatten();
-    let Some(mut record) = removed else {
-        return;
-    };
-    if record.pinned > 0 || record.in_pinned_pool {
-        // `ClearElementToPinnedPool`: keep it alive in the pinned pool, still a child.
-        record.in_pinned_pool = true;
-        record.keep_alive = false;
-        with_repeater_data(repeater, |data| data.view.records.push(record));
+    if record.is_none() {
         return;
     }
-    remove_from_children(repeater, &record.element);
-}
-
-/// Removes `element` from the repeater's children collection when the repeater is its parent.
-fn remove_from_children(repeater: &Strong<DependencyObject>, element: &Strong<DependencyObject>) {
-    if !element.parent().is_some_and(|parent| parent.ptr_eq(repeater)) {
-        return;
+    if element.parent().is_some_and(|parent| parent.ptr_eq(repeater))
+        && let Some(children) = children_of(repeater)
+    {
+        let _ = UIElementCollection::remove(&children, &Value::Object(element.clone()));
     }
-    let Some(children) = with_repeater_data(repeater, |data| data.children.clone()) else {
-        return;
-    };
-    let _ = UIElementCollection::remove(&children, &Value::Object(element.clone()));
 }
 
-/// `ViewManager.cpp:1233-1268`: drop pinned elements that no longer have a pin.
+/// `PrunePinnedElements` (ViewManager.cpp:319-354): pinned-pool elements that lost their last
+/// pin go back to the element factory.
 pub(crate) fn prune_pinned_elements(repeater: &Strong<DependencyObject>) {
-    let to_clear = with_repeater_data(repeater, |data| {
-        let mut to_clear = Vec::new();
-        data.view.records.retain(|record| {
-            if record.in_pinned_pool && record.pinned == 0 {
-                to_clear.push(record.element.clone());
-                false
-            } else {
-                true
+    let unpinned = with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        let mut unpinned = Vec::new();
+        let records = &view.records;
+        view.pinned_pool.retain(|element| {
+            let pinned = records
+                .iter()
+                .find(|record| record.element.ptr_eq(element))
+                .is_some_and(|record| record.info.is_pinned());
+            if !pinned {
+                unpinned.push(element.clone());
             }
+            pinned
         });
-        to_clear
+        unpinned
     })
     .unwrap_or_default();
-    for element in to_clear {
-        remove_from_children(repeater, &element);
+    for element in unpinned {
+        clear_element_to_element_factory(repeater, &element);
     }
 }
 
-/// `ViewManager.cpp:1270-1301`: add or remove a pin; the last pin removed invalidates measure
-/// so the next measure pass clears the element.
-pub(crate) fn update_pin(
-    repeater: &Strong<DependencyObject>,
-    element: &DependencyObject,
-    add_pin: bool,
-) {
-    let invalidate = with_repeater_data(repeater, |data| {
-        let Some(record) = data
-            .view
-            .records
-            .iter_mut()
-            .find(|record| std::ptr::eq(&*record.element, element))
-        else {
-            return false;
-        };
-        if add_pin {
-            record.pinned += 1;
-            false
-        } else if record.pinned > 0 {
-            record.pinned -= 1;
-            record.pinned == 0
-        } else {
-            false
+/// `UpdatePin` (ViewManager.cpp:356-387): adds or removes a pin on `element` in every ancestor
+/// repeater; the last pin removed invalidates that repeater's measure so the next pass can
+/// clear the element.
+pub(crate) fn update_pin(element: &DependencyObject, add_pin: bool) {
+    let mut child = uno_base::Weak::from_ref(element).upgrade();
+    let mut parent = child.as_ref().and_then(|child| child.parent());
+    while let (Some(current_child), Some(current_parent)) = (child.clone(), parent.clone()) {
+        if is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), current_parent.type_index()) {
+            let invalidate = with_info(&current_parent, &current_child, |info| {
+                if !info.is_realized() {
+                    return false;
+                }
+                if add_pin {
+                    info.add_pin();
+                    false
+                } else if info.is_pinned() {
+                    info.remove_pin() == 0
+                } else {
+                    false
+                }
+            })
+            .unwrap_or(false);
+            if invalidate {
+                UIElement::invalidate_measure(&current_parent);
+            }
         }
-    })
-    .unwrap_or(false);
-    if invalidate {
-        UIElement::invalidate_measure(repeater);
+        parent = current_parent.parent();
+        child = Some(current_parent);
     }
 }
 
-/// `ViewManager.cpp:1222-1231`: the data index of `element` when it is a child of `repeater`.
+/// `GetElementIndex(virtInfo)` (ViewManager.cpp:308-317) behind `GetElementIndexImpl`'s parent
+/// check (ItemsRepeater.cpp:283-293).
 pub(crate) fn get_element_index(repeater: &Strong<DependencyObject>, element: &DependencyObject) -> i32 {
     if !element.parent().is_some_and(|parent| parent.ptr_eq(repeater)) {
         return -1;
     }
     with_repeater_data(repeater, |data| {
-        data.view
-            .records
-            .iter()
-            .find(|record| std::ptr::eq(&*record.element, element))
-            .map_or(-1, |record| record.index)
+        data.view.info(element).map_or(-1, |info| {
+            if info.is_realized() || info.is_in_unique_id_reset_pool() {
+                info.index()
+            } else {
+                -1
+            }
+        })
     })
     .unwrap_or(-1)
 }
 
-/// `TryGetElement(index)`: the element held by the layout for `index`.
+/// `GetElementFromIndexImpl(index)` (ItemsRepeater.cpp:295-311): the realised element (held by
+/// the layout or in the pinned pool) for `index`.
 pub(crate) fn try_get_element(
     repeater: &Strong<DependencyObject>,
     index: i32,
@@ -252,66 +534,242 @@ pub(crate) fn try_get_element(
         data.view
             .records
             .iter()
-            .find(|record| record.index == index && !record.in_pinned_pool)
+            .find(|record| record.info.is_realized() && record.info.index() == index)
             .map(|record| record.element.clone())
     })
     .flatten()
 }
 
-/// The auto-recycle sweep after measure (`ItemsRepeater.cpp:135-150`): elements the layout did
-/// not request this pass (not kept alive and not pinned) are cleared.
+/// `ItemsRepeater::MeasureOverride`'s auto-clear sweep (ItemsRepeater.cpp:132-148): elements
+/// held by the layout as auto-recycle candidates that the layout did not keep alive this pass.
 pub(crate) fn auto_recycle_unkept(repeater: &Strong<DependencyObject>) {
-    let to_clear = with_repeater_data(repeater, |data| {
-        data.view
-            .records
-            .iter()
-            .filter(|record| {
-                !record.in_pinned_pool
-                    && record.auto_recycle_candidate
-                    && !record.keep_alive
-                    && record.pinned == 0
-            })
-            .map(|record| record.element.clone())
-            .collect::<Vec<_>>()
-    })
-    .unwrap_or_default();
-    for element in to_clear {
-        clear_element(repeater, &element);
-    }
-}
-
-/// `ItemsRepeater.cpp:190-219`'s per-child arrange pass: layout-held elements stop being kept
-/// alive; pinned-pool elements are arranged off-screen at size 0 (`ClearedElementsArrangePosition`).
-pub(crate) fn on_owner_arranged(repeater: &Strong<DependencyObject>) {
-    let pinned = with_repeater_data(repeater, |data| {
-        let mut pinned = Vec::new();
-        for record in &mut data.view.records {
-            if record.in_pinned_pool {
-                pinned.push(record.element.clone());
-            } else {
-                record.keep_alive = false;
-            }
+    for (element, info) in snapshot(repeater) {
+        if info.owner() == ElementOwner::Layout && info.auto_recycle_candidate() && !info.keep_alive()
+        {
+            clear_element_impl(repeater, &element);
         }
-        pinned
-    })
-    .unwrap_or_default();
-    for element in pinned {
-        let desired = UIElement::desired_size(&element);
-        let rect = RectF {
-            x: -10000.0 - desired.width,
-            y: -10000.0 - desired.height,
-            width: 0.0,
-            height: 0.0,
-        };
-        UIElement::arrange(&element, rect);
     }
 }
 
-/// Clears every realised element and empties the children collection (the non-virtualizing
-/// layout's data-source-change path, ItemsRepeater.cpp:572-585).
-pub(crate) fn clear_all(repeater: &Strong<DependencyObject>) {
-    with_repeater_data(repeater, |data| data.view.records.clear());
-    if let Some(children) = with_repeater_data(repeater, |data| data.children.clone()) {
+/// `ViewManager::OnLayoutChanging` (ViewManager.cpp:563-570): a layout change on a keyed source
+/// starts a unique-id reset so the realised elements survive into the new layout.
+pub(crate) fn on_layout_changing(repeater: &DependencyObject) {
+    let keyed = items_source_view(repeater).is_some_and(|view| ItemsSourceView::has_key_index_mapping(&view));
+    if keyed {
+        with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending = true);
+    }
+}
+
+/// `ViewManager::OnOwnerArranged` (ViewManager.cpp:572-592): ends a pending unique-id reset by
+/// clearing every element the layout did not take back, which empties the pool (T-07-41).
+pub(crate) fn on_owner_arranged_reset_pool(repeater: &Strong<DependencyObject>) {
+    let leftovers = with_repeater_data(repeater, |data| {
+        let view = &mut data.view;
+        if !view.is_data_source_stable_reset_pending {
+            return None;
+        }
+        view.is_data_source_stable_reset_pending = false;
+        Some(view.reset_pool.drain())
+    })
+    .flatten();
+    let Some(leftovers) = leftovers else {
+        return;
+    };
+    for element in leftovers {
+        clear_element(repeater, &element, true);
+    }
+    with_repeater_data(repeater, |data| {
+        debug_assert!(data.view.reset_pool.is_empty());
+        data.view.invalidate_realized_indices_held_by_layout();
+    });
+}
+
+/// `ItemsRepeater::ArrangeOverride`'s per-child pass (ItemsRepeater.cpp:189-220): every child
+/// stops being kept alive; factory-owned and pinned-pool elements are arranged off-screen at
+/// size 0 so XY focus skips them; the others record their layout slot as arrange bounds.
+pub(crate) fn on_owner_arranged(repeater: &Strong<DependencyObject>) {
+    for (element, info) in snapshot(repeater) {
+        with_info(repeater, &element, |info| info.set_keep_alive(false));
+        if matches!(info.owner(), ElementOwner::ElementFactory | ElementOwner::PinnedPool) {
+            let desired = UIElement::desired_size(&element);
+            let rect = uno_types::RectF {
+                x: items_repeater::CLEARED_ELEMENTS_ARRANGE_POSITION.x - desired.width,
+                y: items_repeater::CLEARED_ELEMENTS_ARRANGE_POSITION.y - desired.height,
+                width: 0.0,
+                height: 0.0,
+            };
+            UIElement::arrange(&element, rect);
+        } else if let Some(bounds) = UIElement::layout_slot(&element) {
+            with_info(repeater, &element, |info| info.set_arrange_bounds(bounds));
+        }
+    }
+}
+
+/// The realised children, for the non-virtualizing data-source change (ItemsRepeater.cpp:
+/// 572-583) and a layout change (:705-714).
+pub(crate) fn realized_elements(repeater: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    snapshot(repeater)
+        .into_iter()
+        .filter(|(_, info)| info.is_realized())
+        .map(|(element, _)| element)
+        .collect()
+}
+
+/// `Children().Clear()` after a non-virtualizing data-source change (ItemsRepeater.cpp:585).
+pub(crate) fn clear_children(repeater: &DependencyObject) {
+    let records = with_repeater_data(repeater, |data| {
+        data.view.pinned_pool.clear();
+        drop(data.view.reset_pool.drain());
+        data.view.invalidate_realized_indices_held_by_layout();
+        std::mem::take(&mut data.view.records)
+    })
+    .unwrap_or_default();
+    if let Some(children) = children_of(repeater) {
         let _ = UIElementCollection::clear(&children);
     }
+    drop(records);
+}
+
+/// `UpdateElementIndex` (ViewManager.cpp:1015-1023).
+fn update_element_index(repeater: &Strong<DependencyObject>, element: &Strong<DependencyObject>, index: i32) {
+    let old_index = with_info(repeater, element, |info| {
+        let old_index = info.index();
+        if old_index != index {
+            info.update_index(index);
+        }
+        old_index
+    });
+    if let Some(old_index) = old_index
+        && old_index != index
+    {
+        on_element_index_changed(repeater, element, old_index, index);
+    }
+}
+
+/// `EnsureFirstLastRealizedIndices` (ViewManager.cpp:554-561).
+fn ensure_first_last_realized_indices(repeater: &DependencyObject) {
+    let invalid = with_repeater_data(repeater, |data| {
+        data.view.first_realized_element_index_held_by_layout == FIRST_REALIZED_ELEMENT_INDEX_DEFAULT
+    })
+    .unwrap_or(false);
+    if invalid {
+        let _ = get_element_if_already_held_by_layout(repeater, 0);
+    }
+}
+
+/// `ViewManager::OnItemsSourceChanged` (ViewManager.cpp:389-552). Removed items keep their old
+/// (now invalid) index. WinUI's `E_FAIL` on a malformed Replace is an ignored change here.
+pub(crate) fn on_items_source_changed(
+    repeater: &Strong<DependencyObject>,
+    args: &NotifyCollectionChangedArgs,
+) {
+    match args.action {
+        NotifyCollectionChangedAction::Add => {
+            let new_index = args.new_starting_index;
+            let new_count = args.new_items_count;
+            ensure_first_last_realized_indices(repeater);
+            let affects_layout_range = with_repeater_data(repeater, |data| {
+                let view = &mut data.view;
+                if new_index <= view.last_realized_element_index_held_by_layout {
+                    view.last_realized_element_index_held_by_layout += new_count;
+                    true
+                } else {
+                    false
+                }
+            })
+            .unwrap_or(false);
+            let candidates = if affects_layout_range {
+                snapshot(repeater)
+            } else {
+                // Indices held by layout are unaffected; the pinned pool may still need updates.
+                snapshot(repeater)
+                    .into_iter()
+                    .filter(|(_, info)| info.is_in_pinned_pool())
+                    .collect()
+            };
+            for (element, info) in candidates {
+                let data_index = info.index();
+                if info.is_realized() && data_index >= new_index {
+                    update_element_index(repeater, &element, data_index + new_count);
+                }
+            }
+        }
+        NotifyCollectionChangedAction::Replace => {
+            let old_start_index = args.old_starting_index;
+            let old_count = args.old_items_count;
+            let new_count = args.new_items_count;
+            if old_start_index != args.new_starting_index || old_count == 0 || new_count == 0 {
+                return;
+            }
+            let count_change = new_count - old_count;
+            if count_change != 0 {
+                for (element, info) in snapshot(repeater) {
+                    let data_index = info.index();
+                    if info.is_realized() && data_index >= old_start_index + old_count {
+                        update_element_index(repeater, &element, data_index + count_change);
+                    }
+                }
+                ensure_first_last_realized_indices(repeater);
+                with_repeater_data(repeater, |data| {
+                    data.view.last_realized_element_index_held_by_layout += count_change;
+                });
+            }
+        }
+        NotifyCollectionChangedAction::Remove => {
+            let old_start_index = args.old_starting_index;
+            let old_count = args.old_items_count;
+            for (element, _) in snapshot(repeater) {
+                // Re-read: an earlier clear in this walk may have changed or removed it.
+                let Some(info) = try_get_virtualization_info(repeater, &element) else {
+                    continue;
+                };
+                let data_index = info.index();
+                if !info.is_realized() {
+                    continue;
+                }
+                if info.auto_recycle_candidate()
+                    && old_start_index <= data_index
+                    && data_index < old_start_index + old_count
+                {
+                    clear_element_impl(repeater, &element);
+                } else if data_index >= old_start_index + old_count {
+                    update_element_index(repeater, &element, data_index - old_count);
+                }
+            }
+            with_repeater_data(repeater, |data| {
+                data.view.invalidate_realized_indices_held_by_layout();
+            });
+        }
+        NotifyCollectionChangedAction::Reset => {
+            // Back-to-back resets before a layout pass clear the elements only once.
+            let pending = with_repeater_data(repeater, |data| data.view.is_data_source_stable_reset_pending)
+                .unwrap_or(false);
+            if !pending {
+                let keyed = items_source_view(repeater)
+                    .is_some_and(|view| ItemsSourceView::has_key_index_mapping(&view));
+                with_repeater_data(repeater, |data| {
+                    debug_assert!(data.view.reset_pool.is_empty());
+                    data.view.is_data_source_stable_reset_pending = keyed;
+                });
+                // Elements cleared here go to the unique-id reset pool when the source is keyed.
+                for (element, _) in snapshot(repeater) {
+                    let Some(info) = try_get_virtualization_info(repeater, &element) else {
+                        continue;
+                    };
+                    if info.is_realized() && info.auto_recycle_candidate() {
+                        clear_element_impl(repeater, &element);
+                    }
+                }
+            }
+            with_repeater_data(repeater, |data| {
+                data.view.invalidate_realized_indices_held_by_layout();
+            });
+        }
+        NotifyCollectionChangedAction::Move => {}
+    }
+}
+
+/// The repeater's `Children` collection.
+fn children_of(repeater: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_repeater_data(repeater, |data| data.children.clone())
 }

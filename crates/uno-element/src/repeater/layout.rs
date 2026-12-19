@@ -17,8 +17,8 @@
 //! expects exactly as `Layout.cpp:47-82` does:
 //!
 //! - a `VirtualizingLayout` given a `VirtualizingLayoutContext` receives it unchanged; given a
-//!   `NonVirtualizingLayoutContext` it needs that context's `LayoutContextAdapter`
-//!   (`LayoutContextAdapter.cpp`, ported with 07-33), so it is skipped until then;
+//!   `NonVirtualizingLayoutContext` it receives that context's `LayoutContextAdapter`
+//!   (`layout_context_adapter.rs`);
 //! - a `NonVirtualizingLayout` given a `VirtualizingLayoutContext` receives its
 //!   `VirtualLayoutContextAdapter` (`virtual_layout_context_adapter.rs`); given a
 //!   `NonVirtualizingLayoutContext` it receives it unchanged.
@@ -48,7 +48,10 @@ use uno_types::SizeF;
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::repeater::non_virtualizing_layout::{NonVirtualizingLayoutOverrides, is_non_virtualizing_layout};
-use crate::repeater::non_virtualizing_layout_context::adapter_or_self;
+use crate::repeater::layout_context_adapter;
+use crate::repeater::non_virtualizing_layout_context::{
+    adapter_or_self, is_non_virtualizing_layout_context,
+};
 use crate::repeater::virtualizing_layout::VirtualizingLayoutOverrides;
 use crate::repeater::virtualizing_layout_context::is_virtualizing_layout_context;
 
@@ -144,13 +147,16 @@ pub(crate) fn is_layout(object: &DependencyObject) -> bool {
 }
 
 /// The layout context a virtualizing layout override receives (`Layout.cpp:49-64`): a
-/// `VirtualizingLayoutContext` unchanged, else the adapter of a non-virtualizing context
-/// (`LayoutContextAdapter.cpp`, 07-33).
+/// `VirtualizingLayoutContext` unchanged, else the `LayoutContextAdapter` of a non-virtualizing
+/// context.
 pub(crate) fn get_virtualizing_layout_context(
     context: &Strong<DependencyObject>,
 ) -> Option<Strong<DependencyObject>> {
     if is_virtualizing_layout_context(context) {
         return Some(context.clone());
+    }
+    if is_non_virtualizing_layout_context(context) {
+        return Some(layout_context_adapter::adapter_for(context));
     }
     None
 }
