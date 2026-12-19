@@ -97,3 +97,28 @@ these IDL files (`tools/XCPTypesAutoGen/XamlGen/Program.cs` references
 `coretypes.idl` and `controls.controls.idl`; XamlOM marks members with
 `[CodeGen(CodeGenLevel.IdlAndPartialStub)]`). The recommendation is recorded in
 `spikes/s08-api-model/README.md` ("Source of truth").
+
+## `src/controls/dev` types (Phase 7 D-16, Phase 8 D-09)
+
+XamlOM does not cover WinUI's `src/controls/dev` controls (the WinUI 2 lineage: ItemsRepeater,
+ProgressBar, NavigationView, TabView, ...). Those types reach the model as `overrides.json`
+`add_type` patches transcribed from the control's own `.idl` at `winui@14364e6c`; each patch
+`reason` names the IDL path and line of its `runtimeclass`/`enum` block. Transcription rules:
+
+- A constructor (parameterless, or the peer's owner constructor) sets `activatable`;
+  `runtimeclass` without `unsealed` sets `sealed`.
+- `{ get; }` sets `read_only`; a field-style member (`Double Value;`) is a get/set property.
+- A `static DependencyProperty XProperty { get; }` field is not a member: it sets
+  `dp_handle_public` on property `X`. A static `GetX`/`SetX` pair is the attached property `X`
+  with `target_type` taken from the first parameter.
+- `[contentproperty("X")]` sets `content_property`.
+- Members in `[MUX_PREVIEW]`/`[MUX_INTERNAL]` groups are omitted:
+  `src/controls/idl/Microsoft.UI.Xaml.Controls.idl:135` defines both as
+  `feature(Feature_Experimental)`, which is not stable public API. `MUX_PUBLIC_V2`..`V7` members
+  are public (WinAppSDK 1.1-1.6) and included.
+- Implemented provider interfaces (`IExpandCollapseProvider`, `IRangeValueProvider`, ...) are not
+  modelled: `TypeDef` has no interface list.
+
+| Batch | Types | IDL (`src/controls/dev/`) |
+|-------|-------|---------------------------|
+| 08-01 Task 1 | `ProgressBar`, `ProgressBarTemplateSettings`, `ProgressBarAutomationPeer` | `ProgressBar/ProgressBar.idl` |

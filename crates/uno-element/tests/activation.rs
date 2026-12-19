@@ -4,9 +4,9 @@ use uno_element::{
     ActivationError, Canvas, Panel, TextBlock, UserControl, VTABLES, activate, activate_type,
 };
 use uno_meta::dynamic_metadata::register_type;
-use uno_meta::metadata_api::TypeIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    TYPE_BUTTON, TYPE_SLIDER, TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_DEPENDENCYOBJECT,
+    PROP_PROGRESSBAR_ISINDETERMINATE, TYPE_BUTTON, TYPE_PROGRESSBAR, TYPE_SLIDER, TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_DEPENDENCYOBJECT,
     TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FRAMEWORKELEMENT, TYPE_ITEMCOLLECTION, TYPE_PANEL,
     TYPE_SOLIDCOLORBRUSH, TYPE_TEXTBLOCK, TYPE_UIELEMENT, TYPE_USERCONTROL,
 };
@@ -142,7 +142,7 @@ fn vtable_table_is_sorted_by_type_index() {
 #[test]
 fn family_vtable_slices_are_sorted_and_disjoint() {
     use uno_props::ClassVTable;
-    let slices: [(&str, &[&ClassVTable]); 8] = [
+    let slices: [(&str, &[&ClassVTable]); 9] = [
         ("VTABLES", VTABLES),
         ("automation", uno_element::automation::vtables()),
         ("scrolling", uno_element::scrolling::vtables()),
@@ -151,6 +151,7 @@ fn family_vtable_slices_are_sorted_and_disjoint() {
         ("navigation", uno_element::navigation::vtables()),
         ("icons", uno_element::icons::vtables()),
         ("documents", uno_element::documents::vtables()),
+        ("range", uno_element::range::vtables()),
     ];
     let mut seen: std::collections::HashMap<TypeIndex, &str> = std::collections::HashMap::new();
     for (name, slice) in slices {
@@ -169,6 +170,21 @@ fn family_vtable_slices_are_sorted_and_disjoint() {
             }
         }
     }
+}
+
+#[test]
+fn activate_progress_bar_by_name_through_range_registry() {
+    // 08-01: ProgressBar is an API-model type (ProgressBar.idl:26) registered in the range family.
+    let type_index = TypeIndex(TYPE_PROGRESSBAR);
+    assert!(uno_element::range::vtables().iter().any(|v| v.type_index == type_index));
+    let bar = activate("Microsoft.UI.Xaml.Controls.ProgressBar").expect("ProgressBar activates");
+    assert_eq!(bar.type_index(), type_index);
+    assert_eq!(activate_type(type_index).expect("by index").type_index(), type_index);
+
+    let is_indeterminate = PropertyIndex(PROP_PROGRESSBAR_ISINDETERMINATE);
+    assert_eq!(bar.get_value(is_indeterminate), Value::Bool(false));
+    bar.set_value(is_indeterminate, Value::Bool(true)).expect("IsIndeterminate is writable");
+    assert_eq!(bar.get_value(is_indeterminate), Value::Bool(true));
 }
 
 #[test]

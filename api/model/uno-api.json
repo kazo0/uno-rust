@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "3ae89fb9d7ccd307",
+  "fingerprint": "ce5d453759bef37c",
   "types": [
     {
       "id": 22,
@@ -6073,6 +6073,22 @@
           "value": 10
         }
       ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1053,
+      "name": "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
       "fields": [],
       "template_parts": []
     },
@@ -25093,6 +25109,160 @@
         {
           "id": 2094,
           "name": "FromVerticalOffset",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1054,
+      "name": "Microsoft.UI.Xaml.Controls.ProgressBar",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Controls.Primitives.RangeBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5121,
+          "name": "IsIndeterminate",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5122,
+          "name": "ShowError",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5123,
+          "name": "ShowPaused",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5124,
+          "name": "TemplateSettings",
+          "value_type": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+          "flags": [
+            "read_only"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1055,
+      "name": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "sealed"
+      ],
+      "properties": [
+        {
+          "id": 5125,
+          "name": "ClipRect",
+          "value_type": "Microsoft.UI.Xaml.Media.RectangleGeometry",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5126,
+          "name": "Container2AnimationEndPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5127,
+          "name": "Container2AnimationStartPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5128,
+          "name": "ContainerAnimationEndPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5129,
+          "name": "ContainerAnimationMidPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5130,
+          "name": "ContainerAnimationStartPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5131,
+          "name": "EllipseAnimationEndPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5132,
+          "name": "EllipseAnimationWellPosition",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5133,
+          "name": "EllipseDiameter",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5134,
+          "name": "EllipseOffset",
+          "value_type": "f64",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
+          "id": 5135,
+          "name": "IndicatorLengthDelta",
           "value_type": "f64",
           "flags": [
             "read_only"

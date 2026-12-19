@@ -90,6 +90,7 @@ pub mod point_collection;
 pub mod popup;
 pub mod popup_root;
 pub mod radial_gradient_brush;
+pub mod range;
 pub mod rectangle_geometry;
 pub mod relative_panel;
 pub mod repeater;

@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x3ae89fb9d7ccd307;
+pub const API_FINGERPRINT: u64 = 0xce5d453759bef37c;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6278,6 +6278,24 @@ pub const TYPE_TEXTHIGHLIGHTERCOLLECTION: u32 = 1050;
 pub const TYPE_TEXTRANGECOLLECTION: u32 = 1051;
 pub const TYPE_IMAGEICONSOURCE: u32 = 1052;
 pub const PROP_IMAGEICONSOURCE_IMAGESOURCE: u32 = 5120;
+pub const TYPE_PROGRESSBARAUTOMATIONPEER: u32 = 1053;
+pub const TYPE_PROGRESSBAR: u32 = 1054;
+pub const PROP_PROGRESSBAR_ISINDETERMINATE: u32 = 5121;
+pub const PROP_PROGRESSBAR_SHOWERROR: u32 = 5122;
+pub const PROP_PROGRESSBAR_SHOWPAUSED: u32 = 5123;
+pub const PROP_PROGRESSBAR_TEMPLATESETTINGS: u32 = 5124;
+pub const TYPE_PROGRESSBARTEMPLATESETTINGS: u32 = 1055;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_CLIPRECT: u32 = 5125;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINER2ANIMATIONENDPOSITION: u32 = 5126;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINER2ANIMATIONSTARTPOSITION: u32 = 5127;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONENDPOSITION: u32 = 5128;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONMIDPOSITION: u32 = 5129;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONSTARTPOSITION: u32 = 5130;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEANIMATIONENDPOSITION: u32 = 5131;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEANIMATIONWELLPOSITION: u32 = 5132;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEDIAMETER: u32 = 5133;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEOFFSET: u32 = 5134;
+pub const PROP_PROGRESSBARTEMPLATESETTINGS_INDICATORLENGTHDELTA: u32 = 5135;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -28437,6 +28455,72 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1053,
+        name: "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+        base: 118,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1054,
+        name: "Microsoft.UI.Xaml.Controls.ProgressBar",
+        base: 394,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5121, name: "IsIndeterminate", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5122, name: "ShowError", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5123, name: "ShowPaused", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5124, name: "TemplateSettings", value_kind: 7, value_type: 1055, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1055,
+        name: "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5125, name: "ClipRect", value_kind: 7, value_type: 833, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5126, name: "Container2AnimationEndPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5127, name: "Container2AnimationStartPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5128, name: "ContainerAnimationEndPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5129, name: "ContainerAnimationMidPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5130, name: "ContainerAnimationStartPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5131, name: "EllipseAnimationEndPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5132, name: "EllipseAnimationWellPosition", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5133, name: "EllipseDiameter", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5134, name: "EllipseOffset", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5135, name: "IndicatorLengthDelta", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -28566,6 +28650,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutPresenterAutomationPeer", 114),
     ("Microsoft.UI.Xaml.Automation.Peers.PasswordBoxAutomationPeer", 115),
     ("Microsoft.UI.Xaml.Automation.Peers.PatternInterface", 116),
+    ("Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer", 1053),
     ("Microsoft.UI.Xaml.Automation.Peers.RadioButtonAutomationPeer", 117),
     ("Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer", 118),
     ("Microsoft.UI.Xaml.Automation.Peers.RawElementProviderRuntimeId", 119),
@@ -28904,6 +28989,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.ToggleButton", 409),
     ("Microsoft.UI.Xaml.Controls.Primitives.ToggleSwitchTemplateSettings", 410),
     ("Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings", 411),
+    ("Microsoft.UI.Xaml.Controls.ProgressBar", 1054),
+    ("Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings", 1055),
     ("Microsoft.UI.Xaml.Controls.RadioButton", 412),
     ("Microsoft.UI.Xaml.Controls.RecyclePool", 1036),
     ("Microsoft.UI.Xaml.Controls.RecyclingElementFactory", 1037),
@@ -32065,6 +32152,21 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5108, 1049),
     (5109, 1049),
     (5120, 1052),
+    (5121, 1054),
+    (5122, 1054),
+    (5123, 1054),
+    (5124, 1054),
+    (5125, 1055),
+    (5126, 1055),
+    (5127, 1055),
+    (5128, 1055),
+    (5129, 1055),
+    (5130, 1055),
+    (5131, 1055),
+    (5132, 1055),
+    (5133, 1055),
+    (5134, 1055),
+    (5135, 1055),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns

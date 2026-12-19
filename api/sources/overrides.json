@@ -4985,6 +4985,154 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ImageIconSource is a public runtimeclass at winui@14364e6c src/controls/dev/IconSource/IconSource.idl:6 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (CTRL-01, plan 07-21)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "ContainerAnimationStartPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ContainerAnimationEndPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Container2AnimationStartPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Container2AnimationEndPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ContainerAnimationMidPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "IndicatorLengthDelta",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "ClipRect",
+            "value_type": "Microsoft.UI.Xaml.Media.RectangleGeometry",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseAnimationEndPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseAnimationWellPosition",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseDiameter",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "EllipseOffset",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings is a public runtimeclass at winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.idl:7, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ProgressBar",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ProgressBar",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Primitives.RangeBase",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "IsIndeterminate",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ShowError",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "ShowPaused",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TemplateSettings",
+            "value_type": "Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ProgressBar is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.idl:26, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/ProgressBar/ProgressBar.idl:54, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. Phase 8 API-model batch, plan 08-01 (CTRL-02, CTRL-03)."
     }
   ]
 }
