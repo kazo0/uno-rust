@@ -226,7 +226,12 @@ pub fn notify_system_settings_changed() {
             restore_defaults,
         );
     }
-    notify_theme_changed_roots();
+    // `CCoreServices::NotifyThemeChange` walks with fForceRefresh (xcpcore.cpp:7745-7786): a
+    // high-contrast flip keeps the base theme, and must still re-resolve every reference.
+    let theme = effective_base_theme();
+    for root in live_theme_roots() {
+        uno_props::theming::notify_theme_changed_force_refresh(&root, theme);
+    }
 }
 
 /// One system color/brush pair (`ColorAndBrushResourceInfo`): the value a high-contrast pass

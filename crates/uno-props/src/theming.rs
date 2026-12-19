@@ -172,6 +172,14 @@ pub fn notify_theme_changed(object: &DependencyObject, theme: Theme) {
     notify_theme_changed_inner(object, theme, false);
 }
 
+/// `NotifyThemeChanged(theme, fForceRefresh = true)`: the walk `CCoreServices::NotifyThemeChange`
+/// runs on a system theme change (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:7745-7786).
+/// Every node re-resolves its theme references even when its effective theme is unchanged, so a
+/// high-contrast flip at the same base theme picks up the HighContrast dictionary values.
+pub fn notify_theme_changed_force_refresh(object: &DependencyObject, theme: Theme) {
+    notify_theme_changed_inner(object, theme, true);
+}
+
 fn notify_theme_changed_inner(object: &DependencyObject, theme: Theme, force_refresh: bool) {
     // A node already inside a walk is skipped (WinUI's IsProcessingThemeWalk guard).
     if object.theme.borrow().processing {
