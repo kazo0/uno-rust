@@ -5,6 +5,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/CoreServices.cs
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CompositionTarget.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp (`CallPerFrameCallback`, the
 //!     Rendering and phased-work slots of `CCoreServices::Tick`)
@@ -137,6 +138,7 @@ pub(crate) fn shared_compositor() -> Compositor {
 /// `now_ns` is the host-supplied time; the pipeline reads no clock (D-18). Returns
 /// [`LayoutError::Cycle`] when the layout pass cannot settle.
 pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutError> {
+    uno_imaging::pending_image_releases::on_layout_pass_starting();
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
     update_layout(root)?;
@@ -146,6 +148,8 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     if raise_rendering(now_ns) {
         update_layout(root)?;
     }
+    // Uno `CoreServices`: the undisplayed images now due are released once the pass is laid out.
+    uno_imaging::pending_image_releases::on_layout_pass_completed();
     // Phased work (ItemsRepeater's BuildTreeScheduler) runs after the second pass; "user or
     // framework could have changed layout in the callback", so lay out again when any ran.
     let (phased_ran, phased_work_remains) = perform_phased_work(now_ns);

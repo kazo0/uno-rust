@@ -65,7 +65,7 @@
       "name": "When_Image_Is_Loaded_From_URL"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Image_Never_In_Tree_Then_Source_Not_Opened"
     },
     {
@@ -153,7 +153,7 @@
       "name": "When_SVGImageSource_Uri_Is_Set_Null"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Shown_Again_While_It_Opens_Again_Then_AutoSized_Image_Keeps_Its_Size"
     },
     {

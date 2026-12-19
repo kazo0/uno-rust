@@ -9,7 +9,7 @@
       "name": "When_Brush_Leaves_Source_While_It_Downloads_Then_Brush_Collected"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Brush_Open_Handler_Throws_Then_Its_Subscription_Still_Ends"
     },
     {
@@ -17,27 +17,27 @@
       "name": "When_Brushes_Of_Shared_Source_Collected_Then_Decoded_Image_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Cache_Disabled_Then_Cached_Surface_Not_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Cached_Image_Returns_After_Source_Settled_Then_Shows_Nothing"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Cached_Image_Unloaded_Then_Shown_Again_Without_Reopen"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Cached_Open_Handler_Changes_Brush_Source_Then_Brush_Draws_Replacement"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Cached_Open_Handler_Changes_Source_Then_Image_Releases_Replacement_On_Unload"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Cached_Open_Handler_Unloads_And_Disposes_Then_Image_Opens_On_Reload"
     },
     {
@@ -45,11 +45,11 @@
       "name": "When_Collections_Run_While_Brush_Painted_Then_Brush_Still_Notified"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Decoded_Again_After_Release_Then_ImageOpened_Raised_Once"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Disposed_While_Displayed_Then_Opened_Again"
     },
     {
@@ -57,51 +57,51 @@
       "name": "When_Disposed_While_Downloading_Then_Subscriber_Still_Opened"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Failed_Image_Reloaded_Then_Source_Not_Retried"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Image_Returns_After_Replacement_Arrived_Then_Replaced_Pixels_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Image_Returns_After_Source_Cleared_Then_Replaced_Pixels_Not_Kept"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Image_Showing_Replaced_Pixels_Leaves_Then_They_Wait_Like_Undisplayed_Ones"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Images_Leave_With_The_Same_Pixels_Then_Each_Can_Come_Back_With_Them"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Listener_Changes_Source_During_Notification_Then_Stale_Data_Not_Delivered"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Listener_Unsubscribes_Another_During_Notification_Then_It_Is_Not_Called"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Many_Images_Share_A_Replaced_Source_Then_Previous_Image_Kept_Until_Last_Draws_Replacement"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Many_Images_Wait_Then_Each_Starts_Its_Wait_At_Once"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Moved_Before_Next_Layout_Pass_Then_Decoded_Image_Kept"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Moved_Between_Delivery_And_Measure_Then_Image_Keeps_Drawing_Its_Pixels"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Moved_During_Layout_After_Loaded_Then_Decoded_Image_Kept"
     },
     {
@@ -109,7 +109,7 @@
       "name": "When_Only_App_Waits_For_Brush_While_Source_Downloads_Then_ImageOpened_Raised"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Open_Handler_Switches_Brush_Source_Then_Brush_Told_Of_Replacement_Changes"
     },
     {
@@ -117,35 +117,35 @@
       "name": "When_Over_Limit_Behind_A_Download_Then_Undisplayed_Image_Still_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_PixelWidth_Handler_Changes_Source_Then_Replacement_Raises_ImageOpened"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_PixelWidth_Handler_Switches_To_Cached_Source_Then_Size_Is_The_Replacement"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Reentered_Within_Release_Delay_Then_Decoded_Image_Kept"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:RenderTargetBitmap is not ported; Uno's decoded-pixel release machinery is not ported",
+      "disposition": "n/a:asserts the race between a RenderTargetBitmap surface built off the UI thread and the dispatched continuation that applies it; the port has no RenderTargetBitmap (not on the roadmap) and builds every surface on the UI thread, so no built surface waits for a continuation (a superseded open releasing what it produced: when_pixel_width_handler_changes_source_then_replacement_raises_image_opened)",
       "name": "When_RenderTargetBitmap_Open_Superseded_Then_Abandoned_Surface_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Rendered_Brush_Changes_UriSource_Then_It_Keeps_Drawing_Until_Replaced"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Rendered_Brush_ImageSource_Replaced_Then_Previous_Image_Not_Drawn"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Replaced_Image_Released_After_Pass_Then_Older_Waiting_Image_Kept"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Requester_Cancelled_After_Decode_Then_Abandoned_Surface_Released"
     },
     {
@@ -157,63 +157,63 @@
       "name": "When_Shared_Source_Outlives_Unloaded_Images_Then_Images_Collected"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Changed_By_Last_Subscriber_Then_Previous_Pixels_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Changed_During_Notification_Then_Skipped_Subscriber_Keeps_Its_Pixels"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Changed_During_Successive_Notifications_Then_Only_Shown_Pixels_Kept"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Changed_While_Displayed_Then_Previous_Pixels_Kept_Until_New_Shown"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Changed_While_Unloaded_Then_Decoded_On_Load"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Fails_Then_Previous_Image_Not_Shown"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Source_Replaced_Then_Previous_Decoded_Image_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:BitmapImage.SetSourceAsync stream sources and Uno's decoded-pixel release machinery are not ported",
+      "disposition": "ported",
       "name": "When_Stream_Disposed_After_SetSourceAsync_Then_Decoded_Again_On_Reload"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:BitmapImage.SetSourceAsync stream sources and Uno's decoded-pixel release machinery are not ported",
+      "disposition": "ported",
       "name": "When_Stream_Load_Superseded_After_Decode_Then_Abandoned_Surface_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:BitmapImage.SetSourceAsync stream sources and Uno's decoded-pixel release machinery are not ported",
+      "disposition": "ported",
       "name": "When_Stream_Set_Again_From_Its_Completion_Then_Previous_Frames_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Undisplayed_Images_Exceed_Limit_Then_Oldest_Released_First"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Unloaded_Between_Delivery_And_Measure_Then_Drawn_Pixels_Wait_For_It"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Unloaded_Then_Decoded_Image_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_Unused_Past_Release_Delay_Then_Released"
     },
     {
-      "disposition": "awaiting:07-23:image-surface-release:Uno's decoded-pixel release machinery (#25114: sources drop pixels nothing displays, release delay, undisplayed-image limit, decode deferred until loaded); the port's BitmapImage keeps its frames and an Image only drops its own reference on unload (release_on_unload_drops_the_image_frames)",
+      "disposition": "ported",
       "name": "When_UriSource_Changed_Then_Previous_Decoded_Image_Released"
     }
   ]

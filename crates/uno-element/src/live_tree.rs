@@ -141,6 +141,8 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         if let Some(on_enter_tree) = element.class().find_on_enter_tree() {
             on_enter_tree(&element);
         }
+        // An entering Image subscribes to its source (Uno `Image.OnLoaded`).
+        crate::image::on_enter_live_tree(&element);
         let children = children_of(&element);
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
@@ -188,7 +190,7 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         event_manager::remove_requests(&element);
         // A leaving element stops owning its brushes (T-03-44).
         crate::brush_paint::release_owner(&element);
-        // A leaving Image releases its decoded frames (Uno `Image.OnUnloaded`).
+        // A leaving Image ends its source subscription (Uno `Image.OnUnloaded`).
         crate::image::on_leave_live_tree(&element);
         notify(&element, false);
         let children = children_of(&element);

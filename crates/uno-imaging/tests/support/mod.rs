@@ -39,7 +39,10 @@ thread_local! {
     static CUSTOM_BYTES: RefCell<Option<(String, Vec<u8>)>> = const { RefCell::new(None) };
     static OPENED: RefCell<u32> = const { RefCell::new(0) };
     static FAILED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static SUBSCRIPTIONS: RefCell<Vec<uno_imaging::Subscription>> = const { RefCell::new(Vec::new()) };
 }
+
+extern "C" fn displayed(_ctx: *mut c_void, _source: &DependencyObject, _data: &uno_imaging::ImageData) {}
 
 extern "C" fn test_loader(_ctx: *mut c_void, request_id: u64, path_ptr: *const u8, path_len: usize) {
     // SAFETY: the core passes a live UTF-8 path slice valid for the duration of the call.
@@ -134,8 +137,11 @@ pub fn decoded_frames(bytes: &[u8]) -> uno_gfx::ImageFrames {
     skia_decoder().decode(bytes).expect("fixture decodes")
 }
 
-/// Attaches the opened/failed counters to `image`.
-pub fn attach_handlers(image: &DependencyObject) {
+/// Attaches the opened/failed counters to `image` and displays it (a source opens only while
+/// something subscribes to it, as an `Image` in the live tree does).
+pub fn attach_handlers(image: &uno_base::Strong<DependencyObject>) {
+    let subscription = uno_imaging::subscribe(image, displayed, std::ptr::null_mut(), None, None, true);
+    SUBSCRIPTIONS.with(|subscriptions| subscriptions.borrow_mut().push(subscription));
     uno_imaging::BitmapImage::add_image_opened_handler(
         image,
         count_opened,

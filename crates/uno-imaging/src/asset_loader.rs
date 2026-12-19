@@ -21,6 +21,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::fmt;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use uno_base::Strong;
@@ -71,11 +72,21 @@ impl fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-/// An in-flight asset request: the image waiting for it, the source generation it belongs to
-/// and the ordered candidate paths still to try.
+/// Who waits for an image request.
+pub(crate) enum LoadOwner {
+    /// A source's own open: the source, its open token and its source version then.
+    Source {
+        image: Strong<DependencyObject>,
+        token: u64,
+        version: u64,
+    },
+    /// A bitmap-cache load, shared by every source opening the same key.
+    Cache(Rc<RefCell<crate::bitmap_image::CacheLoad>>),
+}
+
+/// An in-flight asset request: who waits for it and the ordered candidate paths still to try.
 pub(crate) struct PendingRequest {
-    pub(crate) image: Strong<DependencyObject>,
-    pub(crate) generation: u64,
+    pub(crate) owner: LoadOwner,
     pub(crate) candidates: Vec<PackagePath>,
     /// Index into `candidates` of the path currently requested.
     pub(crate) current: usize,

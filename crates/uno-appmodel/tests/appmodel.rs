@@ -458,6 +458,8 @@ extern "C" fn noop(_: *mut c_void) {}
 /// Adaptations: the core has no file-write API (D-18), so the test, acting as the host, writes
 /// the copy; and the assertion is the `BitmapImage` opening at the image's 100x150 pixel size
 /// instead of `WaitForLoaded` on an `Image` in the window.
+extern "C" fn shown(_ctx: *mut std::ffi::c_void, _source: &uno_props::DependencyObject, _data: &uno_imaging::ImageData) {}
+
 #[test]
 fn when_loaded_from_app_data_local_folder() {
     use uno_gfx::DrawingFactory;
@@ -491,6 +493,8 @@ fn when_loaded_from_app_data_local_folder() {
     let bitmap = uno_imaging::BitmapImage::create();
     uno_imaging::BitmapImage::add_image_opened_handler(&bitmap, on_image_opened, std::ptr::null_mut(), None);
     uno_imaging::BitmapImage::set_uri_source_from_string(&bitmap, Some("ms-appdata:///Local/newfile.png"));
+    // A source opens once something displays it (Uno's test shows it in an Image).
+    let _shown = uno_imaging::subscribe(&bitmap, shown, std::ptr::null_mut(), None, None, true);
     assert_eq!(OPENED.with(Cell::get), 0, "opens asynchronously, on the next pump");
     queue.pump(0).expect("pump");
 
@@ -501,6 +505,7 @@ fn when_loaded_from_app_data_local_folder() {
     // A missing ms-appdata file fails instead of opening.
     let missing = uno_imaging::BitmapImage::create();
     uno_imaging::BitmapImage::set_uri_source_from_string(&missing, Some("ms-appdata:///local/none.png"));
+    let _missing_shown = uno_imaging::subscribe(&missing, shown, std::ptr::null_mut(), None, None, true);
     queue.pump(0).expect("pump");
     assert_eq!(uno_imaging::BitmapImage::pixel_width(&missing), 0);
 
