@@ -1,0 +1,47 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Button",
+  "style_key": "DefaultButtonStyle",
+  "framework_keys": ["ContentControlThemeFontFamily"],
+  "parts": [
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Button_themeresources.xaml:173"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:43"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:39"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:35"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:31"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Button_themeresources.xaml:167"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Button_themeresources.xaml:168"
+    }
+  ],
+  "notes": "Focus is the style's UseSystemFocusVisuals and FocusVisualMargin setters: the pinned Fluent template has no FocusStates group, so Button_Partial.cpp's Focused/PointerFocused/Unfocused GoToState calls resolve to no state. CommonStates storyboards animate ContentPresenter Background/BorderBrush/Foreground and a setter drives AnimatedIcon.State."
+}
