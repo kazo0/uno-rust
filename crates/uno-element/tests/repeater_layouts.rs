@@ -14,7 +14,9 @@ use uno_meta::tables::{
 use uno_props::{DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
-use uno_element::repeater::{ItemsRepeater, ItemsRepeaterElementPreparedEventArgs, StackLayout};
+use uno_element::repeater::{
+    FlowLayout, ItemsRepeater, ItemsRepeaterElementPreparedEventArgs, StackLayout, UniformGridLayout,
+};
 use uno_element::{Border, Canvas, ItemCollection, UIElement, UIElementCollection};
 
 // --- helpers ---------------------------------------------------------------------------------
@@ -250,4 +252,97 @@ fn one_stack_layout_serves_two_repeaters_with_separate_state() {
     assert_eq!(realized(&second, 100), (0..=2).collect::<Vec<_>>());
     assert_eq!(slot(&second, 1), rect(0.0, 100.0, 400.0, 100.0));
     assert_eq!(slot(&first, 4), rect(0.0, 120.0, 400.0, 30.0));
+}
+
+// --- Task 2: UniformGridLayout and FlowLayout ------------------------------------------------
+
+#[test]
+fn uniform_grid_layout_realises_only_the_visible_rows_of_a_thousand() {
+    let root = root(400.0, 300.0);
+    let collection = items(1000, |_| sized_border(100.0, 50.0));
+    let layout = UniformGridLayout::create();
+    assert_eq!(uno_element::repeater::Layout::index_based_layout_orientation(&layout), 2, "LeftToRight");
+    let repeater = repeater(&collection, Some(&layout));
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    // Four 100 px columns; six 50 px rows fill 300 px, and item 24 (row 6, y = 300) is the
+    // item past the window edge the generator realises before it stops.
+    assert_eq!(realized(&repeater, 1000), (0..=24).collect::<Vec<_>>());
+    assert_eq!(slot(&repeater, 0), rect(0.0, 0.0, 100.0, 50.0));
+    assert_eq!(slot(&repeater, 5), rect(100.0, 50.0, 100.0, 50.0));
+    assert_eq!(slot(&repeater, 23), rect(300.0, 250.0, 100.0, 50.0));
+}
+
+#[test]
+fn uniform_grid_layout_vertical_orientation_scrolls_horizontally() {
+    let root = root(400.0, 300.0);
+    let collection = items(1000, |_| sized_border(100.0, 50.0));
+    let layout = UniformGridLayout::create();
+    UniformGridLayout::set_orientation(&layout, 0).expect("Orientation");
+    UniformGridLayout::set_min_row_spacing(&layout, 10.0).expect("MinRowSpacing");
+    UniformGridLayout::set_min_column_spacing(&layout, 20.0).expect("MinColumnSpacing");
+    assert_eq!(uno_element::repeater::Layout::index_based_layout_orientation(&layout), 1, "TopToBottom");
+    let repeater = repeater(&collection, Some(&layout));
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    // Items flow top to bottom: (300 + 10) / 60 = 5 per column; columns every 120 px.
+    assert_eq!(slot(&repeater, 1), rect(0.0, 60.0, 100.0, 50.0));
+    assert_eq!(slot(&repeater, 5), rect(120.0, 0.0, 100.0, 50.0));
+    // Columns at x = 0, 120, 240, 360 start inside 400 px; item 20 (column 5, x = 480) is the
+    // one element past the window the generator realises before it stops.
+    let realised = realized(&repeater, 1000);
+    assert_eq!(realised, (0..=20).collect::<Vec<_>>());
+}
+
+#[test]
+fn uniform_grid_layout_maximum_rows_or_columns_caps_the_line() {
+    let root = root(400.0, 300.0);
+    let collection = items(10, |_| sized_border(50.0, 50.0));
+    let layout = UniformGridLayout::create();
+    UniformGridLayout::set_maximum_rows_or_columns(&layout, 3).expect("MaximumRowsOrColumns");
+    let repeater = repeater(&collection, Some(&layout));
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    assert_eq!(slot(&repeater, 2), rect(100.0, 0.0, 50.0, 50.0));
+    assert_eq!(slot(&repeater, 3), rect(0.0, 50.0, 50.0, 50.0));
+    assert_eq!(slot(&repeater, 9), rect(0.0, 150.0, 50.0, 50.0));
+}
+
+#[test]
+fn flow_layout_realises_only_the_visible_lines_of_a_thousand() {
+    let root = root(300.0, 200.0);
+    let collection = items(1000, |_| sized_border(60.0, 40.0));
+    let layout = FlowLayout::create();
+    let repeater = repeater(&collection, Some(&layout));
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    // Five 60 px items fill each 300 px line (remaining space 0 still fits); five 40 px lines
+    // fill 200 px, and item 25 (line 6, y = 200) is the edge item.
+    assert_eq!(realized(&repeater, 1000), (0..=25).collect::<Vec<_>>());
+    assert_eq!(slot(&repeater, 4), rect(240.0, 0.0, 60.0, 40.0));
+    assert_eq!(slot(&repeater, 7), rect(120.0, 40.0, 60.0, 40.0));
+}
+
+#[test]
+fn flow_layout_lines_take_the_tallest_item_and_wrap_on_overflow() {
+    let root = root(300.0, 400.0);
+    // 100 px wide items: three fit per line. Heights vary inside each line.
+    let heights = [30.0, 50.0, 40.0, 20.0, 20.0, 60.0, 10.0];
+    let collection = items(heights.len(), |index| sized_border(100.0, heights[index]));
+    let layout = FlowLayout::create();
+    FlowLayout::set_min_row_spacing(&layout, 5.0).expect("MinRowSpacing");
+    let repeater = repeater(&collection, Some(&layout));
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    // Line 1 is 50 tall, so line 2 starts at 55; line 2 is 60 tall, so line 3 starts at 120.
+    // Arrange gives every item of a line the line's height.
+    assert_eq!(slot(&repeater, 0), rect(0.0, 0.0, 100.0, 50.0));
+    assert_eq!(slot(&repeater, 2), rect(200.0, 0.0, 100.0, 50.0));
+    assert_eq!(slot(&repeater, 3), rect(0.0, 55.0, 100.0, 60.0));
+    assert_eq!(slot(&repeater, 5), rect(200.0, 55.0, 100.0, 60.0));
+    assert_eq!(slot(&repeater, 6), rect(0.0, 120.0, 100.0, 10.0));
 }
