@@ -1,0 +1,36 @@
+{
+  "blob": "853f15a4b31618b6b00c0dacaf20f2229b7c737d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CommandBar.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Escape_Pressed_In_Overflow_Then_Closes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Expanded_Then_Collapsed_MoreButton_VerticalAlignment"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsOpen_True_LayoutCycle"
+    },
+    {
+      "disposition": "awaiting:v2:appbar-light-dismiss-overlay: the outside tap that closes the bar is AppBar's inline light-dismiss overlay (AppBar::SetupOverlayState, layout-transition elements), not ported by 08-13 (tracking/deviations/08-13-command-bar.md item 4)",
+      "name": "When_LoadUnload_CommandBar_IsOpen_Resets_OnReload"
+    },
+    {
+      "disposition": "awaiting:v2:appbar-light-dismiss-overlay: the outside tap that closes the bar is AppBar's inline light-dismiss overlay (AppBar::SetupOverlayState, layout-transition elements), not ported by 08-13 (tracking/deviations/08-13-command-bar.md item 4)",
+      "name": "When_Popup_Open_Then_Click_Outside"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Reopened_From_Closed_Handler_Then_Settles_Open"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Unloaded_While_Open_Then_Reopens_On_Reload"
+    }
+  ]
+}

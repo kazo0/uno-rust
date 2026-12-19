@@ -41,6 +41,14 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Button.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToggleSwitch.cs
+//!
+//! The CommandBar and keyboard-accelerator rows that need the real Fluent styles are ported here
+//! too (08-13):
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CommandBar.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/MUX/Input/KeyboardAccelerators/KeyboardAcceleratorTests.cs
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -488,7 +496,10 @@ fn expected_value(property: PropertyIndex, json: &Json) -> Result<Value, String>
             let kind = uno_meta::metadata_api::property_info(property)
                 .map(|info| info.value_kind())
                 .unwrap_or(0);
-            if kind == uno_meta::tables::VALUE_KIND_STRUCT {
+            if kind == uno_meta::tables::VALUE_KIND_ENUM {
+                // An enum setter is written as its numeric member value.
+                Ok(Value::Enum(value as i64))
+            } else if kind == uno_meta::tables::VALUE_KIND_STRUCT {
                 Ok(Value::Struct(StructValue::Thickness(Thickness {
                     left: value,
                     top: value,
@@ -1146,3 +1157,65 @@ fn scroll_viewer_wheel_with_the_fluent_template_scrolls_by_a_share_of_the_viewpo
     assert_eq!(RangeBase::value(&bar), 30.0, "Value is template-bound to VerticalOffset");
 }
 
+
+/// Ported from uno@2644c82a6f KeyboardAcceleratorTests.cs `ValidateKeyboardAcceleratorPlacementMode`:
+/// AppBarButton, AppBarToggleButton and MenuFlyoutItem default to
+/// `KeyboardAcceleratorPlacementMode.Hidden` (WinUI sets it in their default styles,
+/// generic.xaml; the pinned Fluent styles carry the same setter).
+#[test]
+fn validate_keyboard_accelerator_placement_mode() {
+    use uno_element::commands::{AppBarButton, AppBarToggleButton};
+    use uno_meta::tables::PROP_UIELEMENT_KEYBOARDACCELERATORPLACEMENTMODE;
+    let app_bar_button = AppBarButton::create();
+    let app_bar_toggle_button = AppBarToggleButton::create();
+    let menu_flyout_item = uno_element::MenuFlyoutItem::create();
+    let (_queue, _root) =
+        live_stack(&[app_bar_button.clone(), app_bar_toggle_button.clone(), menu_flyout_item.clone()]);
+    for (name, element) in [
+        ("AppBarButton", &app_bar_button),
+        ("AppBarToggleButton", &app_bar_toggle_button),
+        ("MenuFlyoutItem", &menu_flyout_item),
+    ] {
+        assert_eq!(
+            element.get_value(PropertyIndex(PROP_UIELEMENT_KEYBOARDACCELERATORPLACEMENTMODE)),
+            Value::Enum(1),
+            "{name}: KeyboardAcceleratorPlacementMode.Hidden"
+        );
+    }
+}
+
+/// Ported from uno@2644c82a6f Given_CommandBar.cs `When_Expanded_Then_Collapsed_MoreButton_VerticalAlignment`:
+/// with the real Fluent template, the More button is 48 tall and top-aligned while the bar is
+/// closed, stretches to the 64px open bar while open, and returns when it closes.
+#[test]
+fn when_expanded_then_collapsed_more_button_vertical_alignment() {
+    use uno_element::commands::{AppBarButton, CommandBar};
+    use uno_element::DependencyObjectCollection;
+    let bar = CommandBar::create();
+    let primary = AppBarButton::create();
+    primary.set_value(PropertyIndex(uno_meta::tables::PROP_CONTENTCONTROL_CONTENT), Value::Str("PrimaryCommand".into())).expect("Content");
+    let secondary = AppBarButton::create();
+    secondary.set_value(PropertyIndex(uno_meta::tables::PROP_CONTENTCONTROL_CONTENT), Value::Str("SecondaryCommand".into())).expect("Content");
+    DependencyObjectCollection::append(&CommandBar::primary_commands(&bar), Value::Object(primary)).expect("primary");
+    DependencyObjectCollection::append(&CommandBar::secondary_commands(&bar), Value::Object(secondary)).expect("secondary");
+    let (queue, root) = live_stack(std::slice::from_ref(&bar));
+    let more = Control::get_template_child(&bar, "MoreButton").expect("MoreButton");
+    let alignment = || more.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT));
+    assert_eq!(UIElement::render_size(&more).height, 48.0);
+    assert_eq!(alignment(), Value::Enum(0), "Top");
+
+    CommandBar::set_is_open(&bar, true).expect("IsOpen");
+    update_layout(&root).expect("layout");
+    assert_eq!(UIElement::render_size(&more).height, 64.0);
+    assert_eq!(alignment(), Value::Enum(3), "Stretch");
+
+    CommandBar::set_is_open(&bar, false).expect("IsOpen");
+    // Upstream waits 1s for the closing transition; storyboard time comes from the time manager.
+    for frame in 1..=10u64 {
+        uno_anim::time_manager::tick(frame * 100_000_000);
+        queue.pump(frame * 100_000_000).expect("pump");
+        update_layout(&root).expect("layout");
+    }
+    assert_eq!(UIElement::render_size(&more).height, 48.0);
+    assert_eq!(alignment(), Value::Enum(0), "Top");
+}

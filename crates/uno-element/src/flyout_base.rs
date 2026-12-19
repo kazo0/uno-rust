@@ -1011,6 +1011,11 @@ pub(crate) fn set_attached_owner(
     });
 }
 
+/// The flyout's logical owner (`Button.Flyout`), while it is alive.
+pub(crate) fn attached_owner(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    state(flyout, |state| state.attached_owner.clone()).flatten().and_then(|owner| owner.upgrade())
+}
+
 /// Sets `MenuFlyout.Items` (the flyout owns the collection).
 pub(crate) fn set_menu_items(
     flyout: &DependencyObject,

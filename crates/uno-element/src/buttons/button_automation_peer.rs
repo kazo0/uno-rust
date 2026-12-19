@@ -41,7 +41,7 @@ static BUTTON_AUTOMATION_PEER_OVERRIDES: AutomationPeerOverrides = AutomationPee
     ..AutomationPeerOverrides::NONE
 };
 
-static BUTTON_AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
+pub(crate) static BUTTON_AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_BUTTONAUTOMATIONPEER),
     base: Some(ButtonBaseAutomationPeer::class_vtable()),
     overrides: Some(&BUTTON_AUTOMATION_PEER_OVERRIDES),
