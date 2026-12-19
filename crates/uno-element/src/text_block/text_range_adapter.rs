@@ -22,20 +22,25 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
-    PROP_TEXTELEMENT_FONTFAMILY, PROP_TEXTELEMENT_FONTSIZE, PROP_TEXTELEMENT_FONTSTYLE,
-    PROP_TEXTELEMENT_FONTWEIGHT, PROP_TEXTELEMENT_FOREGROUND, PROP_TEXTELEMENT_LANGUAGE,
-    PROP_TEXTELEMENT_TEXTDECORATIONS, PROP_TYPOGRAPHY_CAPITALS, PROP_TYPOGRAPHY_VARIANTS,
-    TYPE_DEPENDENCYOBJECT,
+    PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTELEMENT_FONTFAMILY, PROP_TEXTELEMENT_FONTSIZE,
+    PROP_TEXTELEMENT_FONTSTYLE, PROP_TEXTELEMENT_FONTWEIGHT, PROP_TEXTELEMENT_FOREGROUND,
+    PROP_TEXTELEMENT_LANGUAGE, PROP_TEXTELEMENT_TEXTDECORATIONS, PROP_TYPOGRAPHY_CAPITALS,
+    PROP_TYPOGRAPHY_VARIANTS, TYPE_DEPENDENCYOBJECT,
 };
 use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
 use uno_text::{grapheme_breaks, word_breaks};
 
-use super::text_adapter::visible_line_ranges;
+use super::text_adapter::{apply, text_bounds, visible_line_ranges};
 use super::{
-    LineBreak, Run, Span, automation_text, font_family, inlines_collection, push_inlines_reversed,
+    LineBreak, Run, Span, automation_text, font_family, inlines_collection,
+    is_text_selection_enabled, push_inlines_reversed,
 };
-use crate::automation::{AutomationError, AutomationResult};
+use crate::automation::{
+    AutomationError, AutomationResult, FrameworkElementAutomationPeer, PeerList,
+};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+use crate::routed_event_args::BringIntoViewOptions;
+use crate::ui_element::UIElement;
 
 /// `TextUnit` values (`Microsoft.UI.Xaml.Automation.Text.TextUnit`).
 pub const TEXT_UNIT_CHARACTER: i64 = 0;
@@ -102,6 +107,16 @@ static TEXT_RANGE_ADAPTER_VTABLE: ClassVTable = ClassVTable {
     base: Some(&DEPENDENCY_OBJECT_VTABLE),
     ..ClassVTable::EMPTY
 };
+
+/// A `GetAttributeValue` result.
+#[derive(Clone, PartialEq)]
+pub enum TextAttributeValue {
+    /// The attribute has this value across the whole range.
+    Value(Value),
+    /// The range covers different values (UIA's `MixedAttributeValue`; WinUI returns the unset
+    /// value to stand for it, TextRangeAdapter_partial.cpp:165-188).
+    Mixed,
+}
 
 /// A range's state (`CTextRangeAdapter::m_pTextAdapter`, `m_pTextOwner`, the two pointers).
 struct TextRangeData {
@@ -588,8 +603,12 @@ fn attribute_from_element(
         ),
         FONT_SIZE_ATTRIBUTE => element.get_value(PropertyIndex(PROP_TEXTELEMENT_FONTSIZE)),
         FONT_WEIGHT_ATTRIBUTE => element.get_value(PropertyIndex(PROP_TEXTELEMENT_FONTWEIGHT)),
+        // An unset run foreground is the TextBlock's (its theme default included).
         FOREGROUND_COLOR_ATTRIBUTE | UNDERLINE_COLOR_ATTRIBUTE | STRIKETHROUGH_COLOR_ATTRIBUTE => {
-            element.get_value(PropertyIndex(PROP_TEXTELEMENT_FOREGROUND))
+            match element.get_value(PropertyIndex(PROP_TEXTELEMENT_FOREGROUND)) {
+                Value::Object(brush) => Value::Object(brush),
+                _ => owner.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
+            }
         }
         HORIZONTAL_TEXT_ALIGNMENT_ATTRIBUTE => {
             owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT))
@@ -761,6 +780,142 @@ impl TextRangeAdapter {
     ) -> R<Option<Peer>> {
         Range::load(range)?;
         Err(AutomationError::NotSupported)
+    }
+
+    /// `GetAttributeValue(attributeId)` (textrangeadapter.cpp:457-565): the attribute's value
+    /// over every text element the range covers (the element at the start for a degenerate
+    /// range), `Mixed` when they differ. An attribute WinUI does not report, or a TextBlock with
+    /// no text element, is `NotSupported`.
+    pub fn get_attribute_value(range: &Peer, attribute: i32) -> R<TextAttributeValue> {
+        let this = Range::load(range)?;
+        let elements = text_elements(&this.owner);
+        let covered: Vec<_> = if this.start == this.end {
+            elements
+                .iter()
+                .find(|(_, end, _)| this.start < *end)
+                .or(elements.last())
+                .into_iter()
+                .collect()
+        } else {
+            elements
+                .iter()
+                .filter(|(start, end, _)| *start < this.end && *end > this.start)
+                .collect()
+        };
+        let mut result: Option<Value> = None;
+        for (_, _, element) in covered {
+            let value = attribute_from_element(&this.owner, element, attribute)?;
+            match &result {
+                Some(previous) if !attribute_values_equal(previous, &value) => {
+                    return Ok(TextAttributeValue::Mixed);
+                }
+                Some(_) => {}
+                None => result = Some(value),
+            }
+        }
+        result
+            .map(TextAttributeValue::Value)
+            .ok_or(AutomationError::NotSupported)
+    }
+
+    /// `GetBoundingRectangles` (textrangeadapter.cpp:599-652): one rectangle per line the range
+    /// covers, in window coordinates (`TransformToWorldSpace`), flattened as `[x, y, width,
+    /// height, ...]`. A degenerate range, or a TextBlock without a text view, has none.
+    /// Ancestor clips are not applied (as `FrameworkElementAutomationPeer`'s bounds).
+    pub fn get_bounding_rectangles(range: &Peer) -> R<Vec<f64>> {
+        let this = Range::load(range)?;
+        let matrix = UIElement::transform_to_visual(&this.owner, None);
+        let mut flat = Vec::new();
+        for rect in text_bounds(&this.owner, this.start, this.end) {
+            let (x0, y0) = (f64::from(rect.x), f64::from(rect.y));
+            let (x1, y1) = (x0 + f64::from(rect.width), y0 + f64::from(rect.height));
+            let corners = [
+                apply(&matrix, x0, y0),
+                apply(&matrix, x1, y0),
+                apply(&matrix, x0, y1),
+                apply(&matrix, x1, y1),
+            ];
+            let left = corners.iter().map(|c| c.0).fold(f64::INFINITY, f64::min);
+            let top = corners.iter().map(|c| c.1).fold(f64::INFINITY, f64::min);
+            let right = corners
+                .iter()
+                .map(|c| c.0)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let bottom = corners
+                .iter()
+                .map(|c| c.1)
+                .fold(f64::NEG_INFINITY, f64::max);
+            flat.extend([left, top, right - left, bottom - top]);
+        }
+        Ok(flat)
+    }
+
+    /// `GetEnclosingElement` (textrangeadapter.cpp:132-156): the TextBlock's peer (the link
+    /// branch needs `Hyperlink`, which is not ported).
+    pub fn get_enclosing_element(range: &Peer) -> R<Option<Peer>> {
+        let this = Range::load(range)?;
+        Ok(FrameworkElementAutomationPeer::from_element(&this.owner))
+    }
+
+    /// `GetChildren` (textrangeadapter.cpp:211-290): the peers of the `InlineUIContainer`s
+    /// (through a `PageNode`, RichTextBlock only) and hyperlinks inside the range. A TextBlock
+    /// has no `PageNode` and `Hyperlink` is not ported, so a TextBlock range has no children.
+    pub fn get_children(range: &Peer) -> R<PeerList> {
+        Range::load(range)?;
+        Ok(Vec::new())
+    }
+
+    /// `Select` (textrangeadapter.cpp:918-946): selects the range in the TextBlock;
+    /// `NotSupported` without a selection manager (`IsTextSelectionEnabled` false).
+    pub fn select(range: &Peer) -> R<()> {
+        let this = Range::load(range)?;
+        if !is_text_selection_enabled(&this.owner) {
+            return Err(AutomationError::NotSupported);
+        }
+        super::select(&this.owner, this.start, this.end);
+        Ok(())
+    }
+
+    /// `AddToSelection` (textrangeadapter.cpp:948-951): one selection only, `E_NOT_SUPPORTED`.
+    pub fn add_to_selection(range: &Peer) -> R<()> {
+        Range::load(range)?;
+        Err(AutomationError::NotSupported)
+    }
+
+    /// `RemoveFromSelection` (textrangeadapter.cpp:953-956): `E_NOT_SUPPORTED`.
+    pub fn remove_from_selection(range: &Peer) -> R<()> {
+        Range::load(range)?;
+        Err(AutomationError::NotSupported)
+    }
+
+    /// `ScrollIntoView(alignToTop)` (textrangeadapter.cpp:958-989): brings the range's text
+    /// bounds into view with animation. `alignToTop` is ignored and the height is WinUI's
+    /// `Y(first) + Y(last) + Height(last)`, both as in WinUI.
+    pub fn scroll_into_view(range: &Peer, _align_to_top: bool) -> R<()> {
+        let this = Range::load(range)?;
+        let has_view = this
+            .owner
+            .class_data::<super::TextBlockData, _>(|data| data.layout.is_some())
+            .unwrap_or(false);
+        if !has_view {
+            return Ok(());
+        }
+        let rects = text_bounds(&this.owner, this.start, this.end);
+        let target = match (rects.first(), rects.last()) {
+            (Some(first), Some(last)) => uno_types::Rect {
+                x: f64::from(first.x),
+                y: f64::from(first.y),
+                width: f64::from(first.width),
+                height: f64::from(first.y + last.y + last.height),
+            },
+            _ => uno_types::Rect::default(),
+        };
+        let options = BringIntoViewOptions {
+            target_rect: Some(target),
+            ..BringIntoViewOptions::default()
+        };
+        UIElement::start_bring_into_view_with_options(&this.owner, &options)
+            .map_err(|_| AutomationError::InvalidArgument)
     }
 
     /// Two ranges of the same TextBlock (`m_pTextOwner == pTargetRange->m_pTextOwner`).

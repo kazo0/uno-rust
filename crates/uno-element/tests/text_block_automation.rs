@@ -13,17 +13,25 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_element::automation::uia_pattern_provider::{self as uia, text};
 use uno_element::automation::{AutomationError, AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::text_block::text_adapter::{
+    SUPPORTED_TEXT_SELECTION_NONE, SUPPORTED_TEXT_SELECTION_SINGLE,
+};
 use uno_element::text_block::text_range_adapter::{
-    ENDPOINT_END, ENDPOINT_START, TEXT_UNIT_CHARACTER, TEXT_UNIT_DOCUMENT, TEXT_UNIT_FORMAT,
-    TEXT_UNIT_LINE, TEXT_UNIT_PAGE, TEXT_UNIT_PARAGRAPH, TEXT_UNIT_WORD, TextRangeAdapter,
+    CULTURE_ATTRIBUTE, ENDPOINT_END, ENDPOINT_START, FONT_NAME_ATTRIBUTE, FONT_SIZE_ATTRIBUTE,
+    FONT_WEIGHT_ATTRIBUTE, FOREGROUND_COLOR_ATTRIBUTE, IS_ITALIC_ATTRIBUTE, IS_READ_ONLY_ATTRIBUTE,
+    MARGIN_LEADING_ATTRIBUTE, TEXT_UNIT_CHARACTER, TEXT_UNIT_DOCUMENT, TEXT_UNIT_FORMAT,
+    TEXT_UNIT_LINE, TEXT_UNIT_PAGE, TEXT_UNIT_PARAGRAPH, TEXT_UNIT_WORD, TextAttributeValue,
+    TextRangeAdapter, UNDERLINE_STYLE_ATTRIBUTE,
 };
 use uno_element::{FontFamily, InlineCollection, Run, TextBlock};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTELEMENT_FONTSIZE,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
+    PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_SELECTEDTEXT,
+    PROP_TEXTELEMENT_FONTSIZE, PROP_TEXTELEMENT_FONTSTYLE,
 };
 use uno_props::{DependencyObject, Value};
-use uno_types::SizeF;
+use uno_types::{Point, SizeF, Thickness};
 
 type Peer = Strong<DependencyObject>;
 type Tra = TextRangeAdapter;
@@ -37,6 +45,11 @@ fn text_block(text: &str) -> Peer {
 /// A TextBlock in Noto Sans 16 laid out as the root visual of a 400x300 window, so it has a
 /// text view (lines) for the Line unit and geometry.
 fn laid_out(text: &str) -> (support::TestRoot, Peer) {
+    laid_out_with(text, |_| {})
+}
+
+/// [`laid_out`] with `setup` applied to the TextBlock before the layout pass.
+fn laid_out_with(text: &str, setup: impl FnOnce(&Peer)) -> (support::TestRoot, Peer) {
     support::install_committed_fonts();
     let block = text_block(text);
     block
@@ -48,6 +61,7 @@ fn laid_out(text: &str) -> (support::TestRoot, Peer) {
     block
         .set_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE), Value::F64(16.0))
         .expect("FontSize");
+    setup(&block);
     let root = support::TestRoot::new(
         SizeF {
             width: 400.0,
@@ -447,4 +461,234 @@ fn endpoints_clamp_when_the_text_shrinks() {
     assert_eq!(text_of(&range), "hi");
     assert_eq!(Tra::r#move(&range, TEXT_UNIT_CHARACTER, 1).unwrap(), 1);
     assert_eq!(text_of(&range), "i");
+}
+
+fn uniform(value: f64) -> Thickness {
+    Thickness {
+        left: value,
+        top: value,
+        right: value,
+        bottom: value,
+    }
+}
+
+fn rects(range: &Peer) -> Vec<[f64; 4]> {
+    Tra::get_bounding_rectangles(range)
+        .expect("GetBoundingRectangles")
+        .chunks(4)
+        .map(|chunk| [chunk[0], chunk[1], chunk[2], chunk[3]])
+        .collect()
+}
+
+/// GetBoundingRectangles: one window-space rectangle per covered line, offset by the margin and
+/// the padding; a degenerate range has none.
+#[test]
+fn bounding_rectangles_are_per_line_in_window_coordinates() {
+    let (_root, block) = laid_out_with("first line\nsecond", |block| {
+        support::set_thickness(block, PROP_FRAMEWORKELEMENT_MARGIN, uniform(20.0));
+        support::set_thickness(block, PROP_TEXTBLOCK_PADDING, uniform(5.0));
+    });
+    let lines = rects(&document(&block));
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let [x0, y0, w0, h0] = lines[0];
+    let [x1, y1, w1, h1] = lines[1];
+    assert_eq!((x0, y0), (25.0, 25.0));
+    assert_eq!(x1, 25.0);
+    assert!(w0 > w1 && w1 > 0.0, "{lines:?}");
+    assert!(
+        h0 > 0.0 && (y1 - (y0 + h0)).abs() < 0.01 && h1 > 0.0,
+        "{lines:?}"
+    );
+
+    let word = caret(&block, 7);
+    Tra::expand_to_enclosing_unit(&word, TEXT_UNIT_WORD).unwrap();
+    assert_eq!(text_of(&word), "line\n");
+    let word_rects = rects(&word);
+    assert_eq!(word_rects.len(), 1);
+    assert!(word_rects[0][0] > x0 && word_rects[0][2] < w0);
+    assert_eq!(word_rects[0][1], y0);
+
+    assert!(rects(&caret(&block, 3)).is_empty(), "degenerate range");
+    assert!(
+        rects(&document(&text_block("not laid out"))).is_empty(),
+        "no text view"
+    );
+}
+
+/// GetVisibleRanges: one range per laid-out line; RangeFromPoint: the degenerate range at the
+/// nearest text position, through the Text pattern dispatch.
+#[test]
+fn visible_ranges_and_range_from_point() {
+    let (_root, block) = laid_out_with("first line\nsecond", |block| {
+        support::set_thickness(block, PROP_FRAMEWORKELEMENT_MARGIN, uniform(20.0));
+    });
+    let provider = text_provider(&block);
+    let lines = text::get_visible_ranges(&provider).expect("GetVisibleRanges");
+    let texts: Vec<String> = lines.iter().map(text_of).collect();
+    assert_eq!(texts, ["first line", "second"]);
+
+    let [x1, y1, w1, h1] = rects(&document(&block))[1];
+    let at = |x: f64, y: f64| {
+        let range = text::range_from_point(&provider, Point { x, y })
+            .expect("RangeFromPoint")
+            .expect("a text view");
+        let (start, end) = Tra::endpoints(&range).unwrap();
+        assert_eq!(start, end, "degenerate");
+        start
+    };
+    assert_eq!(at(x1 + 0.5, y1 + h1 / 2.0), 11, "start of the second line");
+    assert_eq!(
+        at(x1 + w1 - 0.5, y1 + h1 / 2.0),
+        17,
+        "end of the second line"
+    );
+    let middle = at(x1 + w1 / 2.0, y1 + h1 / 2.0);
+    assert!(middle > 11 && middle < 17, "{middle}");
+    assert_eq!(at(0.0, 0.0), 0, "before the text snaps to the start");
+    assert_eq!(at(1000.0, 1000.0), 17, "after the text snaps to the end");
+    assert_eq!(
+        text::range_from_point(
+            &provider,
+            Point {
+                x: f64::NAN,
+                y: 0.0
+            }
+        )
+        .err(),
+        Some(AutomationError::InvalidArgument)
+    );
+
+    let unmeasured = text_block("abc");
+    assert!(
+        text::range_from_point(&text_provider(&unmeasured), Point { x: 1.0, y: 1.0 })
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        text::get_visible_ranges(&text_provider(&unmeasured))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// SupportedTextSelection, GetSelection and Select follow `IsTextSelectionEnabled`; one
+/// selection only (AddToSelection/RemoveFromSelection are not supported).
+#[test]
+fn selection_follows_is_text_selection_enabled() {
+    let block = text_block("hello world");
+    let provider = text_provider(&block);
+    assert_eq!(
+        text::supported_text_selection(&provider).unwrap(),
+        SUPPORTED_TEXT_SELECTION_NONE
+    );
+    assert!(text::get_selection(&provider).unwrap().is_empty());
+    let word = caret(&block, 7);
+    Tra::expand_to_enclosing_unit(&word, TEXT_UNIT_WORD).unwrap();
+    assert_eq!(Tra::select(&word), Err(AutomationError::NotSupported));
+
+    block
+        .set_value(
+            PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED),
+            Value::Bool(true),
+        )
+        .expect("IsTextSelectionEnabled");
+    assert_eq!(
+        text::supported_text_selection(&provider).unwrap(),
+        SUPPORTED_TEXT_SELECTION_SINGLE
+    );
+    let selection = text::get_selection(&provider).unwrap();
+    assert_eq!(selection.len(), 1);
+    assert_eq!(Tra::endpoints(&selection[0]).unwrap(), (0, 0));
+
+    Tra::select(&word).expect("Select");
+    let selection = text::get_selection(&provider).unwrap();
+    assert_eq!(text_of(&selection[0]), "world");
+    assert!(matches!(
+        block.get_value(PropertyIndex(PROP_TEXTBLOCK_SELECTEDTEXT)),
+        Value::Str(selected) if selected.as_ref() == "world"
+    ));
+    assert_eq!(
+        Tra::add_to_selection(&word),
+        Err(AutomationError::NotSupported)
+    );
+    assert_eq!(
+        Tra::remove_from_selection(&word),
+        Err(AutomationError::NotSupported)
+    );
+}
+
+/// GetAttributeValue: the text attributes WinUI reports, `Mixed` across differently formatted
+/// runs, `NotSupported` for the others.
+#[test]
+fn attribute_values_follow_the_runs() {
+    let brush = uno_props::SolidColorBrush::create();
+    let (_root, block) = laid_out_with("plain text", |block| {
+        block
+            .set_value(
+                PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_FOREGROUND),
+                Value::Object(brush.clone()),
+            )
+            .expect("Foreground");
+    });
+    let whole = document(&block);
+    let value = |range: &Peer, id: i32| Tra::get_attribute_value(range, id).expect("attribute");
+    assert!(matches!(
+        value(&whole, FONT_NAME_ATTRIBUTE),
+        TextAttributeValue::Value(Value::Str(name)) if name.as_ref() == "Noto Sans"
+    ));
+    assert!(value(&whole, FONT_SIZE_ATTRIBUTE) == TextAttributeValue::Value(Value::F64(16.0)));
+    assert!(matches!(
+        value(&whole, FONT_WEIGHT_ATTRIBUTE),
+        TextAttributeValue::Value(Value::Struct(_))
+    ));
+    assert!(matches!(
+        value(&whole, FOREGROUND_COLOR_ATTRIBUTE),
+        TextAttributeValue::Value(Value::Object(foreground)) if foreground.ptr_eq(&brush)
+    ));
+    assert!(value(&whole, IS_ITALIC_ATTRIBUTE) == TextAttributeValue::Value(Value::Bool(false)));
+    assert!(value(&whole, IS_READ_ONLY_ATTRIBUTE) == TextAttributeValue::Value(Value::Bool(true)));
+    assert!(value(&whole, UNDERLINE_STYLE_ATTRIBUTE) == TextAttributeValue::Value(Value::Enum(0)));
+    assert!(value(&whole, MARGIN_LEADING_ATTRIBUTE) == TextAttributeValue::Value(Value::F64(0.0)));
+    assert!(
+        value(&caret(&block, 3), FONT_SIZE_ATTRIBUTE)
+            == TextAttributeValue::Value(Value::F64(16.0))
+    );
+    for unsupported in [40000, 40001, CULTURE_ATTRIBUTE, 40035] {
+        assert_eq!(
+            Tra::get_attribute_value(&whole, unsupported).err(),
+            Some(AutomationError::NotSupported),
+            "attribute {unsupported}"
+        );
+    }
+
+    let italic = Run::create();
+    Run::set_text(&italic, " slanted").expect("Run.Text");
+    italic
+        .set_value(PropertyIndex(PROP_TEXTELEMENT_FONTSTYLE), Value::Enum(2))
+        .expect("FontStyle");
+    InlineCollection::append(&TextBlock::inlines(&block), Value::Object(italic)).expect("append");
+    let whole = document(&block);
+    assert!(value(&whole, IS_ITALIC_ATTRIBUTE) == TextAttributeValue::Mixed);
+    assert!(value(&whole, FONT_SIZE_ATTRIBUTE) == TextAttributeValue::Value(Value::F64(16.0)));
+    let tail = caret(&block, 12);
+    Tra::expand_to_enclosing_unit(&tail, TEXT_UNIT_WORD).unwrap();
+    assert!(value(&tail, IS_ITALIC_ATTRIBUTE) == TextAttributeValue::Value(Value::Bool(true)));
+}
+
+/// GetEnclosingElement is the TextBlock's peer; a TextBlock range has no children;
+/// ScrollIntoView asks the TextBlock to bring the range into view.
+#[test]
+fn enclosing_element_children_and_scroll_into_view() {
+    let (_root, block) = laid_out("hello world");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&block).expect("peer");
+    let range = document(&block);
+    assert!(
+        Tra::get_enclosing_element(&range)
+            .unwrap()
+            .expect("peer")
+            .ptr_eq(&peer)
+    );
+    assert!(Tra::get_children(&range).unwrap().is_empty());
+    Tra::scroll_into_view(&range, true).expect("ScrollIntoView");
+    Tra::scroll_into_view(&document(&text_block("unmeasured")), false).expect("no text view");
 }

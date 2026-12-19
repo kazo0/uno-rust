@@ -42,7 +42,7 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
     PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTHIGHLIGHTERS,
     PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_ISTEXTTRIMMED,
-    PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_SELECTEDTEXT, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
     PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_RUN_FLOWDIRECTION,
     PROP_TEXTELEMENT_CHARACTERSPACING,
     PROP_TEXTELEMENT_FONTFAMILY,
@@ -567,6 +567,19 @@ fn selection(block: &DependencyObject, len: usize) -> (usize, usize) {
         .class_data::<TextBlockData, _>(|data| data.selection)
         .unwrap_or_default();
     (start.min(len), end.min(len))
+}
+
+/// `CTextBlock::Select(start, end)` (TextBlock.cpp): stores the selection and publishes
+/// `SelectedText`. Pointer-driven selection (`TextSelectionManager`) is not ported.
+fn select(block: &DependencyObject, start: usize, end: usize) {
+    block.class_data_mut::<TextBlockData, _>(|data| data.selection = (start, end));
+    let text = automation_text(block);
+    let (start, end) = selection(block, text.len());
+    let selected = String::from_utf16_lossy(&text[start.min(end)..end.max(start)]);
+    let _ = block.set_value_internal(
+        PropertyIndex(PROP_TEXTBLOCK_SELECTEDTEXT),
+        Value::Str(Rc::from(selected)),
+    );
 }
 
 fn push_inlines_reversed(collection: &DependencyObject, stack: &mut Vec<Strong<DependencyObject>>) {

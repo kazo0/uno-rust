@@ -24,7 +24,7 @@ use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_DEPENDENCYOBJECT;
 use uno_props::{ClassVTable, DependencyObject};
-use uno_types::{Matrix, Point, PointF};
+use uno_types::{Matrix, Point, PointF, RectF};
 
 use super::text_range_adapter::TextRangeAdapter;
 use super::{TextBlockData, automation_text, is_text_selection_enabled, padding, selection};
@@ -201,6 +201,28 @@ impl TextAdapter {
             TextRangeAdapter::create(adapter, &owner, position, position)
         }))
     }
+}
+
+/// `ITextView::TextRangeToTextBounds` in the TextBlock's local coordinates (the layout boxes
+/// offset by the padding); empty without a text view.
+pub(super) fn text_bounds(owner: &DependencyObject, start: usize, end: usize) -> Vec<RectF> {
+    let (left, top, _, _) = padding(owner);
+    owner
+        .class_data::<TextBlockData, _>(|data| {
+            data.layout
+                .as_ref()
+                .map(|layout| layout.range_bounds(start, end))
+        })
+        .flatten()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|rect| RectF {
+            x: rect.x + left,
+            y: rect.y + top,
+            width: rect.width,
+            height: rect.height,
+        })
+        .collect()
 }
 
 /// The `(start, end)` UTF-16 offsets of each visible line (`CTextAdapter::GetVisibleRanges`,
