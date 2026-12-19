@@ -1,0 +1,60 @@
+{
+  "blob": "5f15f85de426a5140c38efadff301c2c5b26c972",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/ScrollViewerTests/Given_ScrollViewer_ScrollChaining.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Chained_Past_Boundary_Then_Growing_Extent_Does_Not_Jump"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Chaining_Backwards_Then_Residual_Chains_To_Outer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Chaining_Is_Disabled_Then_Residual_Is_Absorbed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Delta_Is_Not_Finite_Then_It_Is_Rejected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Gesture_Is_Intermediate_Then_Final_ViewChanged_Is_Not_Intermediate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Horizontal_Then_Residual_Chains_To_Outer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inertia_Is_Disabled_Then_Drag_Still_Scrolls"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inertia_Is_Disabled_Then_Inertial_Delta_Is_Refused"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inertia_Is_Enabled_Then_Inertial_Delta_Scrolls"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inner_Can_Scroll_Then_Outer_Is_Untouched"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inner_Reaches_Boundary_Then_Residual_Chains_To_Outer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Inner_Scrolling_Is_Disabled_Then_Outer_Consumes_Everything"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Nothing_Can_Consume_Then_Delta_Is_Returned_As_Residual"
+    }
+  ]
+}

@@ -15,24 +15,37 @@
 
 mod support;
 
+use std::cell::RefCell;
+use std::ffi::c_void;
+
 use uno_base::Strong;
-use uno_element::scrolling::ScrollViewer;
-use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, Grid, Panel, ScrollContentPresenter, StackPanel, TemplateContext,
-    TemplateFactory, UIElement, UIElementCollection, prepare_frame, window_input,
+use uno_element::repeater::{ItemsRepeater, ItemsSourceView, StackLayout};
+use uno_element::scrolling::{
+    AnchorRequestedEventArgs, IScrollAnchorProvider, ScrollViewer, ScrollViewerViewChangedEventArgs,
+    scroll_viewer_anchoring,
 };
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_element::{
+    Border, CompositeTransform, ContentControl, Control, ControlTemplate, DataTemplate, Grid, Panel, RoutedEventArgs,
+    ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection,
+    prepare_frame, window_input,
+};
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_PRIMARY,
 };
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
+    PROP_BORDER_BACKGROUND, PROP_BORDER_CHILD, PROP_COMPOSITETRANSFORM_ROTATION, PROP_COMPOSITETRANSFORM_SCALEX,
+    PROP_COMPOSITETRANSFORM_TRANSLATEX, PROP_COMPOSITETRANSFORM_TRANSLATEY, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLVIEWER_EXTENTHEIGHT, PROP_SCROLLVIEWER_HORIZONTALANCHORRATIO,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED,
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLVIEWER_VERTICALANCHORRATIO,
-    TYPE_SCROLLVIEWER,
+    PROP_SCROLLVIEWER_VERTICALANCHORRATIO, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
+    PROP_SCROLLVIEWER_VERTICALSCROLLMODE, PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT,
+    PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_RENDERTRANSFORMORIGIN, PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLVIEWER,
 };
-use uno_props::{DependencyObject, SolidColorBrush, Value};
-use uno_types::SizeF;
+use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_types::{Point, Rect, SizeF, Thickness};
 
 /// One 60 Hz frame of pump time.
 const FRAME_NS: u64 = 16_666_667;
@@ -286,4 +299,657 @@ fn when_touch_scroll_down_with_inertia_on_non_scrollable_then_parent_receive_ine
     settle(&root, &mut now, &[&parent, &child]);
     assert!((ScrollViewer::vertical_offset(&parent) - parent_end).abs() < 1.0, "parent {}", ScrollViewer::vertical_offset(&parent));
     assert_eq!(ScrollViewer::vertical_offset(&child), child_at_end);
+}
+
+// ---- Given_ScrollViewer_Anchoring ----
+
+/// Upstream's `BuildHorizontal`: 20 items 100 wide in a horizontal StackPanel, in a 300 x 250
+/// horizontally scrolling ScrollViewer.
+fn build_horizontal() -> (Strong<DependencyObject>, Strong<DependencyObject>, Vec<Strong<DependencyObject>>) {
+    let panel = StackPanel::create();
+    set(&panel, PROP_STACKPANEL_ORIENTATION, Value::Enum(1));
+    let items: Vec<_> = (0..ITEM_COUNT).map(|_| border(100.0, 200.0)).collect();
+    for item in &items {
+        support::append_child(&panel, item);
+    }
+    let sv = scroll_viewer(VIEWPORT_SIZE, 250.0, &panel);
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1)); // Auto
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1)); // Enabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0)); // Disabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0)); // Disabled
+    (sv, panel, items)
+}
+
+type Fixture = (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Vec<Strong<DependencyObject>>);
+
+/// `BuildVertical` with `VerticalAnchorRatio` 0.5, loaded, every item registered.
+fn centred_vertical() -> Fixture {
+    let (sv, panel, items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    for item in &items {
+        ScrollViewer::register_anchor_candidate(&sv, item);
+    }
+    (root, sv, panel, items)
+}
+
+fn invalidate_arrange_and_idle(root: &support::TestRoot, sv: &Strong<DependencyObject>) {
+    UIElement::invalidate_arrange(sv);
+    idle(root);
+}
+
+#[test]
+fn anchor_ratios_default_is_zero() {
+    let sv = ScrollViewer::create();
+    // WinUI: "A normalized value (0.0 to 1.0). The default is 0.0."
+    assert_eq!(sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_HORIZONTALANCHORRATIO)), Value::F64(0.0));
+    assert_eq!(sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALANCHORRATIO)), Value::F64(0.0));
+    // The values come from the property metadata, not a local value set by the constructor.
+    assert_eq!(sv.read_local_value(PropertyIndex(PROP_SCROLLVIEWER_HORIZONTALANCHORRATIO)), uno_props::LocalValue::Unset);
+    assert_eq!(sv.read_local_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALANCHORRATIO)), uno_props::LocalValue::Unset);
+}
+
+#[test]
+fn current_anchor_null_when_no_ratios() {
+    let (sv, _panel, items) = build_vertical();
+    let root = load(&sv);
+    for item in &items {
+        ScrollViewer::register_anchor_candidate(&sv, item);
+    }
+    idle(&root);
+    // With the default 0.0 ratios at the near edge the edge itself is the anchor.
+    assert!(ScrollViewer::current_anchor(&sv).is_none(), "CurrentAnchor should be null at the near edge with the default 0.0 ratios.");
+}
+
+#[test]
+fn current_anchor_null_when_no_candidates() {
+    let (sv, _panel, _items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let _root = load(&sv);
+    assert!(ScrollViewer::current_anchor(&sv).is_none(), "CurrentAnchor should be null when no candidates are registered.");
+}
+
+#[test]
+fn current_anchor_selects_closest_candidate_vertical() {
+    let (root, sv, _panel, items) = centred_vertical();
+    // Offset 400: viewport [400, 700], centre 550 inside items[5] (500..600).
+    scroll_to_vertical(&root, &sv, 400.0);
+    assert!(same(ScrollViewer::current_anchor(&sv), &items[5]));
+}
+
+#[test]
+fn current_anchor_selects_closest_candidate_horizontal() {
+    let (sv, _panel, items) = build_horizontal();
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    for item in &items {
+        ScrollViewer::register_anchor_candidate(&sv, item);
+    }
+    let _ = ScrollViewer::change_view_with_animation(&sv, Some(400.0), None, None, true).expect("finite");
+    idle(&root);
+    assert_eq!(ScrollViewer::horizontal_offset(&sv), 400.0);
+    assert!(same(ScrollViewer::current_anchor(&sv), &items[5]));
+}
+
+#[test]
+fn current_anchor_updates_on_scroll() {
+    let (root, sv, _panel, items) = centred_vertical();
+    scroll_to_vertical(&root, &sv, 400.0);
+    invalidate_arrange_and_idle(&root, &sv);
+    let first = ScrollViewer::current_anchor(&sv).expect("first");
+    scroll_to_vertical(&root, &sv, 1000.0);
+    invalidate_arrange_and_idle(&root, &sv);
+    let second = ScrollViewer::current_anchor(&sv).expect("second");
+    assert!(!first.ptr_eq(&second), "CurrentAnchor should change as the viewport moves.");
+    assert!(second.ptr_eq(&items[11]), "At offset 1000, centre 1150 is items[11] (1100..1200).");
+}
+
+#[test]
+fn register_unregister_roundtrip() {
+    let (root, sv, _panel, items) = centred_vertical();
+    ScrollViewer::unregister_anchor_candidate(&sv, &items[5]);
+    scroll_to_vertical(&root, &sv, 400.0);
+    let anchor = ScrollViewer::current_anchor(&sv);
+    assert!(!same(anchor.clone(), &items[5]), "Unregistered item should not be chosen.");
+    assert!(same(anchor.clone(), &items[4]) || same(anchor, &items[6]));
+}
+
+#[test]
+fn register_duplicate_allowed_unregister_removes_one() {
+    let (sv, _panel, items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    for _ in 0..3 {
+        ScrollViewer::register_anchor_candidate(&sv, &items[5]);
+    }
+    ScrollViewer::unregister_anchor_candidate(&sv, &items[5]);
+    scroll_to_vertical(&root, &sv, 400.0);
+    invalidate_arrange_and_idle(&root, &sv);
+    assert!(
+        same(ScrollViewer::current_anchor(&sv), &items[5]),
+        "Register does not dedup; a single Unregister after triple-register still leaves the item as a candidate."
+    );
+    ScrollViewer::unregister_anchor_candidate(&sv, &items[5]);
+    ScrollViewer::unregister_anchor_candidate(&sv, &items[5]);
+    invalidate_arrange_and_idle(&root, &sv);
+    assert!(ScrollViewer::current_anchor(&sv).is_none(), "After as many Unregisters as Registers, no candidate remains.");
+}
+
+#[derive(Default)]
+struct AnchorRequestedLog {
+    raised: usize,
+    seen_candidates: Vec<Strong<DependencyObject>>,
+    /// Set as `e.Anchor` by the handler.
+    override_anchor: Option<Strong<DependencyObject>>,
+    /// Removed from `e.AnchorCandidates` by the handler.
+    remove: Vec<Strong<DependencyObject>>,
+}
+
+thread_local! {
+    static ANCHOR_REQUESTED: RefCell<AnchorRequestedLog> = RefCell::new(AnchorRequestedLog::default());
+    static VIEW_CHANGED: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn on_anchor_requested(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let payload = args.payload_mut::<AnchorRequestedEventArgs>().expect("AnchorRequested args");
+    ANCHOR_REQUESTED.with(|log| {
+        let mut log = log.borrow_mut();
+        log.raised += 1;
+        log.seen_candidates = payload.anchor_candidates.clone();
+        if let Some(anchor) = &log.override_anchor {
+            payload.anchor = Some(anchor.clone());
+        }
+        for removed in &log.remove {
+            payload.anchor_candidates.retain(|candidate| !candidate.ptr_eq(removed));
+        }
+    });
+}
+
+fn subscribe_anchor_requested(sv: &Strong<DependencyObject>, log: AnchorRequestedLog) {
+    ANCHOR_REQUESTED.with(|cell| *cell.borrow_mut() = log);
+    UIElement::add_handler(sv, ScrollViewer::ANCHOR_REQUESTED, on_anchor_requested, std::ptr::null_mut(), None, false);
+}
+
+#[test]
+fn anchor_requested_raised_with_candidates() {
+    let (sv, _panel, items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    ScrollViewer::register_anchor_candidate(&sv, &items[3]);
+    ScrollViewer::register_anchor_candidate(&sv, &items[7]);
+    subscribe_anchor_requested(&sv, AnchorRequestedLog::default());
+    scroll_to_vertical(&root, &sv, 400.0);
+    let _ = ScrollViewer::current_anchor(&sv);
+    ANCHOR_REQUESTED.with(|log| {
+        let log = log.borrow();
+        assert!(log.raised > 0, "AnchorRequested should have fired.");
+        assert!(log.seen_candidates.iter().any(|c| c.ptr_eq(&items[3])));
+        assert!(log.seen_candidates.iter().any(|c| c.ptr_eq(&items[7])));
+    });
+}
+
+#[test]
+fn anchor_requested_handler_override_anchor() {
+    let (root, sv, _panel, items) = centred_vertical();
+    subscribe_anchor_requested(&sv, AnchorRequestedLog { override_anchor: Some(items[0].clone()), ..Default::default() });
+    scroll_to_vertical(&root, &sv, 400.0);
+    assert!(same(ScrollViewer::current_anchor(&sv), &items[0]), "Handler override via e.Anchor should take precedence.");
+}
+
+#[test]
+fn anchor_requested_handler_can_modify_candidates() {
+    let (root, sv, _panel, items) = centred_vertical();
+    let remove = vec![items[5].clone(), items[4].clone(), items[6].clone()];
+    subscribe_anchor_requested(&sv, AnchorRequestedLog { remove, ..Default::default() });
+    scroll_to_vertical(&root, &sv, 400.0);
+    let anchor = ScrollViewer::current_anchor(&sv);
+    for removed in [4, 5, 6] {
+        assert!(!same(anchor.clone(), &items[removed]));
+    }
+    assert!(same(anchor.clone(), &items[3]) || same(anchor, &items[7]));
+}
+
+#[test]
+fn anchoring_preserves_position_on_content_grow_above() {
+    let (root, sv, panel, _items) = centred_vertical();
+    scroll_to_vertical(&root, &sv, 400.0);
+    invalidate_arrange_and_idle(&root, &sv);
+    let anchor = ScrollViewer::current_anchor(&sv).expect("anchor");
+    let before = y_in(&anchor, &sv);
+    insert_child(&panel, 0, &border(200.0, 100.0));
+    invalidate_arrange_and_idle(&root, &sv);
+    assert!((y_in(&anchor, &sv) - before).abs() <= 2.0, "Anchor's Y position within the viewport should be preserved.");
+}
+
+/// Upstream clears the intents (as a touch press does) and moves the presenter as touch; here a
+/// real touch contact does both: the press clears the intents, content grows above the anchor
+/// while the finger is down, and the drag that follows must not be pulled back to the anchoring
+/// shift once the contact ends.
+#[test]
+fn when_anchoring_shift_during_touch_then_touch_offset_holds() {
+    let (root, sv, panel, _items) = centred_vertical();
+    set(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(false));
+    scroll_to_vertical(&root, &sv, 400.0);
+
+    send(&root, touch(InputKind::PointerDown, 100.0, 290.0, 1000.0));
+    insert_child(&panel, 0, &border(200.0, 100.0));
+    idle(&root);
+    let anchored = ScrollViewer::vertical_offset(&sv);
+    assert!((anchored - 500.0).abs() <= 2.0, "Anchoring should have compensated the 100px inserted above ({anchored}).");
+
+    for (i, y) in [280.0, 200.0, 120.0, 40.0].into_iter().enumerate() {
+        send(&root, touch(InputKind::PointerMove, 100.0, y, 1016.0 + 16.0 * i as f64));
+    }
+    send(&root, touch(InputKind::PointerUp, 100.0, 40.0, 1200.0));
+    idle(&root);
+    let dragged = ScrollViewer::vertical_offset(&sv);
+    assert!(dragged > anchored + 200.0, "the drag scrolled ({dragged})");
+
+    UIElement::invalidate_measure(&sv);
+    idle(&root);
+    assert!(
+        (ScrollViewer::vertical_offset(&sv) - dragged).abs() <= 2.0,
+        "The anchoring shift to {anchored} must not be replayed as a programmatic intent once the touch motion ends."
+    );
+}
+
+#[test]
+fn anchoring_preserves_position_on_content_shrink_above() {
+    let (root, sv, panel, items) = centred_vertical();
+    scroll_to_vertical(&root, &sv, 400.0);
+    invalidate_arrange_and_idle(&root, &sv);
+    let anchor = ScrollViewer::current_anchor(&sv).expect("anchor");
+    let before = y_in(&anchor, &sv);
+    UIElementCollection::remove_at(&Panel::children(&panel).expect("children"), 0).expect("remove");
+    ScrollViewer::unregister_anchor_candidate(&sv, &items[0]);
+    invalidate_arrange_and_idle(&root, &sv);
+    assert!((y_in(&anchor, &sv) - before).abs() <= 2.0, "Anchor's Y position should be preserved after content removal above.");
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 300.0);
+}
+
+#[test]
+fn anchoring_ignored_collapsed_candidate() {
+    let (sv, _panel, items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    ScrollViewer::register_anchor_candidate(&sv, &items[5]);
+    set(&items[5], PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+    scroll_to_vertical(&root, &sv, 400.0);
+    assert!(ScrollViewer::current_anchor(&sv).is_none(), "A collapsed candidate must not be chosen.");
+}
+
+#[test]
+fn anchoring_ignored_non_descendant_candidate() {
+    let (sv, _panel, _items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    let outsider = border(50.0, 50.0);
+    ScrollViewer::register_anchor_candidate(&sv, &outsider);
+    scroll_to_vertical(&root, &sv, 400.0);
+    assert!(ScrollViewer::current_anchor(&sv).is_none(), "A non-descendant candidate must not be chosen.");
+}
+
+#[test]
+fn far_edge_anchoring_vertical_ratio1() {
+    let (sv, panel, _items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(1.0));
+    let root = load(&sv);
+    scroll_to_vertical(&root, &sv, ScrollViewer::scrollable_height(&sv));
+    let offset_before = ScrollViewer::vertical_offset(&sv);
+    assert_eq!(offset_before, 1700.0);
+    assert_eq!(sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(2000.0));
+    insert_child(&panel, 0, &border(200.0, 100.0));
+    idle(&root);
+    idle(&root);
+    assert_eq!(sv.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(2100.0), "Extent should have grown.");
+    assert!((ScrollViewer::vertical_offset(&sv) - (offset_before + 100.0)).abs() <= 1.5, "Offset should follow the bottom edge.");
+}
+
+#[test]
+fn near_edge_no_adjustment_at_ratio0() {
+    let (sv, panel, _items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.0));
+    let root = load(&sv);
+    support::append_child(&panel, &border(200.0, 100.0));
+    idle(&root);
+    idle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0, "At near edge with ratio 0, offset should remain at 0.");
+}
+
+#[test]
+fn iscroll_anchor_provider_cast_works() {
+    let (sv, _panel, items) = build_vertical();
+    set(&sv, PROP_SCROLLVIEWER_VERTICALANCHORRATIO, Value::F64(0.5));
+    let root = load(&sv);
+    assert!(IScrollAnchorProvider::is_implemented_by(&sv));
+    for item in &items {
+        IScrollAnchorProvider::register_anchor_candidate(&sv, item);
+    }
+    scroll_to_vertical(&root, &sv, 400.0);
+    assert!(same(IScrollAnchorProvider::current_anchor(&sv), &items[5]));
+    IScrollAnchorProvider::unregister_anchor_candidate(&sv, &items[5]);
+    idle(&root);
+    assert!(!same(IScrollAnchorProvider::current_anchor(&sv), &items[5]));
+}
+
+/// T-07-31: candidates are held weakly, so the registry never keeps one alive.
+#[test]
+fn dropped_candidate_is_not_kept_alive() {
+    let (sv, _panel, _items) = build_vertical();
+    let outsider = border(50.0, 50.0);
+    let before = uno_base::live_objects();
+    ScrollViewer::register_anchor_candidate(&sv, &outsider);
+    drop(outsider);
+    assert!(uno_base::live_objects() < before, "the registry must not keep a candidate alive");
+}
+
+// ---- Given_ScrollViewer_AnchoringAllocations ----
+
+fn bordered_text(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let text = TextBlock::create();
+    uno_binding::set_binding(&text, PropertyIndex(PROP_TEXTBLOCK_TEXT), &uno_binding::Binding::with_path(""));
+    let border = Border::create();
+    set(&border, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+    set(&border, PROP_BORDER_CHILD, Value::Object(text));
+    border
+}
+
+/// Upstream measures `GC.GetAllocatedBytesForCurrentThread` per scroll step and allows 150,000
+/// bytes. The core has no allocation counter; the objects a step could allocate on the anchoring
+/// path are DependencyObjects (Uno's transforms are `GeneralTransform` objects, here `Matrix` is a
+/// value), so the mapping is `uno_base::live_objects()`: after warm-up, 20 steps through a
+/// 1,000-item repeater must not grow the live object count.
+#[test]
+fn when_items_repeater_scroll_step_does_not_allocate_transforms() {
+    let repeater = ItemsRepeater::create();
+    let items = (0..1000).map(|i| Value::Str(format!("Item {i}").into())).collect();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(ItemsSourceView::from_values(items))).expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    ItemsRepeater::set_item_template(&repeater, Some(&DataTemplate::create(TemplateFactory::new(bordered_text))))
+        .expect("ItemTemplate");
+    let sv = scroll_viewer(300.0, 600.0, &repeater);
+    let root = load(&sv);
+
+    let step = |offset: f64| {
+        let _ = ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("finite");
+        root.layout().expect("layout");
+        root.pump();
+    };
+    for i in 1..=10 {
+        step(f64::from(i) * 400.0);
+    }
+    assert!(ScrollViewer::vertical_offset(&sv) > 0.0, "the warm-up scrolled");
+    let before = uno_base::live_objects();
+    for i in 11..31 {
+        step(f64::from(i) * 400.0);
+    }
+    let growth = uno_base::live_objects().saturating_sub(before);
+    assert_eq!(growth, 0, "20 scroll steps grew the live objects by {growth}");
+}
+
+#[test]
+fn when_descendant_transformed_bounds_match_transform_to_visual() {
+    let inner = border(50.0, 30.0);
+    let thickness = |left, top| Value::Struct(StructValue::Thickness(Thickness { left, top, right: 0.0, bottom: 0.0 }));
+    set(&inner, PROP_FRAMEWORKELEMENT_MARGIN, thickness(7.0, 11.0));
+    set(&inner, PROP_UIELEMENT_RENDERTRANSFORMORIGIN, Value::Struct(StructValue::Point(Point { x: 0.5, y: 0.5 })));
+    let transform = CompositeTransform::create();
+    for (property, value) in [
+        (PROP_COMPOSITETRANSFORM_ROTATION, 30.0),
+        (PROP_COMPOSITETRANSFORM_SCALEX, 1.5),
+        (PROP_COMPOSITETRANSFORM_TRANSLATEX, 9.0),
+        (PROP_COMPOSITETRANSFORM_TRANSLATEY, 4.0),
+    ] {
+        set(&transform, property, Value::F64(value));
+    }
+    set(&inner, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(transform));
+    let content = StackPanel::create();
+    set(&content, PROP_FRAMEWORKELEMENT_MARGIN, thickness(13.0, 5.0));
+    support::append_child(&content, &border(f64::NAN, 20.0));
+    support::append_child(&content, &inner);
+    let sv = scroll_viewer(300.0, 300.0, &content);
+    let _root = load(&sv);
+
+    // `inner.TransformToVisual(content).TransformBounds(Rect(content.Margin.Left, content.Margin.Top, w, h))`.
+    let m = UIElement::transform_to_visual(&inner, Some(&content));
+    assert!(m.m12 != 0.0, "the rotation reaches the transform");
+    let size = UIElement::render_size(&inner);
+    let rect = Rect { x: 13.0, y: 5.0, width: f64::from(size.width), height: f64::from(size.height) };
+    let corners = [
+        (rect.x, rect.y),
+        (rect.x + rect.width, rect.y),
+        (rect.x, rect.y + rect.height),
+        (rect.x + rect.width, rect.y + rect.height),
+    ]
+    .map(|(x, y)| (m.m11 * x + m.m21 * y + m.offset_x, m.m12 * x + m.m22 * y + m.offset_y));
+    let min_x = corners.iter().map(|c| c.0).fold(f64::INFINITY, f64::min);
+    let max_x = corners.iter().map(|c| c.0).fold(f64::NEG_INFINITY, f64::max);
+    let min_y = corners.iter().map(|c| c.1).fold(f64::INFINITY, f64::min);
+    let max_y = corners.iter().map(|c| c.1).fold(f64::NEG_INFINITY, f64::max);
+
+    let actual = scroll_viewer_anchoring::get_descendant_bounds(&content, &inner);
+    assert!((actual.x - min_x).abs() < 0.01, "{actual:?}");
+    assert!((actual.y - min_y).abs() < 0.01, "{actual:?}");
+    assert!((actual.width - (max_x - min_x)).abs() < 0.01, "{actual:?}");
+    assert!((actual.height - (max_y - min_y)).abs() < 0.01, "{actual:?}");
+}
+
+// ---- Given_ScrollViewer_ScrollChaining ----
+
+const CHAIN_VIEWPORT: f64 = 200.0;
+
+type Nested = (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>);
+
+/// Upstream's `BuildNested`: a 100 x 500 origin in a 150 x 200 inner ScrollViewer, above a 2,000 px
+/// Border in the outer 200 x 200 ScrollViewer.
+fn build_nested() -> Nested {
+    let origin = border(100.0, 500.0);
+    let inner = scroll_viewer(150.0, CHAIN_VIEWPORT, &origin);
+    let outer_content = StackPanel::create();
+    support::append_child(&outer_content, &inner);
+    support::append_child(&outer_content, &border(f64::NAN, 2000.0));
+    let outer = scroll_viewer(200.0, CHAIN_VIEWPORT, &outer_content);
+    let root = load(&outer);
+    (root, outer, inner, origin)
+}
+
+fn close(actual: f64, expected: f64) -> bool {
+    (actual - expected).abs() <= 0.01
+}
+
+#[test]
+fn when_inner_can_scroll_then_outer_is_untouched() {
+    let (root, outer, inner, origin) = build_nested();
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 50.0, true, false);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(result.remaining_vertical_delta, 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&inner), 50.0));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 0.0));
+}
+
+#[test]
+fn when_inner_reaches_boundary_then_residual_chains_to_outer() {
+    let (root, outer, inner, origin) = build_nested();
+    let scrollable_height = ScrollViewer::scrollable_height(&inner);
+    assert!(scrollable_height > 0.0, "The inner ScrollViewer must be scrollable for this test to mean anything.");
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, scrollable_height + 80.0, true, false);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(result.remaining_vertical_delta, 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&inner), scrollable_height));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 80.0));
+}
+
+/// Upstream `[Ignore]`s this as flaky on every target (uno#24489); on pump time it is deterministic.
+#[test]
+fn when_chaining_backwards_then_residual_chains_to_outer() {
+    let (root, outer, inner, origin) = build_nested();
+    let _ = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, ScrollViewer::scrollable_height(&inner) + 200.0, true, false);
+    idle(&root);
+    assert!(close(ScrollViewer::vertical_offset(&outer), 200.0));
+    // Dragging back empties the inner one first, then pulls the outer one up.
+    let back = -(ScrollViewer::scrollable_height(&inner) + 150.0);
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, back, true, false);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(result.remaining_vertical_delta, 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&inner), 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 50.0));
+}
+
+#[test]
+fn when_inner_scrolling_is_disabled_then_outer_consumes_everything() {
+    let origin = border(100.0, 500.0);
+    let inner = scroll_viewer(150.0, CHAIN_VIEWPORT, &origin);
+    set(&inner, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0));
+    set(&inner, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0));
+    let outer_content = StackPanel::create();
+    support::append_child(&outer_content, &inner);
+    support::append_child(&outer_content, &border(f64::NAN, 2000.0));
+    let outer = scroll_viewer(200.0, CHAIN_VIEWPORT, &outer_content);
+    let root = load(&outer);
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 60.0, true, false);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(ScrollViewer::vertical_offset(&inner), 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 60.0));
+}
+
+#[test]
+fn when_nothing_can_consume_then_delta_is_returned_as_residual() {
+    let (root, _outer, _inner, origin) = build_nested();
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, -40.0, true, false);
+    idle(&root);
+    assert!(!result.did_scroll);
+    assert!(close(result.remaining_vertical_delta, -40.0));
+}
+
+#[test]
+fn when_chained_past_boundary_then_growing_extent_does_not_jump() {
+    let origin = border(f64::NAN, 100.0);
+    let spacer = border(f64::NAN, 600.0);
+    let content = StackPanel::create();
+    support::append_child(&content, &origin);
+    support::append_child(&content, &spacer);
+    let outer = scroll_viewer(200.0, CHAIN_VIEWPORT, &content);
+    let root = load(&outer);
+    let scrollable_height = ScrollViewer::scrollable_height(&outer);
+    assert!(scrollable_height > 0.0);
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, scrollable_height + 300.0, true, false);
+    idle(&root);
+    assert!((ScrollViewer::vertical_offset(&outer) - scrollable_height).abs() <= 1.0);
+    assert!((result.remaining_vertical_delta - 300.0).abs() <= 1.0, "The unconsumed overshoot must be reported back as residual.");
+
+    set(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(1000.0));
+    idle(&root);
+    assert!(ScrollViewer::scrollable_height(&outer) > scrollable_height + 300.0, "The extent must grow past the overshoot.");
+    assert!(
+        (ScrollViewer::vertical_offset(&outer) - scrollable_height).abs() <= 1.0,
+        "The view must stay where the chained scroll left it, not jump to the overshot offset."
+    );
+}
+
+#[test]
+fn when_chaining_is_disabled_then_residual_is_absorbed() {
+    let (root, outer, inner, origin) = build_nested();
+    set(&inner, PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED, Value::Bool(false));
+    let scrollable_height = ScrollViewer::scrollable_height(&inner);
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, scrollable_height + 120.0, true, false);
+    idle(&root);
+    assert!(close(ScrollViewer::vertical_offset(&inner), scrollable_height));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 0.0), "The outer ScrollViewer must not be chained into when the inner one opts out.");
+    assert!(close(result.remaining_vertical_delta, 0.0), "The opted-out ScrollViewer absorbs the residual.");
+}
+
+#[test]
+fn when_inertia_is_disabled_then_inertial_delta_is_refused() {
+    let (root, outer, inner, origin) = build_nested();
+    set(&inner, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(false));
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 50.0, true, true);
+    idle(&root);
+    assert!(!result.did_scroll);
+    assert!(close(ScrollViewer::vertical_offset(&inner), 0.0));
+    assert!(close(ScrollViewer::vertical_offset(&outer), 0.0), "The fling must not continue past the ScrollViewer that opted out of inertia.");
+    assert!(close(result.remaining_vertical_delta, 0.0), "The opted-out ScrollViewer absorbs the inertial delta.");
+}
+
+#[test]
+fn when_inertia_is_disabled_then_drag_still_scrolls() {
+    let (root, _outer, inner, origin) = build_nested();
+    set(&inner, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, Value::Bool(false));
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 50.0, true, false);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(ScrollViewer::vertical_offset(&inner), 50.0));
+}
+
+#[test]
+fn when_inertia_is_enabled_then_inertial_delta_scrolls() {
+    let (root, _outer, inner, origin) = build_nested();
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 50.0, true, true);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(ScrollViewer::vertical_offset(&inner), 50.0));
+}
+
+#[test]
+fn when_horizontal_then_residual_chains_to_outer() {
+    let origin = border(500.0, 100.0);
+    let inner = scroll_viewer(CHAIN_VIEWPORT, 150.0, &origin);
+    set(&inner, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1));
+    set(&inner, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1));
+    set(&inner, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0));
+    set(&inner, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0));
+    let outer_content = StackPanel::create();
+    set(&outer_content, PROP_STACKPANEL_ORIENTATION, Value::Enum(1));
+    support::append_child(&outer_content, &inner);
+    support::append_child(&outer_content, &border(2000.0, f64::NAN));
+    let outer = scroll_viewer(CHAIN_VIEWPORT, 200.0, &outer_content);
+    set(&outer, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1));
+    set(&outer, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1));
+    let root = load(&outer);
+
+    let scrollable_width = ScrollViewer::scrollable_width(&inner);
+    assert!(scrollable_width > 0.0, "The inner ScrollViewer must be horizontally scrollable for this test to mean anything.");
+    let result = ScrollViewer::chain_scroll_from_descendant(&origin, scrollable_width + 70.0, 0.0, true, false);
+    idle(&root);
+    assert!(result.did_scroll);
+    assert!(close(ScrollViewer::horizontal_offset(&inner), scrollable_width));
+    assert!(close(ScrollViewer::horizontal_offset(&outer), 70.0));
+}
+
+/// The four upstream DataRows: NaN and infinite deltas on either axis are rejected.
+#[test]
+fn when_delta_is_not_finite_then_it_is_rejected() {
+    for (horizontal, vertical) in [(f64::NAN, 0.0), (0.0, f64::NAN), (f64::INFINITY, 0.0), (0.0, f64::NEG_INFINITY)] {
+        let (root, outer, inner, origin) = build_nested();
+        let result = ScrollViewer::chain_scroll_from_descendant(&origin, horizontal, vertical, true, false);
+        idle(&root);
+        assert!(!result.did_scroll);
+        assert!(close(ScrollViewer::vertical_offset(&inner), 0.0));
+        assert!(close(ScrollViewer::vertical_offset(&outer), 0.0));
+    }
+}
+
+extern "C" fn record_view_changed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let payload = args.payload::<ScrollViewerViewChangedEventArgs>().expect("ViewChanged args");
+    VIEW_CHANGED.with(|log| log.borrow_mut().push(payload.is_intermediate));
+}
+
+#[test]
+fn when_gesture_is_intermediate_then_final_view_changed_is_not_intermediate() {
+    let (root, outer, _inner, origin) = build_nested();
+    VIEW_CHANGED.with(|log| log.borrow_mut().clear());
+    UIElement::add_handler(&outer, ScrollViewer::VIEW_CHANGED, record_view_changed, std::ptr::null_mut(), None, false);
+
+    let _ = ScrollViewer::chain_scroll_from_descendant(&origin, 0.0, 4000.0, true, false);
+    idle(&root);
+    let log = VIEW_CHANGED.with(|log| log.borrow().clone());
+    assert!(!log.is_empty() && !log.contains(&false), "Every in-flight delta must be reported as intermediate: {log:?}");
+
+    ScrollViewer::complete_chained_scroll_from_descendant(&origin);
+    idle(&root);
+    let log = VIEW_CHANGED.with(|log| log.borrow().clone());
+    assert!(log.contains(&false), "Completing the gesture must raise a non-intermediate ViewChanged: {log:?}");
 }

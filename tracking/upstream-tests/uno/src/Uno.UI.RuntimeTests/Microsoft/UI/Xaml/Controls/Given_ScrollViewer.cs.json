@@ -189,7 +189,7 @@
       "name": "When_Space_Already_Handled"
     },
     {
-      "disposition": "awaiting:07-25:the stopping press must be swallowed by resuming the coasting manipulation (CanAddPointerAt/OnInertiaInterrupted), which the 07-13 four-callback seam lacks; the stop itself is ported (when_fling_is_interrupted_then_final_offset_is_published)",
+      "disposition": "ported",
       "name": "When_Tap_During_Fling_Then_It_Stops_And_Is_Not_Delivered"
     },
     {
@@ -197,15 +197,15 @@
       "name": "When_TouchFlickOnNonScrollable_Then_InertiaDoesNotAssert"
     },
     {
-      "disposition": "awaiting:07-25:touch scroll chaining of inertia to the parent ScrollViewer",
+      "disposition": "ported",
       "name": "When_TouchScrollDownWithInertiaOnNonScrollable_Then_ParentReceiveInertia"
     },
     {
-      "disposition": "awaiting:07-25:touch scroll chaining (inertia not chained)",
+      "disposition": "ported",
       "name": "When_TouchScrollDownWithInertia_Then_DoNotChainInertia"
     },
     {
-      "disposition": "awaiting:07-25:touch scroll chaining",
+      "disposition": "ported",
       "name": "When_TouchScrollDown_Then_Chain"
     },
     {

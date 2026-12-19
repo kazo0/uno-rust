@@ -1,0 +1,84 @@
+{
+  "blob": "2648a75f042f752d43ece6f0a19f10e9a2cbb1b7",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/ScrollViewerTests/Given_ScrollViewer_Anchoring.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "AnchorRatios_Default_IsZero"
+    },
+    {
+      "disposition": "ported",
+      "name": "AnchorRequested_Handler_CanModifyCandidates"
+    },
+    {
+      "disposition": "ported",
+      "name": "AnchorRequested_Handler_OverrideAnchor"
+    },
+    {
+      "disposition": "ported",
+      "name": "AnchorRequested_Raised_WithCandidates"
+    },
+    {
+      "disposition": "ported",
+      "name": "Anchoring_Ignored_CollapsedCandidate"
+    },
+    {
+      "disposition": "ported",
+      "name": "Anchoring_Ignored_NonDescendantCandidate"
+    },
+    {
+      "disposition": "ported",
+      "name": "Anchoring_PreservesPosition_OnContentGrowAbove"
+    },
+    {
+      "disposition": "ported",
+      "name": "Anchoring_PreservesPosition_OnContentShrinkAbove"
+    },
+    {
+      "disposition": "ported",
+      "name": "CurrentAnchor_Null_WhenNoCandidates"
+    },
+    {
+      "disposition": "ported",
+      "name": "CurrentAnchor_Null_WhenNoRatios"
+    },
+    {
+      "disposition": "ported",
+      "name": "CurrentAnchor_SelectsClosestCandidate_Horizontal"
+    },
+    {
+      "disposition": "ported",
+      "name": "CurrentAnchor_SelectsClosestCandidate_Vertical"
+    },
+    {
+      "disposition": "ported",
+      "name": "CurrentAnchor_UpdatesOnScroll"
+    },
+    {
+      "disposition": "ported",
+      "name": "FarEdge_Anchoring_VerticalRatio1"
+    },
+    {
+      "disposition": "ported",
+      "name": "IScrollAnchorProvider_Cast_Works"
+    },
+    {
+      "disposition": "ported",
+      "name": "NearEdge_NoAdjustment_At_Ratio0"
+    },
+    {
+      "disposition": "ported",
+      "name": "Register_Duplicate_Allowed_Unregister_Removes_One"
+    },
+    {
+      "disposition": "ported",
+      "name": "Register_Unregister_Roundtrip"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Anchoring_Shift_During_Touch_Then_Touch_Offset_Holds"
+    }
+  ]
+}
