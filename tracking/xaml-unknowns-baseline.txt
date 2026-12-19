@@ -59,8 +59,6 @@ Property Padding  # phase-8 CTRL-03 NavigationView (member of primitives:Navigat
 Property TabIndex  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
 Property UnsetGlyph  # deferred-v2 CTRL-05 RatingControl (member of controls:RatingItemFontInfo)
 Type controls:RatingItemFontInfo  # deferred-v2 CTRL-05 RatingControl
-Property primitives:InfoBarPanel.HorizontalOrientationMargin  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
-Property primitives:InfoBarPanel.VerticalOrientationMargin  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
 Property AllowDrop  # deferred-v2 TREE-10 drag and drop (on primitives:TabViewListView)
 Property BorderBrush  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of controls:ScrollView)
 Property BorderThickness  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of controls:ScrollView)
@@ -77,7 +75,6 @@ Property MinHeight  # deferred-v2 CTRL-05 ColorPicker (member of primitives:Colo
 Property Multiplier  # phase-7 CTRL-01 template converters (no plan names it; CTRL-01 is the first tier whose Fluent templates use it) (member of primitives:CornerRadiusToThicknessConverter)
 Type PivotHeaderPanel  # deferred-v2 no ROADMAP phase or REQUIREMENTS tier owns Pivot
 Property PivotHeaderPanel.RenderTransform  # deferred-v2 no ROADMAP phase or REQUIREMENTS tier owns Pivot (member of PivotHeaderPanel)
-Property Placement  # deferred-v2 CTRL-05 CommandBarFlyout (member of controls:TextCommandBarFlyout)
 Property Style  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
 Property TabNavigation  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of controls:ScrollView)
 Property XYFocusKeyboardNavigation  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of controls:ScrollView)
@@ -85,29 +82,18 @@ Type animatedvisuals:AnimatedAcceptVisualSource  # deferred-v2 REND-05 animated 
 Type animatedvisuals:AnimatedBackVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
 Type animatedvisuals:AnimatedChevronDownSmallVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
 Type animatedvisuals:AnimatedGlobalNavigationButtonVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
-Type controls:TextCommandBarFlyout  # deferred-v2 CTRL-05 CommandBarFlyout
 Type primitives:ColorPickerSlider  # deferred-v2 CTRL-05 ColorPicker
 Property AutoPlay  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedVisualPlayer)
 Property ColumnSpacing  # deferred-v2 CTRL-05 RadioButtons (member of primitives:ColumnMajorUniformToLargestGridLayout)
 Property Components  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
 Property ContentOrientation  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
-Property ContentTemplate  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
-Property ContentTemplateSelector  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
-Property ContentTransitions  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
-Property HorizontalContentAlignment  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
-Property HorizontalOrientationPadding  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
 Property HorizontalScrollChainMode  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
 Property HorizontalScrollMode  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
 Property HorizontalScrollRailMode  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
-Property Icon  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
 Property IgnoredInputKinds  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
-Property InfoBadge  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
-Property IsIndeterminate  # phase-8 CTRL-02 ProgressBar (member of ProgressBar)
-Property IsTabStop  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
 Property ItemContainerStyle  # deferred-v2 CTRL-05 TreeView (member of controls:TreeViewList)
 Property ItemContainerStyleSelector  # deferred-v2 CTRL-05 TreeView (member of controls:TreeViewList)
 Property ItemContainerTransitions  # deferred-v2 CTRL-05 TreeView (member of controls:TreeViewList)
-Property LargeChange  # phase-8 CTRL-02 NumberBox (member of controls:NumberBox)
 Property MaxColumns  # deferred-v2 CTRL-05 RadioButtons (member of primitives:ColumnMajorUniformToLargestGridLayout)
 Property MaxHue  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
 Property MaxSaturation  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
@@ -120,17 +106,11 @@ Property MinWidth  # deferred-v2 CTRL-05 ColorPicker (member of primitives:Color
 Property MinZoomFactor  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
 Property MirroredWhenRightToLeft  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
 Type PivotPanel  # deferred-v2 no ROADMAP phase or REQUIREMENTS tier owns Pivot
-Type ProgressBar  # phase-8 CTRL-02 ProgressBar
 Property RowSpacing  # deferred-v2 CTRL-05 RadioButtons (member of primitives:ColumnMajorUniformToLargestGridLayout)
 Property Shape  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
-Property ShowPaused  # phase-8 CTRL-02 ProgressBar (member of ProgressBar)
-Property SmallChange  # phase-8 CTRL-02 NumberBox (member of controls:NumberBox)
 Property State  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedIcon)
 Property Stretch  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedVisualPlayer)
-Property UseSystemFocusVisuals  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
 Property VerticalAnchorRatio  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
-Property VerticalContentAlignment  # phase-8 CTRL-03 NavigationView (member of primitives:NavigationViewItemPresenter)
-Property VerticalOrientationPadding  # phase-8 CTRL-02 InfoBar (member of primitives:InfoBarPanel)
 Property VerticalScrollChainMode  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
 Property VerticalScrollMode  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
 Property VerticalScrollRailMode  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
@@ -140,13 +120,8 @@ Type animatedVisuals:AnimatedChevronDownSmallVisualSource  # deferred-v2 REND-05
 Type controls:AnimatedVisualPlayer  # deferred-v2 REND-05 animated visuals (Lottie)
 Type controls:ItemsView  # deferred-v2 CTRL-05 SelectorBar (its ItemsView)
 Property controls:ItemsView.Layout  # deferred-v2 CTRL-05 SelectorBar (its ItemsView) (member of controls:ItemsView)
-Type controls:NavigationViewItemSeparator  # phase-8 CTRL-03 NavigationView
-Type controls:NumberBox  # phase-8 CTRL-02 NumberBox
 Type controls:ScrollView  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter)
 Type controls:TreeViewList  # deferred-v2 CTRL-05 TreeView
 Type primitives:ColorSpectrum  # deferred-v2 CTRL-05 ColorPicker
 Type primitives:ColumnMajorUniformToLargestGridLayout  # deferred-v2 CTRL-05 RadioButtons
-Type primitives:InfoBarPanel  # phase-8 CTRL-02 InfoBar
-Type primitives:NavigationViewItemPresenter  # phase-8 CTRL-03 NavigationView
 Type primitives:ScrollPresenter  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter)
-Type primitives:TabViewListView  # phase-8 CTRL-03 TabView
