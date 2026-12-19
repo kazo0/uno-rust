@@ -71,6 +71,13 @@ pub(crate) struct ScrollState {
     pub(crate) managed: ManagedScrollState,
 }
 
+
+/// `ScrollContentPresenter.HitTest` (ScrollContentPresenter.Managed.cs:234-237): always true,
+/// so the presenter receives pointer events even when neither it nor its content has a
+/// background (a touch drag must still scroll).
+fn scroll_content_presenter_hit_test_local(_element: &DependencyObject, _point: uno_types::PointF) -> bool {
+    true
+}
 pub(crate) static SCROLL_CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_SCROLLCONTENTPRESENTER),
     base: Some(&CONTENT_PRESENTER_VTABLE),
@@ -82,6 +89,7 @@ pub(crate) static SCROLL_CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(content_presenter_for_each_child),
     measure_override: Some(scroll_content_presenter_measure),
     arrange_override: Some(scroll_content_presenter_arrange),
+    hit_test_local: Some(scroll_content_presenter_hit_test_local),
     ..ClassVTable::EMPTY
 };
 

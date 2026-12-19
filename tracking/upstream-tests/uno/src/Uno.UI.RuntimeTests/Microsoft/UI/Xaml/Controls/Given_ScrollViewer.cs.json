@@ -5,51 +5,51 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:07-40:unit test of ScrollFlingSimulation against AOSP OverScroller; the fling simulation is ported with touch inertia",
+      "disposition": "ported",
       "name": "When_Android_Fling_Then_It_Follows_OverScroller"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (OnKeyDown arrow keys and handled args)",
+      "disposition": "ported",
       "name": "When_Args_Handled_ArrowKeys"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (OnKeyDown Home/End/PageUp/PageDown and handled args)",
+      "disposition": "ported",
       "name": "When_Args_Handled_Home_End_PageDown_PageUp"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (OnKeyDown arrow key line deltas)",
+      "disposition": "ported",
       "name": "When_ArrowKeys_Pressed"
     },
     {
-      "disposition": "awaiting:07-40:animated ChangeView",
+      "disposition": "ported",
       "name": "When_ChangeView_Animated_Short_Distance_Then_Settles_Quickly"
     },
     {
-      "disposition": "awaiting:07-40:animated ChangeView curve",
+      "disposition": "ported",
       "name": "When_ChangeView_Animated_Then_Eases_Like_WinUI"
     },
     {
-      "disposition": "awaiting:07-40:animated ChangeView",
+      "disposition": "ported",
       "name": "When_ChangeView_Animated_Then_Final_Offset_Is_The_Target"
     },
     {
-      "disposition": "awaiting:07-40:animated ChangeView",
+      "disposition": "ported",
       "name": "When_ChangeView_Animated_Then_In_Motion_Until_Final_ViewChanged"
     },
     {
-      "disposition": "awaiting:07-40:animated ChangeView",
+      "disposition": "ported",
       "name": "When_ChangeView_Animated_To_A_Fraction_Then_Offsets_Never_Move_Back"
     },
     {
-      "disposition": "awaiting:07-40:ChangeView offsets and their intents",
+      "disposition": "ported",
       "name": "When_ChangeView_Offset"
     },
     {
-      "disposition": "awaiting:07-40:ChangeView offset intents against a growing extent",
+      "disposition": "ported",
       "name": "When_ChangeView_Past_Extent_Then_Extent_Growth_Does_Not_Chase_It"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling through the presenter direct-manipulation handler",
+      "disposition": "ported",
       "name": "When_ContentHasNoBackground_Then_StillTouchScrollable"
     },
     {
@@ -57,31 +57,31 @@
       "name": "When_Direct_Content_BringIntoView"
     },
     {
-      "disposition": "awaiting:07-40:touch fling launch velocity",
+      "disposition": "ported",
       "name": "When_Finger_Rests_Before_Lifting_Then_It_Does_Not_Fling_At_Drag_Speed"
     },
     {
-      "disposition": "awaiting:07-40:touch drag and fling",
+      "disposition": "ported",
       "name": "When_Flick_Released_Past_Last_Move_Then_Release_Delta_Is_Applied"
     },
     {
-      "disposition": "awaiting:07-40:touch fling",
+      "disposition": "ported",
       "name": "When_Fling_Is_Interrupted_Then_Final_Offset_Is_Published"
     },
     {
-      "disposition": "awaiting:07-40:unit test of ScrollFlingSimulation, ported with touch inertia",
+      "disposition": "ported",
       "name": "When_Fling_Launch_Velocity_Is_Absurd_Then_Distance_Is_Bounded"
     },
     {
-      "disposition": "awaiting:07-40:unit test of ScrollFlingSimulation, ported with touch inertia",
+      "disposition": "ported",
       "name": "When_Fling_Starts_Then_It_Leaves_From_Its_Launch"
     },
     {
-      "disposition": "awaiting:07-40:touch fling",
+      "disposition": "ported",
       "name": "When_Fling_Then_DistanceMatchesTheGesture"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (Home/End/PageUp/PageDown)",
+      "disposition": "ported",
       "name": "When_Home_End_PageDown_PageUp"
     },
     {
@@ -89,15 +89,15 @@
       "name": "When_Hosting_TextBlock_With_Margin"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling",
+      "disposition": "awaiting:08-15:needs NavigationView with NavigationViewItem focus; the ScrollViewer keyboard and XY-navigation half it exercises is ported (when_arrow_keys_pressed)",
       "name": "When_Key_Press_Can_Scroll"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling",
+      "disposition": "awaiting:08-15:needs NavigationView with NavigationViewItem focus; the ScrollViewer keyboard and XY-navigation half it exercises is ported (when_arrow_keys_pressed)",
       "name": "When_Key_Press_Cannot_Scroll"
     },
     {
-      "disposition": "awaiting:07-40:ScrollViewer keyboard handling",
+      "disposition": "awaiting:08-15:needs NavigationView with 100 NavigationViewItems and focus moves; the ScrollViewer keyboard and XY-navigation half it exercises is ported (when_arrow_keys_pressed)",
       "name": "When_Key_Press_Must_Scroll"
     },
     {
@@ -133,7 +133,7 @@
       "name": "When_Presenter_Doesnt_Take_Up_All_Space"
     },
     {
-      "disposition": "awaiting:07-40:touch fling with rails",
+      "disposition": "ported",
       "name": "When_Railed_Flick_Drifts_Sideways_Then_Fling_Stays_On_Its_Axis"
     },
     {
@@ -145,7 +145,7 @@
       "name": "When_SCP_Content_EmptySized_WithMargin_LayoutCycle"
     },
     {
-      "disposition": "awaiting:07-40:needs ScrollToVerticalOffset",
+      "disposition": "ported",
       "name": "When_SCP_TransformToVisual"
     },
     {
@@ -165,11 +165,11 @@
       "name": "When_ScrollViewer_Resized"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling",
+      "disposition": "ported",
       "name": "When_ScrollViewer_Touch_Scrolled"
     },
     {
-      "disposition": "awaiting:07-40:needs ChangeView and a screenshot comparison",
+      "disposition": "ported",
       "name": "When_Scrolled_ViewportSizeLargerThanContent"
     },
     {
@@ -177,11 +177,11 @@
       "name": "When_Shift_MouseWheel_Then_ScrollHorizontally"
     },
     {
-      "disposition": "awaiting:07-40:needs ScrollToVerticalOffset and TrimOverscroll on resize",
+      "disposition": "ported",
       "name": "When_SizeChanged_Offsets_Adjusted"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling",
+      "disposition": "ported",
       "name": "When_SlowTouchDrag_Then_ScrollAdvancesEveryMove"
     },
     {
@@ -189,11 +189,11 @@
       "name": "When_Space_Already_Handled"
     },
     {
-      "disposition": "awaiting:07-40:touch fling",
+      "disposition": "awaiting:07-25:the stopping press must be swallowed by resuming the coasting manipulation (CanAddPointerAt/OnInertiaInterrupted), which the 07-13 four-callback seam lacks; the stop itself is ported (when_fling_is_interrupted_then_final_offset_is_published)",
       "name": "When_Tap_During_Fling_Then_It_Stops_And_Is_Not_Delivered"
     },
     {
-      "disposition": "awaiting:07-40:touch fling",
+      "disposition": "ported",
       "name": "When_TouchFlickOnNonScrollable_Then_InertiaDoesNotAssert"
     },
     {
@@ -209,19 +209,19 @@
       "name": "When_TouchScrollDown_Then_Chain"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling and pointer delivery to nested elements",
+      "disposition": "ported",
       "name": "When_TouchScroll_Then_NestedElementReceivePointerEvents"
     },
     {
-      "disposition": "awaiting:07-40:touch tap through the presenter direct-manipulation handler",
+      "disposition": "ported",
       "name": "When_TouchTap_Then_NestedElementReceivePointerEvents"
     },
     {
-      "disposition": "awaiting:07-40:touch fling unload",
+      "disposition": "ported",
       "name": "When_Unloaded_Mid_Fling_Then_Frame_Driver_Is_Released"
     },
     {
-      "disposition": "awaiting:07-40:presenter OnUnloaded StopWheelMotionAndPublishFinalOffsets, ported with the touch unload path",
+      "disposition": "ported",
       "name": "When_Unloaded_Mid_Wheel_Decay_Then_Final_Offset_Is_Published"
     },
     {
@@ -229,15 +229,15 @@
       "name": "When_ViewChanged_From_MouseWheel"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling with viewport resize",
+      "disposition": "ported",
       "name": "When_Viewport_Resized_During_Touch_Scroll_Then_Offset_Not_Reverted"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling with TrimOverscroll",
+      "disposition": "ported",
       "name": "When_Viewport_Resized_During_Touch_Scroll_Then_Overscroll_Trimmed_From_Presenter_Offset_Horizontal"
     },
     {
-      "disposition": "awaiting:07-40:touch drag scrolling with TrimOverscroll",
+      "disposition": "ported",
       "name": "When_Viewport_Resized_During_Touch_Scroll_Then_Overscroll_Trimmed_From_Presenter_Offset_Vertical"
     },
     {
@@ -249,11 +249,11 @@
       "name": "When_Wheel_Delta_Too_Fine_To_Scroll_Then_It_Does_Not_Chain"
     },
     {
-      "disposition": "awaiting:07-40:animated ChangeView (the wheel takes over from the drawn offset)",
+      "disposition": "ported",
       "name": "When_Wheel_During_Animated_ChangeView_Then_It_Continues_From_The_Drawn_Offset"
     },
     {
-      "disposition": "awaiting:07-40:touch fling (the wheel takes over from a fling)",
+      "disposition": "ported",
       "name": "When_Wheel_During_Fling_Then_Offset_Never_Goes_Backwards"
     },
     {

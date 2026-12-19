@@ -70,7 +70,8 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN,
-    EVENT_UIELEMENT_POINTERWHEELCHANGED, PROP_SCROLLVIEWER_MAXZOOMFACTOR, PROP_SCROLLVIEWER_MINZOOMFACTOR,
+    EVENT_UIELEMENT_POINTERWHEELCHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_CONTENTCONTROL_CONTENT,
+    PROP_SCROLLVIEWER_MAXZOOMFACTOR, PROP_SCROLLVIEWER_MINZOOMFACTOR,
     PROP_SCROLLVIEWER_ZOOMFACTOR, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL,
@@ -149,6 +150,8 @@ pub(crate) struct ScrollViewerData {
     last_trim_viewport: (f64, f64),
     /// The zoom factor last requested through `ChangeView`, applied by 07-19 (D-01a).
     requested_zoom_factor: Option<f32>,
+    /// `UpdateSizeChangedSubscription`'s handler on the content (:1003-1028).
+    content_size_subscription: Option<(Weak<DependencyObject>, crate::routed_event::HandlerToken)>,
 }
 
 thread_local! {
@@ -186,12 +189,56 @@ fn create_scroll_viewer(type_index: TypeIndex) -> Strong<DependencyObject> {
     scroll_viewer
 }
 
-/// Unregisters the presenter's direct-manipulation handler with the ScrollViewer's state.
+/// Unregisters the presenter's direct-manipulation handler and the content's `SizeChanged`
+/// subscription with the ScrollViewer's state.
 fn scroll_viewer_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
     if let Some(Some(id)) = with_data(object, |data| data.dm_handler.take()) {
         scroll_content_presenter_managed::unhook_direct_manipulation(id);
     }
+    if let Some(Some((content, token))) = with_data(object, |data| data.content_size_subscription.take())
+        && let Some(content) = content.upgrade()
+    {
+        UIElement::remove_handler(&content, token);
+    }
     control_drain_class_data(object, out);
+}
+
+/// `UpdateSizeChangedSubscription` (:1003-1019): the content's `SizeChanged` re-runs
+/// `UpdateDimensionProperties`. A grandchild resize never re-arranges the ScrollViewer itself
+/// (the arrange short-circuit keeps its slot), so this subscription is what keeps the extent
+/// and the scrollable sizes current when the content grows or shrinks.
+fn update_size_changed_subscription(scroll_viewer: &DependencyObject) {
+    let old = with_data(scroll_viewer, |data| data.content_size_subscription.take()).flatten();
+    if let Some((content, token)) = old
+        && let Some(content) = content.upgrade()
+    {
+        UIElement::remove_handler(&content, token);
+    }
+    if let Value::Object(content) = ContentControl::content(scroll_viewer)
+        && is_framework_element(&content)
+    {
+        let token = UIElement::add_handler(
+            &content,
+            EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+            on_content_size_changed,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        with_data(scroll_viewer, |data| data.content_size_subscription = Some((content.downgrade(), token)));
+    }
+}
+
+/// `OnElementSizeChanged` (:1027-1028): the nearest ScrollViewer ancestor of the content.
+extern "C" fn on_content_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let mut current = sender.parent();
+    while let Some(element) = current {
+        if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), element.type_index()) {
+            update_dimension_properties(&element, UIElement::render_size(&element));
+            return;
+        }
+        current = element.parent();
+    }
 }
 
 /// The presenter's `OnUnloaded` (`ScrollContentPresenter.Managed.cs:215-232`): the presenter
@@ -253,6 +300,7 @@ fn scroll_viewer_property_changed(object: &DependencyObject, change: &PropertyCh
         PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY | PROP_SCROLLVIEWER_VERTICALSCROLLMODE => {
             update_computed_scrollability(object, true)
         }
+        PROP_CONTENTCONTROL_CONTENT => update_size_changed_subscription(object),
         _ => {}
     }
 }
@@ -575,7 +623,9 @@ fn next_focus_candidate(
     is_page_navigation: bool,
 ) -> Option<Strong<DependencyObject>> {
     let mut options = FindNextElementOptions::new();
-    if let Value::Object(content) = ContentControl::content(presenter) {
+    if let Some(content) = crate::content_presenter::hosted_ui_element_content(presenter) {
+        options.search_root = Some(content);
+    } else if let Value::Object(content) = ContentControl::content(presenter) {
         options.search_root = Some(content);
     }
     let mut focus_direction = direction;

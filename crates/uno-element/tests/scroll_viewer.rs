@@ -38,6 +38,12 @@ use uno_meta::tables::{
     PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_USELAYOUTROUNDING,
     PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLVIEWER,
 };
+use uno_meta::tables::{
+    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERRELEASED, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
+    PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+};
 use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
 use uno_types::{GridLength, GridUnitType, SizeF, Thickness};
 
@@ -282,9 +288,14 @@ fn tracer_touch_drag_scrolls_and_flick_coasts_to_the_extent() {
 
 // ---- Keyboard and ChangeView (07-40 Task 2) ----
 
+const VK_PAGE_UP: u32 = 33;
 const VK_PAGE_DOWN: u32 = 34;
 const VK_END: u32 = 35;
 const VK_HOME: u32 = 36;
+const VK_LEFT: u32 = 37;
+const VK_UP: u32 = 38;
+const VK_RIGHT: u32 = 39;
+const VK_DOWN: u32 = 40;
 
 /// Sends KeyDown then KeyUp for `key`; returns whether the KeyDown was handled.
 fn press(root: &support::TestRoot, key: u32) -> bool {
@@ -858,4 +869,697 @@ fn when_presenter_doesnt_take_up_all_space() {
     assert_eq!(get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTWIDTH), presenter_width);
     assert_eq!(get_f64(&sv, PROP_SCROLLVIEWER_EXTENTWIDTH), 700.0);
     assert_eq!(ScrollViewer::scrollable_width(&sv), 700.0 - presenter_width);
+}
+
+// ---- Rows handed over by 07-06 (07-40 Task 3) ----
+
+fn set_bool(element: &DependencyObject, property: u32, value: bool) {
+    set(element, property, Value::Bool(value));
+}
+
+/// Upstream's `FlickUp`: a fast 150 px upward flick from `(x, y)`, lifted at once.
+fn flick_up(root: &support::TestRoot, x: f64, y: f64, start_ms: f64) {
+    drag(root, (x, y, y - 150.0), 5, (start_ms, 8.0, 0.0));
+}
+
+/// A 400 x 600 ScrollViewer on 60,000 px content (inertia is on by default).
+fn flung_fixture() -> (support::TestRoot, Strong<DependencyObject>) {
+    let sv = scroll_viewer(400.0, 600.0, &tall_border(380.0, 60000.0));
+    let root = load(&sv);
+    (root, sv)
+}
+
+/// Runs frames until the offset passes `after + 20` (the fling is coasting).
+fn wait_for_coast(root: &support::TestRoot, now: &mut u64, sv: &Strong<DependencyObject>, after: f64) {
+    while ScrollViewer::vertical_offset(sv) <= after + 20.0 {
+        frames(root, now, 1);
+        assert!(*now < 2_000_000_000, "the flick did not produce a fling");
+    }
+}
+
+thread_local! {
+    static POINTER_LOG: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    static KEY_DOWN_COUNT: RefCell<usize> = const { RefCell::new(0) };
+}
+
+extern "C" fn log_pointer(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let name = ["enter", "exited", "pressed", "release", "capturelost", "cancel"][ctx as usize];
+    POINTER_LOG.with(|log| log.borrow_mut().push(name));
+}
+
+fn log_pointer_events(element: &Strong<DependencyObject>) {
+    POINTER_LOG.with(|log| log.borrow_mut().clear());
+    let events = [
+        EVENT_UIELEMENT_POINTERENTERED,
+        EVENT_UIELEMENT_POINTEREXITED,
+        EVENT_UIELEMENT_POINTERPRESSED,
+        EVENT_UIELEMENT_POINTERRELEASED,
+        EVENT_UIELEMENT_POINTERCAPTURELOST,
+        EVENT_UIELEMENT_POINTERCANCELED,
+    ];
+    for (i, event) in events.into_iter().enumerate() {
+        UIElement::add_handler(element, uno_element::EventIndex(event), log_pointer, i as *mut c_void, None, false);
+    }
+}
+
+fn pointer_log() -> Vec<&'static str> {
+    POINTER_LOG.with(|log| log.borrow().clone())
+}
+
+extern "C" fn count_key_down(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    KEY_DOWN_COUNT.with(|count| *count.borrow_mut() += 1);
+}
+
+/// The keyboard fixture with a `KeyDown` counter on the ScrollViewer: only unhandled keys reach it.
+fn counted_keyboard_fixture() -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, sv) = keyboard_fixture(175.0, 175.0);
+    KEY_DOWN_COUNT.with(|count| *count.borrow_mut() = 0);
+    UIElement::add_handler(&sv, uno_element::EventIndex(EVENT_UIELEMENT_KEYDOWN), count_key_down, std::ptr::null_mut(), None, false);
+    (root, sv)
+}
+
+fn key_down_count() -> usize {
+    KEY_DOWN_COUNT.with(|count| *count.borrow())
+}
+
+/// Arrow keys scroll by WinUI's line delta, which depends on the ScrollViewer's length.
+#[test]
+fn when_arrow_keys_pressed() {
+    for (width, height, horizontal_delta, vertical_delta) in [
+        (175.0, 175.0, 26.0, 26.0),
+        (1.0, 150.0, 2.0, 22.0),
+        (16.0, 17.0, 2.0, 3.0),
+        (123.0, 456.0, 18.0, 68.0),
+        (96.0, 97.0, 14.0, 15.0),
+        (393.0, 277.0, 59.0, 42.0),
+    ] {
+        let (root, sv) = keyboard_fixture(width, height);
+        for key in [VK_DOWN, VK_DOWN, VK_RIGHT, VK_RIGHT] {
+            press(&root, key);
+        }
+        assert_eq!(ScrollViewer::vertical_offset(&sv), vertical_delta * 2.0, "{width}x{height}");
+        assert_eq!(ScrollViewer::horizontal_offset(&sv), horizontal_delta * 2.0, "{width}x{height}");
+        press(&root, VK_UP);
+        press(&root, VK_LEFT);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), vertical_delta, "{width}x{height}");
+        assert_eq!(ScrollViewer::horizontal_offset(&sv), horizontal_delta, "{width}x{height}");
+    }
+}
+
+#[test]
+fn when_home_end_page_down_page_up() {
+    let (root, sv) = keyboard_fixture(175.0, 175.0);
+    for (key, expected) in [(VK_PAGE_DOWN, 175.0), (VK_PAGE_DOWN, 350.0), (VK_PAGE_UP, 175.0), (VK_HOME, 0.0), (VK_END, 1825.0)] {
+        press(&root, key);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), expected, "after key {key}");
+        assert_eq!(ScrollViewer::horizontal_offset(&sv), 0.0);
+    }
+}
+
+/// PageUp/PageDown are always handled; Home/End only when they move the offset.
+#[test]
+fn when_args_handled_home_end_page_down_page_up() {
+    let (root, _sv) = counted_keyboard_fixture();
+    for (key, expected) in [
+        (VK_PAGE_UP, 0),
+        (VK_PAGE_DOWN, 0),
+        (VK_PAGE_UP, 0),
+        (VK_HOME, 1),
+        (VK_END, 1),
+        (VK_END, 2),
+        (VK_PAGE_DOWN, 2),
+        (VK_HOME, 2),
+    ] {
+        press(&root, key);
+        assert_eq!(key_down_count(), expected, "after key {key}");
+    }
+}
+
+/// An arrow key is handled only when it moves the offset.
+#[test]
+fn when_args_handled_arrow_keys() {
+    let (root, sv) = counted_keyboard_fixture();
+    for (key, expected) in [(VK_LEFT, 1), (VK_UP, 2), (VK_DOWN, 2), (VK_UP, 2), (VK_RIGHT, 2), (VK_LEFT, 2)] {
+        press(&root, key);
+        assert_eq!(key_down_count(), expected, "after key {key}");
+    }
+    let presenter = ScrollViewer::presenter(&sv).expect("presenter");
+    ScrollContentPresenter::set_horizontal_offset(&presenter, 999_999.0);
+    ScrollContentPresenter::set_vertical_offset(&presenter, 999_999.0);
+    root.layout().expect("layout");
+    press(&root, VK_DOWN);
+    assert_eq!(key_down_count(), 3);
+    press(&root, VK_RIGHT);
+    assert_eq!(key_down_count(), 4);
+}
+
+/// ChangeView(null, 100, null, true) brings a target 200 px down to 100 px from the top.
+#[test]
+fn when_change_view_offset() {
+    let panel = StackPanel::create();
+    size(&panel, f64::NAN, 5000.0);
+    support::append_child(&panel, &tall_border(f64::NAN, 200.0));
+    let target = tall_border(f64::NAN, 50.0);
+    support::append_child(&panel, &target);
+    let sv = templated(&panel);
+    let container = Border::create();
+    Border::set_child(&container, Some(&sv)).expect("child");
+    let root = load(&container);
+    record(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, Some(100.0), None, true).expect("finite");
+    root.layout().expect("layout");
+    assert!(!view_changed().is_empty(), "ViewChanged was raised");
+    assert_eq!(UIElement::transform_to_visual(&target, Some(&sv)).offset_y, 100.0);
+}
+
+/// Runs frames until a final ViewChanged; returns the frame count.
+fn frames_until_final(root: &support::TestRoot, now: &mut u64) -> usize {
+    let mut count = 0;
+    while !view_changed().contains(&false) {
+        frames(root, now, 1);
+        count += 1;
+        assert!(count < 180, "The animated scroll never completed.");
+    }
+    count
+}
+
+/// A 20 px animated ChangeView settles in its 175 ms minimum.
+#[test]
+fn when_change_view_animated_short_distance_then_settles_quickly() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+    let root = load(&sv);
+    record(&sv);
+    let _ = ScrollViewer::change_view(&sv, None, Some(20.0), None).expect("finite");
+    let mut now = 0;
+    let elapsed_ms = frames_until_final(&root, &mut now) as f64 * 1000.0 / 60.0;
+    assert!((ScrollViewer::vertical_offset(&sv) - 20.0).abs() <= 0.5);
+    assert!(elapsed_ms < 800.0, "A 20px animated scroll took {elapsed_ms}ms.");
+}
+
+/// A long animated scroll follows a quartic ease-out over 475 ms.
+#[test]
+fn when_change_view_animated_then_eases_like_win_ui() {
+    const DISTANCE: f64 = 1500.0;
+    const DURATION_MS: f64 = 475.0;
+    let content = tall_border(180.0, 2000.0);
+    let sv = scroll_viewer(200.0, 200.0, &content);
+    let root = load(&sv);
+    let _ = ScrollViewer::change_view(&sv, None, Some(DISTANCE), None).expect("finite");
+    let quartic = |ms: f64| 1.0 - (1.0 - (ms / DURATION_MS).clamp(0.0, 1.0)).powi(4);
+    let mut now = 0;
+    let mut frame = 0;
+    while ScrollViewer::is_in_manipulation(&sv) {
+        frames(&root, &mut now, 1);
+        root.layout().expect("layout");
+        frame += 1;
+        // The first frame is anchored one interval back, so it shows one frame of progress.
+        let ms = f64::from(frame) * 1000.0 / 60.0;
+        let progress = -f64::from(UIElement::layout_offset(&content).y) / DISTANCE;
+        assert!((progress - quartic(ms)).abs() <= 0.02, "{ms:.0}ms in, the scroll covered {progress:.3}, expected {:.3}", quartic(ms));
+        assert!(frame < 60);
+    }
+    assert_eq!(ScrollViewer::vertical_offset(&sv), DISTANCE);
+}
+
+#[test]
+fn when_change_view_animated_then_final_offset_is_the_target() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+    let root = load(&sv);
+    record(&sv);
+    let _ = ScrollViewer::change_view(&sv, None, Some(1500.0), None).expect("finite");
+    let mut now = 0;
+    frames_until_final(&root, &mut now);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 1500.0);
+}
+
+/// Each reported offset is the drawn pixel kept between a fractional start and target.
+#[test]
+fn when_change_view_animated_to_a_fraction_then_offsets_never_move_back() {
+    for (start, target) in [(0.0, 1000.7), (1500.0, 500.3), (100.3, 100.9)] {
+        let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+        let root = load(&sv);
+        let _ = ScrollViewer::change_view_with_animation(&sv, None, Some(start), None, true).expect("finite");
+        root.pump();
+        assert!((ScrollViewer::vertical_offset(&sv) - start).abs() <= 0.001);
+        record(&sv);
+        let mut offsets = vec![ScrollViewer::vertical_offset(&sv)];
+        let _ = ScrollViewer::change_view(&sv, None, Some(target), None).expect("finite");
+        let mut now = 0;
+        while !view_changed().contains(&false) {
+            frames(&root, &mut now, 1);
+            offsets.push(ScrollViewer::vertical_offset(&sv));
+            assert!(now < 2_000_000_000);
+        }
+        let direction = (target - start).signum();
+        assert!(offsets.windows(2).all(|w| (w[1] - w[0]) * direction >= -0.001), "The offsets moved back: {offsets:?}");
+        assert!((ScrollViewer::vertical_offset(&sv) - target).abs() <= 0.001);
+    }
+}
+
+/// The scroll is in motion until its last frame applies, however late that frame is.
+#[test]
+fn when_change_view_animated_then_in_motion_until_final_view_changed() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+    let root = load(&sv);
+    record(&sv);
+    let _ = ScrollViewer::change_view(&sv, None, Some(1500.0), None).expect("finite");
+    let mut now = 0;
+    frames(&root, &mut now, 1);
+    assert!(!view_changed().is_empty(), "the scroll started");
+    // Outlast the longest animation (475 ms) with no frame.
+    now += 600_000_000;
+    root.pump_at(now);
+    assert!(!view_changed().contains(&false));
+    assert!(ScrollViewer::is_in_manipulation(&sv), "Out of motion before the animation applied its last frame.");
+    frames(&root, &mut now, 1);
+    assert_eq!(view_changed().last(), Some(&false));
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 1500.0);
+    assert!(!ScrollViewer::is_in_manipulation(&sv), "Still in motion after the final ViewChanged.");
+}
+
+/// The request is clamped when it is made: a later extent growth does not chase it.
+#[test]
+fn when_change_view_past_extent_then_extent_growth_does_not_chase_it() {
+    for disable_animation in [true, false] {
+        let content = tall_border(180.0, 1000.0);
+        let sv = scroll_viewer(200.0, 600.0, &content);
+        let root = load(&sv);
+        let _ = ScrollViewer::change_view_with_animation(&sv, None, Some(10000.0), None, disable_animation).expect("finite");
+        let mut now = 0;
+        frames(&root, &mut now, 40);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), 400.0);
+        size(&content, f64::NAN, 3000.0);
+        root.layout().expect("layout");
+        frames(&root, &mut now, 30);
+        assert_eq!(ScrollViewer::scrollable_height(&sv), 2400.0);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), 400.0, "The offset chased the request past the extent it was clamped to.");
+    }
+}
+
+/// Moves of exactly one start threshold: the first is absorbed (#20473), the rest scroll.
+#[test]
+fn when_scroll_viewer_touch_scrolled() {
+    let squares: Vec<_> = (0..10).map(|_| tall_border(50.0, 50.0)).collect();
+    let panel = stack_panel(false, &squares.iter().collect::<Vec<_>>());
+    let sv = templated(&panel);
+    size(&sv, f64::NAN, 300.0);
+    align(&sv, 0, 0);
+    set_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, false);
+    let root = load(&sv);
+    let (x, y) = center(&sv);
+    const THRESHOLD: f64 = 10.0;
+    const DRAG: f64 = 50.0;
+    // `MoveTo(center - drag, steps: drag / threshold - 1)`: the injector's moves land on the
+    // target in `steps + 1` equal moves of one threshold each.
+    drag(&root, (x, y, y - DRAG), 5, (1000.0, 16.0, 0.0));
+    root.pump();
+    assert_eq!(ScrollViewer::vertical_offset(&sv), DRAG - THRESHOLD);
+}
+
+/// The presenter hit-tests itself, so content with no background still scrolls by touch.
+#[test]
+fn when_content_has_no_background_then_still_touch_scrollable() {
+    let content = Grid::create();
+    size(&content, 100.0, 200.0);
+    let sv = scroll_viewer(100.0, 100.0, &content);
+    scroll_settings(&sv, SCROLL_BAR_VISIBLE, SCROLL_MODE_AUTO, SCROLL_BAR_VISIBLE, SCROLL_MODE_AUTO);
+    let root = load(&sv);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+    drag(&root, (50.0, 50.0, 0.0), 50, (1000.0, 16.0, 100.0));
+    root.pump();
+    assert_ne!(ScrollViewer::vertical_offset(&sv), 0.0);
+}
+
+/// Every 1 px move after the start threshold advances the offset (no delta quantization).
+#[test]
+fn when_slow_touch_drag_then_scroll_advances_every_move() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+    set_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, false);
+    let root = load(&sv);
+    let (x, mut y) = (100.0, 100.0);
+    send(&root, touch(InputKind::PointerDown, x, y, 1000.0));
+    y -= 30.0;
+    send(&root, touch(InputKind::PointerMove, x, y, 1016.0));
+    root.pump();
+    let mut offsets = Vec::new();
+    for i in 0..6 {
+        y -= 1.0;
+        send(&root, touch(InputKind::PointerMove, x, y, 1032.0 + 16.0 * f64::from(i)));
+        root.pump();
+        offsets.push(ScrollViewer::vertical_offset(&sv));
+    }
+    send(&root, touch(InputKind::PointerUp, x, y, 1200.0));
+    let advanced = offsets.windows(2).filter(|w| w[1] > w[0]).count();
+    assert_eq!(advanced, 5, "Every 1px move should advance the offset, got {offsets:?}.");
+}
+
+/// The release 60 px past the last move is applied before the fling coasts.
+#[test]
+fn when_flick_released_past_last_move_then_release_delta_is_applied() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 20000.0));
+    let root = load(&sv);
+    let (x, mut y) = (100.0, 170.0);
+    send(&root, touch(InputKind::PointerDown, x, y, 1000.0));
+    for i in 1..=8 {
+        y -= 10.0;
+        send(&root, touch(InputKind::PointerMove, x, y, 1000.0 + 8.0 * f64::from(i)));
+    }
+    root.pump();
+    let dragged = ScrollViewer::vertical_offset(&sv);
+    send(&root, touch(InputKind::PointerUp, x, y - 60.0, 1072.0));
+    root.pump();
+    let released = ScrollViewer::vertical_offset(&sv);
+    assert!(
+        (released - (dragged + 60.0)).abs() <= 1.0,
+        "The release moved the finger 60px further, but the content only followed by {}px.",
+        released - dragged
+    );
+}
+
+/// A railed vertical flick that drifts sideways flings vertically only.
+#[test]
+fn when_railed_flick_drifts_sideways_then_fling_stays_on_its_axis() {
+    let sv = scroll_viewer(300.0, 300.0, &tall_border(3000.0, 20000.0));
+    scroll_settings(&sv, SCROLL_BAR_AUTO, SCROLL_MODE_ENABLED, SCROLL_BAR_AUTO, SCROLL_MODE_ENABLED);
+    set_bool(&sv, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, true);
+    set_bool(&sv, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED, true);
+    let root = load(&sv);
+    let (mut x, mut y) = (150.0, 250.0);
+    send(&root, touch(InputKind::PointerDown, x, y, 1000.0));
+    for i in 1..=10 {
+        x -= 2.0;
+        y -= 15.0;
+        send(&root, touch(InputKind::PointerMove, x, y, 1000.0 + 8.0 * f64::from(i)));
+    }
+    send(&root, touch(InputKind::PointerUp, x, y, 1080.0));
+    let mut now = 0;
+    settle(&root, &mut now, &sv);
+    assert!(ScrollViewer::vertical_offset(&sv) > 100.0, "The flick did not fling.");
+    assert_eq!(ScrollViewer::horizontal_offset(&sv), 0.0, "The fling left the rail the drag was locked to.");
+}
+
+/// A finger that rests 150 ms before lifting does not fling at its drag speed.
+#[test]
+fn when_finger_rests_before_lifting_then_it_does_not_fling_at_drag_speed() {
+    let sv = scroll_viewer(300.0, 300.0, &tall_border(280.0, 20000.0));
+    let root = load(&sv);
+    let (x, mut y) = (150.0, 250.0);
+    send(&root, touch(InputKind::PointerDown, x, y, 1000.0));
+    for i in 1..=10 {
+        y -= 15.0;
+        send(&root, touch(InputKind::PointerMove, x, y, 1000.0 + f64::from(i)));
+    }
+    root.pump();
+    let dragged = ScrollViewer::vertical_offset(&sv);
+    send(&root, touch(InputKind::PointerUp, x, y, 1010.0 + 150.0));
+    let mut now = 0;
+    settle(&root, &mut now, &sv);
+    let coasted = ScrollViewer::vertical_offset(&sv) - dragged;
+    assert!(coasted < 200.0, "The content coasted {coasted:.0}px after a finger that had come to rest.");
+}
+
+/// The fling stays proportionate to the flick (fitted velocity, not the last two samples).
+#[test]
+fn when_fling_then_distance_matches_the_gesture() {
+    let (root, sv) = flung_fixture();
+    let (x, y) = (200.0, 300.0);
+    send(&root, touch(InputKind::PointerDown, x, y, 1000.0));
+    for i in 1..=12 {
+        send(&root, touch(InputKind::PointerMove, x, y - f64::from(i) * 22.0, 1000.0 + 8.0 * f64::from(i)));
+    }
+    root.pump();
+    let drag_distance = ScrollViewer::vertical_offset(&sv);
+    send(&root, touch(InputKind::PointerUp, x, y - 12.0 * 22.0, 1096.0));
+    let mut now = 0;
+    settle(&root, &mut now, &sv);
+    let inertia = ScrollViewer::vertical_offset(&sv) - drag_distance;
+    assert!(inertia > 0.0, "a flick must produce a fling");
+    assert!(inertia < drag_distance * 30.0, "the fling must stay proportionate to the {drag_distance:.0}px flick");
+}
+
+/// A flick on content smaller than the viewport scrolls nothing (and does not assert).
+#[test]
+fn when_touch_flick_on_non_scrollable_then_inertia_does_not_assert() {
+    let sv = scroll_viewer(200.0, 400.0, &tall_border(180.0, 100.0));
+    let root = load(&sv);
+    assert_eq!(ScrollViewer::scrollable_height(&sv), 0.0, "Content is smaller than viewport, nothing to scroll");
+    send(&root, touch(InputKind::PointerDown, 100.0, 300.0, 1000.0));
+    send(&root, touch(InputKind::PointerMove, 100.0, 100.0, 1001.0));
+    send(&root, touch(InputKind::PointerUp, 100.0, 100.0, 1002.0));
+    let mut now = 0;
+    settle(&root, &mut now, &sv);
+    frames(&root, &mut now, 60);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0, "Should not have scrolled");
+}
+
+/// Unloading mid-fling releases the frame driver.
+#[test]
+fn when_unloaded_mid_fling_then_frame_driver_is_released() {
+    let (root, sv) = flung_fixture();
+    assert!(!uno_element::composition_target::has_rendering_handlers());
+    flick_up(&root, 200.0, 300.0, 1000.0);
+    let mut now = 0;
+    frames(&root, &mut now, 2);
+    assert!(ScrollViewer::is_fling_running(&sv), "the flick did not start a fling");
+    root.set_content(&Border::create());
+    root.layout().expect("layout");
+    root.pump();
+    frames(&root, &mut now, 2);
+    assert!(!ScrollViewer::is_fling_running(&sv));
+    assert!(!uno_element::composition_target::has_rendering_handlers(), "a frame driver outlived the unloaded ScrollViewer");
+}
+
+/// Unloading mid wheel decay publishes the final offset.
+#[test]
+fn when_unloaded_mid_wheel_decay_then_final_offset_is_published() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 20000.0));
+    let root = load(&sv);
+    record(&sv);
+    for _ in 0..5 {
+        wheel(&root, 100.0, 100.0, -120, 0);
+    }
+    let mut now = 0;
+    frames(&root, &mut now, 2);
+    assert_eq!(view_changed().last(), Some(&true), "the wheel decay is running");
+    root.set_content(&Border::create());
+    root.layout().expect("layout");
+    root.pump();
+    assert_eq!(view_changed().last(), Some(&false), "Unloading cut the wheel decay short without publishing a final offset.");
+    assert!(!ScrollViewer::is_wheel_motion_running(&sv));
+}
+
+/// A wheel notch during a fling takes the motion over: the offset never goes backwards.
+#[test]
+fn when_wheel_during_fling_then_offset_never_goes_backwards() {
+    let (root, sv) = flung_fixture();
+    flick_up(&root, 200.0, 300.0, 1000.0);
+    let after_drag = ScrollViewer::vertical_offset(&sv);
+    let mut now = 0;
+    wait_for_coast(&root, &mut now, &sv, after_drag);
+    wheel(&root, 200.0, 300.0, -120, 0);
+    let mut published = vec![ScrollViewer::vertical_offset(&sv)];
+    loop {
+        frames(&root, &mut now, 1);
+        published.push(ScrollViewer::vertical_offset(&sv));
+        if !ScrollViewer::is_fling_running(&sv) && !ScrollViewer::is_wheel_motion_running(&sv) && !root.has_posted_work() {
+            break;
+        }
+        assert!(now < 10_000_000_000, "The scroll never came to rest.");
+    }
+    assert!(published.windows(2).all(|w| w[1] >= w[0] - 0.5), "The offset went backwards: {published:?}");
+}
+
+/// A press during a fling stops it and publishes a final offset.
+#[test]
+fn when_fling_is_interrupted_then_final_offset_is_published() {
+    let (root, sv) = flung_fixture();
+    record(&sv);
+    flick_up(&root, 200.0, 300.0, 1000.0);
+    let after_drag = ScrollViewer::vertical_offset(&sv);
+    let mut now = 0;
+    wait_for_coast(&root, &mut now, &sv, after_drag);
+    send(&root, touch(InputKind::PointerDown, 200.0, 300.0, 2000.0));
+    send(&root, touch(InputKind::PointerUp, 200.0, 300.0, 2010.0));
+    root.pump();
+    assert!(!ScrollViewer::is_fling_running(&sv));
+    assert_eq!(view_changed().last(), Some(&false), "the interrupted fling never published a final, non-intermediate offset");
+    let stopped = ScrollViewer::vertical_offset(&sv);
+    frames(&root, &mut now, 15);
+    assert!((ScrollViewer::vertical_offset(&sv) - stopped).abs() <= 1.0, "The tap did not stop the coasting content.");
+}
+
+/// A notch during an animated ChangeView continues from where the content is drawn.
+#[test]
+fn when_wheel_during_animated_change_view_then_it_continues_from_the_drawn_offset() {
+    const TARGET: f64 = 5000.0;
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 20000.0));
+    let root = load(&sv);
+    let _ = ScrollViewer::change_view(&sv, None, Some(TARGET), None).expect("finite");
+    let mut now = 0;
+    frames(&root, &mut now, 2);
+    let drawn = ScrollViewer::vertical_offset(&sv);
+    assert!(drawn > 0.0 && drawn < TARGET * 0.9, "{drawn}");
+    record(&sv);
+    wheel(&root, 100.0, 100.0, -120, 0);
+    run_frames(&root, &mut now, &[&sv]);
+    let finals = view_changed().iter().filter(|intermediate| !**intermediate).count();
+    assert!((ScrollViewer::vertical_offset(&sv) - (drawn + 30.0)).abs() <= 2.0, "The notch did not continue from the drawn offset {drawn}.");
+    assert_eq!(finals, 1, "The scroll was reported as finished before the wheel motion ended.");
+}
+
+/// Growing the viewport trims the scroll left past the content.
+#[test]
+fn when_size_changed_offsets_adjusted() {
+    let content = tall_border(100.0, 200.0);
+    let sv = templated(&content);
+    size(&sv, f64::NAN, 100.0);
+    align(&sv, 0, 0);
+    let root = load(&sv);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 50.0).expect("finite");
+    root.layout().expect("layout");
+    assert_eq!(UIElement::transform_to_visual(&content, Some(&sv)).offset_y, -50.0);
+    size(&sv, f64::NAN, 200.0);
+    root.layout().expect("layout");
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(UIElement::transform_to_visual(&content, Some(&sv)).offset_y, 0.0);
+}
+
+/// The content moves inside the presenter; the presenter itself does not.
+#[test]
+fn when_scp_transform_to_visual() {
+    let content = tall_border(256.0, 4192.0);
+    let sv = scroll_viewer(256.0, 512.0, &content);
+    let root = load(&sv);
+    let presenter = ScrollViewer::presenter(&sv).expect("presenter");
+    let presenter_before = UIElement::transform_to_visual(&presenter, None);
+    let content_before = UIElement::transform_to_visual(&content, None);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 100.0).expect("finite");
+    root.layout().expect("layout");
+    root.pump();
+    assert_eq!(UIElement::transform_to_visual(&presenter, None), presenter_before);
+    let content_after = UIElement::transform_to_visual(&content, None);
+    assert_eq!(content_after.offset_y, content_before.offset_y - 100.0);
+    assert_eq!(content_after.offset_x, content_before.offset_x);
+}
+
+/// ChangeView on content narrower than the viewport changes nothing on screen. Upstream
+/// compares screenshots; the port compares the content's arranged position.
+#[test]
+fn when_scrolled_viewport_size_larger_than_content() {
+    support::install_committed_fonts();
+    let content = stack_panel(true, &[&text_block("Hello, Uno platform!", Some(40.0))]);
+    let sv = scroll_viewer(450.0, 300.0, &content);
+    let root = load(&sv);
+    let before = UIElement::transform_to_visual(&content, Some(&sv));
+    let _ = ScrollViewer::change_view(&sv, Some(5.0), None, None).expect("finite");
+    let mut now = 0;
+    frames(&root, &mut now, 40);
+    root.layout().expect("layout");
+    assert_eq!(UIElement::transform_to_visual(&content, Some(&sv)), before);
+    assert_eq!(ScrollViewer::horizontal_offset(&sv), 0.0);
+}
+
+/// A touch drag over a nested element: it sees the press, then loses the contact to the
+/// manipulation, and never a release (which would click it).
+#[test]
+fn when_touch_scroll_then_nested_element_receive_pointer_events() {
+    let nested = tall_border(256.0, 4192.0);
+    let sv = scroll_viewer(256.0, 512.0, &nested);
+    let root = load(&sv);
+    log_pointer_events(&nested);
+    drag(&root, (5.0, 480.0, 5.0), 10, (1000.0, 16.0, 100.0));
+    root.pump();
+    let log = pointer_log();
+    assert!(log.starts_with(&["enter", "pressed"]), "{log:?}");
+    assert!(!log.contains(&"release"), "a scroll must not release (click) the nested element: {log:?}");
+}
+
+/// A touch tap reaches the nested element as enter, pressed, release, exited.
+#[test]
+fn when_touch_tap_then_nested_element_receive_pointer_events() {
+    let nested = tall_border(256.0, 4192.0);
+    let sv = scroll_viewer(256.0, 512.0, &nested);
+    let root = load(&sv);
+    log_pointer_events(&nested);
+    send(&root, touch(InputKind::PointerDown, 5.0, 5.0, 1000.0));
+    send(&root, touch(InputKind::PointerUp, 5.0, 5.0, 1050.0));
+    root.pump();
+    assert_eq!(pointer_log(), ["enter", "pressed", "release", "exited"]);
+}
+
+/// A touch drag of `travel` px along one axis from `(x, y)` past the start threshold, held
+/// (not released): the presenter moves by `travel - 10` as intermediate updates.
+fn touch_hold(root: &support::TestRoot, (x, y): (f64, f64), (dx, dy): (f64, f64)) {
+    send(root, touch(InputKind::PointerDown, x, y, 1000.0));
+    send(root, touch(InputKind::PointerMove, x + dx.signum() * 10.0, y + dy.signum() * 10.0, 1016.0));
+    send(root, touch(InputKind::PointerMove, x + dx, y + dy, 1032.0));
+}
+
+/// Touch moves run ahead of the deferred `VerticalOffset`; a viewport change before the
+/// update keeps the presenter's offset. Upstream sets the presenter offset with the internal
+/// `Set(isTouch: true)`; the port drags, and reads the presenter's offset after a layout pass
+/// (the layout half's `ScrollContentPresenter::vertical_offset` is the arranged offset).
+#[test]
+fn when_viewport_resized_during_touch_scroll_then_offset_not_reverted() {
+    let content = tall_border(100.0, 1000.0);
+    let sv = scroll_viewer(100.0, 300.0, &content);
+    let root = load(&sv);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 700.0).expect("finite");
+    root.pump();
+    let presenter = ScrollViewer::presenter(&sv).expect("presenter");
+    touch_hold(&root, (50.0, 10.0), (0.0, 610.0));
+    // The layout half applies the requested offset on the next arrange (`computed` offset).
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::vertical_offset(&presenter), 100.0);
+    size(&sv, f64::NAN, 299.0);
+    size(&content, f64::NAN, 998.0);
+    root.layout().expect("layout");
+    assert!((ScrollContentPresenter::vertical_offset(&presenter) - 100.0).abs() <= 0.5);
+    root.pump();
+    assert!((ScrollViewer::vertical_offset(&sv) - 100.0).abs() <= 0.5);
+}
+
+/// The trim runs from the presenter's (touch) offset, not the lagging committed one.
+#[test]
+fn when_viewport_resized_during_touch_scroll_then_overscroll_trimmed_from_presenter_offset_vertical() {
+    let content = tall_border(100.0, 1000.0);
+    let sv = scroll_viewer(100.0, 300.0, &content);
+    let root = load(&sv);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 600.0).expect("finite");
+    root.pump();
+    let presenter = ScrollViewer::presenter(&sv).expect("presenter");
+    touch_hold(&root, (50.0, 200.0), (0.0, -60.0));
+    // The layout half applies the requested offset on the next arrange (`computed` offset).
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::vertical_offset(&presenter), 650.0);
+    assert!((ScrollViewer::vertical_offset(&sv) - 600.0).abs() <= 0.5);
+    size(&sv, f64::NAN, 299.0);
+    size(&content, f64::NAN, 939.0);
+    root.layout().expect("layout");
+    assert!((ScrollContentPresenter::vertical_offset(&presenter) - 640.0).abs() <= 0.5);
+    root.pump();
+    assert!((ScrollViewer::vertical_offset(&sv) - 640.0).abs() <= 0.5);
+}
+
+#[test]
+fn when_viewport_resized_during_touch_scroll_then_overscroll_trimmed_from_presenter_offset_horizontal() {
+    let content = tall_border(1000.0, 100.0);
+    let sv = scroll_viewer(300.0, 100.0, &content);
+    scroll_settings(&sv, SCROLL_BAR_AUTO, SCROLL_MODE_ENABLED, SCROLL_BAR_DISABLED, SCROLL_MODE_DISABLED);
+    let root = load(&sv);
+    ScrollViewer::scroll_to_horizontal_offset(&sv, 600.0).expect("finite");
+    root.pump();
+    let presenter = ScrollViewer::presenter(&sv).expect("presenter");
+    touch_hold(&root, (200.0, 50.0), (-60.0, 0.0));
+    // The layout half applies the requested offset on the next arrange (`computed` offset).
+    root.layout().expect("layout");
+    assert_eq!(ScrollContentPresenter::horizontal_offset(&presenter), 650.0);
+    assert!((ScrollViewer::horizontal_offset(&sv) - 600.0).abs() <= 0.5);
+    size(&sv, 299.0, f64::NAN);
+    size(&content, 939.0, f64::NAN);
+    root.layout().expect("layout");
+    assert!((ScrollContentPresenter::horizontal_offset(&presenter) - 640.0).abs() <= 0.5);
+    root.pump();
+    assert!((ScrollViewer::horizontal_offset(&sv) - 640.0).abs() <= 0.5);
 }
