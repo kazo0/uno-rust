@@ -6,6 +6,8 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/CompositionTarget.RenderScheduling.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/UIElement.cs
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CompositionTarget.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp (`CallPerFrameCallback`, the
+//!     Rendering and phased-work slots of `CCoreServices::Tick`)
 //!
 //! `frame` is synchronous and reads no clock: the host supplies `now_ns`, which ticks the
 //! animation time manager first (`CCoreServices::Tick` ticks the time manager before layout
@@ -13,6 +15,8 @@
 //! content through the class `record` slot into their visual's `content` record; the
 //! `Compositor` then records only visuals whose content or transform changed and flattens the
 //! tree into a `Send` snapshot.
+
+use std::cell::{Cell, RefCell};
 
 use uno_base::Strong;
 use uno_composition::{Compositor, ContainerVisual, FrameSnapshot, Visual};
@@ -24,9 +28,59 @@ use crate::layout_manager::{LayoutError, update_layout};
 use crate::live_tree::children_of;
 use crate::ui_element::{UIElement, container_children};
 
+/// A `CompositionTarget.Rendering` handler (event 3849): `(ctx, rendering_time_ns)`.
+pub type RenderingHandler = fn(ctx: usize, rendering_time_ns: u64);
+
+/// Identifies a registered `CompositionTarget.Rendering` handler; ids are never reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RenderingToken(u64);
+
 thread_local! {
     /// `Compositor.GetSharedCompositor()` (Uno): one lean compositor per UI thread.
     static SHARED_COMPOSITOR: Compositor = Compositor::new();
+    /// `CompositionTarget.Rendering` subscribers, in registration order.
+    static RENDERING_HANDLERS: RefCell<Vec<(u64, RenderingHandler, usize)>> =
+        const { RefCell::new(Vec::new()) };
+    /// The next registration id (shared by Rendering and phased-work tokens).
+    static NEXT_ID: Cell<u64> = const { Cell::new(1) };
+}
+
+fn next_id() -> u64 {
+    NEXT_ID.with(|id| {
+        let value = id.get();
+        id.set(value + 1);
+        value
+    })
+}
+
+/// Subscribes `handler` to `CompositionTarget.Rendering`. A handler added while Rendering is
+/// being raised first runs on the next frame.
+pub fn add_rendering_handler(handler: RenderingHandler, ctx: usize) -> RenderingToken {
+    let id = next_id();
+    RENDERING_HANDLERS.with(|h| h.borrow_mut().push((id, handler, ctx)));
+    RenderingToken(id)
+}
+
+/// Unsubscribes the handler `token` names; an unknown or already removed token is ignored.
+pub fn remove_rendering_handler(token: RenderingToken) {
+    RENDERING_HANDLERS.with(|h| h.borrow_mut().retain(|(id, ..)| *id != token.0));
+}
+
+/// Whether any `CompositionTarget.Rendering` handler is registered
+/// (`FxCallbacks::CompositionTarget_HasHandlers`).
+pub fn has_rendering_handlers() -> bool {
+    RENDERING_HANDLERS.with(|h| !h.borrow().is_empty())
+}
+
+/// `CCoreServices::CallPerFrameCallback`: raises Rendering to a snapshot of the handlers (no
+/// borrow is held across the callouts, ADR 0003). Returns whether any handler ran.
+fn raise_rendering(rendering_time_ns: u64) -> bool {
+    let snapshot: Vec<(RenderingHandler, usize)> = RENDERING_HANDLERS
+        .with(|h| h.borrow().iter().map(|(_, f, ctx)| (*f, *ctx)).collect());
+    for (handler, ctx) in &snapshot {
+        handler(*ctx, rendering_time_ns);
+    }
+    !snapshot.is_empty()
 }
 
 /// The thread's shared `Compositor` (Uno `Compositor.GetSharedCompositor`).
@@ -47,6 +101,12 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
     update_layout(root)?;
+    // Rendering runs after layout with the time manager's last tick time (`GetLastTickTime`,
+    // which `tick` just set to `now_ns`). "User could have changed layout in the callback":
+    // lay out again when a handler ran.
+    if raise_rendering(now_ns) {
+        update_layout(root)?;
+    }
     // KeyTip popups are created and positioned after layout (plan 05-23).
     let key_tips_changed = crate::key_tip_manager::update_key_tips(root);
     // The focus-visual overlay is rebuilt from the focused element after layout (plan 05-15)
@@ -72,7 +132,11 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     } else {
         container.children().remove_all();
     }
-    Ok(uno_anim::time_manager::has_active_timelines() || !layout_is_clean(root) || key_tips_changed)
+    // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
+    Ok(uno_anim::time_manager::has_active_timelines()
+        || !layout_is_clean(root)
+        || key_tips_changed
+        || has_rendering_handlers())
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
