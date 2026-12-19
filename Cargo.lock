@@ -2262,6 +2262,8 @@ name = "uno-theme-fluent"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "serde_json",
+ "uno-anim",
  "uno-base",
  "uno-dispatch",
  "uno-element",

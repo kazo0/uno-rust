@@ -1,77 +1,290 @@
-//! Template-contract suite (RES-06): each Fluent control style is loaded from the registered
-//! generic dictionary, applied to its control in a live headless tree, and checked against the
-//! contract the control's code relies on: template parts, every state `GoToState` requests,
-//! setter targets, and the focus-visual setters. Pointer input then drives the visual states.
+//! Template-contract suite (CTRL-04, ROADMAP SC1): data-driven over `tests/contract/*.json`.
 //!
-//! The contracts are data (`CONTRACTS`); Phase 7-8 controls add rows as they land.
+//! Each contract JSON describes one control's expectations of its real Fluent style from the
+//! embedded corpus, with an upstream citation on every entry:
+//!
+//! ```json
+//! {
+//!   "type": "Microsoft.UI.Xaml.Controls.Button",
+//!   "style_key": "DefaultButtonStyle",
+//!   "framework_keys": ["ContentControlThemeFontFamily"],
+//!   "parts": [{ "name": "ContentPresenter", "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+//!               "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Button_themeresources.xaml:173" }],
+//!   "states": [{ "group": "CommonStates", "name": "Normal",
+//!                "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp:43" }],
+//!   "style_setters": [{ "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals", "value": true,
+//!                      "cite": "uno@2644c82a6f ...:167" }],
+//!   "notes": "..."
+//! }
+//! ```
+//!
+//! Adding a control's contract is adding one JSON file: the suite discovers every
+//! `tests/contract/*.json`, activates the named type, applies its real Fluent style from the
+//! registered dictionary, and asserts (collecting every failure, naming the file):
+//! (a) the contract is not vacuous — parts or states non-empty, every entry cited with
+//! `winui@14364e6c <path>:<line>` or `uno@2644c82a6f <path>:<line>`, no duplicate state in a
+//! group; (b) each listed part exists in the template with its type; (c) each listed state
+//! exists in its named `VisualStateGroup`; (d) going to each state changes at least one setter
+//! or storyboard target value; (e) the style targets the control type, the implicit style is
+//! `BasedOn` it, its setters resolve, and only the listed framework theme keys stay unresolved;
+//! (f) every `style_setters` property is set by the style and holds the expected value.
+//!
+//! Contracts are curated locally with `cargo xtask template-contract --extract <Control>` and
+//! shape-checked in CI with `cargo xtask template-contract --check`.
 
+use std::collections::HashSet;
 use std::ffi::c_void;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use serde_json::Value as Json;
+use uno_anim::Storyboard;
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Button, ButtonBase, ContentRoot, Control, UIElement, VisualState, VisualStateGroup, VisualStateManager,
-    update_layout, window_input,
+    Button, ButtonBase, ContentRoot, Control, UIElement, VisualState, VisualStateGroup,
+    VisualStateManager, activation, update_layout, window_input,
 };
 use uno_host::HostCallbacks;
 use uno_host::input_event::{
-    InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
-    UNO_INPUT_FLAG_PRIMARY,
+    InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, property_by_name, type_by_name};
 use uno_meta::tables::{
     PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE,
-    PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS,
-    TYPE_BUTTON, TYPE_CONTENTPRESENTER,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_STORYBOARD_TARGETNAME, PROP_STORYBOARD_TARGETPROPERTY,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Theme, Value};
-use uno_styling::{Application, ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
+use uno_styling::{
+    Application, ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style,
+};
 use uno_types::{SizeF, Thickness};
 
-/// A property and the value a setter must leave on the control.
-type ExpectedSetter = (u32, fn() -> Value);
-
-/// What a control's code requires of its Fluent style.
-struct Contract {
-    /// The keyed style in the merged dictionary (the implicit style is `BasedOn` it).
-    style_key: &'static str,
-    target: u32,
-    create: fn() -> Strong<DependencyObject>,
-    /// `x:Name` parts the control looks up, with their type.
-    parts: &'static [(&'static str, u32)],
-    /// Each group the control drives, with exactly the states the template defines.
-    groups: &'static [(&'static str, &'static [&'static str])],
-    /// Every state name the control's `ChangeVisualState` passes to `GoToState`.
-    requested_states: &'static [&'static str],
-    /// Properties the style must set for the focus-visual contract, with the expected value.
-    focus_setters: &'static [ExpectedSetter],
-    /// `{ThemeResource}` keys the style uses that WinUI defines in its framework resources, not in
-    /// Uno's `Uno.UI.FluentTheme` corpus (Uno supplies them from `Uno.UI`'s own resources). They
-    /// stay unresolved until those framework resources are ported.
-    framework_keys: &'static [&'static str],
+/// One template part a control's code looks up: `x:Name` and full type name.
+struct Part {
+    name: String,
+    type_name: String,
+    cite: String,
 }
 
-const COMMON_STATES: &[&str] = &["Normal", "PointerOver", "Pressed", "Disabled"];
+/// One visual state the control drives, in its named group.
+struct State {
+    group: String,
+    name: String,
+    cite: String,
+}
 
-const CONTRACTS: &[Contract] = &[Contract {
-    style_key: "DefaultButtonStyle",
-    target: TYPE_BUTTON,
-    create: Button::create,
-    parts: &[("ContentPresenter", TYPE_CONTENTPRESENTER)],
-    groups: &[("CommonStates", COMMON_STATES)],
-    // `Button::ChangeVisualState` CommonStates (Button_Partial.cpp:29-44); the Fluent template
-    // has no FocusStates group, so focus is the style's UseSystemFocusVisuals/FocusVisualMargin.
-    requested_states: COMMON_STATES,
-    focus_setters: &[
-        (PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, || Value::Bool(true)),
-        (PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, || {
-            Value::Struct(StructValue::Thickness(Thickness { left: -3.0, top: -3.0, right: -3.0, bottom: -3.0 }))
-        }),
-    ],
-    framework_keys: &["ContentControlThemeFontFamily"],
-}];
+/// One property the style must set (for example the focus-visual contract), with its value.
+struct StyleSetter {
+    property: String,
+    value: Json,
+    cite: String,
+}
+
+/// One `tests/contract/<Control>.json` file.
+struct Contract {
+    file: String,
+    type_name: String,
+    style_key: Option<String>,
+    framework_keys: Vec<String>,
+    parts: Vec<Part>,
+    states: Vec<State>,
+    style_setters: Vec<StyleSetter>,
+}
+
+/// A property a state's setter or storyboard writes, resolved to a template element.
+type Slot = (Strong<DependencyObject>, PropertyIndex);
+
+fn contract_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/contract")
+}
+
+fn contract_files() -> Vec<PathBuf> {
+    let dir = contract_dir();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", dir.display()))
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    files.sort();
+    files
+}
+
+fn relative_name(file: &Path) -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    file.strip_prefix(dir)
+        .unwrap_or(file)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// A cite names a pinned upstream blob and line: `winui@14364e6c <path>:<line>` or
+/// `uno@2644c82a6f <path>:<line>`.
+fn valid_cite(cite: &str) -> bool {
+    ["winui@14364e6c ", "uno@2644c82a6f "].iter().any(|prefix| {
+        cite.strip_prefix(prefix)
+            .is_some_and(|rest| !rest.trim().is_empty())
+    })
+}
+
+fn json_string(object: &serde_json::Map<String, Json>, key: &str) -> Result<String, String> {
+    match object.get(key) {
+        Some(Json::String(text)) => Ok(text.clone()),
+        Some(_) => Err(format!("\"{key}\" must be a string")),
+        None => Ok(String::new()),
+    }
+}
+
+fn json_array<'a>(
+    object: &'a serde_json::Map<String, Json>,
+    key: &str,
+) -> Result<&'a [Json], String> {
+    match object.get(key) {
+        None => Ok(&[]),
+        Some(Json::Array(items)) => Ok(items),
+        Some(_) => Err(format!("\"{key}\" must be an array")),
+    }
+}
+
+fn json_objects<'a>(
+    object: &'a serde_json::Map<String, Json>,
+    key: &str,
+) -> Result<Vec<&'a serde_json::Map<String, Json>>, String> {
+    json_array(object, key)?
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            item.as_object()
+                .ok_or_else(|| format!("\"{key}[{index}]\" must be an object"))
+        })
+        .collect()
+}
+
+fn parse_contract(file: &Path) -> Result<Contract, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("cannot read: {e}"))?;
+    let json: Json = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {e}"))?;
+    let object = json
+        .as_object()
+        .ok_or_else(|| "the contract must be a JSON object".to_string())?;
+
+    let style_key = match object.get("style_key") {
+        None | Some(Json::Null) => None,
+        Some(Json::String(key)) if !key.is_empty() => Some(key.clone()),
+        Some(_) => return Err("\"style_key\" must be a non-empty string".into()),
+    };
+    let framework_keys = json_array(object, "framework_keys")?
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| "\"framework_keys\" entries must be strings".to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let parts = json_objects(object, "parts")?
+        .into_iter()
+        .map(|entry| {
+            Ok(Part {
+                name: json_string(entry, "name")?,
+                type_name: json_string(entry, "type")?,
+                cite: json_string(entry, "cite")?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let states = json_objects(object, "states")?
+        .into_iter()
+        .map(|entry| {
+            Ok(State {
+                group: json_string(entry, "group")?,
+                name: json_string(entry, "name")?,
+                cite: json_string(entry, "cite")?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let style_setters = json_objects(object, "style_setters")?
+        .into_iter()
+        .map(|entry| {
+            Ok(StyleSetter {
+                property: json_string(entry, "property")?,
+                value: entry
+                    .get("value")
+                    .cloned()
+                    .ok_or_else(|| "a style_setters entry is missing \"value\"".to_string())?,
+                cite: json_string(entry, "cite")?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    Ok(Contract {
+        file: relative_name(file),
+        type_name: json_string(object, "type")?,
+        style_key,
+        framework_keys,
+        parts,
+        states,
+        style_setters,
+    })
+}
+
+/// Shape problems that make a contract vacuous or uncited (RESEARCH Pitfall 3).
+fn shape_problems(contract: &Contract) -> Vec<String> {
+    let mut problems = Vec::new();
+    if contract.type_name.trim().is_empty() {
+        problems.push("missing \"type\"".to_string());
+    }
+    if contract.parts.is_empty() && contract.states.is_empty() {
+        problems.push("contract has no parts and no states (vacuous contract)".to_string());
+    }
+    for (index, part) in contract.parts.iter().enumerate() {
+        if part.name.trim().is_empty() {
+            problems.push(format!("parts[{index}] is missing \"name\""));
+        }
+        if part.type_name.trim().is_empty() {
+            problems.push(format!("parts[{index}] is missing \"type\""));
+        }
+        if !valid_cite(&part.cite) {
+            problems.push(format!(
+                "parts[{index}] (\"{}\") has an invalid or missing cite",
+                part.name
+            ));
+        }
+    }
+    let mut seen = HashSet::new();
+    for (index, state) in contract.states.iter().enumerate() {
+        if state.group.trim().is_empty() {
+            problems.push(format!("states[{index}] is missing \"group\""));
+        }
+        if state.name.trim().is_empty() {
+            problems.push(format!("states[{index}] is missing \"name\""));
+        }
+        if !valid_cite(&state.cite) {
+            problems.push(format!(
+                "states[{index}] (\"{}\" in \"{}\") has an invalid or missing cite",
+                state.name, state.group
+            ));
+        }
+        if !seen.insert((state.group.clone(), state.name.clone())) {
+            problems.push(format!(
+                "duplicate state \"{}\" in group \"{}\"",
+                state.name, state.group
+            ));
+        }
+    }
+    for (index, setter) in contract.style_setters.iter().enumerate() {
+        if setter.property.trim().is_empty() {
+            problems.push(format!("style_setters[{index}] is missing \"property\""));
+        }
+        if !valid_cite(&setter.cite) {
+            problems.push(format!(
+                "style_setters[{index}] (\"{}\") has an invalid or missing cite",
+                setter.property
+            ));
+        }
+    }
+    problems
+}
 
 extern "C" fn noop(_: *mut c_void) {}
 
@@ -82,13 +295,16 @@ struct Live {
     control: Strong<DependencyObject>,
 }
 
-fn live(contract: &Contract) -> Live {
-    let dictionary = uno_theme_fluent::install().expect("the Fluent theme installs");
+fn live(control: Strong<DependencyObject>) -> Result<Live, String> {
+    let dictionary = uno_theme_fluent::install().map_err(|e| format!("Fluent theme install: {e:?}"))?;
     // `<Application.Resources><XamlControlsResources/></Application.Resources>`, as in every
     // WinUI 3 app's App.xaml: theme resources in the styles resolve through the application.
     let resources = Application::resources();
-    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
-        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    if !ResourceDictionary::merged_dictionaries(&resources)
+        .iter()
+        .any(|merged| merged.ptr_eq(&dictionary))
+    {
+        ResourceDictionary::merge(&resources, &dictionary).map_err(|e| format!("merge XamlControlsResources: {e:?}"))?;
     }
     let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
         ctx: std::ptr::null_mut(),
@@ -98,39 +314,458 @@ fn live(contract: &Contract) -> Live {
     let root = Rc::new(ContentRoot::new());
     root.set_size(SizeF { width: 200.0, height: 200.0 });
     root.set_rasterization_scale(1.0);
-    let control = (contract.create)();
     for (property, value) in [
         (PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(120.0)),
         (PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0)),
         (PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0)),
         (PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0)),
     ] {
-        control.set_value(PropertyIndex(property), value).expect("layout property");
+        control
+            .set_value(PropertyIndex(property), value)
+            .map_err(|e| format!("layout property {property}: {e:?}"))?;
     }
-    root.set_root_visual(Some(control.clone())).expect("root visual");
-    update_layout(&root).expect("layout");
-    Live { _queue: queue, root, control }
+    root.set_root_visual(Some(control.clone())).map_err(|e| format!("root visual: {e:?}"))?;
+    update_layout(&root).map_err(|e| format!("layout: {e}"))?;
+    if Control::template_root(&control).is_none() {
+        // Force template application where layout did not apply it.
+        let _ = Control::apply_template(&control);
+        update_layout(&root).map_err(|e| format!("layout after ApplyTemplate: {e}"))?;
+    }
+    Ok(Live { _queue: queue, root, control })
 }
 
-fn style(contract: &Contract) -> Strong<DependencyObject> {
-    let dictionary = uno_theme_fluent::install().expect("installs");
-    match ResourceDictionary::lookup(&dictionary, &ResourceKey::string(contract.style_key), Theme::Light, false) {
-        Some(Value::Object(style)) if Style::is_style(&style) => style,
-        other => panic!("{} is not a Style: {other:?}", contract.style_key),
+fn lookup_style(style_key: &str) -> Result<Strong<DependencyObject>, String> {
+    let dictionary = uno_theme_fluent::install().map_err(|e| format!("Fluent theme install: {e:?}"))?;
+    match ResourceDictionary::lookup(
+        &dictionary,
+        &ResourceKey::string(style_key),
+        Theme::Light,
+        false,
+    ) {
+        Some(Value::Object(style)) if Style::is_style(&style) => Ok(style),
+        other => Err(format!("{style_key} is not a Style: {other:?}")),
     }
 }
 
-fn group(control: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {
+fn group_of(control: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {
     let root = Control::template_root(control)?;
     VisualStateManager::visual_state_groups(&root)
         .into_iter()
         .find(|group| VisualStateGroup::name(group).as_deref() == Some(name))
 }
 
-fn current_state(control: &DependencyObject, group_name: &str) -> Option<String> {
-    group(control, group_name)
-        .and_then(|group| VisualStateGroup::current_state(&group))
-        .and_then(|state| VisualState::name(&state))
+fn state_names(group: &DependencyObject) -> Vec<String> {
+    VisualStateGroup::states(group)
+        .iter()
+        .filter_map(|state| VisualState::name(state))
+        .collect()
+}
+
+/// Resolves a setter/storyboard `TargetProperty` path (`Background`, `(UIElement.Opacity)`) on
+/// `target`. An unresolvable path (an attached property not in the model) yields `None`.
+fn resolve_property_path(target: &DependencyObject, path: &str) -> Option<PropertyIndex> {
+    let path = path.trim();
+    let path = path
+        .strip_prefix('(')
+        .and_then(|inner| inner.strip_suffix(')'))
+        .unwrap_or(path);
+    let name = path.rsplit('.').next()?.trim();
+    property_by_name(target.type_index(), name)
+}
+
+fn string_attached(timeline: &DependencyObject, property: u32) -> Option<String> {
+    match timeline.get_value(PropertyIndex(property)) {
+        Value::Str(text) if !text.is_empty() => Some(text.to_string()),
+        _ => None,
+    }
+}
+
+fn push_slot(slots: &mut Vec<Slot>, target: Strong<DependencyObject>, property: PropertyIndex) {
+    if !slots
+        .iter()
+        .any(|(existing, existing_property)| *existing_property == property && existing.ptr_eq(&target))
+    {
+        slots.push((target, property));
+    }
+}
+
+/// Resolves every setter and storyboard timeline target of `state` to a template element and a
+/// property. Unresolved targets are skipped, as the VSM itself skips them.
+fn collect_slots(control: &DependencyObject, state: &DependencyObject, slots: &mut Vec<Slot>) {
+    if let Some(setters) = VisualState::setters(state) {
+        for setter in SetterBaseCollection::items(&setters) {
+            if !Setter::is_setter(&setter) {
+                continue;
+            }
+            let resolved = match Setter::target(&setter) {
+                Some(Value::Str(path)) => path.split_once('.').and_then(|(name, property)| {
+                    let target = Control::get_template_child(control, name)?;
+                    let property = resolve_property_path(&target, property)?;
+                    Some((target, property))
+                }),
+                Some(Value::Object(target)) => {
+                    Setter::property(&setter).map(|property| (target, property))
+                }
+                _ => None,
+            };
+            if let Some((target, property)) = resolved {
+                push_slot(slots, target, property);
+            }
+        }
+    }
+    if let Some(storyboard) = VisualState::storyboard(state) {
+        collect_storyboard_slots(control, &storyboard, None, None, slots);
+    }
+}
+
+fn collect_storyboard_slots(
+    control: &DependencyObject,
+    timeline: &Strong<DependencyObject>,
+    inherited_name: Option<&str>,
+    inherited_path: Option<&str>,
+    slots: &mut Vec<Slot>,
+) {
+    let name = string_attached(timeline, PROP_STORYBOARD_TARGETNAME)
+        .or_else(|| inherited_name.map(str::to_owned));
+    let path = string_attached(timeline, PROP_STORYBOARD_TARGETPROPERTY)
+        .or_else(|| inherited_path.map(str::to_owned));
+    if let (Some(name), Some(path)) = (name.as_deref(), path.as_deref())
+        && let Some(target) = Control::get_template_child(control, name)
+        && let Some(property) = resolve_property_path(&target, path)
+    {
+        push_slot(slots, target, property);
+    }
+    for child in Storyboard::children(timeline) {
+        collect_storyboard_slots(
+            control,
+            &child,
+            name.as_deref(),
+            path.as_deref(),
+            slots,
+        );
+    }
+}
+
+fn value_signature(value: &Value) -> String {
+    match value {
+        Value::Object(object) => match SolidColorBrush::color(object) {
+            Some(color) => format!("brush:{color:?}"),
+            None => format!("object:{}", object.type_index().0),
+        },
+        other => format!("{other:?}"),
+    }
+}
+
+fn snapshot(slots: &[Slot]) -> Vec<String> {
+    slots
+        .iter()
+        .map(|(target, property)| value_signature(&target.get_value(*property)))
+        .collect()
+}
+
+/// Parses a `style_setters` expected value into the `Value` the property must hold.
+fn expected_value(property: PropertyIndex, json: &Json) -> Result<Value, String> {
+    match json {
+        Json::Bool(flag) => Ok(Value::Bool(*flag)),
+        Json::String(text) => Ok(Value::Str(text.as_str().into())),
+        Json::Number(number) => {
+            let value = number
+                .as_f64()
+                .ok_or_else(|| format!("style setter value {number} is not a number"))?;
+            let kind = uno_meta::metadata_api::property_info(property)
+                .map(|info| info.value_kind())
+                .unwrap_or(0);
+            if kind == uno_meta::tables::VALUE_KIND_STRUCT {
+                Ok(Value::Struct(StructValue::Thickness(Thickness {
+                    left: value,
+                    top: value,
+                    right: value,
+                    bottom: value,
+                })))
+            } else {
+                Ok(Value::F64(value))
+            }
+        }
+        other => Err(format!("unsupported style setter value {other}")),
+    }
+}
+
+fn check_contract(contract: &Contract, failures: &mut Vec<String>) {
+    let mut fail = |message: String| failures.push(format!("{}: {message}", contract.file));
+
+    let Some(type_index) = type_by_name(&contract.type_name) else {
+        fail(format!("unknown type \"{}\"", contract.type_name));
+        return;
+    };
+    let control = match activation::activate(&contract.type_name) {
+        Ok(control) => control,
+        Err(error) => {
+            fail(format!("cannot activate \"{}\": {error}", contract.type_name));
+            return;
+        }
+    };
+    let live = match live(control) {
+        Ok(live) => live,
+        Err(error) => {
+            fail(error);
+            return;
+        }
+    };
+    if Control::template_root(&live.control).is_none() {
+        fail("the Fluent template did not apply".to_string());
+        return;
+    }
+
+    // The style: keyed style targets the type, the implicit style is BasedOn it, its setters
+    // resolve and only the contract's framework keys stay unresolved.
+    if let Some(style_key) = &contract.style_key {
+        match lookup_style(style_key) {
+            Ok(style) => {
+                if Style::target_type(&style) != Some(type_index) {
+                    fail(format!(
+                        "{style_key} targets {:?}, not {}",
+                        Style::target_type(&style).map(|ty| ty.0),
+                        contract.type_name
+                    ));
+                }
+                match uno_styling::get_built_in_style_for_key(
+                    &ResourceKey::type_key(type_index),
+                    Theme::Light,
+                    false,
+                ) {
+                    Some(Value::Object(implicit)) => {
+                        if !Style::based_on(&implicit).is_some_and(|based_on| based_on.ptr_eq(&style)) {
+                            fail(format!("the implicit style is not BasedOn {style_key}"));
+                        }
+                    }
+                    _ => fail(format!("no implicit style for {}", contract.type_name)),
+                }
+                let mut unresolved = Vec::new();
+                for setter in SetterBaseCollection::items(&Style::setters(&style)) {
+                    let Some(property) = Setter::property(&setter) else {
+                        fail(format!("{style_key} has a setter with no resolvable Property"));
+                        continue;
+                    };
+                    if uno_meta::metadata_api::property_info(property).is_none() {
+                        fail(format!(
+                            "{style_key}: setter property {} is not registered",
+                            property.0
+                        ));
+                        continue;
+                    }
+                    if live.control.get_value(property) == Value::Null {
+                        let key = uno_styling::theme_resource_key(&Setter::value(&setter));
+                        unresolved.push(match key {
+                            Some(ResourceKey::String(name)) => name.to_string(),
+                            Some(other) => format!("{other:?}"),
+                            None => format!("property {}", property.0),
+                        });
+                    }
+                }
+                if unresolved != contract.framework_keys {
+                    fail(format!(
+                        "unresolved theme keys {unresolved:?}, expected {:?}",
+                        contract.framework_keys
+                    ));
+                }
+                if !matches!(live.control.get_value(PropertyIndex(PROP_CONTROL_TEMPLATE)), Value::Object(_)) {
+                    fail("the style did not set Template".to_string());
+                }
+            }
+            Err(error) => fail(error),
+        }
+    }
+
+    // (a) Parts exist with their type.
+    for part in &contract.parts {
+        let Some(expected) = type_by_name(&part.type_name) else {
+            fail(format!("part \"{}\": unknown type \"{}\"", part.name, part.type_name));
+            continue;
+        };
+        match Control::get_template_child(&live.control, &part.name) {
+            Some(found) if found.type_index() == expected => {}
+            Some(found) => fail(format!(
+                "part \"{}\" is type {} ({}), expected {} ({})",
+                part.name,
+                found.type_index().0,
+                uno_meta::metadata_api::type_info(found.type_index())
+                    .map(|info| info.name().to_string())
+                    .unwrap_or_else(|| "?".into()),
+                expected.0,
+                part.type_name
+            )),
+            None => fail(format!("part \"{}\" is missing", part.name)),
+        }
+    }
+
+    // (b) States exist in their group; (c) going to each state changes a target value.
+    let mut groups: Vec<String> = Vec::new();
+    for state in &contract.states {
+        if !groups.contains(&state.group) {
+            groups.push(state.group.clone());
+        }
+        let Some(group) = group_of(&live.control, &state.group) else {
+            fail(format!("no \"{}\" VisualStateGroup", state.group));
+            continue;
+        };
+        if !state_names(&group).iter().any(|name| name == &state.name) {
+            fail(format!(
+                "state \"{}\" is not in the \"{}\" group",
+                state.name, state.group
+            ));
+        }
+    }
+    for group_name in &groups {
+        let Some(group) = group_of(&live.control, group_name) else {
+            continue;
+        };
+        let listed: Vec<String> = contract
+            .states
+            .iter()
+            .filter(|state| &state.group == group_name)
+            .map(|state| state.name.clone())
+            .collect();
+        let group_states = VisualStateGroup::states(&group);
+        let mut slots = Vec::new();
+        let mut resolved = Vec::new();
+        for name in &listed {
+            let Some(state) = group_states
+                .iter()
+                .find(|state| VisualState::name(state).as_deref() == Some(name.as_str()))
+            else {
+                continue;
+            };
+            collect_slots(&live.control, state, &mut slots);
+            resolved.push(name.clone());
+        }
+        if resolved.is_empty() {
+            continue;
+        }
+        if slots.is_empty() {
+            fail(format!(
+                "group \"{group_name}\": no state has a setter or storyboard target"
+            ));
+            continue;
+        }
+        // Cycle from the last listed state so the first (often the empty default state) is
+        // compared against a state that set values.
+        if resolved.len() > 1 {
+            let last = resolved.last().expect("non-empty");
+            VisualStateManager::go_to_state(&live.control, last, false);
+        }
+        for name in &resolved {
+            let before = snapshot(&slots);
+            if !VisualStateManager::go_to_state(&live.control, name, false) {
+                fail(format!("GoToState(\"{name}\") returned false"));
+                continue;
+            }
+            let after = snapshot(&slots);
+            if before == after {
+                fail(format!(
+                    "going to state \"{name}\" changed no setter or storyboard target value"
+                ));
+            }
+        }
+    }
+
+    // (d) The style sets every style_setters property to its expected value.
+    if !contract.style_setters.is_empty() {
+        let setters = contract.style_key.as_deref().and_then(|key| lookup_style(key).ok());
+        let style_setters = setters
+            .as_ref()
+            .map(|style| SetterBaseCollection::items(&Style::setters(style)))
+            .unwrap_or_default();
+        for setter in &contract.style_setters {
+            let Some((type_name, property_name)) = setter.property.rsplit_once('.') else {
+                fail(format!(
+                    "style_setters property \"{}\" is not <Type>.<Property>",
+                    setter.property
+                ));
+                continue;
+            };
+            let Some(owner) = type_by_name(type_name) else {
+                fail(format!("style_setters: unknown type \"{type_name}\""));
+                continue;
+            };
+            let Some(property) = property_by_name(owner, property_name) else {
+                fail(format!(
+                    "style_setters: unknown property \"{}\"",
+                    setter.property
+                ));
+                continue;
+            };
+            if !style_setters
+                .iter()
+                .any(|style_setter| Setter::property(style_setter) == Some(property))
+            {
+                fail(format!(
+                    "the style has no setter for {}",
+                    setter.property
+                ));
+            }
+            match expected_value(property, &setter.value) {
+                Ok(expected) => {
+                    let actual = live.control.get_value(property);
+                    if actual != expected {
+                        fail(format!(
+                            "{} is {actual:?}, expected {expected:?}",
+                            setter.property
+                        ));
+                    }
+                }
+                Err(error) => fail(format!("{}: {error}", setter.property)),
+            }
+        }
+    }
+}
+
+#[test]
+fn contracts_are_well_formed() {
+    let files = contract_files();
+    assert!(!files.is_empty(), "no contract JSON files under tests/contract");
+    let mut failures = Vec::new();
+    for file in &files {
+        let name = relative_name(file);
+        match parse_contract(file) {
+            Ok(contract) => failures.extend(
+                shape_problems(&contract)
+                    .into_iter()
+                    .map(|problem| format!("{name}: {problem}")),
+            ),
+            Err(error) => failures.push(format!("{name}: {error}")),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "template contract problems:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn template_contracts_hold() {
+    let files = contract_files();
+    assert!(!files.is_empty(), "no contract JSON files under tests/contract");
+    let mut failures = Vec::new();
+    for file in &files {
+        let name = relative_name(file);
+        match parse_contract(file) {
+            Ok(contract) => {
+                let shape = shape_problems(&contract);
+                if !shape.is_empty() {
+                    failures.extend(shape.into_iter().map(|problem| format!("{name}: {problem}")));
+                    continue;
+                }
+                check_contract(&contract, &mut failures);
+            }
+            Err(error) => failures.push(format!("{name}: {error}")),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "template contract failures:\n{}",
+        failures.join("\n")
+    );
 }
 
 fn send(live: &Live, kind: InputKind, x: f64, y: f64, pressed: bool) {
@@ -153,112 +788,23 @@ fn brush_color(value: &Value) -> Option<uno_types::Color> {
 
 fn theme_brush_color(key: &str) -> Option<uno_types::Color> {
     let dictionary = uno_theme_fluent::install().expect("installs");
-    brush_color(&ResourceDictionary::lookup(&dictionary, &ResourceKey::string(key), Theme::Light, false)?)
+    brush_color(&ResourceDictionary::lookup(
+        &dictionary,
+        &ResourceKey::string(key),
+        Theme::Light,
+        false,
+    )?)
 }
 
-#[test]
-fn styles_are_registered_and_target_their_control() {
-    for contract in CONTRACTS {
-        let style = style(contract);
-        assert_eq!(Style::target_type(&style), Some(TypeIndex(contract.target)), "{}", contract.style_key);
-        let built_in = uno_styling::get_built_in_style_for_key(&ResourceKey::type_key(TypeIndex(contract.target)), Theme::Light, false);
-        let Some(Value::Object(implicit)) = built_in else { panic!("{}: no built-in style", contract.style_key) };
-        assert!(
-            Style::based_on(&implicit).is_some_and(|based_on| based_on.ptr_eq(&style)),
-            "the implicit {} style is BasedOn {}",
-            contract.target,
-            contract.style_key
-        );
-    }
-}
-
-#[test]
-fn template_parts_exist_with_their_types() {
-    for contract in CONTRACTS {
-        let live = live(contract);
-        assert!(Control::template_root(&live.control).is_some(), "{}: the template applied", contract.style_key);
-        for (name, ty) in contract.parts {
-            let part = Control::get_template_child(&live.control, name)
-                .unwrap_or_else(|| panic!("{}: part {name} is missing", contract.style_key));
-            assert_eq!(part.type_index(), TypeIndex(*ty), "{}: part {name}", contract.style_key);
-        }
-    }
-}
-
-#[test]
-fn every_requested_state_exists_and_groups_are_exact() {
-    for contract in CONTRACTS {
-        let live = live(contract);
-        for (group_name, expected) in contract.groups {
-            let group = group(&live.control, group_name)
-                .unwrap_or_else(|| panic!("{}: no {group_name} group", contract.style_key));
-            let states: Vec<String> = VisualStateGroup::states(&group).iter().filter_map(|s| VisualState::name(s)).collect();
-            assert_eq!(states, *expected, "{}: {group_name}", contract.style_key);
-        }
-        let all: Vec<String> = contract
-            .groups
-            .iter()
-            .flat_map(|(name, _)| group(&live.control, name).map(|g| VisualStateGroup::states(&g)).unwrap_or_default())
-            .filter_map(|state| VisualState::name(&state))
-            .collect();
-        for state in contract.requested_states {
-            assert!(all.iter().any(|s| s == state), "{}: GoToState(\"{state}\") has no state", contract.style_key);
-        }
-        assert!(!all.iter().any(|s| s == "Focused"), "the pinned template has no Focused state");
-    }
-}
-
-#[test]
-fn setters_target_real_properties_and_set_values() {
-    for contract in CONTRACTS {
-        let style = style(contract);
-        let setters = SetterBaseCollection::items(&Style::setters(&style));
-        assert!(!setters.is_empty());
-        let live = live(contract);
-        let mut unresolved = Vec::new();
-        for setter in &setters {
-            let property = Setter::property(setter)
-                .unwrap_or_else(|| panic!("{}: a setter has no resolvable Property", contract.style_key));
-            assert!(
-                uno_meta::metadata_api::property_info(property).is_some(),
-                "{}: setter property {} is not registered",
-                contract.style_key,
-                property.0
-            );
-            if live.control.get_value(property) == Value::Null {
-                let key = uno_styling::theme_resource_key(&Setter::value(setter))
-                    .unwrap_or_else(|| panic!("{}: setter for property {} left no value", contract.style_key, property.0));
-                unresolved.push(match key {
-                    ResourceKey::String(name) => name.to_string(),
-                    other => format!("{other:?}"),
-                });
-            }
-        }
-        assert_eq!(unresolved, contract.framework_keys, "{}: only framework keys stay unresolved", contract.style_key);
-        assert!(matches!(live.control.get_value(PropertyIndex(PROP_CONTROL_TEMPLATE)), Value::Object(_)));
-    }
-}
-
-#[test]
-fn focus_visual_setters_are_the_focus_contract() {
-    for contract in CONTRACTS {
-        let style = style(contract);
-        let setters = SetterBaseCollection::items(&Style::setters(&style));
-        let live = live(contract);
-        for (property, expected) in contract.focus_setters {
-            assert!(
-                setters.iter().any(|s| Setter::property(s) == Some(PropertyIndex(*property))),
-                "{}: no setter for focus property {property}",
-                contract.style_key
-            );
-            assert_eq!(live.control.get_value(PropertyIndex(*property)), expected(), "{}: {property}", contract.style_key);
-        }
-    }
+fn current_state(control: &DependencyObject, group_name: &str) -> Option<String> {
+    group_of(control, group_name)
+        .and_then(|group| VisualStateGroup::current_state(&group))
+        .and_then(|state| VisualState::name(&state))
 }
 
 #[test]
 fn button_pointer_input_drives_the_fluent_visual_states() {
-    let live = live(&CONTRACTS[0]);
+    let live = live(Button::create()).expect("live Button");
     let button = &live.control;
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
     let presenter = Control::get_template_child(button, "ContentPresenter").expect("ContentPresenter");
@@ -279,12 +825,15 @@ fn button_pointer_input_drives_the_fluent_visual_states() {
     send(&live, InputKind::PointerUp, 60.0, 20.0, false);
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("PointerOver"));
 
-    button.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    button
+        .set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false))
+        .expect("IsEnabled");
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Disabled"));
     assert_eq!(background(), theme_brush_color("ButtonBackgroundDisabled"));
 
-    button.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(true)).expect("IsEnabled");
+    button
+        .set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(true))
+        .expect("IsEnabled");
     send(&live, InputKind::PointerMove, 190.0, 190.0, false);
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
 }
-

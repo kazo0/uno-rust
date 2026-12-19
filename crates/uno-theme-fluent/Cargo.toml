@@ -19,6 +19,9 @@ uno-xaml.workspace = true
 roxmltree.workspace = true
 
 [dev-dependencies]
+# Template-contract suite (CTRL-04): the contracts are JSON data (`tests/contract/*.json`).
+serde_json.workspace = true
+uno-anim.workspace = true
 uno-meta.workspace = true
 uno-element.workspace = true
 uno-dispatch.workspace = true

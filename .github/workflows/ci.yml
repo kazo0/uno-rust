@@ -39,6 +39,10 @@ jobs:
       - name: Stub gate (no todo/unimplemented/unwaived ignore)
         run: cargo xtask stub-gate
 
+      # CTRL-04: template-contract JSON shape (no upstream clones read in CI).
+      - name: Template contract check
+        run: cargo xtask template-contract --check
+
       - name: Skia gate (one Skia, one shaper, uno-skia-sys behind uno-gfx-skia)
         run: cargo xtask skia-gate
 
