@@ -23,6 +23,12 @@ gaps:
     summary: "`cargo xtask size`: x86_64-pc-windows-msvc actual=4289536 max=4262400, OVER BUDGET by 27136 bytes. Phase 5 closed at delta=+0, so the growth is from Phase 6. The 06-09 SUMMARY measured the pre-06-09 tree (3542f6a) at +25088, and 06-09 added 1024. The MSVC toolset also moved from 14.51 to 14.52 during the phase (uncommitted TOOLCHAIN.md edit), which may account for part of it. That was not measured."
     evidence: "size-budget.toml max_bytes=4262400 (05-30); cargo xtask size output 2026-12-18"
     closure: "The owner applies G-01 (extend, never trim) to the measured value with a dated reason line, as was done in 04/05, or asks for an investigation first."
+overrides_applied: 1
+overrides:
+  - must_have: "Themes (127) and Toolkit (49) corpus parse into the IR; platform prefixes and mc:Ignorable resolve per platform id; every unknown is in a ranked report that contains only deferred v2 controls"
+    reason: "Narrowed by owner decision (G-06-01): the parsed corpus is the Fluent corpus as landed (114 Uno.UI.FluentTheme files, the generated merged themeresources.xaml and Material AppBarButton.xaml); the Uno.Themes and Toolkit corpora are not vendored; the unknowns report is fully attributed (deferred-v2 / phase-7..phase-10) and ratcheting, enforced by `cargo xtask corpus-unknowns --check`; see tracking/deviations/06-11-sc2-scope-override.md."
+    accepted_by: "Steve Bilogan"
+    accepted_at: "2026-12-18T00:00:00Z"
 human_verification:
   - "APP-05 member table and UNO_ERR_NOT_SUPPORTED list were decided by the orchestrator under the 06-CONTEXT delegation while the owner was away (tracking/deviations/06-08-app05-unsupported-members.md). Owner review pending, including UISettings.GetDisplayRange (in the approved table but not a real WinRT member, so it was not implemented) and Launcher.LaunchFileAsync always returning NotSupported."
   - "SC5 says 'live-object counters at zero'. The C gate gets live handles to 0, and live objects back to the baseline taken after launch and one warm-up frame. The first frame leaves 7-8 unidentified thread-lifetime framework objects (deferred-items 06-10), and the launched Application/Window are part of that baseline. Owner to accept this reading or ask for the caches to be identified."

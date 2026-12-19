@@ -9,15 +9,20 @@
 //!
 //! `--check` compares the report's names with the baseline: a name that is unknown but not in
 //! the baseline (new) or in the baseline but no longer unknown (stale) fails the gate. Baseline
-//! lines are `Kind Name  # reason`; blank lines and lines starting with `#` are ignored.
+//! lines are `Kind Name  # class reason`; blank lines and lines starting with `#` are ignored.
+//! An entry without a class, or whose class is not one of [`CLASSES`], also fails the gate
+//! (unattributed), so no name is allowlisted without an owning phase or `deferred-v2`.
 //!
-//! Exit codes: 0 clean (or report printed), 1 new or stale names, 3 usage or I/O error.
+//! Exit codes: 0 clean (or report printed), 1 new, stale or unattributed names, 3 usage or I/O error.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::process::ExitCode;
 
 pub(crate) const BASELINE: &str = "tracking/xaml-unknowns-baseline.txt";
+
+/// The attribution classes a baseline entry may carry (first word after `#`).
+pub(crate) const CLASSES: [&str; 5] = ["deferred-v2", "phase-7", "phase-8", "phase-9", "phase-10"];
 
 /// `(kind, name)` pairs.
 type Names = BTreeSet<(String, String)>;
@@ -58,7 +63,11 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
     for (kind, name) in &stale {
         println!("stale baseline entry: {kind} {name} (no longer unknown; remove it from {BASELINE})");
     }
-    if new.is_empty() && stale.is_empty() {
+    let unattributed = unattributed(&baseline);
+    for (kind, name) in &unattributed {
+        println!("unattributed baseline entry: {kind} {name} (class must be one of {})", CLASSES.join(", "));
+    }
+    if new.is_empty() && stale.is_empty() && unattributed.is_empty() {
         println!("corpus-unknowns: {} names, all in {BASELINE}", rows.len());
         Ok(ExitCode::SUCCESS)
     } else {
@@ -101,6 +110,20 @@ pub(crate) fn compare(rows: &[Row], baseline: &str) -> (Names, Names) {
         .collect();
     let found: Names = rows.iter().map(|row| (row.kind.clone(), row.name.clone())).collect();
     (found.difference(&allowed).cloned().collect(), allowed.difference(&found).cloned().collect())
+}
+
+/// Baseline entries whose comment is missing or whose class (first word after `#`) is not in [`CLASSES`].
+pub(crate) fn unattributed(baseline: &str) -> Names {
+    baseline
+        .lines()
+        .filter_map(|line| {
+            let (entry, comment) = line.split_once('#').unwrap_or((line, ""));
+            let mut words = entry.split_whitespace();
+            let key = (words.next()?.to_owned(), words.next()?.to_owned());
+            let class = comment.split_whitespace().next().unwrap_or("");
+            (!CLASSES.contains(&class)).then_some(key)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -153,6 +176,35 @@ mod tests {
     #[test]
     fn check_fails_on_a_baseline_that_does_not_match_the_corpus() {
         let root = fixture("mismatch", "Type NotInTheCorpus # stale\n");
+        assert_eq!(run(&["--check".into()], &root).unwrap(), ExitCode::from(1));
+    }
+
+    #[test]
+    fn check_fails_on_an_unattributed_baseline_entry() {
+        let attributed = ["deferred-v2", "phase-7", "phase-8", "phase-9", "phase-10"]
+            .iter()
+            .map(|class| format!("Type A{}  # {class} reason\n", class.replace('-', "")))
+            .collect::<String>();
+        let baseline = format!("# header\n\n{attributed}Type Bad  # unscheduled reason\nProperty Bare\n");
+        let found = unattributed(&baseline);
+        assert_eq!(
+            found.into_iter().collect::<Vec<_>>(),
+            [("Property".to_owned(), "Bare".to_owned()), ("Type".to_owned(), "Bad".to_owned())]
+        );
+
+        // Baseline matches the corpus exactly, so only the attribution check can fail it.
+        let corpus = uno_theme_fluent::corpus_table()
+            .iter()
+            .filter(|(path, _)| path.starts_with("Uno.UI.FluentTheme/"))
+            .copied()
+            .collect::<Vec<_>>();
+        let rows = report(&corpus).unwrap();
+        let mut baseline: String = rows.iter().map(|r| format!("{} {}  # phase-7 reason\n", r.kind, r.name)).collect();
+        let root = fixture("attributed", &baseline);
+        assert_eq!(run(&["--check".into()], &root).unwrap(), ExitCode::SUCCESS);
+        baseline = baseline.replacen("# phase-7 reason", "# unscheduled reason", 1);
+        baseline = baseline.replacen("  # phase-7 reason", "", 1);
+        let root = fixture("unattributed", &baseline);
         assert_eq!(run(&["--check".into()], &root).unwrap(), ExitCode::from(1));
     }
 
