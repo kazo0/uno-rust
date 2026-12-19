@@ -59,8 +59,11 @@
 //! Every frame driver subscribes to Rendering only while it runs and removes itself when it
 //! settles or the ScrollViewer unloads (T-07-09, T-07-43).
 //!
+//! The wheel and a touch/pen press clear the ScrollViewer's offset intents (`ClearOffsetIntents`,
+//! 07-25).
+//!
 //! Deferred: Ctrl+wheel and pinch zoom and zoom in `Set` to 07-19; snap points in
-//! `OnInertiaStarting` to 07-19; offset intents and `ClearOffsetIntents` to 07-25; the
+//! `OnInertiaStarting` to 07-19; the
 //! `ScrollOffsets`/`InvalidateViewport` effective-viewport update in `UpdateOffsets` to 07-18.
 //! The iOS/macOS immediate wheel path (`ScrollContentPresenter.cs:287-299`), the iOS and
 //! Android inertia decelerations and the Uno-only `IsPointerWheelReversed` are not ported.
@@ -404,6 +407,10 @@ pub(crate) fn pointer_wheel_scroll(presenter: &DependencyObject, args: &mut Rout
     if hosted_ui_element_content(presenter).is_none() {
         return;
     }
+    // Wheel input invalidates any armed offset intent (`ScrollContentPresenter.cs:220-224`).
+    if let Some(scroller) = scroller(presenter) {
+        scroll_viewer::clear_offset_intents(&scroller);
+    }
     let delta = f64::from(properties.mouse_wheel_delta);
     let desired: SizeF = UIElement::desired_size(presenter);
 
@@ -496,6 +503,11 @@ fn stop_wheel_motion_and_publish_final_offsets(presenter: &DependencyObject) {
         None,
         ScrollOptions { disable_animation: true, is_wheel_motion: true, ..Default::default() },
     );
+}
+
+/// `IsScrollAnimationInProgress`: an animated `ChangeView` is in flight.
+pub(crate) fn is_scroll_animation_in_progress(presenter: &DependencyObject) -> bool {
+    scroll_state(presenter, |state| state.managed.animation.is_some())
 }
 
 /// Whether a wheel motion is running (`_isWheelMotionRunning`).
@@ -712,6 +724,10 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
     let Some(presenter) = lookup(ctx) else {
         return MANIPULATION_MODE_NONE;
     };
+    // A touch/pen press invalidates any armed offset intent (`Managed.cs:899-901`).
+    if let Some(scroller) = scroller(&presenter) {
+        scroll_viewer::clear_offset_intents(&scroller);
+    }
     // A press stops a wheel motion, and stops a coasting fling where it is.
     stop_wheel_motion(&presenter);
     scroll_state_mut(&presenter, |state| state.managed.touch_inertia = false);

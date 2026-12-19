@@ -60,8 +60,17 @@
 //! the API model but never raised: Uno's managed ScrollViewer raises none of them
 //! (LoopingSelector_Partial.cs:397 notes the same for `ViewChanging`).
 //!
-//! Deferred: snap points and zoom to 07-19; anchoring and offset intents to 07-25; the
-//! automation peer, `BringIntoView` and focus engagement to 07-18.
+//! - Offset intents (:1440-1630, 07-25): a programmatic `ChangeView` (or a scroll bar `Scroll`)
+//!   records the requested offset clamped to the range at request time; after each arrange
+//!   `RecomputeOffsetsFromIntent` re-seats the offset at `clamp(intent, 0, Scrollable)` unless an
+//!   animated scroll is in flight, so realization-driven extent changes do not lose the request.
+//!   Wheel and touch input, and chained deltas, clear the intents (`ClearOffsetIntents`); framework
+//!   corrections go through `ChangeViewInternal`, which never arms one. Uno's
+//!   `ChangeViewForLayoutAdjustment` (ListView/CalendarView virtualization) has no caller yet.
+//! - `ArrangeOverride` runs through `AnchoringArrangeOverride` (`scroll_viewer_anchoring.rs`).
+//!
+//! Deferred: snap points and zoom to 07-19; the automation peer, `BringIntoView` and focus
+//! engagement to 07-18.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -69,7 +78,7 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_ANCHORREQUESTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_POINTERWHEELCHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_CONTENTCONTROL_CONTENT,
     PROP_SCROLLVIEWER_MAXZOOMFACTOR, PROP_SCROLLVIEWER_MINZOOMFACTOR,
     PROP_SCROLLVIEWER_ZOOMFACTOR, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -99,6 +108,7 @@ use crate::keyboard::KeyRoutedEventArgs;
 use crate::routed_event::EventIndex;
 use crate::routed_event_args::BringIntoViewRequestedEventArgs;
 use crate::scrolling::scroll_bar::{ScrollEventArgs, ScrollEventType};
+use crate::scrolling::scroll_viewer_anchoring::{self, AnchoringState};
 use crate::scrolling::scroll_viewer_automation_peer;
 use crate::scrolling::scroll_viewer_focus::{
     VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_PAGE_DOWN, VK_PAGE_UP, VK_RIGHT, VK_UP,
@@ -160,6 +170,12 @@ pub(crate) struct ScrollViewerData {
     requested_zoom_factor: Option<f32>,
     /// `UpdateSizeChangedSubscription`'s handler on the content (:1003-1028).
     content_size_subscription: Option<(Weak<DependencyObject>, crate::routed_event::HandlerToken)>,
+    /// `_horizontalOffsetIntent` / `_verticalOffsetIntent` / `_isInternalOffsetAdjustment`.
+    horizontal_offset_intent: Option<f64>,
+    vertical_offset_intent: Option<f64>,
+    is_internal_offset_adjustment: bool,
+    /// `ScrollViewer.Anchoring.cs` state.
+    pub(crate) anchoring: AnchoringState,
 }
 
 thread_local! {
@@ -386,14 +402,20 @@ fn update_computed_scrollability(scroll_viewer: &DependencyObject, vertical: boo
     set_internal(scroll_viewer, computed, Value::Enum(computed_visibility));
 }
 
-/// `ArrangeOverride` then `AfterArrange` (:651-672): the dimension properties follow each
-/// arrange.
+/// `ArrangeOverride` (through `AnchoringArrangeOverride`) then `AfterArrange` (:651-672): the
+/// dimension properties follow each arrange, unless the anchoring pass already synced them.
 fn scroll_viewer_arrange(scroll_viewer: &DependencyObject, final_rect: RectF) -> SizeF {
-    let size = CONTENT_CONTROL_VTABLE
-        .find_arrange_override()
-        .map(|base| base(scroll_viewer, final_rect))
-        .unwrap_or(SizeF { width: final_rect.width, height: final_rect.height });
-    update_dimension_properties(scroll_viewer, size);
+    let size = scroll_viewer_anchoring::anchoring_arrange_override(scroll_viewer, final_rect, |sv, rect| {
+        CONTENT_CONTROL_VTABLE
+            .find_arrange_override()
+            .map(|base| base(sv, rect))
+            .unwrap_or(SizeF { width: rect.width, height: rect.height })
+    });
+    let updated_in_arrange =
+        with_data(scroll_viewer, |data| std::mem::take(&mut data.anchoring.dimensions_updated_in_arrange)).unwrap_or(false);
+    if !updated_in_arrange {
+        update_dimension_properties(scroll_viewer, size);
+    }
     size
 }
 
@@ -441,11 +463,11 @@ fn round4(value: f64) -> f64 {
     (value * 10_000.0).round_ties_even() / 10_000.0
 }
 
-/// `UpdateDimensionProperties` (:684-842). `TrimOverscroll` and offset intents are 07-40's;
-/// the Scroll pattern's `PropertyChanged` events are raised when the extent, viewport or
+/// `UpdateDimensionProperties` (:684-842), with `RecomputeOffsetsFromIntent` ahead of
+/// `TrimOverscroll`; the Scroll pattern's `PropertyChanged` events are raised when the extent, viewport or
 /// offsets changed and a listener exists (WinUI `InvalidateScrollInfo`,
 /// ScrollViewer_Partial.cpp:5324-5345).
-fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF) {
+pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF) {
     let viewport = presenter(scroll_viewer).map(|p| UIElement::render_size(&p)).unwrap_or(own_size);
     let (viewport_width, viewport_height) = (f64::from(viewport.width), f64::from(viewport.height));
     if viewport_width == 0.0 || viewport_height == 0.0 {
@@ -498,15 +520,15 @@ fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF
     update_computed_scrollability(scroll_viewer, true);
     update_computed_scrollability(scroll_viewer, false);
 
-    // Only a viewport change trims the overscroll: an extent that shrinks under virtualizing
-    // content must not pull the offset back (:790-811). Offset intents are 07-25's.
+    // An armed intent is re-seated first; otherwise only a viewport change trims the overscroll:
+    // an extent that shrinks under virtualizing content must not pull the offset back (:790-811).
     let viewport_changed = with_data(scroll_viewer, |data| {
         let (last_width, last_height) = std::mem::replace(&mut data.last_trim_viewport, (viewport_width, viewport_height));
         !scroll_content_presenter_managed::are_close(viewport_height, last_height)
             || !scroll_content_presenter_managed::are_close(viewport_width, last_width)
     })
     .unwrap_or(false);
-    if viewport_changed {
+    if !recompute_offsets_from_intent(scroll_viewer) && viewport_changed {
         let (horizontal, vertical) = current_presenter_offsets(scroll_viewer);
         if let Some(target) = scroll_viewer_managed::trim_overscroll(extent_height, viewport_height, vertical) {
             change_view_unchecked(scroll_viewer, None, Some(target), None, true);
@@ -530,7 +552,88 @@ fn current_presenter_offsets(scroll_viewer: &DependencyObject) -> (f64, f64) {
     ))
 }
 
-/// `ChangeView(h, v, zoom, disableAnimation)` (:1448-1503) after argument validation.
+/// `ValidateOffsetIntent` (:1538-1556, zoom 1 until 07-19): the intent is clamped to the range at
+/// request time, so a request past the extent does not chase a later extent growth.
+fn validate_offset_intent(offset: f64, extent: f64, viewport: f64) -> f64 {
+    offset.min(round4(extent - viewport).max(0.0)).max(0.0)
+}
+
+fn validate_horizontal_offset_intent(scroll_viewer: &DependencyObject, offset: f64) -> f64 {
+    validate_offset_intent(
+        offset,
+        get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH),
+        get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH),
+    )
+}
+
+fn validate_vertical_offset_intent(scroll_viewer: &DependencyObject, offset: f64) -> f64 {
+    validate_offset_intent(
+        offset,
+        get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT),
+        get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT),
+    )
+}
+
+/// `ClearOffsetIntents` (:1520-1524): user input (wheel, touch press, chained deltas) must not be
+/// pulled back toward a stale programmatic request.
+pub(crate) fn clear_offset_intents(scroll_viewer: &DependencyObject) {
+    with_data(scroll_viewer, |data| {
+        data.horizontal_offset_intent = None;
+        data.vertical_offset_intent = None;
+    });
+}
+
+/// Moves an armed intent by `adjustment` (`PerformPositionAdjustment`: the content the intent
+/// points at moved by the same amount).
+pub(crate) fn shift_offset_intent(scroll_viewer: &DependencyObject, horizontal: bool, adjustment: f64) {
+    with_data(scroll_viewer, |data| {
+        let intent = if horizontal { &mut data.horizontal_offset_intent } else { &mut data.vertical_offset_intent };
+        if let Some(value) = intent {
+            *value += adjustment;
+        }
+    });
+}
+
+/// `RecomputeOffsetsFromIntent` (:1582-1615): returns whether an offset was re-seated.
+fn recompute_offsets_from_intent(scroll_viewer: &DependencyObject) -> bool {
+    // A running animated scroll already moves toward its target; the next layout seats it.
+    if presenter(scroll_viewer).is_some_and(|p| scroll_content_presenter_managed::is_scroll_animation_in_progress(&p)) {
+        return false;
+    }
+    let Some((horizontal_intent, vertical_intent)) =
+        with_data(scroll_viewer, |data| (data.horizontal_offset_intent, data.vertical_offset_intent))
+    else {
+        return false;
+    };
+    let mut changed = false;
+    if let Some(intent) = vertical_intent {
+        let clamped = intent.min(ScrollViewer::scrollable_height(scroll_viewer)).max(0.0);
+        if (ScrollViewer::vertical_offset(scroll_viewer) - clamped).abs() > 0.5 {
+            change_view_internal(scroll_viewer, None, Some(clamped));
+            changed = true;
+        }
+    }
+    if let Some(intent) = horizontal_intent {
+        let clamped = intent.min(ScrollViewer::scrollable_width(scroll_viewer)).max(0.0);
+        if (ScrollViewer::horizontal_offset(scroll_viewer) - clamped).abs() > 0.5 {
+            change_view_internal(scroll_viewer, Some(clamped), None);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// `ChangeViewInternal` (:1621-1635): a framework correction that leaves the intents alone.
+pub(crate) fn change_view_internal(scroll_viewer: &DependencyObject, horizontal: Option<f64>, vertical: Option<f64>) {
+    let was_internal = with_data(scroll_viewer, |data| std::mem::replace(&mut data.is_internal_offset_adjustment, true));
+    change_view_unchecked(scroll_viewer, horizontal, vertical, None, true);
+    if let Some(was_internal) = was_internal {
+        with_data(scroll_viewer, |data| data.is_internal_offset_adjustment = was_internal);
+    }
+}
+
+/// `ChangeView(h, v, zoom, disableAnimation)` (:1448-1503) after argument validation: arms the
+/// offset intents unless this is a framework correction.
 fn change_view_unchecked(
     scroll_viewer: &DependencyObject,
     horizontal: Option<f64>,
@@ -538,6 +641,18 @@ fn change_view_unchecked(
     zoom: Option<f32>,
     disable_animation: bool,
 ) -> bool {
+    if !with_data(scroll_viewer, |data| data.is_internal_offset_adjustment).unwrap_or(true) {
+        let horizontal_intent = horizontal.map(|h| validate_horizontal_offset_intent(scroll_viewer, h));
+        let vertical_intent = vertical.map(|v| validate_vertical_offset_intent(scroll_viewer, v));
+        with_data(scroll_viewer, |data| {
+            if horizontal_intent.is_some() {
+                data.horizontal_offset_intent = horizontal_intent;
+            }
+            if vertical_intent.is_some() {
+                data.vertical_offset_intent = vertical_intent;
+            }
+        });
+    }
     if horizontal.is_none() && vertical.is_none() && zoom.is_none() {
         return true; // nothing to do
     }
@@ -596,9 +711,15 @@ extern "C" fn on_scroll_bar_scrolled(_ctx: *mut c_void, sender: &DependencyObjec
     if !target.is_finite() {
         return;
     }
+    // Scroll bar interactions are explicit requests: arm the intent so the post-layout recompute
+    // does not snap back to a stale programmatic one.
     if vertical {
+        let intent = validate_vertical_offset_intent(&scroll_viewer, target);
+        with_data(&scroll_viewer, |data| data.vertical_offset_intent = Some(intent));
         change_view_core(&scroll_viewer, None, Some(target), None, immediate);
     } else {
+        let intent = validate_horizontal_offset_intent(&scroll_viewer, target);
+        with_data(&scroll_viewer, |data| data.horizontal_offset_intent = Some(intent));
         change_view_core(&scroll_viewer, Some(target), None, None, immediate);
     }
 }
@@ -720,7 +841,9 @@ fn scroll_viewer_on_bring_into_view_requested(
     }
 
     if target_x != offset_x || target_y != offset_y {
-        change_view_core(scroll_viewer, Some(target_x), Some(target_y), None, !animation_desired);
+        // `Scroller.ChangeView` (ScrollContentPresenter.mux.cs:131): a programmatic request that
+        // arms the offset intents.
+        change_view_unchecked(scroll_viewer, Some(target_x), Some(target_y), None, !animation_desired);
     }
 
     // Where the target sits in the viewport after the scroll; without the applied offset shift,
@@ -1026,5 +1149,31 @@ impl ScrollViewer {
     /// Whether the presenter's wheel motion is subscribed to `CompositionTarget.Rendering`.
     pub fn is_wheel_motion_running(scroll_viewer: &DependencyObject) -> bool {
         presenter(scroll_viewer).is_some_and(|p| scroll_content_presenter_managed::is_wheel_motion_running(&p))
+    }
+
+    /// `AnchorRequested`; the payload is
+    /// [`AnchorRequestedEventArgs`](crate::scrolling::AnchorRequestedEventArgs).
+    pub const ANCHOR_REQUESTED: EventIndex = EventIndex(EVENT_SCROLLVIEWER_ANCHORREQUESTED);
+
+    /// `IScrollAnchorProvider.RegisterAnchorCandidate`: duplicates are allowed. The candidate is
+    /// held weakly.
+    pub fn register_anchor_candidate(scroll_viewer: &DependencyObject, element: &Strong<DependencyObject>) {
+        scroll_viewer_anchoring::register_anchor_candidate(scroll_viewer, element);
+    }
+
+    /// `IScrollAnchorProvider.UnregisterAnchorCandidate`: removes one registration.
+    pub fn unregister_anchor_candidate(scroll_viewer: &DependencyObject, element: &DependencyObject) {
+        scroll_viewer_anchoring::unregister_anchor_candidate(scroll_viewer, element);
+    }
+
+    /// `IScrollAnchorProvider.CurrentAnchor`.
+    pub fn current_anchor(scroll_viewer: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        scroll_viewer_anchoring::current_anchor(scroll_viewer)
+    }
+
+    /// `ClearOffsetIntents` (internal in Uno): forgets the last programmatic offset request, as a
+    /// touch press or wheel notch does.
+    pub fn clear_offset_intents(scroll_viewer: &DependencyObject) {
+        clear_offset_intents(scroll_viewer);
     }
 }
