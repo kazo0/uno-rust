@@ -29,20 +29,22 @@ use uno_meta::tables::{
     TYPE_REPEATBEHAVIOR, TYPE_SIZE, TYPE_THICKNESS, TYPE_TIMESPAN, TYPES,
 };
 use uno_props::{
-    DependencyObject, DependencyProperty, PropertyChange, PropertyMetadata, StructValue, Value,
+    DependencyObject, DependencyProperty, EventIndex, HandlerToken, PropertyChange,
+    PropertyMetadata, RoutedEventArgs, StructValue, Value,
 };
 use uno_types::{
     Color, CornerRadius, Duration, FontWeight, GridLength, GridUnitType, KeyTime, Matrix, Point,
     Rect, RepeatBehavior, Size, Thickness,
 };
 
+use crate::foreign_bindable::ForeignBindable;
 use crate::foreign_class;
 use crate::handles::{self, HandleEntry, HandleObject, ThreadState};
 use crate::status::{
     UNO_ERR_BUFFER_TOO_SMALL, UNO_ERR_INVALID_ARGUMENT, UNO_ERR_NOT_INITIALIZED,
     UNO_ERR_NULL_POINTER, UNO_ERR_PANIC, UNO_ERR_TYPE_MISMATCH, UNO_ERR_UNKNOWN_PROPERTY,
     UNO_ERR_UNKNOWN_TYPE, UNO_ERR_WRONG_THREAD, UNO_OK, fail, map_activation_error,
-    map_meta_error, map_property_error,
+    UNO_ERR_XAML_PARSE, map_meta_error, map_property_error,
 };
 
 thread_local! {
@@ -210,7 +212,13 @@ fn with_object(handle: u64, f: impl FnOnce(&Strong<DependencyObject>) -> Result<
 pub(crate) fn release_entry(entry: HandleEntry) {
     let HandleEntry { object, tokens } = entry;
     for token in tokens {
-        remove_subscription(token);
+        if token & EVENT_TOKEN_BIT != 0 {
+            if let HandleObject::DependencyObject(element) = &object {
+                remove_event_subscription(element, token);
+            }
+        } else {
+            remove_subscription(token);
+        }
     }
     drop(object);
 }
@@ -1171,148 +1179,480 @@ pub extern "C" fn uno_class_set_callback(
     })
 }
 
-// RED placeholders: the projection-readiness surface (06-10 Task 2).
-fn not_yet() -> i32 {
-    fail(crate::status::UNO_ERR_NOT_SUPPORTED, "not implemented")
-}
 
-/// Writes the type ID of the object named by `handle`.
+/// Writes the type ID of the object named by `handle` (a dynamic ID for a host class).
 ///
 /// # Safety
 /// `out_type_id` must be valid for one `u32` write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn uno_object_type(_handle: u64, _out_type_id: *mut u32) -> i32 {
-    not_yet()
+pub unsafe extern "C" fn uno_object_type(handle: u64, out_type_id: *mut u32) -> i32 {
+    with_object(handle, |object| {
+        if out_type_id.is_null() {
+            return Err(fail(UNO_ERR_NULL_POINTER, "null out_type_id"));
+        }
+        // SAFETY: non-null checked above; the caller guarantees one u32 write.
+        unsafe { *out_type_id = object.type_index().0 };
+        Ok(())
+    })
 }
 
-/// Registers a metadata-only host type.
+/// Registers a metadata-only host type `name` derived from `base_type_id` (ABI-04) and writes
+/// its ID. It has no class callbacks (use `uno_register_class` for those): it activates through
+/// its nearest base with an implementation. A name already used by a static or registered type
+/// is refused (`UNO_ERR_INVALID_ARGUMENT`).
 ///
 /// # Safety
 /// `name_ptr` must be valid for reads of `name_len` bytes; `out_type_id` for one `u32` write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_register_type(
-    _base_type_id: u32,
-    _name_ptr: *const u8,
-    _name_len: usize,
-    _out_type_id: *mut u32,
+    base_type_id: u32,
+    name_ptr: *const u8,
+    name_len: usize,
+    out_type_id: *mut u32,
 ) -> i32 {
-    not_yet()
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            if out_type_id.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_type_id"));
+            }
+            let name = read_utf8(name_ptr, name_len)?;
+            if name.is_empty() {
+                return Err(fail(UNO_ERR_INVALID_ARGUMENT, "empty type name"));
+            }
+            let type_index =
+                uno_meta::dynamic_metadata::register_type(&name, TypeIndex(base_type_id))
+                    .map_err(map_meta_error)?;
+            // SAFETY: non-null checked above; the caller guarantees one u32 write.
+            unsafe { *out_type_id = type_index.0 };
+            Ok(())
+        };
+        finish(run())
+    })
 }
 
-/// Resolves a type by its full name.
+/// Resolves a type by its full name (a static type, or a host type registered on this thread)
+/// and writes its ID; `UNO_ERR_UNKNOWN_TYPE` when there is none.
 ///
 /// # Safety
 /// `name_ptr` must be valid for reads of `name_len` bytes; `out_type_id` for one `u32` write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_type_by_name(
-    _name_ptr: *const u8,
-    _name_len: usize,
-    _out_type_id: *mut u32,
+    name_ptr: *const u8,
+    name_len: usize,
+    out_type_id: *mut u32,
 ) -> i32 {
-    not_yet()
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            if out_type_id.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_type_id"));
+            }
+            let name = read_utf8(name_ptr, name_len)?;
+            let type_index = uno_meta::metadata_api::type_by_name(&name)
+                .ok_or_else(|| fail(UNO_ERR_UNKNOWN_TYPE, format!("unknown type {name}")))?;
+            // SAFETY: non-null checked above; the caller guarantees one u32 write.
+            unsafe { *out_type_id = type_index.0 };
+            Ok(())
+        };
+        finish(run())
+    })
 }
 
-/// Resolves a property by name on a type or its bases.
+/// Resolves property `name` on `type_id` or its bases and writes the declaring property's ID;
+/// `UNO_ERR_UNKNOWN_TYPE` for an unknown type, `UNO_ERR_UNKNOWN_PROPERTY` when no such
+/// property exists.
 ///
 /// # Safety
 /// `name_ptr` must be valid for reads of `name_len` bytes; `out_prop_id` for one `u32` write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_property_by_name(
-    _type_id: u32,
-    _name_ptr: *const u8,
-    _name_len: usize,
-    _out_prop_id: *mut u32,
+    type_id: u32,
+    name_ptr: *const u8,
+    name_len: usize,
+    out_prop_id: *mut u32,
 ) -> i32 {
-    not_yet()
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            if out_prop_id.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_prop_id"));
+            }
+            let name = read_utf8(name_ptr, name_len)?;
+            if type_info(TypeIndex(type_id)).is_none() {
+                return Err(fail(UNO_ERR_UNKNOWN_TYPE, "unknown type id"));
+            }
+            let property = uno_meta::metadata_api::property_by_name(TypeIndex(type_id), &name)
+                .ok_or_else(|| fail(UNO_ERR_UNKNOWN_PROPERTY, format!("unknown property {name}")))?;
+            // SAFETY: non-null checked above; the caller guarantees one u32 write.
+            unsafe { *out_prop_id = property.0 };
+            Ok(())
+        };
+        finish(run())
+    })
 }
 
-/// Whether `derived` is assignable to `base`.
+/// `1` when a value of `derived_type_id` is assignable to `base_type_id` (equal, or `base` is on
+/// `derived`'s base chain), `0` when not, or `UNO_ERR_UNKNOWN_TYPE` for an unknown type.
 #[unsafe(no_mangle)]
-pub extern "C" fn uno_type_is_assignable(_base_type_id: u32, _derived_type_id: u32) -> i32 {
-    not_yet()
+pub extern "C" fn uno_type_is_assignable(base_type_id: u32, derived_type_id: u32) -> i32 {
+    guard(|| {
+        let (base, derived) = (TypeIndex(base_type_id), TypeIndex(derived_type_id));
+        if type_info(base).is_none() || type_info(derived).is_none() {
+            return fail(UNO_ERR_UNKNOWN_TYPE, "unknown type id");
+        }
+        i32::from(is_assignable_from(base, derived))
+    })
 }
 
-/// Loads XAML text.
+/// Loads XAML text through the core loader (`XamlReader.Load`) and returns a handle to the root
+/// object. Host types registered on this thread resolve by element name and `{x:Type}`
+/// (`xmlns:p="using:Namespace"`). Malformed XAML returns `UNO_ERR_XAML_PARSE` with
+/// `uno_last_error` holding `file:line:column: message` (`file` is the base URI, or `<string>`
+/// when `base_uri_len` is 0).
 ///
 /// # Safety
-/// The strings must be valid for reads of their lengths; `out_handle` for one `u64` write.
+/// `text_ptr`/`base_uri_ptr` must be valid for reads of their lengths (null only with a zero
+/// length); `out_handle` must be valid for one `u64` write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_xaml_load(
-    _text_ptr: *const u8,
-    _text_len: usize,
-    _base_uri_ptr: *const u8,
-    _base_uri_len: usize,
-    _out_handle: *mut u64,
+    text_ptr: *const u8,
+    text_len: usize,
+    base_uri_ptr: *const u8,
+    base_uri_len: usize,
+    out_handle: *mut u64,
 ) -> i32 {
-    not_yet()
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            if out_handle.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_handle"));
+            }
+            let text = read_utf8(text_ptr, text_len)?;
+            let base_uri = read_utf8(base_uri_ptr, base_uri_len)?;
+            let base_uri = (!base_uri.is_empty()).then_some(base_uri.as_str());
+            let root = uno_xaml::loader::XamlReader::load(&text, base_uri)
+                .map_err(|error| fail(UNO_ERR_XAML_PARSE, error.to_string()))?;
+            let handle = handles::insert(HandleObject::DependencyObject(root));
+            // SAFETY: non-null checked above; the caller guarantees one u64 write.
+            unsafe { *out_handle = handle };
+            Ok(())
+        };
+        finish(run())
+    })
 }
 
-/// Stores per-instance host state.
+thread_local! {
+    /// The hidden `Foreign` property on `DependencyObject` that carries per-instance host state.
+    static FOREIGN_STATE: Cell<Option<PropertyIndex>> = const { Cell::new(None) };
+}
+
+fn foreign_state_property() -> Result<PropertyIndex, i32> {
+    if let Some(property) = FOREIGN_STATE.with(Cell::get) {
+        return Ok(property);
+    }
+    let property = DependencyProperty::register(
+        TypeIndex(uno_meta::tables::TYPE_DEPENDENCYOBJECT),
+        "Uno.ForeignState",
+        uno_meta::tables::VALUE_KIND_FOREIGN,
+        PropertyMetadata::default(),
+        0,
+    )
+    .map_err(map_property_error)?;
+    FOREIGN_STATE.with(|cell| cell.set(Some(property)));
+    Ok(property)
+}
+
+/// Stores per-instance host state on the object named by `handle`: `release(ud)` runs exactly
+/// once, when the state is replaced or the object is destroyed (on the UI thread). A host class
+/// uses it to map a core object back to its own instance.
 #[unsafe(no_mangle)]
 pub extern "C" fn uno_set_foreign_state(
-    _handle: u64,
-    _ud: *mut c_void,
-    _release: Option<extern "C" fn(*mut c_void)>,
+    handle: u64,
+    ud: *mut c_void,
+    release: Option<extern "C" fn(*mut c_void)>,
 ) -> i32 {
-    not_yet()
+    with_object(handle, |object| {
+        let Some(release) = release else {
+            return Err(fail(UNO_ERR_NULL_POINTER, "null foreign release callback"));
+        };
+        let property = foreign_state_property()?;
+        let value = Value::Foreign(Rc::new(ForeignRef::new(ud, release)));
+        object.set_value(property, value).map_err(map_property_error)
+    })
 }
 
-/// Reads per-instance host state.
+/// Reads the per-instance host state stored with `uno_set_foreign_state` (null when none).
 ///
 /// # Safety
 /// `out_ud` must be valid for one pointer write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn uno_get_foreign_state(_handle: u64, _out_ud: *mut *mut c_void) -> i32 {
-    not_yet()
+pub unsafe extern "C" fn uno_get_foreign_state(handle: u64, out_ud: *mut *mut c_void) -> i32 {
+    with_object(handle, |object| {
+        if out_ud.is_null() {
+            return Err(fail(UNO_ERR_NULL_POINTER, "null out_ud"));
+        }
+        let ud = match object.get_value(foreign_state_property()?) {
+            Value::Foreign(foreign) => foreign.ud(),
+            _ => std::ptr::null_mut(),
+        };
+        // SAFETY: non-null checked above; the caller guarantees one pointer write.
+        unsafe { *out_ud = ud };
+        Ok(())
+    })
 }
 
-/// Subscribes to an event.
+/// Tags event-subscription tokens so `release_entry` can tell them from property tokens.
+const EVENT_TOKEN_BIT: u64 = 1 << 63;
+
+struct EventSubscription {
+    id: u64,
+    core_token: HandlerToken,
+    handle: u64,
+    event: u32,
+    cb: extern "C" fn(*mut c_void, u64, u32),
+    ctx: *mut c_void,
+    release: Option<extern "C" fn(*mut c_void)>,
+}
+
+thread_local! {
+    static EVENT_SUBSCRIPTIONS: RefCell<Vec<EventSubscription>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The type that declares `event_id` and whether the event bubbles.
+fn event_owner(event_id: u32) -> Option<(TypeIndex, bool)> {
+    TYPES.iter().find_map(|ty| {
+        ty.events
+            .iter()
+            .find(|event| event.id == event_id)
+            .map(|event| (TypeIndex(ty.id), event.routed))
+    })
+}
+
+fn check_event_on_type(object: &DependencyObject, event_id: u32) -> Result<bool, i32> {
+    let (owner, routed) =
+        event_owner(event_id).ok_or_else(|| fail(UNO_ERR_INVALID_ARGUMENT, "unknown event id"))?;
+    if !is_assignable_from(owner, object.type_index()) {
+        return Err(fail(UNO_ERR_INVALID_ARGUMENT, "event is not declared on this type"));
+    }
+    Ok(routed)
+}
+
+extern "C" fn event_trampoline(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let id = ctx as usize as u64;
+    let data = EVENT_SUBSCRIPTIONS.with(|subs| {
+        subs.borrow()
+            .iter()
+            .find(|sub| sub.id == id)
+            .map(|sub| (sub.cb, sub.ctx, sub.handle, sub.event))
+    });
+    if let Some((cb, user_ctx, handle, event)) = data {
+        cb(user_ctx, handle, event);
+    }
+}
+
+/// The core's release for a handler registration: runs once when the handler is removed or
+/// its element is freed, and forwards to the host's release.
+extern "C" fn event_release_trampoline(ctx: *mut c_void) {
+    let id = ctx as usize as u64;
+    let removed = EVENT_SUBSCRIPTIONS.with(|subs| {
+        let mut subs = subs.borrow_mut();
+        let position = subs.iter().position(|sub| sub.id == id)?;
+        Some(subs.remove(position))
+    });
+    if let Some(EventSubscription { handle, id, release, ctx, .. }) = removed {
+        handles::remove_token(handle, id | EVENT_TOKEN_BIT);
+        if let Some(release) = release {
+            release(ctx);
+        }
+    }
+}
+
+/// Removes the event subscription `token` from `object` (its release runs once).
+fn remove_event_subscription(object: &DependencyObject, token: u64) -> bool {
+    let id = token & !EVENT_TOKEN_BIT;
+    let core = EVENT_SUBSCRIPTIONS.with(|subs| {
+        subs.borrow().iter().find(|sub| sub.id == id).map(|sub| sub.core_token)
+    });
+    match core {
+        Some(core) => uno_element::UIElement::remove_handler(object, core),
+        None => false,
+    }
+}
+
+/// Subscribes `cb(ctx, handle, event_id)` to event `event_id` (`UNO_EVENT_*`) on `handle`; the
+/// event must be declared on the object's type chain. `release`, when non-null, is called with
+/// `ctx` once when the subscription is removed or the handle is released. Writes a token for
+/// `uno_unsubscribe_event`.
 ///
 /// # Safety
-/// `out_token` must be valid for one `u64` write.
+/// `ctx` must stay valid until the subscription is removed; `out_token` must be valid for one
+/// `u64` write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uno_subscribe_event(
-    _handle: u64,
-    _event_id: u32,
-    _cb: Option<extern "C" fn(*mut c_void, u64, u32)>,
-    _ctx: *mut c_void,
-    _release: Option<extern "C" fn(*mut c_void)>,
-    _out_token: *mut u64,
+    handle: u64,
+    event_id: u32,
+    cb: Option<extern "C" fn(*mut c_void, u64, u32)>,
+    ctx: *mut c_void,
+    release: Option<extern "C" fn(*mut c_void)>,
+    out_token: *mut u64,
 ) -> i32 {
-    not_yet()
+    with_object(handle, |object| {
+        if out_token.is_null() {
+            return Err(fail(UNO_ERR_NULL_POINTER, "null out_token"));
+        }
+        let Some(cb) = cb else {
+            return Err(fail(UNO_ERR_NULL_POINTER, "null event callback"));
+        };
+        check_event_on_type(object, event_id)?;
+        let id = NEXT_SUBSCRIPTION_ID.with(|cell| {
+            let id = cell.get();
+            cell.set(id.wrapping_add(1));
+            id
+        });
+        // Registered before the core can call back, so the trampolines always find it.
+        EVENT_SUBSCRIPTIONS.with(|subs| {
+            subs.borrow_mut().push(EventSubscription {
+                id,
+                core_token: HandlerToken(0),
+                handle,
+                event: event_id,
+                cb,
+                ctx,
+                release,
+            })
+        });
+        let core_token = uno_element::UIElement::add_handler(
+            object,
+            EventIndex(event_id),
+            event_trampoline,
+            id as usize as *mut c_void,
+            Some(event_release_trampoline),
+            false,
+        );
+        EVENT_SUBSCRIPTIONS.with(|subs| {
+            if let Some(sub) = subs.borrow_mut().iter_mut().find(|sub| sub.id == id) {
+                sub.core_token = core_token;
+            }
+        });
+        let token = id | EVENT_TOKEN_BIT;
+        handles::push_token(handle, token);
+        // SAFETY: non-null checked above; the caller guarantees one u64 write.
+        unsafe { *out_token = token };
+        Ok(())
+    })
 }
 
-/// Removes an event subscription.
+/// Removes an event subscription made with `uno_subscribe_event` on `handle`; its release runs
+/// once. An unknown token is `UNO_ERR_INVALID_ARGUMENT`.
 #[unsafe(no_mangle)]
-pub extern "C" fn uno_unsubscribe_event(_handle: u64, _token: u64) -> i32 {
-    not_yet()
+pub extern "C" fn uno_unsubscribe_event(handle: u64, token: u64) -> i32 {
+    with_object(handle, |object| {
+        let id = token & !EVENT_TOKEN_BIT;
+        let owned = token & EVENT_TOKEN_BIT != 0
+            && EVENT_SUBSCRIPTIONS.with(|subs| {
+                subs.borrow().iter().any(|sub| sub.id == id && sub.handle == handle)
+            });
+        if !owned || !remove_event_subscription(object, token) {
+            return Err(fail(UNO_ERR_INVALID_ARGUMENT, "unknown event subscription token"));
+        }
+        Ok(())
+    })
 }
 
-/// Raises an event on an object.
+/// Raises event `event_id` (`UNO_EVENT_*`) on `handle` through the core event manager, with a
+/// plain `RoutedEventArgs` whose `OriginalSource` is the object: a bubbling event routes up the
+/// parent chain, a direct event runs the object's own handlers. The event must be declared on
+/// the object's type chain (`UNO_ERR_INVALID_ARGUMENT` otherwise).
 #[unsafe(no_mangle)]
-pub extern "C" fn uno_raise_event(_handle: u64, _event_id: u32) -> i32 {
-    not_yet()
+pub extern "C" fn uno_raise_event(handle: u64, event_id: u32) -> i32 {
+    with_object(handle, |object| {
+        let routed = check_event_on_type(object, event_id)?;
+        let mut args = RoutedEventArgs::new();
+        args.set_original_source(Some(object.clone()));
+        if routed {
+            uno_element::event_manager::raise_routed_event(object, EventIndex(event_id), &mut args);
+        } else {
+            uno_props::events::raise_direct_event(object, EventIndex(event_id), &mut args);
+        }
+        Ok(())
+    })
 }
 
-/// Launches an Application subclass instance.
+/// Launches the `Application` subclass instance `handle` (D-05): installs the core `Window`
+/// factory, then `Application::start_with_object` makes it `Application.Current`, creates the
+/// app's `Window` and runs its `UNO_SLOT_ON_LAUNCHED` callback. This is the launch path Rust
+/// apps and the Win32 host use. A handle that is not an `Application` is
+/// `UNO_ERR_TYPE_MISMATCH`.
 #[unsafe(no_mangle)]
-pub extern "C" fn uno_application_start(_handle: u64) -> i32 {
-    not_yet()
+pub extern "C" fn uno_application_start(handle: u64) -> i32 {
+    with_object(handle, |object| {
+        uno_element::window::install_window_factory();
+        uno_styling::application::Application::start_with_object(object.clone()).map_err(|error| {
+            match error {
+                uno_styling::application::ApplicationError::NotApplication => {
+                    fail(UNO_ERR_TYPE_MISMATCH, error.to_string())
+                }
+                uno_styling::application::ApplicationError::NoWindowFactory => {
+                    fail(UNO_ERR_NOT_INITIALIZED, error.to_string())
+                }
+            }
+        })
+    })
 }
 
-/// Wraps a foreign view-model.
+/// Wraps a foreign view-model (four callbacks over `ctx`) as a `{Binding}` source and writes a
+/// handle to it; attach it with `uno_set_object(element, UNO_PROP_FRAMEWORKELEMENT_DATACONTEXT,
+/// handle)` or use it as a binding `Source`. Callback shapes: `get_value(ctx, name_ptr,
+/// name_len, out_kind, out_f64, out_ptr, out_len) -> int32_t` (0 when found; a string written to
+/// `out_ptr`/`out_len` stays valid until the next call on `ctx`), `set_value(ctx, name_ptr,
+/// name_len, kind, f64_value, ptr, len) -> int32_t` (0 on success), `subscribe(ctx, name_ptr,
+/// name_len, cb, cb_ctx) -> uint64_t` (call `cb(cb_ctx)` on every change of `name`) and
+/// `unsubscribe(ctx, name_ptr, name_len, token)`. Kinds are `UNO_VALUE_KIND_*` (`F64`, `I32`,
+/// `BOOL`, `STRING`) or 0 for null. `release(ctx)` runs once, when the last core reference goes;
+/// on failure the core takes no ownership and does not call it.
 ///
 /// # Safety
-/// `out_handle` must be valid for one `u64` write.
+/// `ctx` must stay valid until `release` runs; `out_handle` must be valid for one `u64` write.
 #[unsafe(no_mangle)]
+#[allow(clippy::type_complexity)]
 pub unsafe extern "C" fn uno_create_foreign_bindable(
-    _get_value: Option<crate::foreign_bindable::GetValueFn>,
-    _set_value: Option<crate::foreign_bindable::SetValueFn>,
-    _subscribe: Option<crate::foreign_bindable::SubscribeFn>,
-    _unsubscribe: Option<crate::foreign_bindable::UnsubscribeFn>,
-    _ctx: *mut c_void,
-    _release: Option<extern "C" fn(*mut c_void)>,
-    _out_handle: *mut u64,
+    get_value: Option<
+        extern "C" fn(*mut c_void, *const u8, usize, *mut i32, *mut f64, *mut *const u8, *mut usize) -> i32,
+    >,
+    set_value: Option<extern "C" fn(*mut c_void, *const u8, usize, i32, f64, *const u8, usize) -> i32>,
+    subscribe: Option<
+        extern "C" fn(*mut c_void, *const u8, usize, extern "C" fn(*mut c_void), *mut c_void) -> u64,
+    >,
+    unsubscribe: Option<extern "C" fn(*mut c_void, *const u8, usize, u64)>,
+    ctx: *mut c_void,
+    release: Option<extern "C" fn(*mut c_void)>,
+    out_handle: *mut u64,
 ) -> i32 {
-    not_yet()
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            if out_handle.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_handle"));
+            }
+            let (Some(get_value), Some(set_value), Some(subscribe), Some(unsubscribe)) =
+                (get_value, set_value, subscribe, unsubscribe)
+            else {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null view-model callback"));
+            };
+            let source = ForeignBindable {
+                get_value,
+                set_value,
+                subscribe,
+                unsubscribe,
+                ctx,
+                release,
+            }
+            .into_source();
+            let wrapper = uno_binding::ExternalObjectReference::wrap(source);
+            let handle = handles::insert(HandleObject::DependencyObject(wrapper));
+            // SAFETY: non-null checked above; the caller guarantees one u64 write.
+            unsafe { *out_handle = handle };
+            Ok(())
+        };
+        finish(run())
+    })
 }

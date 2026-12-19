@@ -323,6 +323,11 @@
 #define UNO_ERR_NOT_SUPPORTED -13
 
 /**
+ * XAML text did not load; `uno_last_error` holds `file:line:column: message`.
+ */
+#define UNO_ERR_XAML_PARSE -14
+
+/**
  * First ID of the runtime-allocated type and property ranges (`uno_meta::DYNAMIC_BASE`).
  */
 #define UNO_DYNAMIC_BASE 1073741824
@@ -947,6 +952,167 @@ int32_t uno_class_set_callback(uint32_t type_id,
                                uint32_t slot_id,
                                void (*callback)(void),
                                void *ctx);
+
+/**
+ * Writes the type ID of the object named by `handle` (a dynamic ID for a host class).
+ *
+ * # Safety
+ * `out_type_id` must be valid for one `u32` write.
+ */
+int32_t uno_object_type(uint64_t handle, uint32_t *out_type_id);
+
+/**
+ * Registers a metadata-only host type `name` derived from `base_type_id` (ABI-04) and writes
+ * its ID. It has no class callbacks (use `uno_register_class` for those): it activates through
+ * its nearest base with an implementation. A name already used by a static or registered type
+ * is refused (`UNO_ERR_INVALID_ARGUMENT`).
+ *
+ * # Safety
+ * `name_ptr` must be valid for reads of `name_len` bytes; `out_type_id` for one `u32` write.
+ */
+int32_t uno_register_type(uint32_t base_type_id,
+                          const uint8_t *name_ptr,
+                          size_t name_len,
+                          uint32_t *out_type_id);
+
+/**
+ * Resolves a type by its full name (a static type, or a host type registered on this thread)
+ * and writes its ID; `UNO_ERR_UNKNOWN_TYPE` when there is none.
+ *
+ * # Safety
+ * `name_ptr` must be valid for reads of `name_len` bytes; `out_type_id` for one `u32` write.
+ */
+int32_t uno_type_by_name(const uint8_t *name_ptr, size_t name_len, uint32_t *out_type_id);
+
+/**
+ * Resolves property `name` on `type_id` or its bases and writes the declaring property's ID;
+ * `UNO_ERR_UNKNOWN_TYPE` for an unknown type, `UNO_ERR_UNKNOWN_PROPERTY` when no such
+ * property exists.
+ *
+ * # Safety
+ * `name_ptr` must be valid for reads of `name_len` bytes; `out_prop_id` for one `u32` write.
+ */
+int32_t uno_property_by_name(uint32_t type_id,
+                             const uint8_t *name_ptr,
+                             size_t name_len,
+                             uint32_t *out_prop_id);
+
+/**
+ * `1` when a value of `derived_type_id` is assignable to `base_type_id` (equal, or `base` is on
+ * `derived`'s base chain), `0` when not, or `UNO_ERR_UNKNOWN_TYPE` for an unknown type.
+ */
+int32_t uno_type_is_assignable(uint32_t base_type_id, uint32_t derived_type_id);
+
+/**
+ * Loads XAML text through the core loader (`XamlReader.Load`) and returns a handle to the root
+ * object. Host types registered on this thread resolve by element name and `{x:Type}`
+ * (`xmlns:p="using:Namespace"`). Malformed XAML returns `UNO_ERR_XAML_PARSE` with
+ * `uno_last_error` holding `file:line:column: message` (`file` is the base URI, or `<string>`
+ * when `base_uri_len` is 0).
+ *
+ * # Safety
+ * `text_ptr`/`base_uri_ptr` must be valid for reads of their lengths (null only with a zero
+ * length); `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_xaml_load(const uint8_t *text_ptr,
+                      size_t text_len,
+                      const uint8_t *base_uri_ptr,
+                      size_t base_uri_len,
+                      uint64_t *out_handle);
+
+/**
+ * Stores per-instance host state on the object named by `handle`: `release(ud)` runs exactly
+ * once, when the state is replaced or the object is destroyed (on the UI thread). A host class
+ * uses it to map a core object back to its own instance.
+ */
+int32_t uno_set_foreign_state(uint64_t handle, void *ud, void (*release)(void*));
+
+/**
+ * Reads the per-instance host state stored with `uno_set_foreign_state` (null when none).
+ *
+ * # Safety
+ * `out_ud` must be valid for one pointer write.
+ */
+int32_t uno_get_foreign_state(uint64_t handle, void **out_ud);
+
+/**
+ * Subscribes `cb(ctx, handle, event_id)` to event `event_id` (`UNO_EVENT_*`) on `handle`; the
+ * event must be declared on the object's type chain. `release`, when non-null, is called with
+ * `ctx` once when the subscription is removed or the handle is released. Writes a token for
+ * `uno_unsubscribe_event`.
+ *
+ * # Safety
+ * `ctx` must stay valid until the subscription is removed; `out_token` must be valid for one
+ * `u64` write.
+ */
+int32_t uno_subscribe_event(uint64_t handle,
+                            uint32_t event_id,
+                            void (*cb)(void*, uint64_t, uint32_t),
+                            void *ctx,
+                            void (*release)(void*),
+                            uint64_t *out_token);
+
+/**
+ * Removes an event subscription made with `uno_subscribe_event` on `handle`; its release runs
+ * once. An unknown token is `UNO_ERR_INVALID_ARGUMENT`.
+ */
+int32_t uno_unsubscribe_event(uint64_t handle, uint64_t token);
+
+/**
+ * Raises event `event_id` (`UNO_EVENT_*`) on `handle` through the core event manager, with a
+ * plain `RoutedEventArgs` whose `OriginalSource` is the object: a bubbling event routes up the
+ * parent chain, a direct event runs the object's own handlers. The event must be declared on
+ * the object's type chain (`UNO_ERR_INVALID_ARGUMENT` otherwise).
+ */
+int32_t uno_raise_event(uint64_t handle, uint32_t event_id);
+
+/**
+ * Launches the `Application` subclass instance `handle` (D-05): installs the core `Window`
+ * factory, then `Application::start_with_object` makes it `Application.Current`, creates the
+ * app's `Window` and runs its `UNO_SLOT_ON_LAUNCHED` callback. This is the launch path Rust
+ * apps and the Win32 host use. A handle that is not an `Application` is
+ * `UNO_ERR_TYPE_MISMATCH`.
+ */
+int32_t uno_application_start(uint64_t handle);
+
+/**
+ * Wraps a foreign view-model (four callbacks over `ctx`) as a `{Binding}` source and writes a
+ * handle to it; attach it with `uno_set_object(element, UNO_PROP_FRAMEWORKELEMENT_DATACONTEXT,
+ * handle)` or use it as a binding `Source`. Callback shapes: `get_value(ctx, name_ptr,
+ * name_len, out_kind, out_f64, out_ptr, out_len) -> int32_t` (0 when found; a string written to
+ * `out_ptr`/`out_len` stays valid until the next call on `ctx`), `set_value(ctx, name_ptr,
+ * name_len, kind, f64_value, ptr, len) -> int32_t` (0 on success), `subscribe(ctx, name_ptr,
+ * name_len, cb, cb_ctx) -> uint64_t` (call `cb(cb_ctx)` on every change of `name`) and
+ * `unsubscribe(ctx, name_ptr, name_len, token)`. Kinds are `UNO_VALUE_KIND_*` (`F64`, `I32`,
+ * `BOOL`, `STRING`) or 0 for null. `release(ctx)` runs once, when the last core reference goes;
+ * on failure the core takes no ownership and does not call it.
+ *
+ * # Safety
+ * `ctx` must stay valid until `release` runs; `out_handle` must be valid for one `u64` write.
+ */
+int32_t uno_create_foreign_bindable(int32_t (*get_value)(void*,
+                                                         const uint8_t*,
+                                                         size_t,
+                                                         int32_t*,
+                                                         double*,
+                                                         const uint8_t**,
+                                                         size_t*),
+                                    int32_t (*set_value)(void*,
+                                                         const uint8_t*,
+                                                         size_t,
+                                                         int32_t,
+                                                         double,
+                                                         const uint8_t*,
+                                                         size_t),
+                                    uint64_t (*subscribe)(void*,
+                                                          const uint8_t*,
+                                                          size_t,
+                                                          void(*)(void*),
+                                                          void*),
+                                    void (*unsubscribe)(void*, const uint8_t*, size_t, uint64_t),
+                                    void *ctx,
+                                    void (*release)(void*),
+                                    uint64_t *out_handle);
 
 /**
  * Installs the calling thread's host services table; a null pointer clears it.
