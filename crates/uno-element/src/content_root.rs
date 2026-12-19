@@ -402,6 +402,8 @@ impl ContentRoot {
             register_root(root, &self.state);
             // A content root is a theme root: a provider/app theme flip walks it (D-02).
             uno_styling::framework_theming::register_theme_root(root);
+            // ... and a text-scale change re-measures its text (A11Y-02).
+            uno_text::install_text_scale_changed_handler(crate::text_block::on_text_scale_changed);
             live_tree::enter(root);
         }
         request_raise_loaded_on_next_tick()

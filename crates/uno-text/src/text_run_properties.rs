@@ -26,6 +26,9 @@ pub const CHARACTER_SPACING_SCALE: f32 = 1000.0;
 thread_local! {
     /// The UI thread's OS text scale (`CoreServices.Instance.FontScale`, `UpdateFontScale`).
     static TEXT_SCALE_FACTOR: Cell<f32> = const { Cell::new(1.0) };
+    /// The element layer's text-scale invalidation walk (installed from above: `uno-element`
+    /// depends on this crate, so it is a plain function pointer, not a direct call).
+    static TEXT_SCALE_CHANGED: Cell<Option<fn()>> = const { Cell::new(None) };
 }
 
 /// The current text scale factor (default `1.0`, no scaling).
@@ -35,9 +38,28 @@ pub fn text_scale_factor() -> f32 {
 
 /// Sets the OS text scale factor (`CoreServices.Instance.UpdateFontScale`). Non-finite or
 /// non-positive values are ignored; values below `1.0` do not shrink text (`scale_font_size`).
+/// A change runs [`notify_text_scale_changed`] so live text re-lays out at the new factor.
 pub fn set_text_scale_factor(scale: f32) {
-    if scale.is_finite() && scale > 0.0 {
-        TEXT_SCALE_FACTOR.with(|cell| cell.set(scale));
+    if !(scale.is_finite() && scale > 0.0) {
+        return;
+    }
+    let previous = TEXT_SCALE_FACTOR.with(|cell| cell.replace(scale));
+    if previous != scale {
+        notify_text_scale_changed();
+    }
+}
+
+/// Installs the handler [`notify_text_scale_changed`] calls (the element layer's walk over the
+/// live roots that invalidates text measure).
+pub fn install_text_scale_changed_handler(handler: fn()) {
+    TEXT_SCALE_CHANGED.with(|slot| slot.set(Some(handler)));
+}
+
+/// Announces a text scale change (WinUI `CCoreServices::UpdateFontScale` dirtying text): runs
+/// the installed handler, if any. No borrow is held while it runs.
+pub fn notify_text_scale_changed() {
+    if let Some(handler) = TEXT_SCALE_CHANGED.with(Cell::get) {
+        handler();
     }
 }
 
@@ -207,5 +229,35 @@ impl Default for TextParagraphProperties {
             alignment_includes_trailing_whitespace: false,
             default_foreground: 0xFF00_0000,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        static CALLS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    fn count() {
+        CALLS.with(|calls| calls.set(calls.get() + 1));
+    }
+
+    #[test]
+    fn scale_changes_notify_once_and_invalid_values_are_ignored() {
+        install_text_scale_changed_handler(count);
+        set_text_scale_factor(1.0);
+        CALLS.with(|calls| calls.set(0));
+
+        set_text_scale_factor(1.5);
+        assert_eq!(CALLS.with(Cell::get), 1, "a change notifies");
+        set_text_scale_factor(1.5);
+        assert_eq!(CALLS.with(Cell::get), 1, "the same value does not");
+        for invalid in [f32::NAN, f32::INFINITY, 0.0, -2.0] {
+            set_text_scale_factor(invalid);
+        }
+        assert_eq!(CALLS.with(Cell::get), 1, "invalid values are ignored");
+        assert_eq!(text_scale_factor(), 1.5);
     }
 }

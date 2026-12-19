@@ -252,6 +252,20 @@ extern "C" fn complete_package_loads(_ctx: *mut std::ffi::c_void) {
     }
 }
 
+/// Applies OS-style system settings and the text scale through the one path every host and the
+/// catalog settings page use (D-04, A11Y-02): installs `settings` as the thread's provider,
+/// notifies the core (HighContrast dictionaries are updated in place, live `ThemeResource`
+/// references re-resolve), then sets the text scale, which re-measures live text when it
+/// changes. The Win32 host calls this on `WM_SETTINGCHANGE` with what it read from the OS.
+pub fn apply_system_settings(
+    settings: Arc<dyn uno_styling::SystemSettingsProvider>,
+    text_scale: f32,
+) {
+    uno_styling::install_system_settings(settings);
+    uno_styling::notify_system_settings_changed();
+    uno_text::set_text_scale_factor(text_scale);
+}
+
 /// Installs the package-root asset loader on this thread, rooted at `root` (canonicalized). Loads
 /// complete through the thread's `DispatcherQueue` on its next pump (shared with the Win32 host).
 pub fn install_package_loader(root: &Path) -> Result<(), HostError> {
