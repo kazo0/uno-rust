@@ -9,14 +9,15 @@
 //! `PrepareContainerViaItemsHost` (`:400-445`) without the ContainerContentChanging setup,
 //! `RecycleContainerImpl`/`TryRecycleContainerImpl` (`:721-750`), `RecycleLinkedContainer`
 //! (`:752-832`), `RecycleAllContainersImpl` (`:834-853`), `LinkContainerToItem` (`:930-944`)
-//! and `UnlinkContainerFromItem` (`:958-980`).
+//! and `UnlinkContainerFromItem` (`:958-980`). Ported in 07-41: `FindRecyclingCandidateImpl`
+//! without a recycling context (`:2301-2372`).
 //!
 //! Not ported yet: `ChoosingItemContainer`, `ContainerContentChanging` and the
 //! recycling-context selection (`:204-318`, `:421-428`) are ListViewBase features (08-04,
 //! `tracking/deviations/07-26-mcbp-listview-only-files.md`); `ReloadUnloadedElements`,
 //! the focused-container bookkeeping, `RefreshImpl`, the collection-change handlers
-//! (`OnItemAdded`/`OnItemRemoved`/`OnCollectionReset`, `:1008-2300`) and the recycle-queue
-//! search (`FindRecyclingCandidateImpl` `:2301-2420`) land with 07-27; header generation
+//! (`OnItemAdded`/`OnItemRemoved`/`OnCollectionReset`, `:1008-2300`) and the queue length
+//! (`GetQueueLengthImpl` `:2374-2420`) land with 07-27; header generation
 //! (`GenerateHeaderAtGroupIndexImpl` `:474-617`, `PrepareHeaderViaItemsHost`, `RecycleHeaderImpl`)
 //! lands with grouping in 08-04.
 
@@ -184,6 +185,14 @@ pub(crate) fn recycle_all_containers(panel: &Strong<DependencyObject>) {
     for container in containers {
         recycle_container(panel, &container);
     }
+}
+
+/// `FindRecyclingCandidateImpl` (`:2301-2372`) without a recycling context: whether the recycle
+/// queue holds a live container. No container is ever rejected by the app until
+/// `ChoosingItemContainer` lands (08-04).
+pub(crate) fn find_recycling_candidate(panel: &DependencyObject, _index: i32) -> bool {
+    with_state(panel, |state| state.recycle_queue.iter().any(|candidate| candidate.upgrade().is_some()))
+        .unwrap_or(false)
 }
 
 /// `LinkContainerToItem` (`:930-944`).

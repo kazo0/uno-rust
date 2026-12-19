@@ -21,7 +21,9 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED, PROP_ITEMSSTACKPANEL_CACHELENGTH,
     PROP_ITEMSSTACKPANEL_GROUPHEADERPLACEMENT, PROP_ITEMSSTACKPANEL_GROUPPADDING,
-    PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, PROP_ITEMSSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
+    PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, PROP_ITEMSSTACKPANEL_ORIENTATION,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+    PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, TYPE_SCROLLVIEWER,
 };
 use uno_element::virtualization::layout_strategy_base::Orientation;
 use uno_props::{DependencyObject, PropertyError, StructValue, Value};
@@ -207,6 +209,100 @@ fn container_touching_the_window_edge_is_realized_but_not_visible() {
     assert_eq!(ItemsStackPanel::first_cache_index(&panel), 0);
 }
 
+/// The item indices of the panel's valid (realized) containers, in valid order.
+fn realized_indices(control: &DependencyObject, panel: &DependencyObject) -> Vec<i32> {
+    let first = ModernCollectionBasePanel::first_realized_index(panel);
+    let count = ModernCollectionBasePanel::realized_container_count(panel);
+    (first..first + count)
+        .filter(|index| ItemsControl::container_from_index(control, *index as u32).is_some())
+        .collect()
+}
+
+/// Tracer (07-41 Task 1): scrolling 3,000 px in 300 px steps moves the realization window
+/// (`OnScrollViewChanged` -> `DetectAndHandleDisconnectedView`/`Generate`/`RemoveMeasureLeftOvers`
+/// at 14364e6c). With `CacheLength` 0, every step realizes exactly the items intersecting the
+/// viewport: the 10 visible ones plus the two touching its edges (`ShouldContinueFillingUpSpace`
+/// compares with `>=` forward and `<=` backward, and `RectUtil::AreDisjoint` keeps a container
+/// whose edge touches the window). The visible/cache indices follow, containers leaving the
+/// window are unlinked and reused through the recycle queue (`EnsureRecycleContainerCandidate`),
+/// and the live container count stays bounded (T-07-44).
+#[test]
+fn tracer_scrolling_moves_the_realisation_window() {
+    let (root, sv, control, panel) = stack_panel_in_scroll_viewer(1000, 0.0);
+    for step in 1..=10 {
+        let offset = f64::from(step) * 300.0;
+        ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), offset, "step {step}");
+
+        let first = step * 10;
+        let expected: Vec<i32> = (first - 1..=first + 10).collect();
+        assert_eq!(realized_indices(&control, &panel), expected, "step {step}: realized = visible window");
+        assert_eq!(ModernCollectionBasePanel::realized_container_count(&panel), 12, "step {step}");
+        assert_eq!(ItemsStackPanel::first_visible_index(&panel), first, "step {step}");
+        assert_eq!(ItemsStackPanel::last_visible_index(&panel), first + 9, "step {step}");
+        assert_eq!(ItemsStackPanel::first_cache_index(&panel), first - 1, "step {step}");
+        assert_eq!(ItemsStackPanel::last_cache_index(&panel), first + 10, "step {step}");
+        assert!(ItemsControl::container_from_index(&control, (first - 2) as u32).is_none());
+        assert!(ItemsControl::container_from_index(&control, (first + 11) as u32).is_none());
+
+        let container = ItemsControl::container_from_index(&control, first as u32).expect("first visible");
+        assert_eq!(ContentPresenter::content(&container), text(&format!("item {first}")));
+        assert_eq!(
+            UIElement::layout_slot(&container).map(|slot| slot.y),
+            Some(offset as f32),
+            "step {step}: item {first} stacks at {first} x 30"
+        );
+        // Recycled containers are reused before any new one is created: the live children are
+        // the realized window plus the strategy's special item 0, pinned in the garbage
+        // section (`MeasureSpecialElements`).
+        assert_eq!(children_count(&panel), 13, "step {step}: no container leaks");
+    }
+}
+
+/// `CorrectForEstimationErrors`: items 0..100 are 60 px and the rest 30 px, so the window a
+/// far jump anchors on is estimated from the wrong average. Jumping back to the top re-anchors
+/// on an estimate; whatever it guessed, item 0 ends up exactly at the start of the panel and
+/// the ScrollViewer is handed the coerced window, so the top of the list is reachable.
+#[test]
+fn estimation_errors_are_corrected_so_item_zero_starts_the_panel() {
+    let panel = ItemsStackPanel::create();
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = ItemsControl::create();
+    let items = ItemsControl::items(&control);
+    for index in 0..1000 {
+        // An own-container item with its own height.
+        let item = Border::create();
+        set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, if index < 100 { 60.0 } else { ITEM_HEIGHT });
+        ItemCollection::append(&items, Value::Object(item));
+    }
+    ItemsControl::set_items_panel(
+        &control,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::with_context(
+            the_prepared,
+            Rc::new(panel.clone()),
+        ))),
+    )
+    .expect("ItemsPanel");
+    let sv = scroll_viewer(200.0, 300.0, &control);
+    let root = load(&sv);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 4, "five 60 px items fill 300 px");
+
+    ScrollViewer::change_view_with_animation(&sv, None, Some(30_000.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert!(ItemsStackPanel::first_visible_index(&panel) > 100, "a disconnected jump re-anchors far down");
+
+    ScrollViewer::change_view_with_animation(&sv, None, Some(0.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 0);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 4);
+    let first = ItemsControl::container_from_index(&control, 0).expect("item 0 realized");
+    assert_eq!(UIElement::layout_slot(&first).map(|slot| slot.y), Some(0.0), "item 0 starts the panel");
+    let fifth = ItemsControl::container_from_index(&control, 4).expect("item 4 realized");
+    assert_eq!(UIElement::layout_slot(&fifth).map(|slot| slot.y), Some(240.0));
+}
+
 /// `<DataTemplate><TextBlock Width="40" Height="30"/></DataTemplate>`.
 fn sized_item_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let block = TextBlock::create();
@@ -336,4 +432,81 @@ fn group_properties_store_and_read_back() {
     let (_, y1) = slot_of(&control, 1);
     assert_eq!(x0, 10.0, "the padding's left edge offsets the non-virtualizing axis");
     assert_eq!(y1 - y0, 30.0);
+}
+
+/// `IItemContainerMapping` on the panel: for every realized container, `IndexFromContainer`
+/// and `ContainerFromIndex` agree (`Interface_IndexFromElement`/`Interface_ElementFromDataIndex`);
+/// unrealized indices have no container, and a recycled container answers -1. The paginated
+/// panel queries (`GetLastItemIndexInViewport`, `GetItemsPerPage`) read the same window.
+#[test]
+fn index_from_container_and_container_from_index_agree() {
+    let (root, sv, control, panel) = stack_panel_in_scroll_viewer(1000, 0.0);
+    let recycled = ItemsControl::container_from_index(&control, 3).expect("item 3 realized at the top");
+    assert_eq!(ItemsControl::index_from_container(&control, &recycled), 3);
+    assert_eq!(ModernCollectionBasePanel::last_item_index_in_viewport(&panel), 9, "item 10 starts at the far edge");
+    // `m_elementCountAtLastMeasure * (windowSize / panelExtent)`, the ratio in FLOAT as upstream.
+    let items_per_page = ModernCollectionBasePanel::items_per_page(&panel);
+    assert!((items_per_page - 10.0).abs() < 1e-6, "1,000 items over 100 pages (got {items_per_page})");
+
+    ScrollViewer::change_view_with_animation(&sv, None, Some(1500.0), None, true).expect("ChangeView");
+    settle(&root);
+    let realized = realized_indices(&control, &panel);
+    assert_eq!(realized, (49..=60).collect::<Vec<_>>());
+    for index in realized {
+        let container = ItemsControl::container_from_index(&control, index as u32).expect("realized");
+        assert_eq!(ItemsControl::index_from_container(&control, &container), index, "item {index}");
+        assert_eq!(ContentPresenter::content(&container), text(&format!("item {index}")));
+    }
+    for index in [1, 48, 61, 999] {
+        assert!(ItemsControl::container_from_index(&control, index).is_none(), "item {index} is not realized");
+    }
+    // Item 3's container now shows another item, or waits unlinked in the garbage section.
+    let reused = ItemsControl::index_from_container(&control, &recycled);
+    assert!(reused == -1 || (49..=60).contains(&reused), "a recycled container maps to its new item only");
+    let stranger = TextBlock::create();
+    assert_eq!(ItemsControl::index_from_container(&control, &stranger), -1);
+    assert_eq!(ModernCollectionBasePanel::last_item_index_in_viewport(&panel), 59);
+    assert!((ModernCollectionBasePanel::items_per_page(&panel) - 10.0).abs() < 1e-6);
+}
+
+/// `Orientation="Horizontal"`: the same stacking strategy virtualizes along X. 1,000 items of
+/// 40 px in a 300 px wide horizontal ScrollViewer realize the columns intersecting the
+/// viewport, and scrolling 400 px at a time moves the window the same way as vertically.
+#[test]
+fn horizontal_orientation_realises_and_scrolls_the_visible_columns() {
+    let panel = ItemsStackPanel::create();
+    set(&panel, PROP_ITEMSSTACKPANEL_ORIENTATION, Value::Enum(1));
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = items_control(1000, &panel);
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+        .expect("ItemTemplate");
+    let sv = scroll_viewer(300.0, 200.0, &control);
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1)); // Auto
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1)); // Enabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0)); // Disabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0)); // Disabled
+    let root = load(&sv);
+
+    // 300 / 40: items 0..=7 intersect [0, 300] (item 7 ends at 320).
+    assert_eq!(realized_indices(&control, &panel), (0..=7).collect::<Vec<_>>());
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 0);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 7);
+    assert_eq!(slot_of(&control, 7), (280.0, 0.0));
+    assert_eq!(UIElement::desired_size(&panel).width, 40_000.0);
+    assert_eq!(ScrollViewer::scrollable_width(&sv), 40_000.0 - 300.0);
+
+    for step in 1..=5 {
+        let offset = f64::from(step) * 400.0;
+        ScrollViewer::change_view_with_animation(&sv, Some(offset), None, None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&sv), offset, "step {step}");
+        // [offset, offset + 300]: item first - 1 touches the start, first + 7 starts at
+        // offset + 280.
+        let first = step * 10;
+        assert_eq!(realized_indices(&control, &panel), (first - 1..=first + 7).collect::<Vec<_>>(), "step {step}");
+        assert_eq!(ItemsStackPanel::first_visible_index(&panel), first, "step {step}");
+        assert_eq!(ItemsStackPanel::last_visible_index(&panel), first + 7, "step {step}");
+        assert_eq!(slot_of(&control, first as u32), (offset as f32, 0.0), "step {step}");
+        assert_eq!(children_count(&panel), 10, "step {step}: the window plus the pinned special item");
+    }
 }

@@ -24,9 +24,10 @@
 //! `EstimateGroupIndexFromWindow` `:1077-1195`, `EstimateHeaderLocation` `:1281-1423`,
 //! `EstimateGroupedExtent` `:1452-1533`) land with grouping in 08-04
 //! (`tracking/deviations/07-26-mcbp-listview-only-files.md`); `EstimateIndexFromPoint`,
-//! `GetTargetIndexFromNavigationAction` and `IsIndexLayoutBoundary` (`:317-594`) land with the
-//! items lookup in 07-41. Until then the panel only asks for item containers, so the strategy
-//! API here is container-only.
+//! `GetTargetIndexFromNavigationAction` and `IsIndexLayoutBoundary` (`:317-594`) serve
+//! ListViewBase's keyboard navigation and drag-and-drop (`IItemLookupPanel`) and land with it
+//! in 08-04. Until then the panel only asks for item containers, so the strategy API here is
+//! container-only.
 
 use uno_types::{PointF, RectF, SizeF};
 

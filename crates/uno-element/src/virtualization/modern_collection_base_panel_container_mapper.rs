@@ -60,6 +60,8 @@ pub(crate) struct ContainerManager {
     indices_of_first_valid_element: [i32; 2],
     element_indices_for_children: [VecDeque<i32>; 2],
     pinned_elements: [Vec<PinnedElementInfo>; 2],
+    /// `m_lastFoundIndexElements`: where `Interface_IndexFromElement` starts its search.
+    last_found_index_elements: [i32; 2],
 }
 
 impl ContainerManager {
@@ -213,6 +215,51 @@ impl ContainerManager {
             .iter()
             .find(|info| info.element.upgrade().is_some_and(|pinned| std::ptr::eq(&*pinned, element)))
             .map(|info| info.index)
+    }
+
+    /// `Interface_IndexFromElement` (`:910-1011`) without the preparation holding area and the
+    /// focused slot: a fanning-out search of the valid elements from the last found position
+    /// (lookups usually hit adjacent elements), then the pinned elements; -1 when not found.
+    pub(crate) fn index_from_element(&mut self, ty: ElementType, element: &DependencyObject) -> i32 {
+        let valid = &self.valid_elements[ty as usize];
+        let len = valid.len() as i32;
+        let matches = |index: i32| {
+            valid[index as usize]
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|candidate| std::ptr::eq(&*candidate, element))
+        };
+        let mut last_found_at_index = self.last_found_index_elements[ty as usize];
+        if last_found_at_index < 0 || last_found_at_index >= len {
+            // Nothing of use here.
+            last_found_at_index = 0;
+        }
+        let (mut forward, mut reverse) = (last_found_at_index, last_found_at_index - 1);
+        let mut found_at_index = -1;
+        while forward < len || reverse >= 0 {
+            if forward < len {
+                if matches(forward) {
+                    found_at_index = forward;
+                    break;
+                }
+                forward += 1;
+            }
+            if reverse >= 0 {
+                if matches(reverse) {
+                    found_at_index = reverse;
+                    break;
+                }
+                reverse -= 1;
+            }
+        }
+        self.last_found_index_elements[ty as usize] = found_at_index;
+        if found_at_index > -1 {
+            // In the regular valid elements section.
+            self.get_data_index_from_valid_index(ty, found_at_index)
+        } else {
+            // Could be in the pinned elements.
+            self.get_is_element_pinned(ty, element).unwrap_or(-1)
+        }
     }
 
     /// `GetIsIndexPinned` (`:1411-1422`).
