@@ -7,24 +7,28 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
     Border, DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId,
-    DmInertiaStartingArgs, ManipulationDelta, ManipulationModes, MANIPULATION_MODE_TRANSLATE_X,
-    PointerDeviceType, register_direct_manipulation_handler,
-    unregister_direct_manipulation_handler, window_input,
+    DmInertiaStartingArgs, Grid, ManipulationDelta, ManipulationModes, UIElement,
+    MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_X, PointerDeviceType,
+    register_direct_manipulation_handler, unregister_direct_manipulation_handler, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_PRIMARY,
 };
+use uno_host::services::{
+    HOST_SERVICES_ABI_VERSION, HOST_SERVICES_V1_SIZE, HostServices, install,
+};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::{Point, SizeF, Thickness};
@@ -56,10 +60,20 @@ enum Event {
 
 thread_local! {
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
+    static STARTING_MODE: Cell<ManipulationModes> = const { Cell::new(MANIPULATION_MODE_TRANSLATE_X) };
+    static CLAIM_INERTIA: Cell<bool> = const { Cell::new(false) };
+    /// When set, handler label 1 consumes at most this many px of x translation and returns
+    /// the remainder (0 means consume everything).
+    static INNER_CONSUME_LIMIT: Cell<f64> = const { Cell::new(0.0) };
+    static FRAME_REQUESTS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
 
 fn reset() {
     EVENTS.with(|events| events.borrow_mut().clear());
+    STARTING_MODE.with(|mode| mode.set(MANIPULATION_MODE_TRANSLATE_X));
+    CLAIM_INERTIA.with(|claim| claim.set(false));
+    INNER_CONSUME_LIMIT.with(|limit| limit.set(0.0));
+    FRAME_REQUESTS.with(|frames| frames.borrow_mut().clear());
 }
 
 fn events() -> Vec<Event> {
@@ -150,7 +164,7 @@ fn on_starting(
             position: (contact.position.x, contact.position.y),
         });
     });
-    MANIPULATION_MODE_TRANSLATE_X
+    STARTING_MODE.with(Cell::get)
 }
 
 fn on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
@@ -161,7 +175,15 @@ fn on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
             is_inertial: args.is_inertial,
         });
     });
-    // Consume everything.
+    // Handler 1 (inner) may stop at its scroll limit and hand the remainder up.
+    let limit = INNER_CONSUME_LIMIT.with(Cell::get);
+    if ctx == 1 && limit > 0.0 {
+        let mut remainder = args.delta;
+        let x = remainder.translation.x;
+        let consumed = x.clamp(-limit, limit);
+        remainder.translation.x = x - consumed;
+        return remainder;
+    }
     ManipulationDelta::EMPTY
 }
 
@@ -176,7 +198,10 @@ fn on_inertia_starting(
             is_handled,
         });
     });
-    false
+    if is_handled {
+        return false;
+    }
+    CLAIM_INERTIA.with(Cell::get)
 }
 
 fn on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
@@ -209,6 +234,53 @@ fn dm_root() -> (support::TestRoot, Strong<DependencyObject>) {
     root.set_content(&border);
     root.layout().expect("layout");
     (root, border)
+}
+
+fn set_panel_background(element: &DependencyObject) {
+    element
+        .set_value(
+            PropertyIndex(PROP_PANEL_BACKGROUND),
+            Value::Object(SolidColorBrush::create()),
+        )
+        .expect("panel background");
+}
+
+extern "C" fn on_request_frame(_ctx: *mut c_void, window: u64) {
+    FRAME_REQUESTS.with(|frames| frames.borrow_mut().push(window));
+}
+
+fn install_frame_recorder() {
+    let table = HostServices {
+        size: HOST_SERVICES_V1_SIZE,
+        abi_version: HOST_SERVICES_ABI_VERSION,
+        ctx: std::ptr::null_mut(),
+        request_frame: Some(on_request_frame),
+        set_cursor: None,
+        set_pointer_capture: None,
+        set_ime_state: None,
+        get_hover_time_ms: None,
+        ..HostServices::EMPTY
+    };
+    install(table).expect("install host services");
+}
+
+/// A fast horizontal flick: down at (50,50), ten 2.5 px moves 1 ms apart, release at 11 ms
+/// (the same input shape `manipulations.rs` uses to start inertia).
+fn flick(root: &support::TestRoot, id: u32) {
+    send(root, &touch(id, InputKind::PointerDown, 50.0, 50.0, 0));
+    for step in 1..=10u64 {
+        send(
+            root,
+            &touch(
+                id,
+                InputKind::PointerMove,
+                50.0 + 2.5 * step as f64,
+                50.0,
+                step * MS,
+            ),
+        );
+    }
+    send(root, &touch(id, InputKind::PointerUp, 75.0, 50.0, 11 * MS));
 }
 
 #[test]
@@ -251,5 +323,177 @@ fn handler_claims_contact_and_receives_delta() {
         events().len(),
         recorded.len(),
         "unregistering keeps the recorded events"
+    );
+}
+
+#[test]
+fn fling_release_coasts_to_completion_on_pump_time() {
+    reset();
+    install_frame_recorder();
+    CLAIM_INERTIA.with(|claim| claim.set(true));
+    STARTING_MODE.with(|mode| {
+        mode.set(MANIPULATION_MODE_TRANSLATE_X | MANIPULATION_MODE_TRANSLATE_INERTIA)
+    });
+    let (root, border) = dm_root();
+    let _id = register_direct_manipulation_handler(&border, handler_fns(), 7);
+
+    flick(&root, 42);
+
+    assert!(
+        events()
+            .iter()
+            .any(|event| matches!(event, Event::InertiaStarting { label: 7, is_handled: false })),
+        "the release offered inertia to the handler"
+    );
+
+    let mut completed = false;
+    let mut t = 40 * MS;
+    for _ in 0..200 {
+        root.pump_at(t);
+        t += 40 * MS;
+        if events()
+            .iter()
+            .any(|event| matches!(event, Event::Completed { label: 7, .. }))
+        {
+            completed = true;
+            break;
+        }
+    }
+    assert!(completed, "the fling coasted to completion on pump time");
+    assert!(
+        events()
+            .iter()
+            .any(|event| matches!(event, Event::Delta { label: 7, is_inertial: true, .. })),
+        "the handler received inertial deltas"
+    );
+    assert!(events().iter().any(|event| matches!(
+        event,
+        Event::Completed {
+            label: 7,
+            is_inertial: true
+        }
+    )));
+    assert!(
+        !FRAME_REQUESTS.with(|frames| frames.borrow().is_empty()),
+        "frames were requested while coasting"
+    );
+}
+
+#[test]
+fn second_press_cancels_running_inertia() {
+    reset();
+    CLAIM_INERTIA.with(|claim| claim.set(true));
+    STARTING_MODE.with(|mode| {
+        mode.set(MANIPULATION_MODE_TRANSLATE_X | MANIPULATION_MODE_TRANSLATE_INERTIA)
+    });
+    let (root, border) = dm_root();
+    let _id = register_direct_manipulation_handler(&border, handler_fns(), 7);
+
+    flick(&root, 42);
+    root.pump_at(40 * MS);
+    assert!(
+        !events()
+            .iter()
+            .any(|event| matches!(event, Event::Completed { .. })),
+        "the first manipulation is still coasting"
+    );
+
+    send(&root, &touch(43, InputKind::PointerDown, 100.0, 100.0, 100 * MS));
+    send(&root, &touch(43, InputKind::PointerUp, 100.0, 100.0, 108 * MS));
+
+    let recorded = events();
+    assert!(
+        recorded.iter().any(|event| matches!(
+            event,
+            Event::Completed {
+                label: 7,
+                is_inertial: true
+            }
+        )),
+        "the new press force-completed the inertial manipulation"
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|event| matches!(event, Event::Starting { pointer_id: 43, .. })),
+        "the new press was offered to the handler"
+    );
+}
+
+#[test]
+fn inner_handler_remainder_passes_to_outer_handler() {
+    reset();
+    INNER_CONSUME_LIMIT.with(|limit| limit.set(30.0));
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 300.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let grid = Grid::create();
+    set_panel_background(&grid);
+    let outer = border_at(0.0, 0.0, 200.0, 200.0);
+    let inner = border_at(0.0, 0.0, 100.0, 100.0);
+    Border::set_child(&outer, Some(&inner)).expect("inner");
+    support::append_child(&grid, &outer);
+    let _outer_id = register_direct_manipulation_handler(&outer, handler_fns(), 2);
+    let _inner_id = register_direct_manipulation_handler(&inner, handler_fns(), 1);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    send(&root, &touch(42, InputKind::PointerDown, 50.0, 50.0, 0));
+    send(&root, &touch(42, InputKind::PointerMove, 60.0, 50.0, 8 * MS));
+    send(&root, &touch(42, InputKind::PointerMove, 110.0, 50.0, 16 * MS));
+    send(&root, &touch(42, InputKind::PointerUp, 110.0, 50.0, 24 * MS));
+
+    let delivered: Vec<(usize, ManipulationDelta)> = events()
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Delta { label, delta, .. } => Some((label, delta)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        delivered,
+        vec![
+            (1, translation(50.0, 0.0)),
+            (2, translation(20.0, 0.0)),
+        ],
+        "the inner handler consumes 30 px and hands the 20 px remainder to the outer handler"
+    );
+}
+
+#[test]
+fn cancel_direct_manipulations_cancels_registered_manipulation() {
+    reset();
+    let (root, border) = dm_root();
+    let _id = register_direct_manipulation_handler(&border, handler_fns(), 7);
+
+    send(&root, &touch(42, InputKind::PointerDown, 50.0, 50.0, 0));
+    send(&root, &touch(42, InputKind::PointerMove, 60.0, 50.0, 8 * MS));
+    send(&root, &touch(42, InputKind::PointerMove, 110.0, 50.0, 16 * MS));
+    assert_eq!(deltas(), vec![translation(50.0, 0.0)]);
+
+    assert!(
+        UIElement::cancel_direct_manipulations(&border),
+        "the active manipulation was cancelled"
+    );
+    send(&root, &touch(42, InputKind::PointerMove, 160.0, 50.0, 24 * MS));
+    assert_eq!(
+        deltas(),
+        vec![translation(50.0, 0.0)],
+        "a cancelled manipulation stops receiving deltas"
+    );
+    send(&root, &touch(42, InputKind::PointerUp, 160.0, 50.0, 32 * MS));
+    assert!(
+        events().iter().any(|event| matches!(
+            event,
+            Event::Completed {
+                label: 7,
+                is_inertial: false
+            }
+        )),
+        "the cancelled manipulation completes on release"
     );
 }

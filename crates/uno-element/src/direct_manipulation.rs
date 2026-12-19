@@ -750,7 +750,7 @@ fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
         .captures
         .captured_by(pointer_id);
     let source = capture_owner.or_else(|| {
-        top_most_element_at(root, point).filter(|element| can_receive(element))
+        top_most_element_at(root, point).filter(can_receive)
     });
     if let Some(source) = source
         && can_receive(&source)
@@ -871,7 +871,11 @@ fn handle_move(root: &ContentRoot, event: &InputEvent<'_>) -> Option<InputResult
     let key = tracking_key(root_state, event.pointer_id)?;
     let mut manipulation = take_dm(root_state, key)?;
     let was_started = manipulation.has_started;
-    manipulation.feed_and_process(DmFeed::Move, sample_from_event(event));
+    // A cancelled manipulation no longer processes moves (Uno `TryProcessMove` only forwards
+    // while interacting; the post-dispatch path only feeds while preparing).
+    if matches!(manipulation.state, DmState::Preparing | DmState::Interacting) {
+        manipulation.feed_and_process(DmFeed::Move, sample_from_event(event));
+    }
     if !was_started && manipulation.has_started {
         steal_pointer(root, event);
     }
