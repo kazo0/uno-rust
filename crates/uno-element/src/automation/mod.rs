@@ -6,7 +6,9 @@
 //! file. Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent)
 //! are never registered here.
 
+pub(crate) mod access_key_string_builder;
 pub mod automation_peer;
+pub mod automation_properties;
 pub mod framework_element_automation_peer;
 
 pub use automation_peer::{

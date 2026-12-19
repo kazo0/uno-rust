@@ -26,23 +26,95 @@
 use std::cell::RefCell;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_UIELEMENT_VISIBILITY, TYPE_FRAMEWORKELEMENTAUTOMATIONPEER};
-use uno_props::{ClassVTable, DependencyObject, Value};
-
-use super::automation_peer::{
-    AUTOMATION_PEER_VTABLE, AutomationPeer, AutomationPeerData, AutomationPeerOverrides,
-    AutomationResult, PeerList,
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_RIGHTTAPPED, PROP_AUTOMATIONANNOTATION_ELEMENT, PROP_AUTOMATIONANNOTATION_TYPE,
+    PROP_AUTOMATIONPEERANNOTATION_PEER, PROP_AUTOMATIONPEERANNOTATION_TYPE,
+    PROP_AUTOMATIONPROPERTIES_ACCESSKEY, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS,
+    PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY,
+    PROP_AUTOMATIONPROPERTIES_FLOWSFROM, PROP_AUTOMATIONPROPERTIES_FLOWSTO,
+    PROP_CONTENTCONTROL_CONTENT, PROP_FRAMEWORKELEMENT_NAME, PROP_UIELEMENT_VISIBILITY,
+    TYPE_AUTOMATIONPEERANNOTATION, TYPE_CONTENTCONTROL, TYPE_FRAMEWORKELEMENTAUTOMATIONPEER,
 };
-use crate::content_root::ContentRoot;
+use uno_props::{ClassVTable, DependencyObject, LocalValue, Value};
+use uno_types::{Point, Rect};
+
+use super::access_key_string_builder::access_key_message;
+use super::automation_peer::{
+    AUTOMATION_PEER_VTABLE, AutomationError, AutomationPeer, AutomationPeerData,
+    AutomationPeerOverrides, AutomationResult, PeerList, localized_control_type_name,
+};
+use super::automation_properties::{
+    self as ap, ACCESSIBILITY_VIEW_CONTENT, ACCESSIBILITY_VIEW_CONTROL, collection_items,
+};
+use crate::content_root::{ContentRoot, rasterization_scale_for};
+use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+use crate::event_manager::raise_routed_event;
+use crate::focus_events::FocusState;
+use crate::focus_properties::{allow_focus_when_disabled, is_enabled, is_focusable};
+use crate::focus_rect::global_bounds;
+use crate::gesture_events::RightTappedRoutedEventArgs;
+use crate::live_tree::is_live;
+use crate::pointer::PointerDeviceType;
 use crate::popup;
-use crate::ui_element::is_ui_element;
+use crate::routed_event::EventIndex;
+use crate::routed_event_args::RoutedEventArgs;
+use crate::ui_element::{UIElement, is_ui_element};
+
+/// `AutomationPeerAnnotation` objects carry only their two properties.
+static AUTOMATION_PEER_ANNOTATION_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_AUTOMATIONPEERANNOTATION),
+    base: Some(&DEPENDENCY_OBJECT_VTABLE),
+    ..ClassVTable::EMPTY
+};
 
 /// `Visibility.Collapsed`.
 const VISIBILITY_COLLAPSED: i64 = 1;
 
+type Fe = FrameworkElementAutomationPeer;
+
+/// The element peer's `*Core` overrides (FrameworkElementAutomationPeer_partial.cpp:100-768).
+/// `GetAutomationControlTypeCore` and `GetClassNameCore` keep the base results (`m_ControlType`
+/// is `Custom` and `m_ClassName` empty until a subclass sets them, :54-58).
 static FRAMEWORK_ELEMENT_OVERRIDES: AutomationPeerOverrides = AutomationPeerOverrides {
-    get_children_core: Some(FrameworkElementAutomationPeer::get_children_core),
+    get_accelerator_key_core: Some(Fe::get_accelerator_key_core),
+    get_access_key_core: Some(Fe::get_access_key_core),
+    get_annotations_core: Some(Fe::get_annotations_core),
+    get_automation_id_core: Some(Fe::get_automation_id_core),
+    get_bounding_rectangle_core: Some(Fe::get_bounding_rectangle_core),
+    get_children_core: Some(Fe::get_children_core),
+    get_clickable_point_core: Some(Fe::get_clickable_point_core),
+    get_controlled_peers_core: Some(Fe::get_controlled_peers_core),
+    get_culture_core: Some(Fe::get_culture_core),
+    get_described_by_core: Some(Fe::get_described_by_core),
+    get_flows_from_core: Some(Fe::get_flows_from_core),
+    get_flows_to_core: Some(Fe::get_flows_to_core),
+    get_full_description_core: Some(Fe::get_full_description_core),
+    get_heading_level_core: Some(Fe::get_heading_level_core),
+    get_help_text_core: Some(Fe::get_help_text_core),
+    get_item_status_core: Some(Fe::get_item_status_core),
+    get_item_type_core: Some(Fe::get_item_type_core),
+    get_labeled_by_core: Some(Fe::get_labeled_by_core),
+    get_landmark_type_core: Some(Fe::get_landmark_type_core),
+    get_level_core: Some(Fe::get_level_core),
+    get_live_setting_core: Some(Fe::get_live_setting_core),
+    get_localized_control_type_core: Some(Fe::get_localized_control_type_core),
+    get_localized_landmark_type_core: Some(Fe::get_localized_landmark_type_core),
+    get_name_core: Some(Fe::get_name_core),
+    get_position_in_set_core: Some(Fe::get_position_in_set_core),
+    get_size_of_set_core: Some(Fe::get_size_of_set_core),
+    has_keyboard_focus_core: Some(Fe::has_keyboard_focus_core),
+    is_content_element_core: Some(Fe::is_content_element_core),
+    is_control_element_core: Some(Fe::is_control_element_core),
+    is_data_valid_for_form_core: Some(Fe::is_data_valid_for_form_core),
+    is_dialog_core: Some(Fe::is_dialog_core),
+    is_enabled_core: Some(Fe::is_enabled_core),
+    is_keyboard_focusable_core: Some(Fe::is_keyboard_focusable_core),
+    is_offscreen_core: Some(Fe::is_offscreen_core),
+    is_peripheral_core: Some(Fe::is_peripheral_core),
+    is_required_for_form_core: Some(Fe::is_required_for_form_core),
+    set_focus_core: Some(Fe::set_focus_core),
+    show_context_menu_core: Some(Fe::show_context_menu_core),
     ..AutomationPeerOverrides::NONE
 };
 
@@ -203,5 +275,348 @@ impl FrameworkElementAutomationPeer {
     pub fn get_children_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
         let owner = Self::owner(peer)?;
         Ok(peers_for(visual_children(&owner)))
+    }
+
+    /// `GetAcceleratorKeyCore` (:100-106): `AutomationProperties.AcceleratorKey`.
+    pub fn get_accelerator_key_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        Ok(ap::get_accelerator_key(&*Self::owner(peer)?))
+    }
+
+    /// `GetAccessKeyCore` (:108-135): `AutomationProperties.AccessKey` when set locally, else the
+    /// message built from `UIElement.AccessKey`.
+    pub fn get_access_key_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        let owner = Self::owner(peer)?;
+        if matches!(
+            owner.read_local_value(PropertyIndex(PROP_AUTOMATIONPROPERTIES_ACCESSKEY)),
+            LocalValue::Unset
+        ) {
+            access_key_message(&owner)
+        } else {
+            Ok(ap::get_access_key(&owner))
+        }
+    }
+
+    /// `GetAnnotationsCore` (:719-768): one `AutomationPeerAnnotation` per
+    /// `AutomationProperties.Annotations` entry, carrying the entry's `Type` and its element's
+    /// peer.
+    pub fn get_annotations_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
+        let owner = Self::owner(peer)?;
+        Ok(collection_items(&owner, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS)
+            .into_iter()
+            .map(|annotation| {
+                let result =
+                    DependencyObject::with_type(TypeIndex(TYPE_AUTOMATIONPEERANNOTATION), &AUTOMATION_PEER_ANNOTATION_VTABLE);
+                let kind = annotation.get_value(PropertyIndex(PROP_AUTOMATIONANNOTATION_TYPE));
+                let _ = result.set_value(PropertyIndex(PROP_AUTOMATIONPEERANNOTATION_TYPE), kind);
+                if let Value::Object(element) =
+                    annotation.get_value(PropertyIndex(PROP_AUTOMATIONANNOTATION_ELEMENT))
+                    && let Some(element_peer) = get_or_create_peer(&element)
+                {
+                    let _ = result.set_value(
+                        PropertyIndex(PROP_AUTOMATIONPEERANNOTATION_PEER),
+                        Value::Object(element_peer),
+                    );
+                }
+                result
+            })
+            .collect())
+    }
+
+    /// `GetAutomationIdCore` (:137-156): `AutomationProperties.AutomationId`, else the element's
+    /// `Name` (`CAutomationPeer::GetAutomationIdHelper`, AutomationPeer.cpp:1373-1382).
+    pub fn get_automation_id_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        let owner = Self::owner(peer)?;
+        let id = ap::get_automation_id(&owner);
+        if !id.is_empty() {
+            return Ok(id);
+        }
+        Ok(match owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) {
+            Value::Str(name) => name.to_string(),
+            _ => String::new(),
+        })
+    }
+
+    /// `GetBoundingRectangleCore` (:183-239): the owner's bounds in window coordinates, or an
+    /// empty rect when it is offscreen.
+    pub fn get_bounding_rectangle_core(peer: &Strong<DependencyObject>) -> AutomationResult<Rect> {
+        let owner = Self::owner(peer)?;
+        if is_offscreen(&owner) {
+            return Ok(Rect::default());
+        }
+        let bounds = global_bounds(&owner);
+        Ok(Rect {
+            x: f64::from(bounds.x),
+            y: f64::from(bounds.y),
+            width: f64::from(bounds.width),
+            height: f64::from(bounds.height),
+        })
+    }
+
+    /// `GetClickablePointCore` (:323-336): the centre of the owner's window bounds in physical
+    /// (rasterized client) pixels (`CUIElement::GetClickablePointRasterizedClient`).
+    pub fn get_clickable_point_core(peer: &Strong<DependencyObject>) -> AutomationResult<Point> {
+        let owner = Self::owner(peer)?;
+        let bounds = global_bounds(&owner);
+        let scale = f64::from(rasterization_scale_for(&owner));
+        Ok(Point {
+            x: (f64::from(bounds.x) + f64::from(bounds.width) / 2.0) * scale,
+            y: (f64::from(bounds.y) + f64::from(bounds.height) / 2.0) * scale,
+        })
+    }
+
+    /// `GetControlledPeersCore` (:680-717): the peers of `AutomationProperties.ControlledPeers`.
+    pub fn get_controlled_peers_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
+        Self::peers_of_collection(peer, PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS)
+    }
+
+    /// `GetCultureCore` (`CFrameworkElementAutomationPeer::GetCultureHelper`,
+    /// FrameworkElementAutomationPeer.cpp:306-325): `AutomationProperties.Culture` when set.
+    /// The `FrameworkElement.Language` -> LCID fallback is the Phase 8 host bridge's
+    /// (`tracking/deviations/07-01-automation-culture-lcid.md`).
+    pub fn get_culture_core(peer: &Strong<DependencyObject>) -> AutomationResult<i32> {
+        Ok(ap::get_culture(&*Self::owner(peer)?))
+    }
+
+    /// `GetDescribedByCore` (:642-646): the peers of `AutomationProperties.DescribedBy`.
+    pub fn get_described_by_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
+        Self::peers_of_collection(peer, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY)
+    }
+
+    /// `GetFlowsFromCore` (:654-658).
+    pub fn get_flows_from_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
+        Self::peers_of_collection(peer, PROP_AUTOMATIONPROPERTIES_FLOWSFROM)
+    }
+
+    /// `GetFlowsToCore` (:648-652).
+    pub fn get_flows_to_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
+        Self::peers_of_collection(peer, PROP_AUTOMATIONPROPERTIES_FLOWSTO)
+    }
+
+    /// `GetFullDescriptionCore` (:632-640).
+    pub fn get_full_description_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        Ok(ap::get_full_description(&*Self::owner(peer)?))
+    }
+
+    /// `GetHeadingLevelCore` (:660-668).
+    pub fn get_heading_level_core(peer: &Strong<DependencyObject>) -> AutomationResult<i64> {
+        Ok(ap::get_heading_level(&*Self::owner(peer)?))
+    }
+
+    /// `GetHelpTextCore` (:338-346).
+    pub fn get_help_text_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        Ok(ap::get_help_text(&*Self::owner(peer)?))
+    }
+
+    /// `GetItemStatusCore` (:348-356).
+    pub fn get_item_status_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        Ok(ap::get_item_status(&*Self::owner(peer)?))
+    }
+
+    /// `GetItemTypeCore` (:358-366).
+    pub fn get_item_type_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        Ok(ap::get_item_type(&*Self::owner(peer)?))
+    }
+
+    /// `GetLabeledByCore` (:368-382): the peer of `AutomationProperties.LabeledBy`.
+    pub fn get_labeled_by_core(
+        peer: &Strong<DependencyObject>,
+    ) -> AutomationResult<Option<Strong<DependencyObject>>> {
+        Ok(ap::get_labeled_by(&*Self::owner(peer)?).and_then(|label| get_or_create_peer(&label)))
+    }
+
+    /// `GetLandmarkTypeCore` (:538-546).
+    pub fn get_landmark_type_core(peer: &Strong<DependencyObject>) -> AutomationResult<i64> {
+        Ok(ap::get_landmark_type(&*Self::owner(peer)?))
+    }
+
+    /// `GetLevelCore` (:528-536).
+    pub fn get_level_core(peer: &Strong<DependencyObject>) -> AutomationResult<i32> {
+        Ok(ap::get_level(&*Self::owner(peer)?))
+    }
+
+    /// `GetLiveSettingCore` (:498-506).
+    pub fn get_live_setting_core(peer: &Strong<DependencyObject>) -> AutomationResult<i64> {
+        Ok(ap::get_live_setting(&*Self::owner(peer)?))
+    }
+
+    /// `GetLocalizedControlTypeCore` (:403-429): `AutomationProperties.LocalizedControlType`,
+    /// else the base name of the control type.
+    pub fn get_localized_control_type_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        let localized = ap::get_localized_control_type(&*Self::owner(peer)?);
+        if !localized.is_empty() {
+            return Ok(localized);
+        }
+        let control_type = AutomationPeer::get_automation_control_type(peer)?;
+        localized_control_type_name(control_type)
+            .map(str::to_owned)
+            .ok_or(AutomationError::Failed)
+    }
+
+    /// `GetLocalizedLandmarkTypeCore` (:548-556).
+    pub fn get_localized_landmark_type_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        Ok(ap::get_localized_landmark_type(&*Self::owner(peer)?))
+    }
+
+    /// `GetNameCore` (:440-475): `AutomationProperties.Name`, else the `LabeledBy` peer's name,
+    /// else the owner's plain text (`FrameworkElement::GetPlainText`).
+    pub fn get_name_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+        let owner = Self::owner(peer)?;
+        let name = ap::get_name(&owner);
+        if !name.is_empty() {
+            return Ok(name);
+        }
+        if let Some(label) = AutomationPeer::get_labeled_by(peer)? {
+            let name = AutomationPeer::get_name(&label)?;
+            if !name.is_empty() {
+                return Ok(name);
+            }
+        }
+        Ok(plain_text(&owner))
+    }
+
+    /// `GetPositionInSetCoreImpl` (:508-516).
+    pub fn get_position_in_set_core(peer: &Strong<DependencyObject>) -> AutomationResult<i32> {
+        Ok(ap::get_position_in_set(&*Self::owner(peer)?))
+    }
+
+    /// `GetSizeOfSetCoreImpl` (:518-526).
+    pub fn get_size_of_set_core(peer: &Strong<DependencyObject>) -> AutomationResult<i32> {
+        Ok(ap::get_size_of_set(&*Self::owner(peer)?))
+    }
+
+    /// `HasKeyboardFocusCore` (`CFrameworkElementAutomationPeer::HasKeyboardFocusHelper`,
+    /// FrameworkElementAutomationPeer.cpp:84-104): enabled for focus and focused.
+    pub fn has_keyboard_focus_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        let owner = Self::owner(peer)?;
+        Ok(Self::is_enabled_for_focus(peer, &owner)?
+            && UIElement::focus_state(&owner) != FocusState::Unfocused)
+    }
+
+    /// `IsContentElementCore` (:558-569): `AccessibilityView` is `Content`.
+    pub fn is_content_element_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        Ok(ap::get_accessibility_view(&*Self::owner(peer)?) == ACCESSIBILITY_VIEW_CONTENT)
+    }
+
+    /// `IsControlElementCore` (:571-583): `AccessibilityView` is `Control` or `Content`.
+    pub fn is_control_element_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        let view = ap::get_accessibility_view(&*Self::owner(peer)?);
+        Ok(view == ACCESSIBILITY_VIEW_CONTROL || view == ACCESSIBILITY_VIEW_CONTENT)
+    }
+
+    /// `IsDataValidForFormCoreImpl` (:622-630).
+    pub fn is_data_valid_for_form_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        Ok(ap::get_is_data_valid_for_form(&*Self::owner(peer)?))
+    }
+
+    /// `IsDialogCoreImpl` (:670-678).
+    pub fn is_dialog_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        Ok(ap::get_is_dialog(&*Self::owner(peer)?))
+    }
+
+    /// `IsEnabledCore` (`CFrameworkElementAutomationPeer::IsEnabledHelper`,
+    /// FrameworkElementAutomationPeer.cpp:115-133): a control element owned by a `Control`
+    /// reports `Control.IsEnabled`; everything else is enabled.
+    pub fn is_enabled_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        let owner = Self::owner(peer)?;
+        Ok(!AutomationPeer::is_control_element(peer)? || is_enabled(&owner))
+    }
+
+    /// `IsKeyboardFocusableCore` (`IsKeyboardFocusableHelper`,
+    /// FrameworkElementAutomationPeer.cpp:144-164): enabled for focus and `IsFocusable`.
+    pub fn is_keyboard_focusable_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        let owner = Self::owner(peer)?;
+        Ok(Self::is_enabled_for_focus(peer, &owner)? && is_focusable(&owner))
+    }
+
+    /// `IsOffscreenCore` (`IsOffscreenHelper`, FrameworkElementAutomationPeer.cpp:175-262).
+    pub fn is_offscreen_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        Ok(is_offscreen(&Self::owner(peer)?))
+    }
+
+    /// `IsPeripheralCoreImpl` (:612-620).
+    pub fn is_peripheral_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        Ok(ap::get_is_peripheral(&*Self::owner(peer)?))
+    }
+
+    /// `IsRequiredForFormCore` (:431-438).
+    pub fn is_required_for_form_core(peer: &Strong<DependencyObject>) -> AutomationResult<bool> {
+        Ok(ap::get_is_required_for_form(&*Self::owner(peer)?))
+    }
+
+    /// `SetFocusCore` (`CFrameworkElementAutomationPeer::SetFocusHelper`,
+    /// FrameworkElementAutomationPeer.cpp:268-283): programmatic focus on the owner.
+    pub fn set_focus_core(peer: &Strong<DependencyObject>) -> AutomationResult<()> {
+        let owner = Self::owner(peer)?;
+        UIElement::focus(&owner, FocusState::Programmatic);
+        Ok(())
+    }
+
+    /// `ShowContextMenuCore` (`ShowContextMenuHelper`, FrameworkElementAutomationPeer.cpp:285-304):
+    /// raises a mouse `RightTapped` on the owner. `ContextRequested` is not ported yet
+    /// (`tracking/deviations/07-01-automation-context-requested.md`).
+    pub fn show_context_menu_core(peer: &Strong<DependencyObject>) -> AutomationResult<()> {
+        let owner = Self::owner(peer)?;
+        let mut args = RoutedEventArgs::new();
+        args.set_payload(RightTappedRoutedEventArgs::new(PointerDeviceType::Mouse, 0, Point::default()));
+        raise_routed_event(&owner, EventIndex(EVENT_UIELEMENT_RIGHTTAPPED), &mut args);
+        Ok(())
+    }
+
+    /// `IsEnabledForFocus` (FrameworkElementAutomationPeer.cpp:327-345).
+    fn is_enabled_for_focus(
+        peer: &Strong<DependencyObject>,
+        owner: &DependencyObject,
+    ) -> AutomationResult<bool> {
+        Ok(allow_focus_when_disabled(owner) || AutomationPeer::is_enabled(peer)?)
+    }
+
+    /// `GetAutomationPeerCollection` (:833-883): the peers of a collection property's items.
+    fn peers_of_collection(peer: &Strong<DependencyObject>, property: u32) -> AutomationResult<PeerList> {
+        let owner = Self::owner(peer)?;
+        Ok(collection_items(&owner, property)
+            .iter()
+            .filter_map(get_or_create_peer)
+            .collect())
+    }
+}
+
+/// `CFrameworkElementAutomationPeer::IsOffscreenHelper` (FrameworkElementAutomationPeer.cpp:
+/// 175-262): empty window bounds, or a collapsed or non-live element on the ancestor chain; a
+/// popup ends the walk (offscreen unless it is visible and open). `global_bounds` does not apply
+/// ancestor clips, so a fully clipped element is not reported offscreen.
+fn is_offscreen(owner: &Strong<DependencyObject>) -> bool {
+    let bounds = global_bounds(owner);
+    if bounds.width == 0.0 && bounds.height == 0.0 {
+        return true;
+    }
+    let mut current = Some(owner.clone());
+    while let Some(element) = current {
+        let visible = !is_collapsed(&element);
+        if popup::is_popup(&element) {
+            return !visible || !popup::is_open(&element);
+        }
+        if !visible || !is_live(&element) {
+            return true;
+        }
+        current = element.parent();
+    }
+    false
+}
+
+/// `FrameworkElement::GetPlainText` (FrameworkElement_partial.cpp:371-379, empty) with the
+/// `ContentControl` override (ContentControl_Partial.cpp:309-322): the content as a string
+/// (`GetStringFromObject`: an element's own plain text, or the value's string form).
+fn plain_text(owner: &DependencyObject) -> String {
+    if !is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), owner.type_index()) {
+        return String::new();
+    }
+    match owner.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
+        Value::Str(text) => text.to_string(),
+        Value::Object(content) if is_ui_element(&content) => plain_text(&content),
+        Value::Bool(value) => value.to_string(),
+        Value::I32(value) => value.to_string(),
+        Value::I64(value) => value.to_string(),
+        Value::F64(value) => value.to_string(),
+        _ => String::new(),
     }
 }
