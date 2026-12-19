@@ -25,7 +25,7 @@
       "name": "When_ContentTemplate_Then_ContentTemplateRoot_Is_Reported_By_Presenter"
     },
     {
-      "disposition": "awaiting:08-09:ContentControlComboTemplate holds a ComboBox (DisplayMemberPath, ItemsSource, SelectedIndex bindings) whose Items and SelectedIndex must survive Content = null",
+      "disposition": "n/a:needs the ContentControlComboTemplate XAML DataTemplate and bindings (DisplayMemberPath/ItemsSource/SelectedIndex) and asserts ContentControl template reuse when Content = null, not ComboBox behaviour",
       "name": "When_Content_Set_Null_ComboBox"
     },
     {
@@ -49,7 +49,7 @@
       "name": "When_SelfLoading"
     },
     {
-      "disposition": "awaiting:08-09:Template_Loading_DataContext_Page spawns a ComboBox inside a ContentControl host and asserts its SelectedItem, ItemsSource and DataContextChanged counts",
+      "disposition": "n/a:builds the XAML Template_Loading_DataContext_Page test page and counts DataContextChanged/ItemsSource callbacks when a ComboBox is spawned",
       "name": "When_Template_Applied_On_Loading_DataContext_Propagation"
     }
   ]
