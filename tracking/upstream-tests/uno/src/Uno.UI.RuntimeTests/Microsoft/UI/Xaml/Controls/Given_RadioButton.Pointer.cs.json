@@ -1,0 +1,20 @@
+{
+  "blob": "5971a55d4ccefc21a4f21a05cfc015e2dbb6b066",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RadioButton.Pointer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_IsEnabled_Toggled_State_Is_Preserved"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tapped_Selects_And_Respects_IsEnabled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tapped_Twice_Does_Not_Uncheck"
+    }
+  ]
+}

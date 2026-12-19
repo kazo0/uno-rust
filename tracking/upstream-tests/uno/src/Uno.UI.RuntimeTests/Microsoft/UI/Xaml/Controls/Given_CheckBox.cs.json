@@ -1,0 +1,20 @@
+{
+  "blob": "0f09b837939c002583a5a7225785891da6e7a186",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CheckBox.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:08-07:compares a CheckBox inside a ListView/ListViewItem against a standalone one; needs ListView/ListViewItem and the Fluent CheckBox style, which the corpus drops while AnimatedIcon is deferred (tracking/deviations/08-02-checkbox-fluent-style-animated-icon.md)",
+      "name": "When_Disabled_In_Disabled_ListView_Matches_Standalone"
+    },
+    {
+      "disposition": "awaiting:08-07:compares a CheckBox inside a ListView/ListViewItem against a standalone one; needs ListView/ListViewItem and the Fluent CheckBox style, which the corpus drops while AnimatedIcon is deferred (tracking/deviations/08-02-checkbox-fluent-style-animated-icon.md)",
+      "name": "When_ListViewItem_Disabled_After_Load_Content_Dimmed"
+    },
+    {
+      "disposition": "awaiting:08-07:compares a CheckBox inside a ListView/ListViewItem against a standalone one; needs ListView/ListViewItem and the Fluent CheckBox style, which the corpus drops while AnimatedIcon is deferred (tracking/deviations/08-02-checkbox-fluent-style-animated-icon.md)",
+      "name": "When_ListViewItem_Locally_Disabled_Matches_Enabled"
+    }
+  ]
+}

@@ -21,7 +21,7 @@
       "name": "When_Theme_Changed_LocalValue"
     },
     {
-      "disposition": "awaiting:08-02:asserts the Foreground of the TestButton Button on the ThemeResource_Themed_Color_Page after a theme change; needs Button",
+      "disposition": "awaiting:08-21:Button exists (08-02); needs the ThemeResource_Themed_Color_Page XAML page and a theme change",
       "name": "When_Theme_Changed_Default_Style_Overridden"
     },
     {
@@ -85,7 +85,7 @@
       "name": "When_Theme_Changed_ContentControl"
     },
     {
-      "disposition": "awaiting:08-02:asserts a Button's Foreground from a ThemeResource style setter after a theme change; needs Button and its Fluent style",
+      "disposition": "awaiting:08-21:Button exists (08-02); asserts a Button Foreground from a ThemeResource style setter after a theme change",
       "name": "When_Theme_Changed_From_Setter"
     },
     {
@@ -93,11 +93,11 @@
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {
-      "disposition": "awaiting:08-02:the page styles and templates a ToggleButton (SubjectToggleButton) whose visual-state setters use ThemeResource; needs ToggleButton",
+      "disposition": "awaiting:08-21:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader",
       "name": "ThemeResource_When_Setter_Override_From_Visual_Parent"
     },
     {
-      "disposition": "awaiting:08-02:the page styles and templates a ToggleButton (SubjectToggleButton) whose visual-state setters use ThemeResource; needs ToggleButton",
+      "disposition": "awaiting:08-21:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader",
       "name": "ThemeResource_When_Setter_Override_State_From_Visual_Parent"
     },
     {
@@ -117,11 +117,11 @@
       "name": "When_Theme_Bound_Overwritten_By_Local"
     },
     {
-      "disposition": "awaiting:08-02:the page styles and templates a ToggleButton (SubjectToggleButton) whose visual-state setters use ThemeResource; needs ToggleButton",
+      "disposition": "awaiting:08-21:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader",
       "name": "When_VisualState_Setter_Value"
     },
     {
-      "disposition": "awaiting:08-02:the page styles and templates a ToggleButton (SubjectToggleButton) whose visual-state setters use ThemeResource; needs ToggleButton",
+      "disposition": "awaiting:08-21:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader",
       "name": "When_VisualState_Setter_Value_Complex_Path"
     }
   ]

@@ -762,3 +762,609 @@ fn when_hyperlink_underline_visible_is_true_implicit_content_should_be_underline
         assert_eq!(presented_text_block(&implicit).get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS)), Value::Enum(1));
     });
 }
+
+// ---------------------------------------------------------------------------------------------
+// CheckBox
+
+use uno_element::StackPanel;
+use uno_element::automation::uia_pattern_provider::PATTERN_SELECTION_ITEM;
+use uno_element::buttons::{CheckBox, RadioButton, ToggleSwitch, ToggleSwitchTemplateSettings};
+use uno_meta::tables::{
+    EVENT_TOGGLESWITCH_TOGGLED, PROP_RADIOBUTTON_GROUPNAME, PROP_TOGGLESWITCH_HEADER, PROP_TOGGLESWITCH_ISON,
+    PROP_TOGGLESWITCH_OFFCONTENT, PROP_TOGGLESWITCH_ONCONTENT, PROP_UIELEMENT_VISIBILITY, TYPE_CHECKBOX,
+    TYPE_RADIOBUTTON, TYPE_TOGGLESWITCH,
+};
+
+const COMBINED_STATES: &[&str] = &[
+    "UncheckedNormal", "UncheckedPointerOver", "UncheckedPressed", "UncheckedDisabled", "CheckedNormal",
+    "CheckedPointerOver", "CheckedPressed", "CheckedDisabled", "IndeterminateNormal", "IndeterminatePointerOver",
+    "IndeterminatePressed", "IndeterminateDisabled",
+];
+const VK_ADD: u32 = 107;
+const VK_SUBTRACT: u32 = 109;
+
+fn check_box(groups: &[&[&'static str]]) -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, check_box) = laid_out(CheckBox::create(), TYPE_CHECKBOX, groups);
+    watch(&check_box, EVENT_BUTTONBASE_CLICK, 0);
+    watch(&check_box, EVENT_TOGGLEBUTTON_CHECKED, 1);
+    watch(&check_box, EVENT_TOGGLEBUTTON_UNCHECKED, 2);
+    take_log();
+    (root, check_box)
+}
+
+#[test]
+fn check_box_drives_the_combined_states() {
+    let button = activate("Microsoft.UI.Xaml.Controls.CheckBox").expect("CheckBox activates");
+    assert_eq!(button.type_index(), TypeIndex(TYPE_CHECKBOX));
+    let (root, check_box) = check_box(&[COMBINED_STATES, FOCUS_STATES]);
+    assert_eq!(current_state(&check_box, 0).as_deref(), Some("UncheckedNormal"));
+    send(&root, mouse(InputKind::PointerMove, 50.0, 50.0, false));
+    assert_eq!(current_state(&check_box, 0).as_deref(), Some("UncheckedPointerOver"));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 50.0, true));
+    assert_eq!(current_state(&check_box, 0).as_deref(), Some("UncheckedPressed"));
+    send(&root, mouse(InputKind::PointerUp, 50.0, 50.0, false));
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(true));
+    assert_eq!(current_state(&check_box, 0).as_deref(), Some("CheckedPointerOver"));
+    assert_eq!(take_log(), vec!["checked", "click"]);
+    set(&check_box, PROP_CONTROL_ISENABLED, Value::Bool(false));
+    assert_eq!(current_state(&check_box, 0).as_deref(), Some("CheckedDisabled"));
+}
+
+#[test]
+fn check_box_falls_back_to_the_interaction_and_check_groups() {
+    const INTERACTION: &[&str] = &["Normal", "PointerOver", "Pressed", "Disabled"];
+    const CHECK: &[&str] = &["Checked", "Unchecked", "Indeterminate"];
+    let (_root, check_box) = check_box(&[INTERACTION, CHECK]);
+    assert_eq!(current_state(&check_box, 0).as_deref(), Some("Normal"));
+    assert_eq!(current_state(&check_box, 1).as_deref(), Some("Unchecked"));
+    ToggleButton::set_is_checked(&check_box, None).expect("IsChecked");
+    assert_eq!(current_state(&check_box, 1).as_deref(), Some("Indeterminate"));
+}
+
+#[test]
+fn check_box_ignores_enter_and_takes_add_and_subtract() {
+    let (root, check_box) = check_box(&[COMBINED_STATES, FOCUS_STATES]);
+    assert!(UIElement::focus(&check_box, FocusState::Keyboard));
+    press_key(&root, VK_ENTER);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(false), "CheckBox does not accept Enter");
+    press_key(&root, VK_SPACE);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(true));
+    press_key(&root, VK_SUBTRACT);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(false), "Subtract unchecks");
+    press_key(&root, VK_ADD);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(true), "Add checks");
+    assert_eq!(take_log(), vec!["checked", "click", "unchecked", "checked"], "the +/- keys do not click");
+    set(&check_box, PROP_TOGGLEBUTTON_ISTHREESTATE, Value::Bool(true));
+    press_key(&root, VK_SUBTRACT);
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(true), "a three-state CheckBox ignores +/-");
+}
+
+// Ported Given_AccessibleCheckBox rows ----------------------------------------------------------
+
+fn loaded_check_box(content: &str, checked: Option<bool>, three_state: bool) -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, check_box) = check_box(&[COMBINED_STATES]);
+    set(&check_box, PROP_CONTENTCONTROL_CONTENT, Value::Str(content.into()));
+    set(&check_box, PROP_TOGGLEBUTTON_ISTHREESTATE, Value::Bool(three_state));
+    ToggleButton::set_is_checked(&check_box, checked).expect("IsChecked");
+    (root, check_box)
+}
+
+fn toggle_of(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    AutomationPeer::get_pattern(&peer_of(element), PATTERN_TOGGLE).expect("GetPattern").expect("IToggleProvider")
+}
+
+#[test]
+fn when_checkbox_focused_then_checked_state_exposed() {
+    let (_root, check_box) = loaded_check_box("Accept terms", Some(true), false);
+    assert_eq!(patterns::toggle::toggle_state(&toggle_of(&check_box)), Ok(1), "ToggleState.On");
+}
+
+#[test]
+fn when_space_pressed_then_checkbox_toggles() {
+    let (_root, check_box) = loaded_check_box("Enable notifications", Some(false), false);
+    let toggle = toggle_of(&check_box);
+    assert_eq!(patterns::toggle::toggle_state(&toggle), Ok(0));
+    patterns::toggle::toggle(&toggle).expect("Toggle");
+    assert_eq!(patterns::toggle::toggle_state(&toggle), Ok(1));
+    assert_eq!(ToggleButton::is_checked(&check_box), Some(true));
+}
+
+#[test]
+fn when_tri_state_then_aria_checked_is_mixed() {
+    let (_root, check_box) = loaded_check_box("Select all", None, true);
+    assert_eq!(patterns::toggle::toggle_state(&toggle_of(&check_box)), Ok(2), "ToggleState.Indeterminate");
+}
+
+#[test]
+fn when_check_box_created_then_has_check_box_control_type() {
+    let (_root, check_box) = loaded_check_box("Test", Some(false), false);
+    let peer = peer_of(&check_box);
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(2), "AutomationControlType.CheckBox");
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("CheckBox".to_owned()));
+}
+
+#[test]
+fn when_check_box_is_unchecked_then_toggle_state_is_off() {
+    let (_root, check_box) = loaded_check_box("Test", Some(false), false);
+    assert_eq!(patterns::toggle::toggle_state(&toggle_of(&check_box)), Ok(0));
+}
+
+#[test]
+fn when_check_box_has_automation_name_then_name_is_exposed() {
+    let (_root, check_box) = loaded_check_box("Agree", Some(false), false);
+    uno_element::automation::automation_properties::set_name(&check_box, "I agree to the terms").expect("Name");
+    assert_eq!(AutomationPeer::get_name(&peer_of(&check_box)), Ok("I agree to the terms".to_owned()));
+}
+
+#[test]
+fn when_tri_state_toggle_then_cycles_through_states() {
+    let (_root, check_box) = loaded_check_box("Select", Some(false), true);
+    let toggle = toggle_of(&check_box);
+    let mut states = vec![patterns::toggle::toggle_state(&toggle)];
+    for _ in 0..3 {
+        patterns::toggle::toggle(&toggle).expect("Toggle");
+        states.push(patterns::toggle::toggle_state(&toggle));
+    }
+    assert_eq!(states, vec![Ok(0), Ok(1), Ok(2), Ok(0)], "Off -> On -> Indeterminate -> Off");
+}
+
+#[test]
+fn when_radio_button_selected_via_peer_then_is_checked_and_mapping_update() {
+    let (_root, radio) = radio_buttons(&[None]);
+    let item = AutomationPeer::get_pattern(&peer_of(&radio[0]), PATTERN_SELECTION_ITEM)
+        .expect("GetPattern")
+        .expect("ISelectionItemProvider");
+    patterns::selection_item::select(&item).expect("Select");
+    assert_eq!(ToggleButton::is_checked(&radio[0]), Some(true));
+    assert_eq!(patterns::selection_item::is_selected(&item), Ok(true));
+}
+
+// ---------------------------------------------------------------------------------------------
+// RadioButton
+
+const RADIO_STATES: &[&str] = &["Normal", "PointerOver", "Pressed", "Disabled"];
+const CHECK_STATES: &[&str] = &["Checked", "Unchecked", "Indeterminate"];
+
+/// RadioButtons in a vertical StackPanel, 40 px apart; `None` leaves GroupName unset.
+fn radio_buttons(groups: &[Option<&str>]) -> (support::TestRoot, Vec<Strong<DependencyObject>>) {
+    radio_buttons_in(&[groups])
+}
+
+/// One StackPanel per entry of `containers`, all inside an outer StackPanel.
+fn radio_buttons_in(containers: &[&[Option<&str>]]) -> (support::TestRoot, Vec<Strong<DependencyObject>>) {
+    STATE_NAMES.with(|names| *names.borrow_mut() = vec![RADIO_STATES.to_vec(), CHECK_STATES.to_vec()]);
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 400.0 }, 1.0);
+    let outer = StackPanel::create();
+    let mut radios = Vec::new();
+    for groups in containers {
+        let panel = StackPanel::create();
+        for group in *groups {
+            let radio = RadioButton::create();
+            let template = ControlTemplate::create_for_target(TypeIndex(TYPE_RADIOBUTTON), TemplateFactory::new(template_root));
+            Control::set_template(&radio, Some(&template)).expect("Template");
+            support::set_f64(&radio, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+            if let Some(group) = group {
+                set(&radio, PROP_RADIOBUTTON_GROUPNAME, Value::Str((*group).into()));
+            }
+            support::append_child(&panel, &radio);
+            radios.push(radio);
+        }
+        support::append_child(&outer, &panel);
+    }
+    root.set_content(&outer);
+    root.layout().expect("layout");
+    (root, radios)
+}
+
+fn checked(radios: &[Strong<DependencyObject>]) -> Vec<bool> {
+    radios.iter().map(|radio| ToggleButton::is_checked(radio) == Some(true)).collect()
+}
+
+fn check(radio: &DependencyObject) {
+    ToggleButton::set_is_checked(radio, Some(true)).expect("IsChecked");
+}
+
+#[test]
+fn radio_button_drives_common_and_check_states_and_only_checks() {
+    let (root, radios) = radio_buttons(&[None, None]);
+    assert_eq!(current_state(&radios[0], 0).as_deref(), Some("Normal"));
+    assert_eq!(current_state(&radios[0], 1).as_deref(), Some("Unchecked"));
+    click_at(&root, 50.0, 20.0);
+    assert_eq!(current_state(&radios[0], 1).as_deref(), Some("Checked"));
+    assert_eq!(current_state(&radios[0], 0).as_deref(), Some("PointerOver"));
+    click_at(&root, 50.0, 20.0);
+    assert_eq!(checked(&radios), vec![true, false], "a second click keeps it checked");
+}
+
+#[test]
+fn radio_button_arrow_keys_move_focus_within_the_group() {
+    let (root, radios) = radio_buttons(&[Some("A"), Some("B"), Some("A"), Some("A")]);
+    assert!(UIElement::focus(&radios[0], FocusState::Keyboard));
+    press_key(&root, 40); // Down
+    assert_eq!(UIElement::focus_state(&radios[2]), FocusState::Keyboard, "Down skips the B button");
+    press_key(&root, 39); // Right
+    assert_eq!(UIElement::focus_state(&radios[3]), FocusState::Keyboard);
+    press_key(&root, 40); // Down wraps to the first A
+    assert_eq!(UIElement::focus_state(&radios[0]), FocusState::Keyboard);
+    press_key(&root, 38); // Up wraps to the last A
+    assert_eq!(UIElement::focus_state(&radios[3]), FocusState::Keyboard);
+    assert_eq!(checked(&radios), vec![false; 4], "arrow keys move focus without checking");
+    press_key(&root, VK_ENTER);
+    assert!(!checked(&radios)[3], "RadioButton does not accept Enter");
+    press_key(&root, VK_SPACE);
+    assert!(checked(&radios)[3]);
+}
+
+#[test]
+fn radio_button_peer_reports_selection_item_and_not_toggle() {
+    let (_root, radios) = radio_buttons(&[None, None]);
+    let peer = peer_of(&radios[0]);
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("RadioButton".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(13), "AutomationControlType.RadioButton");
+    assert!(AutomationPeer::get_pattern(&peer, PATTERN_TOGGLE).expect("GetPattern").is_none());
+    let item = AutomationPeer::get_pattern(&peer, PATTERN_SELECTION_ITEM).expect("GetPattern").expect("SelectionItem");
+    assert_eq!(patterns::selection_item::add_to_selection(&item), Err(AutomationError::InvalidOperation));
+    assert_eq!(patterns::selection_item::remove_from_selection(&item), Ok(()));
+    patterns::selection_item::select(&item).expect("Select");
+    assert_eq!(checked(&radios), vec![true, false]);
+    assert_eq!(patterns::selection_item::add_to_selection(&item), Ok(()));
+    assert_eq!(patterns::selection_item::remove_from_selection(&item), Err(AutomationError::InvalidOperation));
+    assert!(matches!(patterns::selection_item::selection_container(&item), Ok(None)));
+    let other = AutomationPeer::get_pattern(&peer_of(&radios[1]), PATTERN_SELECTION_ITEM).expect("GetPattern").expect("item");
+    patterns::selection_item::select(&other).expect("Select");
+    assert_eq!(checked(&radios), vec![false, true], "selecting the second unchecks the first");
+}
+
+// Ported Given_RadioButton rows -----------------------------------------------------------------
+
+#[test]
+fn when_group_name_default_property_value() {
+    assert_eq!(RadioButton::group_name(&RadioButton::create()), "");
+}
+
+#[test]
+fn when_group_name_default_dependency_property_value() {
+    assert_eq!(RadioButton::create().get_value(PropertyIndex(PROP_RADIOBUTTON_GROUPNAME)), Value::Null);
+}
+
+#[test]
+fn when_group_name_custom() {
+    let (_root, r) = radio_buttons(&[Some("A"), Some("A"), Some("B"), Some("")]);
+    check(&r[0]);
+    assert_eq!(checked(&r), vec![true, false, false, false]);
+    check(&r[1]);
+    assert!(!checked(&r)[0]);
+    check(&r[2]);
+    check(&r[3]);
+    assert!(checked(&r)[1], "other groups leave A alone");
+}
+
+#[test]
+fn when_group_name_custom_two_containers() {
+    let (_root, r) = radio_buttons_in(&[&[Some("A")], &[Some("A")]]);
+    check(&r[0]);
+    assert!(!checked(&r)[1]);
+    check(&r[1]);
+    assert!(!checked(&r)[0], "a named group spans the visual root");
+}
+
+#[test]
+fn when_group_name_empty() {
+    let (_root, r) = radio_buttons(&[Some("A"), Some(""), Some(""), None]);
+    check(&r[1]);
+    assert_eq!(checked(&r), vec![false, true, false, false]);
+    check(&r[2]);
+    assert!(!checked(&r)[1]);
+    check(&r[0]);
+    assert!(checked(&r)[2]);
+    check(&r[3]);
+    assert!(!checked(&r)[2], "an empty GroupName is the default group");
+}
+
+#[test]
+fn when_group_name_empty_two_containers() {
+    let (_root, r) = radio_buttons_in(&[&[Some("")], &[Some("")]]);
+    check(&r[0]);
+    assert!(!checked(&r)[1]);
+    check(&r[1]);
+    assert!(checked(&r)[0], "the default group is scoped to the visual parent");
+}
+
+#[test]
+fn when_group_name_default() {
+    let (_root, r) = radio_buttons(&[Some("A"), None, None, Some("")]);
+    check(&r[1]);
+    assert_eq!(checked(&r), vec![false, true, false, false]);
+    check(&r[2]);
+    assert!(!checked(&r)[1]);
+    check(&r[0]);
+    assert!(checked(&r)[2]);
+    check(&r[3]);
+    assert!(!checked(&r)[2]);
+}
+
+#[test]
+fn when_group_name_default_two_containers() {
+    let (_root, r) = radio_buttons_in(&[&[None], &[None, Some("")]]);
+    check(&r[0]);
+    assert!(!checked(&r)[1]);
+    check(&r[1]);
+    assert!(checked(&r)[0]);
+    check(&r[2]);
+    assert!(!checked(&r)[1] && checked(&r)[0]);
+}
+
+#[test]
+fn when_automation_peer_toggle() {
+    let (_root, r) = radio_buttons(&[None]);
+    watch(&r[0], EVENT_BUTTONBASE_CLICK, 0);
+    take_log();
+    // RadioButtonAutomationPeer inherits IToggleProvider from ToggleButtonAutomationPeer.
+    patterns::toggle::toggle(&peer_of(&r[0])).expect("Toggle");
+    assert_eq!(take_log(), vec!["click"]);
+}
+
+#[test]
+fn when_automation_peer_toggle_with_command() {
+    let (_root, r) = radio_buttons(&[None]);
+    let command = command();
+    set(&r[0], PROP_BUTTONBASE_COMMAND, Value::Object(command));
+    patterns::toggle::toggle(&peer_of(&r[0])).expect("Toggle");
+    assert_eq!(executed().len(), 1, "the command fired");
+}
+
+// Ported Given_RadioButton.Pointer rows ---------------------------------------------------------
+
+#[test]
+fn when_tapped_selects_and_respects_is_enabled() {
+    let (root, r) = radio_buttons(&[None, None]);
+    assert_eq!(checked(&r), vec![false, false]);
+    click_at(&root, 50.0, 20.0);
+    assert_eq!(checked(&r), vec![true, false]);
+    for radio in &r {
+        set(radio, PROP_CONTROL_ISENABLED, Value::Bool(false));
+    }
+    click_at(&root, 50.0, 60.0);
+    assert_eq!(checked(&r), vec![true, false], "a disabled RadioButton ignores taps");
+    for radio in &r {
+        set(radio, PROP_CONTROL_ISENABLED, Value::Bool(true));
+    }
+    click_at(&root, 50.0, 60.0);
+    assert_eq!(checked(&r), vec![false, true]);
+}
+
+#[test]
+fn when_tapped_twice_does_not_uncheck() {
+    let (root, r) = radio_buttons(&[None, None]);
+    click_at(&root, 50.0, 20.0);
+    click_at(&root, 50.0, 20.0);
+    assert!(checked(&r)[0]);
+    click_at(&root, 50.0, 60.0);
+    assert_eq!(checked(&r), vec![false, true]);
+    click_at(&root, 50.0, 60.0);
+    assert!(checked(&r)[1]);
+}
+
+#[test]
+fn when_is_enabled_toggled_state_is_preserved() {
+    let (root, r) = radio_buttons(&[None, None]);
+    click_at(&root, 50.0, 20.0);
+    let set_enabled = |enabled: bool| {
+        for radio in &r {
+            set(radio, PROP_CONTROL_ISENABLED, Value::Bool(enabled));
+        }
+    };
+    set_enabled(false);
+    assert!(checked(&r)[0]);
+    set_enabled(true);
+    assert!(checked(&r)[0]);
+    click_at(&root, 50.0, 60.0);
+    assert!(checked(&r)[1]);
+    set_enabled(false);
+    assert!(checked(&r)[1]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// ToggleSwitch
+
+const SWITCH_COMMON: &[&str] = &["Normal", "PointerOver", "Pressed", "Disabled"];
+const SWITCH_TOGGLE: &[&str] = &["Dragging", "Off", "On"];
+const SWITCH_CONTENT: &[&str] = &["OffContent", "OnContent"];
+
+fn toggle_switch() -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, switch) = laid_out(ToggleSwitch::create(), TYPE_TOGGLESWITCH, &[SWITCH_COMMON, SWITCH_TOGGLE, SWITCH_CONTENT]);
+    watch(&switch, EVENT_TOGGLESWITCH_TOGGLED, 0);
+    take_log();
+    (root, switch)
+}
+
+#[test]
+fn toggle_switch_defaults_states_and_toggled() {
+    let switch = activate("Microsoft.UI.Xaml.Controls.ToggleSwitch").expect("ToggleSwitch activates");
+    assert_eq!(switch.get_value(PropertyIndex(PROP_TOGGLESWITCH_ONCONTENT)), Value::Str("On".into()));
+    assert_eq!(switch.get_value(PropertyIndex(PROP_TOGGLESWITCH_OFFCONTENT)), Value::Str("Off".into()));
+    let settings = ToggleSwitch::template_settings(&switch).expect("TemplateSettings");
+    assert_eq!(ToggleSwitchTemplateSettings::offset(&settings, uno_element::buttons::toggle_switch_template_settings::KNOB_OFF_TO_ON_OFFSET), 0.0);
+
+    let (root, switch) = toggle_switch();
+    assert_eq!(current_state(&switch, 1).as_deref(), Some("Off"));
+    assert_eq!(current_state(&switch, 2).as_deref(), Some("OffContent"));
+    set(&switch, PROP_TOGGLESWITCH_ISON, Value::Bool(true));
+    assert_eq!(take_log(), vec!["click"], "Toggled is raised (logged with the label-0 handler)");
+    assert_eq!(current_state(&switch, 1).as_deref(), Some("On"));
+    assert_eq!(current_state(&switch, 2).as_deref(), Some("OnContent"));
+    send(&root, mouse(InputKind::PointerMove, 50.0, 50.0, false));
+    assert_eq!(current_state(&switch, 0).as_deref(), Some("PointerOver"));
+    set(&switch, PROP_CONTROL_ISENABLED, Value::Bool(false));
+    assert_eq!(current_state(&switch, 0).as_deref(), Some("Disabled"));
+}
+
+#[test]
+fn toggle_switch_space_and_gamepad_a_toggle_on_key_up() {
+    let (root, switch) = toggle_switch();
+    assert!(UIElement::focus(&switch, FocusState::Keyboard));
+    send(&root, key(InputKind::KeyDown, VK_SPACE));
+    assert!(!ToggleSwitch::is_on(&switch), "the key down only marks the key handled");
+    send(&root, key(InputKind::KeyUp, VK_SPACE));
+    assert!(ToggleSwitch::is_on(&switch));
+    press_key(&root, 39); // Right: HandlesKey is Space/GamepadA only, so arrows do nothing.
+    press_key(&root, 37);
+    assert!(ToggleSwitch::is_on(&switch));
+    send(&root, key(InputKind::KeyUp, 195)); // GamepadA toggles on key up alone.
+    assert!(!ToggleSwitch::is_on(&switch));
+    press_key(&root, VK_ENTER);
+    assert!(!ToggleSwitch::is_on(&switch), "Enter does not toggle");
+}
+
+#[test]
+fn toggle_switch_peer_reports_toggle_and_its_name() {
+    let (_root, switch) = toggle_switch();
+    let peer = peer_of(&switch);
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("ToggleSwitch".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(0));
+    assert_eq!(AutomationPeer::get_localized_control_type(&peer), Ok("toggle switch".to_owned()));
+    assert_eq!(AutomationPeer::get_name(&peer), Ok(String::new()), "default On/Off content adds nothing");
+    set(&switch, PROP_TOGGLESWITCH_HEADER, Value::Str("Wi-Fi".into()));
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Wi-Fi".to_owned()));
+    set(&switch, PROP_TOGGLESWITCH_OFFCONTENT, Value::Str("Disconnected".into()));
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Wi-Fi Disconnected".to_owned()));
+    let toggle = AutomationPeer::get_pattern(&peer, PATTERN_TOGGLE).expect("GetPattern").expect("Toggle");
+    assert_eq!(patterns::toggle::toggle_state(&toggle), Ok(0));
+    patterns::toggle::toggle(&toggle).expect("Toggle");
+    assert!(ToggleSwitch::is_on(&switch));
+    assert_eq!(patterns::toggle::toggle_state(&toggle), Ok(1));
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Wi-Fi".to_owned()), "OnContent is still the default");
+}
+
+#[test]
+fn toggle_switch_header_presenter_follows_the_header() {
+    fn header_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = template_root(cx);
+        let header = ContentPresenter::create();
+        cx.register_name("HeaderContentPresenter", &header).expect("register");
+        Border::set_child(&root, Some(&header)).expect("Child");
+        root
+    }
+    STATE_NAMES.with(|names| *names.borrow_mut() = vec![SWITCH_COMMON.to_vec()]);
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let switch = ToggleSwitch::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_TOGGLESWITCH), TemplateFactory::new(header_root));
+    Control::set_template(&switch, Some(&template)).expect("Template");
+    root.set_content(&switch);
+    root.layout().expect("layout");
+    let header = Control::get_template_child(&switch, "HeaderContentPresenter").expect("header part");
+    assert_eq!(header.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1), "no header: collapsed");
+    set(&switch, PROP_TOGGLESWITCH_HEADER, Value::Str("Header".into()));
+    assert_eq!(header.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(0));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ported Given_AutomationPeer / Given_AutomationPropertiesDefaults rows (Button and ToggleSwitch peers)
+
+use uno_element::scrolling::thumb::Thumb;
+use uno_element::{PathIcon, RectangleGeometry};
+
+/// A 48x48 Button whose template presents its content through a `ContentPresenter`.
+fn presenting_button(content: Value) -> (support::TestRoot, Strong<DependencyObject>) {
+    STATE_NAMES.with(|names| *names.borrow_mut() = vec![BUTTON_STATES.to_vec()]);
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let grid = Grid::create();
+    let button = Button::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(hyperlink_template_root));
+    Control::set_template(&button, Some(&template)).expect("Template");
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 48.0);
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 48.0);
+    set(&button, PROP_CONTENTCONTROL_CONTENT, content);
+    support::append_child(&grid, &button);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    (root, button)
+}
+
+fn path_icon() -> Strong<DependencyObject> {
+    let geometry = RectangleGeometry::create();
+    RectangleGeometry::set_rect(&geometry, uno_types::Rect { x: 0.0, y: 0.0, width: 12.0, height: 12.0 }).expect("Rect");
+    let icon = PathIcon::create();
+    PathIcon::set_data(&icon, Some(&geometry)).expect("Data");
+    icon
+}
+
+#[test]
+fn when_button_with_path_icon_content_and_automation_name() {
+    let (_root, button) = presenting_button(Value::Object(path_icon()));
+    uno_element::automation::automation_properties::set_name(&button, "Refresh").expect("Name");
+    assert_eq!(AutomationPeer::get_name(&peer_of(&button)), Ok("Refresh".to_owned()));
+}
+
+#[test]
+fn when_button_with_path_icon_content_without_automation_name() {
+    let (_root, button) = presenting_button(Value::Object(path_icon()));
+    assert_eq!(AutomationPeer::get_name(&peer_of(&button)), Ok(String::new()), "icon content contributes no text");
+}
+
+#[test]
+fn when_button_with_string_content_then_get_name_returns_content() {
+    let (_root, button) = presenting_button(Value::Str("Help Center".into()));
+    assert_eq!(AutomationPeer::get_name(&peer_of(&button)), Ok("Help Center".to_owned()));
+}
+
+#[test]
+fn when_path_icon_has_no_automation_peer() {
+    let icon = path_icon();
+    let (_root, button) = presenting_button(Value::Object(icon.clone()));
+    uno_element::automation::automation_properties::set_name(&button, "Refresh").expect("Name");
+    assert!(FrameworkElementAutomationPeer::create_peer_for_element(&icon).is_none());
+    let children = AutomationPeer::get_children(&peer_of(&button)).expect("children");
+    assert!(children.is_empty(), "an icon-only Button is a leaf in the automation tree");
+}
+
+#[test]
+fn when_string_properties_are_unset_then_peer_returns_empty_string() {
+    let button = Button::create();
+    let peer = peer_of(&button);
+    for (what, value) in [
+        ("AcceleratorKey", AutomationPeer::get_accelerator_key(&peer)),
+        ("AccessKey", AutomationPeer::get_access_key(&peer)),
+        ("FullDescription", AutomationPeer::get_full_description(&peer)),
+        ("HelpText", AutomationPeer::get_help_text(&peer)),
+        ("ItemStatus", AutomationPeer::get_item_status(&peer)),
+        ("ItemType", AutomationPeer::get_item_type(&peer)),
+        ("LocalizedLandmarkType", AutomationPeer::get_localized_landmark_type(&peer)),
+    ] {
+        assert_eq!(value, Ok(String::new()), "{what}");
+    }
+}
+
+#[test]
+fn when_toggle_switch_automation_peer_get_clickable_point() {
+    fn thumb_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Grid::create();
+        let thumb = Thumb::create();
+        support::set_f64(&thumb, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+        support::set_f64(&thumb, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+        support::set_enum(&thumb, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+        support::set_thickness(&thumb, PROP_FRAMEWORKELEMENT_MARGIN, Thickness { left: 0.0, top: 20.0, right: 0.0, bottom: 0.0 });
+        cx.register_name("SwitchThumb", &thumb).expect("register");
+        support::append_child(&root, &thumb);
+        root
+    }
+    let root = support::TestRoot::new(SizeF { width: 300.0, height: 200.0 }, 1.0);
+    let grid = Grid::create();
+    let switch = ToggleSwitch::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_TOGGLESWITCH), TemplateFactory::new(thumb_root));
+    Control::set_template(&switch, Some(&template)).expect("Template");
+    set(&switch, PROP_TOGGLESWITCH_HEADER, Value::Str("Subject".into()));
+    support::set_f64(&switch, PROP_FRAMEWORKELEMENT_WIDTH, 160.0);
+    support::set_enum(&switch, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&switch, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(&switch, PROP_FRAMEWORKELEMENT_MARGIN, Thickness { left: 40.0, top: 30.0, right: 0.0, bottom: 0.0 });
+    support::append_child(&grid, &switch);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let thumb = Control::get_template_child(&switch, "SwitchThumb").expect("thumb");
+    let bounds = AutomationPeer::get_bounding_rectangle(&peer_of(&thumb)).expect("bounds");
+    let point = AutomationPeer::get_clickable_point(&peer_of(&switch)).expect("clickable point");
+    assert!((point.x - (bounds.x + bounds.width / 2.0)).abs() <= 0.5, "{point:?} {bounds:?}");
+    assert!((point.y - (bounds.y + bounds.height / 2.0)).abs() <= 0.5, "{point:?} {bounds:?}");
+    assert!((point.x - 60.0).abs() <= 0.5 && (point.y - 60.0).abs() <= 0.5, "the thumb's center, not the switch's: {point:?}");
+}

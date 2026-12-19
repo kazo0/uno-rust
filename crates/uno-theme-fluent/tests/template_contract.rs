@@ -33,6 +33,14 @@
 //!
 //! Contracts are curated locally with `cargo xtask template-contract --extract <Control>` and
 //! shape-checked in CI with `cargo xtask template-contract --check`.
+//!
+//! The Button and ToggleSwitch rows that need the real Fluent styles are ported here (08-02):
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Button.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToggleSwitch.cs
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -882,6 +890,55 @@ fn toggle_button_click_drives_the_fluent_checked_states() {
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("PointerOver"));
 }
 
+/// The real Fluent ToggleSwitch (08-02): a tap on the `SwitchThumb` toggles it into the `On` and
+/// `OnContent` states (the `On` storyboard moves `KnobTranslateTransform.X` to 20), a drag of the
+/// knob back past half its range toggles it off, and the knob range reaches the TemplateSettings.
+#[test]
+fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
+    use uno_element::buttons::{ToggleSwitch, ToggleSwitchTemplateSettings, toggle_switch_template_settings as settings};
+    use uno_meta::tables::PROP_TRANSLATETRANSFORM_X;
+    let live = live(ToggleSwitch::create()).expect("live ToggleSwitch");
+    let switch = &live.control;
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Off"));
+    assert_eq!(current_state(switch, "ContentStates").as_deref(), Some("OffContent"));
+    let template_settings = ToggleSwitch::template_settings(switch).expect("TemplateSettings");
+    assert_eq!(ToggleSwitchTemplateSettings::offset(&template_settings, settings::KNOB_OFF_TO_ON_OFFSET), -20.0);
+
+    let thumb = Control::get_template_child(switch, "SwitchThumb").expect("SwitchThumb");
+    let bounds = UIElement::render_size(&thumb);
+    let (x, y) = (f64::from(bounds.width) / 4.0, f64::from(bounds.height) / 2.0);
+    send(&live, InputKind::PointerMove, x, y, false);
+    send(&live, InputKind::PointerDown, x, y, true);
+    send(&live, InputKind::PointerUp, x, y, false);
+    assert!(ToggleSwitch::is_on(switch), "a tap on the thumb toggles");
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("On"));
+    assert_eq!(current_state(switch, "ContentStates").as_deref(), Some("OnContent"));
+    let knob = Control::get_template_child(switch, "KnobTranslateTransform").expect("KnobTranslateTransform");
+    assert_eq!(knob.get_value(PropertyIndex(PROP_TRANSLATETRANSFORM_X)), Value::F64(20.0));
+
+    // Drag the knob 20 px back: past half the range, so the switch turns off.
+    send(&live, InputKind::PointerDown, x, y, true);
+    send(&live, InputKind::PointerMove, x - 10.0, y, true);
+    assert!(ToggleSwitch::is_dragging(switch));
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Dragging"));
+    send(&live, InputKind::PointerMove, x - 20.0, y, true);
+    send(&live, InputKind::PointerUp, x - 20.0, y, false);
+    assert!(!ToggleSwitch::is_on(switch), "the drag past half the range toggles off");
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Off"));
+}
+
+/// Ported from uno@2644c82a6f Given_ToggleSwitch.cs `Knob_Translation`: a switch loaded on gets
+/// the knob range 0..20 from the Fluent knob (20 px) in its bounds (40 px).
+#[test]
+fn knob_translation() {
+    use uno_element::buttons::ToggleSwitch;
+    use uno_meta::tables::PROP_TOGGLESWITCH_ISON;
+    let switch = ToggleSwitch::create();
+    switch.set_value(PropertyIndex(PROP_TOGGLESWITCH_ISON), Value::Bool(true)).expect("IsOn");
+    let live = live(switch).expect("live ToggleSwitch");
+    assert_eq!(ToggleSwitch::knob_translation_range(&live.control), (0.0, 20.0));
+}
+
 /// A live tree whose root is a StackPanel holding `children` at their natural sizes.
 fn live_stack(children: &[Strong<DependencyObject>]) -> (DispatcherQueue, Rc<ContentRoot>) {
     let dictionary = uno_theme_fluent::install().expect("Fluent theme installs");
@@ -1062,3 +1119,4 @@ fn scroll_viewer_wheel_with_the_fluent_template_scrolls_by_a_share_of_the_viewpo
     let bar = Control::get_template_child(scroll_viewer, "VerticalScrollBar").expect("VerticalScrollBar");
     assert_eq!(RangeBase::value(&bar), 30.0, "Value is template-bound to VerticalOffset");
 }
+

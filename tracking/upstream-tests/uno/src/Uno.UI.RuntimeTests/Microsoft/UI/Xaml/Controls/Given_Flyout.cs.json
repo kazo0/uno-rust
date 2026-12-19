@@ -21,7 +21,7 @@
       "name": "Check_Placement_All_WithPosition"
     },
     {
-      "disposition": "awaiting:08-02:needs Button.RaiseClick and DataContext binding on a Button-hosted flyout",
+      "disposition": "awaiting:08-11:Button.Flyout exists (08-02); still needs Button.RaiseClick on a XAML-loaded page and DataContext binding through the Flyout presenter",
       "name": "Test_Flyout_Binding"
     },
     {
@@ -45,15 +45,15 @@
       "name": "When_Attached_To_TextBlock_Check_Placement"
     },
     {
-      "disposition": "awaiting:08-02:needs Button.ContextFlyout and FlyoutBase.XamlRoot",
+      "disposition": "awaiting:08-11:needs UIElement.ContextFlyout opening and FlyoutBase.XamlRoot",
       "name": "When_Button_ContextFlyout_XamlRoot"
     },
     {
-      "disposition": "awaiting:08-02:needs Button.Flyout and FlyoutBase.XamlRoot",
+      "disposition": "awaiting:08-11:Button.Flyout opens on click (08-02); still needs FlyoutBase.XamlRoot",
       "name": "When_Button_Flyout_XamlRoot"
     },
     {
-      "disposition": "awaiting:08-02:opens the flyout through Button.Flyout and the Button automation peer's Invoke, then calls the Uno-only PopupRoot.CloseLightDismissablePopups",
+      "disposition": "awaiting:08-11:opens a Button.Flyout through the Button peer's Invoke (08-02), then calls the Uno-only PopupRoot.CloseLightDismissablePopups",
       "name": "When_CloseLightDismissablePopups"
     },
     {
@@ -89,11 +89,11 @@
       "name": "When_Hide_Always_Closing"
     },
     {
-      "disposition": "awaiting:08-02:needs Button.RaiseClick and binding re-evaluation on reload",
+      "disposition": "awaiting:08-11:needs Button.RaiseClick on a XAML-loaded page and binding re-evaluation on reload",
       "name": "When_LoadedAndUnloaded_Check_Binding"
     },
     {
-      "disposition": "awaiting:08-02:needs Button GotFocus and Button.Flyout (opening the flyout from the host's GotFocus handler)",
+      "disposition": "awaiting:08-11:Button GotFocus and Button.Flyout exist (08-02); needs the flyout opened from the host's GotFocus handler with the 08-11 presenter",
       "name": "When_Open_In_GotFocus"
     },
     {
@@ -121,7 +121,7 @@
       "name": "When_Opening_XamlRootIsSet"
     },
     {
-      "disposition": "awaiting:08-02:needs XamlReader-loaded When_PlacementTarget_Binding page, Button.ContextFlyout and DataContext binding on Button.Content (ContextFlyout is table-only; tests cannot reach the XAML loader without a cyclic dev-dependency)",
+      "disposition": "awaiting:08-11:needs a XamlReader-loaded page, Button.ContextFlyout and DataContext binding on Button.Content",
       "name": "When_PlacementTarget_Binding"
     },
     {

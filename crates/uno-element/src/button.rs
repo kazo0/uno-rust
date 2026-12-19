@@ -192,6 +192,11 @@ fn with_data<R>(button: &DependencyObject, f: impl FnOnce(&mut ButtonBaseData) -
         .flatten()
 }
 
+/// `SetAcceptsReturn` (ButtonBase_Partial.cpp:905-908): CheckBox and RadioButton ignore Enter.
+pub(crate) fn set_accepts_return(button: &DependencyObject, value: bool) {
+    with_data(button, |data| data.accepts_return = value);
+}
+
 /// The subclass state `T` stored with [`init_button_data`]; no callout may run inside `f`.
 pub(crate) fn with_sub_data<T: 'static, R>(button: &DependencyObject, f: impl FnOnce(&mut T) -> R) -> Option<R> {
     with_data(button, |data| data.sub.as_mut().and_then(|sub| sub.downcast_mut::<T>()).map(f)).flatten()
@@ -439,7 +444,7 @@ fn open_associated_flyout(button: &Strong<DependencyObject>) {
 }
 
 /// `ButtonBase::OnApplyTemplate`: sync the visual state with the logical state, no transitions.
-fn button_base_on_apply_template(button: &Strong<DependencyObject>) {
+pub(crate) fn button_base_on_apply_template(button: &Strong<DependencyObject>) {
     update_visual_state(button, false);
 }
 

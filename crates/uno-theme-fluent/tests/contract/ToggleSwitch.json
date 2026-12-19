@@ -1,0 +1,59 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ToggleSwitch",
+  "style_key": "DefaultToggleSwitchStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "SwitchKnob",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:179"
+    },
+    {
+      "name": "SwitchKnobBounds",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:180"
+    },
+    {
+      "name": "SwitchThumb",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Thumb",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:181"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:67"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:63"
+    },
+    {
+      "group": "ToggleStates",
+      "name": "On",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:102"
+    },
+    {
+      "group": "ContentStates",
+      "name": "OffContent",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:103"
+    },
+    {
+      "group": "ContentStates",
+      "name": "OnContent",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp:103"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToggleSwitch_themeresources.xaml:199"
+    }
+  ],
+  "notes": "OnApplyTemplate looks up SwitchCurtain, SwitchCurtainBounds and SwitchCurtainClip (:176-178) too; the Fluent template has no curtain, so those lookups return null and only the knob translates (its RenderTransform is the KnobTranslateTransform TranslateTransform). HeaderContentPresenter (UpdateHeaderPresenterVisibility, :1059) is x:DeferLoadStrategy=Lazy, so the template holds an ElementStub until a header is set; it is not listed. Listed states are the ones whose storyboards set values at time 0: Normal and PointerOver animate over ControlFasterAnimationDuration, and Off and Dragging are empty, so an untimed GoToState snapshot cannot observe them (ChangeVisualState still requests them, :63-103). HeaderStates (TopHeader :114, LeftHeader :118) and the focus states are absent from the pinned template."
+}

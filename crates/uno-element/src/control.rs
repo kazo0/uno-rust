@@ -184,7 +184,7 @@ pub(crate) fn template_child(object: &DependencyObject) -> Option<Strong<Depende
 
 /// `CControl::EnterImpl`: the FrameworkElement enter step first, then `ApplyBuiltInStyle` when
 /// the control is live, supports built-in styles and has not had one applied yet.
-fn control_enter_tree(element: &Strong<DependencyObject>) {
+pub(crate) fn control_enter_tree(element: &Strong<DependencyObject>) {
     framework_element_enter_tree(element);
     if !is_live(element) {
         return;

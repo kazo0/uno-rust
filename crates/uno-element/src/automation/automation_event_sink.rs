@@ -54,6 +54,7 @@ pub mod automation_property {
     pub const VERTICALLY_SCROLLABLE: AutomationPropertyId = 47;
     pub const VERTICAL_SCROLL_PERCENT: AutomationPropertyId = 48;
     pub const VERTICAL_VIEW_SIZE: AutomationPropertyId = 49;
+    pub const IS_SELECTED: AutomationPropertyId = 50;
     pub const TOGGLE_STATE: AutomationPropertyId = 60;
     pub const VALUE_VALUE: AutomationPropertyId = 65;
 }

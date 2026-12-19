@@ -1,0 +1,12 @@
+{
+  "blob": "0f54354bcfcbafd9afa7e643c324d1675649ce7e",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToggleSwitch.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Knob_Translation"
+    }
+  ]
+}
