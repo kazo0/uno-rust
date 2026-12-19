@@ -18,9 +18,13 @@
 //!
 //! `Header`/`Footer` are hosted by `ContentPresenter` children (`header_host`/`footer_host`)
 //! rather than `ContentControl`s: a `ContentPresenter` has the same single-child layout path.
-//! `HeaderTemplate`/`FooterTemplate` become the hosts' `ContentTemplate` (plan 04-13). Snap
-//! points (`IScrollSnapPointsInfo`) are Phase 7, so the `PanelIsScrollSpInfo` guard is always
-//! false here.
+//! `HeaderTemplate`/`FooterTemplate` become the hosts' `ContentTemplate` (plan 04-13).
+//!
+//! `IScrollSnapPointsInfo` (`ItemsPresenter.cs:184-188, 447-583`): the presenter delegates to its
+//! items panel when that panel implements `IScrollSnapPointsInfo` (`StackPanel`), shifting the
+//! panel's snap points past the header and adding one for the header and footer slot each,
+//! aligned Near/Center/Far. The result is `None` (Uno's `null`) when the requested orientation
+//! is not the panel's orientation or the panel is not a snap points provider.
 //!
 //! The `ItemsControl` coupling (plan 04-13): on its first measure a presenter whose templated
 //! parent is an `ItemsControl` registers with it (`CItemsControl::RegisterItemsPresenter`, first
@@ -41,6 +45,7 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 use uno_types::{RectF, SizeF};
 
 use crate::border::element_padding;
+use crate::stack_panel::StackPanel;
 use crate::content_presenter::ContentPresenter;
 use crate::event_manager::request_raise_loaded_on_next_tick;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
@@ -325,6 +330,164 @@ fn items_presenter_arrange(element: &DependencyObject, final_size: RectF) -> Siz
     }
 }
 
+// ---- IScrollSnapPointsInfo (ItemsPresenter.cs:184-188, 447-583) ----
+
+fn is_scroll_snap_points_provider(panel: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_STACKPANEL), panel.type_index())
+}
+
+fn has_header_or_template(presenter: &DependencyObject) -> bool {
+    !matches!(presenter.get_value(PropertyIndex(PROP_ITEMSPRESENTER_HEADER)), Value::Null)
+        || !matches!(presenter.get_value(PropertyIndex(PROP_ITEMSPRESENTER_HEADERTEMPLATE)), Value::Null)
+}
+
+fn has_footer_or_template(presenter: &DependencyObject) -> bool {
+    !matches!(presenter.get_value(PropertyIndex(PROP_ITEMSPRESENTER_FOOTER)), Value::Null)
+        || !matches!(presenter.get_value(PropertyIndex(PROP_ITEMSPRESENTER_FOOTERTEMPLATE)), Value::Null)
+}
+
+fn slot_of(host: Option<Strong<DependencyObject>>) -> RectF {
+    host.and_then(|host| UIElement::layout_slot(&host)).unwrap_or_default()
+}
+
+/// `IScrollSnapPointsInfo.AreHorizontalSnapPointsRegular` (`ItemsPresenter.cs:186`).
+fn are_horizontal_snap_points_regular_impl(presenter: &DependencyObject) -> bool {
+    ItemsPresenter::items_panel(presenter).is_some_and(|panel| {
+        is_scroll_snap_points_provider(&panel)
+            && StackPanel::are_horizontal_snap_points_regular(&panel)
+    })
+}
+
+/// `IScrollSnapPointsInfo.AreVerticalSnapPointsRegular` (`ItemsPresenter.cs:188`).
+fn are_vertical_snap_points_regular_impl(presenter: &DependencyObject) -> bool {
+    ItemsPresenter::items_panel(presenter).is_some_and(|panel| {
+        is_scroll_snap_points_provider(&panel)
+            && StackPanel::are_vertical_snap_points_regular(&panel)
+    })
+}
+
+/// `IScrollSnapPointsInfo.GetIrregularSnapPoints` (`ItemsPresenter.cs:447-573`): `None` when the
+/// orientation is not the items panel's or the panel is not a snap points provider.
+fn get_irregular_snap_points_impl(
+    presenter: &DependencyObject,
+    orientation: i64,
+    alignment: i64,
+) -> Option<Vec<f32>> {
+    let requested_horizontal = orientation == ORIENTATION_HORIZONTAL;
+    if requested_horizontal != is_horizontal(presenter) {
+        return None;
+    }
+    let panel = ItemsPresenter::items_panel(presenter)?;
+    if !is_scroll_snap_points_provider(&panel) {
+        return None;
+    }
+    let panel_snap_points = StackPanel::get_irregular_snap_points(&panel, orientation, alignment);
+
+    let has_header = has_header_or_template(presenter);
+    let has_footer = has_footer_or_template(presenter);
+    let header_rect = slot_of(ItemsPresenter::header_host(presenter));
+    let footer_rect = slot_of(ItemsPresenter::footer_host(presenter));
+    let panel_desired = UIElement::desired_size(&panel);
+    let panel_stretch = if requested_horizontal {
+        f64::from(footer_rect.x)
+            - f64::from(header_rect.x + header_rect.width)
+            - f64::from(panel_desired.width)
+    } else {
+        f64::from(footer_rect.y)
+            - f64::from(header_rect.y + header_rect.height)
+            - f64::from(panel_desired.height)
+    };
+
+    let mut result = Vec::with_capacity(2 + panel_snap_points.len());
+    if requested_horizontal {
+        match alignment {
+            crate::scrolling::scroll_viewer_snap_points::SNAP_ALIGNMENT_NEAR => {
+                if has_header {
+                    result.push(header_rect.x);
+                }
+                result.extend(panel_snap_points.iter().map(|i| i + (header_rect.x + header_rect.width)));
+                if has_footer {
+                    result.push(footer_rect.x - panel_stretch as f32);
+                }
+            }
+            crate::scrolling::scroll_viewer_snap_points::SNAP_ALIGNMENT_CENTER => {
+                if has_header {
+                    result.push(header_rect.x + header_rect.width / 2.0);
+                    result.extend(panel_snap_points.iter().map(|i| i + (header_rect.x + header_rect.width)));
+                } else {
+                    result.extend(panel_snap_points.iter().copied());
+                }
+                if has_footer {
+                    result.push(footer_rect.x + footer_rect.width / 2.0 - panel_stretch as f32);
+                }
+            }
+            _ => {
+                if has_header {
+                    result.push(header_rect.x + header_rect.width);
+                    result.extend(panel_snap_points.iter().map(|i| i + (header_rect.x + header_rect.width)));
+                } else {
+                    result.extend(panel_snap_points.iter().copied());
+                }
+                if has_footer {
+                    result.push(footer_rect.x + footer_rect.width - panel_stretch as f32);
+                }
+            }
+        }
+    } else {
+        match alignment {
+            crate::scrolling::scroll_viewer_snap_points::SNAP_ALIGNMENT_NEAR => {
+                if has_header {
+                    result.push(header_rect.y);
+                    result.extend(panel_snap_points.iter().map(|i| i + (header_rect.y + header_rect.height)));
+                } else {
+                    result.extend(panel_snap_points.iter().copied());
+                }
+                if has_footer {
+                    result.push(footer_rect.y - panel_stretch as f32);
+                }
+            }
+            crate::scrolling::scroll_viewer_snap_points::SNAP_ALIGNMENT_CENTER => {
+                if has_header {
+                    result.push(header_rect.y + header_rect.height / 2.0);
+                    result.extend(panel_snap_points.iter().map(|i| i + (header_rect.y + header_rect.height)));
+                } else {
+                    result.extend(panel_snap_points.iter().copied());
+                }
+                if has_footer {
+                    result.push(footer_rect.y + footer_rect.height / 2.0 - panel_stretch as f32);
+                }
+            }
+            _ => {
+                if has_header {
+                    result.push(header_rect.y + header_rect.height);
+                    result.extend(panel_snap_points.iter().map(|i| i + (header_rect.y + header_rect.height)));
+                } else {
+                    result.extend(panel_snap_points.iter().copied());
+                }
+                if has_footer {
+                    result.push(footer_rect.y + footer_rect.height - panel_stretch as f32);
+                }
+            }
+        }
+    }
+    Some(result)
+}
+
+/// `IScrollSnapPointsInfo.GetRegularSnapPoints` (`ItemsPresenter.cs:575-583`): `(offset, interval)`.
+fn get_regular_snap_points_impl(
+    presenter: &DependencyObject,
+    orientation: i64,
+    alignment: i64,
+) -> (f32, f32) {
+    let Some(panel) = ItemsPresenter::items_panel(presenter) else {
+        return (0.0, 0.0);
+    };
+    if !is_scroll_snap_points_provider(&panel) {
+        return (0.0, 0.0);
+    }
+    StackPanel::get_regular_snap_points(&panel, orientation, alignment)
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.ItemsPresenter`; instances are
 /// `Strong<DependencyObject>` like every other object.
 pub struct ItemsPresenter;
@@ -395,5 +558,34 @@ impl ItemsPresenter {
         presenter
             .class_data::<ItemsPresenterData, _>(|data| data.footer_host.clone())
             .flatten()
+    }
+
+    /// `IScrollSnapPointsInfo.AreHorizontalSnapPointsRegular`.
+    pub fn are_horizontal_snap_points_regular(presenter: &DependencyObject) -> bool {
+        are_horizontal_snap_points_regular_impl(presenter)
+    }
+
+    /// `IScrollSnapPointsInfo.AreVerticalSnapPointsRegular`.
+    pub fn are_vertical_snap_points_regular(presenter: &DependencyObject) -> bool {
+        are_vertical_snap_points_regular_impl(presenter)
+    }
+
+    /// `IScrollSnapPointsInfo.GetIrregularSnapPoints`: `None` when the orientation is not the
+    /// items panel's or the panel is not a snap points provider.
+    pub fn get_irregular_snap_points(
+        presenter: &DependencyObject,
+        orientation: i64,
+        alignment: i64,
+    ) -> Option<Vec<f32>> {
+        get_irregular_snap_points_impl(presenter, orientation, alignment)
+    }
+
+    /// `IScrollSnapPointsInfo.GetRegularSnapPoints`: `(offset, interval)`.
+    pub fn get_regular_snap_points(
+        presenter: &DependencyObject,
+        orientation: i64,
+        alignment: i64,
+    ) -> (f32, f32) {
+        get_regular_snap_points_impl(presenter, orientation, alignment)
     }
 }

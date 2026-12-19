@@ -858,6 +858,30 @@ fn when_vertical_with_padding_only_panel() {
         rect(0.0, 50.0, 50.0, 50.0),
         "item2 layout slot"
     );
+
+    // Snap points (`IScrollSnapPointsInfo`, Given_ItemsPresenter.cs:83-128).
+    for alignment in [0, 1, 2] {
+        assert_eq!(
+            ItemsPresenter::get_irregular_snap_points(&ip, 1, alignment),
+            None,
+            "horizontal snap points are null on a vertical ItemsPresenter"
+        );
+    }
+    assert_eq!(
+        ItemsPresenter::get_irregular_snap_points(&ip, 0, 0).expect("vertical near"),
+        vec![0.0, 50.0, 100.0],
+        "vertical near snap points"
+    );
+    assert_eq!(
+        ItemsPresenter::get_irregular_snap_points(&ip, 0, 2).expect("vertical far"),
+        vec![50.0, 100.0, 150.0],
+        "vertical far snap points"
+    );
+    assert_eq!(
+        ItemsPresenter::get_irregular_snap_points(&ip, 0, 1).expect("vertical center"),
+        vec![25.0, 75.0, 125.0],
+        "vertical center snap points"
+    );
 }
 
 /// `Given_ItemsPresenter.When_Header_Height_Changed` (RuntimeTests Given_ItemsPresenter.cs:1011-1053).

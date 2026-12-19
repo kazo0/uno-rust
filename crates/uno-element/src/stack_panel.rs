@@ -290,9 +290,9 @@ fn margin_keys(panel: &DependencyObject, horizontal: bool) -> (f64, f64) {
     match panel.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN)) {
         Value::Struct(StructValue::Thickness(Thickness { left, top, right, bottom })) => {
             if horizontal {
-                (f64::from(left), f64::from(right))
+                (left, right)
             } else {
-                (f64::from(top), f64::from(bottom))
+                (top, bottom)
             }
         }
         _ => (0.0, 0.0),
@@ -495,17 +495,11 @@ fn notify_snap_points_changes(panel: &DependencyObject) {
                     if state.irregular_keys.len() != keys.len()
                         || state.lower_margin_key != lower
                         || state.upper_margin_key != upper
-                    {
-                        if state.keys_horizontal {
-                            notify_h = true;
-                        } else {
-                            notify_v = true;
-                        }
-                    } else if state
-                        .irregular_keys
-                        .iter()
-                        .zip(keys.iter())
-                        .any(|(cached, current)| cached != current)
+                        || state
+                            .irregular_keys
+                            .iter()
+                            .zip(keys.iter())
+                            .any(|(cached, current)| cached != current)
                     {
                         if state.keys_horizontal {
                             notify_h = true;
@@ -555,7 +549,7 @@ fn compute_irregular_snap_points(panel: &DependencyObject, horizontal: bool, nea
         } else {
             snap_point = 0.0;
         }
-        let child_dim = child_dimension(&child, vertical);
+        let child_dim = child_dimension(child, vertical);
         if !near && !far {
             snap_point = cumulated + child_dim / 2.0;
         }
@@ -599,8 +593,8 @@ fn compute_regular_snap_points(panel: &DependencyObject, horizontal: bool, near:
     let mut offset = 0.0f32;
     let mut interval = 0.0f32;
     let mut child_dim = 0.0f64;
-    for child in children_of(panel) {
-        child_dim = child_dimension(&child, vertical);
+    if let Some(child) = children_of(panel).first() {
+        child_dim = child_dimension(child, vertical);
         if near {
             offset = lower as f32;
         } else if far {
@@ -609,7 +603,6 @@ fn compute_regular_snap_points(panel: &DependencyObject, horizontal: bool, near:
             offset = child_dim as f32 / 2.0 + lower as f32;
         }
         interval = child_dim as f32;
-        break;
     }
 
     snap_state_mut(panel, |state| {

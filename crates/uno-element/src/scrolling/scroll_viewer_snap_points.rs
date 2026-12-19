@@ -31,11 +31,12 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, PROP_SCROLLVIEWER_VERTICALOFFSET,
     PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
     PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH, PROP_SCROLLVIEWER_ZOOMFACTOR,
-    TYPE_STACKPANEL,
+    TYPE_STACKPANEL, TYPE_ITEMSPRESENTER,
 };
 use uno_props::{DependencyObject, Value};
 
 use crate::content_control::ContentControl;
+use crate::items_presenter::ItemsPresenter;
 use crate::stack_panel::StackPanel;
 
 /// `SnapPointsType` values.
@@ -65,10 +66,11 @@ fn get_enum(object: &DependencyObject, property: u32) -> i64 {
     }
 }
 
-/// Whether `content` implements `IScrollSnapPointsInfo` (the provider ported so far:
-/// `StackPanel`; `ItemsPresenter` is added in 07-19 Task 2).
+/// Whether `content` implements `IScrollSnapPointsInfo` (`StackPanel` and `ItemsPresenter`).
 fn is_snap_points_info(content: &DependencyObject) -> bool {
-    is_assignable_from(TypeIndex(TYPE_STACKPANEL), content.type_index())
+    let type_index = content.type_index();
+    is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index)
+        || type_index == TypeIndex(TYPE_ITEMSPRESENTER)
 }
 
 fn are_snap_points_regular(content: &DependencyObject, horizontal: bool) -> bool {
@@ -80,6 +82,13 @@ fn are_snap_points_regular(content: &DependencyObject, horizontal: bool) -> bool
             StackPanel::are_vertical_snap_points_regular(content)
         };
     }
+    if type_index == TypeIndex(TYPE_ITEMSPRESENTER) {
+        return if horizontal {
+            ItemsPresenter::are_horizontal_snap_points_regular(content)
+        } else {
+            ItemsPresenter::are_vertical_snap_points_regular(content)
+        };
+    }
     false
 }
 
@@ -89,6 +98,9 @@ fn get_irregular_snap_points(content: &DependencyObject, horizontal: bool, align
     if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         return StackPanel::get_irregular_snap_points(content, orientation, alignment);
     }
+    if type_index == TypeIndex(TYPE_ITEMSPRESENTER) {
+        return ItemsPresenter::get_irregular_snap_points(content, orientation, alignment).unwrap_or_default();
+    }
     Vec::new()
 }
 
@@ -97,6 +109,9 @@ fn get_regular_snap_points(content: &DependencyObject, horizontal: bool, alignme
     let type_index = content.type_index();
     if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         return StackPanel::get_regular_snap_points(content, orientation, alignment);
+    }
+    if type_index == TypeIndex(TYPE_ITEMSPRESENTER) {
+        return ItemsPresenter::get_regular_snap_points(content, orientation, alignment);
     }
     (0.0, 0.0)
 }
