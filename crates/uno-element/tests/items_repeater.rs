@@ -598,13 +598,26 @@ fn public_repeater_types_activate_by_name() {
             "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext",
             uno_meta::tables::TYPE_VIRTUALIZINGLAYOUTCONTEXT,
         ),
+        ("Microsoft.UI.Xaml.Controls.IndexPath", uno_meta::tables::TYPE_INDEXPATH),
+        (
+            "Microsoft.UI.Xaml.Controls.SelectionModel",
+            uno_meta::tables::TYPE_SELECTIONMODEL,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs",
+            uno_meta::tables::TYPE_SELECTIONMODELCHILDRENREQUESTEDEVENTARGS,
+        ),
+        (
+            "Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs",
+            uno_meta::tables::TYPE_SELECTIONMODELSELECTIONCHANGEDEVENTARGS,
+        ),
     ];
     for (name, expected) in cases {
         let object = uno_element::activate(name).unwrap_or_else(|_| panic!("{name} activates"));
         assert_eq!(object.type_index(), TypeIndex(expected), "{name}");
     }
     let vtables = uno_element::repeater::vtables();
-    assert_eq!(vtables.len(), 21);
+    assert_eq!(vtables.len(), 25);
     assert!(
         vtables
             .windows(2)
