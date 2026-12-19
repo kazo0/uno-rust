@@ -1,0 +1,361 @@
+//! `Microsoft.UI.Xaml.Controls.ListViewBase`: the virtualising list base of `ListView` and
+//! `GridView` (CTRL-02).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBase_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBase_Partial_Selection.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBaseItem_Partial.cpp (item click/keyboard)
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewBase.cs
+//! Implements: Microsoft.UI.Xaml.Controls.ListViewBase
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase_Items.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.Measure.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBaseItem.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_GridView_Items.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleListView.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_ListViewBaseAutomationPeer.cs
+//!
+//! Ported:
+//! - Containers through the Phase 7 `ItemContainerGenerator` and the virtualising panels: a
+//!   `ListView` generates `ListViewItem` containers (its default `ItemsPanel` is an
+//!   `ItemsStackPanel`), a `GridView` generates `GridViewItem` containers (default
+//!   `ItemsWrapGrid`); the `ItemsControl` `IGeneratorHost` surface (`ItemsControl::create_derived`
+//!   and the `ItemsControlOverrides` table here) drives generation, preparation and recycling
+//!   (`GetContainerForItemOverride`/`IsItemItsOwnContainerOverride`/`PrepareContainerForItemOverride`/
+//!   `ClearContainerForItemOverride`, ListViewBase_Partial.cpp:238-420). A virtualising panel
+//!   realises only the containers in its viewport and recycles them through the generator; the
+//!   control never materialises every container.
+//! - Selection modes `None`/`Single`/`Multiple`/`Extended` (`OnSelectionModeChanged`,
+//!   ListViewBase_Partial_Selection.cpp:49-90; `CanSelectMultiple` :95-110), `SelectedItems` and
+//!   `SingleSelectionFollowsFocus`, over the shared `Selector` selection engine.
+//! - `IsItemClickEnabled`/`ItemClick` and `IsSwipeEnabled`/`CanDragItems`/`CanReorderItems`
+//!   properties (stored; drag/drop and swipe gestures are v2 TREE-10), the `ItemClick` raise on
+//!   click/Space/Enter (`OnItemClicked`, ListViewBase.cs:610-650), and keyboard selection
+//!   (Space/Ctrl+Space, Shift+arrows in Extended, Ctrl+A in a multi-select mode).
+//! - `ListViewBaseAutomationPeer` (`list_view_base_automation_peer.rs`), subclassed by
+//!   `ListViewAutomationPeer` and `GridViewAutomationPeer`.
+//!
+//! Container preparation and selection callbacks never run under a held borrow (ADR 0003,
+//! T-08-10): the selection engine lives in `selector.rs` with a re-entrancy queue, and
+//! `PrepareContainerForItemOverride` reads the selection out before touching the container.
+
+use std::ffi::c_void;
+
+use uno_base::Strong;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED, PROP_LISTVIEWBASE_CANDRAGITEMS,
+    PROP_LISTVIEWBASE_CANREORDERITEMS, PROP_LISTVIEWBASE_ISITEMCLICKENABLED,
+    PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED, PROP_LISTVIEWBASE_ISSWIPEENABLED,
+    PROP_LISTVIEWBASE_SELECTEDITEMS, PROP_LISTVIEWBASE_SELECTIONMODE,
+    PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS, TYPE_GRIDVIEW, TYPE_LISTVIEWBASE,
+};
+use uno_props::events::RoutedEventArgs;
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
+
+use crate::event_manager::add_handler_record;
+use crate::item_collection::ItemCollection;
+use crate::items_control::{ItemsControl, ItemsControlOverrides};
+use crate::keyboard::KeyRoutedEventArgs;
+use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
+use crate::selectors::grid_view_item::GridViewItem;
+use crate::selectors::list_view_base_automation_peer;
+use crate::selectors::list_view_item::ListViewItem;
+use crate::selectors::selector::{self, SELECTOR_VTABLE};
+pub use crate::selectors::selector::ItemClickEventArgs;
+use crate::selectors::selector_item::is_selector_item;
+
+/// `ListViewSelectionMode.None`.
+pub const LIST_VIEW_SELECTION_MODE_NONE: i64 = 0;
+/// `ListViewSelectionMode.Single`.
+pub const LIST_VIEW_SELECTION_MODE_SINGLE: i64 = 1;
+/// `ListViewSelectionMode.Multiple`.
+pub const LIST_VIEW_SELECTION_MODE_MULTIPLE: i64 = 2;
+/// `ListViewSelectionMode.Extended`.
+pub const LIST_VIEW_SELECTION_MODE_EXTENDED: i64 = 3;
+
+static LIST_VIEW_BASE_OVERRIDES: ItemsControlOverrides = ItemsControlOverrides {
+    get_container_for_item_override: Some(get_container_for_item),
+    is_item_its_own_container_override: Some(is_item_its_own_container),
+    prepare_container_for_item_override: Some(prepare_container),
+    clear_container_for_item_override: Some(clear_container),
+    ..ItemsControlOverrides::NONE
+};
+
+pub(crate) static LIST_VIEW_BASE_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_LISTVIEWBASE),
+    base: Some(&SELECTOR_VTABLE),
+    create: Some(create_list_view_base),
+    validate_set: SELECTOR_VTABLE.validate_set,
+    on_property_changed: Some(list_view_base_property_changed),
+    for_each_child: SELECTOR_VTABLE.for_each_child,
+    drain_class_data: SELECTOR_VTABLE.drain_class_data,
+    overrides: Some(&LIST_VIEW_BASE_OVERRIDES),
+    on_apply_template: SELECTOR_VTABLE.on_apply_template,
+    on_create_automation_peer: Some(list_view_base_automation_peer::on_create_automation_peer),
+    ..ClassVTable::EMPTY
+};
+
+fn create_list_view_base(type_index: TypeIndex) -> Strong<DependencyObject> {
+    create_list_view_base_derived(type_index, &LIST_VIEW_BASE_VTABLE)
+}
+
+/// Creates a `ListViewBase` subclass instance with `vtable` (the shared setup for `ListView`
+/// and `GridView`).
+pub(crate) fn create_list_view_base_derived(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let control = selector::create_selector_derived(type_index, vtable);
+    let selected_items = ItemCollection::create();
+    let _ = control.set_value_internal(
+        PropertyIndex(PROP_LISTVIEWBASE_SELECTEDITEMS),
+        Value::Object(selected_items),
+    );
+    add_handler_record(
+        &control,
+        EventIndex(EVENT_UIELEMENT_KEYDOWN),
+        on_key_down as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    control
+}
+
+fn get_container_for_item(control: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    if is_assignable_from(TypeIndex(TYPE_GRIDVIEW), control.type_index()) {
+        GridViewItem::create()
+    } else {
+        ListViewItem::create()
+    }
+}
+
+fn is_item_its_own_container(_control: &Strong<DependencyObject>, item: &Value) -> bool {
+    matches!(item, Value::Object(object) if is_selector_item(object))
+}
+
+fn prepare_container(
+    control: &Strong<DependencyObject>,
+    container: &Strong<DependencyObject>,
+    item: &Value,
+) {
+    ItemsControl::prepare_container_for_item_override_default(control, container, item);
+    selector::prepare_selector_container(control, container, item);
+}
+
+fn clear_container(
+    control: &Strong<DependencyObject>,
+    container: &Strong<DependencyObject>,
+    item: &Value,
+) {
+    ItemsControl::clear_container_for_item_override_default(control, container, item);
+    if is_selector_item(container) {
+        let _ = container.set_value(
+            PropertyIndex(uno_meta::tables::PROP_SELECTORITEM_ISSELECTED),
+            Value::Bool(false),
+        );
+    }
+}
+
+fn list_view_base_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(hook) = SELECTOR_VTABLE.on_property_changed {
+        hook(object, change);
+    }
+    let Some(control) = uno_base::Weak::from_ref(object).upgrade() else {
+        return;
+    };
+    match change.property.0 {
+        PROP_LISTVIEWBASE_SELECTIONMODE => selector::on_selection_mode_changed(&control),
+        PROP_CONTROL_ISENABLED => {
+            let enabled = matches!(
+                control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)),
+                Value::Bool(true)
+            );
+            let _ = crate::visual_state_manager::VisualStateManager::go_to_state(
+                &control,
+                if enabled { "Normal" } else { "Disabled" },
+                true,
+            );
+        }
+        _ => {}
+    }
+}
+
+extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if args.handled() {
+        return;
+    }
+    let Some(control) = uno_base::Weak::from_ref(sender).upgrade() else {
+        return;
+    };
+    let Some(key_args) = args.payload::<KeyRoutedEventArgs>() else {
+        return;
+    };
+    let key = key_args.key();
+    let modifiers = key_args.modifiers();
+    if selector::handle_key(&control, key, modifiers) {
+        args.set_handled(true);
+    }
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.ListViewBase`; instances are
+/// `Strong<DependencyObject>`.
+pub struct ListViewBase;
+
+impl ListViewBase {
+    /// The class vtable, for base chaining by `ListView` and `GridView`.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &LIST_VIEW_BASE_VTABLE
+    }
+
+    /// Creates a `ListViewBase` (abstract in the API model).
+    pub fn create() -> Strong<DependencyObject> {
+        create_list_view_base(TypeIndex(TYPE_LISTVIEWBASE))
+    }
+
+    /// `ListViewBase.SelectionMode` (a `ListViewSelectionMode` enum value).
+    pub fn selection_mode(control: &DependencyObject) -> i64 {
+        match control.get_value(PropertyIndex(PROP_LISTVIEWBASE_SELECTIONMODE)) {
+            Value::Enum(mode) => mode,
+            _ => LIST_VIEW_SELECTION_MODE_SINGLE,
+        }
+    }
+
+    /// Sets `ListViewBase.SelectionMode`.
+    pub fn set_selection_mode(control: &DependencyObject, mode: i64) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_SELECTIONMODE),
+            Value::Enum(mode),
+        )
+    }
+
+    /// `ListViewBase.SelectedItems` (the live selection collection).
+    pub fn selected_items(control: &DependencyObject) -> Strong<DependencyObject> {
+        match control.get_value(PropertyIndex(PROP_LISTVIEWBASE_SELECTEDITEMS)) {
+            Value::Object(collection) => collection,
+            _ => unreachable!("a ListViewBase is created with its SelectedItems collection"),
+        }
+    }
+
+    /// `ListViewBase.IsItemClickEnabled`.
+    pub fn is_item_click_enabled(control: &DependencyObject) -> bool {
+        matches!(
+            control.get_value(PropertyIndex(PROP_LISTVIEWBASE_ISITEMCLICKENABLED)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `ListViewBase.IsItemClickEnabled`.
+    pub fn set_is_item_click_enabled(
+        control: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_ISITEMCLICKENABLED),
+            Value::Bool(value),
+        )
+    }
+
+    /// `ListViewBase.IsSwipeEnabled`.
+    pub fn is_swipe_enabled(control: &DependencyObject) -> bool {
+        matches!(
+            control.get_value(PropertyIndex(PROP_LISTVIEWBASE_ISSWIPEENABLED)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `ListViewBase.IsSwipeEnabled`.
+    pub fn set_is_swipe_enabled(
+        control: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_ISSWIPEENABLED),
+            Value::Bool(value),
+        )
+    }
+
+    /// `ListViewBase.CanDragItems`.
+    pub fn can_drag_items(control: &DependencyObject) -> bool {
+        matches!(
+            control.get_value(PropertyIndex(PROP_LISTVIEWBASE_CANDRAGITEMS)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `ListViewBase.CanDragItems`.
+    pub fn set_can_drag_items(control: &DependencyObject, value: bool) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_CANDRAGITEMS),
+            Value::Bool(value),
+        )
+    }
+
+    /// `ListViewBase.CanReorderItems`.
+    pub fn can_reorder_items(control: &DependencyObject) -> bool {
+        matches!(
+            control.get_value(PropertyIndex(PROP_LISTVIEWBASE_CANREORDERITEMS)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `ListViewBase.CanReorderItems`.
+    pub fn set_can_reorder_items(
+        control: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_CANREORDERITEMS),
+            Value::Bool(value),
+        )
+    }
+
+    /// `ListViewBase.IsMultiSelectCheckBoxEnabled`.
+    pub fn is_multi_select_check_box_enabled(control: &DependencyObject) -> bool {
+        matches!(
+            control.get_value(PropertyIndex(PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `ListViewBase.IsMultiSelectCheckBoxEnabled`.
+    pub fn set_is_multi_select_check_box_enabled(
+        control: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED),
+            Value::Bool(value),
+        )
+    }
+
+    /// `ListViewBase.SingleSelectionFollowsFocus`.
+    pub fn single_selection_follows_focus(control: &DependencyObject) -> bool {
+        matches!(
+            control.get_value(PropertyIndex(PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS)),
+            Value::Bool(true)
+        )
+    }
+
+    /// Sets `ListViewBase.SingleSelectionFollowsFocus`.
+    pub fn set_single_selection_follows_focus(
+        control: &DependencyObject,
+        value: bool,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS),
+            Value::Bool(value),
+        )
+    }
+
+    /// `ListViewBase.SelectAll`: selects every item when the selection mode allows multiple.
+    pub fn select_all(control: &Strong<DependencyObject>) {
+        selector::request_select_all(control);
+    }
+
+    /// `ListViewBase.DeselectRange` over the whole collection.
+    pub fn deselect_all(control: &Strong<DependencyObject>) {
+        selector::request_deselect_all(control);
+    }
+}

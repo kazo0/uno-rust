@@ -1,0 +1,28 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ListViewItem",
+  "style_key": "DefaultListViewItemStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "Root",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListViewItem_themeresources.xaml:256"
+    }
+  ],
+  "states": [],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListViewItem_themeresources.xaml:247"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": 1,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListViewItem_themeresources.xaml:248"
+    }
+  ],
+  "notes": "DefaultListViewItemStyle roots on ListViewItemPresenter (x:Name Root), which carries no VisualStateGroups: ListViewItem::ChangeVisualState sets the presenter's brushes/opacity and the port's SelectorItem::change_visual_state goes to the CommonStates/DisabledStates/MultiSelectStates names (the ListViewItemExpanded style defines them; the default template has none, so GoToState resolves false as in WinUI). The presenter's selection backplate chrome is not painted yet (tracking/deviations/08-07-list-view-item-presenter-chrome.md); selection is observable through IsSelected and the item peer."
+}
