@@ -19,6 +19,7 @@ pub(crate) mod scroll_velocity_tracker;
 pub mod scroll_viewer;
 pub mod scroll_viewer_anchoring;
 pub mod scroll_viewer_scroll_chaining;
+pub mod scroll_viewer_snap_points;
 pub mod scroll_viewer_automation_peer;
 pub(crate) mod scroll_viewer_focus;
 pub(crate) mod scroll_viewer_managed;

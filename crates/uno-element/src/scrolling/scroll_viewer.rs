@@ -110,6 +110,7 @@ use crate::routed_event_args::BringIntoViewRequestedEventArgs;
 use crate::scrolling::scroll_bar::{ScrollEventArgs, ScrollEventType};
 use crate::scrolling::scroll_viewer_anchoring::{self, AnchoringState};
 use crate::scrolling::scroll_viewer_automation_peer;
+use crate::scrolling::scroll_viewer_snap_points;
 use crate::scrolling::scroll_viewer_focus::{
     VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_PAGE_DOWN, VK_PAGE_UP, VK_RIGHT, VK_UP,
     handle_key_down_for_xy_navigation, transform_bounds,
@@ -662,19 +663,31 @@ fn change_view_unchecked(
     if !(vertical_changed || horizontal_changed || zoom_changed) {
         return false;
     }
-    change_view_core(scroll_viewer, horizontal, vertical, zoom, disable_animation)
+    change_view_core(scroll_viewer, horizontal, vertical, zoom, disable_animation, true)
 }
 
-/// `ChangeViewCore` (:1637-1655); snap points are 07-19's.
+/// `ChangeViewCore` (:1637-1655): with `should_snap`, a mandatory snap type moves the requested
+/// offsets onto a snap point before they reach the presenter (`AdjustOffsetsForSnapPoints`,
+/// `ScrollViewer.SnapPoints.cs:14-51`).
 fn change_view_core(
     scroll_viewer: &DependencyObject,
-    horizontal: Option<f64>,
-    vertical: Option<f64>,
+    mut horizontal: Option<f64>,
+    mut vertical: Option<f64>,
     zoom: Option<f32>,
     disable_animation: bool,
+    should_snap: bool,
 ) -> bool {
     if horizontal.is_none() && vertical.is_none() && zoom.is_none() {
         return false;
+    }
+    if should_snap {
+        scroll_viewer_snap_points::adjust_offsets_for_snap_points(
+            scroll_viewer,
+            &mut horizontal,
+            &mut vertical,
+            zoom,
+            true,
+        );
     }
     if zoom.is_some() {
         with_data(scroll_viewer, |data| data.requested_zoom_factor = zoom);
@@ -716,11 +729,11 @@ extern "C" fn on_scroll_bar_scrolled(_ctx: *mut c_void, sender: &DependencyObjec
     if vertical {
         let intent = validate_vertical_offset_intent(&scroll_viewer, target);
         with_data(&scroll_viewer, |data| data.vertical_offset_intent = Some(intent));
-        change_view_core(&scroll_viewer, None, Some(target), None, immediate);
+        change_view_core(&scroll_viewer, None, Some(target), None, immediate, true);
     } else {
         let intent = validate_horizontal_offset_intent(&scroll_viewer, target);
         with_data(&scroll_viewer, |data| data.horizontal_offset_intent = Some(intent));
-        change_view_core(&scroll_viewer, Some(target), None, None, immediate);
+        change_view_core(&scroll_viewer, Some(target), None, None, immediate, true);
     }
 }
 
@@ -944,7 +957,10 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
     args.set_handled(handled);
 }
 
-/// `OnPresenterScrolled` (:1208-1254), called by the managed presenter. Snap points are 07-19's.
+/// `OnPresenterScrolled` (:1208-1254), called by the managed presenter. A final (non
+/// intermediate) scroll settles on a mandatory snap point (`DelayedMoveToSnapPoint`,
+/// :1340-1362; Uno waits `FeatureConfiguration.ScrollViewer.SnapDelay` first, the port snaps
+/// as soon as the motion settles so the result is deterministic on pump time).
 pub(crate) fn on_presenter_scrolled(scroll_viewer: &Strong<DependencyObject>, horizontal: f64, vertical: f64, is_intermediate: bool) {
     with_data(scroll_viewer, |data| {
         data.pending_horizontal_offset = horizontal;
@@ -954,6 +970,9 @@ pub(crate) fn on_presenter_scrolled(scroll_viewer: &Strong<DependencyObject>, ho
         request_update(scroll_viewer);
     } else {
         update(scroll_viewer, false);
+        if let Some((snapped_h, snapped_v)) = scroll_viewer_snap_points::resting_snap_offsets(scroll_viewer) {
+            change_view_core(scroll_viewer, Some(snapped_h), Some(snapped_v), None, false, false);
+        }
     }
 }
 

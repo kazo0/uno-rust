@@ -1,0 +1,470 @@
+//! `ScrollViewer` snap point resolution (LAYT-05).
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.SnapPoints.cs
+//!
+//! Uno's `ScrollViewer.SnapPoints.cs` (429 lines) is the managed ScrollViewer's snap point
+//! logic: `AdjustOffsetsForSnapPoints` asks the content's `IScrollSnapPointsInfo` for the
+//! irregular or regular snap points along an axis and moves a requested offset onto the
+//! nearest mandatory snap point (or the next one in the direction of travel for `*Single`).
+//! The port keeps the same shape:
+//! - `adjust_offsets_for_snap_points` is the entry point for both a programmatic request
+//!   (`ChangeView`, `can_bypass_single: true`) and the resting snap after a drag, fling or wheel
+//!   motion (`can_bypass_single: false`).
+//! - `adjust_offset_with_mandatory_snap_points` handles only `Mandatory` and `MandatorySingle`;
+//!   optional snap types never move an offset here (they only change how inertia is settled in
+//!   `scroll_content_presenter_managed::dm_on_inertia_starting`).
+//! - `get_scroll_snap_points` and `copy_motion_snap_points` scale and align the provider's
+//!   points for the viewport and zoom factor.
+//!
+//! Two deliberate differences from Uno's file: `CopyMotionSnapPoints` clamps each point to the
+//! axis's own scrollable range (`Extent * zoom - Viewport`) rather than `ScrollableWidth` for
+//! both axes (Uno's line 415 uses `ScrollableWidth` for vertical points too, which would clamp
+//! every vertical snap point to 0 when the content does not scroll horizontally); and a
+//! provider whose snap points are regular returns an empty irregular list instead of throwing.
+//! WinUI's `ScrollViewer_Partial.cpp` clamps with the axis's extent (`CopyMotionSnapPointsFromVector`).
+
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    PROP_SCROLLVIEWER_EXTENTHEIGHT, PROP_SCROLLVIEWER_EXTENTWIDTH,
+    PROP_SCROLLVIEWER_HORIZONTALOFFSET, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSALIGNMENT,
+    PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE, PROP_SCROLLVIEWER_VERTICALOFFSET,
+    PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
+    PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH, PROP_SCROLLVIEWER_ZOOMFACTOR,
+    TYPE_STACKPANEL,
+};
+use uno_props::{DependencyObject, Value};
+
+use crate::content_control::ContentControl;
+use crate::stack_panel::StackPanel;
+
+/// `SnapPointsType` values.
+pub(crate) const SNAP_POINTS_TYPE_NONE: i64 = 0;
+pub(crate) const SNAP_POINTS_TYPE_MANDATORY: i64 = 2;
+pub(crate) const SNAP_POINTS_TYPE_OPTIONAL_SINGLE: i64 = 3;
+pub(crate) const SNAP_POINTS_TYPE_MANDATORY_SINGLE: i64 = 4;
+/// `SnapPointsAlignment` values.
+pub(crate) const SNAP_ALIGNMENT_NEAR: i64 = 0;
+pub(crate) const SNAP_ALIGNMENT_CENTER: i64 = 1;
+pub(crate) const SNAP_ALIGNMENT_FAR: i64 = 2;
+/// `Orientation` values.
+const ORIENTATION_VERTICAL: i64 = 0;
+const ORIENTATION_HORIZONTAL: i64 = 1;
+
+fn get_f64(object: &DependencyObject, property: u32) -> f64 {
+    match object.get_value(PropertyIndex(property)) {
+        Value::F64(value) => value,
+        _ => 0.0,
+    }
+}
+
+fn get_enum(object: &DependencyObject, property: u32) -> i64 {
+    match object.get_value(PropertyIndex(property)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    }
+}
+
+/// Whether `content` implements `IScrollSnapPointsInfo` (the provider ported so far:
+/// `StackPanel`; `ItemsPresenter` is added in 07-19 Task 2).
+fn is_snap_points_info(content: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_STACKPANEL), content.type_index())
+}
+
+fn are_snap_points_regular(content: &DependencyObject, horizontal: bool) -> bool {
+    let type_index = content.type_index();
+    if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
+        return if horizontal {
+            StackPanel::are_horizontal_snap_points_regular(content)
+        } else {
+            StackPanel::are_vertical_snap_points_regular(content)
+        };
+    }
+    false
+}
+
+fn get_irregular_snap_points(content: &DependencyObject, horizontal: bool, alignment: i64) -> Vec<f32> {
+    let orientation = if horizontal { ORIENTATION_HORIZONTAL } else { ORIENTATION_VERTICAL };
+    let type_index = content.type_index();
+    if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
+        return StackPanel::get_irregular_snap_points(content, orientation, alignment);
+    }
+    Vec::new()
+}
+
+fn get_regular_snap_points(content: &DependencyObject, horizontal: bool, alignment: i64) -> (f32, f32) {
+    let orientation = if horizontal { ORIENTATION_HORIZONTAL } else { ORIENTATION_VERTICAL };
+    let type_index = content.type_index();
+    if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
+        return StackPanel::get_regular_snap_points(content, orientation, alignment);
+    }
+    (0.0, 0.0)
+}
+
+/// `AdjustOffsetsForSnapPoints` (`ScrollViewer.SnapPoints.cs:14-51`).
+pub(crate) fn adjust_offsets_for_snap_points(
+    scroll_viewer: &DependencyObject,
+    horizontal_offset: &mut Option<f64>,
+    vertical_offset: &mut Option<f64>,
+    zoom_factor: Option<f32>,
+    can_bypass_single: bool,
+) {
+    let content = match ContentControl::content(scroll_viewer) {
+        Value::Object(content) if is_snap_points_info(&content) => Some(content),
+        _ => None,
+    };
+    let Some(content) = content else {
+        return;
+    };
+
+    if let Some(target) = horizontal_offset.as_mut() {
+        let viewport = adjust_pixel_viewport_dim(get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH));
+        let extent = get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH);
+        let max_offset = (extent - viewport).max(0.0);
+        let current = if can_bypass_single {
+            *target
+        } else {
+            get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET)
+        };
+        adjust_offset_with_mandatory_snap_points(
+            scroll_viewer,
+            &content,
+            true,
+            0.0,
+            max_offset,
+            current,
+            extent,
+            viewport,
+            zoom_factor.unwrap_or_else(|| get_f64(scroll_viewer, PROP_SCROLLVIEWER_ZOOMFACTOR) as f32),
+            target,
+        );
+    }
+
+    if let Some(target) = vertical_offset.as_mut() {
+        let viewport = adjust_pixel_viewport_dim(get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT));
+        let extent = get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT);
+        let max_offset = (extent - viewport).max(0.0);
+        let current = if can_bypass_single {
+            *target
+        } else {
+            get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET)
+        };
+        adjust_offset_with_mandatory_snap_points(
+            scroll_viewer,
+            &content,
+            false,
+            0.0,
+            max_offset,
+            current,
+            extent,
+            viewport,
+            zoom_factor.unwrap_or_else(|| get_f64(scroll_viewer, PROP_SCROLLVIEWER_ZOOMFACTOR) as f32),
+            target,
+        );
+    }
+}
+
+/// `AdjustPixelViewportDim` (`ScrollViewer.SnapPoints.cs:53-60`): round down to an integer.
+fn adjust_pixel_viewport_dim(viewport: f64) -> f64 {
+    (viewport as i64) as f64
+}
+
+/// The snap points of one axis after alignment and zoom scaling.
+struct ScrollSnapPoints {
+    are_regular: bool,
+    regular_offset: f32,
+    regular_interval: f32,
+    irregular: Vec<f32>,
+}
+
+/// `GetScrollSnapPoints` (`ScrollViewer.SnapPoints.cs:210-369`).
+#[allow(clippy::too_many_arguments)]
+fn get_scroll_snap_points(
+    scroll_viewer: &DependencyObject,
+    content: &DependencyObject,
+    horizontal: bool,
+    snap_points_type: i64,
+    zoom_factor: f32,
+    static_zoom_factor: f32,
+    extent: f64,
+    viewport: f64,
+) -> ScrollSnapPoints {
+    let mut result = ScrollSnapPoints {
+        are_regular: false,
+        regular_offset: 0.0,
+        regular_interval: 0.0,
+        irregular: Vec::new(),
+    };
+    if snap_points_type == SNAP_POINTS_TYPE_NONE {
+        return result;
+    }
+
+    let alignment = if horizontal {
+        get_enum(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSALIGNMENT)
+    } else {
+        get_enum(scroll_viewer, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT)
+    };
+    let are_regular = are_snap_points_regular(content, horizontal);
+    let mut offset: f32 = 0.0;
+    let mut interval: f32 = 0.0;
+    let irregular = if are_regular {
+        let (regular_offset, regular_interval) = get_regular_snap_points(content, horizontal, alignment);
+        offset = regular_offset;
+        interval = regular_interval;
+        Vec::new()
+    } else {
+        get_irregular_snap_points(content, horizontal, alignment)
+    };
+
+    if are_regular {
+        match alignment {
+            SNAP_ALIGNMENT_NEAR => {
+                offset *= static_zoom_factor;
+            }
+            SNAP_ALIGNMENT_CENTER => {
+                if interval <= 0.0 {
+                    interval = 0.0;
+                } else {
+                    if viewport >= f64::from(interval * zoom_factor) {
+                        offset *= zoom_factor;
+                        offset -= (viewport / 2.0) as f32;
+                        if static_zoom_factor == 1.0 {
+                            offset /= zoom_factor;
+                        }
+                        while offset < 0.0 {
+                            offset += interval * static_zoom_factor;
+                        }
+                    } else {
+                        offset -= (viewport / (2.0 * f64::from(zoom_factor))) as f32;
+                        offset *= static_zoom_factor;
+                    }
+                    result.regular_offset = offset;
+                }
+            }
+            SNAP_ALIGNMENT_FAR => {
+                offset *= static_zoom_factor;
+            }
+            _ => {}
+        }
+        if alignment != SNAP_ALIGNMENT_CENTER || interval > 0.0 {
+            result.regular_offset = offset;
+        }
+        result.regular_interval = interval * static_zoom_factor;
+        result.are_regular = true;
+    } else {
+        let max_offset = (extent * f64::from(zoom_factor) - viewport).max(0.0) as f32;
+        result.irregular = copy_motion_snap_points(
+            &irregular,
+            alignment,
+            viewport,
+            zoom_factor,
+            static_zoom_factor,
+            max_offset,
+        );
+    }
+    result
+}
+
+/// `CopyMotionSnapPoints` (`ScrollViewer.SnapPoints.cs:371-427`) for scroll (not zoom) points.
+fn copy_motion_snap_points(
+    snap_points: &[f32],
+    alignment: i64,
+    viewport: f64,
+    zoom_factor: f32,
+    static_zoom_factor: f32,
+    max_offset: f32,
+) -> Vec<f32> {
+    let mut result = Vec::with_capacity(snap_points.len());
+    for point in snap_points {
+        let mut snap_point = *point;
+        snap_point *= zoom_factor;
+        let adjusted = match alignment {
+            SNAP_ALIGNMENT_NEAR => snap_point,
+            SNAP_ALIGNMENT_CENTER => snap_point - (viewport / 2.0) as f32,
+            SNAP_ALIGNMENT_FAR => snap_point - viewport as f32,
+            _ => snap_point,
+        };
+        let mut clamped = adjusted.clamp(0.0, max_offset);
+        if static_zoom_factor == 1.0 {
+            clamped /= zoom_factor;
+        }
+        result.push(clamped);
+    }
+    result
+}
+
+/// `AdjustOffsetWithMandatorySnapPoints` (`ScrollViewer.SnapPoints.cs:62-208`).
+#[allow(clippy::too_many_arguments)]
+fn adjust_offset_with_mandatory_snap_points(
+    scroll_viewer: &DependencyObject,
+    content: &DependencyObject,
+    horizontal: bool,
+    min_offset: f64,
+    max_offset: f64,
+    current_offset: f64,
+    extent: f64,
+    viewport: f64,
+    zoom_factor: f32,
+    target_offset: &mut f64,
+) {
+    let snap_points_type = if horizontal {
+        get_enum(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE)
+    } else {
+        get_enum(scroll_viewer, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE)
+    };
+    if snap_points_type != SNAP_POINTS_TYPE_MANDATORY && snap_points_type != SNAP_POINTS_TYPE_MANDATORY_SINGLE {
+        return;
+    }
+
+    let points = get_scroll_snap_points(
+        scroll_viewer,
+        content,
+        horizontal,
+        snap_points_type,
+        zoom_factor,
+        zoom_factor,
+        extent,
+        viewport,
+    );
+
+    let use_current_for_single =
+        snap_points_type == SNAP_POINTS_TYPE_MANDATORY_SINGLE && *target_offset != current_offset;
+    let sign_factor = if *target_offset > current_offset { 1.0 } else { -1.0 };
+
+    let mut closest_snap_point = 0.0f64;
+    let mut smallest_distance = f64::MAX;
+
+    if points.are_regular && points.regular_interval > 0.0 {
+        let regular_offset = f64::from(points.regular_offset);
+        let regular_interval = f64::from(points.regular_interval);
+        if use_current_for_single {
+            *target_offset = current_offset + sign_factor * regular_interval;
+        }
+        if *target_offset <= regular_offset {
+            closest_snap_point = regular_offset;
+        } else {
+            closest_snap_point = ((*target_offset - regular_offset) / regular_interval).round_ties_even()
+                * regular_interval
+                + regular_offset;
+        }
+        if closest_snap_point > max_offset {
+            closest_snap_point -= regular_interval;
+        }
+        if closest_snap_point >= min_offset && closest_snap_point <= max_offset {
+            *target_offset = closest_snap_point;
+        }
+    } else if !points.irregular.is_empty() {
+        if use_current_for_single {
+            for snap_point in &points.irregular {
+                let snap_point = f64::from(*snap_point);
+                if snap_point >= min_offset
+                    && snap_point <= max_offset
+                    && sign_factor * (snap_point - current_offset) > 0.0
+                    && sign_factor * (snap_point - current_offset) < smallest_distance
+                {
+                    smallest_distance = sign_factor * (snap_point - current_offset);
+                    closest_snap_point = snap_point;
+                }
+            }
+            if smallest_distance == f64::MAX {
+                for snap_point in &points.irregular {
+                    if smallest_distance == 0.0 {
+                        break;
+                    }
+                    let snap_point = f64::from(*snap_point);
+                    if snap_point >= min_offset
+                        && snap_point <= max_offset
+                        && sign_factor * (current_offset - snap_point) >= 0.0
+                        && sign_factor * (current_offset - snap_point) < smallest_distance
+                    {
+                        smallest_distance = sign_factor * (current_offset - snap_point);
+                        closest_snap_point = snap_point;
+                    }
+                }
+            }
+        } else {
+            for snap_point in &points.irregular {
+                let snap_point = f64::from(*snap_point);
+                if snap_point >= min_offset
+                    && snap_point <= max_offset
+                    && (*target_offset - snap_point).abs() < smallest_distance
+                {
+                    smallest_distance = (*target_offset - snap_point).abs();
+                    closest_snap_point = snap_point;
+                }
+            }
+        }
+        *target_offset = closest_snap_point;
+    }
+}
+
+/// The snap points type of an axis (`HorizontalSnapPointsType`/`VerticalSnapPointsType`).
+pub(crate) fn snap_points_type(scroll_viewer: &DependencyObject, horizontal: bool) -> i64 {
+    if horizontal {
+        get_enum(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSTYPE)
+    } else {
+        get_enum(scroll_viewer, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE)
+    }
+}
+
+/// Whether either axis has snap points configured (other than `None`).
+pub(crate) fn has_any_snap_points(scroll_viewer: &DependencyObject) -> bool {
+    snap_points_type(scroll_viewer, true) != SNAP_POINTS_TYPE_NONE
+        || snap_points_type(scroll_viewer, false) != SNAP_POINTS_TYPE_NONE
+}
+
+/// Whether an axis snaps after inertia as a single step (`OptionalSingle` or `MandatorySingle`).
+pub(crate) fn is_single_snap_points_type(snap_type: i64) -> bool {
+    snap_type == SNAP_POINTS_TYPE_OPTIONAL_SINGLE || snap_type == SNAP_POINTS_TYPE_MANDATORY_SINGLE
+}
+
+/// Whether the content is a scroll snap points provider with snap points on `horizontal`.
+pub(crate) fn axis_has_snap_points(scroll_viewer: &DependencyObject, horizontal: bool) -> bool {
+    let content = match ContentControl::content(scroll_viewer) {
+        Value::Object(content) if is_snap_points_info(&content) => content,
+        _ => return false,
+    };
+    if are_snap_points_regular(&content, horizontal) {
+        let (_, interval) = get_regular_snap_points(
+            &content,
+            horizontal,
+            if horizontal {
+                get_enum(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSALIGNMENT)
+            } else {
+                get_enum(scroll_viewer, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT)
+            },
+        );
+        return interval > 0.0;
+    }
+    !get_irregular_snap_points(
+        &content,
+        horizontal,
+        if horizontal {
+            get_enum(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALSNAPPOINTSALIGNMENT)
+        } else {
+            get_enum(scroll_viewer, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSALIGNMENT)
+        },
+    )
+    .is_empty()
+}
+
+/// `AdjustOffsetsForSnapPoints` helper for the resting snap after a motion: returns the snapped
+/// `(horizontal, vertical)` offsets when they differ from the current offsets by more than half
+/// a pixel.
+pub(crate) fn resting_snap_offsets(scroll_viewer: &DependencyObject) -> Option<(f64, f64)> {
+    if !has_any_snap_points(scroll_viewer) {
+        return None;
+    }
+    let horizontal = get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET);
+    let vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
+    let mut h = Some(horizontal);
+    let mut v = Some(vertical);
+    adjust_offsets_for_snap_points(scroll_viewer, &mut h, &mut v, None, false);
+    let snapped_h = h.unwrap_or(horizontal);
+    let snapped_v = v.unwrap_or(vertical);
+    if (snapped_h - horizontal).abs() > 0.5 || (snapped_v - vertical).abs() > 0.5 {
+        Some((snapped_h, snapped_v))
+    } else {
+        None
+    }
+}

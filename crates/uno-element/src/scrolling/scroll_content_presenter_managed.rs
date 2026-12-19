@@ -97,7 +97,7 @@ use crate::scroll_content_presenter::{
 };
 use crate::scrolling::scroll_fling_simulation::ScrollFlingSimulation;
 use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
-use crate::scrolling::{scroll_viewer, scroll_viewer_scroll_chaining};
+use crate::scrolling::{scroll_viewer, scroll_viewer_scroll_chaining, scroll_viewer_snap_points};
 use crate::scrolling::scroll_wheel_simulation::ScrollWheelSimulation;
 use crate::ui_element::UIElement;
 
@@ -795,8 +795,10 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
     remainder
 }
 
-/// `OnInertiaStarting` (`Managed.cs:1069-1233`), the non-snapping branch: the release delta is
-/// applied and the fling launched with the fitted velocity.
+/// `OnInertiaStarting` (`Managed.cs:1069-1233`): with a single snap type (`OptionalSingle` /
+/// `MandatorySingle`) the projected end of the coast is snapped and animated to
+/// (`Managed.cs:1139-1180`); otherwise the release delta is applied and the fling launched with
+/// the fitted velocity, whose final publish settles on a mandatory snap point.
 fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: bool) -> bool {
     if is_handled {
         return false;
@@ -812,9 +814,51 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
     }
     let linear = args.velocities.linear;
     let scrollable = scrollable_offsets(&presenter);
-    if !scrollable.is_valid(linear.x, linear.y) {
+    // `hasValidSnapPoints`: a configured snap type lets the presenter settle inertia even when
+    // there is no room left to scroll (a drag that ends mid-item still snaps to a boundary).
+    let has_snap_points = (scroll_viewer_snap_points::snap_points_type(&sv, true)
+        != scroll_viewer_snap_points::SNAP_POINTS_TYPE_NONE
+        && scroll_viewer_snap_points::axis_has_snap_points(&sv, true))
+        || (scroll_viewer_snap_points::snap_points_type(&sv, false)
+            != scroll_viewer_snap_points::SNAP_POINTS_TYPE_NONE
+            && scroll_viewer_snap_points::axis_has_snap_points(&sv, false));
+    if !scrollable.is_valid(linear.x, linear.y) && !has_snap_points {
         // Nothing to scroll in that direction: another handler may take the inertia.
         return false;
+    }
+
+    let should_snap_horizontally = scrollable.horizontally()
+        && scroll_viewer_snap_points::is_single_snap_points_type(
+            scroll_viewer_snap_points::snap_points_type(&sv, true),
+        );
+    let should_snap_vertically = scrollable.vertically()
+        && scroll_viewer_snap_points::is_single_snap_points_type(
+            scroll_viewer_snap_points::snap_points_type(&sv, false),
+        );
+    if should_snap_horizontally || should_snap_vertically {
+        let (h, v) = target_offsets(&presenter);
+        let projected = |start: f64, velocity: f64| {
+            ScrollFlingSimulation::create(start, -velocity).final_position()
+        };
+        let mut horizontal = should_snap_horizontally.then(|| projected(h, linear.x));
+        let mut vertical = should_snap_vertically.then(|| projected(v, linear.y));
+        scroll_viewer_snap_points::adjust_offsets_for_snap_points(
+            &sv,
+            &mut horizontal,
+            &mut vertical,
+            None,
+            false,
+        );
+        // Uno completes the gesture first so a parent scroller does not also claim the coast;
+        // the port leaves the recogniser's inertia unclaimed by the offsets, and its completion
+        // (inertial, not coasting) is ignored by `dm_on_completed`.
+        set(
+            &presenter,
+            horizontal,
+            vertical,
+            ScrollOptions { disable_animation: false, is_intermediate: false, ..Default::default() },
+        );
+        return true;
     }
 
     // Fitted over the recent gesture; the release time reveals a finger that rested.
