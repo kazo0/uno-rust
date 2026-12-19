@@ -1506,3 +1506,53 @@ fn shapes_have_no_automation_peer() {
     root.layout().expect("layout");
     assert!(window_root_children(&root.content_root()).is_empty());
 }
+
+/// uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_ShapesMeasure_UITest.cs:18-46:
+/// a Collapsed Ellipse is not measured, so it does not inflate a small ScrollViewer's extent.
+/// The ScrollViewer carries a code-built copy of the Fluent template's presenter layout.
+#[test]
+fn when_collapsed_shape_in_small_scroll_viewer() {
+    use uno_element::scrolling::ScrollViewer;
+    use uno_element::{ContentControl, Control, ControlTemplate, ScrollContentPresenter, TemplateContext, TemplateFactory, TextBlock};
+
+    fn template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let grid = Grid::create();
+        let presenter = ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+        support::append_child(&grid, &presenter);
+        grid
+    }
+
+    support::install_committed_fonts();
+    let content = Grid::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    let ellipse = Ellipse::create();
+    ellipse.set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(solid(0xFFFF1493))).expect("Fill");
+    support::set_visibility(&ellipse, false);
+    let text = TextBlock::create();
+    text.set_value(PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_TEXT), Value::Str("This must not be scrollable".into()))
+        .expect("Text");
+    support::append_child(&content, &ellipse);
+    support::append_child(&content, &text);
+
+    let sut = ScrollViewer::create();
+    let template = ControlTemplate::create_for_target(
+        uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER),
+        TemplateFactory::new(template),
+    );
+    Control::set_template(&sut, Some(&template)).expect("template");
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    sut.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT), Value::Enum(0)).expect("alignment");
+    sut.set_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_BACKGROUND), Value::Object(solid(0xFF00BFFF)))
+        .expect("Background");
+    ContentControl::set_content(&sut, Value::Object(content)).expect("Content");
+
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 400.0 }, 1.0);
+    root.set_content(&sut);
+    root.layout().expect("layout");
+
+    assert_eq!(ScrollViewer::scrollable_width(&sut), 0.0, "ScrollViewer should not be horizontally scrollable");
+    assert_eq!(ScrollViewer::scrollable_height(&sut), 0.0, "ScrollViewer should not be vertically scrollable");
+}

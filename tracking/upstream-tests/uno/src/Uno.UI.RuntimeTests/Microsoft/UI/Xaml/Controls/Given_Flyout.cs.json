@@ -65,7 +65,7 @@
       "name": "When_Flyout_Content_Takes_Focus"
     },
     {
-      "disposition": "awaiting:07-06:needs ScrollViewer in the default FlyoutPresenter template and ApplicationView bounds (the shrink-to-fit placement is covered by when_too_large_for_any_fallback)",
+      "disposition": "awaiting:07-40:needs the Fluent FlyoutPresenter template with its ScrollViewer in a flyout test (uno-element cannot load the corpus) and ApplicationView bounds; the shrink-to-fit placement is covered by when_too_large_for_any_fallback",
       "name": "When_Flyout_Fits_On_No_Side_Then_Resized_Inside_Window"
     },
     {

@@ -1,0 +1,292 @@
+{
+  "blob": "85a6d2194652a4b903242faa1a4e51b85d9667ec",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:07-40:unit test of ScrollFlingSimulation against AOSP OverScroller; the fling simulation is ported with touch inertia",
+      "name": "When_Android_Fling_Then_It_Follows_OverScroller"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (OnKeyDown arrow keys and handled args)",
+      "name": "When_Args_Handled_ArrowKeys"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (OnKeyDown Home/End/PageUp/PageDown and handled args)",
+      "name": "When_Args_Handled_Home_End_PageDown_PageUp"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (OnKeyDown arrow key line deltas)",
+      "name": "When_ArrowKeys_Pressed"
+    },
+    {
+      "disposition": "awaiting:07-40:animated ChangeView",
+      "name": "When_ChangeView_Animated_Short_Distance_Then_Settles_Quickly"
+    },
+    {
+      "disposition": "awaiting:07-40:animated ChangeView curve",
+      "name": "When_ChangeView_Animated_Then_Eases_Like_WinUI"
+    },
+    {
+      "disposition": "awaiting:07-40:animated ChangeView",
+      "name": "When_ChangeView_Animated_Then_Final_Offset_Is_The_Target"
+    },
+    {
+      "disposition": "awaiting:07-40:animated ChangeView",
+      "name": "When_ChangeView_Animated_Then_In_Motion_Until_Final_ViewChanged"
+    },
+    {
+      "disposition": "awaiting:07-40:animated ChangeView",
+      "name": "When_ChangeView_Animated_To_A_Fraction_Then_Offsets_Never_Move_Back"
+    },
+    {
+      "disposition": "awaiting:07-40:ChangeView offsets and their intents",
+      "name": "When_ChangeView_Offset"
+    },
+    {
+      "disposition": "awaiting:07-40:ChangeView offset intents against a growing extent",
+      "name": "When_ChangeView_Past_Extent_Then_Extent_Growth_Does_Not_Chase_It"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling through the presenter direct-manipulation handler",
+      "name": "When_ContentHasNoBackground_Then_StillTouchScrollable"
+    },
+    {
+      "disposition": "awaiting:07-18:BringIntoView on ScrollViewer content",
+      "name": "When_Direct_Content_BringIntoView"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling launch velocity",
+      "name": "When_Finger_Rests_Before_Lifting_Then_It_Does_Not_Fling_At_Drag_Speed"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag and fling",
+      "name": "When_Flick_Released_Past_Last_Move_Then_Release_Delta_Is_Applied"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling",
+      "name": "When_Fling_Is_Interrupted_Then_Final_Offset_Is_Published"
+    },
+    {
+      "disposition": "awaiting:07-40:unit test of ScrollFlingSimulation, ported with touch inertia",
+      "name": "When_Fling_Launch_Velocity_Is_Absurd_Then_Distance_Is_Bounded"
+    },
+    {
+      "disposition": "awaiting:07-40:unit test of ScrollFlingSimulation, ported with touch inertia",
+      "name": "When_Fling_Starts_Then_It_Leaves_From_Its_Launch"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling",
+      "name": "When_Fling_Then_DistanceMatchesTheGesture"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling (Home/End/PageUp/PageDown)",
+      "name": "When_Home_End_PageDown_PageUp"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Hosting_TextBlock_With_Margin"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling",
+      "name": "When_Key_Press_Can_Scroll"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling",
+      "name": "When_Key_Press_Cannot_Scroll"
+    },
+    {
+      "disposition": "awaiting:07-40:ScrollViewer keyboard handling",
+      "name": "When_Key_Press_Must_Scroll"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LotOfWheelEvents_Then_IgnoreIrrelevant"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Nested_ScrollViewers_WheelChanged"
+    },
+    {
+      "disposition": "awaiting:07-18:BringIntoView through nested ScrollViewers",
+      "name": "When_Nested_Scroll_BringIntoView"
+    },
+    {
+      "disposition": "awaiting:07-18:BringIntoView through nested ScrollViewers",
+      "name": "When_Nested_Stretched_Content_BringIntoView_Then_Outer_Scrolls"
+    },
+    {
+      "disposition": "n/a:needs WebView2 navigating to https://www.platform.uno, which is not in the port; [Ignore]d upstream as flaky. Wheel bubbling from a non-scrollable child to the outer ScrollViewer is covered by when_nested_scroll_viewers_wheel_changed",
+      "name": "When_Nested_WebView_WheelChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NonRound_Content_Height"
+    },
+    {
+      "disposition": "awaiting:08-04:needs TextBox and ToggleSwitch, and the ScrollViewer focus-on-press behaviour",
+      "name": "When_Pointer_Clicks_Inside_ScrollViewer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Presenter_Doesnt_Take_Up_All_Space"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling with rails",
+      "name": "When_Railed_Flick_Drifts_Sideways_Then_Fling_Stays_On_Its_Axis"
+    },
+    {
+      "disposition": "n/a:Uno-only ScrollContentPresenter.IsPointerWheelReversed attached property (ScrollContentPresenter.uno.cs); WinUI has no such switch (deviation tracking/deviations/07-06-no-scroll-presenter.md)",
+      "name": "When_ReversedMouseWheel_Then_ScrollInReversedDirection"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SCP_Content_EmptySized_WithMargin_LayoutCycle"
+    },
+    {
+      "disposition": "awaiting:07-40:needs ScrollToVerticalOffset",
+      "name": "When_SCP_TransformToVisual"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScrollViewer_Centered_With_Margin_Inside_Tall_Rectangle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScrollViewer_Centered_With_Margin_Inside_Wide_Rectangle"
+    },
+    {
+      "disposition": "awaiting:07-18:ScrollViewer focus on pointer press",
+      "name": "When_ScrollViewer_Pressed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ScrollViewer_Resized"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling",
+      "name": "When_ScrollViewer_Touch_Scrolled"
+    },
+    {
+      "disposition": "awaiting:07-40:needs ChangeView and a screenshot comparison",
+      "name": "When_Scrolled_ViewportSizeLargerThanContent"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Shift_MouseWheel_Then_ScrollHorizontally"
+    },
+    {
+      "disposition": "awaiting:07-40:needs ScrollToVerticalOffset and TrimOverscroll on resize",
+      "name": "When_SizeChanged_Offsets_Adjusted"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling",
+      "name": "When_SlowTouchDrag_Then_ScrollAdvancesEveryMove"
+    },
+    {
+      "disposition": "awaiting:08-07:needs ListView and ListViewItem focus with ScrollViewer keyboard handling",
+      "name": "When_Space_Already_Handled"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling",
+      "name": "When_Tap_During_Fling_Then_It_Stops_And_Is_Not_Delivered"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling",
+      "name": "When_TouchFlickOnNonScrollable_Then_InertiaDoesNotAssert"
+    },
+    {
+      "disposition": "awaiting:07-25:touch scroll chaining of inertia to the parent ScrollViewer",
+      "name": "When_TouchScrollDownWithInertiaOnNonScrollable_Then_ParentReceiveInertia"
+    },
+    {
+      "disposition": "awaiting:07-25:touch scroll chaining (inertia not chained)",
+      "name": "When_TouchScrollDownWithInertia_Then_DoNotChainInertia"
+    },
+    {
+      "disposition": "awaiting:07-25:touch scroll chaining",
+      "name": "When_TouchScrollDown_Then_Chain"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling and pointer delivery to nested elements",
+      "name": "When_TouchScroll_Then_NestedElementReceivePointerEvents"
+    },
+    {
+      "disposition": "awaiting:07-40:touch tap through the presenter direct-manipulation handler",
+      "name": "When_TouchTap_Then_NestedElementReceivePointerEvents"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling unload",
+      "name": "When_Unloaded_Mid_Fling_Then_Frame_Driver_Is_Released"
+    },
+    {
+      "disposition": "awaiting:07-40:presenter OnUnloaded StopWheelMotionAndPublishFinalOffsets, ported with the touch unload path",
+      "name": "When_Unloaded_Mid_Wheel_Decay_Then_Final_Offset_Is_Published"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ViewChanged_From_MouseWheel"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling with viewport resize",
+      "name": "When_Viewport_Resized_During_Touch_Scroll_Then_Offset_Not_Reverted"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling with TrimOverscroll",
+      "name": "When_Viewport_Resized_During_Touch_Scroll_Then_Overscroll_Trimmed_From_Presenter_Offset_Horizontal"
+    },
+    {
+      "disposition": "awaiting:07-40:touch drag scrolling with TrimOverscroll",
+      "name": "When_Viewport_Resized_During_Touch_Scroll_Then_Overscroll_Trimmed_From_Presenter_Offset_Vertical"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WheelChanged_OnlyHorizontallyScrollable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Delta_Too_Fine_To_Scroll_Then_It_Does_Not_Chain"
+    },
+    {
+      "disposition": "awaiting:07-40:animated ChangeView (the wheel takes over from the drawn offset)",
+      "name": "When_Wheel_During_Animated_ChangeView_Then_It_Continues_From_The_Drawn_Offset"
+    },
+    {
+      "disposition": "awaiting:07-40:touch fling (the wheel takes over from a fling)",
+      "name": "When_Wheel_During_Fling_Then_Offset_Never_Goes_Backwards"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_First_Frame_At_Zero_Timestamp_Then_Progresses"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Notch_Mid_Motion_Then_Restarts_From_The_Current_Position"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Notch_Then_Follows_The_WinUI_Curve"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Notches_In_A_Row_Then_One_Final_ViewChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Notches_Then_Land_On_Whole_Pixels"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Notches_Then_Settles_Shortly_After_The_Last"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Wheel_Then_Scrolls_A_Share_Of_The_Viewport"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Zero_Size_With_Margin"
+    }
+  ]
+}

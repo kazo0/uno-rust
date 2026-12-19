@@ -916,3 +916,68 @@ fn scroll_bar_thumb_drag_with_the_fluent_template_raises_thumb_track() {
         [ScrollEventType::ThumbTrack, ScrollEventType::EndScroll]
     );
 }
+
+/// The real Fluent ScrollViewer (07-06 tracer): 200 px tall over a 1,000 px Border. One wheel
+/// notch scrolls 15% of the viewport (30 px) on `CompositionTarget.Rendering` pump time, ends
+/// with a final `ViewChanged`, and the template-bound vertical ScrollBar follows the offset.
+#[test]
+fn scroll_viewer_wheel_with_the_fluent_template_scrolls_by_a_share_of_the_viewport() {
+    use std::cell::RefCell;
+    use uno_element::scrolling::{RangeBase, ScrollViewer, ScrollViewerViewChangedEventArgs};
+    use uno_element::{Border, ContentControl, prepare_frame};
+    use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_SCROLLVIEWER_COMPUTEDVERTICALSCROLLBARVISIBILITY};
+
+    thread_local! {
+        static CHANGES: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+    }
+    extern "C" fn record(_: *mut c_void, _: &DependencyObject, args: &mut uno_element::RoutedEventArgs) {
+        if let Some(change) = args.payload::<ScrollViewerViewChangedEventArgs>() {
+            CHANGES.with(|changes| changes.borrow_mut().push(change.is_intermediate));
+        }
+    }
+
+    let content = Border::create();
+    for (property, value) in [
+        (PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(180.0)),
+        (PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(1000.0)),
+        (PROP_BORDER_BACKGROUND, Value::Object(SolidColorBrush::from_string("#FFFF1493").expect("brush"))),
+    ] {
+        content.set_value(PropertyIndex(property), value).expect("Border property");
+    }
+    let scroll_viewer = ScrollViewer::create();
+    ContentControl::set_content(&scroll_viewer, Value::Object(content)).expect("Content");
+    let live = live(scroll_viewer).expect("live ScrollViewer");
+    let scroll_viewer = &live.control;
+    scroll_viewer.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(200.0)).expect("Width");
+    scroll_viewer.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(200.0)).expect("Height");
+    update_layout(&live.root).expect("layout");
+    UIElement::add_handler(scroll_viewer, ScrollViewer::VIEW_CHANGED, record, std::ptr::null_mut(), None, false);
+
+    assert_eq!(ScrollViewer::scrollable_height(scroll_viewer), 800.0);
+    assert_eq!(
+        scroll_viewer.get_value(PropertyIndex(PROP_SCROLLVIEWER_COMPUTEDVERTICALSCROLLBARVISIBILITY)),
+        Value::Enum(0),
+        "VerticalScrollBarVisibility=Visible shows the bar"
+    );
+
+    let event = uno_host::input_event::InputEvent::new(InputKind::PointerWheel, 1_000_000)
+        .with_pointer(1, PointerDeviceKind::Mouse, 100.0, 100.0)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+        .with_wheel_delta(-120);
+    window_input(&live.root, &event).expect("valid input event");
+
+    let mut now = 0;
+    for _ in 0..60 {
+        now += 16_666_667;
+        prepare_frame(&live.root, now).expect("frame");
+        live._queue.pump(now).expect("pump");
+        if !ScrollViewer::is_wheel_motion_running(scroll_viewer) && live._queue.next_wake() != Some(0) {
+            break;
+        }
+    }
+    assert!(!ScrollViewer::is_wheel_motion_running(scroll_viewer), "the wheel motion settles");
+    assert_eq!(ScrollViewer::vertical_offset(scroll_viewer), 30.0);
+    assert_eq!(CHANGES.with(|changes| changes.borrow().last().copied()), Some(false));
+    let bar = Control::get_template_child(scroll_viewer, "VerticalScrollBar").expect("VerticalScrollBar");
+    assert_eq!(RangeBase::value(&bar), 30.0, "Value is template-bound to VerticalOffset");
+}

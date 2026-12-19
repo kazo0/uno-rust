@@ -9,7 +9,7 @@
       "name": "When_ManipulationEvents_Then_PositionIsRelative"
     },
     {
-      "disposition": "awaiting:07-06:pinch on a scale Grid inside a ScrollViewer must not complete the manipulation early; needs ScrollViewer's direct-manipulation handoff",
+      "disposition": "awaiting:07-40:pinch on a scale Grid inside a ScrollViewer must not complete the manipulation early; needs the ScrollViewer presenter direct-manipulation handoff (touch), which 07-06 does not port",
       "name": "When_PinchOnScaleGrid_InsideScrollViewer_Then_ManipulationDoesNotCompletePrematurely"
     }
   ]

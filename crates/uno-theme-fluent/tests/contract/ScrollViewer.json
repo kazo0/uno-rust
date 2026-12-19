@@ -1,0 +1,67 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+  "style_key": "DefaultScrollViewerStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "Root",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ScrollViewer_themeresources.xaml:40"
+    },
+    {
+      "name": "ScrollContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ScrollContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:45"
+    },
+    {
+      "name": "VerticalScrollBar",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ScrollBar",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:46"
+    },
+    {
+      "name": "HorizontalScrollBar",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ScrollBar",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:47"
+    },
+    {
+      "name": "ScrollBarSeparator",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ScrollViewer_themeresources.xaml:216"
+    }
+  ],
+  "states": [
+    {
+      "group": "ScrollingIndicatorStates",
+      "name": "NoIndicator",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:62"
+    },
+    {
+      "group": "ScrollingIndicatorStates",
+      "name": "TouchIndicator",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:63"
+    },
+    {
+      "group": "ScrollingIndicatorStates",
+      "name": "MouseIndicator",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:64"
+    },
+    {
+      "group": "ScrollBarSeparatorStates",
+      "name": "ScrollBarSeparatorExpandedWithoutAnimation",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:72"
+    },
+    {
+      "group": "ScrollBarSeparatorStates",
+      "name": "ScrollBarSeparatorCollapsedWithoutAnimation",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs:73"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.IsTabStop",
+      "value": false,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ScrollViewer_themeresources.xaml:27"
+    }
+  ],
+  "notes": "The part and state names are Uno's managed ScrollViewer's (ScrollViewer.cs:41-82), the engine the port follows (D-01, tracking/deviations/07-06-no-scroll-presenter.md); WinUI's ScrollViewer_Partial.cpp looks up the same UWP names. Uno also tries PART_Scroller/PART_VerticalScrollBar/PART_HorizontalScrollBar first for its own WinUI 3 templates; the Fluent template uses the UWP names. Root and ScrollBarSeparator are the Fluent template's storyboard targets (ScrollViewer_themeresources.xaml:40, :216). MouseIndicatorFull is in the template but commented out in Uno (ScrollViewer.cs:65), so it is not listed. 07-06 resolves ScrollContentPresenter and wheel-scrolls through it; the scroll bars' Scroll handling and the indicator/separator GoToState call sites (ShowScrollIndicator, ShowScrollBarSeparator) are 07-40's. The suite compares values at time zero with transitions off: ScrollBarSeparatorExpanded's opacity animation starts after ScrollViewerSeparatorExpandBeginTime (0.4 s, :184) and ScrollBarSeparatorCollapsed is empty, so neither changes a value at time zero after the WithoutAnimation states; both exist in the template (:181-182) and 07-40 drives them on pump time. VerticalScrollBarVisibility=Visible (:31) is an enum setter, which style_setters cannot express; crates/uno-theme-fluent/tests/template_contract.rs#scroll_viewer_wheel_with_the_fluent_template_scrolls_by_a_share_of_the_viewport checks the Fluent style end to end."
+}

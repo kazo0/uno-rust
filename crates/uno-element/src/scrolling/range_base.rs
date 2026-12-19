@@ -161,6 +161,12 @@ fn set_raw(object: &DependencyObject, property: u32, value: f64) {
         source @ (BaseSource::Style | BaseSource::BuiltInStyle) => {
             object.set_value_with_source(property, Value::F64(value), source)
         }
+        // A coercion keeps a TemplateBinding (the Fluent ScrollBar's `Value="{TemplateBinding
+        // VerticalOffset}"`, ScrollViewer_themeresources.xaml:211): the coerced value is written at
+        // the template-bound level, as Uno's coercion leaves the binding in place.
+        _ if object.read_local_value(property) == uno_props::LocalValue::TemplateBound => {
+            object.set_template_bound(property, Value::F64(value))
+        }
         _ => object.set_value(property, Value::F64(value)),
     };
     RAW_WRITES.with(|depth| depth.set(depth.get() - 1));
