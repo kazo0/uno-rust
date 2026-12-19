@@ -33,7 +33,7 @@
       "name": "When_CreateWithCapacity_NegativeCapacity_Throws"
     },
     {
-      "disposition": "awaiting:06-07:ms-resource: URI scheme for ResourceDictionary.Source",
+      "disposition": "awaiting:phase9:ms-resource:///Files/ ResourceDictionary.Source (Uno resolves it through ResourceResolver's generator-registered dictionary table; ResourceDictionary::set_source accepts only ms-appx:///; no Phase 7/8 plan adds it)",
       "name": "When_Created_From_Local_Source_In_Codebehind"
     },
     {
@@ -41,7 +41,7 @@
       "name": "When_Created_From_Local_Source_In_Codebehind_AppX"
     },
     {
-      "disposition": "awaiting:06-07:ms-resource: URI scheme for ResourceDictionary.Source (Test_Dictionary_Lazy.xaml)",
+      "disposition": "awaiting:phase9:ms-resource:///Files/ Source of Test_Dictionary_Lazy.xaml (set_source accepts only ms-appx:///) plus the test-app types views:MustNeverBeCreated / MustNeverBeCreatedResourceDictionary whose constructors throw",
       "name": "When_Created_From_Local_Source_In_Codebehind_Ensure_Lazy"
     },
     {
@@ -89,7 +89,7 @@
       "name": "When_Enumerated"
     },
     {
-      "disposition": "awaiting:06-09:XamlControlsResources theme dictionaries (Fluent theme as XAML data)",
+      "disposition": "n/a:no-keys-enumerator (the body foreach-enumerates XamlControlsResources' Light theme dictionary to find the ButtonForeground StaticResource alias; uno-styling ResourceDictionary has no enumerator, as When_Enumerated)",
       "name": "When_Enumerated_With_StaticResource_Alias"
     },
     {
@@ -97,7 +97,7 @@
       "name": "When_External_Source"
     },
     {
-      "disposition": "awaiting:06-07:case-insensitive ms-appx package lookup for a miscased Source",
+      "disposition": "awaiting:phase9:miscased ms-appx Source in Test_Page_Other resolves through Uno ResourceResolver's OrdinalIgnoreCase registry of generator-registered dictionaries; the package provider lookup here is exact-match and no Phase 7/8 plan adds a case-insensitive one",
       "name": "When_External_Source_Miscased"
     },
     {
@@ -225,7 +225,7 @@
       "name": "When_Resource_In_Merged_Source_Xaml"
     },
     {
-      "disposition": "awaiting:06-07:ms-resource: URI scheme for ResourceDictionary.Source (asserts the ms-resource AbsoluteUri)",
+      "disposition": "awaiting:phase9:asserts Source.AbsoluteUri ms-resource:///Files/App/Xaml/Test_Dictionary.xaml, the URI Uno's XAML generator emits for App.xaml's relative merged Source; the loader stores ms-appx:///App/Xaml/Test_Dictionary.xaml",
       "name": "When_Resource_In_Merged_Source_Xaml_Check_Source"
     },
     {
@@ -277,7 +277,7 @@
       "name": "When_Theme_Dictionary_Is_Cached_Then_Add_And_Remove_Theme"
     },
     {
-      "disposition": "awaiting:06-09:XamlControlsResources implicit Button style (Fluent theme as XAML data)",
+      "disposition": "awaiting:08-02:asserts XamlControlsResources ContainsKey(typeof(Button)) with a Style value, the implicit Fluent Button style; Button lands in 08-02, and uno-xaml tests cannot build XamlControlsResources (uno-theme-fluent depends on uno-xaml)",
       "name": "When_XamlControlsResources"
     },
     {
