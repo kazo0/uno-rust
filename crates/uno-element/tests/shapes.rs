@@ -10,6 +10,7 @@ mod support;
 use std::collections::HashMap;
 
 use uno_base::Strong;
+use uno_element::automation::{FrameworkElementAutomationPeer, window_root_children};
 use uno_element::{
     Border, Canvas, DoubleCollection, Ellipse, EllipseGeometry, Geometry, GeometryCollections,
     GeometryGroup, Grid, Line, MatrixTransform, Panel, Path, PathFigure, PathGeometry,
@@ -1471,4 +1472,37 @@ fn line_start_and_end_caps_can_differ() {
     let shot = Shot::take(&root, &factory(), 40, 10);
     assert!(shot.has(3, 5, BLACK, 60), "round start cap before x = 4");
     assert!(!shot.has(36, 5, BLACK, 60), "flat end cap stops at x = 36");
+}
+
+/// WinUI gives shapes no automation peer: no Shape subclass overrides `OnCreateAutomationPeer`
+/// (Shape_Partial.cpp has only `GetAlphaMask`), so `UIElement::OnCreateAutomationPeerImpl`
+/// returns `S_FALSE` (UIElement_Partial.cpp:1641-1644) and the peer walk passes over them.
+#[test]
+fn shapes_have_no_automation_peer() {
+    let shapes = [
+        Rectangle::create(),
+        Ellipse::create(),
+        Line::create(),
+        Path::create(),
+        Polygon::create(),
+        Polyline::create(),
+    ];
+    for shape in &shapes {
+        assert!(FrameworkElementAutomationPeer::from_element(shape).is_none());
+    }
+
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 100.0,
+            height: 100.0,
+        },
+        1.0,
+    );
+    let grid = Grid::create();
+    for shape in &shapes {
+        support::append_child(&grid, shape);
+    }
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(window_root_children(&root.content_root()).is_empty());
 }

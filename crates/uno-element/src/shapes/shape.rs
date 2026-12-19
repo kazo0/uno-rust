@@ -24,6 +24,13 @@
 //! is drawn `LayoutRound(StrokeThickness)` wide and only when `Stroke` is set
 //! (`ActualStrokeThickness`; WinUI `CShape::GetStrokeThickness`). Fill and Stroke are brush
 //! properties, so a brush change repaints the shape live (`brush_paint`).
+//!
+//! Automation: WinUI gives shapes no peer. Neither `Shape` (winui@14364e6c
+//! src/dxaml/xcp/dxaml/lib/Shape_Partial.cpp, which has only `GetAlphaMask`) nor any subclass
+//! overrides `OnCreateAutomationPeer`, so `UIElement::OnCreateAutomationPeerImpl` returns
+//! `S_FALSE` (UIElement_Partial.cpp:1641-1644) and the `on_create_automation_peer` slot stays
+//! empty; the peer walk descends past shapes. Shapes have no Fluent template either, so no
+//! template contract applies.
 
 use std::sync::Arc;
 
