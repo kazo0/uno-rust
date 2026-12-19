@@ -41,11 +41,11 @@
       "name": "When_Button_In_Themed_Region_Uses_Correct_Resources"
     },
     {
-      "disposition": "awaiting:08-21:asserts the Fluent CheckBox theme brushes across theme changes; the Fluent CheckBox style is dropped while AnimatedIcon is deferred",
+      "disposition": "awaiting:08-21:Fluent CheckBox style now loads in a Dark subtree and the initial foreground is light, but the UncheckedPointerOver storyboard's ThemeResource resolves with the app Light theme (black); 08-21 theme walk reconciles storyboard theme resources",
       "name": "When_CheckBox_In_Dark_Theme_Foreground_Stays_Correct_After_PointerOver"
     },
     {
-      "disposition": "awaiting:08-21:asserts the Fluent CheckBox theme brushes across theme changes; the Fluent CheckBox style is dropped while AnimatedIcon is deferred",
+      "disposition": "awaiting:08-21:Fluent CheckBox style now loads, but the CheckedNormal fill's ThemeResource chain (AccentFillColorDefaultBrush -> CheckBoxCheckBackgroundFillChecked) does not resolve per element RequestedTheme; 08-21 theme walk",
       "name": "When_Checked_CheckBox_In_Dark_Theme_Has_Correct_Fill"
     },
     {
