@@ -72,7 +72,7 @@ use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
     EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_NOFOCUSCANDIDATEFOUND,
-    PROP_UIELEMENT_FOCUSSTATE, PROP_UIELEMENT_TABINDEX, PROP_UIELEMENT_VISIBILITY,
+    PROP_UIELEMENT_FOCUSSTATE, PROP_UIELEMENT_VISIBILITY,
 };
 use uno_props::events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs};
 use uno_props::{DependencyObject, PropertyChange, Value};
@@ -566,7 +566,7 @@ pub(crate) fn focused_element_for(element: &DependencyObject) -> Option<Strong<D
 
 /// `UIElement.FocusState`: the element's current `FocusState` property (`Unfocused` when unset).
 pub fn focus_state_of(element: &DependencyObject) -> FocusState {
-    match element.get_value(PropertyIndex(PROP_UIELEMENT_FOCUSSTATE)) {
+    match element.get_value(focus_state_property(element)) {
         Value::Enum(value) => FocusState::from_enum_value(value),
         _ => FocusState::Unfocused,
     }
@@ -576,9 +576,36 @@ fn set_focus_state(element: &DependencyObject, state: FocusState) {
     // `UIElement.FocusState` is a read-only dependency property in the model (WinUI's
     // `UpdateFocusState` sets it through the property system, not the public setter).
     let _ = element.set_value_internal(
-        PropertyIndex(PROP_UIELEMENT_FOCUSSTATE),
+        focus_state_property(element),
         Value::Enum(state.as_enum_value()),
     );
+}
+
+/// `IFocusable::GetFocusStatePropertyIndex` (focusmgr.cpp:1919): a `Hyperlink` keeps its own
+/// `FocusState`.
+fn focus_state_property(element: &DependencyObject) -> PropertyIndex {
+    if crate::text_editing::hyperlink::is_hyperlink(element) {
+        PropertyIndex(uno_meta::tables::PROP_HYPERLINK_FOCUSSTATE)
+    } else {
+        PropertyIndex(PROP_UIELEMENT_FOCUSSTATE)
+    }
+}
+
+/// `CFocusManager::RaiseLostFocusEvent`/`RaiseGotFocusEvent` (focusmgr.cpp:2242, 2374): an
+/// `IFocusable` (`Hyperlink`) gets its own `LostFocus`/`GotFocus` before the routed
+/// `UIElement` event.
+fn raise_focusable_event(element: &Strong<DependencyObject>, got: bool) {
+    if !crate::text_editing::hyperlink::is_hyperlink(element) {
+        return;
+    }
+    let event = if got {
+        uno_meta::tables::EVENT_HYPERLINK_GOTFOCUS
+    } else {
+        uno_meta::tables::EVENT_HYPERLINK_LOSTFOCUS
+    };
+    let mut args = RoutedEventArgs::new();
+    args.set_original_source(Some(element.clone()));
+    crate::event_manager::raise_direct_event(element, EventIndex(event), &mut args);
 }
 
 /// `CFocusManager::SetFocusedElement` (focusmgr.cpp:112): validates the target (falling back
@@ -978,6 +1005,7 @@ fn raise_lost_focus_event(
     correlation_id: u64,
 ) {
     if is_live_object(lost_focus_element) {
+        raise_focusable_event(lost_focus_element, false);
         let mut args = RoutedEventArgs::new();
         raise_routed_event(lost_focus_element, LOST_FOCUS, &mut args);
     }
@@ -992,6 +1020,7 @@ fn raise_got_focus_event(
     correlation_id: u64,
 ) {
     if is_live_object(got_focus_element) {
+        raise_focusable_event(got_focus_element, true);
         let mut args = RoutedEventArgs::new();
         raise_routed_event(got_focus_element, GOT_FOCUS, &mut args);
     }
@@ -1100,7 +1129,29 @@ pub(crate) fn on_element_leaving(element: &DependencyObject) {
     let Some(focused) = focused else {
         return;
     };
-    if !std::ptr::eq(&*focused, element) {
+    // A focused `Hyperlink` leaves with the TextBlock that owns it (uno#23750).
+    let focused_inline_left = !std::ptr::eq(&*focused, element)
+        && crate::text_editing::hyperlink::is_hyperlink(&focused)
+        && !is_live_object(&focused);
+    if !std::ptr::eq(&*focused, element) && !focused_inline_left {
+        return;
+    }
+    let focus_state = root_state.focus_state().borrow().real_focus_state;
+    set_focus_on_next_focusable_element(&root_state, focus_state);
+}
+
+/// An inline was removed from (or replaced in) an `InlineCollection` owned by `owner`: a
+/// focused `Hyperlink` that is no longer in a live TextBlock hands focus on, like an element
+/// leaving the tree (uno#23750, `When_Focused_Hyperlink_Is_Removed_From_InlineCollection`).
+pub(crate) fn on_inline_detached(owner: &DependencyObject) {
+    let Some(root_state) = root_state_for_element(owner) else {
+        return;
+    };
+    let focused = root_state.focus_state().borrow().focused_element();
+    let Some(focused) = focused else {
+        return;
+    };
+    if !crate::text_editing::hyperlink::is_hyperlink(&focused) || is_live_object(&focused) {
         return;
     }
     let focus_state = root_state.focus_state().borrow().real_focus_state;
@@ -1295,10 +1346,7 @@ fn visit(budget: &mut usize) -> bool {
 
 /// `CFocusManager::GetTabIndex` (focusmgr.cpp:1591): `UIElement.TabIndex`, default `i32::MAX`.
 fn tab_index(element: &DependencyObject) -> i32 {
-    match element.get_value(PropertyIndex(PROP_UIELEMENT_TABINDEX)) {
-        Value::I32(value) => value,
-        _ => i32::MAX,
-    }
+    focus_properties::tab_index(element)
 }
 
 /// `CFocusManager::CompareTabIndex` (focusmgr.cpp:1358).

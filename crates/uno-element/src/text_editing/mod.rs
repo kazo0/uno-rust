@@ -12,6 +12,9 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBoxView.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/ImeSessionCoordinator.cs
 //!
+//! `text_selection` (08-06) keeps a TextBlock's selection in the same UTF-16 index space and
+//! clamps it the same way ([`utf16_floor`] over the block's flattened inline text).
+//!
 //! WinUI's TextBox delegates editing to the closed windowless RichEdit control
 //! (`winui@14364e6c src/dxaml/xcp/core/native/text/Controls/TextBoxView.h:62`), so Uno's managed
 //! `TextViewEditor` is the portable behavioural source (D-05, RESEARCH Pattern 2). The
@@ -27,18 +30,27 @@
 //! unpaired surrogates become U+FFFD; `Select` returns a typed [`EditError`] instead of
 //! panicking; no text is ever logged or persisted (T-05-33, T-08-05, T-08-06).
 
+pub mod command_bar_flyout;
+pub mod hyperlink;
+pub mod hyperlink_automation_peer;
 pub mod number_box;
 pub mod number_box_automation_peer;
 pub mod number_box_parser;
+pub mod parsed_text;
 pub mod password_box;
 pub mod password_box_automation_peer;
 pub mod text_box;
 pub mod text_box_automation_peer;
+pub mod text_command_bar_flyout;
+pub mod text_selection;
 
 pub(crate) use crate::text_input::utf16_floor;
+pub use command_bar_flyout::CommandBarFlyout;
+pub use hyperlink::Hyperlink;
 pub use number_box::NumberBox;
 pub use password_box::PasswordBox;
 pub use text_box::TextBox;
+pub use text_command_bar_flyout::TextCommandBarFlyout;
 
 use uno_props::ClassVTable;
 
@@ -743,7 +755,10 @@ fn truncate_to_units(text: &str, max_units: usize) -> String {
 static TEXT_EDITING_VTABLES: &[&ClassVTable] = &[
     PasswordBox::class_vtable(), // 351 TYPE_PASSWORDBOX
     TextBox::class_vtable(), // 451 TYPE_TEXTBOX
+    Hyperlink::class_vtable(), // 518 TYPE_HYPERLINK
+    CommandBarFlyout::class_vtable(), // 1064 TYPE_COMMANDBARFLYOUT
     NumberBox::class_vtable(), // 1095 TYPE_NUMBERBOX
+    TextCommandBarFlyout::class_vtable(), // 1119 TYPE_TEXTCOMMANDBARFLYOUT
 ];
 
 /// Every class vtable owned by the text-editing family, sorted by `TypeIndex`.

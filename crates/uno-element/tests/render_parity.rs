@@ -190,6 +190,34 @@ fn when_flow_direction_changes_then_text_moves_to_start() {
     );
 }
 
+/// Given_TextBlock.When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start (both DataRows):
+/// an inline Hyperlink in a right-to-left TextBlock lays out at the start (right) edge, Latin or
+/// Arabic.
+#[test]
+fn when_flow_direction_right_to_left_then_hyperlink_is_at_start() {
+    for text in ["Link", "\u{0631}\u{0627}\u{0628}\u{0637}"] {
+        let (root, factory) = new_root(400.0, 200.0, 1.0);
+        let block = red_text_block(RTL);
+        let hyperlink = uno_element::text_editing::Hyperlink::create();
+        set(
+            &hyperlink,
+            uno_meta::tables::PROP_TEXTELEMENT_FOREGROUND,
+            Value::Object(solid(RED)),
+        );
+        let run = uno_element::Run::create();
+        uno_element::Run::set_text(&run, text).expect("Run.Text");
+        uno_element::InlineCollection::append(
+            &uno_element::text_editing::Hyperlink::inlines(&hyperlink),
+            Value::Object(run),
+        )
+        .expect("Hyperlink.Inlines");
+        uno_element::InlineCollection::append(&TextBlock::inlines(&block), Value::Object(hyperlink))
+            .expect("TextBlock.Inlines");
+        load_on_white(&root, &block);
+        assert_eq!(ink_side(&shot(&root, &factory, &block, 1.0), &format!("Hyperlink '{text}'")), "R");
+    }
+}
+
 #[test]
 fn when_padding() {
     let (root, factory) = new_root(400.0, 200.0, 1.0);

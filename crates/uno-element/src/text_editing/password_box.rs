@@ -296,6 +296,10 @@ fn password_box_default_value(object: &DependencyObject, property: PropertyIndex
         PROP_PASSWORDBOX_CANPASTECLIPBOARDCONTENT => {
             Some(Value::Bool(PasswordBox::can_paste_clipboard_content(object)))
         }
+        // `PasswordBox::GetDefaultValue2`: a `TextCommandBarFlyout` for both text flyouts (08-06).
+        PROP_UIELEMENT_CONTEXTFLYOUT | uno_meta::tables::PROP_PASSWORDBOX_SELECTIONFLYOUT => Some(
+            super::text_command_bar_flyout::default_flyout(object, property.0),
+        ),
         _ => CONTROL_VTABLE.default_value.and_then(|base| base(object, property)),
     }
 }

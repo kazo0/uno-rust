@@ -2,9 +2,7 @@
   "type": "Microsoft.UI.Xaml.Controls.TextBox",
   "style_key": "DefaultTextBoxStyle",
   "framework_keys": [
-    "ContentControlThemeFontFamily",
-    "property 4226",
-    "property 2634"
+    "ContentControlThemeFontFamily"
   ],
   "parts": [
     {

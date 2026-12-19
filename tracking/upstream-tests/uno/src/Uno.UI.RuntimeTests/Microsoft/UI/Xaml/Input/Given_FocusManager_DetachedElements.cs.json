@@ -17,7 +17,7 @@
       "name": "When_Focus_Detached_Element_Should_Fail"
     },
     {
-      "disposition": "awaiting:08-06:Hyperlink focus not ported",
+      "disposition": "ported",
       "name": "When_Focus_Detached_Hyperlink_Should_Fail"
     },
     {
@@ -33,7 +33,7 @@
       "name": "When_Focused_Element_Is_Removed_LosingFocus_Cannot_Cancel_Or_Redirect"
     },
     {
-      "disposition": "awaiting:08-06:Hyperlink and inline collection focus not ported",
+      "disposition": "ported",
       "name": "When_Focused_Hyperlink_Is_Removed_From_InlineCollection_Should_Not_Remain_Focused"
     },
     {

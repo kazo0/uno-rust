@@ -3100,3 +3100,959 @@ fn number_box_without_template_holds_value() {
     NumberBox::validate(&number_box);
     assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Unvalidated);
 }
+
+// =============================================================================================
+// 08-06: TextBlock selection (CTRL-02, SC3) — Given_TextBlock.cs selection rows
+// =============================================================================================
+
+use uno_element::Border;
+use uno_element::text_editing::text_selection;
+use uno_gfx::DrawingFactory as TsDrawingFactory;
+use uno_gfx_skia::SkiaDrawingFactory as TsSkiaFactory;
+use uno_host::input_event::{
+    PointerDeviceKind as TsDevice, UNO_INPUT_FLAG_IN_CONTACT as TS_IN_CONTACT,
+    UNO_INPUT_FLAG_IN_RANGE as TS_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON as TS_LEFT,
+    UNO_INPUT_FLAG_PRIMARY as TS_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON as TS_RIGHT,
+};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT as TS_HALIGN, PROP_FRAMEWORKELEMENT_WIDTH as TS_WIDTH,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT as TS_VALIGN, PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED,
+    PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
+    PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING as TS_TEXTWRAPPING,
+};
+
+const TS_MS: u64 = 1_000_000;
+/// `DefaultBrushes.SelectionHighlightColor`.
+const TS_HIGHLIGHT: u32 = 0xFF00_78D4;
+
+fn ts_mouse(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'static> {
+    let mut flags = TS_IN_RANGE | TS_PRIMARY;
+    if kind == InputKind::PointerDown || kind == InputKind::PointerMove {
+        flags |= TS_IN_CONTACT | TS_LEFT;
+    }
+    InputEvent::new(kind, ts).with_pointer(1, TsDevice::Mouse, x, y).with_flags(flags)
+}
+
+fn ts_mouse_right(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'static> {
+    let mut flags = TS_IN_RANGE | TS_PRIMARY;
+    if kind == InputKind::PointerDown {
+        flags |= TS_IN_CONTACT | TS_RIGHT;
+    }
+    InputEvent::new(kind, ts).with_pointer(1, TsDevice::Mouse, x, y).with_flags(flags)
+}
+
+/// A mouse click (press + release) at `(x, y)` starting at host time `ts`.
+fn ts_click(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
+    send(root, &ts_mouse(InputKind::PointerMove, x, y, ts));
+    send(root, &ts_mouse(InputKind::PointerDown, x, y, ts + TS_MS));
+    send(root, &ts_mouse(InputKind::PointerUp, x, y, ts + 2 * TS_MS));
+}
+
+/// Uno's "double tap": press, release, press, release at one point.
+fn ts_double_click(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
+    ts_click(root, x, y, ts);
+    send(root, &ts_mouse(InputKind::PointerDown, x, y, ts + 3 * TS_MS));
+    send(root, &ts_mouse(InputKind::PointerUp, x, y, ts + 4 * TS_MS));
+}
+
+/// A selectable TextBlock sized to its text (`HorizontalAlignment = Left`, `VerticalAlignment =
+/// Top`) and loaded as the window content at the origin.
+fn ts_selectable(text: &str) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, TbValue::Str(text.into())).expect("Text");
+    block
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(true))
+        .expect("IsTextSelectionEnabled");
+    support::set_enum(&block, TS_HALIGN, 0);
+    support::set_enum(&block, TS_VALIGN, 0);
+    block
+}
+
+fn ts_load(content: &Strong<DependencyObject>) -> support::TestRoot {
+    support::install_committed_fonts();
+    let root = support::TestRoot::new(SizeF { width: 800.0, height: 300.0 }, 1.0);
+    root.set_content(content);
+    root.layout().expect("layout");
+    root.pump();
+    root
+}
+
+fn ts_clipboard_text() -> String {
+    Clipboard::get_content().get_text().unwrap_or_default()
+}
+
+fn ts_seed_clipboard(text: &str) {
+    let mut package = DataPackage::new();
+    package.set_text(text);
+    Clipboard::set_content(&package);
+}
+
+/// Renders a frame and returns the pixels of `element`'s arranged box as `(width, height, rgba)`.
+fn ts_shot(root: &support::TestRoot, element: &DependencyObject) -> (u32, u32, Vec<u8>) {
+    root.layout().expect("layout");
+    let factory = TsSkiaFactory::load_default().expect("load skia");
+    let snapshot =
+        uno_element::composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
+    let (full_width, full_height) = snapshot.size_px;
+    let mut target = factory
+        .create_software_target(full_width, full_height)
+        .expect("software target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    let full = target.read_pixels();
+    let rect = support::arranged_rect(element);
+    let (x0, y0) = (rect.x.max(0.0) as u32, rect.y.max(0.0) as u32);
+    let width = (rect.width.round() as u32).min(full_width - x0);
+    let height = (rect.height.round() as u32).min(full_height - y0);
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for y in y0..y0 + height {
+        let start = ((y * full_width + x0) * 4) as usize;
+        rgba.extend_from_slice(&full[start..start + (width * 4) as usize]);
+    }
+    (width, height, rgba)
+}
+
+/// `ImageAssert.HasColorInRectangle` over `[x0, x1)` of the shot, exact within `tolerance`.
+fn ts_has_color(shot: &(u32, u32, Vec<u8>), x0: u32, x1: u32, argb: u32, tolerance: i32) -> bool {
+    let (width, height, rgba) = shot;
+    let expected = [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8];
+    (0..*height).any(|y| {
+        (x0..x1.min(*width)).any(|x| {
+            let index = ((y * width + x) * 4) as usize;
+            rgba[index..index + 3]
+                .iter()
+                .zip(expected)
+                .all(|(a, e)| (i32::from(*a) - i32::from(e)).abs() <= tolerance)
+        })
+    })
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_SurrogatePair_Copy: a double tap at the centre of
+/// "🚫 Hello world" selects the word "Hello " (with its trailing space) in UTF-16 units past the
+/// surrogate pair, and copying puts exactly that on the clipboard.
+#[test]
+fn when_is_text_selection_enabled_surrogate_pair_copy() {
+    let block = ts_selectable("\u{1F6AB} Hello world");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    ts_seed_clipboard("dummy");
+    ts_double_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), "Hello ");
+    assert_eq!(text_selection::selection_range(&block), (3, 9));
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_CRLF: double taps on each line of
+/// "FirstLine\r\n Second" select "FirstLine", "Second", and the leading space of line two; the
+/// CRLF is never part of a word.
+#[test]
+fn when_is_text_selection_enabled_crlf() {
+    let block = ts_selectable("FirstLine\r\n Second");
+    let root = ts_load(&block);
+    let width = f64::from(UIElement::render_size(&block).width);
+    let second_line_y = f64::from(UIElement::render_size(&block).height) * 0.75;
+    ts_double_click(&root, width / 2.0, 5.0, TS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), "FirstLine");
+
+    // 600ms apart, like the upstream `delayToAvoidDoubleTap`.
+    ts_double_click(&root, width / 2.0, second_line_y, TS + 600 * TS_MS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), "Second");
+
+    ts_double_click(&root, 0.0, second_line_y, TS + 1200 * TS_MS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), " ");
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy: a click focuses the
+/// block, Ctrl+A highlights every tenth of it in the selection color, Ctrl+C copies the text.
+#[test]
+fn when_is_text_selection_enabled_keyboard_select_all_copy() {
+    let block = ts_selectable("Hello world");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    ts_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    assert_ne!(UIElement::focus_state(&block), FocusState::Unfocused, "the click focuses the block");
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(text_selection::selected_text(&block), "Hello world");
+
+    let shot = ts_shot(&root, &block);
+    for i in 0..10 {
+        let x0 = shot.0 * i / 10;
+        assert!(
+            ts_has_color(&shot, x0, x0 + shot.0 / 10, TS_HIGHLIGHT, 2),
+            "slice {i} is highlighted"
+        );
+    }
+
+    ts_seed_clipboard("dummy");
+    tb_key(&root, TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(ts_clipboard_text(), "Hello world");
+}
+
+/// Given_TextBlock.When_Focus_Changes_Selection_Is_Not_Shown: the selection is drawn while the
+/// block has focus and hidden once a button takes it.
+#[test]
+fn when_focus_changes_selection_is_not_shown() {
+    let block = ts_selectable("Some text");
+    let button = Button::create();
+    let panel = StackPanel::create();
+    support::set_enum(&panel, TS_HALIGN, 0);
+    support::set_enum(&panel, TS_VALIGN, 0);
+    support::append_child(&panel, &block);
+    support::append_child(&panel, &button);
+    let root = ts_load(&panel);
+
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select_all(&block);
+    let shot = ts_shot(&root, &block);
+    assert!(ts_has_color(&shot, 0, shot.0, TS_HIGHLIGHT, 2), "selection shown while focused");
+
+    assert!(UIElement::focus(&button, FocusState::Programmatic));
+    let shot = ts_shot(&root, &block);
+    assert!(!ts_has_color(&shot, 0, shot.0, TS_HIGHLIGHT, 2), "selection hidden after focus moved");
+    assert_eq!(text_selection::selected_text(&block), "Some text", "the selection itself is kept");
+}
+
+const TS_LOREM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar.";
+
+/// Given_TextBlock.When_Pointer_Selection_Lines_Trimmed (every DataRow): a one-line trimmed
+/// block selects to the end of the whole text when the drag leaves it past its bottom-right.
+#[test]
+fn when_pointer_selection_lines_trimmed() {
+    // (TextTrimming, MaxLines, TextWrapping): CharacterEllipsis = 1, WordEllipsis = 2,
+    // None = 0; NoWrap = 1, Wrap = 2.
+    for (trimming, max_lines, wrapping) in [(1, 0, 1), (2, 0, 1), (1, 1, 2), (2, 1, 2), (0, 1, 2)] {
+        let block = ts_selectable(TS_LOREM);
+        support::set_f64(&block, TS_WIDTH, 600.0);
+        support::set_enum(&block, PROP_TEXTBLOCK_TEXTTRIMMING, trimming);
+        support::set_enum(&block, TS_TEXTWRAPPING, wrapping);
+        block
+            .set_value(PropertyIndex(PROP_TEXTBLOCK_MAXLINES), TbValue::I32(max_lines))
+            .expect("MaxLines");
+        support::set_f64(&block, PROP_TEXTBLOCK_LINEHEIGHT, 20.0);
+        support::set_enum(&block, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, 1);
+        let border = Border::create();
+        support::set_enum(&border, TS_HALIGN, 0);
+        support::set_enum(&border, TS_VALIGN, 0);
+        Border::set_child(&border, Some(&block)).expect("Border.Child");
+        let root = ts_load(&border);
+        let bounds = support::arranged_rect(&border);
+        assert_eq!(bounds.height, 20.0, "one line ({trimming}, {max_lines}, {wrapping})");
+        assert!(UIElement::desired_size(&block).width > 100.0);
+
+        let (cx, cy) = (f64::from(bounds.width / 2.0), f64::from(bounds.height / 2.0));
+        send(&root, &ts_mouse(InputKind::PointerMove, cx, cy, TS));
+        send(&root, &ts_mouse(InputKind::PointerDown, cx, cy, TS + TS_MS));
+        let (far_x, far_y) = (f64::from(bounds.width) + 10.0, f64::from(bounds.height) + 10.0);
+        send(&root, &ts_mouse(InputKind::PointerMove, far_x, far_y, TS + 2 * TS_MS));
+        send(&root, &ts_mouse(InputKind::PointerUp, far_x, far_y, TS + 3 * TS_MS));
+        let tail: String = TS_LOREM.chars().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect();
+        assert!(
+            text_selection::selected_text(&block).contains(&tail),
+            "selection reaches the end of the text ({trimming}, {max_lines}, {wrapping})"
+        );
+    }
+}
+
+/// Flagged edge (CTRL-02 / empty): an empty selectable TextBlock selects nothing.
+#[test]
+fn text_block_empty_selection_is_empty() {
+    let block = ts_selectable("");
+    let _root = ts_load(&block);
+    text_selection::select_all(&block);
+    assert_eq!(text_selection::selection_range(&block), (0, 0));
+    assert_eq!(text_selection::selected_text(&block), "");
+    assert_eq!(text_selection::copy_selection_to_clipboard(&block), None);
+}
+
+/// Flagged edge (CTRL-02 / encoding): offsets are UTF-16 units; one inside a surrogate pair is
+/// moved to the pair's start and out-of-range offsets clamp, never panic (T-08-09).
+#[test]
+fn text_block_selection_offsets_are_utf16_and_clamped() {
+    let block = ts_selectable("a\u{1F600}b");
+    let root = ts_load(&block);
+    text_selection::select(&block, 2, 99);
+    assert_eq!(text_selection::selection_range(&block), (1, 4));
+    assert_eq!(text_selection::selected_text(&block), "\u{1F600}b");
+    // Shift+Left from the end moves one code point (two units over the emoji end).
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select(&block, 4, 4);
+    tb_key(&root, TB_VK_LEFT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    tb_key(&root, TB_VK_LEFT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(text_selection::selected_text(&block), "\u{1F600}b");
+    tb_key(&root, TB_VK_HOME, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(text_selection::selected_text(&block), "a\u{1F600}b");
+    let _ = ts_mouse_right;
+}
+
+// =============================================================================================
+// 08-06: ParsedText hit-testing and inline Hyperlink (CTRL-02)
+// =============================================================================================
+
+use std::cell::Cell;
+
+use uno_element::automation::uia_pattern_provider::PATTERN_INVOKE;
+use uno_element::text_editing::{Hyperlink, parsed_text};
+use uno_element::{
+    FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs, InlineCollection, Run,
+};
+use uno_meta::tables::{
+    EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_HYPERLINK_CLICK,
+    EVENT_HYPERLINK_GOTFOCUS, EVENT_HYPERLINK_LOSTFOCUS, PROP_TEXTBLOCK_TEXTALIGNMENT as HL_ALIGN,
+    PROP_UIELEMENT_VISIBILITY as HL_VISIBILITY,
+};
+
+const HL_VK_TAB: u32 = 9;
+
+thread_local! {
+    static HL_COUNTS: RefCell<Vec<(usize, &'static str)>> = const { RefCell::new(Vec::new()) };
+    static HL_ORDER: RefCell<String> = const { RefCell::new(String::new()) };
+    static HL_CIDS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    static HL_LAST_CID: Cell<u64> = const { Cell::new(u64::MAX) };
+    static HL_NAMES: RefCell<Vec<(usize, &'static str)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn hl_run(text: &str) -> Strong<DependencyObject> {
+    let run = Run::create();
+    Run::set_text(&run, text).expect("Run.Text");
+    run
+}
+
+fn hl_hyperlink(text: &str) -> Strong<DependencyObject> {
+    let hyperlink = Hyperlink::create();
+    InlineCollection::append(&Hyperlink::inlines(&hyperlink), TbValue::Object(hl_run(text)))
+        .expect("Hyperlink.Inlines");
+    hyperlink
+}
+
+fn hl_block(inlines: &[&Strong<DependencyObject>]) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    for inline in inlines {
+        InlineCollection::append(&TextBlock::inlines(&block), TbValue::Object((*inline).clone()))
+            .expect("TextBlock.Inlines");
+    }
+    block
+}
+
+fn hl_focused(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    let xaml_root = UIElement::xaml_root(element)?;
+    FocusManager::get_focused_element(&xaml_root)
+}
+
+fn hl_is_focused(root_element: &Strong<DependencyObject>, element: &DependencyObject) -> bool {
+    hl_focused(root_element).is_some_and(|focused| std::ptr::eq(&*focused, element))
+}
+
+extern "C" fn hl_count(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let name: &'static str = match ctx as usize {
+        1 => "got",
+        2 => "lost",
+        3 => "click",
+        _ => "other",
+    };
+    HL_COUNTS.with(|counts| counts.borrow_mut().push((0, name)));
+}
+
+fn hl_take_counts() -> Vec<&'static str> {
+    HL_COUNTS.with(|counts| counts.borrow_mut().drain(..).map(|(_, name)| name).collect())
+}
+
+fn hl_watch(element: &Strong<DependencyObject>, event: u32, tag: usize) {
+    UIElement::add_handler(element, EventIndex(event), hl_count, label(tag), None, false);
+}
+
+/// Given_TextBlock_ShapingCache.When_Arrange_Reuses_Layout_Hit_Testing_Matches_A_Fresh_Layout
+/// (Center and Right): a wrapped block measured at 400 and arranged at its desired width hit-
+/// tests every point exactly like a block built at that width, and some points hit the
+/// hyperlink.
+#[test]
+fn when_arrange_reuses_layout_hit_testing_matches_a_fresh_layout() {
+    support::install_committed_fonts();
+    // TextAlignment: Center = 0, Right = 2.
+    for alignment in [0_i64, 2] {
+        let create = || {
+            let hyperlink = hl_hyperlink("documentation");
+            let block = hl_block(&[
+                &hl_run("Read the "),
+                &hyperlink,
+                &hl_run(" for more about wrapping, trimming and alignment of text."),
+            ]);
+            support::set_enum(&block, TS_TEXTWRAPPING, 2);
+            support::set_enum(&block, HL_ALIGN, alignment);
+            support::set_enum(&block, TS_HALIGN, 0);
+            support::set_enum(&block, TS_VALIGN, 0);
+            block
+        };
+        let sut = create();
+        let sut_root = support::TestRoot::new(SizeF { width: 400.0, height: 600.0 }, 1.0);
+        sut_root.set_content(&sut);
+        sut_root.layout().expect("layout");
+        let desired = UIElement::desired_size(&sut);
+
+        let fresh = create();
+        support::set_f64(&fresh, TS_WIDTH, f64::from(desired.width));
+        let fresh_root = support::TestRoot::new(SizeF { width: 400.0, height: 600.0 }, 1.0);
+        fresh_root.set_content(&fresh);
+        fresh_root.layout().expect("layout");
+
+        let mut hyperlink_hits = 0;
+        let mut y = 1.0;
+        while y < f64::from(desired.height) {
+            let mut x = -5.0;
+            while x < f64::from(desired.width) + 5.0 {
+                assert_eq!(
+                    parsed_text::get_index_at(&fresh, x, y, false),
+                    parsed_text::get_index_at(&sut, x, y, false),
+                    "GetIndexAt ({x}, {y})"
+                );
+                assert_eq!(
+                    parsed_text::get_index_at(&fresh, x, y, true),
+                    parsed_text::get_index_at(&sut, x, y, true),
+                    "GetIndexAt (extended) ({x}, {y})"
+                );
+                let hit = parsed_text::get_hyperlink_at(&sut, x, y).is_some();
+                assert_eq!(parsed_text::get_hyperlink_at(&fresh, x, y).is_some(), hit, "GetHyperlinkAt ({x}, {y})");
+                hyperlink_hits += usize::from(hit);
+                x += 3.0;
+            }
+            y += 4.0;
+        }
+        assert!(hyperlink_hits > 0, "no point hit the hyperlink (alignment {alignment})");
+    }
+}
+
+/// Given_FocusManager_DetachedElements.When_Focus_Detached_Hyperlink_Should_Fail: a focused
+/// hyperlink whose TextBlock leaves the tree loses focus and can no longer take it.
+#[test]
+fn when_focus_detached_hyperlink_should_fail() {
+    let attached_button = Button::create();
+    let hyperlink = hl_hyperlink("Removed link");
+    let block = hl_block(&[&hyperlink]);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &attached_button);
+    support::append_child(&panel, &block);
+    let root = ts_load(&panel);
+
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Programmatic));
+    assert!(hl_is_focused(&panel, &hyperlink));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &TbValue::Object(block.clone())));
+    root.pump();
+
+    assert!(!hl_is_focused(&panel, &hyperlink));
+    assert!(UIElement::focus(&attached_button, FocusState::Programmatic));
+    assert!(!Hyperlink::focus(&hyperlink, FocusState::Programmatic));
+    assert!(hl_is_focused(&panel, &attached_button));
+}
+
+/// Given_FocusManager_DetachedElements.When_Focused_Hyperlink_Is_Removed_From_InlineCollection_Should_Not_Remain_Focused
+/// (Remove, Clear, Replace).
+#[test]
+fn when_focused_hyperlink_is_removed_from_inline_collection_should_not_remain_focused() {
+    for operation in ["Remove", "Clear", "Replace"] {
+        let hyperlink = hl_hyperlink("Removed link");
+        let block = hl_block(&[&hyperlink]);
+        let root = ts_load(&block);
+        assert!(Hyperlink::focus(&hyperlink, FocusState::Programmatic), "{operation}");
+        assert!(hl_is_focused(&block, &hyperlink), "{operation}");
+
+        let inlines = TextBlock::inlines(&block);
+        match operation {
+            "Remove" => assert!(InlineCollection::remove(&inlines, &TbValue::Object(hyperlink.clone()))),
+            "Clear" => InlineCollection::clear(&inlines),
+            _ => InlineCollection::set_at(&inlines, 0, TbValue::Object(hl_run("Replacement"))).expect("replace"),
+        }
+        root.pump();
+
+        assert!(!hl_is_focused(&block, &hyperlink), "{operation}: focus left the hyperlink");
+        assert!(!Hyperlink::focus(&hyperlink, FocusState::Programmatic), "{operation}: detached");
+    }
+}
+
+/// `<StackPanel><Button/><TextBlock><Hyperlink>Hyperlink</Hyperlink></TextBlock></StackPanel>`.
+fn hl_button_and_link() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let button = Button::create();
+    support::set_f64(&button, TS_WIDTH, 50.0);
+    let hyperlink = hl_hyperlink("Hyperlink");
+    let block = hl_block(&[&hyperlink]);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &block);
+    let root = ts_load(&panel);
+    (root, button, block, hyperlink)
+}
+
+/// FocusTests.VerifyHyperlinkFocusState: focusing a hyperlink with the keyboard raises its
+/// GotFocus and reports `FocusState.Keyboard`.
+#[test]
+fn verify_hyperlink_focus_state() {
+    let (_root, button, _block, hyperlink) = hl_button_and_link();
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    hl_watch(&hyperlink, EVENT_HYPERLINK_GOTFOCUS, 1);
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Keyboard);
+}
+
+/// FocusTests.VerifyHyperlinkFocusStateChangesEvenAfterFocusingSameHyperlink: focusing the
+/// focused hyperlink with another state raises GotFocus again and updates `FocusState`.
+#[test]
+fn verify_hyperlink_focus_state_changes_even_after_focusing_same_hyperlink() {
+    let (_root, button, _block, hyperlink) = hl_button_and_link();
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    hl_watch(&hyperlink, EVENT_HYPERLINK_GOTFOCUS, 1);
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Keyboard);
+
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Pointer));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Pointer);
+}
+
+/// FocusTests.FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed: collapsing the TextBlock
+/// of a keyboard-focused hyperlink moves keyboard focus to the button.
+#[test]
+fn focus_should_be_moved_when_parent_of_focused_hyperlink_collapsed() {
+    let (_root, button, block, hyperlink) = hl_button_and_link();
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    hl_watch(&button, uno_meta::tables::EVENT_UIELEMENT_GOTFOCUS, 1);
+    support::set_enum(&block, HL_VISIBILITY, 1);
+    assert!(hl_take_counts().contains(&"got"), "the button got focus");
+    assert_eq!(UIElement::focus_state(&button), FocusState::Keyboard);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Unfocused);
+}
+
+fn hl_order_append(text: &str) {
+    HL_ORDER.with(|order| order.borrow_mut().push_str(text));
+}
+
+/// `FocusEventOrderingTester.CorrelationIDToLoggedString`.
+fn hl_cid_suffix(cid: u64) -> String {
+    HL_CIDS.with(|cids| {
+        let mut cids = cids.borrow_mut();
+        if let Some(index) = cids.iter().position(|known| *known == cid) {
+            if HL_LAST_CID.with(Cell::get) == cid {
+                return String::new();
+            }
+            HL_LAST_CID.with(|last| last.set(cid));
+            format!(":{}", index + 1)
+        } else {
+            cids.push(cid);
+            HL_LAST_CID.with(|last| last.set(cid));
+            format!(":{}", cids.len())
+        }
+    })
+}
+
+fn hl_name(ctx: *mut c_void) -> &'static str {
+    HL_NAMES.with(|names| {
+        names
+            .borrow()
+            .iter()
+            .find(|(id, _)| *id == ctx as usize)
+            .map_or("?", |(_, name)| name)
+    })
+}
+
+extern "C" fn hl_order_got(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    hl_order_append(&format!("[{}GotFocus]", hl_name(ctx)));
+}
+
+extern "C" fn hl_order_lost(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    hl_order_append(&format!("[{}LostFocus]", hl_name(ctx)));
+}
+
+extern "C" fn hl_order_fm_lost(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let cid = args.payload::<FocusManagerLostFocusEventArgs>().expect("payload").correlation_id();
+    hl_order_append(&format!("[FocusManagerLostFocus{}]", hl_cid_suffix(cid)));
+}
+
+extern "C" fn hl_order_fm_got(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let cid = args.payload::<FocusManagerGotFocusEventArgs>().expect("payload").correlation_id();
+    hl_order_append(&format!("[FocusManagerGotFocus{}]", hl_cid_suffix(cid)));
+}
+
+/// FocusTests.VerifyHyperlinkTabIndex: hyperlink TabIndex orders FindNextElement and Tab inside
+/// one TextBlock (0, then 1, then 2).
+///
+/// The last Tab wraps straight back to hyperlink1: this port's tab navigation wraps inside the
+/// content root, where WinUI's hosted island first tabs out of the window (a
+/// `[FocusManagerGotFocus][FocusManagerLostFocus:4]` round trip through no focus) before coming
+/// back.
+#[test]
+fn verify_hyperlink_tab_index() {
+    let hyperlink1 = hl_hyperlink("Navigate1!");
+    let hyperlink2 = hl_hyperlink("Navigate2!");
+    let hyperlink3 = hl_hyperlink("Navigate3!");
+    Hyperlink::set_tab_index(&hyperlink1, 0).expect("TabIndex");
+    Hyperlink::set_tab_index(&hyperlink2, 2).expect("TabIndex");
+    Hyperlink::set_tab_index(&hyperlink3, 1).expect("TabIndex");
+    let block = hl_block(&[&hyperlink1, &hl_run(" \\n\\r "), &hyperlink2, &hl_run(" \\n\\r "), &hyperlink3]);
+    support::set_f64(&block, TS_WIDTH, 200.0);
+    support::set_f64(&block, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &block);
+    let root = ts_load(&panel);
+
+    hl_watch(&hyperlink1, EVENT_HYPERLINK_GOTFOCUS, 1);
+    assert!(Hyperlink::focus(&hyperlink1, FocusState::Keyboard));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+
+    let options = FindNextElementOptions::with_search_root(panel.clone());
+    let next = FocusManager::find_next_element(FocusNavigationDirection::Next, Some(&options));
+    assert!(next.is_some_and(|next| next.ptr_eq(&hyperlink3)), "Next is hyperlink3");
+    let previous = FocusManager::find_next_element(FocusNavigationDirection::Previous, Some(&options));
+    assert!(previous.is_some_and(|previous| previous.ptr_eq(&hyperlink2)), "Previous is hyperlink2");
+
+    HL_NAMES.with(|names| {
+        *names.borrow_mut() = vec![(11, "hyperlink1"), (12, "hyperlink2"), (13, "hyperlink3")];
+    });
+    for (hyperlink, id) in [(&hyperlink1, 11), (&hyperlink2, 12), (&hyperlink3, 13)] {
+        UIElement::add_handler(hyperlink, EventIndex(EVENT_HYPERLINK_GOTFOCUS), hl_order_got, label(id), None, false);
+        UIElement::add_handler(hyperlink, EventIndex(EVENT_HYPERLINK_LOSTFOCUS), hl_order_lost, label(id), None, false);
+    }
+    let lost = FocusManager::add_handler(EventIndex(EVENT_FOCUSMANAGER_LOSTFOCUS), hl_order_fm_lost, std::ptr::null_mut(), None);
+    let got = FocusManager::add_handler(EventIndex(EVENT_FOCUSMANAGER_GOTFOCUS), hl_order_fm_got, std::ptr::null_mut(), None);
+    for _ in 0..3 {
+        tb_key(&root, HL_VK_TAB, 0);
+    }
+    FocusManager::remove_handler(lost);
+    FocusManager::remove_handler(got);
+    assert_eq!(
+        HL_ORDER.with(|order| order.borrow().clone()),
+        "[hyperlink1LostFocus][FocusManagerLostFocus:1][hyperlink3GotFocus][FocusManagerGotFocus]\
+         [hyperlink3LostFocus][FocusManagerLostFocus:2][hyperlink2GotFocus][FocusManagerGotFocus]\
+         [hyperlink2LostFocus][FocusManagerLostFocus:3][hyperlink1GotFocus][FocusManagerGotFocus]"
+    );
+}
+
+/// A press and release on the hyperlink's text clicks it; Enter on the focused hyperlink clicks
+/// it; the peer is a Hyperlink control whose Invoke clicks it; NavigateUri round-trips.
+#[test]
+fn hyperlink_click_keyboard_and_automation_peer() {
+    let hyperlink = hl_hyperlink("Link");
+    let block = hl_block(&[&hl_run("See "), &hyperlink]);
+    support::set_enum(&block, TS_HALIGN, 0);
+    support::set_enum(&block, TS_VALIGN, 0);
+    let root = ts_load(&block);
+    hl_watch(&hyperlink, EVENT_HYPERLINK_CLICK, 3);
+
+    let size = UIElement::render_size(&block);
+    let (x, y) = (f64::from(size.width) - 3.0, f64::from(size.height / 2.0));
+    assert!(parsed_text::get_hyperlink_at(&block, x, y).is_some_and(|hit| hit.ptr_eq(&hyperlink)));
+    assert!(parsed_text::get_hyperlink_at(&block, 2.0, y).is_none(), "\"See \" is not the link");
+    assert!(parsed_text::get_hyperlink_at(&block, f64::NAN, y).is_none());
+    ts_click(&root, x, y, TS);
+    assert_eq!(hl_take_counts(), vec!["click"], "pointer click");
+
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    tb_key(&root, TB_VK_RETURN, 0);
+    assert_eq!(hl_take_counts(), vec!["click"], "Enter");
+
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&hyperlink).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "Hyperlink");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 5);
+    assert_eq!(AutomationPeer::get_name(&peer).expect("name"), "Link");
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_INVOKE).expect("pattern").expect("invoke");
+    patterns::invoke::invoke(&provider).expect("Invoke");
+    assert_eq!(hl_take_counts(), vec!["click"], "Invoke");
+
+    let uri = uno_types::Uri::parse("https://platform.uno/").expect("uri");
+    Hyperlink::set_navigate_uri(&hyperlink, Some(uri.clone()));
+    assert_eq!(Hyperlink::navigate_uri(&hyperlink), Some(uri));
+}
+
+// =============================================================================================
+// 08-06: TextCommandBarFlyout and CommandBarFlyout (CTRL-02)
+// =============================================================================================
+
+use uno_element::text_editing::text_command_bar_flyout::TextControlButton;
+use uno_element::text_editing::{CommandBarFlyout, TextCommandBarFlyout};
+use uno_element::FlyoutBase;
+use uno_meta::tables::{
+    PROP_PASSWORDBOX_SELECTIONFLYOUT, PROP_TEXTBLOCK_SELECTIONFLYOUT, PROP_TEXTBOX_SELECTIONFLYOUT,
+    PROP_UIELEMENT_CONTEXTFLYOUT,
+};
+
+/// The flyout a property holds, asserted to be a `TextCommandBarFlyout`.
+fn cf_flyout(owner: &DependencyObject, property: u32) -> Strong<DependencyObject> {
+    match owner.get_value(PropertyIndex(property)) {
+        TbValue::Object(flyout) => {
+            assert!(
+                TextCommandBarFlyout::is_text_command_bar_flyout(&flyout),
+                "the flyout is a TextCommandBarFlyout"
+            );
+            flyout
+        }
+        other => panic!("expected a TextCommandBarFlyout, got {other:?}"),
+    }
+}
+
+/// Upstream `GetAvailableCommands`/`GetAvailableTextBlockCommands`: (SelectAll, Cut, Copy,
+/// Paste) by the buttons' Ctrl+A/X/C/V accelerators.
+fn cf_commands(flyout: &DependencyObject) -> (bool, bool, bool, bool) {
+    (
+        TextCommandBarFlyout::has_command(flyout, TB_VK_A),
+        TextCommandBarFlyout::has_command(flyout, TB_VK_X),
+        TextCommandBarFlyout::has_command(flyout, TB_VK_C),
+        TextCommandBarFlyout::has_command(flyout, TB_VK_V),
+    )
+}
+
+/// `ShowAt(owner)` the owner's ContextFlyout and read its commands, then `Hide()`.
+fn cf_show_and_read(owner: &Strong<DependencyObject>) -> (bool, bool, bool, bool) {
+    let flyout = cf_flyout(owner, PROP_UIELEMENT_CONTEXTFLYOUT);
+    FlyoutBase::show_at(&flyout, owner).expect("ShowAt");
+    assert!(FlyoutBase::is_open(&flyout));
+    let commands = cf_commands(&flyout);
+    FlyoutBase::hide(&flyout);
+    commands
+}
+
+fn cf_text_block(text: &str, selection_enabled: bool) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, TbValue::Str(text.into())).expect("Text");
+    support::set_f64(&block, TS_WIDTH, 200.0);
+    block
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(selection_enabled))
+        .expect("IsTextSelectionEnabled");
+    block
+}
+
+fn cf_text_box(text: &str) -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, text_box) = tb_tree();
+    TextBox::set_text(&text_box, text).expect("Text");
+    support::set_f64(&text_box, TS_WIDTH, 200.0);
+    root.layout().expect("layout");
+    (root, text_box)
+}
+
+/// Given_TextBlock.When_TextBlock_ContextFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_block_context_flyout_is_text_command_bar_flyout() {
+    let block = cf_text_block("Hello world", true);
+    let _root = ts_load(&block);
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    // The default is created once per owner.
+    assert!(cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT).ptr_eq(&flyout));
+}
+
+/// Given_TextBlock.When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_block_selection_flyout_is_text_command_bar_flyout() {
+    let block = cf_text_block("Hello world", true);
+    let _root = ts_load(&block);
+    let selection = cf_flyout(&block, PROP_TEXTBLOCK_SELECTIONFLYOUT);
+    assert!(!selection.ptr_eq(&cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT)));
+}
+
+/// Given_TextBlock.When_TextBlock_FullText_Selected_Commands_Available.
+#[test]
+fn when_text_block_full_text_selected_commands_available() {
+    let block = cf_text_block("Test content", true);
+    let _root = ts_load(&block);
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select_all(&block);
+    let (select_all, cut, copy, paste) = cf_show_and_read(&block);
+    assert!(!cut, "Cut should NOT be available for TextBlock (read-only)");
+    assert!(copy, "Copy should be available when text is selected");
+    assert!(select_all, "Select All should be available");
+    assert!(!paste, "Paste should NOT be available for TextBlock (read-only)");
+}
+
+/// Given_TextBlock.When_TextBlock_IsTextSelectionDisabled_NoContextFlyout: the default
+/// ContextFlyout always exists, but a right tap on a non-selectable block does not open it.
+#[test]
+fn when_text_block_is_text_selection_disabled_no_context_flyout() {
+    let block = cf_text_block("Test content", false);
+    support::set_enum(&block, TS_HALIGN, 0);
+    support::set_enum(&block, TS_VALIGN, 0);
+    let root = ts_load(&block);
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    send(&root, &ts_mouse_right(InputKind::PointerDown, 20.0, 5.0, TS));
+    send(&root, &ts_mouse_right(InputKind::PointerUp, 20.0, 5.0, TS + TS_MS));
+    assert!(!FlyoutBase::is_open(&flyout), "not shown while IsTextSelectionEnabled is false");
+}
+
+/// Given_TextBlock.When_TextBlock_HasSelection_Commands_Available.
+#[test]
+fn when_text_block_has_selection_commands_available() {
+    let block = cf_text_block("Test content", true);
+    let _root = ts_load(&block);
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select(&block, 0, 4);
+    let (select_all, cut, copy, paste) = cf_show_and_read(&block);
+    assert!(!cut);
+    assert!(copy, "Copy is available with a selection");
+    assert!(select_all);
+    assert!(!paste);
+}
+
+/// Given_TextBlock.When_TextBlock_NoSelection_Commands_Available.
+#[test]
+fn when_text_block_no_selection_commands_available() {
+    let block = cf_text_block("Test content", true);
+    let _root = ts_load(&block);
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select(&block, 0, 0);
+    let (select_all, cut, copy, paste) = cf_show_and_read(&block);
+    assert!(!cut);
+    assert!(!copy, "Copy is not available without a selection");
+    assert!(select_all);
+    assert!(!paste);
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_ContextMenu_Copy: drag-select from the centre to
+/// the right edge, right-click to open the context menu, run Copy: the clipboard holds "world".
+#[test]
+fn when_is_text_selection_enabled_context_menu_copy() {
+    let block = ts_selectable("Hello world");
+    let root = ts_load(&block);
+    ts_seed_clipboard("dummy");
+    let size = UIElement::render_size(&block);
+    let (cx, cy) = (f64::from(size.width / 2.0), f64::from(size.height / 2.0));
+    send(&root, &ts_mouse(InputKind::PointerMove, cx, cy, TS));
+    send(&root, &ts_mouse(InputKind::PointerDown, cx, cy, TS + TS_MS));
+    send(&root, &ts_mouse(InputKind::PointerMove, f64::from(size.width), cy, TS + 2 * TS_MS));
+    send(&root, &ts_mouse(InputKind::PointerUp, f64::from(size.width), cy, TS + 3 * TS_MS));
+    assert_eq!(text_selection::selected_text(&block), "world");
+
+    send(&root, &ts_mouse_right(InputKind::PointerDown, cx, cy, TS + 600 * TS_MS));
+    send(&root, &ts_mouse_right(InputKind::PointerUp, cx, cy, TS + 601 * TS_MS));
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    assert!(FlyoutBase::is_open(&flyout), "the right tap opens the context menu");
+    assert!(TextCommandBarFlyout::has_command(&flyout, TB_VK_C), "Copy is offered");
+    assert_eq!(text_selection::selected_text(&block), "world", "the right tap keeps the selection");
+
+    TextCommandBarFlyout::execute(&flyout, TextControlButton::Copy);
+    assert_eq!(ts_clipboard_text(), "world");
+    assert!(!FlyoutBase::is_open(&flyout), "running a command closes the flyout");
+}
+
+/// Given_TextBox.When_TextBox_ContextFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_box_context_flyout_is_text_command_bar_flyout() {
+    let (_root, text_box) = tb_tree();
+    let flyout = cf_flyout(&text_box, PROP_UIELEMENT_CONTEXTFLYOUT);
+    assert!(TextCommandBarFlyout::is_text_command_bar_flyout(&flyout));
+}
+
+/// Given_TextBox.When_TextBox_SelectionFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_box_selection_flyout_is_text_command_bar_flyout() {
+    let (_root, text_box) = tb_tree();
+    let flyout = cf_flyout(&text_box, PROP_TEXTBOX_SELECTIONFLYOUT);
+    assert!(TextCommandBarFlyout::is_text_command_bar_flyout(&flyout));
+}
+
+/// Given_TextBox.When_TextBox_HasSelection_Commands_Available.
+#[test]
+fn when_text_box_has_selection_commands_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 4).expect("Select");
+    assert_eq!(cf_show_and_read(&text_box), (true, true, true, true));
+    Clipboard::clear();
+}
+
+/// Given_TextBox.When_TextBox_NoSelection_Commands_Available.
+#[test]
+fn when_text_box_no_selection_commands_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 0).expect("Select");
+    let (select_all, cut, copy, paste) = cf_show_and_read(&text_box);
+    assert!(!cut && !copy, "no Cut/Copy without a selection");
+    assert!(select_all && paste);
+    Clipboard::clear();
+}
+
+/// Given_TextBox.When_TextBox_Clipboard_Empty.
+#[test]
+fn when_text_box_clipboard_empty() {
+    Clipboard::clear();
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 0).expect("Select");
+    let (_, _, _, paste) = cf_show_and_read(&text_box);
+    assert!(!paste, "Paste should not be available if clipboard is empty");
+}
+
+/// Given_TextBox.When_TextBox_IsReadOnly_CutPaste_NotAvailable.
+#[test]
+fn when_text_box_is_read_only_cut_paste_not_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test Me");
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 4).expect("Select");
+    let (select_all, cut, copy, paste) = cf_show_and_read(&text_box);
+    assert!(!cut, "Cut should NOT be available for ReadOnly TextBox");
+    assert!(!paste, "Paste should NOT be available for ReadOnly TextBox");
+    assert!(copy, "Copy should be available for ReadOnly TextBox with selection");
+    assert!(select_all, "Select All should be available for ReadOnly TextBox");
+    Clipboard::clear();
+}
+
+/// Given_TextBox.When_TextBox_Full_Text_Selected_Commands_Available.
+#[test]
+fn when_text_box_full_text_selected_commands_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select_all(&text_box);
+    assert_eq!(cf_show_and_read(&text_box), (true, true, true, true));
+    Clipboard::clear();
+}
+
+/// Given_TextBox.skia.When_PasswordBox_ContextFlyout_Commands_Available: never Cut or Copy.
+#[test]
+fn when_password_box_context_flyout_commands_available() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, "secret pass").expect("Password");
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    PasswordBox::select(&password_box, 0, 4).expect("Select");
+    let selection = cf_flyout(&password_box, PROP_PASSWORDBOX_SELECTIONFLYOUT);
+    assert!(!selection.ptr_eq(&cf_flyout(&password_box, PROP_UIELEMENT_CONTEXTFLYOUT)));
+    let (select_all, cut, copy, paste) = cf_show_and_read(&password_box);
+    assert!(!cut, "Cut should NOT be available for PasswordBox (security)");
+    assert!(!copy, "Copy should NOT be available for PasswordBox (security)");
+    assert!(paste, "Paste should be available for PasswordBox");
+    assert!(select_all, "Select All should be available for PasswordBox");
+    Clipboard::clear();
+}
+
+/// The command layout: Cut/Copy/Paste primary, Select All secondary; a command the target does
+/// not offer does nothing; a TextBox Cut runs through the TextBox; a bare CommandBarFlyout
+/// owns its two command collections.
+#[test]
+fn text_command_bar_flyout_layout_and_execution() {
+    assert!(TextControlButton::Cut.is_primary() && TextControlButton::Paste.is_primary());
+    assert!(!TextControlButton::SelectAll.is_primary());
+    Clipboard::clear();
+    let (_root, text_box) = cf_text_box("Cut me");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 3).expect("Select");
+    let flyout = cf_flyout(&text_box, PROP_UIELEMENT_CONTEXTFLYOUT);
+    FlyoutBase::show_at(&flyout, &text_box).expect("ShowAt");
+    assert_eq!(
+        TextCommandBarFlyout::buttons(&flyout),
+        vec![TextControlButton::Cut, TextControlButton::Copy, TextControlButton::SelectAll]
+    );
+    TextCommandBarFlyout::execute(&flyout, TextControlButton::Paste);
+    assert_eq!(TextBox::text(&text_box), "Cut me", "Paste is not offered with an empty clipboard");
+    TextCommandBarFlyout::execute(&flyout, TextControlButton::Cut);
+    assert_eq!(TextBox::text(&text_box), " me");
+    assert_eq!(ts_clipboard_text(), "Cut");
+
+    let bare = CommandBarFlyout::create();
+    assert!(CommandBarFlyout::is_command_bar_flyout(&bare));
+    assert_eq!(uno_element::DependencyObjectCollection::size(&CommandBarFlyout::primary_commands(&bare)), 0);
+    assert_eq!(uno_element::DependencyObjectCollection::size(&CommandBarFlyout::secondary_commands(&bare)), 0);
+}

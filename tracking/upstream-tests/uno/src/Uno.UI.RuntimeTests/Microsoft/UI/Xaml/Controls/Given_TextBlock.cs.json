@@ -65,7 +65,7 @@
       "name": "When_FlowDirection_Changes_Then_Text_Moves_To_Start"
     },
     {
-      "disposition": "awaiting:08-06:hyperlink: needs Documents.Hyperlink inline layout and rendering for an RTL TextBlock (Hyperlink is ported with the Phase 8 controls/text-input pass)",
+      "disposition": "ported",
       "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
     },
     {
@@ -73,7 +73,7 @@
       "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock.IsTextSelectionEnabled selection highlight rendering and clearing on focus change",
+      "disposition": "ported",
       "name": "When_Focus_Changes_Selection_Is_Not_Shown"
     },
     {
@@ -109,19 +109,19 @@
       "name": "When_Inlines_XamlRoot"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock text selection by double-tap, CRLF word boundaries and clipboard copy (clipboard APP-05)",
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_CRLF"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock pointer selection, TextCommandBarFlyout context menu and clipboard copy",
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_ContextMenu_Copy"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock selection highlight, Ctrl+A/Ctrl+C handling and clipboard copy",
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock double-tap word selection over a surrogate pair and clipboard copy",
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
     },
     {
@@ -173,7 +173,7 @@
       "name": "When_Padding"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs pointer-driven TextBlock selection on trimmed/MaxLines text",
+      "disposition": "ported",
       "name": "When_Pointer_Selection_Lines_Trimmed"
     },
     {
@@ -189,27 +189,27 @@
       "name": "When_SolidColorBrush_With_Opacity"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock's default TextCommandBarFlyout ContextFlyout when IsTextSelectionEnabled",
+      "disposition": "ported",
       "name": "When_TextBlock_ContextFlyout_IsTextCommandBarFlyout"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextCommandBarFlyout shown at a TextBlock and its Select All/Copy command availability",
+      "disposition": "ported",
       "name": "When_TextBlock_FullText_Selected_Commands_Available"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock selection plus TextCommandBarFlyout command availability",
+      "disposition": "ported",
       "name": "When_TextBlock_HasSelection_Commands_Available"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock's default TextCommandBarFlyout and the IsTextSelectionEnabled guard",
+      "disposition": "ported",
       "name": "When_TextBlock_IsTextSelectionDisabled_NoContextFlyout"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextCommandBarFlyout command availability with no selection",
+      "disposition": "ported",
       "name": "When_TextBlock_NoSelection_Commands_Available"
     },
     {
-      "disposition": "awaiting:08-06:text-selection: needs TextBlock's default TextCommandBarFlyout SelectionFlyout when IsTextSelectionEnabled",
+      "disposition": "ported",
       "name": "When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout"
     },
     {

@@ -62,7 +62,7 @@ fn create_span(type_index: TypeIndex) -> Strong<DependencyObject> {
 
 /// Allocates a Span-shaped object (Span, Bold, Italic or Underline) with its `InlineCollection`
 /// owned by the span.
-fn create_span_object(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {
+pub(crate) fn create_span_object(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, vtable);
     let inlines =
         create_inline_collection_with_owner(TypeIndex(TYPE_INLINECOLLECTION), Some(&object));

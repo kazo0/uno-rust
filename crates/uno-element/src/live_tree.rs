@@ -90,6 +90,15 @@ pub(crate) fn is_live_object(element: &DependencyObject) -> bool {
     uno_base::Weak::from_ref(element)
         .upgrade()
         .is_some_and(|strong| is_live(&strong))
+        || is_live_text_element(element)
+}
+
+/// A `TextElement` (a `Hyperlink`, a `Run`) is active while the `TextBlock` owning its inline
+/// tree is (`CTextElement` enters the live tree with its owner). The inline tree is not a
+/// visual subtree here, so the state is derived from the owner instead of a flag.
+fn is_live_text_element(element: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(uno_meta::tables::TYPE_TEXTELEMENT), element.type_index())
+        && crate::inline::root_text_block(element).is_some_and(|block| is_live(&block))
 }
 
 /// The element's tree children: a templated control's template root (its only visual child,
