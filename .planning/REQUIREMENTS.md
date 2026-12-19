@@ -46,8 +46,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **LAYT-01**: `Measure`/`Arrange` two-pass layout with overrides, `LayoutUpdated`, invalidation, layout-cycle guard, `UseLayoutRounding`, margin/alignment/min/max.
 - [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
-- [ ] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
-- [ ] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
+- [x] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
+- [x] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
 - [x] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
 - [x] **LAYT-06**: Transforms and clipping — `RenderTransform`, origin, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping.
 - [x] **LAYT-07**: Shapes and geometry — Rectangle, Ellipse, Line, Polyline, Polygon, Path, `StreamGeometry` parser, stroke styles.
@@ -102,7 +102,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
 - [ ] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
 - [ ] **CTRL-03**: NavigationView and TabView.
-- [ ] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
+- [x] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
 
 ### Animation (ANIM)
 
@@ -229,8 +229,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TREE-09 | Phase 5 | Complete |
 | LAYT-01 | Phase 3 | Complete |
 | LAYT-02 | Phase 3 | Complete |
-| LAYT-03 | Phase 7 | Pending |
-| LAYT-04 | Phase 7 | Pending |
+| LAYT-03 | Phase 7 | Complete |
+| LAYT-04 | Phase 7 | Complete |
 | LAYT-05 | Phase 7 | Complete |
 | LAYT-06 | Phase 3 | Complete |
 | LAYT-07 | Phase 3 | Complete |
@@ -267,7 +267,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CTRL-01 | Phase 7 | Complete |
 | CTRL-02 | Phase 8 | Pending |
 | CTRL-03 | Phase 8 | Pending |
-| CTRL-04 | Phase 7 | Pending |
+| CTRL-04 | Phase 7 | Complete |
 | ANIM-01 | Phase 4 | Complete |
 | ANIM-02 | Phase 4 | Complete |
 | ANIM-03 | Phase 4 | Complete |
