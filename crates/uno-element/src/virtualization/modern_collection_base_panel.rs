@@ -213,7 +213,9 @@ pub(crate) struct McbpState {
     /// The subclass's FirstCacheIndex/FirstVisibleIndex/LastVisibleIndex/LastCacheIndex
     /// properties (`get_FirstVisibleIndex` and friends read the bases).
     pub(crate) index_properties: [u32; 4],
-    /// `ItemsStackPanel::m_itemsUpdatingScrollMode` (consumed by 07-27's maintain-viewport).
+    /// `GetItemsUpdatingScrollMode()` (`ModernCollectionBasePanel_Partial.h:261`): the base
+    /// answers `KeepScrollOffset`; `ItemsStackPanel` overrides it with its property, and
+    /// `ItemsWrapGrid` does not support the maintain-viewport behavior.
     pub(crate) items_updating_scroll_mode: i64,
     /// `AreStickyGroupHeadersEnabledBase` (consumed by grouping's
     /// `ReevaluateGroupHeaderStrategy`, 08-04).
@@ -310,7 +312,7 @@ pub(crate) fn create_modern_collection_base_panel(
             effective_viewport_token: None,
             index_bases: [-1; 4],
             index_properties,
-            items_updating_scroll_mode: 0,
+            items_updating_scroll_mode: viewport_management::KEEP_SCROLL_OFFSET,
             are_sticky_group_headers_enabled: true,
             viewport_behavior: ViewportBehavior::new(),
             first_visible_element_before_orientation_change: None,
