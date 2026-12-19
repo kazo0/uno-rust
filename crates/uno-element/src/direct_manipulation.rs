@@ -122,6 +122,9 @@ pub struct DmDeltaArgs {
     pub velocities: ManipulationVelocities,
     /// Whether this delta is an inertial coast tick.
     pub is_inertial: bool,
+    /// The input time of the sample that produced the delta, in microseconds
+    /// (`Manipulation.CurrentTimestampInMicroseconds`); the last input sample's for inertial ticks.
+    pub timestamp_us: u64,
 }
 
 /// The inertia offered to a handler's `on_inertia_starting`
@@ -136,6 +139,8 @@ pub struct DmInertiaStartingArgs {
     pub cumulative: ManipulationDelta,
     /// The release velocities.
     pub velocities: ManipulationVelocities,
+    /// The release's input time, in microseconds (`Manipulation.CurrentTimestampInMicroseconds`).
+    pub timestamp_us: u64,
 }
 
 /// The completion passed to a handler's `on_completed` (`ManipulationCompletedEventArgs`).
@@ -368,6 +373,8 @@ pub(crate) struct DirectManipulation {
     has_started: bool,
     /// The modes the handlers claimed (`_settings`).
     settings: ManipulationModes,
+    /// The input time of the last sample fed to the recogniser, in microseconds.
+    current_timestamp_us: u64,
 }
 
 impl DirectManipulation {
@@ -396,6 +403,7 @@ impl DirectManipulation {
             inertia_handler: None,
             has_started: false,
             settings: modes,
+            current_timestamp_us: 0,
         }
     }
 
@@ -470,6 +478,7 @@ impl DirectManipulation {
     }
 
     fn feed_and_process(&mut self, kind: DmFeed, sample: PointerSample) {
+        self.current_timestamp_us = sample.timestamp_us;
         match kind {
             DmFeed::Down => self.recognizer.process_down_event(sample),
             DmFeed::Move => self.recognizer.process_move_events(&[sample]),
@@ -482,6 +491,7 @@ impl DirectManipulation {
     /// Uno's `TryProcessUp`: a started manipulation completes through the recogniser; any other
     /// live state completes the gesture directly (no pointer is tracked once inertia starts).
     fn feed_up(&mut self, sample: PointerSample) {
+        self.current_timestamp_us = sample.timestamp_us;
         if self.state == DmState::Interacting {
             self.recognizer.process_up_event(sample);
         } else if self.state != DmState::Completed {
@@ -547,6 +557,7 @@ impl DirectManipulation {
                                 cumulative,
                                 velocities,
                                 is_inertial: true,
+                                timestamp_us: self.current_timestamp_us,
                             };
                             let _ = (fns.on_delta)(ctx, &args);
                         }
@@ -560,6 +571,7 @@ impl DirectManipulation {
                                 cumulative,
                                 velocities,
                                 is_inertial: false,
+                                timestamp_us: self.current_timestamp_us,
                             };
                             remainder = (fns.on_delta)(ctx, &args);
                         }
@@ -579,6 +591,7 @@ impl DirectManipulation {
                             delta,
                             cumulative,
                             velocities,
+                            timestamp_us: self.current_timestamp_us,
                         };
                         if (fns.on_inertia_starting)(ctx, &args, is_handled) {
                             self.inertia_handler.get_or_insert(id);

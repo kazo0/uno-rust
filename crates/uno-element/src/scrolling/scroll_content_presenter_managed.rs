@@ -1,5 +1,5 @@
-//! The managed scrolling half of `ScrollContentPresenter`: offsets set by input, the wheel
-//! path and the presenter-to-ScrollViewer notification (LAYT-05).
+//! The managed scrolling half of `ScrollContentPresenter`: offsets set by input, the wheel,
+//! touch and animated-scroll drivers, and the presenter-to-ScrollViewer notification (LAYT-05).
 //!
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/ScrollContentPresenter.Managed.cs
@@ -12,52 +12,89 @@
 //! `scroll_content_presenter.rs` (`ScrollContentPresenter_Partial.cpp`); this module keeps the
 //! managed state in that file's `ScrollState` and applies offsets through it: the content is
 //! arranged at `-offset` where Uno moves the content visual's `AnchorPoint`
-//! (`ScrollContentPresenter.Managed.cs:535-541`).
+//! (`ScrollContentPresenter.Managed.cs:543-551`).
 //!
 //! Ported members:
-//! - `Set` (`Managed.cs:339-447`): offsets validated against the ScrollViewer's
+//! - `Set` (`Managed.cs:321-451`): offsets validated against the ScrollViewer's
 //!   `ScrollableWidth`/`ScrollableHeight` (the presenter's own extent minus viewport without a
-//!   scroller), a wheel-motion-free set stops the wheel motion, and a change (or any wheel frame)
-//!   is applied and published.
-//! - `Updated`/`UpdateOffsets` (`Managed.cs:450-490`): `ScrollViewer.OnPresenterScrolled` is
+//!   scroller) and measured from the target of a running animated scroll; a set that is not a
+//!   wheel frame stops the wheel motion, one that is not touch stops the fling, and a change (or
+//!   any touch or wheel frame) is applied and published.
+//! - `Update` (`Managed.cs:491-636`): `DisableAnimation` or touch applies at once; otherwise the
+//!   scroll animates on a quartic ease-out of 1.4 ms per physical pixel within [175, 475] ms
+//!   (Uno's measurement of WinUI 1.8). Uno runs a composition `AnchorPoint` animation; here the
+//!   animation is a `CompositionTarget.Rendering` frame driver that moves the layout offset, and
+//!   reports offsets rounded and kept between its start and target, then the exact target as
+//!   final. Uno's "keep a nearly finished animation to the same target" branch (:511-540) is
+//!   not ported: a replacing set restarts from the drawn offset.
+//! - `Updated`/`UpdateOffsets` (`Managed.cs:454-489`): `ScrollViewer.OnPresenterScrolled` is
 //!   called when `(h, v, isIntermediate)` differs from the last published triple.
 //! - `PointerWheelScroll` (`ScrollContentPresenter.cs:218-326`) with `GetVerticalScrollWheelDelta`/
-//!   `GetHorizontalScrollWheelDelta` (`ScrollContentPresenter.mux.cs:18-26`): 15% of the
-//!   presenter's desired size per 120-unit notch, capped at that size; Shift or a horizontal
-//!   wheel scrolls horizontally. `Handled` is whether the presenter took the notch, so a notch
-//!   with no room left bubbles to an outer ScrollViewer.
-//! - `AddWheelImpulse`, `StopWheelMotion` and `OnWheelMotionFrame` (`Managed.cs:756-848`,
-//!   `:865-890`) over [`ScrollWheelSimulation`]. The frame
-//!   driver is `CompositionTarget.Rendering`, subscribed with `add_rendering_handler` only while
-//!   the motion runs and removed when it settles (T-07-09).
+//!   `GetHorizontalScrollWheelDelta` (`ScrollContentPresenter.mux.cs:18-26`), and
+//!   `AddWheelImpulse`, `StopWheelMotion`, `StopWheelMotionAndPublishFinalOffsets`,
+//!   `OnWheelMotionFrame` (`Managed.cs:756-890`) over `ScrollWheelSimulation`.
+//! - The `IDirectManipulationHandler` implementation (`Managed.cs:892-1252`), registered on the
+//!   presenter through the 07-13 seam (`register_direct_manipulation_handler`): `OnStarting`
+//!   (touch and pen only, as `TryEnableDirectManipulation` filters) returns the translate, rail
+//!   and inertia modes the ScrollViewer allows; `OnUpdated` moves the offsets by the delta it
+//!   can consume, feeds `ScrollVelocityTracker` with input time and passes the remainder on
+//!   (scroll chaining honours `IsHorizontal/VerticalScrollChainingEnabled`); `OnInertiaStarting`
+//!   applies the release delta and launches `ScrollFlingSimulation` with the fitted velocity on
+//!   the axes the presenter scrolls; `OnCompleted` publishes the final offsets.
+//! - `StartFling`, `StopFling`, `StopFlingAndPublishFinalOffsets`, `OnFlingFrame`
+//!   (`Managed.cs:640-754`) on `CompositionTarget.Rendering` pump time.
+//! - `OnUnloaded` (`Managed.cs:215-232`): stops the wheel and the fling publishing their final
+//!   offsets, ends the manipulation and drops a running animated scroll.
 //!
-//! The wheel handler is subscribed by the ScrollViewer on itself, as Uno's presenter subscribes
-//! to `sv.PointerWheelChanged` (`Managed.cs:243-262`): it is the only wheel subscriber, and
-//! `ScrollContentPresenter` handles no wheel input of its own.
+//! Differences forced by the 07-13 four-callback seam (deviation
+//! `tracking/deviations/07-13-managed-direct-manipulation-follows-uno.md`): there is no
+//! `OnStarted`/`OnInertiaInterrupted`, so the velocity tracker is reset in `on_starting`, a
+//! press over a coasting fling stops it there and publishes its offsets at once (Uno publishes
+//! them when the resumed manipulation completes), and the manipulation is marked in progress at
+//! its first delta. The handler cannot hold the recogniser's manipulation inertial, so a fling
+//! outlives a recogniser coast that completes first (Uno stretches the processor's deceleration
+//! to outlast the fling, `Managed.cs:1222-1227`), and a press during a fling is still routed to
+//! the element under it.
 //!
-//! Deferred: Ctrl+wheel zoom (`ScrollContentPresenter.cs:239-270`) and zoom in `Set` to 07-19;
-//! touch direct manipulation, fling, animated `ChangeView` and offset intents to 07-40; the
+//! Every frame driver subscribes to Rendering only while it runs and removes itself when it
+//! settles or the ScrollViewer unloads (T-07-09, T-07-43).
+//!
+//! Deferred: Ctrl+wheel and pinch zoom and zoom in `Set` to 07-19; snap points in
+//! `OnInertiaStarting` to 07-19; offset intents and `ClearOffsetIntents` to 07-25; the
 //! `ScrollOffsets`/`InvalidateViewport` effective-viewport update in `UpdateOffsets` to 07-18.
-//! `OnUnloaded`'s `StopWheelMotionAndPublishFinalOffsets` (`Managed.cs:206-222`, `:854-863`) goes
-//! with the touch unload path in 07-40: until then a presenter unloaded mid-motion finishes its
-//! 220 ms curve, and a dropped one ends its subscription on the next frame.
-//! The iOS/macOS immediate wheel path (`ScrollContentPresenter.cs:287-299`) and the Uno-only
-//! `IsPointerWheelReversed` attached property are not ported.
+//! The iOS/macOS immediate wheel path (`ScrollContentPresenter.cs:287-299`), the iOS and
+//! Android inertia decelerations and the Uno-only `IsPointerWheelReversed` are not ported.
 
 use std::cell::RefCell;
 
 use uno_base::{Strong, Weak};
+use uno_input::manipulation_types::ManipulationDelta;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
-use uno_meta::tables::{PROP_SCROLLVIEWER_SCROLLABLEHEIGHT, PROP_SCROLLVIEWER_SCROLLABLEWIDTH, TYPE_SCROLLVIEWER};
+use uno_meta::tables::{
+    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISHORIZONTALSCROLLCHAININGENABLED,
+    PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+    PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT,
+    PROP_SCROLLVIEWER_SCROLLABLEWIDTH, TYPE_SCROLLVIEWER,
+};
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
 use uno_types::SizeF;
 
 use crate::composition_target::{RenderingToken, add_rendering_handler, remove_rendering_handler};
 use crate::content_presenter::hosted_ui_element_content;
-use crate::pointer::PointerRoutedEventArgs;
+use crate::content_root::rasterization_scale_for;
+use crate::direct_manipulation::{
+    DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId, DmInertiaStartingArgs,
+    MANIPULATION_MODE_NONE, MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_RAILS_X,
+    MANIPULATION_MODE_TRANSLATE_RAILS_Y, MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y,
+    ManipulationModes,
+};
+use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
+use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
 use crate::scroll_content_presenter::{
     can_horizontally_scroll, can_vertically_scroll, scroll_state, scroll_state_mut, validate_input_offset,
 };
+use crate::scrolling::scroll_fling_simulation::ScrollFlingSimulation;
+use crate::scrolling::scroll_velocity_tracker::ScrollVelocityTracker;
 use crate::scrolling::scroll_viewer;
 use crate::scrolling::scroll_wheel_simulation::ScrollWheelSimulation;
 use crate::ui_element::UIElement;
@@ -68,6 +105,21 @@ const SCROLL_VIEWER_DEFAULT_MOUSE_WHEEL_DELTA: f64 = 120.0;
 /// `VirtualKeyModifiers.Control` / `Shift`.
 const VIRTUAL_KEY_MODIFIER_CONTROL: u32 = 0x1;
 const VIRTUAL_KEY_MODIFIER_SHIFT: u32 = 0x4;
+/// `FrameIntervalInTicks` for the first fling or animation frame, which is anchored one interval
+/// back so it advances by a full step. ponytail: a nominal 60 Hz interval; use the host's real
+/// frame interval once the frame clock exposes one.
+const FRAME_INTERVAL_NS: u64 = 16_666_667;
+
+/// An animated scroll in flight (`_runningScrollAnimation`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScrollAnimation {
+    from: (f64, f64),
+    to: (f64, f64),
+    duration_ns: u64,
+    /// Anchored on the first frame (`None` until then).
+    start_ns: Option<u64>,
+    token: RenderingToken,
+}
 
 /// The managed fields of `ScrollContentPresenter` (`Managed.cs:34-69`), kept in the layout
 /// half's `ScrollState`.
@@ -80,22 +132,61 @@ pub(crate) struct ManagedScrollState {
     wheel_v: ScrollWheelSimulation,
     /// `_wheelMotionTarget`: the Rendering subscription; `Some` is `_isWheelMotionRunning`.
     wheel_token: Option<RenderingToken>,
+    /// `_isInManipulation`.
+    is_in_manipulation: bool,
+    /// `_velocityTracker`.
+    velocity_tracker: ScrollVelocityTracker,
+    /// `_flingH` / `_flingV` / `_flingStartTimestamp` (`None` until the first frame).
+    fling_h: ScrollFlingSimulation,
+    fling_v: ScrollFlingSimulation,
+    fling_start_ns: Option<u64>,
+    /// `_flingTarget`: the Rendering subscription; `Some` is `_isFlingRunning`.
+    fling_token: Option<RenderingToken>,
+    /// `_touchInertia is not null`: this presenter owns the coast of the manipulation.
+    touch_inertia: bool,
+    /// `_runningScrollAnimation`.
+    animation: Option<ScrollAnimation>,
 }
 
-/// `ScrollOptions` (`Managed.cs:1332`); `IsTouch` and animations are 07-40's.
+/// `ScrollOptions` (`Managed.cs:1332`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ScrollOptions {
+    pub(crate) disable_animation: bool,
+    pub(crate) is_touch: bool,
     pub(crate) is_intermediate: bool,
     pub(crate) is_wheel_motion: bool,
 }
 
 thread_local! {
-    /// The presenters with a running wheel motion, by address (the Rendering handler's ctx).
-    static WHEEL_MOTIONS: RefCell<Vec<(usize, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
+    /// Presenters with a frame driver or a direct-manipulation handler, by address (the
+    /// handlers' ctx). Dead entries are pruned on insert.
+    static PRESENTERS: RefCell<Vec<(usize, Weak<DependencyObject>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn address(element: &DependencyObject) -> usize {
     element as *const DependencyObject as usize
+}
+
+/// Makes `presenter` reachable from its address.
+fn track(presenter: &DependencyObject) -> usize {
+    let key = address(presenter);
+    PRESENTERS.with(|presenters| {
+        let mut presenters = presenters.borrow_mut();
+        presenters.retain(|(existing, weak)| *existing != key && weak.upgrade().is_some());
+        presenters.push((key, Weak::from_ref(presenter)));
+    });
+    key
+}
+
+/// The live presenter at `ctx`, if any.
+fn lookup(ctx: usize) -> Option<Strong<DependencyObject>> {
+    PRESENTERS.with(|presenters| {
+        presenters
+            .borrow()
+            .iter()
+            .find(|(key, _)| *key == ctx)
+            .and_then(|(_, weak)| weak.upgrade())
+    })
 }
 
 /// `Scroller`: the ScrollViewer whose template holds this presenter (`ScrollOwner`, set in
@@ -110,6 +201,10 @@ fn get_f64(object: &DependencyObject, property: u32) -> f64 {
         Value::F64(value) => value,
         _ => 0.0,
     }
+}
+
+fn get_bool(object: &DependencyObject, property: u32) -> bool {
+    matches!(object.get_value(PropertyIndex(property)), Value::Bool(true))
 }
 
 /// `Scroller?.ScrollableWidth ?? Math.Max(0, ExtentWidth - ViewportWidth)` and the vertical twin.
@@ -128,13 +223,23 @@ fn max_offsets(presenter: &DependencyObject) -> (f64, f64) {
     })
 }
 
-/// The managed `HorizontalOffset`/`VerticalOffset` (the layout half's requested offsets).
+/// Where the content is drawn: the layout half's requested offsets, which trail the target
+/// while an animated scroll is in flight (`GetDrawnOffsets`).
 pub(crate) fn offsets(presenter: &DependencyObject) -> (f64, f64) {
     scroll_state(presenter, |state| (state.offset_x, state.offset_y))
 }
 
+/// The managed `HorizontalOffset`/`VerticalOffset` (`TargetHorizontalOffset`/
+/// `TargetVerticalOffset`): the target of a running animated scroll, else the drawn offsets.
+pub(crate) fn target_offsets(presenter: &DependencyObject) -> (f64, f64) {
+    scroll_state(presenter, |state| match state.managed.animation {
+        Some(animation) => animation.to,
+        None => (state.offset_x, state.offset_y),
+    })
+}
+
 /// `NumericExtensions.AreClose`.
-fn are_close(a: f64, b: f64) -> bool {
+pub(crate) fn are_close(a: f64, b: f64) -> bool {
     if a == b {
         return true;
     }
@@ -144,13 +249,13 @@ fn are_close(a: f64, b: f64) -> bool {
     -tolerance < delta && tolerance > delta
 }
 
-/// `Set(horizontalOffset, verticalOffset, options)` (`Managed.cs:339-447`, zoom deferred to
+/// `Set(horizontalOffset, verticalOffset, options)` (`Managed.cs:321-451`, zoom deferred to
 /// 07-19). Returns `success`: every requested offset was in range.
 pub(crate) fn set(presenter: &DependencyObject, horizontal: Option<f64>, vertical: Option<f64>, options: ScrollOptions) -> bool {
     let mut success = true;
     let mut updated = false;
     let (max_h, max_v) = max_offsets(presenter);
-    let (mut h, mut v) = offsets(presenter);
+    let (mut h, mut v) = target_offsets(presenter);
 
     if let Some(requested) = horizontal {
         let target = validate_input_offset(requested, 0.0, max_h);
@@ -172,17 +277,21 @@ pub(crate) fn set(presenter: &DependencyObject, horizontal: Option<f64>, vertica
     if !options.is_wheel_motion {
         stop_wheel_motion(presenter);
     }
+    if !options.is_touch {
+        stop_fling(presenter);
+        // `CompleteTouchInertia`: a programmatic scroll ends the coast.
+        scroll_state_mut(presenter, |state| state.managed.touch_inertia = false);
+    }
 
-    // The wheel driver publishes its final offset with no change at all (`Managed.cs:435`).
-    if (updated || options.is_wheel_motion) && hosted_ui_element_content(presenter).is_some() {
+    // The touch and wheel drivers publish their final offset with no change at all (`Managed.cs:435`).
+    if (updated || options.is_touch || options.is_wheel_motion) && hosted_ui_element_content(presenter).is_some() {
         update(presenter, h, v, options);
     }
     success
 }
 
-/// `Update(view, h, v, zoom, options)` with `DisableAnimation` (`Managed.cs:493-547`): the
-/// offsets go to the layout half, which arranges the content at `-offset`.
-fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) {
+/// Moves the layout half's offsets, which arranges the content at `-offset`.
+fn apply_offsets(presenter: &DependencyObject, h: f64, v: f64) {
     let changed = scroll_state_mut(presenter, |state| {
         let changed = state.offset_x != h || state.offset_y != v;
         state.offset_x = h;
@@ -192,10 +301,21 @@ fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) 
     if changed {
         UIElement::invalidate_arrange(presenter);
     }
-    updated(presenter, h, v, options.is_intermediate);
 }
 
-/// `Updated`/`UpdateOffsets` (`Managed.cs:450-490`); always on the UI thread here.
+/// `Update(view, h, v, zoom, options)` (`Managed.cs:491-636`).
+fn update(presenter: &DependencyObject, h: f64, v: f64, options: ScrollOptions) {
+    if options.disable_animation || options.is_touch {
+        // `_isReplacingScrollAnimation`: the animation cut short publishes nothing.
+        stop_animation(presenter);
+        apply_offsets(presenter, h, v);
+        updated(presenter, h, v, options.is_intermediate);
+    } else {
+        start_animation(presenter, h, v);
+    }
+}
+
+/// `Updated`/`UpdateOffsets` (`Managed.cs:454-489`); always on the UI thread here.
 fn updated(presenter: &DependencyObject, h: f64, v: f64, is_intermediate: bool) {
     let event = (h, v, is_intermediate);
     let publish = scroll_state_mut(presenter, |state| {
@@ -207,6 +327,65 @@ fn updated(presenter: &DependencyObject, h: f64, v: f64, is_intermediate: bool) 
         scroll_viewer::on_presenter_scrolled(&scroller, h, v, is_intermediate);
     }
 }
+
+// ---- Animated scroll ----
+
+/// The animated branch of `Update` (`Managed.cs:553-621`): a quartic ease-out from the drawn
+/// offsets to `(h, v)` over 1.4 ms per physical pixel within [175, 475] ms.
+fn start_animation(presenter: &DependencyObject, h: f64, v: f64) {
+    stop_animation(presenter);
+    let from = offsets(presenter);
+    let scale = f64::from(rasterization_scale_for(presenter));
+    let physical_distance = (h - from.0).hypot(v - from.1) * scale;
+    let duration_ms = (physical_distance * 1.4).clamp(175.0, 475.0);
+    let key = track(presenter);
+    let token = add_rendering_handler(on_animation_frame, key);
+    scroll_state_mut(presenter, |state| {
+        state.managed.animation = Some(ScrollAnimation {
+            from,
+            to: (h, v),
+            duration_ns: (duration_ms * 1_000_000.0) as u64,
+            start_ns: None,
+            token,
+        });
+    });
+}
+
+/// Ends a running animated scroll without publishing (it is replaced or abandoned).
+fn stop_animation(presenter: &DependencyObject) {
+    if let Some(animation) = scroll_state_mut(presenter, |state| state.managed.animation.take()) {
+        remove_rendering_handler(animation.token);
+    }
+}
+
+/// One frame of the animated scroll (`OnFrame`/`OnStopped`, `Managed.cs:566-611`).
+fn on_animation_frame(ctx: usize, rendering_time_ns: u64) {
+    let Some(presenter) = lookup(ctx) else {
+        return;
+    };
+    let Some(mut animation) = scroll_state(&presenter, |state| state.managed.animation) else {
+        return;
+    };
+    let start = *animation.start_ns.get_or_insert(rendering_time_ns.saturating_sub(FRAME_INTERVAL_NS));
+    let progress = (rendering_time_ns.saturating_sub(start) as f64 / animation.duration_ns as f64).clamp(0.0, 1.0);
+    let eased = 1.0 - (1.0 - progress).powi(4);
+    let (from, to) = (animation.from, animation.to);
+    if progress >= 1.0 {
+        stop_animation(&presenter);
+        apply_offsets(&presenter, to.0, to.1);
+        // Having reached its target, it publishes the exact offsets.
+        updated(&presenter, to.0, to.1, false);
+        return;
+    }
+    scroll_state_mut(&presenter, |state| state.managed.animation = Some(animation));
+    let drawn = (from.0 + (to.0 - from.0) * eased, from.1 + (to.1 - from.1) * eased);
+    apply_offsets(&presenter, drawn.0, drawn.1);
+    // The drawn pixel, kept between the start and the target so the reported offsets never move back.
+    let between = |value: f64, a: f64, b: f64| value.round().clamp(a.min(b), a.max(b));
+    updated(&presenter, between(drawn.0, from.0, to.0), between(drawn.1, from.1, to.1), true);
+}
+
+// ---- Wheel ----
 
 /// `GetVerticalScrollWheelDelta` / `GetHorizontalScrollWheelDelta` (`ScrollContentPresenter.mux.cs:23-26`).
 fn scroll_wheel_delta(size: f32, delta: f64) -> f64 {
@@ -246,7 +425,7 @@ pub(crate) fn pointer_wheel_scroll(presenter: &DependencyObject, args: &mut Rout
     args.set_handled(success);
 }
 
-/// `AddWheelImpulse` (`Managed.cs:756-817`): feeds a notch into the running wheel motion,
+/// `AddWheelImpulse` (`Managed.cs:761-815`): feeds a notch into the running wheel motion,
 /// starting it if idle. False when there is no room left in the requested direction.
 pub(crate) fn add_wheel_impulse(presenter: &DependencyObject, horizontal: f64, vertical: f64) -> bool {
     // A notch that moves nothing is still this presenter's.
@@ -254,6 +433,7 @@ pub(crate) fn add_wheel_impulse(presenter: &DependencyObject, horizontal: f64, v
         return true;
     }
     let (max_h, max_v) = max_offsets(presenter);
+    // An animated scroll has moved the target already: the wheel takes over from the drawn offset.
     let (drawn_h, drawn_v) = offsets(presenter);
     let (running, from_h, from_v) = scroll_state(presenter, |state| {
         let managed = &state.managed;
@@ -271,12 +451,7 @@ pub(crate) fn add_wheel_impulse(presenter: &DependencyObject, horizontal: f64, v
     }
 
     if !running {
-        let key = address(presenter);
-        WHEEL_MOTIONS.with(|motions| {
-            let mut motions = motions.borrow_mut();
-            motions.retain(|(existing, _)| *existing != key);
-            motions.push((key, Weak::from_ref(presenter)));
-        });
+        let key = track(presenter);
         let token = add_rendering_handler(on_wheel_motion_frame, key);
         scroll_state_mut(presenter, |state| {
             state.managed.wheel_h.start(drawn_h);
@@ -284,7 +459,10 @@ pub(crate) fn add_wheel_impulse(presenter: &DependencyObject, horizontal: f64, v
             state.managed.wheel_token = Some(token);
         });
     }
+    // The wheel motion takes over from a coasting fling.
+    stop_fling(presenter);
     scroll_state_mut(presenter, |state| {
+        state.managed.touch_inertia = false;
         state.managed.wheel_h.add_distance(horizontal);
         state.managed.wheel_v.add_distance(vertical);
     });
@@ -303,9 +481,21 @@ pub(crate) fn stop_wheel_motion(presenter: &DependencyObject) {
     });
     if let Some(token) = token {
         remove_rendering_handler(token);
-        let key = address(presenter);
-        WHEEL_MOTIONS.with(|motions| motions.borrow_mut().retain(|(existing, _)| *existing != key));
     }
+}
+
+/// `StopWheelMotionAndPublishFinalOffsets` (`Managed.cs:854-863`).
+fn stop_wheel_motion_and_publish_final_offsets(presenter: &DependencyObject) {
+    if !is_wheel_motion_running(presenter) {
+        return;
+    }
+    stop_wheel_motion(presenter);
+    set(
+        presenter,
+        None,
+        None,
+        ScrollOptions { disable_animation: true, is_wheel_motion: true, ..Default::default() },
+    );
 }
 
 /// Whether a wheel motion is running (`_isWheelMotionRunning`).
@@ -315,16 +505,7 @@ pub(crate) fn is_wheel_motion_running(presenter: &DependencyObject) -> bool {
 
 /// `OnWheelMotionFrame` (`Managed.cs:865-890`), the `CompositionTarget.Rendering` handler.
 fn on_wheel_motion_frame(ctx: usize, rendering_time_ns: u64) {
-    let presenter = WHEEL_MOTIONS.with(|motions| {
-        motions
-            .borrow()
-            .iter()
-            .find(|(key, _)| *key == ctx)
-            .map(|(_, weak)| weak.upgrade())
-    });
-    let Some(presenter) = presenter.flatten() else {
-        // The presenter is gone: nothing can stop this subscription but the frame itself.
-        WHEEL_MOTIONS.with(|motions| motions.borrow_mut().retain(|(key, _)| *key != ctx));
+    let Some(presenter) = lookup(ctx) else {
         return;
     };
     // The frame raise captures its handler list, so a motion stopped earlier in this frame
@@ -341,5 +522,346 @@ fn on_wheel_motion_frame(ctx: usize, rendering_time_ns: u64) {
     if !running {
         stop_wheel_motion(&presenter);
     }
-    set(&presenter, Some(h), Some(v), ScrollOptions { is_intermediate: running, is_wheel_motion: true });
+    set(
+        &presenter,
+        Some(h),
+        Some(v),
+        ScrollOptions { disable_animation: true, is_intermediate: running, is_wheel_motion: true, ..Default::default() },
+    );
+}
+
+// ---- Touch fling ----
+
+/// `StartFling` (`Managed.cs:640-663`): velocities in logical pixels per second of the pointer.
+fn start_fling(presenter: &DependencyObject, velocity_x: f64, velocity_y: f64) {
+    stop_fling(presenter);
+    stop_wheel_motion(presenter);
+    let (h, v) = offsets(presenter);
+    let key = track(presenter);
+    let token = add_rendering_handler(on_fling_frame, key);
+    scroll_state_mut(presenter, |state| {
+        state.managed.fling_h = ScrollFlingSimulation::create(h, -velocity_x);
+        state.managed.fling_v = ScrollFlingSimulation::create(v, -velocity_y);
+        state.managed.fling_start_ns = None;
+        state.managed.fling_token = Some(token);
+    });
+}
+
+/// `StopFling` (`Managed.cs:665-679`).
+fn stop_fling(presenter: &DependencyObject) {
+    if let Some(token) = scroll_state_mut(presenter, |state| state.managed.fling_token.take()) {
+        remove_rendering_handler(token);
+    }
+}
+
+/// `StopFlingAndPublishFinalOffsets` (`Managed.cs:685-694`).
+fn stop_fling_and_publish_final_offsets(presenter: &DependencyObject) {
+    if !is_fling_running(presenter) {
+        return;
+    }
+    stop_fling(presenter);
+    set(presenter, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+}
+
+/// Whether a touch fling is running (`_isFlingRunning`).
+pub(crate) fn is_fling_running(presenter: &DependencyObject) -> bool {
+    scroll_state(presenter, |state| state.managed.fling_token.is_some())
+}
+
+/// `OnFlingFrame` (`Managed.cs:710-754`), the `CompositionTarget.Rendering` handler.
+fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
+    let Some(presenter) = lookup(ctx) else {
+        return;
+    };
+    if !is_fling_running(&presenter) {
+        return;
+    }
+    let (fling_h, fling_v, start) = scroll_state_mut(&presenter, |state| {
+        // One interval back, so the first frame advances by the step the drag was producing.
+        let start = *state
+            .managed
+            .fling_start_ns
+            .get_or_insert(rendering_time_ns.saturating_sub(FRAME_INTERVAL_NS));
+        (state.managed.fling_h, state.managed.fling_v, start)
+    });
+    let elapsed = rendering_time_ns.saturating_sub(start) as f64 / 1e9;
+    let (max_h, max_v) = max_offsets(&presenter);
+    let h = fling_h.position(elapsed).clamp(0.0, max_h);
+    let v = fling_v.position(elapsed).clamp(0.0, max_v);
+    // Each axis against its own curve, so an axis settled at an edge does not keep it ticking.
+    let running = (elapsed < fling_h.duration() && h > 0.0 && h < max_h)
+        || (elapsed < fling_v.duration() && v > 0.0 && v < max_v);
+    if !running {
+        stop_fling(&presenter);
+    }
+    set(
+        &presenter,
+        Some(h),
+        Some(v),
+        ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: running, ..Default::default() },
+    );
+    if !running {
+        // `CompleteTouchInertia`: nothing is left to resume. The recogniser's coast cannot be
+        // completed through the seam, so its completion (if later) finds nothing to publish.
+        scroll_state_mut(&presenter, |state| {
+            state.managed.touch_inertia = false;
+            state.managed.is_in_manipulation = false;
+        });
+    }
+}
+
+// ---- Direct manipulation (IDirectManipulationHandler) ----
+
+/// `ScrollableOffsets` (`Managed.cs:1283-1310`) from `GetScrollableOffsets` (:94-125): `up`
+/// and `left` are never positive, `down` and `right` never negative.
+#[derive(Clone, Copy, Debug)]
+struct ScrollableOffsets {
+    up: f64,
+    down: f64,
+    left: f64,
+    right: f64,
+}
+
+impl ScrollableOffsets {
+    fn vertically(&self) -> bool {
+        self.up < 0.0 || self.down > 0.0
+    }
+
+    fn horizontally(&self) -> bool {
+        self.left < 0.0 || self.right > 0.0
+    }
+
+    /// `IsValid(GetDirection(velocities))`: room in the direction the content is flung.
+    fn is_valid(&self, velocity_x: f64, velocity_y: f64) -> bool {
+        (velocity_y > 0.0 && self.up < 0.0)
+            || (velocity_y < 0.0 && self.down > 0.0)
+            || (velocity_x > 0.0 && self.left < 0.0)
+            || (velocity_x < 0.0 && self.right > 0.0)
+    }
+}
+
+fn scrollable_offsets(presenter: &DependencyObject) -> ScrollableOffsets {
+    let (h, v) = target_offsets(presenter);
+    let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+    let (up, down) = if can_vertically_scroll(presenter) {
+        (-v, (f64::from(extent.height) - f64::from(viewport.height)).max(0.0) - v)
+    } else {
+        (0.0, 0.0)
+    };
+    let (left, right) = if can_horizontally_scroll(presenter) {
+        (-h, (f64::from(extent.width) - f64::from(viewport.width)).max(0.0) - h)
+    } else {
+        (0.0, 0.0)
+    };
+    ScrollableOffsets { up, down, left, right }
+}
+
+const DM_HANDLER: DirectManipulationHandlerFns = DirectManipulationHandlerFns {
+    on_starting: dm_on_starting,
+    on_delta: dm_on_delta,
+    on_inertia_starting: dm_on_inertia_starting,
+    on_completed: dm_on_completed,
+};
+
+/// `HookScrollEvents`'s touch half (`Managed.cs:253-257`): registers the presenter's
+/// direct-manipulation handler. The ScrollViewer keeps the id and unregisters it.
+pub(crate) fn hook_direct_manipulation(presenter: &Strong<DependencyObject>) -> DmHandlerId {
+    let key = track(presenter);
+    register_direct_manipulation_handler(presenter, DM_HANDLER, key)
+}
+
+/// Removes a handler registered by [`hook_direct_manipulation`].
+pub(crate) fn unhook_direct_manipulation(id: DmHandlerId) {
+    unregister_direct_manipulation_handler(id);
+}
+
+/// `ComputeAcceptedManipulationModes` (`Managed.cs:924-963`); zoom is 07-19's.
+fn accepted_manipulation_modes(presenter: &DependencyObject) -> ManipulationModes {
+    let mut mode = MANIPULATION_MODE_NONE;
+    let scrollable = scrollable_offsets(presenter);
+    if scrollable.horizontally() {
+        mode |= MANIPULATION_MODE_TRANSLATE_X;
+    }
+    if scrollable.vertically() {
+        mode |= MANIPULATION_MODE_TRANSLATE_Y;
+    }
+    if mode == MANIPULATION_MODE_NONE {
+        // Nothing to pan: leave the contact to the ancestors' handlers.
+        return mode;
+    }
+    if let Some(sv) = scroller(presenter) {
+        if get_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED) {
+            mode |= MANIPULATION_MODE_TRANSLATE_INERTIA;
+        }
+        if get_bool(&sv, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED) {
+            mode |= MANIPULATION_MODE_TRANSLATE_RAILS_X;
+        }
+        if get_bool(&sv, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED) {
+            mode |= MANIPULATION_MODE_TRANSLATE_RAILS_Y;
+        }
+    }
+    mode
+}
+
+/// `TryEnableDirectManipulation` (`Managed.cs:892-906`), `OnStarting` (:911-918) and the
+/// interrupt half of `OnInertiaInterrupted`/`OnStarted` (:969-987).
+fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) -> ManipulationModes {
+    if !matches!(contact.device, PointerDeviceType::Touch | PointerDeviceType::Pen) {
+        return MANIPULATION_MODE_NONE;
+    }
+    let Some(presenter) = lookup(ctx) else {
+        return MANIPULATION_MODE_NONE;
+    };
+    // A press stops a wheel motion, and stops a coasting fling where it is.
+    stop_wheel_motion(&presenter);
+    scroll_state_mut(&presenter, |state| state.managed.touch_inertia = false);
+    stop_fling_and_publish_final_offsets(&presenter);
+    scroll_state_mut(&presenter, |state| state.managed.velocity_tracker.reset());
+    accepted_manipulation_modes(&presenter)
+}
+
+/// `OnUpdated` (`Managed.cs:990-1066`): consumes what the presenter can scroll and returns the
+/// remainder for the next handler.
+fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
+    let mut remainder = args.delta;
+    let Some(presenter) = lookup(ctx) else {
+        return remainder;
+    };
+    let Some(sv) = scroller(&presenter) else {
+        return remainder;
+    };
+    // Inertia is settled by the fling, never by the recogniser's processor.
+    if remainder.is_empty() || args.is_inertial {
+        return remainder;
+    }
+    let scrollable = scrollable_offsets(&presenter);
+    let delta_x = (-remainder.translation.x).clamp(scrollable.left, scrollable.right);
+    let delta_y = (-remainder.translation.y).clamp(scrollable.up, scrollable.down);
+    scroll_state_mut(&presenter, |state| {
+        state.managed.is_in_manipulation = true;
+        // Input time, not dispatch time.
+        state.managed.velocity_tracker.add_position(
+            args.timestamp_us as f64 / 1000.0,
+            args.position.x,
+            args.position.y,
+        );
+    });
+    remainder.translation.x += delta_x;
+    remainder.translation.y += delta_y;
+
+    let (h, v) = offsets(&presenter);
+    set(
+        &presenter,
+        Some(h + delta_x),
+        Some(v + delta_y),
+        ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
+    );
+
+    if !get_bool(&sv, PROP_SCROLLVIEWER_ISHORIZONTALSCROLLCHAININGENABLED) {
+        remainder.translation.x = 0.0;
+    }
+    if !get_bool(&sv, PROP_SCROLLVIEWER_ISVERTICALSCROLLCHAININGENABLED) {
+        remainder.translation.y = 0.0;
+    }
+    remainder
+}
+
+/// `OnInertiaStarting` (`Managed.cs:1069-1233`), the non-snapping branch: the release delta is
+/// applied and the fling launched with the fitted velocity.
+fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: bool) -> bool {
+    if is_handled {
+        return false;
+    }
+    let Some(presenter) = lookup(ctx) else {
+        return false;
+    };
+    let Some(sv) = scroller(&presenter) else {
+        return false;
+    };
+    if !get_bool(&sv, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED) {
+        return false;
+    }
+    let linear = args.velocities.linear;
+    let scrollable = scrollable_offsets(&presenter);
+    if !scrollable.is_valid(linear.x, linear.y) {
+        // Nothing to scroll in that direction: another handler may take the inertia.
+        return false;
+    }
+
+    // Fitted over the recent gesture; the release time reveals a finger that rested.
+    let fitted = scroll_state(&presenter, |state| {
+        state.managed.velocity_tracker.velocity(Some(args.timestamp_us as f64 / 1000.0))
+    });
+    // Only along the axes the gesture moves this content (a railed axis has a zero velocity).
+    let velocity_x =
+        if scrollable.horizontally() && linear.x != 0.0 { fitted.map_or(linear.x, |f| f.0) * 1000.0 } else { 0.0 };
+    let velocity_y =
+        if scrollable.vertically() && linear.y != 0.0 { fitted.map_or(linear.y, |f| f.1) * 1000.0 } else { 0.0 };
+
+    scroll_state_mut(&presenter, |state| state.managed.touch_inertia = true);
+
+    // The release's own delta is committed by the recogniser without an update.
+    let delta_x = (-args.delta.translation.x).clamp(scrollable.left, scrollable.right);
+    let delta_y = (-args.delta.translation.y).clamp(scrollable.up, scrollable.down);
+    let (h, v) = offsets(&presenter);
+    set(
+        &presenter,
+        Some(h + delta_x),
+        Some(v + delta_y),
+        ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
+    );
+    // A synchronous ViewChanged handler may have scrolled programmatically, ending the hand-off.
+    if !scroll_state(&presenter, |state| state.managed.touch_inertia) {
+        return true;
+    }
+    start_fling(&presenter, velocity_x, velocity_y);
+    true
+}
+
+/// `OnCompleted` (`Managed.cs:1236-1252`).
+fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
+    let Some(presenter) = lookup(ctx) else {
+        return;
+    };
+    let is_inertial = args.is_some_and(|args| args.is_inertial);
+    let was_coasting = scroll_state_mut(&presenter, |state| {
+        state.managed.is_in_manipulation = false;
+        std::mem::replace(&mut state.managed.touch_inertia, false)
+    });
+    if is_inertial && was_coasting && is_fling_running(&presenter) {
+        // The recogniser's coast ended before the fling: the fling owns the offsets and
+        // publishes the final ones on its last frame (see the module docs).
+        return;
+    }
+    stop_fling(&presenter);
+    if is_inertial && !was_coasting {
+        // This presenter never owned the coast.
+        return;
+    }
+    set(&presenter, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+}
+
+// ---- Lifetime ----
+
+/// `OnUnloaded` (`Managed.cs:215-232`).
+pub(crate) fn on_unloaded(presenter: &DependencyObject) {
+    stop_wheel_motion_and_publish_final_offsets(presenter);
+    stop_fling_and_publish_final_offsets(presenter);
+    stop_animation(presenter);
+    scroll_state_mut(presenter, |state| {
+        state.managed.is_in_manipulation = false;
+        state.managed.touch_inertia = false;
+    });
+}
+
+/// `IsInMotion` (`Managed.cs:44-48`): a touch manipulation, a fling, a wheel motion or an
+/// animated scroll owns the offsets.
+pub(crate) fn is_in_motion(presenter: &DependencyObject) -> bool {
+    scroll_state(presenter, |state| {
+        let managed = &state.managed;
+        managed.is_in_manipulation
+            || managed.fling_token.is_some()
+            || managed.wheel_token.is_some()
+            || managed.animation.is_some()
+    })
 }
