@@ -68,8 +68,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
 - [x] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
 - [x] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
-- [ ] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
-- [ ] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
+- [x] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
+- [x] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
 
 ### Templating and Visual States (TMPL)
 
@@ -78,7 +78,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **TMPL-03**: `TemplateSettings` read-only DPs on the controls whose templates bind to them.
 - [x] **TMPL-04**: `VisualStateManager` — groups, states, storyboards, setters (incl. `Target="Name.Property"`), `StateTriggers`, `VisualTransition`s, `GoToState`, `CurrentStateChanging/Changed`, `CustomVisualStateManager`.
 - [x] **TMPL-05**: `DataTemplate`, `DataTemplateSelector`, `ItemsPanelTemplate`, `ItemTemplate`, `ItemContainerStyle`, `ContentTemplate`, `GroupStyle`.
-- [ ] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
+- [x] **TMPL-06**: Deferred instantiation — `x:Load`, `x:DeferLoadStrategy`, `ElementStub`, `FindName` realisation.
 
 ### Data Binding (BIND)
 
@@ -89,13 +89,13 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### XAML Pipeline (XAML)
 
-- [ ] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
-- [ ] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
-- [ ] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
-- [ ] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
+- [x] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
+- [x] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
+- [x] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
+- [x] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
 - [ ] **XAML-05**: Build-time XAML-to-Rust compiler honouring `Style`/`ControlTemplate`/`VisualStateManager`/`ThemeResource`/part names, emitting `x:Name` fields, `InitializeComponent`, event wiring and `x:Bind`.
 - [ ] **XAML-06**: One shared front end / intermediate form for the loader and the compiler.
-- [ ] **XAML-07**: Diagnostics with line and column (`XamlParseException`).
+- [x] **XAML-07**: Diagnostics with line and column (`XamlParseException`).
 
 ### Controls (CTRL)
 
@@ -118,19 +118,19 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Application, Hosts, Non-UI (APP)
 
-- [ ] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
+- [x] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
 - [ ] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
 - [x] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
 - [x] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
-- [ ] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
+- [x] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
 - [ ] **APP-06**: WASM host (Emscripten) — WebGL/software renderer, requestAnimationFrame frame source, gated on SPIKE-02/03.
 
 ### Projection Readiness (ABI)
 
 - [x] **ABI-01**: Stable language-neutral C ABI — opaque handles, stable IDs, API model JSON with fingerprint, generated bindings.
-- [ ] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
+- [x] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
 - [x] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
-- [ ] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
+- [x] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
 - [x] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
 
 ### Fidelity Tooling and Method (TOOL)
@@ -245,25 +245,25 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RES-03 | Phase 4 | Complete |
 | RES-04 | Phase 4 | Complete |
 | RES-05 | Phase 4 | Complete |
-| RES-06 | Phase 6 | Gaps Found |
-| RES-07 | Phase 6 | Gaps Found |
+| RES-06 | Phase 6 | Complete |
+| RES-07 | Phase 6 | Complete |
 | TMPL-01 | Phase 4 | Complete |
 | TMPL-02 | Phase 4 | Complete |
 | TMPL-03 | Phase 4 | Complete |
 | TMPL-04 | Phase 4 | Complete |
 | TMPL-05 | Phase 4 | Complete |
-| TMPL-06 | Phase 6 | Gaps Found |
+| TMPL-06 | Phase 6 | Complete |
 | BIND-01 | Phase 4 | Complete |
 | BIND-02 | Phase 4 | Complete |
 | BIND-03 | Phase 9 | Pending |
 | BIND-04 | Phase 4 | Complete |
-| XAML-01 | Phase 6 | Gaps Found |
-| XAML-02 | Phase 6 | Gaps Found |
-| XAML-03 | Phase 6 | Gaps Found |
-| XAML-04 | Phase 6 | Gaps Found |
+| XAML-01 | Phase 6 | Complete |
+| XAML-02 | Phase 6 | Complete |
+| XAML-03 | Phase 6 | Complete |
+| XAML-04 | Phase 6 | Complete |
 | XAML-05 | Phase 9 | Pending |
 | XAML-06 | Phase 9 | Pending |
-| XAML-07 | Phase 6 | Gaps Found |
+| XAML-07 | Phase 6 | Complete |
 | CTRL-01 | Phase 7 | Pending |
 | CTRL-02 | Phase 8 | Pending |
 | CTRL-03 | Phase 8 | Pending |
@@ -274,16 +274,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Pending |
 | A11Y-02 | Phase 8 | Pending |
-| APP-01 | Phase 6 | Gaps Found |
+| APP-01 | Phase 6 | Complete |
 | APP-02 | Phase 7 | Pending |
 | APP-03 | Phase 3 | Complete |
 | APP-04 | Phase 3 | Complete |
-| APP-05 | Phase 6 | Gaps Found |
+| APP-05 | Phase 6 | Complete |
 | APP-06 | Phase 10 | Pending |
 | ABI-01 | Phase 2 | Complete |
-| ABI-02 | Phase 6 | Gaps Found |
+| ABI-02 | Phase 6 | Complete |
 | ABI-03 | Phase 2 | Complete |
-| ABI-04 | Phase 6 | Gaps Found |
+| ABI-04 | Phase 6 | Complete |
 | ABI-05 | Phase 5 | Complete |
 | TOOL-01 | Phase 2 | Complete |
 | TOOL-02 | Phase 2 | Complete |

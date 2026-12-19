@@ -18,16 +18,16 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 - ✓ C ABI with opaque handles, stable IDs, API model JSON with fingerprint and generated bindings; host-defined custom DPs with a boxed `Value` that holds host objects (ABI-01, ABI-03) — Phase 2
 - ✓ Upstream tests ported with each file and per-file port tracking with a `todo!`/`#[ignore]` gate and deviations register (TOOL-01, TOOL-02) — Phase 2
 - ✓ Layout (Measure/Arrange, rounding, core panels), transforms/clips, shapes, brushes, images, composition visuals with damage, and Skia-rendered text matching Uno oracles; headless raster goldens and a live Win32 window (software + GL with a measured GPU tolerance, display-paced) driven only by the pump (LAYT-01/02/06-10, REND-01..03, APP-03, APP-04) — Phase 3
+- ✓ Runtime XAML pipeline: parser front end, markup extensions, conditional XAML, runtime loader with the full type registry, positioned diagnostics, deferred instantiation (`x:Load`, `ElementStub`), `Application`/`Window` lifecycle, the `Uno.UWP`/`Uno.WinRT` subset, the Fluent control theme consumed as XAML data (vendored 114-file corpus) and the C ABI readiness gate (XAML-01..04, XAML-07, RES-06, RES-07, TMPL-06, APP-01, APP-05, ABI-02, ABI-04) — Phase 6 (SC2 scope narrowed to the landed corpus by owner override; every corpus unknown is attributed in `tracking/xaml-unknowns-baseline.txt`)
 
 ### Active
 
-- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; layout shipped in Phase 3; styling and resources remain.)
+- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; layout shipped in Phase 3; styling and resources shipped in Phases 4 and 6.)
 - [ ] Controls ported from WinUI's C++ sources, one upstream file to one Rust file, with the upstream unit tests ported alongside.
 - [ ] A control catalog app runs on Skia Desktop using the ported WinUI theme.
 - [ ] The same core builds and runs on WebAssembly (Emscripten), driven by the Rust host.
 - [ ] The core exposes a stable, language-neutral C ABI with an API model (stable IDs, fingerprint, generated bindings) used by both front ends. (Handles, IDs, model and bindings shipped in Phase 2; subclassable bases, host metadata provider and the pump-driven host contract remain — ABI-02, ABI-04, ABI-05.)
 - [ ] A build-time XAML compiler turns WinUI-style markup into Rust, honouring `Style`, `ControlTemplate`, `VisualStateManager`, `ThemeResource` and template part names.
-- [ ] A runtime XAML loader can load app-supplied resource dictionaries and markup.
 - [ ] Hosts exist for Skia Desktop and WASM; Android, iOS and Linux follow.
 - [ ] `Uno.UWP` / `Uno.WinRT` (the non-UI `Windows.*` APIs) are ported.
 - [ ] Milestone two: a C# projection lets C# apps run on the same core on all five platforms.
@@ -94,6 +94,11 @@ Key facts that shape the work:
 | Loaded/Unloaded ordering follows WinUI's C++ (`EnterImpl`, `Tick`), not a simplified registration order | Behavioural fidelity; WinUI raises Loaded children-first with Unloaded drained before Loaded | ✓ Decided — Phase 2 (02-13) |
 | A ported upstream test counts only when its mapped Rust test exists, asserts something, and passes in the same run | Stops name-only coverage of the kind FerroUI reports | ✓ Decided — Phase 2 (02-01, 02-20) |
 | `apps/hello` does not link the object model in Phase 2; the size budget stays at 108544 | Nothing draws yet; revisit when hello draws in Phase 3 | — Pending (Phase 3) |
+| Fluent theme is a vendored 114-file corpus; SC2 is scoped to it and every unknown XAML name is attributed to a phase or deferred-v2 | The full upstream corpus is far larger; the gate (`cargo xtask corpus-unknowns --check`) keeps the scope honest | ✓ Decided — Phase 6, G-06-01 owner override (`tracking/deviations/06-11-sc2-scope-override.md`) |
+| `roxmltree =0.21.3` is the only new crate added by Phase 6 | XAML parsing needs source positions; owner-approved 2026-12-18 | ✓ Decided — Phase 6 (`TOOLCHAIN.md`) |
+| Windows size budget raised to the measured size (`max_bytes = 4290048`) after attributing growth to toolset (0) and Phase 6 code (27,648) | Measure first, then raise; no trimming in the gap plan | ✓ Decided — Phase 6, G-06-03 |
+| `xaml-strict` stays on four checked-in unresolved fixtures; materializing the Fluent merged dictionary's lazy entries (~1,900 findings) is not scheduled | Owner accepted the current gate 2026-12-19 | ✓ Accepted — Phase 6, WR-08 |
+| Attribute-value prefixes resolve against the first document-wide xmlns; node-model refactor not scheduled | Known limitation accepted by owner 2026-12-19 | ✓ Accepted — Phase 6, WR-05 |
 
 ## Evolution
 
@@ -113,4 +118,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-17 after Phase 3*
+*Last updated: 2026-12-19 after Phase 6*

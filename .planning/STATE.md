@@ -1,44 +1,44 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 06
-current_phase_name: XAML Loader, Fluent Theme and Readiness Gate
+current_phase: 07
+current_phase_name: Controls Wave 1 - Primitives, Scrolling and Items Machinery
 status: executing
-stopped_at: Phase 6 executed (10/10) + code-review fixes; verification gaps_found (G-06-01 SC2 scope, G-06-02 port-status stale rows, G-06-03 size budget) — auto-chain to Phase 7 halted for owner decisions
-last_updated: "2026-12-19T04:30:37.274Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 06 execution started
-state_head: cf058e8c0ee79045f9cc835caae84986ee42b0c5
+stopped_at: Phase 06 complete, ready to execute Phase 07
+last_updated: "2026-12-19T06:40:09.969Z"
+last_activity: 2026-12-19
+last_activity_desc: Phase 06 complete, transitioned to Phase 07
+state_head: f52c1481c65d7b1d8df50932b42afac86c5bf942
 progress:
   total_phases: 10
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 190
-  completed_plans: 124
-  percent: 50
+  completed_plans: 128
+  percent: 60
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-17)
+See: .planning/PROJECT.md (updated 2026-12-19)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 06 — XAML Loader, Fluent Theme and Readiness Gate
+**Current focus:** Phase 07 — Controls Wave 1 - Primitives, Scrolling and Items Machinery
 
 ## Current Position
 
-Phase: 06 (XAML Loader, Fluent Theme and Readiness Gate) — EXECUTING
-Plan: 11 of 14
-Status: Executing Phase 06
-Last activity: 2026-12-18 — Phase 06 execution started
+Phase: 07 — Controls Wave 1 - Primitives, Scrolling and Items Machinery
+Plan: Not started
+Status: Ready to execute
+Last activity: 2026-12-19 — Phase 06 complete, transitioned to Phase 07
 
-Progress: [█████░░░░░] 50%
+Progress: [█████████████░░░░░░░] 128/190 plans (67%)
 Also planned: Phase 5 (Input, Focus, Gestures and Popups) — 26 plans; Phase 06 (XAML Loader, Fluent Theme and Readiness Gate) — 10 plans; Phase 07 (Controls Wave 1 - Primitives, Scrolling and Items Machinery) — 41 plans
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 114
+- Total plans completed: 128
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -51,6 +51,7 @@ Also planned: Phase 5 (Input, Focus, Gestures and Popups) — 26 plans; Phase 06
 | 03 | 30 | - | - |
 | 04 | 18 | - | - |
 | 05 | 30 | - | - |
+| 06 | 14 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -110,6 +111,10 @@ Recent decisions affecting current work:
 - [Phase 03]: Both oracles use a committed-only font provider (OpenSans + SPIKE-05 Noto set), never system fonts
 - [Phase 03]: Smoke scene root Border has fractional BorderThickness so the child LayoutSlot x is layout-rounded differently per scale
 - [Phase 03]: GL tolerance derived by fixed rule from worst of 100%/150% GPU measurements: T=6 F=0.0007; CPU policy unchanged; GPU-machine PASS re-run pending UAT — T=4 and T=5 doubled worst fractions exceeded the 0.001 cap; T=6 doubled = 0.000683
+- [Phase 06]: Fluent theme consumed from the vendored 114-file corpus; SC2 scoped to it and every unknown XAML name attributed in `tracking/xaml-unknowns-baseline.txt` (G-06-01 owner override)
+- [Phase 06]: `roxmltree =0.21.3` is the only new crate (owner-approved 2026-12-18, `TOOLCHAIN.md`)
+- [Phase 06]: Windows size budget raised to the measured size (`max_bytes = 4290048`); 0 bytes toolset, 27,648 Phase 6 code (G-06-03)
+- [Phase 06]: WR-08 (`xaml-strict` stays on four unresolved fixtures) and WR-05 (prefix scope) accepted as limitations by owner 2026-12-19; UAT 4/4 pass, security audit threats_open 0
 
 ### Pending Todos
 
@@ -143,6 +148,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-19T02:03:17.686Z
-Stopped at: Phase 6 executed (10/10) + code-review fixes; verification gaps_found (G-06-01 SC2 scope, G-06-02 port-status stale rows, G-06-03 size budget) — auto-chain to Phase 7 halted for owner decisions
-Resume file: .planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-VERIFICATION.md
+Last session: 2026-12-19T06:45:00Z
+Stopped at: Phase 06 complete, ready to execute Phase 07
+Resume file: None

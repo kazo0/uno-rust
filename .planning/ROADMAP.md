@@ -26,7 +26,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 3: Layout, Composition, Text and First Pixels** - Layout, panels, composition, Skia, text and images painted in a headless host and a live Win32 window (completed 2026-12-17)
 - [x] **Phase 4: Styling, Templating, Animation and Binding** - Resources, styles, themes, storyboards, ControlTemplate, VisualStateManager, DataTemplate and `{Binding}` (completed 2026-12-18)
 - [x] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract (completed 2026-12-18)
-- [ ] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate
+- [x] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate (completed 2026-12-19)
 - [ ] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree
 - [ ] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
 - [ ] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
@@ -355,7 +355,7 @@ Plans:
   3. A parse error reports file, line and column as `XamlParseException`, and strict-diagnostics mode turns an unresolved `Storyboard.TargetName`, `TemplateBinding`, `ThemeResource` key or VSM state into a failing CI check.
   4. An `Application` subclass launches a Window and loads resources from `ms-appx:///`, `x:Uid` strings localise from `.resw`, an `x:Load` element realises on `FindName`, and Clipboard, UISettings, DisplayInformation, Launcher, ApplicationData and ResourceLoader are callable, with unsupported areas returning a typed `NotSupported` error.
   5. A C test program (no Rust, no C#) subclasses `Control` with an `on_measure` callback and a `Foreign`-typed custom property, loads a template from XAML text, binds to a foreign view-model, handles `Click`, and tears down with live-object counters at zero. If it fails, the object model changes before Phase 7.
-**Plans**: 14/14 plans executed (4 gap-closure plans)
+**Plans**: 14/14 plans complete (4 gap-closure plans)
 
 Plans:
 **Wave 1**
@@ -590,7 +590,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
-| 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | In Progress | - |
+| 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
