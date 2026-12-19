@@ -7,8 +7,8 @@
 //!
 //! Ported in 07-27: `GetItemsHost` (`:60-81`), `GetChildren` (`:83-104`), the focus half of
 //! `GuaranteeCache`/`UnguaranteeCache` (`:106-262`, "force to get focus information once per
-//! virtualization"), `GetItem` (`:839-864`), `GetTotalItemCount` and `IsFocusedChild`
-//! (`:697-751`). WinUI caches strong references to the host
+//! virtualization"), `GetItem` (`:839-864`), `GetTotalItemCount`, `GetIndex` without
+//! grouping (`:866-995`) and `IsFocusedChild` (`:697-751`). WinUI caches strong references to the host
 //! and children for the duration of a pass; here every lookup resolves the weak host, which
 //! is the same answer without the lifetime guard.
 //!
@@ -51,6 +51,13 @@ pub(crate) fn get_item(panel: &DependencyObject, index: i32) -> Value {
     items_host(panel)
         .and_then(|host| ItemCollection::get_at(&ItemsControl::view(&host), index as u32).ok())
         .unwrap_or(Value::Null)
+}
+
+/// `GetIndex` (`:866-995`) without grouping: the item's index in the host's `View`, if any.
+pub(crate) fn get_index(panel: &DependencyObject, item: &Value) -> Option<i32> {
+    let host = items_host(panel)?;
+    let index = ItemCollection::index_of(&ItemsControl::view(&host), item);
+    (index >= 0).then_some(index)
 }
 
 /// `GuaranteeCache`'s focus reset (`:122-123`): focus is looked up again once per pass.

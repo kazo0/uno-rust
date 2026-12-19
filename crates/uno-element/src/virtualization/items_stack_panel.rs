@@ -11,10 +11,11 @@
 //! (`:46-116`), the special-element overrides (`:118-202`, answered by the strategy directly),
 //! `SetGroupHeaderStrategy` (`:204-216`), `GroupPaddingSizeInVirtualizingDirection`
 //! (`:218-230`), `GetAverageHeaderSize`/`GetAverageContainerSize` (`:232-258`) and the
-//! logical/physical orientation (`:260-282`). The orientation change does not cache the first
-//! visible element (`CacheFirstVisibleElementBeforeOrientationChange`, viewport tracking,
-//! 07-27) and does not re-evaluate the group header strategy (grouping, 08-04); the group
-//! properties are stored and handed to the panel until then.
+//! logical/physical orientation (`:260-282`). The orientation change does not re-evaluate the
+//! group header strategy (grouping, 08-04); the group properties are stored and handed to the
+//! panel until then. Since 07-27 it caches the first visible element
+//! (`CacheFirstVisibleElementBeforeOrientationChange`) so the panel keeps it in view, and
+//! `ItemsUpdatingScrollMode` drives the panel's viewport management.
 //!
 //! The model has no `ModernCollectionBasePanel` type: `ItemsStackPanel` derives from `Panel`
 //! and carries the core's state ([`crate::virtualization::modern_collection_base_panel`]).
@@ -42,6 +43,7 @@ use crate::virtualization::modern_collection_base_panel::{
     drain_modern_collection_base_panel_class_data, mcbp_arrange, mcbp_measure, put_cache_length_base,
     set_group_header_placement, with_state,
 };
+use crate::virtualization::modern_collection_base_panel_viewport_management::cache_first_visible_element_before_orientation_change;
 use crate::virtualization::modern_collection_base_panel_window_management::process_orientation_change;
 use crate::virtualization::stacking_layout_strategy::StackingLayoutStrategy;
 
@@ -126,6 +128,7 @@ fn items_stack_panel_property_changed(object: &DependencyObject, change: &Proper
         PROP_ITEMSSTACKPANEL_ORIENTATION => {
             let orientation = enum_value(&change.new_value);
             if orientation != enum_value(&change.old_value) {
+                cache_first_visible_element_before_orientation_change(&panel);
                 with_state(&panel, |state| {
                     state
                         .strategy

@@ -85,6 +85,7 @@ use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::item_container_generator::ItemContainerGenerator;
 use crate::virtualization::virtualizing_panel::VirtualizingPanel;
 use crate::virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
+use crate::virtualization::modern_collection_base_panel_iicg2;
 
 /// `GetContainerForItemOverride()`.
 pub type GetContainerForItemOverrideFn =
@@ -455,12 +456,22 @@ extern "C" fn on_items_vector_changed(ctx: *mut c_void, change: CollectionChange
     let Some(control) = control_for(ctx) else {
         return;
     };
+    // `NotifyOfSourceChanged` -> `NotifyOfItemsChanging` on a ModernCollectionBasePanel host
+    // (ItemsControl_Partial.cpp:1031-1063), before the `OnItemsChanged` override.
+    let modern_host = items_host(&control).filter(|panel| ModernCollectionBasePanel::is_modern_collection_base_panel(panel));
+    if let Some(panel) = &modern_host {
+        modern_collection_base_panel_iicg2::notify_of_items_changing(panel, change, index as i32);
+    }
     if let Some(hook) = control
         .class()
         .overrides_chain::<ItemsControlOverrides>()
         .find_map(|table| table.on_items_changed)
     {
         hook(&control, change, index);
+    }
+    // The base `OnItemsChanged` (`:1066-1112`) -> `NotifyOfItemsChanged`.
+    if let Some(panel) = &modern_host {
+        modern_collection_base_panel_iicg2::notify_of_items_changed(panel, change, index as i32);
     }
     let mirroring = with_data(&control, |data| data.mirroring).unwrap_or(false);
     if !is_virtualizing_host(&control) {

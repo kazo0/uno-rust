@@ -24,10 +24,12 @@
 //! (`:883-908`) and `Interface_ElementFromDataItem` without the host suggestion and holding area
 //! (`:1046-1156`).
 //!
-//! Not ported yet: `Refresh`/`Reset` (`:34-241`), `IsItemConnected` (`:273-285`),
-//! `UpdateDataIndexForFirstValidElement` (`:322-334`), `InsertSentinelElement` (`:427-438`) and
-//! the data-change handlers `OnDataItemAdded`/
-//! `OnDataItemRemoved`/`OnDataItemReplaced` (`:1424-1594`) land with 07-27's Task 2; the
+//! Also in 07-27: `Reset` without headers (`:63-241`), `IsItemConnected` (`:273-285`),
+//! `UpdateDataIndexForFirstValidElement` (`:322-334`), `InsertSentinelElement` (`:427-438`),
+//! `UnregisterPinnedElement` (`:1282-1325`) and the data-change handlers `OnDataItemAdded`/
+//! `OnDataItemRemoved`/`OnDataItemReplaced` (`:1440-1594`).
+//!
+//! Not ported yet: `Refresh`/`ClearPinAndFocus` (`:34-61`) with `RefreshImpl` (08-04); the
 //! focused-header slot (`:1661-1716`) with grouping in 08-04; the
 //! group-header lookups (`IsGroupHeaderConnected`/`IsGroupHeaderRealized`, `:287-320`,
 //! `Interface_GroupHeaderContainerFromItemContainerImpl` `:1158-1197`) land with grouping in
@@ -42,6 +44,7 @@ use uno_props::{DependencyObject, Value};
 use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::modern_collection_base_panel::{element_key, with_state};
 use crate::virtualization::modern_collection_base_panel_cache_manager as cache_manager;
+use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
 
 /// `xaml_controls::ElementType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -291,6 +294,58 @@ impl ContainerManager {
         } else {
             // Could be in the pinned elements.
             self.get_is_element_pinned(ty, element).unwrap_or(-1)
+        }
+    }
+
+    /// `IsItemConnected` (`:273-285`): a realized container in the valid range for `index`.
+    pub(crate) fn is_item_connected(&self, index: i32) -> bool {
+        let count = self.get_valid_container_count();
+        count > 0
+            && index >= self.get_item_index_from_valid_index(0)
+            && index <= self.get_item_index_from_valid_index(count - 1)
+            && self.get_container_at_item_index(index).is_some()
+    }
+
+    /// `UpdateDataIndexForFirstValidElement` (`:322-334`): an insertion or removal before the
+    /// valid block moves its data indices.
+    pub(crate) fn update_data_index_for_first_valid_element(&mut self, ty: ElementType, data_index: i32) {
+        let t = ty as usize;
+        let difference = data_index - self.indices_of_first_valid_element[t];
+        self.indices_of_first_valid_element[t] = data_index;
+        for value in self.element_indices_for_children[t].iter_mut() {
+            *value += difference;
+        }
+    }
+
+    /// `InsertSentinelElement` (`:427-438`): a sentinel inside (or at the edge of) the valid block.
+    pub(crate) fn insert_sentinel_element(&mut self, ty: ElementType, data_index: i32) {
+        let valid_index = self.get_valid_element_index_from_data_index(ty, data_index);
+        self.valid_elements[ty as usize].insert(valid_index.max(0) as usize, None);
+    }
+
+    /// `OnDataItemAdded` (`:1440-1482`): indices at or after the insertion move up by one.
+    pub(crate) fn on_data_item_added(&mut self, ty: ElementType, index: i32) {
+        let t = ty as usize;
+        // An insertion in front of the valid block moves its first index.
+        if self.get_valid_element_count(ty) > 0 && index <= self.indices_of_first_valid_element[t] {
+            self.indices_of_first_valid_element[t] += 1;
+        }
+        for element in self.element_indices_for_children[t].iter_mut() {
+            if index <= *element {
+                *element += 1;
+            }
+        }
+        // The focused container acts as pinned.
+        if ty == ElementType::ItemContainer
+            && let Some(focused) = self.focused_container.as_mut()
+            && focused.index >= index
+        {
+            focused.index += 1;
+        }
+        for pinned in self.pinned_elements[t].iter_mut() {
+            if pinned.index >= index {
+                pinned.index += 1;
+            }
         }
     }
 
@@ -660,6 +715,196 @@ pub(crate) fn reset_focused_container(panel: &Strong<DependencyObject>, remove_n
         && let Some(element) = previous.element.upgrade()
     {
         element_unpinned(panel, ElementType::ItemContainer, previous.index, &element, remove_non_generated_container);
+    }
+}
+
+/// `UnregisterPinnedElement` (`:1282-1325`): unpins the element at `index`, if any.
+pub(crate) fn unregister_pinned_element(panel: &Strong<DependencyObject>, ty: ElementType, index: i32) {
+    let removed = with_state(panel, |state| {
+        let pinned = &mut state.container_manager.pinned_elements[ty as usize];
+        let position = pinned.iter().position(|info| info.index == index)?;
+        pinned.remove(position).element.upgrade()
+    })
+    .flatten();
+    if let Some(removed) = removed {
+        element_unpinned(panel, ty, index, &removed, true);
+    }
+}
+
+/// `OnDataItemRemoved` (`:1484-1531`): the pinned or focused element of the removed item goes,
+/// and later pinned indices move down by one.
+pub(crate) fn on_data_item_removed(panel: &Strong<DependencyObject>, ty: ElementType, index: i32) {
+    unregister_pinned_element(panel, ty, index);
+    if ty == ElementType::ItemContainer {
+        let focused_index =
+            with_state(panel, |state| state.container_manager.focused_container.as_ref().map(|info| info.index))
+                .flatten();
+        match focused_index {
+            Some(focused) if focused > index => with_state(panel, |state| {
+                if let Some(info) = state.container_manager.focused_container.as_mut() {
+                    info.index -= 1;
+                }
+            })
+            .unwrap_or(()),
+            // Unregistering a pin does not reset focus: the focused container may be pinned
+            // for another reason.
+            Some(focused) if focused == index => reset_focused_container(panel, true),
+            _ => {}
+        }
+    }
+    with_state(panel, |state| {
+        for pinned in state.container_manager.pinned_elements[ty as usize].iter_mut() {
+            if pinned.index > index {
+                pinned.index -= 1;
+            }
+        }
+    });
+}
+
+/// `OnDataItemReplaced` (`:1533-1594`): `new_element` takes the replaced element's valid slot
+/// and child position; the old one leaves for the garbage section (a non-generated container
+/// leaves the tree).
+pub(crate) fn on_data_item_replaced(
+    panel: &Strong<DependencyObject>,
+    ty: ElementType,
+    index: i32,
+    new_element: &Strong<DependencyObject>,
+) {
+    let Some(children) = children(panel) else {
+        return;
+    };
+    let old = with_state(panel, |state| {
+        let cm = &mut state.container_manager;
+        let valid_index = cm.get_valid_element_index_from_data_index(ty, index);
+        if !cm.is_valid_element_index_within_bounds(ty, valid_index) {
+            return (None, cm.start_of_garbage_section());
+        }
+        let old = cm.valid_elements[ty as usize][valid_index as usize]
+            .as_ref()
+            .and_then(Weak::upgrade);
+        cm.valid_elements[ty as usize][valid_index as usize] = Some(new_element.downgrade());
+        let position = match cm.element_indices_for_children[ty as usize].binary_search(&index) {
+            Ok(position) | Err(position) => position,
+        };
+        (old, cm.start_of_visual_section(ty) + position as i32)
+    });
+    let Some((old, mut child_index)) = old else {
+        return;
+    };
+    if let Some(old) = &old {
+        let garbage = with_state(panel, |state| state.container_manager.start_of_garbage_section()).unwrap_or(0);
+        if ty == ElementType::ItemContainer && !is_generated(panel, old) {
+            // A container that is its own item leaves the children (the remove transition).
+            let _ = UIElementCollection::remove_at(&children, child_index as u32);
+        } else {
+            // `MoveInternal(childIndex, StartOfGarbageSection())`: the section still counts the old
+            // element, so it moves to the section's last slot; the new element's insertion
+            // below makes that the first garbage slot.
+            UIElementCollection::move_internal(&children, child_index as u32, (garbage - 1).max(0) as u32);
+        }
+        set_element_is_realized(panel, old, false);
+    } else {
+        child_index = with_state(panel, |state| state.container_manager.start_of_garbage_section()).unwrap_or(0);
+    }
+    match index_in_children(&children, new_element) {
+        None => {
+            let _ = UIElementCollection::insert_at(&children, child_index as u32, Value::Object(new_element.clone()));
+        }
+        Some(found) => UIElementCollection::move_internal(&children, found, child_index as u32),
+    }
+    set_element_is_realized(panel, new_element, true);
+}
+
+/// `Reset` (`:63-241`) without headers: indices are no longer trusted, but the links between
+/// containers and items are. Each pinned (and the focused) container whose item is still in
+/// the collection is regenerated at the item's new index; the others are unpinned and recycled.
+pub(crate) fn reset(panel: &Strong<DependencyObject>) {
+    // The focused container is set aside so it does not count as pinned meanwhile.
+    let mut focused =
+        with_state(panel, |state| state.container_manager.focused_container.take()).flatten();
+    let pinned: Vec<PinnedElementInfo> = with_state(panel, |state| {
+        std::mem::take(&mut state.container_manager.pinned_elements[ElementType::ItemContainer as usize])
+    })
+    .unwrap_or_default();
+    let mut kept = Vec::new();
+    for info in pinned {
+        let Some(old_container) = info.element.upgrade() else {
+            continue;
+        };
+        let is_pinned_container_also_focused =
+            focused.as_ref().is_some_and(|f| f.element.upgrade().is_some_and(|e| e.ptr_eq(&old_container)));
+        if is_pinned_container_also_focused {
+            // Avoid a double reset of this container.
+            focused = None;
+        }
+        let item = interface_data_item_from_element(panel, &old_container);
+        match cache_manager::get_index(panel, &item) {
+            Some(new_item_index) => {
+                // Recycling does not work while pinned: it is out of the list here.
+                iicg2::recycle_container(panel, &old_container);
+                let Some(new_container) = iicg2::generate_container_at_index(panel, new_item_index) else {
+                    continue;
+                };
+                if !new_container.ptr_eq(&old_container) {
+                    // Items are measured in the tree, though not in the valid part.
+                    place_in_garbage_region_if_not_in_children(panel, &new_container);
+                }
+                iicg2::prepare_container_via_items_host(panel, new_item_index, &new_container);
+                let info = PinnedElementInfo {
+                    element: new_container.downgrade(),
+                    index: new_item_index,
+                };
+                if is_pinned_container_also_focused {
+                    with_state(panel, |state| state.container_manager.focused_container = Some(info.clone()));
+                }
+                kept.push(info);
+            }
+            None => {
+                // Not in the new collection.
+                element_unpinned(panel, ElementType::ItemContainer, info.index, &old_container, true);
+                iicg2::recycle_container(panel, &old_container);
+            }
+        }
+    }
+    with_state(panel, |state| {
+        let pinned = &mut state.container_manager.pinned_elements[ElementType::ItemContainer as usize];
+        kept.append(pinned);
+        *pinned = kept;
+    });
+
+    // The focused container acts as pinned without being in the pinned list.
+    let Some(focused) = focused else {
+        return;
+    };
+    let Some(container) = focused.element.upgrade() else {
+        return;
+    };
+    let item = interface_data_item_from_element(panel, &container);
+    match cache_manager::get_index(panel, &item) {
+        Some(new_item_index) => {
+            let mut info = focused.clone();
+            info.index = new_item_index;
+            let also_pinned = with_state(panel, |state| {
+                state
+                    .container_manager
+                    .get_is_element_pinned(ElementType::ItemContainer, &container)
+                    .is_some()
+            })
+            .unwrap_or(false);
+            if !also_pinned {
+                iicg2::recycle_linked_container(panel, &container);
+                if let Some(new_container) = iicg2::generate_container_at_index(panel, new_item_index) {
+                    if !new_container.ptr_eq(&container) {
+                        place_in_garbage_region_if_not_in_children(panel, &new_container);
+                        info.element = new_container.downgrade();
+                    }
+                    iicg2::prepare_container_via_items_host(panel, new_item_index, &new_container);
+                }
+            }
+            with_state(panel, |state| state.container_manager.focused_container = Some(info));
+        }
+        // Not in the new collection.
+        None => iicg2::recycle_linked_container(panel, &container),
     }
 }
 

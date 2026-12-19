@@ -644,3 +644,330 @@ fn focused_container_survives_scrolling_out_until_focus_leaves() {
     let reused = ItemsControl::index_from_container(&control, &focused);
     assert!(reused == -1 || (59..=70).contains(&reused), "recycled: unlinked or showing a new item");
 }
+
+// --- Collection changes while virtualized and viewport maintenance (07-27 Task 2) ---------
+
+/// Every realized container shows the item at its index and stacks at `index x 30`.
+fn assert_realized_consistent(control: &DependencyObject, panel: &DependencyObject, context: &str) {
+    let items = ItemsControl::items(control);
+    for index in realized_indices(control, panel) {
+        let container = ItemsControl::container_from_index(control, index as u32).expect("realized");
+        assert_eq!(
+            ContentPresenter::content(&container),
+            ItemCollection::get_at(&items, index as u32).expect("item"),
+            "{context}: container {index} shows item {index}"
+        );
+        assert_eq!(ItemsControl::index_from_container(control, &container), index, "{context}");
+        assert_eq!(
+            UIElement::layout_slot(&container).map(|slot| slot.y),
+            Some(index as f32 * 30.0),
+            "{context}: container {index} stacks at {index} x 30"
+        );
+    }
+}
+
+/// A `CacheLength` 0 panel of 1,000 items with `ItemsUpdatingScrollMode` = `mode`, scrolled to
+/// `offset`.
+fn scrolled_panel(
+    mode: i64,
+    offset: f64,
+) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let panel = ItemsStackPanel::create();
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    set(&panel, PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, Value::Enum(mode));
+    let control = items_control(1000, &panel);
+    let sv = scroll_viewer(200.0, 300.0, &control);
+    let root = load(&sv);
+    if offset > 0.0 {
+        ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("ChangeView");
+        settle(&root);
+    }
+    (root, sv, control, panel)
+}
+
+/// `KeepItemsInView` (the default): five items inserted before the realized range push the
+/// content down, and the viewport follows the first visible item (`BeginTrackingOnCollectionChange`
+/// -> `ApplyTrackedElementShift` -> `EndTrackingFirstVisibleElement`, ViewportManagement at
+/// 14364e6c): "item 20" stays at the top, now at index 25 and offset 750.
+#[test]
+fn insert_before_the_realized_range_keeps_items_in_view() {
+    let (root, sv, control, panel) = scrolled_panel(0, 600.0);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 20);
+    let items = ItemsControl::items(&control);
+    for n in 0..5 {
+        ItemCollection::insert_at(&items, 0, text(&format!("new {n}"))).expect("insert");
+    }
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 750.0, "the viewport followed the content");
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 25);
+    let top = ItemsControl::container_from_index(&control, 25).expect("realized");
+    assert_eq!(ContentPresenter::content(&top), text("item 20"), "the same item stays at the top");
+    assert_realized_consistent(&control, &panel, "after the inserts");
+}
+
+/// `KeepScrollOffset`: nothing is tracked, so the offset stays and the inserted items move the
+/// content under the viewport.
+#[test]
+fn insert_before_the_realized_range_keeps_the_scroll_offset() {
+    let (root, sv, control, panel) = scrolled_panel(1, 600.0);
+    let items = ItemsControl::items(&control);
+    for n in 0..5 {
+        ItemCollection::insert_at(&items, 0, text(&format!("new {n}"))).expect("insert");
+    }
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 600.0);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 20);
+    let top = ItemsControl::container_from_index(&control, 20).expect("realized");
+    assert_eq!(ContentPresenter::content(&top), text("item 15"), "the content moved under the viewport");
+    assert_realized_consistent(&control, &panel, "after the inserts");
+}
+
+/// Removing items before the realized range with `KeepItemsInView`: the viewport moves up with
+/// the first visible item ("item 20", now index 15 at 450).
+#[test]
+fn remove_before_the_realized_range_keeps_items_in_view() {
+    let (root, sv, control, panel) = scrolled_panel(0, 600.0);
+    let items = ItemsControl::items(&control);
+    for _ in 0..5 {
+        ItemCollection::remove_at(&items, 0).expect("remove");
+    }
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 450.0);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 15);
+    let top = ItemsControl::container_from_index(&control, 15).expect("realized");
+    assert_eq!(ContentPresenter::content(&top), text("item 20"));
+    assert_realized_consistent(&control, &panel, "after the removals");
+}
+
+/// Inserting and removing inside the realized range at the top of the list
+/// (`InsertSentinelContainer`, `RemoveFromValidContainers(isForItemRemoval)`,
+/// `FinishUnlinkingContainer`): the new item gets a container where the sentinel was, later
+/// containers keep their items under new indices, and a removed item's container is recycled.
+#[test]
+fn insert_and_remove_inside_the_realized_range_shift_the_containers() {
+    let (root, _sv, control, panel) = scrolled_panel(0, 0.0);
+    let items = ItemsControl::items(&control);
+    let item_3 = ItemsControl::container_from_index(&control, 3).expect("item 3");
+
+    ItemCollection::insert_at(&items, 3, text("inserted")).expect("insert");
+    settle(&root);
+    let inserted = ItemsControl::container_from_index(&control, 3).expect("inserted realized");
+    assert_eq!(ContentPresenter::content(&inserted), text("inserted"));
+    let moved = ItemsControl::container_from_index(&control, 4).expect("item 3 moved");
+    assert!(moved.ptr_eq(&item_3), "item 3 keeps its container at index 4");
+    assert_realized_consistent(&control, &panel, "after the insert");
+    // `Generate` keeps measuring existing containers past the window (only new ones are checked
+    // against it): old item 10, now at index 11 (330 px), stays realized until recycling needs it.
+    assert_eq!(realized_indices(&control, &panel), (0..=11).collect::<Vec<_>>());
+
+    let removed = ItemsControl::container_from_index(&control, 5).expect("item 4");
+    ItemCollection::remove_at(&items, 5).expect("remove");
+    settle(&root);
+    assert_ne!(ItemsControl::index_from_container(&control, &removed), 5);
+    assert_eq!(ContentPresenter::content(&ItemsControl::container_from_index(&control, 5).expect("5")), text("item 5"));
+    assert_realized_consistent(&control, &panel, "after the removal");
+    assert_eq!(realized_indices(&control, &panel), (0..=10).collect::<Vec<_>>());
+    assert_eq!(children_count(&panel), 11 + ModernCollectionBasePanel::recycle_queue_length(&panel) as u32);
+}
+
+/// Changes after the realized range only change the extent.
+#[test]
+fn changes_after_the_realized_range_only_change_the_extent() {
+    let (root, sv, control, panel) = scrolled_panel(0, 0.0);
+    let before: Vec<_> = (0..=10)
+        .map(|index| ItemsControl::container_from_index(&control, index).expect("realized"))
+        .collect();
+    let items = ItemsControl::items(&control);
+    ItemCollection::insert_at(&items, 500, text("far")).expect("insert");
+    ItemCollection::remove_at(&items, 900).expect("remove");
+    ItemCollection::append(&items, text("last"));
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+    for (index, container) in before.iter().enumerate() {
+        let now = ItemsControl::container_from_index(&control, index as u32).expect("realized");
+        assert!(now.ptr_eq(container), "container {index} untouched");
+    }
+    assert_eq!(UIElement::desired_size(&panel).height, 1001.0 * 30.0);
+    assert_realized_consistent(&control, &panel, "after far changes");
+}
+
+/// Replacing a realized item (`OnDataElementReplaced`): a container for the new item takes the
+/// old one's slot and bounds; the old container is recycled.
+#[test]
+fn replacing_a_realized_item_regenerates_its_container() {
+    let (root, _sv, control, panel) = scrolled_panel(0, 0.0);
+    let old = ItemsControl::container_from_index(&control, 2).expect("item 2");
+    let neighbour = ItemsControl::container_from_index(&control, 1).expect("item 1");
+    ItemCollection::set_at(&ItemsControl::items(&control), 2, text("replaced")).expect("replace");
+    settle(&root);
+    let new = ItemsControl::container_from_index(&control, 2).expect("realized");
+    assert!(!new.ptr_eq(&old), "a new container, not new content");
+    assert_eq!(ContentPresenter::content(&new), text("replaced"));
+    assert_eq!(ItemsControl::item_from_container(&control, &new), text("replaced"));
+    assert_eq!(ItemsControl::container_from_item(&control, &text("replaced")).map(|c| c.ptr_eq(&new)), Some(true));
+    assert!(ItemsControl::container_from_index(&control, 1).is_some_and(|c| c.ptr_eq(&neighbour)));
+    assert_eq!(ItemsControl::index_from_container(&control, &old), -1, "the old container is unlinked");
+    assert_realized_consistent(&control, &panel, "after the replace");
+}
+
+/// A reset (`OnCollectionReset`): the first visible container's item is looked up in the new
+/// collection and scrolled back to the top of the viewport (`ScrollItemIntoView` Leading with
+/// the old offset); when it is gone, the ScrollViewer goes back to the start.
+#[test]
+fn reset_keeps_the_first_visible_item_in_view() {
+    let (root, sv, control, panel) = scrolled_panel(0, 615.0);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 20, "item 20 is half visible");
+    let items = ItemsControl::items(&control);
+    let mut new_items: Vec<Value> = (0..10).map(|n| text(&format!("front {n}"))).collect();
+    new_items.extend((0..1000).map(|n| text(&format!("item {n}"))));
+    ItemCollection::replace_all(&items, new_items);
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 915.0, "item 20 is at index 30, 15 px above the top");
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 30);
+    assert_realized_consistent(&control, &panel, "after the reset");
+
+    ItemCollection::replace_all(&items, (0..1000).map(|n| text(&format!("other {n}"))).collect());
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0, "the first visible item is gone");
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 0);
+    assert_realized_consistent(&control, &panel, "after the second reset");
+}
+
+/// `KeepLastItemInView`: the first layout scrolls the last item into view
+/// (`BeginTrackingOnRefresh`), and at the end of the list appended items keep the viewport on
+/// the last item (`TrackLastElement`'s shift command).
+#[test]
+fn keep_last_item_in_view_follows_appended_items() {
+    let (root, sv, control, panel) = scrolled_panel(2, 0.0);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 30_000.0 - 300.0, "starts at the end");
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 999);
+
+    let items = ItemsControl::items(&control);
+    for n in 0..3 {
+        ItemCollection::append(&items, text(&format!("appended {n}")));
+    }
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 30_090.0 - 300.0);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 1002);
+    let last = ItemsControl::container_from_index(&control, 1002).expect("realized");
+    assert_eq!(ContentPresenter::content(&last), text("appended 2"));
+    assert_realized_consistent(&control, &panel, "after the appends");
+}
+
+thread_local! {
+    static MCBP_REENTRANT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn mcbp_reentrant_prepare(
+    control: &Strong<DependencyObject>,
+    container: &Strong<DependencyObject>,
+    item: &Value,
+) {
+    ItemsControl::prepare_container_for_item_override_default(control, container, item);
+    if *item == text("replaced") && !MCBP_REENTRANT.with(std::cell::Cell::get) {
+        MCBP_REENTRANT.with(|flag| flag.set(true));
+        ItemCollection::insert_at(&ItemsControl::items(control), 0, text("added during prepare")).expect("insert");
+    }
+}
+
+static MCBP_REENTRANT_OVERRIDES: uno_element::ItemsControlOverrides = uno_element::ItemsControlOverrides {
+    prepare_container_for_item_override: Some(mcbp_reentrant_prepare),
+    ..uno_element::ItemsControlOverrides::NONE
+};
+
+static MCBP_REENTRANT_VTABLE: uno_props::ClassVTable = uno_props::ClassVTable {
+    type_index: TypeIndex(uno_meta::tables::TYPE_ITEMSCONTROL),
+    base: Some(ItemsControl::class_vtable()),
+    overrides: Some(&MCBP_REENTRANT_OVERRIDES),
+    ..uno_props::ClassVTable::EMPTY
+};
+
+/// T-07-33: an item inserted from `PrepareContainerForItemOverride` while the panel handles a
+/// replacement (`OnDataElementReplaced` prepares the new container) is queued and applied after
+/// it, instead of WinUI's fail-fast; the containers end up consistent.
+#[test]
+fn a_change_raised_while_handling_a_change_is_queued() {
+    MCBP_REENTRANT.with(|flag| flag.set(false));
+    let panel = ItemsStackPanel::create();
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = ItemsControl::create_derived(TypeIndex(uno_meta::tables::TYPE_ITEMSCONTROL), &MCBP_REENTRANT_VTABLE);
+    let items = ItemsControl::items(&control);
+    for index in 0..100 {
+        ItemCollection::append(&items, text(&format!("item {index}")));
+    }
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(item_template))))
+        .expect("ItemTemplate");
+    ItemsControl::set_items_panel(
+        &control,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::with_context(the_prepared, Rc::new(panel.clone())))),
+    )
+    .expect("ItemsPanel");
+    let sv = scroll_viewer(200.0, 300.0, &control);
+    let root = load(&sv);
+
+    ItemCollection::set_at(&items, 2, text("replaced")).expect("replace");
+    settle(&root);
+    assert!(MCBP_REENTRANT.with(std::cell::Cell::get), "the prepare override inserted an item");
+    assert_eq!(ItemCollection::size(&items), 101);
+    let replaced = ItemsControl::container_from_index(&control, 3).expect("realized");
+    assert_eq!(ContentPresenter::content(&replaced), text("replaced"), "the queued insert shifted it");
+    assert_realized_consistent(&control, &panel, "after the queued insert");
+}
+
+/// Switching `Orientation` keeps the first visible item in view
+/// (`CacheFirstVisibleElementBeforeOrientationChange` -> `BeginTrackingOnOrientationChange`,
+/// which estimates the item's place along the new axis and puts the window's start on it).
+#[test]
+fn orientation_change_keeps_the_first_visible_item() {
+    let panel = ItemsStackPanel::create();
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = items_control(1000, &panel);
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+        .expect("ItemTemplate");
+    let sv = scroll_viewer(200.0, 300.0, &control);
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1)); // Auto
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1)); // Enabled
+    let root = load(&sv);
+    ScrollViewer::change_view_with_animation(&sv, None, Some(600.0), None, true).expect("ChangeView");
+    settle(&root);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 20);
+
+    set(&panel, PROP_ITEMSSTACKPANEL_ORIENTATION, Value::Enum(1));
+    settle(&root);
+    // The window's start lands on item 20's estimated column. Positions along the new axis are
+    // estimates (WinUI does not preserve the offset into the element), so they need not be
+    // whole pixels: the arranged slot is layout-rounded, the offset is not.
+    let first = ItemsControl::container_from_index(&control, 20).expect("item 20 realized");
+    let slot = UIElement::layout_slot(&first).expect("arranged");
+    assert!(
+        (ScrollViewer::horizontal_offset(&sv) - f64::from(slot.x)).abs() < 1.0,
+        "the viewport starts on item 20 (offset {}, slot {})",
+        ScrollViewer::horizontal_offset(&sv),
+        slot.x
+    );
+    assert_eq!(slot.y, 0.0);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+    assert!(slot.x > 300.0, "not reset to the start");
+}
+
+/// `KeepItemsInView` with the first visible item itself removed: `ElectNewTrackedElement` tracks
+/// the next item (30 px below the viewport's top), whose offset to the viewport is kept, so the
+/// items after the removed one stay where they were on screen and item 19 comes down into the
+/// freed slot at the top (offset 570).
+#[test]
+fn removing_the_first_visible_item_tracks_the_next_one() {
+    let (root, sv, control, panel) = scrolled_panel(0, 600.0);
+    let item_21 = ItemsControl::container_from_index(&control, 21).expect("item 21");
+    ItemCollection::remove_at(&ItemsControl::items(&control), 20).expect("remove");
+    settle(&root);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 570.0);
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 19);
+    let tracked = ItemsControl::container_from_index(&control, 20).expect("realized");
+    assert!(tracked.ptr_eq(&item_21), "item 21 kept its container");
+    assert_eq!(
+        UIElement::layout_slot(&tracked).map(|slot| f64::from(slot.y) - ScrollViewer::vertical_offset(&sv)),
+        Some(30.0),
+        "item 21 stays 30 px below the top"
+    );
+    assert_realized_consistent(&control, &panel, "after removing the tracked item");
+}

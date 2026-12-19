@@ -35,9 +35,7 @@
 //! `ReevaluateGroupHeaderStrategy`, the header branches of `Generate`, sticky headers,
 //! `EstimateFloatingHeaderLocation`) lands with ListView grouping in 08-04 (see
 //! `tracking/deviations/07-26-mcbp-listview-only-files.md`), with `EnsureRecycleHeaderCandidate`
-//! (`:1868-1944`); viewport tracking (`ApplyTrackedElementShift`, `TrackLastElement`,
-//! `BeginTrackingOnMeasureChange`) and the collection-change paths land with 07-27's Task 2;
-//! `SynchronousScrollByPage`, the lookup queries
+//! (`:1868-1944`); `SynchronousScrollByPage`, the lookup queries
 //! (`GetLastVisibleContainer`, `GetClosestElementInfo`, `GetInsertionIndex`, `:2656-3431`),
 //! snap points, transitions (`IsIgnoringTransitions`, `SetIsEntering`), the panning-direction
 //! tick and `VisibleIndicesUpdated` need ListViewBase, the layout tick and transition plumbing
@@ -53,7 +51,12 @@
 //! `EnsureRecycleContainerCandidate`, `VerifyStoredFocusedContainer` in `RunVirtualization`
 //! (`:575`) and `PrunePinnedContainers`'s `CanRecycleContainer` check. The cache manager's
 //! lookups moved to `modern_collection_base_panel_cache_manager.rs` and the
-//! `IItemContainerMapping` entry points to `modern_collection_base_panel_iicm.rs`.
+//! `IItemContainerMapping` entry points to `modern_collection_base_panel_iicm.rs`. Viewport
+//! tracking (`modern_collection_base_panel_viewport_management.rs`) drives `RunGenerate` from the
+//! tracked element (`:806-835`), `Generate`'s window to fill and its size-change tracking
+//! (`:1037-1047`, `:1336-1356`), `RunVirtualization`'s `TrackLastElement` (`:601`) and
+//! `ArrangeOverride`'s `EndTrackingFirstVisibleElement` (`:2065`). `m_refreshPendingLayout` stays
+//! set until a pass has a viewport (the effective viewport arrives after the first arrange).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -62,7 +65,7 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_props::events::HandlerToken;
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
 use uno_types::{PointF, RectF, SizeF, Thickness};
 
 use crate::items_control::ItemsControl;
@@ -84,6 +87,7 @@ use crate::virtualization::modern_collection_base_panel_container_mapper::{
     self as container_mapper, ContainerManager, ElementType,
 };
 use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
+use crate::virtualization::modern_collection_base_panel_viewport_management::{self as viewport_management, ViewportBehavior};
 use crate::virtualization::modern_collection_base_panel_window_management::{
     self as window_management, WindowState,
 };
@@ -91,7 +95,7 @@ use crate::virtualization::modern_collection_base_panel_window_management::{
 /// `WindowsDefaultCacheLength` (`:28`): total cache, not per side.
 pub const WINDOWS_DEFAULT_CACHE_LENGTH: f64 = 4.0;
 /// `EdgeOverlayDisambiguationDelta` (`:39`).
-const EDGE_OVERLAY_DISAMBIGUATION_DELTA: f32 = 0.01;
+pub(crate) const EDGE_OVERLAY_DISAMBIGUATION_DELTA: f32 = 0.01;
 /// `GetOffScreenPosition` (`.h:2225`).
 const OFF_SCREEN_POSITION: PointF = PointF {
     x: -15000.0,
@@ -206,6 +210,21 @@ pub(crate) struct McbpState {
     /// `AreStickyGroupHeadersEnabledBase` (consumed by grouping's
     /// `ReevaluateGroupHeaderStrategy`, 08-04).
     pub(crate) are_sticky_group_headers_enabled: bool,
+    /// `m_viewportBehavior`.
+    pub(crate) viewport_behavior: ViewportBehavior,
+    /// `m_tpFirstVisibleElementBeforeOrientationChange` and its index.
+    pub(crate) first_visible_element_before_orientation_change: Option<(i32, Weak<DependencyObject>)>,
+    /// `m_refreshPendingLayout`: true until the first virtualization pass with a viewport.
+    pub(crate) refresh_pending_layout: bool,
+    /// `m_inCollectionChange`.
+    pub(crate) in_collection_change: bool,
+    /// Collection changes raised while one is being processed (a callout into the app during
+    /// generation or preparation), applied in order once it finishes. WinUI fails fast instead.
+    /// Each entry is `(is_changed, change, index)`: `NotifyOfItemsChanged` or
+    /// `NotifyOfItemsChanging`.
+    pub(crate) pending_collection_changes: std::collections::VecDeque<(bool, CollectionChange, i32)>,
+    /// `m_containerManager.m_isScrollIntoViewPending`.
+    pub(crate) is_scroll_into_view_pending: bool,
 }
 
 thread_local! {
@@ -281,6 +300,12 @@ pub(crate) fn create_modern_collection_base_panel(
             index_properties,
             items_updating_scroll_mode: 0,
             are_sticky_group_headers_enabled: true,
+            viewport_behavior: ViewportBehavior::new(),
+            first_visible_element_before_orientation_change: None,
+            refresh_pending_layout: true,
+            in_collection_change: false,
+            pending_collection_changes: std::collections::VecDeque::new(),
+            is_scroll_into_view_pending: false,
         },
     );
     object
@@ -472,7 +497,7 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
     if !window_management::is_attached(panel) {
         window_management::attach_panel_components(panel);
     } else if !with_state(panel, |state| state.window_state.valid_window_calculation).unwrap_or(false) {
-        window_management::prime_visible_window(panel);
+        window_management::prime_visible_window(panel, false);
         window_management::set_realization_window_from_visible_window(panel, false);
     }
 
@@ -485,7 +510,16 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
     // Estimates are going to be wrong: shift the elements (and window) back so item 0 sits
     // at the start.
     window_management::correct_for_estimation_errors(panel, true);
+    // KeepLastItemInView at the very end: shift to the (possibly new) last element.
+    viewport_management::track_last_element(panel);
     measure_elements_in_garbage_section(panel);
+    // The first pass has no viewport yet (the effective viewport arrives after the first
+    // arrange); the refresh is pending until a pass lays out against one.
+    with_state(panel, |state| {
+        if state.window_state.valid_window_calculation {
+            state.refresh_pending_layout = false;
+        }
+    });
 }
 
 /// `MeasureElementsInGarbageSection` (`:612-676`): measured now so arrange does not measure.
@@ -629,6 +663,28 @@ fn run_generate(panel: &Strong<DependencyObject>) {
     }
     with_state(panel, |state| state.strategy.begin_measure());
 
+    let tracking = with_state(panel, |state| state.viewport_behavior).filter(|behavior| behavior.is_tracking);
+    if let Some(behavior) = tracking {
+        // Every element shifts under the realization window that accounts for the viewport
+        // shift, and generation starts from the tracked element, relative to itself.
+        viewport_management::apply_tracked_element_shift(panel);
+        let mut iterator = CollectionIterator::new(total_item_count(panel), behavior.index);
+        let mut reference = LayoutReference {
+            relative_location: ReferenceIdentity::Myself,
+            reference_bounds: behavior.element_bounds,
+            ..LayoutReference::default()
+        };
+        generate(panel, iterator, reference, true);
+        // Backward off the same point: the tracked element is visible, so not recycled.
+        iterator = CollectionIterator::new(total_item_count(panel), behavior.index);
+        if iterator.move_previous() {
+            reference.relative_location = ReferenceIdentity::AfterMe;
+            generate(panel, iterator, reference, false);
+        }
+        with_state(panel, |state| state.strategy.end_measure());
+        return;
+    }
+
     if let Some((reference, iterator)) = get_generation_anchor_information(panel) {
         let reference = LayoutReference {
             relative_location: ReferenceIdentity::Myself,
@@ -702,7 +758,10 @@ fn generate(
     if total == 0 || !valid {
         return;
     }
-    let window_to_fill = with_state(panel, |state| state.window_state.get_realization_window()).unwrap_or_default();
+    // Tracking starts during this pass (a size change) or before it: the window to fill is
+    // where the viewport is going (`EndTrackingFirstVisibleElement`).
+    let were_tracking_before = with_state(panel, |state| state.viewport_behavior.is_tracking).unwrap_or(false);
+    let mut window_to_fill = viewport_management::window_to_fill(panel);
     let reference_direction = if go_forward {
         ReferenceIdentity::BeforeMe
     } else {
@@ -731,6 +790,7 @@ fn generate(
                 state.strategy.get_element_measure_size(item_index, window_to_fill)
             })
             .unwrap_or_default();
+            let old_bounds = current.as_ref().map(|container| get_bounds_from_element(panel, container));
             let container = match current {
                 Some(container) => container,
                 None => {
@@ -770,6 +830,25 @@ fn generate(
                     .get_element_bounds(item_index, desired, reference, window_to_fill)
             })
             .unwrap_or_default();
+            // Elements changing size start tracking the first visible element.
+            if let Some(old_bounds) = old_bounds
+                && (!are_close(bounds.width, old_bounds.width) || !are_close(bounds.height, old_bounds.height))
+            {
+                viewport_management::begin_tracking_on_measure_change(panel, item_index);
+            }
+            // Tracking started for this very element: its new bounds move the window to fill.
+            let tracks_this = with_state(panel, |state| {
+                let behavior = &mut state.viewport_behavior;
+                let tracks_this = behavior.is_tracking && !were_tracking_before && behavior.index == item_index;
+                if tracks_this {
+                    behavior.element_bounds = bounds;
+                }
+                tracks_this
+            })
+            .unwrap_or(false);
+            if tracks_this {
+                window_to_fill = viewport_management::get_realization_window_after_viewport_shift(panel);
+            }
             set_bounds_for_element(panel, &container, bounds);
             reference = LayoutReference {
                 reference_is_header: false,
@@ -804,7 +883,7 @@ const VALID_CONTAINERS_BEFORE_FALLBACK: i32 = 30;
 /// get pinned), are skipped but leave the valid range. The focused container is skipped too:
 /// it moves to the focused slot (out of the valid range, not recycled) only when a container
 /// past it is recycled.
-fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i32, from_front: bool) {
+pub(crate) fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i32, from_front: bool) {
     let last_valid_container_index =
         with_state(panel, |state| state.container_manager.get_valid_container_count() - 1).unwrap_or(-1);
     if iicg2::find_recycling_candidate(panel, index) || last_valid_container_index < 0 {
@@ -820,7 +899,7 @@ fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i
     let mut current_position = 0;
     let mut found_position = None;
     let mut disjoint = true;
-    let window = with_state(panel, |state| state.window_state.get_realization_window()).unwrap_or_default();
+    let window = viewport_management::window_to_fill(panel);
     while disjoint && found_position.is_none() && current_position < VALID_CONTAINERS_BEFORE_FALLBACK {
         let Some(candidate) = with_state(panel, |state| {
             let cm = &state.container_manager;
@@ -955,8 +1034,19 @@ fn get_generation_anchor_information(panel: &DependencyObject) -> Option<(Layout
     ))
 }
 
+/// `DoubleUtil::AreClose` on `f32` bounds.
+fn are_close(a: f32, b: f32) -> bool {
+    if a == b {
+        return true;
+    }
+    let (a, b) = (f64::from(a), f64::from(b));
+    let eps = (a.abs() + b.abs() + 10.0) * f64::EPSILON;
+    let delta = a - b;
+    -eps < delta && eps > delta
+}
+
 /// `RectUtil::AreDisjoint`.
-fn are_disjoint(rect: RectF, rect2: RectF) -> bool {
+pub(crate) fn are_disjoint(rect: RectF, rect2: RectF) -> bool {
     let do_intersect = !(rect.width < 0.0 || rect2.width < 0.0)
         && rect2.x <= rect.x + rect.width
         && rect2.x + rect2.width >= rect.x
@@ -978,8 +1068,10 @@ pub(crate) fn mcbp_arrange(element: &DependencyObject, final_rect: RectF) -> Siz
         return final_size;
     }
 
-    window_management::prime_visible_window(&panel);
+    // No ViewChanging/ViewChanged has come in yet: get a window ourselves.
+    window_management::prime_visible_window(&panel, true);
     window_management::set_realization_window_from_visible_window(&panel, false);
+    viewport_management::end_tracking_first_visible_element(&panel);
 
     // Avoid ambiguity due to edge overlay between elements; ignore the non-virtualizing axis.
     let orientation = direction(&panel);
@@ -1020,11 +1112,20 @@ pub(crate) fn mcbp_arrange(element: &DependencyObject, final_rect: RectF) -> Siz
     })
     .flatten();
     // A coerced window goes to the ScrollViewer; when it lands where we asked, its
-    // EffectiveViewportChanged does not invalidate measure. Clear it once issued.
-    if let Some(coerced) = coerced
-        && window_management::set_scroll_viewer_offsets_to(&panel, coerced)
-    {
-        with_state(&panel, |state| state.window_state.clear_coerced_window());
+    // EffectiveViewportChanged does not invalidate measure. Clear it once done; a ScrollViewer
+    // whose extent lags this pass's measure is asked again once, after the next dispatcher
+    // turn's layout.
+    if let Some(coerced) = coerced {
+        let done = window_management::set_scroll_viewer_offsets_to(&panel, coerced);
+        let retry = !done && with_state(&panel, |state| !state.window_state.coerced_window_retried).unwrap_or(false);
+        if retry {
+            window_management::retry_coerced_window_after_layout(&panel);
+        } else {
+            with_state(&panel, |state| {
+                state.window_state.clear_coerced_window();
+                state.window_state.coerced_window_retried = false;
+            });
+        }
     }
 
     // Our desired size is the estimated extent; stretch takes more when given.
