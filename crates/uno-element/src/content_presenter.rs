@@ -467,7 +467,7 @@ fn vertical_content_alignment(element: &DependencyObject) -> i64 {
 }
 
 /// `CContentPresenter::MeasureOverride` (`ContentPresenter.cpp:831-865`).
-fn content_presenter_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+pub(crate) fn content_presenter_measure(element: &DependencyObject, available: SizeF) -> SizeF {
     let combined = helper_get_combined_thickness(element);
     let Some(child) = hosted_child(element) else {
         return combined;
@@ -485,7 +485,7 @@ fn content_presenter_measure(element: &DependencyObject, available: SizeF) -> Si
 }
 
 /// `CContentPresenter::ArrangeOverride` (`ContentPresenter.cpp:867-925`).
-fn content_presenter_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+pub(crate) fn content_presenter_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
     if let Some(child) = hosted_child(element) {
         let inner = helper_get_inner_rect(
             element,

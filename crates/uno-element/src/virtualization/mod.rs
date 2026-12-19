@@ -22,9 +22,11 @@ pub mod modern_collection_base_panel_layout_data_info_provider;
 pub mod modern_collection_base_panel_snap_points;
 pub mod modern_collection_base_panel_viewport_management;
 pub mod modern_collection_base_panel_window_management;
+pub mod oriented_virtualizing_panel;
 pub mod stacking_layout_strategy;
 pub mod stacking_layout_strategy_impl;
 pub mod virtualizing_panel;
+pub mod virtualizing_stack_panel;
 pub mod wrapping_layout_strategy;
 pub mod wrapping_layout_strategy_impl;
 
@@ -33,14 +35,18 @@ use uno_props::ClassVTable;
 use self::item_container_generator::ItemContainerGenerator;
 use self::items_stack_panel::ItemsStackPanel;
 use self::items_wrap_grid::ItemsWrapGrid;
+use self::oriented_virtualizing_panel::OrientedVirtualizingPanel;
 use self::virtualizing_panel::VirtualizingPanel;
+use self::virtualizing_stack_panel::VirtualizingStackPanel;
 
 /// Every class vtable owned by the virtualization family, sorted by `TypeIndex` for binary search.
-static VTABLES: [&ClassVTable; 4] = [
-    ItemContainerGenerator::class_vtable(), // 320 TYPE_ITEMCONTAINERGENERATOR
-    ItemsStackPanel::class_vtable(),        // 323 TYPE_ITEMSSTACKPANEL
-    ItemsWrapGrid::class_vtable(),          // 325 TYPE_ITEMSWRAPGRID
-    VirtualizingPanel::class_vtable(),      // 473 TYPE_VIRTUALIZINGPANEL
+static VTABLES: [&ClassVTable; 6] = [
+    ItemContainerGenerator::class_vtable(),     // 320 TYPE_ITEMCONTAINERGENERATOR
+    ItemsStackPanel::class_vtable(),            // 323 TYPE_ITEMSSTACKPANEL
+    ItemsWrapGrid::class_vtable(),              // 325 TYPE_ITEMSWRAPGRID
+    OrientedVirtualizingPanel::class_vtable(),  // 390 TYPE_ORIENTEDVIRTUALIZINGPANEL
+    VirtualizingPanel::class_vtable(),          // 473 TYPE_VIRTUALIZINGPANEL
+    VirtualizingStackPanel::class_vtable(),     // 474 TYPE_VIRTUALIZINGSTACKPANEL
 ];
 
 pub fn vtables() -> &'static [&'static ClassVTable] {

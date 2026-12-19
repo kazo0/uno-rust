@@ -532,8 +532,34 @@ fn round4(value: f64) -> f64 {
 /// offsets changed and a listener exists (WinUI `InvalidateScrollInfo`,
 /// ScrollViewer_Partial.cpp:5324-5345).
 pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF) {
-    let viewport = presenter(scroll_viewer).map(|p| UIElement::render_size(&p)).unwrap_or(own_size);
-    let (viewport_width, viewport_height) = (f64::from(viewport.width), f64::from(viewport.height));
+    // An `OrientedVirtualizingPanel` `IScrollInfo` provider answers the extent, viewport and
+    // offsets in logical units (WinUI `ScrollViewer::UpdateDimensionProperties` reads them from
+    // `get_ScrollInfo`).
+    let provider = presenter(scroll_viewer).and_then(|p| crate::scroll_content_presenter::scroll_info_provider(&p));
+    let (viewport_width, viewport_height, extent_width, extent_height) = if let Some(provider) = &provider {
+        use crate::virtualization::oriented_virtualizing_panel as ovp;
+        (
+            ovp::viewport_width(provider),
+            ovp::viewport_height(provider),
+            ovp::extent_width(provider),
+            ovp::extent_height(provider),
+        )
+    } else {
+        let viewport = presenter(scroll_viewer).map(|p| UIElement::render_size(&p)).unwrap_or(own_size);
+        let (viewport_width, viewport_height) = (f64::from(viewport.width), f64::from(viewport.height));
+        if viewport_width == 0.0 || viewport_height == 0.0 {
+            // No valid size yet (:689-699).
+            return;
+        }
+        let (extent_width, extent_height) = match ContentControl::content(scroll_viewer) {
+            Value::Object(content) if is_framework_element(&content) => (
+                calculate_extent(scroll_viewer, &content, true),
+                calculate_extent(scroll_viewer, &content, false),
+            ),
+            _ => (0.0, 0.0),
+        };
+        (viewport_width, viewport_height, extent_width, extent_height)
+    };
     if viewport_width == 0.0 || viewport_height == 0.0 {
         // No valid size yet (:689-699).
         return;
@@ -544,14 +570,6 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
     let old_extent_height = get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT);
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT, Value::F64(viewport_height));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH, Value::F64(viewport_width));
-
-    let (extent_width, extent_height) = match ContentControl::content(scroll_viewer) {
-        Value::Object(content) if is_framework_element(&content) => (
-            calculate_extent(scroll_viewer, &content, true),
-            calculate_extent(scroll_viewer, &content, false),
-        ),
-        _ => (0.0, 0.0),
-    };
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT, Value::F64(extent_height));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH, Value::F64(extent_width));
 
@@ -606,6 +624,28 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
         if let Some(target) = scroll_viewer_managed::trim_overscroll(scaled_extent_width, viewport_width, horizontal) {
             change_view_unchecked(scroll_viewer, Some(target), None, None, true);
         }
+    }
+
+    // Publish a provider's computed offset into the ScrollViewer's offset properties.
+    if let Some(provider) = &provider {
+        use crate::virtualization::oriented_virtualizing_panel as ovp;
+        publish_provider_offsets(
+            scroll_viewer,
+            ovp::horizontal_offset(provider),
+            ovp::vertical_offset(provider),
+        );
+    }
+}
+
+/// Publishes an `IScrollInfo` provider's computed logical offset into the ScrollViewer's
+/// `HorizontalOffset`/`VerticalOffset` properties (the `OnPresenterScrolled` path).
+pub(crate) fn publish_provider_offsets(scroll_viewer: &DependencyObject, horizontal: f64, vertical: f64) {
+    let current_horizontal = get_f64(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET);
+    let current_vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
+    let changed = !scroll_content_presenter_managed::are_close(horizontal, current_horizontal)
+        || !scroll_content_presenter_managed::are_close(vertical, current_vertical);
+    if changed && let Some(scroll_viewer) = Weak::from_ref(scroll_viewer).upgrade() {
+        on_presenter_scrolled(&scroll_viewer, horizontal, vertical, false);
     }
 }
 
