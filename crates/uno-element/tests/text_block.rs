@@ -15,9 +15,9 @@ use std::rc::Rc;
 use serde::Deserialize;
 use uno_base::Strong;
 use uno_element::{
-    Border, Bold, Canvas, FontFamily, InlineCollection, Italic, LineBreak, Run, Span, StackPanel,
-    TextBlock, TextHighlighter, TextHighlighterCollection, UIElement, UserControl,
-    composition_target,
+    Border, Bold, Canvas, CollectionError, FontFamily, Inline, InlineCollection, InlineUIContainer,
+    Italic, LineBreak, Run, Span, StackPanel, TextBlock, TextHighlighter, TextHighlighterCollection,
+    UIElement, UserControl, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -2180,4 +2180,90 @@ fn when_new_line_after_tab() {
     assert!(segments[0].is_tab(), "the first segment is the tab");
     assert_eq!(segments[1].text(), "\r", "the second segment is the line break");
     assert!(segments[1].line_break_after());
+}
+
+// --- InlineUIContainer and Inline.XamlRoot (Given_TextBlock.cs) -----------------------------
+
+/// Uno `When_InlineUIContainer_Added_To_TextBlock_Throws`: WinUI throws for an
+/// InlineUIContainer added to a TextBlock (directly, by index, or inside a Span).
+#[test]
+fn when_inline_uicontainer_added_to_text_block_throws() {
+    let sut = TextBlock::create();
+    let inlines = TextBlock::inlines(&sut);
+    append_inline(&inlines, &run("Before "));
+
+    let container = InlineUIContainer::create();
+    InlineUIContainer::set_child(&container, Some(&Border::create())).expect("Child");
+    assert_eq!(
+        InlineCollection::append(&inlines, Value::Object(container)),
+        Err(CollectionError::ArgumentException),
+        "appending an InlineUIContainer throws"
+    );
+    let empty_container = InlineUIContainer::create();
+    assert_eq!(
+        InlineCollection::insert_at(&inlines, 0, Value::Object(empty_container.clone())),
+        Err(CollectionError::ArgumentException),
+        "inserting an InlineUIContainer throws"
+    );
+    assert_eq!(
+        InlineCollection::set_at(&inlines, 0, Value::Object(empty_container.clone())),
+        Err(CollectionError::ArgumentException),
+        "assigning through the indexer throws"
+    );
+
+    let span = Span::create();
+    InlineCollection::append(&inlines, Value::Object(span.clone())).expect("add span");
+    assert_eq!(
+        InlineCollection::append(&Span::inlines(&span), Value::Object(empty_container.clone())),
+        Err(CollectionError::ArgumentException),
+        "adding an InlineUIContainer to a Span in a TextBlock throws"
+    );
+
+    let pre_built = Span::create();
+    InlineCollection::append(&Span::inlines(&pre_built), Value::Object(empty_container))
+        .expect("prebuilt span");
+    assert_eq!(
+        InlineCollection::append(&inlines, Value::Object(pre_built)),
+        Err(CollectionError::ArgumentException),
+        "adding a Span holding an InlineUIContainer throws"
+    );
+
+    assert_eq!(InlineCollection::size(&inlines), 2, "the valid inlines remain untouched");
+    let Value::Object(first) = InlineCollection::get_at(&inlines, 0).expect("first") else {
+        panic!("first inline is an object");
+    };
+    assert!(Run::is_run(&first));
+    let Value::Object(second) = InlineCollection::get_at(&inlines, 1).expect("second") else {
+        panic!("second inline is an object");
+    };
+    assert!(Span::is_span(&second));
+}
+
+/// Uno `When_Inlines_XamlRoot`: every inline in a loaded TextBlock reports the TextBlock's
+/// XamlRoot.
+#[test]
+fn when_inlines_xaml_root() {
+    let root = support::TestRoot::new(size(300.0, 200.0), 1.0);
+    let panel = StackPanel::create();
+    let block = TextBlock::create();
+    let span = Span::create();
+    let span_inlines = Span::inlines(&span);
+    append_inline(&span_inlines, &run("first "));
+    append_inline(&span_inlines, &run("second"));
+    append_inline(&TextBlock::inlines(&block), &span);
+    support::append_child(&panel, &block);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+
+    let expected = UIElement::xaml_root(&block).expect("the TextBlock has a XamlRoot");
+    for index in 0..InlineCollection::size(&span_inlines) {
+        let Value::Object(inline) = InlineCollection::get_at(&span_inlines, index).expect("inline")
+        else {
+            panic!("inline is an object");
+        };
+        assert!(
+            Inline::xaml_root(&inline) == Some(expected.clone()),
+            "inline {index} shares the TextBlock's XamlRoot"
+        );
+    }
 }

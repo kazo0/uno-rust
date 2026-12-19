@@ -97,7 +97,7 @@
       "name": "When_Individual_Run_Has_FlowDirection_Set"
     },
     {
-      "disposition": "awaiting:07-24:inline-ui-container",
+      "disposition": "ported",
       "name": "When_InlineUIContainer_Added_To_TextBlock_Throws"
     },
     {
@@ -105,7 +105,7 @@
       "name": "When_Inlines_Transitively_Change"
     },
     {
-      "disposition": "awaiting:07-24:inline-xamlroot: asserts a TextBlock's Inline.XamlRoot matches the TextBlock's once loaded",
+      "disposition": "ported",
       "name": "When_Inlines_XamlRoot"
     },
     {

@@ -19,7 +19,7 @@ use uno_meta::tables::{
     PROP_TEXTELEMENT_FONTSTRETCH, PROP_TEXTELEMENT_FONTSTYLE, PROP_TEXTELEMENT_FONTWEIGHT,
     PROP_TEXTELEMENT_FOREGROUND, PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED,
     PROP_TEXTELEMENT_LANGUAGE, PROP_TEXTELEMENT_TEXTDECORATIONS, TYPE_INLINE, TYPE_TEXTELEMENT,
-    TYPE_TEXTBLOCK,
+    TYPE_TEXTBLOCK, TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange};
 
@@ -48,6 +48,35 @@ impl Inline {
     /// The class vtable, for base chaining (the abstract class is not activatable).
     pub const fn class_vtable() -> &'static ClassVTable {
         &INLINE_VTABLE
+    }
+
+    /// `Inline.XamlRoot`: the `XamlRoot` of the tree containing the inline
+    /// (`TextElement.XamlRoot.cs` `XamlRoot.GetForElement`).
+    pub fn xaml_root(element: &DependencyObject) -> Option<crate::xaml_root::XamlRoot> {
+        TextElement::xaml_root(element)
+    }
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Documents.TextElement`.
+pub struct TextElement;
+
+impl TextElement {
+    /// The class vtable, for base chaining.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &TEXT_ELEMENT_VTABLE
+    }
+
+    /// `TextElement.XamlRoot`: the `XamlRoot` of the `UIElement` owning the inline tree, or
+    /// `None` when the inline is not in a live tree (`XamlRoot.GetForElement`).
+    pub fn xaml_root(element: &DependencyObject) -> Option<crate::xaml_root::XamlRoot> {
+        let mut current = element.parent();
+        while let Some(node) = current {
+            if is_assignable_from(TypeIndex(TYPE_UIELEMENT), node.type_index()) {
+                return UIElement::xaml_root(&node);
+            }
+            current = node.parent();
+        }
+        None
     }
 }
 

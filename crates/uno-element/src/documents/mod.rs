@@ -8,11 +8,13 @@
 
 use uno_props::ClassVTable;
 
+pub mod inline_ui_container;
 pub mod text_highlighter;
 pub mod text_highlighter_collection;
 
-static VTABLES: [&ClassVTable; 2] = [
-    text_highlighter::TextHighlighter::class_vtable(), // 530 TYPE_TEXTHIGHLIGHTER
+static VTABLES: [&ClassVTable; 3] = [
+    inline_ui_container::InlineUIContainer::class_vtable(), // 522 TYPE_INLINEUICONTAINER
+    text_highlighter::TextHighlighter::class_vtable(),      // 530 TYPE_TEXTHIGHLIGHTER
     text_highlighter_collection::TextHighlighterCollection::class_vtable(), // 1050 TYPE_TEXTHIGHLIGHTERCOLLECTION
 ];
 

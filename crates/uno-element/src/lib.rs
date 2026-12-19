@@ -223,8 +223,9 @@ pub use image_brush::ImageBrush;
 pub use grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
-pub use inline::Inline;
+pub use inline::{Inline, TextElement};
 pub use inline_collection::InlineCollection;
+pub use documents::inline_ui_container::InlineUIContainer;
 pub use documents::text_highlighter::{TextHighlighter, TextRange};
 pub use documents::text_highlighter_collection::TextHighlighterCollection;
 pub use item_collection::ItemCollection;

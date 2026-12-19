@@ -15,12 +15,15 @@ use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
-use uno_meta::tables::{TYPE_INLINE, TYPE_INLINECOLLECTION};
+use uno_meta::tables::{
+    TYPE_INLINE, TYPE_INLINECOLLECTION, TYPE_INLINEUICONTAINER, TYPE_TEXTBLOCK,
+};
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::inline::notify_inline_tree_changed;
 use crate::observable_vector::{CollectionError, ObservableVector, as_collection_source};
+use crate::span::Span;
 
 struct InlineCollectionData {
     owner: Option<Weak<DependencyObject>>,
@@ -101,6 +104,55 @@ fn check_inline(value: &Value) -> Result<Strong<DependencyObject>, CollectionErr
     }
 }
 
+/// Whether `owner` (a `TextBlock`, or a `Span` inside one) is owned by a `TextBlock`.
+fn is_owned_by_text_block(owner: &Strong<DependencyObject>) -> bool {
+    let mut current = Some(owner.clone());
+    while let Some(node) = current {
+        if is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), node.type_index()) {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+/// `TextSchema.TextBlockSupportsElement` (`TextSchema.cpp:30-52`): an `InlineUIContainer`
+/// directly or inside a `Span` is not supported in a `TextBlock`. Iterative so a 10,000-deep
+/// `Span` nesting cannot overflow the stack (T-03-36).
+fn contains_inline_ui_container(inline: &Strong<DependencyObject>) -> bool {
+    let mut stack = vec![inline.clone()];
+    while let Some(item) = stack.pop() {
+        if is_assignable_from(TypeIndex(TYPE_INLINEUICONTAINER), item.type_index()) {
+            return true;
+        }
+        if Span::is_span(&item) {
+            let inlines = Span::inlines(&item);
+            for index in 0..InlineCollection::size(&inlines) {
+                if let Ok(Value::Object(child)) = InlineCollection::get_at(&inlines, index) {
+                    stack.push(child);
+                }
+            }
+        }
+    }
+    false
+}
+
+/// `InlineCollection.ValidateInline` (`InlineCollection.cs:331-366`): adding an
+/// `InlineUIContainer` (or a `Span` holding one) to a `TextBlock`-owned collection throws
+/// before any mutation (`Given_TextBlock.When_InlineUIContainer_Added_To_TextBlock_Throws`).
+fn validate_inline(
+    owner: Option<&Strong<DependencyObject>>,
+    inline: &Strong<DependencyObject>,
+) -> Result<(), CollectionError> {
+    if let Some(owner) = owner
+        && is_owned_by_text_block(owner)
+        && contains_inline_ui_container(inline)
+    {
+        return Err(CollectionError::ArgumentException);
+    }
+    Ok(())
+}
+
 fn attach_inline(
     owner: Option<&Strong<DependencyObject>>,
     inline: &Strong<DependencyObject>,
@@ -138,6 +190,7 @@ fn inline_append(
 ) -> Result<u32, CollectionError> {
     let inline = check_inline(&value)?;
     let (owner, vector) = collection_data(collection).ok_or(CollectionError::Detached)?;
+    validate_inline(owner.as_ref(), &inline)?;
     attach_inline(owner.as_ref(), &inline)?;
     let index = vector.append(value);
     notify_owner(owner.as_ref());
@@ -154,6 +207,7 @@ fn inline_insert_at(
     if index > vector.size() {
         return Err(CollectionError::OutOfRange);
     }
+    validate_inline(owner.as_ref(), &inline)?;
     attach_inline(owner.as_ref(), &inline)?;
     vector.insert_at(index, value)?;
     notify_owner(owner.as_ref());
@@ -168,6 +222,7 @@ fn inline_set_at(
     let inline = check_inline(&value)?;
     let (owner, vector) = collection_data(collection).ok_or(CollectionError::Detached)?;
     let old = vector.get_at(index)?;
+    validate_inline(owner.as_ref(), &inline)?;
     attach_inline(owner.as_ref(), &inline)?;
     vector.set_at(index, value)?;
     detach_inline(owner.as_ref(), &old);

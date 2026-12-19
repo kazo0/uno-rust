@@ -102,6 +102,32 @@ struct TextBlockData {
     /// next record re-parses at the last available size so glyphs pick up the new colour (Uno's
     /// `UnicodeText.Draw` resolves the run brushes at draw time).
     foreground_stale: bool,
+    /// `TextBlock.CustomTextLayout` is set (Uno's internal `ICustomTextLayout`): the block's
+    /// parsed text is not a `UnicodeText`, so its shaping cannot be reused.
+    custom_text_layout: bool,
+}
+
+/// Sets or clears `TextBlock.CustomTextLayout` (`TextBlock.CustomLayout.cs`). A custom
+/// layout's result is not a `UnicodeText`, so the block's shaping cache is dropped and the
+/// next layout of its own shapes the text again
+/// (`Given_TextBlock_ShapingCache.When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again`).
+#[allow(dead_code)] // set by the rich-text layout host (Uno's internal ICustomTextLayout seam)
+pub(crate) fn set_custom_text_layout(block: &DependencyObject, active: bool) {
+    let changed = block
+        .class_data_mut::<TextBlockData, _>(|data| {
+            if data.custom_text_layout == active {
+                return false;
+            }
+            data.custom_text_layout = active;
+            data.shaping_cache = ShapingCache::new();
+            data.layout = None;
+            true
+        })
+        .unwrap_or(false);
+    if changed {
+        UIElement::invalidate_measure(block);
+        UIElement::invalidate_render(block);
+    }
 }
 
 /// A foreground brush of `block` changed (`brush_paint` live invalidation).
@@ -584,6 +610,17 @@ fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
 /// layout and returns its calculated size (`TextBlock.ParseText`). Without an installed font
 /// collection the layout is empty.
 fn layout_text_block(element: &DependencyObject, inner_available: SizeF) -> SizeF {
+    let custom_text_layout = element
+        .class_data::<TextBlockData, _>(|data| data.custom_text_layout)
+        .unwrap_or(false);
+    if custom_text_layout {
+        element.class_data_mut::<TextBlockData, _>(|data| {
+            data.layout = None;
+            data.measured_available = Some(inner_available);
+            data.calculated = SizeF::default();
+        });
+        return SizeF::default();
+    }
     let mut layout = build_unicode_text(element);
     let (calculated, baseline) = element
         .class_data_mut::<TextBlockData, _>(|data| {
@@ -826,5 +863,92 @@ impl TextBlock {
     /// Sets `Text` (`SetValue(TextProperty, value)`).
     pub fn set_text(block: &DependencyObject, text: Value) -> Result<(), PropertyError> {
         block.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXT), text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use uno_gfx_skia::SkiaFontProvider;
+    use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
+
+    fn install_fonts() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let fonts: Vec<Vec<u8>> = [
+            "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+            "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+            "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+            "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+        ]
+        .iter()
+        .map(|relative| std::fs::read(root.join(relative)).expect("committed font"))
+        .collect();
+        let provider = SkiaFontProvider::load_default().expect("libSkiaSharp loads");
+        reset_font_cache();
+        install_font_provider(Arc::new(provider));
+        install_font_source(FontSource::committed(fonts));
+    }
+
+    /// Uno `Given_TextBlock_ShapingCache.When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again`:
+    /// setting a custom layout invalidates the shaping cache, so the block's next layout of its
+    /// own shapes the text again instead of reusing the old shaping.
+    #[test]
+    fn when_a_custom_layout_was_set_text_is_shaped_again() {
+        install_fonts();
+        let block = TextBlock::create();
+        block
+            .set_value(
+                PropertyIndex(PROP_TEXTBLOCK_FONTFAMILY),
+                Value::Object(crate::font_family::FontFamily::create("Noto Sans")),
+            )
+            .expect("FontFamily");
+        block
+            .set_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE), Value::F64(16.0))
+            .expect("FontSize");
+        TextBlock::set_text(&block, Value::Str(Rc::from("The quick brown fox"))).expect("Text");
+        let available = SizeF {
+            width: 300.0,
+            height: 100.0,
+        };
+
+        let _ = layout_text_block(&block, available);
+        let shaped = block
+            .class_data::<TextBlockData, _>(|data| data.shaping_cache.shape_operations())
+            .unwrap();
+        assert!(shaped > 0, "the first layout shaped the text");
+        assert!(
+            block
+                .class_data::<TextBlockData, _>(|data| data.layout.is_some())
+                .unwrap()
+        );
+
+        set_custom_text_layout(&block, true);
+        let _ = layout_text_block(&block, available);
+        assert!(
+            block
+                .class_data::<TextBlockData, _>(|data| data.layout.is_none())
+                .unwrap(),
+            "a custom layout's result is not UnicodeText"
+        );
+
+        set_custom_text_layout(&block, false);
+        let _ = layout_text_block(&block, available);
+        let reshaped = block
+            .class_data::<TextBlockData, _>(|data| data.shaping_cache.shape_operations())
+            .unwrap();
+        assert!(
+            block
+                .class_data::<TextBlockData, _>(|data| data.layout.is_some())
+                .unwrap()
+        );
+        assert_eq!(
+            reshaped, shaped,
+            "the block's next layout has no shaping to reuse"
+        );
     }
 }
