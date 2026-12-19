@@ -1,0 +1,60 @@
+{
+  "blob": "87a6064a4c38f6dd120900ab15bb564f2b62fc19",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TabView.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:DataContext binding of TabItemsSource/SelectedItem through a view model; the same property paths are covered directly by tab_items_source_mirrors_into_tab_items_and_generates_containers and when_selected_item_changed",
+      "name": "When_AddingTab_While_Binding"
+    },
+    {
+      "disposition": "n/a:Uno focus-order workaround for overlapping tabs (MoveFocus through close buttons, TabView.cs:1490-1547); 08-17's plan makes Left/Right selection keys and the close button is not a tab stop",
+      "name": "When_Arrow_Keys_On_Tabs_Then_Focus_Follows_Tab_Order"
+    },
+    {
+      "disposition": "n/a:DataContext binding of TabItemsSource/SelectedItem through a view model; the same property paths are covered directly by tab_items_source_mirrors_into_tab_items_and_generates_containers and when_selected_item_changed",
+      "name": "When_DataBinding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_First_Item_Unselected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Items_Should_ShowHeader"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Leading_Item_Removed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_SelectedItem_Changed"
+    },
+    {
+      "disposition": "n/a:DataContext TwoWay binding of SelectedItem; the property path is covered directly by when_selected_item_changed",
+      "name": "When_SelectedItem_Changed_Binding"
+    },
+    {
+      "disposition": "n/a:Uno GC leak-collection test (LeakTestHelper.CollectAsync); Rust ownership drops a removed TabViewItem without GC semantics",
+      "name": "When_TabItemsSource_Item_Removed_Then_Collected"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tab_Dragged_Then_Item_Tracks_Drag"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Tab_Removed"
+    },
+    {
+      "disposition": "n/a:Uno GC leak-collection test (LeakTestHelper.CollectAsync); Rust ownership drops a removed TabViewItem without GC semantics",
+      "name": "When_TabViewItem_Removed_Then_Collected"
+    },
+    {
+      "disposition": "n/a:Uno GC leak-collection test (LeakTestHelper.CollectAsync); Rust ownership drops a removed TabViewItem and its bound content without GC semantics",
+      "name": "When_TabViewItem_With_Bound_Content_Removed_Then_Collected"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.TabView",
+  "style_key": "DefaultTabViewStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "TabContainerGrid",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:30"
+    },
+    {
+      "name": "LeftContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:39"
+    },
+    {
+      "name": "TabListView",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.TabViewListView",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:40"
+    },
+    {
+      "name": "AddButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:42"
+    },
+    {
+      "name": "RightContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:44"
+    },
+    {
+      "name": "TabContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/TabView.xaml:46"
+    }
+  ],
+  "states": [],
+  "style_setters": [],
+  "notes": "Parts are the template children TabView.cpp OnApplyTemplate looks up (:123-191): TabContainerGrid, TabListView (a TabViewListView), AddButton, TabContentPresenter and the Left/RightContentPresenters. No states are listed: the pinned template's VisualStateGroup holding NormalBottomBorderLine/SingleBottomBorderLine is unnamed (TabView.xaml:19), so the contract suite's named-group lookup cannot select it; the states are driven by TabView::UpdateBottomBorderLineVisualStates (TabView.cpp:340-357). The plan's --extract tool only reads dxaml/lib/*_Partial.cpp, so the cites are curated from the pinned controls/dev TabView.cpp and Uno's Fluent TabView.xaml."
+}
