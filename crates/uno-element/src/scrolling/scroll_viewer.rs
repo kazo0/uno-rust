@@ -87,6 +87,8 @@ use uno_props::events::raise_direct_event;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, StructValue, Value};
 use uno_types::{Rect, RectF, SizeF, Thickness};
 
+use crate::automation::automation_event_sink::EVENT_PROPERTY_CHANGED;
+use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::content_control::{
     CONTENT_CONTROL_VTABLE, ContentControl, content_control_for_each_child, content_control_validate_set,
 };
@@ -97,6 +99,7 @@ use crate::keyboard::KeyRoutedEventArgs;
 use crate::routed_event::EventIndex;
 use crate::routed_event_args::BringIntoViewRequestedEventArgs;
 use crate::scrolling::scroll_bar::{ScrollEventArgs, ScrollEventType};
+use crate::scrolling::scroll_viewer_automation_peer;
 use crate::scrolling::scroll_viewer_focus::{
     VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_PAGE_DOWN, VK_PAGE_UP, VK_RIGHT, VK_UP,
     handle_key_down_for_xy_navigation, transform_bounds,
@@ -114,6 +117,7 @@ pub(crate) static SCROLL_VIEWER_VTABLE: ClassVTable = ClassVTable {
     drain_class_data: Some(scroll_viewer_drain_class_data),
     on_apply_template: Some(scroll_viewer_on_apply_template),
     on_bring_into_view_requested: Some(scroll_viewer_on_bring_into_view_requested),
+    on_create_automation_peer: Some(scroll_viewer_automation_peer::on_create_automation_peer),
     arrange_override: Some(scroll_viewer_arrange),
     ..ClassVTable::EMPTY
 };
@@ -265,6 +269,12 @@ fn get_enum(object: &DependencyObject, property: u32) -> i64 {
         Value::Enum(value) => value,
         _ => 0,
     }
+}
+
+/// The ScrollViewer's cached (or newly created) automation peer, when a listener needs it.
+fn automation_peer_for(scroll_viewer: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let strong = Weak::from_ref(scroll_viewer).upgrade()?;
+    FrameworkElementAutomationPeer::create_peer_for_element(&strong)
 }
 
 /// Writes a read-only ScrollViewer property; an unchanged value is not written again.
@@ -431,8 +441,10 @@ fn round4(value: f64) -> f64 {
     (value * 10_000.0).round_ties_even() / 10_000.0
 }
 
-/// `UpdateDimensionProperties` (:684-842). The extent-changed and automation events are
-/// 07-18's; `TrimOverscroll` and offset intents are 07-40's.
+/// `UpdateDimensionProperties` (:684-842). `TrimOverscroll` and offset intents are 07-40's;
+/// the Scroll pattern's `PropertyChanged` events are raised when the extent, viewport or
+/// offsets changed and a listener exists (WinUI `InvalidateScrollInfo`,
+/// ScrollViewer_Partial.cpp:5324-5345).
 fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF) {
     let viewport = presenter(scroll_viewer).map(|p| UIElement::render_size(&p)).unwrap_or(own_size);
     let (viewport_width, viewport_height) = (f64::from(viewport.width), f64::from(viewport.height));
@@ -440,6 +452,10 @@ fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF
         // No valid size yet (:689-699).
         return;
     }
+    let old_viewport_width = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH);
+    let old_viewport_height = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT);
+    let old_extent_width = get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH);
+    let old_extent_height = get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT);
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT, Value::F64(viewport_height));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH, Value::F64(viewport_width));
 
@@ -458,6 +474,26 @@ fn update_dimension_properties(scroll_viewer: &DependencyObject, own_size: SizeF
     let scrollable_width = round4(extent_width - viewport_width).max(0.0);
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT, Value::F64(scrollable_height));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_SCROLLABLEWIDTH, Value::F64(scrollable_width));
+
+    let geometry_changed = old_viewport_width != viewport_width
+        || old_viewport_height != viewport_height
+        || old_extent_width != extent_width
+        || old_extent_height != extent_height;
+    if geometry_changed && AutomationPeer::listener_exists(EVENT_PROPERTY_CHANGED)
+        && let Some(peer) = automation_peer_for(scroll_viewer)
+    {
+        scroll_viewer_automation_peer::ScrollViewerAutomationPeer::raise_automation_events(
+            &peer,
+            old_extent_width,
+            old_extent_height,
+            old_viewport_width,
+            old_viewport_height,
+            0.0,
+            0.0,
+            ScrollViewer::horizontal_offset(scroll_viewer),
+            ScrollViewer::vertical_offset(scroll_viewer),
+        );
+    }
 
     update_computed_scrollability(scroll_viewer, true);
     update_computed_scrollability(scroll_viewer, false);
@@ -842,6 +878,22 @@ fn update(scroll_viewer: &Strong<DependencyObject>, is_intermediate: bool) {
     let old_vertical = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_HORIZONTALOFFSET, Value::F64(horizontal));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET, Value::F64(vertical));
+    if (old_horizontal != horizontal || old_vertical != vertical)
+        && AutomationPeer::listener_exists(EVENT_PROPERTY_CHANGED)
+        && let Some(peer) = automation_peer_for(scroll_viewer)
+    {
+        scroll_viewer_automation_peer::ScrollViewerAutomationPeer::raise_automation_events(
+            &peer,
+            get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH),
+            get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT),
+            get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH),
+            get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT),
+            0.0,
+            0.0,
+            old_horizontal,
+            old_vertical,
+        );
+    }
     if !is_intermediate && (old_horizontal != horizontal || old_vertical != vertical) {
         UIElement::invalidate_arrange(scroll_viewer);
     }

@@ -53,7 +53,7 @@
       "name": "When_ContentHasNoBackground_Then_StillTouchScrollable"
     },
     {
-      "disposition": "awaiting:07-18:BringIntoView on ScrollViewer content",
+      "disposition": "ported",
       "name": "When_Direct_Content_BringIntoView"
     },
     {
@@ -109,11 +109,11 @@
       "name": "When_Nested_ScrollViewers_WheelChanged"
     },
     {
-      "disposition": "awaiting:07-18:BringIntoView through nested ScrollViewers",
+      "disposition": "ported",
       "name": "When_Nested_Scroll_BringIntoView"
     },
     {
-      "disposition": "awaiting:07-18:BringIntoView through nested ScrollViewers",
+      "disposition": "ported",
       "name": "When_Nested_Stretched_Content_BringIntoView_Then_Outer_Scrolls"
     },
     {
@@ -157,7 +157,7 @@
       "name": "When_ScrollViewer_Centered_With_Margin_Inside_Wide_Rectangle"
     },
     {
-      "disposition": "awaiting:07-18:ScrollViewer focus on pointer press",
+      "disposition": "awaiting:08-04:needs pointer-press focusing of an ItemsControl focusable child (ItemsControl containers and focus-on-pointer-press); the ScrollViewer focus path is ported",
       "name": "When_ScrollViewer_Pressed"
     },
     {

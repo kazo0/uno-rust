@@ -17,6 +17,7 @@ pub(crate) mod scroll_content_presenter_managed;
 pub(crate) mod scroll_fling_simulation;
 pub(crate) mod scroll_velocity_tracker;
 pub mod scroll_viewer;
+pub mod scroll_viewer_automation_peer;
 pub(crate) mod scroll_viewer_focus;
 pub(crate) mod scroll_viewer_managed;
 pub(crate) mod scroll_viewer_mux_internal;

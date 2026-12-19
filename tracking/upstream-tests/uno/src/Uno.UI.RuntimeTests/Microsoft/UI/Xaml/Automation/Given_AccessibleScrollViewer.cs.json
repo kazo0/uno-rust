@@ -1,0 +1,96 @@
+{
+  "blob": "84c89d635a17a395ee6dcd9dc6cc80270b993ddf",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleScrollViewer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Ancestor_Scaled_Then_Nested_Semantic_Element_Matches_Drawn_Bounds"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Ancestor_Scaled_Then_ScrollViewer_Semantic_Children_Match_Drawn_Bounds"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Axis_Not_Scrollable_Then_Browser_Cannot_Scroll_It"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Browser_Scrolls_Back_To_Last_Synced_Offset_Then_ScrollViewer_Follows"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Browser_Scrolls_Semantic_Port_Then_ScrollViewer_Follows"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Extent_Changes_Then_ScrollPattern_Events_Raised"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Navigation_ScrollViewer_Resized_Then_Role_Stays_Navigation"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Programmatic_Focus_Outside_Viewport_Then_Not_Scrolled"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollContentPresenter_Has_No_Owner_Then_Semantic_Port_Created"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic scroll port browser-echo during an animated ScrollView scroll; the managed animated ChangeView is covered by Given_ScrollViewer rows",
+      "name": "When_ScrollView_Scroll_Animated_Then_Animation_Completes"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollView_Scrolls_Then_Native_Scroll_Port_Matches"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Not_Scrollable_Then_No_Region"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Scrollable_And_Named_Then_Labeled_Region"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Scrollable_But_Unnamed_Then_No_Region"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: mobile native scroll details (Skia Android/iOS accessibility bridge) is not ported",
+      "name": "When_ScrollViewer_Scrollable_On_Mobile_Then_Native_Scroll_Details_Populated"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Scrolled_Then_Semantic_Children_Stay_In_Content_Coordinates"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Unnamed_Then_No_RoleDescription_Without_Name"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Zoomed_Then_Native_Scroll_Port_Matches"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_ScrollViewer_Zoomed_Then_Nested_Semantic_Element_Matches_Drawn_Bounds"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Semantic_Child_Overhangs_Content_Then_Browser_Scroll_Is_Clamped_To_ScrollViewer"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Semantic_Children_Are_Sparse_Then_Native_Scroll_Range_Matches_Extent"
+    },
+    {
+      "disposition": "awaiting:08-10:host-bridge accessibility row: WASM semantic DOM scroll port/role/aria host bridge is not ported (the managed ScrollViewer side is covered by the ported tests)",
+      "name": "When_Whitespace_Named_ScrollViewer_Resized_Then_No_Region"
+    }
+  ]
+}
