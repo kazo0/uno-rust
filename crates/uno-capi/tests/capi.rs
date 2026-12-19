@@ -385,14 +385,14 @@ fn invalid_utf8_name_returns_invalid_argument() {
 }
 
 #[test]
-fn create_by_name_slider_is_not_activatable() {
+fn create_by_name_calendar_view_is_not_activatable() {
     init();
     let mut handle = 0u64;
-    // 06-09 gave Button a vtable; Slider is still table-only.
-    let slider = b"Microsoft.UI.Xaml.Controls.Slider";
-    // SAFETY: `slider` is valid for reads; `handle` is a valid out pointer.
+    // 06-09 gave Button a vtable and 08-03 Slider; CalendarView (Tier 3) is still table-only.
+    let calendar = b"Microsoft.UI.Xaml.Controls.CalendarView";
+    // SAFETY: `calendar` is valid for reads; `handle` is a valid out pointer.
     assert_eq!(
-        unsafe { uno_create_by_name(slider.as_ptr(), slider.len(), &mut handle) },
+        unsafe { uno_create_by_name(calendar.as_ptr(), calendar.len(), &mut handle) },
         UNO_ERR_NOT_ACTIVATABLE
     );
     let missing = b"Microsoft.UI.Xaml.Controls.NotAType";
@@ -707,12 +707,12 @@ fn metadata_provider_registers_and_resolves_host_types() {
     assert_eq!(collide, UNO_ERR_INVALID_ARGUMENT);
     // A base with no class implementation is refused.
     // SAFETY: as above.
-    let no_vtable = unsafe { uno_register_class(prop_owner_slider(), b"Host.S".as_ptr(), 6, &mut class) };
+    let no_vtable = unsafe { uno_register_class(table_only_type(), b"Host.S".as_ptr(), 6, &mut class) };
     assert_eq!(no_vtable, UNO_ERR_INVALID_ARGUMENT);
 }
 
-fn prop_owner_slider() -> u32 {
-    uno_meta::metadata_api::type_by_name("Microsoft.UI.Xaml.Controls.Slider").unwrap().0
+fn table_only_type() -> u32 {
+    uno_meta::metadata_api::type_by_name("Microsoft.UI.Xaml.Controls.CalendarView").unwrap().0
 }
 
 #[test]

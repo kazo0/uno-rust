@@ -1075,6 +1075,24 @@ pub(crate) fn on_automatic_tool_tip_closed(tooltip: &Strong<DependencyObject>) {
     }
 }
 
+/// `RemoveAutomaticStatusFromOpenToolTip`'s service side (ToolTip_Partial.cpp:2168-2186): stops
+/// the close timer and forgets `tooltip` as the current automatic tooltip and its container.
+pub(crate) fn release_automatic_tool_tip(tooltip: &Strong<DependencyObject>) {
+    let was_current = SERVICE.with(|service| {
+        let mut state = service.borrow_mut();
+        let was_current = state.current_tooltip.as_ref().is_some_and(|current| current.ptr_eq(tooltip));
+        if was_current {
+            state.current_tooltip = None;
+            state.container = None;
+            state.last_enter_source = None;
+        }
+        was_current
+    });
+    if was_current {
+        stop_timer(TimerKind::Close);
+    }
+}
+
 /// Root-level pointer press notification (`input_manager.rs`): closes this root's open tooltip
 /// and cancels its pending show timer.
 pub(crate) fn on_root_pointer_pressed(state: &Rc<ContentRootState>) {

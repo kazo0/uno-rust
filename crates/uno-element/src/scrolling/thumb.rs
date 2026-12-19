@@ -23,8 +23,8 @@
 //! :535-551), restored on release, capture loss and cancel
 //! (`RestorePrePenDragManipulationMode`, :553-573, `OnPointerCanceled`, :503-510).
 //!
-//! Deferred to the owning templated parent: the `Slider` branch of `OnPointerPressed`
-//! (:353-373, `UpdateThumbToolTipVisibility`/`SetIsPressed`, Phase 8 Slider).
+//! The `Slider` branch of `OnPointerPressed` (:353-373) is ported: a press on a Slider's thumb
+//! opens its disambiguation ToolTip and sets the Slider pressed (`range/slider.rs`, 08-03).
 //!
 //! Default style: the Fluent corpus has no Thumb style; WinUI's comes from generic.xaml
 //! (:7401-7468, Uno `Generic.xaml`:7402). [`ensure_default_style`] registers a code-built port
@@ -51,7 +51,7 @@ use uno_meta::tables::{
     PROP_CONTROL_CORNERRADIUS, PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE,
     PROP_DOUBLEANIMATION_TO, PROP_THUMB_ISDRAGGING, PROP_TIMELINE_DURATION,
     PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_MANIPULATIONMODE, PROP_UIELEMENT_OPACITY,
-    PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLBAR, TYPE_THUMB,
+    PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLBAR, TYPE_SLIDER, TYPE_THUMB,
 };
 use uno_props::events::raise_direct_event;
 use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyChange, RoutedEventArgs, StructValue, Value};
@@ -325,6 +325,14 @@ extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, a
         return;
     }
     let Some(parent) = VisualTreeHelper::get_parent(&thumb) else { return };
+    let templated_parent = uno_props::namescope::templated_parent(&thumb);
+    if let Some(slider) = templated_parent
+        .as_ref()
+        .filter(|parent| is_assignable_from(TypeIndex(TYPE_SLIDER), parent.type_index()))
+    {
+        // The thumb handles the press, so the Slider never sees it: report it here.
+        crate::range::slider::on_thumb_pointer_pressed(slider, point.device_type);
+    }
     if let Some(scroll_bar) = uno_props::namescope::templated_parent(&thumb)
         .filter(|parent| is_assignable_from(TypeIndex(TYPE_SCROLLBAR), parent.type_index()))
     {

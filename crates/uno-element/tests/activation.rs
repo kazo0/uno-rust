@@ -6,7 +6,7 @@ use uno_element::{
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_PROGRESSBAR_ISINDETERMINATE, TYPE_BUTTON, TYPE_PROGRESSBAR, TYPE_SLIDER, TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_DEPENDENCYOBJECT,
+    PROP_PROGRESSBAR_ISINDETERMINATE, TYPE_BUTTON, TYPE_CALENDARVIEW, TYPE_PROGRESSBAR, TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_DEPENDENCYOBJECT,
     TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FRAMEWORKELEMENT, TYPE_ITEMCOLLECTION, TYPE_PANEL,
     TYPE_SOLIDCOLORBRUSH, TYPE_TEXTBLOCK, TYPE_UIELEMENT, TYPE_USERCONTROL,
 };
@@ -54,14 +54,14 @@ fn activate_abstract_types_is_not_activatable() {
 
 #[test]
 fn activate_not_implemented_type_is_not_activatable() {
-    // Button gained a vtable in 06-09; Slider is still table-only.
+    // Button gained a vtable in 06-09 and Slider in 08-03; CalendarView (Tier 3) is table-only.
     assert_eq!(
-        activate("Microsoft.UI.Xaml.Controls.Slider").err(),
+        activate("Microsoft.UI.Xaml.Controls.CalendarView").err(),
         Some(ActivationError::NotActivatable),
-        "Slider has no vtable yet"
+        "CalendarView has no vtable yet"
     );
     assert_eq!(
-        activate_type(TypeIndex(TYPE_SLIDER)).err(),
+        activate_type(TypeIndex(TYPE_CALENDARVIEW)).err(),
         Some(ActivationError::NotActivatable)
     );
     assert!(activate_type(TypeIndex(TYPE_BUTTON)).is_ok(), "06-09 Button");
@@ -119,7 +119,7 @@ fn vtable_table_is_sorted_by_type_index() {
     assert!(
         VTABLES
             .iter()
-            .all(|v| v.type_index != TypeIndex(TYPE_SLIDER)),
+            .all(|v| v.type_index != TypeIndex(TYPE_CALENDARVIEW)),
         "unimplemented types stay table-only"
     );
     // The abstract vtable slots exist for base chaining but are never activated.

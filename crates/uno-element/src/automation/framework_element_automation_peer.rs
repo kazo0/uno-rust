@@ -34,8 +34,8 @@ use uno_meta::tables::{
     PROP_AUTOMATIONPROPERTIES_ACCESSKEY, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS,
     PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY,
     PROP_AUTOMATIONPROPERTIES_FLOWSFROM, PROP_AUTOMATIONPROPERTIES_FLOWSTO,
-    PROP_CONTENTCONTROL_CONTENT, PROP_FRAMEWORKELEMENT_NAME, PROP_TEXTBLOCK_TEXT,
-    PROP_UIELEMENT_VISIBILITY, TYPE_AUTOMATIONPEERANNOTATION, TYPE_CONTENTCONTROL,
+    PROP_CONTENTCONTROL_CONTENT, PROP_FRAMEWORKELEMENT_NAME, PROP_SLIDER_HEADER, PROP_TEXTBLOCK_TEXT,
+    PROP_UIELEMENT_VISIBILITY, TYPE_AUTOMATIONPEERANNOTATION, TYPE_CONTENTCONTROL, TYPE_SLIDER,
     TYPE_FRAMEWORKELEMENTAUTOMATIONPEER, TYPE_TEXTBLOCK,
 };
 use uno_props::{ClassVTable, DependencyObject, LocalValue, Value};
@@ -655,7 +655,8 @@ fn is_offscreen(owner: &Strong<DependencyObject>) -> bool {
 /// `FrameworkElement::GetPlainText` (FrameworkElement_partial.cpp:371-379, empty) with the
 /// `TextBlock` override (TextBlock_Partial.cpp:46-54: its `Text`) and the `ContentControl`
 /// override (ContentControl_Partial.cpp:309-322): the content as a string
-/// (`GetStringFromObject`: an element's own plain text, or the value's string form).
+/// (`GetStringFromObject`: an element's own plain text, or the value's string form), and the
+/// `Slider` override (Slider_Partial.cpp:733-746): its `Header` the same way.
 fn plain_text(owner: &DependencyObject) -> String {
     if is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), owner.type_index()) {
         return match owner.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
@@ -663,10 +664,14 @@ fn plain_text(owner: &DependencyObject) -> String {
             _ => String::new(),
         };
     }
-    if !is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), owner.type_index()) {
+    let property = if is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), owner.type_index()) {
+        PROP_CONTENTCONTROL_CONTENT
+    } else if is_assignable_from(TypeIndex(TYPE_SLIDER), owner.type_index()) {
+        PROP_SLIDER_HEADER
+    } else {
         return String::new();
-    }
-    match owner.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
+    };
+    match owner.get_value(PropertyIndex(property)) {
         Value::Str(text) => text.to_string(),
         Value::Object(content) if is_ui_element(&content) => plain_text(&content),
         Value::Bool(value) => value.to_string(),

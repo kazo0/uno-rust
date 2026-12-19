@@ -155,6 +155,8 @@ struct ToolTipData {
     popup_positioned: bool,
     /// Silent close (popup closed during tree reset): no `Closed` event on a dead element.
     suppress_events: bool,
+    /// `m_isSliderThumbToolTip`.
+    is_slider_thumb_tool_tip: bool,
 }
 
 fn with_data<R>(tooltip: &DependencyObject, f: impl FnOnce(&ToolTipData) -> R) -> Option<R> {
@@ -723,20 +725,23 @@ pub(crate) fn perform_placement_internal(tooltip: &Strong<DependencyObject>) {
     if !tooltip_size.width.is_finite() || !tooltip_size.height.is_finite() {
         return;
     }
-    let (placement, input_mode) = with_data(tooltip, |data| {
+    let (placement, input_mode, slider_thumb) = with_data(tooltip, |data| {
         (
             data.placement_override
                 .unwrap_or_else(|| placement_prop(tooltip)),
             data.input_mode,
+            data.is_slider_thumb_tool_tip,
         )
     })
-    .unwrap_or((placement_prop(tooltip), InputMode::None));
+    .unwrap_or((placement_prop(tooltip), InputMode::None, false));
     let rtl = target_flow_direction_rtl(&target);
     let placement_rect = placement_rect_in_window(tooltip, &target);
-    let pointer = crate::tool_tip_service::last_pointer_point();
+    // A Slider thumb tooltip docks to its thumb, never to the pointer (:1169, :1667).
+    let pointer = if slider_thumb { None } else { crate::tool_tip_service::last_pointer_point() };
     let h_offset = offset_prop(tooltip, PROP_TOOLTIP_HORIZONTALOFFSET);
     let v_offset = offset_prop(tooltip, PROP_TOOLTIP_VERTICALOFFSET);
     let (popup_h, popup_v) = if placement == PLACEMENT_MOUSE
+        && !slider_thumb
         && matches!(input_mode, InputMode::Touch | InputMode::Mouse)
     {
         let input = MousePlacement {
@@ -1247,6 +1252,22 @@ pub(crate) fn set_container(
 /// The tooltip's `m_inputMode`, set by ToolTipService when an automatic tooltip opens.
 pub(crate) fn set_input_mode(tooltip: &DependencyObject, mode: InputMode) {
     with_data_mut(tooltip, |data| data.input_mode = mode);
+}
+
+/// `m_isSliderThumbToolTip` (ToolTip_Partial.h:67): a Slider's disambiguation tooltip docks to
+/// its thumb even when opened by mouse or touch (ToolTip_Partial.cpp:1169, :1667).
+pub(crate) fn set_is_slider_thumb_tool_tip(tooltip: &DependencyObject, value: bool) {
+    with_data_mut(tooltip, |data| data.is_slider_thumb_tool_tip = value);
+}
+
+/// `RemoveAutomaticStatusFromOpenToolTip` (ToolTip_Partial.cpp:2160-2191): an open automatic
+/// tooltip becomes a plain open tooltip the ToolTipService no longer times or closes.
+pub(crate) fn remove_automatic_status_from_open_tool_tip(tooltip: &Strong<DependencyObject>) {
+    let automatic = is_open(tooltip) && with_data(tooltip, |data| data.is_open_as_automatic).unwrap_or(false);
+    if automatic {
+        with_data_mut(tooltip, |data| data.is_open_as_automatic = false);
+        crate::tool_tip_service::release_automatic_tool_tip(tooltip);
+    }
 }
 
 /// The tooltip's `IsOpen` value.
