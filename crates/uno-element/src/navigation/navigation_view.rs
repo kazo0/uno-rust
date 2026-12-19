@@ -59,7 +59,7 @@ use uno_meta::tables::{
     EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_PANECLOSED,
     EVENT_NAVIGATIONVIEW_PANECLOSING, EVENT_NAVIGATIONVIEW_PANEOPENED,
     EVENT_NAVIGATIONVIEW_PANEOPENING, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED,
-    PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
+    PROP_BUTTON_FLYOUT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_TAG, PROP_NAVIGATIONVIEW_ALWAYSSHOWHEADER,
     PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX, PROP_NAVIGATIONVIEW_COMPACTMODETHRESHOLDWIDTH,
     PROP_NAVIGATIONVIEW_COMPACTPANELENGTH, PROP_NAVIGATIONVIEW_CONTENTOVERLAY,
@@ -96,10 +96,14 @@ use crate::content_control::{
 };
 use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
+use crate::focus_events::FocusState;
 use crate::item_collection::ItemCollection;
+use crate::menu_flyout::MenuFlyout;
+use crate::menu_flyout_item::MenuFlyoutItem;
 use crate::navigation::navigation_view_item::NavigationViewItem;
 use crate::navigation::navigation_view_item_base::{
-    NavigationViewItemBase, POSITION_LEFT_FOOTER, POSITION_LEFT_NAV,
+    NavigationViewItemBase, POSITION_LEFT_FOOTER, POSITION_LEFT_NAV, POSITION_TOP_FOOTER,
+    POSITION_TOP_OVERFLOW, POSITION_TOP_PRIMARY,
 };
 use crate::navigation::navigation_view_template_settings::{
     COLLAPSED, NavigationViewTemplateSettings, VISIBLE,
@@ -109,6 +113,20 @@ use crate::repeater::element_factory::{ElementFactory, ElementFactoryError, Elem
 use crate::routed_event::EventIndex;
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
+use uno_types::SizeF;
+
+/// `VirtualKey` values the NavigationView item keyboard traversal handles.
+const VK_ENTER: u32 = 13;
+const VK_SPACE: u32 = 32;
+const VK_END: u32 = 35;
+const VK_HOME: u32 = 36;
+const VK_LEFT: u32 = 37;
+const VK_UP: u32 = 38;
+const VK_RIGHT: u32 = 39;
+const VK_DOWN: u32 = 40;
+
+/// `c_topNavOverflowButtonWidth` default (NavigationView.xaml's `TopNavigationViewOverflowButtonWidth`).
+const TOP_NAV_OVERFLOW_BUTTON_WIDTH: f64 = 40.0;
 
 /// `NavigationViewPaneDisplayMode::Auto` (0).
 pub const PANE_DISPLAY_MODE_AUTO: i64 = 0;
@@ -278,6 +296,14 @@ struct Parts {
     pane_toggle_button_grid: Option<Weak<DependencyObject>>,
     pane_title_text_block: Option<Weak<DependencyObject>>,
     content_presenter: Option<Weak<DependencyObject>>,
+    top_nav_grid: Option<Weak<DependencyObject>>,
+    top_nav_menu_items_host: Option<Weak<DependencyObject>>,
+    top_nav_overflow_button: Option<Weak<DependencyObject>>,
+    top_nav_menu_items_overflow_host: Option<Weak<DependencyObject>>,
+    top_footer_menu_items_host: Option<Weak<DependencyObject>>,
+    pane_header_on_top_pane: Option<Weak<DependencyObject>>,
+    pane_custom_content_on_top_pane: Option<Weak<DependencyObject>>,
+    pane_footer_on_top_pane: Option<Weak<DependencyObject>>,
 }
 
 /// Per-NavigationView state (`NavigationView.h` members).
@@ -310,6 +336,17 @@ struct NavigationViewData {
     updating_selection: bool,
     /// `m_shouldRaiseItemInvokedAfterSelection`.
     should_raise_item_invoked_after_selection: bool,
+    /// Top mode: the primary (fitted) items shown in `TopNavMenuItemsHost`.
+    top_primary: Option<Strong<DependencyObject>>,
+    /// Top mode: the overflow items moved out of the primary list.
+    top_overflow: Option<Strong<DependencyObject>>,
+    /// The overflow `MenuFlyout` attached to `TopNavOverflowButton`.
+    top_overflow_flyout: Option<Weak<DependencyObject>>,
+    /// The primary/overflow item identities last applied, to skip redundant rebuilds.
+    top_primary_ids: Vec<usize>,
+    top_overflow_ids: Vec<usize>,
+    /// The item that last received focus (for restoring focus when the pane closes).
+    last_focused_item: Option<Weak<DependencyObject>>,
 }
 
 thread_local! {
@@ -409,6 +446,8 @@ fn create_navigation_view(type_index: TypeIndex) -> Strong<DependencyObject> {
         Value::Object(template_settings),
     );
     let footer_source = ItemCollection::create();
+    let top_primary = ItemCollection::create();
+    let top_overflow = ItemCollection::create();
     let factory = create_items_factory();
     nav.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(NavigationViewData {
@@ -417,6 +456,8 @@ fn create_navigation_view(type_index: TypeIndex) -> Strong<DependencyObject> {
             menu_items: Some(menu_items),
             footer_menu_items: Some(footer_items),
             footer_source: Some(footer_source),
+            top_primary: Some(top_primary),
+            top_overflow: Some(top_overflow),
             item_factory: factory,
             ..NavigationViewData::default()
         }));
@@ -445,6 +486,15 @@ fn navigation_view_drain_class_data(object: &DependencyObject, out: &mut Vec<Str
         if let Some(source) = data.footer_source {
             out.push(source);
         }
+        if let Some(source) = data.top_primary {
+            out.push(source);
+        }
+        if let Some(source) = data.top_overflow {
+            out.push(source);
+        }
+        if let Some(flyout) = data.top_overflow_flyout.and_then(|weak| weak.upgrade()) {
+            out.push(flyout);
+        }
         if let Some(factory) = data.item_factory {
             out.push(factory);
         }
@@ -464,6 +514,14 @@ fn navigation_view_drain_class_data(object: &DependencyObject, out: &mut Vec<Str
             parts.pane_toggle_button_grid,
             parts.pane_title_text_block,
             parts.content_presenter,
+            parts.top_nav_grid,
+            parts.top_nav_menu_items_host,
+            parts.top_nav_overflow_button,
+            parts.top_nav_menu_items_overflow_host,
+            parts.top_footer_menu_items_host,
+            parts.pane_header_on_top_pane,
+            parts.pane_custom_content_on_top_pane,
+            parts.pane_footer_on_top_pane,
         ] {
             if let Some(element) = part.and_then(|weak| weak.upgrade()) {
                 out.push(element);
@@ -569,6 +627,14 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
         pane_toggle_button_grid: template_part(nav, "PaneToggleButtonGrid", TYPE_GRID),
         pane_title_text_block: template_part(nav, "PaneTitleTextBlock", TYPE_TEXTBLOCK),
         content_presenter: template_part(nav, "ContentPresenter", TYPE_CONTENTPRESENTER),
+        top_nav_grid: template_part(nav, "TopNavGrid", TYPE_GRID),
+        top_nav_menu_items_host: template_part(nav, "TopNavMenuItemsHost", TYPE_ITEMSREPEATER),
+        top_nav_overflow_button: template_part(nav, "TopNavOverflowButton", TYPE_BUTTON),
+        top_nav_menu_items_overflow_host: template_part(nav, "TopNavMenuItemsOverflowHost", TYPE_ITEMSREPEATER),
+        top_footer_menu_items_host: template_part(nav, "TopFooterMenuItemsHost", TYPE_ITEMSREPEATER),
+        pane_header_on_top_pane: template_part(nav, "PaneHeaderOnTopPane", TYPE_CONTENTCONTROL),
+        pane_custom_content_on_top_pane: template_part(nav, "PaneCustomContentOnTopPane", TYPE_CONTENTCONTROL),
+        pane_footer_on_top_pane: template_part(nav, "PaneFooterOnTopPane", TYPE_CONTENTCONTROL),
     };
 
     let link = with_data(nav, |data| data.link).unwrap_or(0);
@@ -597,30 +663,27 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
         data.applied_template = true;
     });
 
-    // The menu repeaters show MenuItems / the footer source through the items factory.
-    let factory = with_data(nav, |data| data.item_factory.clone()).flatten();
-    for (part, source) in [
-        (
-            with_data(nav, |data| data.parts.menu_items_host.as_ref().and_then(Weak::upgrade)).flatten(),
-            menu_items(nav).map(Value::Object),
-        ),
-        (
-            with_data(nav, |data| data.parts.footer_menu_items_host.as_ref().and_then(Weak::upgrade)).flatten(),
-            with_data(nav, |data| data.footer_source.clone()).flatten().map(Value::Object),
-        ),
-    ] {
-        if let Some(host) = part {
-            if let Some(source) = source {
-                let _ = ItemsRepeater::set_items_source(&host, source);
+    // The overflow button's menu is a `MenuFlyout` of 08-11 `MenuFlyoutItem`s (never a second
+    // menu implementation); create it when the template's button has none.
+    if let Some(button) = with_data(nav, |data| {
+        data.parts.top_nav_overflow_button.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten()
+    {
+        let flyout = match button.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) {
+            Value::Object(flyout) if MenuFlyout::is_menu_flyout(&flyout) => flyout,
+            _ => {
+                let flyout = MenuFlyout::create();
+                let _ = button.set_value(PropertyIndex(PROP_BUTTON_FLYOUT), Value::Object(flyout.clone()));
+                flyout
             }
-            if let Some(factory) = &factory {
-                let _ = ItemsRepeater::set_item_template(&host, Some(factory));
-            }
-        }
+        };
+        with_data_mut(nav, |data| data.top_overflow_flyout = Some(flyout.downgrade()));
     }
 
     ensure_settings_item(nav);
     update_footer_items_source(nav);
+    bind_items_sources(nav);
 
     // Initial setup (`OnApplyTemplate`, :694-706).
     update_pane_display_mode(nav);
@@ -636,6 +699,326 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
     update_visual_state(nav);
     update_pane_overlay_group(nav);
     update_items_visual_state(nav);
+    recompute_top_navigation_overflow(nav);
+}
+
+/// Points the left/top menu and footer repeaters at the right collections for the current
+/// pane display mode, through the items factory.
+fn bind_items_sources(nav: &Strong<DependencyObject>) {
+    let top = is_top_navigation_view(nav);
+    let factory = with_data(nav, |data| data.item_factory.clone()).flatten();
+    let menu_source = if top {
+        with_data(nav, |data| data.top_primary.clone()).flatten().map(Value::Object)
+    } else {
+        menu_items(nav).map(Value::Object)
+    };
+    let overflow_source = with_data(nav, |data| data.top_overflow.clone()).flatten().map(Value::Object);
+    let footer_source = with_data(nav, |data| data.footer_source.clone()).flatten().map(Value::Object);
+    let hosts = with_data(nav, |data| {
+        vec![
+            (data.parts.menu_items_host.clone(), if top { None } else { menu_source.clone() }),
+            (data.parts.top_nav_menu_items_host.clone(), if top { menu_source.clone() } else { None }),
+            (data.parts.top_nav_menu_items_overflow_host.clone(), if top { overflow_source } else { None }),
+            (data.parts.footer_menu_items_host.clone(), if top { None } else { footer_source.clone() }),
+            (data.parts.top_footer_menu_items_host.clone(), if top { footer_source } else { None }),
+        ]
+    })
+    .unwrap_or_default();
+    for (part, source) in hosts {
+        let Some(host) = part.and_then(|weak| weak.upgrade()) else { continue };
+        let _ = ItemsRepeater::set_items_source(&host, source.unwrap_or(Value::Null));
+        if let Some(factory) = &factory {
+            let _ = ItemsRepeater::set_item_template(&host, Some(factory));
+        }
+    }
+}
+
+/// Measures an item at infinite width to get the width it needs in the top bar.
+fn top_item_width(item: &Strong<DependencyObject>) -> f64 {
+    UIElement::measure(item, SizeF { width: f32::INFINITY, height: f32::INFINITY });
+    f64::from(UIElement::desired_size(item).width)
+}
+
+fn top_overflow_button_width(nav: &DependencyObject) -> f64 {
+    let Some(button) = with_data(nav, |data| {
+        data.parts.top_nav_overflow_button.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten() else {
+        return TOP_NAV_OVERFLOW_BUTTON_WIDTH;
+    };
+    let width = top_item_width(&button);
+    if width > 0.0 { width } else { TOP_NAV_OVERFLOW_BUTTON_WIDTH }
+}
+
+fn item_ptr(item: &Strong<DependencyObject>) -> usize {
+    std::ptr::from_ref(&**item) as usize
+}
+
+/// `HandleTopNavigationMeasureOverride`/`ShrinkTopNavigationSize` (:1340-1370, :3822-3850):
+/// fits as many `MenuItems` as the available width allows into the primary top list, moving
+/// the rest to the overflow collection (keeping the selected item primary, and at least one
+/// item primary). Recomputed on every width change; the overflow menu is rebuilt from the 08-11
+/// `MenuFlyoutItem`s only when the split actually changed (T-08-19).
+fn recompute_top_navigation_overflow(nav: &Strong<DependencyObject>) {
+    if !is_top_navigation_view(nav) || !with_data(nav, |data| data.applied_template).unwrap_or(false) {
+        return;
+    }
+    let Some(items) = menu_items(nav) else { return };
+    let Some(primary) = with_data(nav, |data| data.top_primary.clone()).flatten() else { return };
+    let Some(overflow) = with_data(nav, |data| data.top_overflow.clone()).flatten() else { return };
+
+    let ordered: Vec<Strong<DependencyObject>> = (0..ItemCollection::size(&items))
+        .filter_map(|index| match ItemCollection::get_at(&items, index) {
+            Ok(Value::Object(object)) => Some(object),
+            _ => None,
+        })
+        .collect();
+    let widths: Vec<f64> = ordered.iter().map(top_item_width).collect();
+    let total: f64 = widths.iter().sum();
+    let available = actual_width(nav);
+    let selected = match selected_item(nav) {
+        Value::Object(object) => Some(object),
+        _ => None,
+    };
+
+    let mut overflow_indices = Vec::new();
+    if available > 0.0 && total > available && ordered.len() > 1 {
+        let budget = (available - top_overflow_button_width(nav)).max(0.0);
+        let mut remaining = total;
+        for index in (0..ordered.len()).rev() {
+            if remaining <= budget {
+                break;
+            }
+            if selected.as_ref().is_some_and(|selected| selected.ptr_eq(&ordered[index])) {
+                continue;
+            }
+            // Keep at least one item in the primary list.
+            if overflow_indices.len() + 1 >= ordered.len() {
+                break;
+            }
+            overflow_indices.push(index);
+            remaining -= widths[index];
+        }
+    }
+    overflow_indices.sort_unstable();
+    let is_overflow = |index: usize| overflow_indices.binary_search(&index).is_ok();
+    let primary_items: Vec<Strong<DependencyObject>> = ordered
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !is_overflow(*index))
+        .map(|(_, item)| item.clone())
+        .collect();
+    let overflow_items: Vec<Strong<DependencyObject>> = ordered
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| is_overflow(*index))
+        .map(|(_, item)| item.clone())
+        .collect();
+
+    let primary_ids: Vec<usize> = primary_items.iter().map(item_ptr).collect();
+    let overflow_ids: Vec<usize> = overflow_items.iter().map(item_ptr).collect();
+    let changed = with_data(nav, |data| {
+        data.top_primary_ids != primary_ids || data.top_overflow_ids != overflow_ids
+    })
+    .unwrap_or(true);
+
+    let visible = if overflow_items.is_empty() { COLLAPSED } else { VISIBLE };
+    if let Some(settings) = template_settings(nav) {
+        let _ = NavigationViewTemplateSettings::set_overflow_button_visibility(&settings, visible);
+    }
+    if let Some(button) = with_data(nav, |data| {
+        data.parts.top_nav_overflow_button.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten()
+    {
+        let _ = button.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(visible));
+    }
+    if !changed {
+        return;
+    }
+    with_data_mut(nav, |data| {
+        data.top_primary_ids = primary_ids;
+        data.top_overflow_ids = overflow_ids;
+    });
+    ItemCollection::replace_all(&primary, primary_items.into_iter().map(Value::Object).collect());
+    ItemCollection::replace_all(&overflow, overflow_items.iter().cloned().map(Value::Object).collect());
+    rebuild_top_overflow_flyout(nav, &overflow_items);
+    update_items_visual_state(nav);
+}
+
+/// Rebuilds the overflow `MenuFlyout.Items` from the overflow items: one 08-11
+/// `MenuFlyoutItem` per item, carrying the original item in `Tag` so its `Click` invokes it.
+fn rebuild_top_overflow_flyout(nav: &Strong<DependencyObject>, overflow_items: &[Strong<DependencyObject>]) {
+    let Some(flyout) = with_data(nav, |data| {
+        data.top_overflow_flyout.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten() else {
+        return;
+    };
+    let items = MenuFlyout::items(&flyout);
+    ItemCollection::clear(&items);
+    let link = with_data(nav, |data| data.link).unwrap_or(0);
+    for item in overflow_items {
+        let menu_item = MenuFlyoutItem::create();
+        let text = match item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
+            Value::Str(text) => text.to_string(),
+            _ => String::new(),
+        };
+        let _ = MenuFlyoutItem::set_text(&menu_item, &text);
+        let _ = menu_item.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::Object(item.clone()));
+        MenuFlyoutItem::add_click_handler(&menu_item, on_overflow_menu_item_click, link_ctx(link), None);
+        ItemCollection::append(&items, Value::Object(menu_item));
+    }
+}
+
+/// An overflow menu item's `Click`: invoke the original `NavigationViewItem` (validated against
+/// `MenuItems`, T-08-19). The `MenuFlyoutItem` closes its own menu after raising `Click`.
+extern "C" fn on_overflow_menu_item_click(
+    ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    let Value::Object(item) = sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)) else { return };
+    if !is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), item.type_index()) {
+        return;
+    }
+    if !collection_contains(menu_items(&nav), &item) {
+        return;
+    }
+    on_item_clicked(&nav, &item);
+}
+
+/// `OnNavigationViewItemOnGotFocus` (:2957-2984): `SelectionFollowsFocus` selects the focused
+/// item (not an item in the overflow menu, and only when `SelectsOnInvoked` is true).
+pub(crate) fn on_item_got_focus(item: &Strong<DependencyObject>) {
+    let Some(nav) = NavigationViewItemBase::navigation_view(item) else { return };
+    with_data_mut(&nav, |data| data.last_focused_item = Some(item.downgrade()));
+    if enum_property(&nav, PROP_NAVIGATIONVIEW_SELECTIONFOLLOWSFOCUS) != SELECTION_FOLLOWS_FOCUS_ENABLED {
+        return;
+    }
+    if !NavigationViewItem::selects_on_invoked(item) || NavigationViewItemBase::is_selected(item) {
+        return;
+    }
+    let in_overflow = collection_contains(
+        with_data(&nav, |data| data.top_overflow.clone()).flatten(),
+        item,
+    );
+    if is_top_navigation_view(&nav) && in_overflow {
+        return;
+    }
+    on_item_clicked(&nav, item);
+}
+
+/// The focusable items of the collection `item` belongs to, and `item`'s index in it.
+fn sibling_items(
+    nav: &DependencyObject,
+    item: &Strong<DependencyObject>,
+) -> Option<(Vec<Strong<DependencyObject>>, usize)> {
+    let mut candidates: Vec<Strong<DependencyObject>> = Vec::new();
+    if let Some(parent) = crate::navigation::find_item_ancestor(item)
+        && let Some(children) = NavigationViewItem::menu_items(&parent)
+    {
+        candidates.push(children);
+    }
+    if is_top_navigation_view(nav) {
+        candidates.extend(with_data(nav, |data| data.top_primary.clone()).flatten());
+    }
+    candidates.extend(menu_items(nav));
+    candidates.extend(with_data(nav, |data| data.footer_source.clone()).flatten());
+    for collection in candidates {
+        let mut entries = Vec::new();
+        for index in 0..ItemCollection::size(&collection) {
+            if let Ok(Value::Object(entry)) = ItemCollection::get_at(&collection, index)
+                && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), entry.type_index())
+            {
+                entries.push(entry);
+            }
+        }
+        if let Some(index) = entries.iter().position(|entry| entry.ptr_eq(item)) {
+            return Some((entries, index));
+        }
+    }
+    None
+}
+
+fn focus_item(item: &Strong<DependencyObject>) -> bool {
+    UIElement::focus(item, FocusState::Keyboard)
+}
+
+/// `HandleKeyEventForNavigationViewItem` (:2892-2930): Enter/Space invoke; Home/End focus the
+/// first/last item; Left/Right traverse the top primary list; Up/Down traverse the left list
+/// (Down enters an expanded item's children).
+pub(crate) fn handle_item_key_down(item: &Strong<DependencyObject>, key: u32, alt: bool) -> bool {
+    let Some(nav) = NavigationViewItemBase::navigation_view(item) else { return false };
+    match key {
+        VK_ENTER => {
+            on_item_clicked(&nav, item);
+            true
+        }
+        VK_SPACE if !alt => {
+            on_item_clicked(&nav, item);
+            true
+        }
+        VK_HOME | VK_END => {
+            let Some((entries, _)) = sibling_items(&nav, item) else { return false };
+            let target = if key == VK_HOME { entries.first() } else { entries.last() };
+            target.is_some_and(focus_item)
+        }
+        VK_LEFT if is_top_navigation_view(&nav) => focus_sibling(&nav, item, -1),
+        VK_RIGHT if is_top_navigation_view(&nav) => focus_sibling(&nav, item, 1),
+        VK_UP => focus_sibling(&nav, item, -1),
+        VK_DOWN => {
+            if NavigationViewItem::is_expanded(item)
+                && NavigationViewItem::has_children(item)
+                && let Some(children) = NavigationViewItem::menu_items(item)
+            {
+                for index in 0..ItemCollection::size(&children) {
+                    if let Ok(Value::Object(child)) = ItemCollection::get_at(&children, index)
+                        && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), child.type_index())
+                        && focus_item(&child)
+                    {
+                        return true;
+                    }
+                }
+            }
+            focus_sibling(&nav, item, 1)
+        }
+        _ => false,
+    }
+}
+
+fn focus_sibling(nav: &DependencyObject, item: &Strong<DependencyObject>, delta: i32) -> bool {
+    let Some((entries, index)) = sibling_items(nav, item) else { return false };
+    let next = index as i32 + delta;
+    if next < 0 || next as usize >= entries.len() {
+        return false;
+    }
+    focus_item(&entries[next as usize])
+}
+
+/// Focus restoration when the pane closes: a focused item inside the closing pane hands focus
+/// to the pane toggle button so keyboard focus is not lost inside a collapsed pane.
+fn restore_focus_on_pane_closed(nav: &Strong<DependencyObject>) {
+    if is_top_navigation_view(nav) {
+        return;
+    }
+    let Some(item) = with_data_mut(nav, |data| data.last_focused_item.take())
+        .flatten()
+        .and_then(|weak| weak.upgrade())
+    else {
+        return;
+    };
+    if UIElement::focus_state(&item) == FocusState::Unfocused {
+        return;
+    }
+    if let Some(toggle) = with_data(nav, |data| {
+        data.parts.toggle_pane_button.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten()
+    {
+        let _ = UIElement::focus(&toggle, FocusState::Programmatic);
+    }
 }
 
 fn actual_width(nav: &DependencyObject) -> f64 {
@@ -768,6 +1151,9 @@ extern "C" fn on_menu_items_changed(ctx: *mut c_void, _change: CollectionChange,
         && !collection_contains(footer_menu_items(&nav), &selected)
     {
         let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Null);
+    }
+    if is_top_navigation_view(&nav) {
+        recompute_top_navigation_overflow(&nav);
     }
     update_items_visual_state(&nav);
     update_visual_state(&nav);
@@ -909,6 +1295,9 @@ fn on_is_pane_open_changed(nav: &Strong<DependencyObject>, old_open: bool, new_o
     update_is_closed_compact(nav);
     update_back_and_close_buttons_visibility(nav);
     update_pane_overlay_group(nav);
+    if !new_open {
+        restore_focus_on_pane_closed(nav);
+    }
 }
 
 /// `UpdateIsClosedCompact` (:1771-1793): the closed-compact states and the item flags.
@@ -1035,21 +1424,40 @@ fn update_pane_display_mode(nav: &Strong<DependencyObject>) {
 /// `SwapPaneHeaderContent`/`UpdateContentBindingsForPaneDisplayMode`: the header, pane header,
 /// custom content and footer are hosted in the template's `ContentControl`s.
 fn update_pane_header_content(nav: &Strong<DependencyObject>) {
+    let top = is_top_navigation_view(nav);
+    let host_of = |left: Option<Weak<DependencyObject>>, top_host: Option<Weak<DependencyObject>>| {
+        if top { top_host.or(left) } else { left }
+    };
     for (host, property) in [
         (
             with_data(nav, |data| data.parts.header_content.as_ref().and_then(Weak::upgrade)).flatten(),
             PROP_NAVIGATIONVIEW_HEADER,
         ),
         (
-            with_data(nav, |data| data.parts.pane_header_content_border.as_ref().and_then(Weak::upgrade)).flatten(),
+            with_data(nav, |data| host_of(
+                data.parts.pane_header_content_border.clone(),
+                data.parts.pane_header_on_top_pane.clone(),
+            ))
+            .flatten()
+            .and_then(|weak| weak.upgrade()),
             PROP_NAVIGATIONVIEW_PANEHEADER,
         ),
         (
-            with_data(nav, |data| data.parts.pane_custom_content_border.as_ref().and_then(Weak::upgrade)).flatten(),
+            with_data(nav, |data| host_of(
+                data.parts.pane_custom_content_border.clone(),
+                data.parts.pane_custom_content_on_top_pane.clone(),
+            ))
+            .flatten()
+            .and_then(|weak| weak.upgrade()),
             PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
         ),
         (
-            with_data(nav, |data| data.parts.footer_content_border.as_ref().and_then(Weak::upgrade)).flatten(),
+            with_data(nav, |data| host_of(
+                data.parts.footer_content_border.clone(),
+                data.parts.pane_footer_on_top_pane.clone(),
+            ))
+            .flatten()
+            .and_then(|weak| weak.upgrade()),
             PROP_NAVIGATIONVIEW_PANEFOOTER,
         ),
     ] {
@@ -1085,7 +1493,9 @@ fn update_pane_visibility(nav: &Strong<DependencyObject>) {
 /// `IsPaneToggleButtonVisible`.
 fn update_pane_toggle_button_visibility(nav: &Strong<DependencyObject>) {
     let Some(settings) = template_settings(nav) else { return };
-    let visible = bool_property(nav, PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE);
+    // `UpdatePaneToggleButtonVisibility` (:4296-4300): the toggle is hidden in top mode.
+    let visible = bool_property(nav, PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE)
+        && !is_top_navigation_view(nav);
     let _ = NavigationViewTemplateSettings::set_pane_toggle_button_visibility(
         &settings,
         if visible { VISIBLE } else { COLLAPSED },
@@ -1331,9 +1741,17 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         }
         PROP_NAVIGATIONVIEW_MENUITEMSSOURCE => {
             on_items_source_changed(&nav, PROP_NAVIGATIONVIEW_MENUITEMSSOURCE, PROP_NAVIGATIONVIEW_MENUITEMS);
+            if is_top_navigation_view(&nav) {
+                recompute_top_navigation_overflow(&nav);
+            }
             update_items_visual_state(&nav);
         }
-        PROP_NAVIGATIONVIEW_MENUITEMS => update_items_visual_state(&nav),
+        PROP_NAVIGATIONVIEW_MENUITEMS => {
+            if is_top_navigation_view(&nav) {
+                recompute_top_navigation_overflow(&nav);
+            }
+            update_items_visual_state(&nav);
+        }
         PROP_NAVIGATIONVIEW_FOOTERMENUITEMSSOURCE => {
             on_items_source_changed(
                 &nav,
@@ -1351,9 +1769,13 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
             with_data_mut(&nav, |data| data.was_force_closed = false);
             update_pane_toggle_button_visibility(&nav);
             update_pane_display_mode(&nav);
+            bind_items_sources(&nav);
             update_pane_visibility(&nav);
+            update_pane_header_content(&nav);
             update_visual_state(&nav);
             update_pane_buttons_widths(&nav);
+            recompute_top_navigation_overflow(&nav);
+            update_items_visual_state(&nav);
         }
         PROP_NAVIGATIONVIEW_ISPANEVISIBLE => {
             update_pane_visibility(&nav);
@@ -1395,10 +1817,11 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         PROP_NAVIGATIONVIEW_ISTITLEBARAUTOPADDINGENABLED => {}
         PROP_FRAMEWORKELEMENT_ACTUALWIDTH => {
             // `OnSizeChanged` (:1385-1393): the pane length, adaptive layout and buttons follow
-            // the new width.
+            // the new width; top mode recomputes the overflow split.
             apply_open_pane_length(&nav, actual_width(&nav));
             update_adaptive_layout(&nav, actual_width(&nav), false);
             update_back_and_close_buttons_visibility(&nav);
+            recompute_top_navigation_overflow(&nav);
         }
         _ => {}
     }
@@ -1409,18 +1832,42 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
 fn update_items_visual_state(nav: &Strong<DependencyObject>) {
     let closed = is_closed_compact(nav);
     let compact_length = f64_property(nav, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH);
-    for (collection, host, position) in [
+    let top = is_top_navigation_view(nav);
+    let part_host = |pick: fn(&Parts) -> &Option<Weak<DependencyObject>>| -> Option<Strong<DependencyObject>> {
+        with_data(nav, |data| pick(&data.parts).as_ref().and_then(Weak::upgrade)).flatten()
+    };
+    let left_menu_host = part_host(|parts| &parts.menu_items_host);
+    let top_menu_host = part_host(|parts| &parts.top_nav_menu_items_host);
+    let left_footer_host = part_host(|parts| &parts.footer_menu_items_host);
+    let top_footer_host = part_host(|parts| &parts.top_footer_menu_items_host);
+    let overflow_host = part_host(|parts| &parts.top_nav_menu_items_overflow_host);
+    let footer_source = with_data(nav, |data| data.footer_source.clone()).flatten();
+    let (menu_collection, menu_host, menu_position) = if top {
         (
-            menu_items(nav),
-            with_data(nav, |data| data.parts.menu_items_host.as_ref().and_then(Weak::upgrade)).flatten(),
-            POSITION_LEFT_NAV,
-        ),
-        (
-            with_data(nav, |data| data.footer_source.clone()).flatten(),
-            with_data(nav, |data| data.parts.footer_menu_items_host.as_ref().and_then(Weak::upgrade)).flatten(),
-            POSITION_LEFT_FOOTER,
-        ),
-    ] {
+            with_data(nav, |data| data.top_primary.clone()).flatten(),
+            top_menu_host.or(left_menu_host),
+            POSITION_TOP_PRIMARY,
+        )
+    } else {
+        (menu_items(nav), left_menu_host, POSITION_LEFT_NAV)
+    };
+    let (footer_host, footer_position) = if top {
+        (top_footer_host.or(left_footer_host), POSITION_TOP_FOOTER)
+    } else {
+        (left_footer_host, POSITION_LEFT_FOOTER)
+    };
+    let mut groups: Vec<(Option<Strong<DependencyObject>>, Option<Strong<DependencyObject>>, i64)> = vec![
+        (menu_collection, menu_host, menu_position),
+        (footer_source, footer_host, footer_position),
+    ];
+    if top {
+        groups.push((
+            with_data(nav, |data| data.top_overflow.clone()).flatten(),
+            overflow_host,
+            POSITION_TOP_OVERFLOW,
+        ));
+    }
+    for (collection, host, position) in groups {
         let Some(collection) = collection else { continue };
         let size = ItemCollection::size(&collection);
         for index in 0..size {
@@ -1437,7 +1884,8 @@ fn update_items_visual_state(nav: &Strong<DependencyObject>) {
         }
     }
     if let Some(settings) = settings_item(nav) {
-        configure_container(nav, &settings, POSITION_LEFT_FOOTER, closed, compact_length);
+        let settings_position = if top { POSITION_TOP_FOOTER } else { POSITION_LEFT_FOOTER };
+        configure_container(nav, &settings, settings_position, closed, compact_length);
     }
 }
 

@@ -30,15 +30,16 @@ use uno_element::navigation::{
     NavigationViewItemPresenterTemplateSettings, NavigationViewItemSeparator,
     NavigationViewSelectionChangedEventArgs, NavigationViewTemplateSettings, PANE_DISPLAY_MODE_AUTO,
     PANE_DISPLAY_MODE_LEFT,
-    PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_LEFT_MINIMAL, POSITION_TOP_PRIMARY,
-    VISIBLE,
+    PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_LEFT_MINIMAL, PANE_DISPLAY_MODE_TOP,
+    POSITION_TOP_OVERFLOW, POSITION_TOP_PRIMARY, VISIBLE,
 };
 use uno_element::{
-    Button, ButtonBase, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex, Grid,
-    ItemCollection, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory,
-    TextBlock, UIElement, VisualState, VisualStateGroup, VisualStateManager, activate, window_input,
+    Button, ButtonBase, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex,
+    FocusState, Grid, ItemCollection, MenuFlyout, MenuFlyoutItem, RoutedEventArgs, StackPanel,
+    TemplateContext, TemplateFactory, TextBlock, UIElement, VisualState, VisualStateGroup,
+    VisualStateManager, activate, window_input,
 };
-use uno_element::repeater::ItemsRepeater;
+use uno_element::repeater::{ItemsRepeater, StackLayout};
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
@@ -50,10 +51,10 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH,
     PROP_NAVIGATIONVIEW_COMPACTMODETHRESHOLDWIDTH, PROP_NAVIGATIONVIEW_EXPANDEDMODETHRESHOLDWIDTH,
-    PROP_NAVIGATIONVIEW_OPENPANELENGTH,
-    PROP_PANEL_BACKGROUND, TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM,
-    TYPE_NAVIGATIONVIEWITEMPRESENTER,
+    PROP_NAVIGATIONVIEW_OPENPANELENGTH, PROP_PANEL_BACKGROUND,
+    TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMPRESENTER,
 };
+use uno_meta::tables::PROP_BUTTON_FLYOUT;
 use uno_props::events::RoutedEventHandlerFn;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::SizeF;
@@ -196,11 +197,35 @@ fn nav_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     support::set_f64(&footer_host, PROP_FRAMEWORKELEMENT_HEIGHT, 120.0);
     add("FooterMenuItemsHost", &footer_host);
 
+    // Top pane parts (the Fluent template's TopNavArea subtree): a horizontal menu repeater,
+    // the overflow button and the top footer repeater.
+    let top_grid = Grid::create();
+    add("TopNavGrid", &top_grid);
+    let top_menu_host = ItemsRepeater::create();
+    let horizontal = StackLayout::create();
+    StackLayout::set_orientation(&horizontal, 1).expect("horizontal StackLayout");
+    ItemsRepeater::set_layout(&top_menu_host, Some(&horizontal)).expect("top layout");
+    support::set_f64(&top_menu_host, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);
+    support::set_f64(&top_menu_host, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    add("TopNavMenuItemsHost", &top_menu_host);
+    let overflow_button = Button::create();
+    support::set_f64(&overflow_button, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    support::set_f64(&overflow_button, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    add("TopNavOverflowButton", &overflow_button);
+    let top_footer_host = ItemsRepeater::create();
+    let horizontal_footer = StackLayout::create();
+    StackLayout::set_orientation(&horizontal_footer, 1).expect("horizontal StackLayout");
+    ItemsRepeater::set_layout(&top_footer_host, Some(&horizontal_footer)).expect("top footer layout");
+    add("TopFooterMenuItemsHost", &top_footer_host);
+
     for name in [
         "HeaderContent",
         "PaneHeaderContentBorder",
         "PaneCustomContentBorder",
         "FooterContentBorder",
+        "PaneHeaderOnTopPane",
+        "PaneCustomContentOnTopPane",
+        "PaneFooterOnTopPane",
     ] {
         let content = ContentControl::create();
         add(name, &content);
@@ -993,6 +1018,196 @@ fn back_button_visibility_follows_display_mode_and_pane_state() {
     );
     NavigationView::set_is_pane_open(&nav, false).expect("close");
     assert_eq!(NavigationViewTemplateSettings::back_button_visibility(&settings), VISIBLE);
+}
+
+// ---- top pane mode and overflow ----
+
+fn make_top_item(content: &str, width: f64) -> Strong<DependencyObject> {
+    let item = make_item(content);
+    support::set_f64(&item, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    item
+}
+
+fn layout_width(nav: &Strong<DependencyObject>, width: f64) -> support::TestRoot {
+    let root = support::TestRoot::new(SizeF { width: 1200.0, height: 500.0 }, 1.0);
+    support::set_f64(nav, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(nav, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+    root.set_content(nav);
+    root.layout().expect("layout");
+    root
+}
+
+fn resize(nav: &Strong<DependencyObject>, root: &support::TestRoot, width: f64) {
+    support::set_f64(nav, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    root.layout().expect("layout");
+}
+
+fn overflow_flyout(nav: &DependencyObject) -> Strong<DependencyObject> {
+    let button = part(nav, "TopNavOverflowButton").expect("TopNavOverflowButton");
+    match button.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) {
+        Value::Object(flyout) => flyout,
+        other => panic!("TopNavOverflowButton.Flyout: expected a flyout, got {other:?}"),
+    }
+}
+
+fn flyout_item_texts(flyout: &DependencyObject) -> Vec<String> {
+    let items = MenuFlyout::items(flyout);
+    (0..ItemCollection::size(&items))
+        .filter_map(|index| match ItemCollection::get_at(&items, index) {
+            Ok(Value::Object(item)) => Some(MenuFlyoutItem::text(&item)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn top_mode_uses_top_pane_and_hides_the_toggle_button() {
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    let first = make_top_item("First", 100.0);
+    add_menu_item(&nav, &first);
+    let _root = layout_width(&nav, 400.0);
+    assert_eq!(NavigationView::display_mode(&nav), DISPLAY_MODE_MINIMAL);
+    assert!(!NavigationView::is_pane_open(&nav), "top mode has no open left pane");
+    assert_eq_state(&nav, "DisplayModeGroup", "TopNavigationMinimal");
+    let settings = NavigationView::template_settings(&nav).expect("TemplateSettings");
+    assert_eq!(NavigationViewTemplateSettings::top_pane_visibility(&settings), VISIBLE);
+    assert_eq!(NavigationViewTemplateSettings::left_pane_visibility(&settings), 1);
+    assert_eq!(
+        NavigationViewTemplateSettings::pane_toggle_button_visibility(&settings),
+        1,
+        "the pane toggle button is hidden in top mode"
+    );
+    let top_host = part(&nav, "TopNavMenuItemsHost").expect("TopNavMenuItemsHost");
+    let realized = ItemsRepeater::try_get_element(&top_host, 0).expect("top item realized");
+    assert!(realized.ptr_eq(&first));
+    assert_eq!(NavigationViewItemBase::position(&first), POSITION_TOP_PRIMARY);
+    assert_eq!(
+        item_state(&first, "ItemOnNavigationViewListPositionStates"),
+        Some("OnTopNavigationPrimary".into())
+    );
+    let left_host = part(&nav, "MenuItemsHost").expect("MenuItemsHost");
+    assert!(
+        ItemsRepeater::try_get_element(&left_host, 0).is_none(),
+        "the left pane repeater is empty in top mode"
+    );
+}
+
+#[test]
+fn top_mode_lays_out_menu_items_horizontally() {
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let a = make_top_item("A", 100.0);
+    let b = make_top_item("B", 100.0);
+    let c = make_top_item("C", 100.0);
+    add_menu_item(&nav, &a);
+    add_menu_item(&nav, &b);
+    add_menu_item(&nav, &c);
+    let _root = layout_width(&nav, 800.0);
+    let oa = UIElement::layout_offset(&a);
+    let ob = UIElement::layout_offset(&b);
+    let oc = UIElement::layout_offset(&c);
+    assert!(oa.x < ob.x && ob.x < oc.x, "items advance along X: {oa:?} {ob:?} {oc:?}");
+    assert_eq!(oa.y, ob.y, "items share the top bar row");
+    assert_eq!(ob.y, oc.y, "items share the top bar row");
+}
+
+#[test]
+fn top_mode_selects_and_invokes_items() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    subscribe(&nav);
+    let first = make_top_item("First", 100.0);
+    let second = make_top_item("Second", 100.0);
+    add_menu_item(&nav, &first);
+    add_menu_item(&nav, &second);
+    let root = layout_width(&nav, 800.0);
+    click_item(&root, &second);
+    assert_eq!(INVOKED.with(Cell::get), 1);
+    assert_eq!(SELECTION_COUNT.with(Cell::get), 1);
+    assert_eq!(
+        INVOKED_CONTENT.with(|value| value.borrow().clone()),
+        Some("Second".to_string())
+    );
+    assert!(NavigationViewItemBase::is_selected(&second));
+    assert!(matches!(
+        NavigationView::selected_item(&nav),
+        Value::Object(object) if object.ptr_eq(&second)
+    ));
+}
+
+#[test]
+fn top_mode_overflow_moves_items_into_a_menu_flyout_and_recomputes_on_resize() {
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let mut items = Vec::new();
+    for index in 0..10 {
+        let item = make_top_item(&format!("Item {index}"), 50.0);
+        add_menu_item(&nav, &item);
+        items.push(item);
+    }
+    let root = layout_width(&nav, 800.0);
+    let settings = NavigationView::template_settings(&nav).expect("TemplateSettings");
+    assert_eq!(NavigationViewTemplateSettings::overflow_button_visibility(&settings), 1);
+    let flyout = overflow_flyout(&nav);
+    assert!(MenuFlyout::is_menu_flyout(&flyout));
+    assert_eq!(flyout_item_texts(&flyout).len(), 0, "no overflow items while all fit");
+    assert!(items.iter().all(|item| NavigationViewItemBase::position(item) == POSITION_TOP_PRIMARY));
+
+    resize(&nav, &root, 350.0);
+    assert_eq!(NavigationViewTemplateSettings::overflow_button_visibility(&settings), VISIBLE);
+    let texts = flyout_item_texts(&flyout);
+    assert!(!texts.is_empty(), "narrowing moves trailing items to overflow");
+    assert_eq!(
+        texts,
+        vec!["Item 6".to_string(), "Item 7".to_string(), "Item 8".to_string(), "Item 9".to_string()],
+        "the trailing items that do not fit in 350 - 40 overflow"
+    );
+    assert!(items.iter().any(|item| NavigationViewItemBase::position(item) == POSITION_TOP_OVERFLOW));
+    assert!(items.iter().any(|item| NavigationViewItemBase::position(item) == POSITION_TOP_PRIMARY));
+    let flyout_items = MenuFlyout::items(&flyout);
+    for index in 0..ItemCollection::size(&flyout_items) {
+        let Ok(Value::Object(entry)) = ItemCollection::get_at(&flyout_items, index) else {
+            panic!("flyout entry {index}");
+        };
+        assert!(MenuFlyoutItem::is_menu_flyout_item(&entry), "overflow entries are MenuFlyoutItems");
+    }
+
+    resize(&nav, &root, 800.0);
+    assert_eq!(NavigationViewTemplateSettings::overflow_button_visibility(&settings), 1);
+    assert_eq!(flyout_item_texts(&flyout).len(), 0, "overflow clears when the items fit again");
+    assert!(items.iter().all(|item| NavigationViewItemBase::position(item) == POSITION_TOP_PRIMARY));
+}
+
+#[test]
+fn top_mode_overflow_menu_item_invokes_the_original_item() {
+    reset_events();
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    subscribe(&nav);
+    NavigationView::set_is_settings_visible(&nav, false).expect("settings");
+    let mut items = Vec::new();
+    for index in 0..10 {
+        let item = make_top_item(&format!("Item {index}"), 50.0);
+        add_menu_item(&nav, &item);
+        items.push(item);
+    }
+    let root = layout_width(&nav, 800.0);
+    resize(&nav, &root, 350.0);
+    let flyout = overflow_flyout(&nav);
+    let flyout_items = MenuFlyout::items(&flyout);
+    let last = ItemCollection::size(&flyout_items) - 1;
+    let menu_item = match ItemCollection::get_at(&flyout_items, last).expect("last overflow entry") {
+        Value::Object(item) => item,
+        other => panic!("expected a MenuFlyoutItem, got {other:?}"),
+    };
+    assert_eq!(MenuFlyoutItem::text(&menu_item), "Item 9");
+    MenuFlyoutItem::invoke(&menu_item);
+    assert_eq!(INVOKED.with(Cell::get), 1);
+    assert_eq!(
+        INVOKED_CONTENT.with(|value| value.borrow().clone()),
+        Some("Item 9".to_string())
+    );
+    assert!(NavigationViewItemBase::is_selected(&items[9]));
 }
 
 fn assert_eq_state(control: &DependencyObject, group: &str, expected: &str) {

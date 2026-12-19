@@ -41,7 +41,8 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERCANCELED,
+    EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED,
     EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTENTCONTROL_CONTENT,
     PROP_CONTROL_ISENABLED, PROP_ELEMENTSTUB_LOAD, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT,
@@ -63,6 +64,7 @@ use crate::content_control::{content_control_for_each_child, content_control_val
 use crate::control::{ControlData, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
 use crate::item_collection::ItemCollection;
+use crate::keyboard::{KeyRoutedEventArgs, VIRTUAL_KEY_MODIFIER_MENU};
 use crate::navigation::navigation_view_item_base::{
     NAVIGATION_VIEW_ITEM_BASE_VTABLE, NavigationViewItemBase, NavigationViewItemBaseData,
     POSITION_LEFT_FOOTER, POSITION_LEFT_NAV, POSITION_TOP_FOOTER, POSITION_TOP_OVERFLOW,
@@ -278,6 +280,15 @@ fn item_on_apply_template(item: &Strong<DependencyObject>) {
     attach(EVENT_UIELEMENT_POINTEREXITED, on_presenter_pointer_exited, true);
     attach(EVENT_UIELEMENT_POINTERCANCELED, on_presenter_pointer_canceled, true);
     attach(EVENT_UIELEMENT_POINTERCAPTURELOST, on_presenter_pointer_capture_lost, true);
+    // Keyboard and focus handlers live on the item itself (`OnNavigationViewItemKeyDown` /
+    // `OnNavigationViewItemOnGotFocus`).
+    for (event, handler) in [
+        (EVENT_UIELEMENT_KEYDOWN, on_item_key_down as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_GOTFOCUS, on_item_got_focus),
+    ] {
+        let token = add_handler_record(item, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+        handlers.push((item.downgrade(), token));
+    }
     with_data_mut(item, |data| data.part_handlers = handlers);
 
     sync_presenter_from_item(item);
@@ -603,6 +614,38 @@ fn process_pointer_canceled(sender: &DependencyObject, args: &RoutedEventArgs) {
         }
     });
     update_visual_state(&item, true);
+}
+
+/// `OnNavigationViewItemKeyDown` (:2868-2930): Enter/Space invoke, Home/End and arrows traverse.
+extern "C" fn on_item_key_down(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if args.handled() {
+        return;
+    }
+    let Some(item) = sender_item(sender) else { return };
+    if !is_enabled(&item) {
+        return;
+    }
+    let Some(key_args) = args.payload::<KeyRoutedEventArgs>() else { return };
+    let key = key_args.key();
+    let alt = key_args.modifiers() & VIRTUAL_KEY_MODIFIER_MENU != 0;
+    if crate::navigation::navigation_view::handle_item_key_down(&item, key, alt) {
+        args.set_handled(true);
+    }
+}
+
+/// `OnNavigationViewItemOnGotFocus` (:3224-3250): selection follows focus.
+extern "C" fn on_item_got_focus(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(item) = sender_item(sender) {
+        crate::navigation::navigation_view::on_item_got_focus(&item);
+    }
 }
 
 /// The visual-state target: the presenter when the template has one, else the item itself
