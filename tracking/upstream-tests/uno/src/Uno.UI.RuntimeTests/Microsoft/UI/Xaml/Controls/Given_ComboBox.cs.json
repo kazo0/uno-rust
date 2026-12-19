@@ -105,15 +105,15 @@
       "name": "When_Index_Set_With_No_Items_Repeated"
     },
     {
-      "disposition": "n/a:the EditableText template part is a TextBox (ported by plan 08-04 in parallel; this worktree has no TextBox type), so the row's EditableText.Visibility assert cannot run",
+      "disposition": "awaiting:08-21:the EditableText template part is a TextBox (now ported by 08-04 in the merged tree); port the row in the 08-21 reconciliation pass",
       "name": "When_IsEditable_False"
     },
     {
-      "disposition": "n/a:the EditableText template part is a TextBox (ported by plan 08-04 in parallel; this worktree has no TextBox type), so the row's EditableText.Visibility assert cannot run",
+      "disposition": "awaiting:08-21:the EditableText template part is a TextBox (now ported by 08-04 in the merged tree); port the row in the 08-21 reconciliation pass",
       "name": "When_IsEditable_False_Changes_To_True"
     },
     {
-      "disposition": "n/a:the EditableText template part is a TextBox (ported by plan 08-04 in parallel; this worktree has no TextBox type), so the row's EditableText.Visibility assert cannot run",
+      "disposition": "awaiting:08-21:the EditableText template part is a TextBox (now ported by 08-04 in the merged tree); port the row in the 08-21 reconciliation pass",
       "name": "When_IsEditable_True"
     },
     {
