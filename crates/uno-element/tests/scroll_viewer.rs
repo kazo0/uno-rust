@@ -20,9 +20,9 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::scrolling::{ScrollViewer, ScrollViewerViewChangedEventArgs};
 use uno_element::{
-    Border, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Control, ControlTemplate, Grid,
-    RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
-    prepare_frame, window_input,
+    Border, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Control, ControlTemplate, FocusState, Grid,
+    ItemsControl, RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory,
+    TextBlock, UIElement, prepare_frame, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_PRIMARY,
@@ -38,7 +38,7 @@ use uno_meta::tables::{
     PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_USELAYOUTROUNDING,
     PROP_UIELEMENT_VISIBILITY, TYPE_SCROLLVIEWER,
 };
-use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
 use uno_types::{GridLength, GridUnitType, SizeF, Thickness};
 
 const TS: u64 = 1_000_000;
@@ -277,6 +277,129 @@ fn tracer_touch_drag_scrolls_and_flick_coasts_to_the_extent() {
     assert_eq!(ScrollViewer::vertical_offset(&sv), ScrollViewer::scrollable_height(&sv), "the fling stops at the extent");
     assert_eq!(view_changed().last(), Some(&false));
     assert!(!ScrollViewer::is_fling_running(&sv), "the fling's Rendering subscription ended (T-07-43)");
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+}
+
+// ---- Keyboard and ChangeView (07-40 Task 2) ----
+
+const VK_PAGE_DOWN: u32 = 34;
+const VK_END: u32 = 35;
+const VK_HOME: u32 = 36;
+
+/// Sends KeyDown then KeyUp for `key`; returns whether the KeyDown was handled.
+fn press(root: &support::TestRoot, key: u32) -> bool {
+    let down = window_input(&root.content_root(), &InputEvent::new(InputKind::KeyDown, TS).with_key(key, 0, 1))
+        .expect("valid key event");
+    window_input(&root.content_root(), &InputEvent::new(InputKind::KeyUp, TS).with_key(key, 0, 1)).expect("valid key event");
+    root.pump();
+    down.handled
+}
+
+/// Upstream's keyboard fixture: a `width` x `height` Border hosting a ScrollViewer (both scroll
+/// modes enabled, horizontal bar visible) over a 2,000 px Border whose child (an ItemsControl,
+/// any focusable element) has focus.
+fn keyboard_fixture(width: f64, height: f64) -> (support::TestRoot, Strong<DependencyObject>) {
+    let items = ItemsControl::create();
+    let content = tall_border(2000.0, 2000.0);
+    Border::set_child(&content, Some(&items)).expect("child");
+    let sv = templated(&content);
+    scroll_settings(&sv, SCROLL_BAR_VISIBLE, SCROLL_MODE_ENABLED, SCROLL_BAR_AUTO, SCROLL_MODE_ENABLED);
+    let host = Border::create();
+    size(&host, width, height);
+    align(&host, 0, 0);
+    Border::set_child(&host, Some(&sv)).expect("child");
+    let root = load(&host);
+    assert!(UIElement::focus(&items, FocusState::Programmatic), "the ItemsControl takes focus");
+    root.pump();
+    (root, sv)
+}
+
+/// End jumps to the end, PageDown moves one viewport, Home back to the top.
+#[test]
+fn keyboard_end_page_down_and_home() {
+    let (root, sv) = keyboard_fixture(175.0, 175.0);
+    assert!(press(&root, VK_END));
+    assert_eq!(ScrollViewer::vertical_offset(&sv), ScrollViewer::scrollable_height(&sv));
+    assert!(press(&root, VK_HOME));
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+    assert!(press(&root, VK_PAGE_DOWN));
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 175.0, "one viewport");
+}
+
+/// ChangeView beyond the extent clamps to `ScrollableHeight` and reports the clamp (Uno's
+/// `Set` returns `success = false` for a clamped request); an in-range one returns true.
+#[test]
+fn change_view_clamps_to_the_scrollable_range() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 1000.0));
+    let root = load(&sv);
+    assert_eq!(ScrollViewer::change_view_with_animation(&sv, None, Some(5000.0), None, true), Ok(false));
+    root.pump();
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 800.0);
+    assert_eq!(ScrollViewer::change_view_with_animation(&sv, None, Some(-10.0), None, true), Ok(false));
+    root.pump();
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+    assert_eq!(ScrollViewer::change_view_with_animation(&sv, None, Some(300.0), None, true), Ok(true));
+    assert_eq!(ScrollViewer::change_view_with_animation(&sv, None, Some(300.0), None, true), Ok(false), "no change");
+}
+
+/// `disableAnimation` applies the offset at once, with one final ViewChanged and no frame.
+#[test]
+fn change_view_without_animation_applies_at_once() {
+    let content = tall_border(180.0, 1000.0);
+    let sv = scroll_viewer(200.0, 200.0, &content);
+    let root = load(&sv);
+    record(&sv);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 250.0).expect("finite");
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 250.0);
+    assert_eq!(view_changed(), [false]);
+    assert!(!ScrollViewer::is_in_manipulation(&sv));
+    root.layout().expect("layout");
+    assert_eq!(UIElement::layout_offset(&content).y, -250.0);
+}
+
+/// Non-finite ChangeView/ScrollTo* arguments are rejected and never stored (T-07-08).
+#[test]
+fn change_view_rejects_non_finite_arguments() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 1000.0));
+    let root = load(&sv);
+    ScrollViewer::scroll_to_vertical_offset(&sv, 100.0).expect("finite");
+    root.pump();
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(ScrollViewer::change_view(&sv, None, Some(bad), None), Err(PropertyError::InvalidValue));
+        assert_eq!(ScrollViewer::scroll_to_horizontal_offset(&sv, bad), Err(PropertyError::InvalidValue));
+    }
+    assert_eq!(ScrollViewer::change_view(&sv, None, Some(10.0), Some(f32::NAN)), Err(PropertyError::InvalidValue));
+    assert_eq!(
+        sv.set_value(PropertyIndex(uno_meta::tables::PROP_SCROLLVIEWER_MINZOOMFACTOR), Value::F64(f64::NAN)),
+        Err(PropertyError::InvalidValue)
+    );
+    let mut now = 0;
+    frames(&root, &mut now, 30);
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 100.0, "the rejected calls changed nothing");
+    assert_eq!(ScrollViewer::requested_zoom_factor(&sv), None);
+}
+
+/// An animated ChangeView eases on pump time, raises intermediate ViewChanged and ends on the
+/// target with a final one; the zoom argument is stored for 07-19.
+#[test]
+fn change_view_animated_runs_on_pump_time() {
+    let sv = scroll_viewer(200.0, 200.0, &tall_border(180.0, 2000.0));
+    let root = load(&sv);
+    record(&sv);
+    assert_eq!(ScrollViewer::change_view(&sv, None, Some(1500.0), Some(1.0)), Ok(true));
+    assert_eq!(ScrollViewer::requested_zoom_factor(&sv), Some(1.0));
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0, "nothing moves before a frame");
+    assert!(ScrollViewer::is_in_manipulation(&sv));
+    let mut now = 0;
+    let mut count = 0;
+    while !view_changed().contains(&false) {
+        frames(&root, &mut now, 1);
+        count += 1;
+        assert!(count < 60, "the animation never ended");
+    }
+    // 475 ms at 60 Hz.
+    assert!((28..=30).contains(&count), "{count} frames");
+    assert_eq!(ScrollViewer::vertical_offset(&sv), 1500.0);
     assert!(!ScrollViewer::is_in_manipulation(&sv));
 }
 
