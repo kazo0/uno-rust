@@ -9,8 +9,10 @@
 
 use uno_props::ClassVTable;
 
+pub mod element_factory;
 pub mod element_manager;
 pub mod inspecting_data_source;
+pub(crate) mod item_template_wrapper;
 pub mod items_repeater;
 pub mod items_repeater_element_clearing_event_args;
 pub mod items_repeater_element_index_changed_event_args;
@@ -21,6 +23,8 @@ pub mod layout_context;
 pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
+pub mod recycle_pool;
+pub(crate) mod recycle_pool_factory;
 pub mod repeater_layout_context;
 pub(crate) mod unique_id_element_pool;
 pub mod view_manager;
@@ -29,6 +33,7 @@ pub mod virtualization_info;
 pub mod virtualizing_layout;
 pub mod virtualizing_layout_context;
 
+pub use element_factory::ElementFactoryError;
 pub use element_manager::{ElementManager, ScrollOrientation};
 pub use inspecting_data_source::{InspectingDataSource, KeyIndexMapping};
 pub use items_repeater::ItemsRepeater;
@@ -47,6 +52,7 @@ pub use non_virtualizing_layout::{
 pub use non_virtualizing_layout_context::{
     NonVirtualizingLayoutContext, NonVirtualizingLayoutContextOverrides,
 };
+pub use recycle_pool::{RecyclePool, RecyclePoolOverrides};
 pub use virtualization_info::{ElementOwner, INVALID_RECT, VirtualizationInfo};
 pub use virtualizing_layout::{VirtualizingLayout, VirtualizingLayoutOverrides};
 pub use virtualizing_layout_context::{

@@ -14,9 +14,8 @@
 //!
 //! Deviations: `AddPin`/`RemovePin` on an unrealised element and an unbalanced `RemovePin`
 //! throw `E_FAIL` in WinUI; the port has no exception channel, so they leave the counter
-//! unchanged and return it. The phasing fields (`Phase`, `Data`, `DataTemplateComponent`) and
-//! `MustClearDataContext` belong to the `ItemTemplate` / `x:Phase` path and land with
-//! `ElementFactory` (07-34) and the `Phaser` (07-30).
+//! unchanged and return it. The phasing fields (`Phase`, `Data`, `DataTemplateComponent`)
+//! belong to the `x:Phase` path and land with the `Phaser` (07-30).
 
 use uno_types::RectF;
 
@@ -54,6 +53,7 @@ pub struct VirtualizationInfo {
     arrange_bounds: RectF,
     keep_alive: bool,
     auto_recycle_candidate: bool,
+    must_clear_data_context: bool,
 }
 
 impl Default for VirtualizationInfo {
@@ -74,7 +74,18 @@ impl VirtualizationInfo {
             arrange_bounds: INVALID_RECT,
             keep_alive: false,
             auto_recycle_candidate: false,
+            must_clear_data_context: false,
         }
+    }
+
+    /// `MustClearDataContext`: the view manager set the element's `DataContext` when it was
+    /// realised and clears it when the element goes back to the element factory.
+    pub fn must_clear_data_context(&self) -> bool {
+        self.must_clear_data_context
+    }
+
+    pub fn set_must_clear_data_context(&mut self, value: bool) {
+        self.must_clear_data_context = value;
     }
 
     pub fn owner(&self) -> ElementOwner {

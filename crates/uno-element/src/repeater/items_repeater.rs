@@ -35,6 +35,12 @@
 //!   each, only when a handler is attached.
 //! - `GetElementImpl`/`ClearElementImpl`/`GetElementIndexImpl`/`GetElementFromIndexImpl`/
 //!   `GetOrCreateElementImpl` (`:262-349`) over `ViewManager`.
+//! - `OnItemTemplateChanged` (`:589-676`): the realised elements are reset through the layout
+//!   while the old template is still current (so they recycle into it), then a `DataTemplate`
+//!   or `DataTemplateSelector` is wrapped in an `ItemTemplateWrapper` and any other
+//!   `IElementFactory` is used as is; the result is `ItemTemplateShim()`, which `ViewManager`
+//!   realises and recycles through. The bug-3057 `LoadContent` append/remove (a COM reference
+//!   workaround) has no counterpart.
 //!
 //! Deviations and deferred pieces:
 //!
@@ -56,9 +62,11 @@
 //! - **Default layout.** WinUI defaults a null `Layout` to a shared `StackLayout`
 //!   (`:833-840`); `StackLayout` is 07-31, so a repeater with no `Layout` measures to 0x0 and
 //!   realises nothing until then.
-//! - **No `ItemTemplate` / `ItemTransitionProvider` / `Background` behaviour.** `ItemTemplate`
-//!   wrapping (`:591-676`) lands in 07-34; `ItemTransitionProvider` (`:738-742`) and the
-//!   `TransitionManager` in 07-39; `Background` painting is not wired in the spine.
+//! - **No `ItemTransitionProvider` / `Background` behaviour.** `ItemTransitionProvider`
+//!   (`:738-742`) and the `TransitionManager` land in 07-39; `Background` painting is not wired
+//!   in the spine. An `ItemTemplate` value that is not an element factory throws
+//!   `hresult_invalid_argument` in WinUI (`:671-674`) and leaves the repeater with no template
+//!   here.
 //! - **Viewport manager.** `ViewportManagerWithPlatformFeatures` (07-31; its
 //!   `OnElementPrepared`/`OnElementCleared`/`OnMakeAnchor` hooks), `StartBringIntoView`
 //!   forwarding (`:63-66`, with 07-30), `AutomationProperties`/
@@ -77,14 +85,19 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_ITEMSREPEATER_ELEMENTINDEXCHANGED,
     EVENT_ITEMSREPEATER_ELEMENTPREPARED, PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH,
-    PROP_ITEMSREPEATER_ITEMSSOURCE, PROP_ITEMSREPEATER_ITEMSSOURCEVIEW, PROP_ITEMSREPEATER_LAYOUT,
+    PROP_ITEMSREPEATER_ITEMSSOURCE, PROP_ITEMSREPEATER_ITEMSSOURCEVIEW,
+    PROP_ITEMSREPEATER_ITEMTEMPLATE, PROP_ITEMSREPEATER_LAYOUT,
     PROP_ITEMSREPEATER_VERTICALCACHELENGTH, TYPE_ITEMSREPEATER,
 };
 use uno_props::events::{EventIndex, RoutedEventArgs, has_handler, raise_direct_event};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{PointF, RectF, SizeF};
 
+use crate::data_template::DataTemplate;
+use crate::data_template_selector::DataTemplateSelector;
 use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
+use crate::repeater::element_factory::ElementFactoryError;
+use crate::repeater::item_template_wrapper::ItemTemplateWrapper;
 use crate::repeater::inspecting_data_source::InspectingDataSource;
 use crate::repeater::items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
 use crate::repeater::items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
@@ -108,6 +121,37 @@ pub(crate) const CLEARED_ELEMENTS_ARRANGE_POSITION: PointF = PointF {
     x: -10000.0,
     y: -10000.0,
 };
+
+/// `ItemTemplateShim()`: the element factory the view manager realises and recycles through.
+#[derive(Clone)]
+pub(crate) enum ItemTemplateShim {
+    /// A `DataTemplate` or `DataTemplateSelector` wrapped by the repeater.
+    Wrapper(ItemTemplateWrapper),
+}
+
+impl ItemTemplateShim {
+    /// `IElementFactory::GetElement(args)` with `args.Data()`/`args.Parent()`.
+    pub(crate) fn get_element(
+        &self,
+        data: &Value,
+        parent: &Strong<DependencyObject>,
+    ) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
+        match self {
+            ItemTemplateShim::Wrapper(wrapper) => wrapper.get_element(data, Some(parent)).map(Some),
+        }
+    }
+
+    /// `IElementFactory::RecycleElement(args)` with `args.Element()`/`args.Parent()`.
+    pub(crate) fn recycle_element(
+        &self,
+        element: &Strong<DependencyObject>,
+        parent: &Strong<DependencyObject>,
+    ) -> Result<(), ElementFactoryError> {
+        match self {
+            ItemTemplateShim::Wrapper(wrapper) => wrapper.recycle_element(element, Some(parent)),
+        }
+    }
+}
 
 /// Per-repeater state in the repeater's class data.
 pub(crate) struct ItemsRepeaterData {
@@ -144,6 +188,8 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) element_prepared_args: Option<Strong<DependencyObject>>,
     pub(crate) element_clearing_args: Option<Strong<DependencyObject>>,
     pub(crate) element_index_changed_args: Option<Strong<DependencyObject>>,
+    /// `m_itemTemplateWrapper`.
+    pub(crate) item_template_shim: Option<ItemTemplateShim>,
 }
 
 thread_local! {
@@ -205,6 +251,7 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         element_prepared_args: None,
         element_clearing_args: None,
         element_index_changed_args: None,
+        item_template_shim: None,
     });
     object
 }
@@ -282,6 +329,10 @@ fn items_repeater_drain_class_data(
     if let Some((view, token)) = view_subscription {
         ItemsSourceView::remove_collection_changed(&view, token);
     }
+    let shim = object
+        .class_data_mut::<ItemsRepeaterData, _>(|data| data.item_template_shim.take())
+        .flatten();
+    drop(shim);
     object.class_data_mut::<ItemsRepeaterData, _>(|data| {
         out.push(data.children.clone());
         out.extend(data.view.records.drain(..).map(|record| record.element));
@@ -341,6 +392,9 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
         PROP_ITEMSREPEATER_ITEMSSOURCE => {
             on_items_source_changed(&repeater, &change.new_value);
         }
+        PROP_ITEMSREPEATER_ITEMTEMPLATE => {
+            on_item_template_changed(&repeater, &change.old_value, &change.new_value);
+        }
         _ => {}
     }
 }
@@ -399,6 +453,53 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         });
     }
     UIElement::invalidate_measure(repeater);
+}
+
+/// `OnItemTemplateChanged` (ItemsRepeater.cpp:589-676).
+fn on_item_template_changed(
+    repeater: &Strong<DependencyObject>,
+    old_value: &Value,
+    new_value: &Value,
+) {
+    if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false)
+        && !matches!(old_value, Value::Null)
+    {
+        // WinUI throws E_FAIL ("ItemTemplate cannot be changed during layout.").
+        return;
+    }
+    // Re-evaluate the realised elements with a reset before the template changes, so the
+    // cleared elements go back into the old template (`:600-627`).
+    if let Some(layout) = property_layout(repeater) {
+        let args = NotifyCollectionChangedArgs::RESET;
+        with_repeater_data(repeater, |data| data.processing_change = Some(args));
+        if is_virtualizing_layout(&layout) {
+            let context = get_layout_context(repeater);
+            VirtualizingLayout::on_items_changed(&layout, &context, new_value, &args);
+        } else {
+            for element in view_manager::realized_elements(repeater) {
+                clear_element_impl(repeater, &element);
+            }
+        }
+        with_repeater_data(repeater, |data| data.processing_change = None);
+    }
+
+    let shim = match new_value {
+        Value::Object(template) if DataTemplate::is_data_template(template) => Some(
+            ItemTemplateShim::Wrapper(ItemTemplateWrapper::from_template(template.clone())),
+        ),
+        Value::Object(selector) if DataTemplateSelector::is_data_template_selector(selector) => Some(
+            ItemTemplateShim::Wrapper(ItemTemplateWrapper::from_selector(selector.clone())),
+        ),
+        _ => None,
+    };
+    with_repeater_data(repeater, |data| data.item_template_shim = shim);
+    UIElement::invalidate_measure(repeater);
+    flush_deferred_changes(repeater);
+}
+
+/// `ItemTemplateShim()`.
+pub(crate) fn item_template_shim(repeater: &DependencyObject) -> Option<ItemTemplateShim> {
+    with_repeater_data(repeater, |data| data.item_template_shim.clone()).flatten()
 }
 
 /// `OnPropertyChanged(ItemsSource)` -> `OnDataSourcePropertyChanged` (ItemsRepeater.cpp:
@@ -765,6 +866,25 @@ impl ItemsRepeater {
         source: Value,
     ) -> Result<(), PropertyError> {
         repeater.set_value(PropertyIndex(PROP_ITEMSREPEATER_ITEMSSOURCE), source)
+    }
+
+    /// `ItemTemplate`: the `DataTemplate`, `DataTemplateSelector` or element factory, if any.
+    pub fn item_template(repeater: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match repeater.get_value(PropertyIndex(PROP_ITEMSREPEATER_ITEMTEMPLATE)) {
+            Value::Object(template) => Some(template),
+            _ => None,
+        }
+    }
+
+    /// Sets `ItemTemplate`: a `DataTemplate`, a `DataTemplateSelector` or an element factory.
+    pub fn set_item_template(
+        repeater: &DependencyObject,
+        template: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        repeater.set_value(
+            PropertyIndex(PROP_ITEMSREPEATER_ITEMTEMPLATE),
+            template.map_or(Value::Null, |template| Value::Object(template.clone())),
+        )
     }
 
     /// Sets `Layout`.

@@ -1433,3 +1433,107 @@ fn virtualizing_layout_runs_against_a_non_virtualizing_context() {
     };
     assert_eq!(adapter_seen, adapter_state);
 }
+
+// --- 07-34: ItemTemplate, element factories and recycle pools --------------------------------
+
+fn text_of(element: &DependencyObject) -> String {
+    match uno_element::TextBlock::text(element) {
+        Value::Str(text) => text.to_string(),
+        other => panic!("TextBlock.Text is a string, got {other:?}"),
+    }
+}
+
+/// `<TextBlock Text="{Binding}"/>`.
+fn bound_text_block(_cx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+    let text_block = uno_element::TextBlock::create();
+    let binding = uno_binding::Binding::with_path("");
+    uno_binding::set_binding(
+        &text_block,
+        uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_TEXT),
+        &binding,
+    );
+    text_block
+}
+
+fn bound_text_template() -> Strong<DependencyObject> {
+    uno_element::DataTemplate::create(uno_element::TemplateFactory::new(bound_text_block))
+}
+
+fn data_context(element: &DependencyObject) -> Value {
+    element.get_value(uno_meta::metadata_api::PropertyIndex(
+        uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    ))
+}
+
+#[test]
+fn data_template_item_template_realises_and_recycles_through_the_template_pool() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 400.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    let source = value_collection((0..5).map(|i| str_value(&format!("Item #{i}"))));
+    let template = bound_text_template();
+    let layout = non_virtual_stack_layout(NonVirtualStackState {
+        item_size: 20.0,
+        ..NonVirtualStackState::default()
+    });
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_item_template(&repeater, Some(&template)).expect("ItemTemplate");
+    ItemsRepeater::set_items_source(&repeater, Value::Object(source.clone())).expect("ItemsSource");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+
+    let first: Vec<Strong<DependencyObject>> = (0..5)
+        .map(|index| ItemsRepeater::try_get_element(&repeater, index).expect("realised"))
+        .collect();
+    for (index, element) in first.iter().enumerate() {
+        assert_eq!(text_of(element), format!("Item #{index}"), "bound to its item");
+        assert!(
+            uno_element::repeater::RecyclePool::get_origin_template(element)
+                .expect("origin template recorded")
+                .ptr_eq(&template),
+            "the template is recorded as the element's origin"
+        );
+    }
+    assert_eq!(children_len(&repeater), 5);
+
+    // Clearing the source recycles every element into the template's pool; they stay
+    // parented under the repeater (owned by the element factory) with their DataContext
+    // cleared.
+    ItemCollection::clear(&source);
+    root.layout().expect("layout");
+    assert!(ItemsRepeater::try_get_element(&repeater, 0).is_none());
+    assert!(
+        uno_element::repeater::RecyclePool::get_pool_instance(&template).is_some(),
+        "the pool is created on first recycle"
+    );
+    for element in &first {
+        assert_eq!(data_context(element), Value::Null, "DataContext cleared on recycle");
+        assert!(element.parent().is_some_and(|parent| parent.ptr_eq(&repeater)));
+        assert_eq!(
+            ItemsRepeater::virtualization_info(&repeater, element)
+                .expect("still tracked")
+                .owner(),
+            ElementOwner::ElementFactory
+        );
+    }
+
+    // Re-adding items reuses the pooled elements instead of loading new content.
+    for i in 0..5 {
+        ItemCollection::append(&source, str_value(&format!("New #{i}")));
+    }
+    root.layout().expect("layout");
+    for index in 0..5 {
+        let element = ItemsRepeater::try_get_element(&repeater, index).expect("realised");
+        assert!(
+            first.iter().any(|old| old.ptr_eq(&element)),
+            "index {index} reuses a pooled element"
+        );
+        assert_eq!(text_of(&element), format!("New #{index}"));
+    }
+    assert_eq!(children_len(&repeater), 5, "no new element was created");
+}
