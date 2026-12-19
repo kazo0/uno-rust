@@ -925,6 +925,131 @@ impl UIElement {
     ) {
         crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(element, args);
     }
+
+    /// `UIElement.BringIntoViewRequested`: the bubbling routed event raised by
+    /// [`start_bring_into_view`](Self::start_bring_into_view). The payload is a
+    /// [`BringIntoViewRequestedEventArgs`](crate::routed_event_args::BringIntoViewRequestedEventArgs).
+    pub const BRING_INTO_VIEW_REQUESTED: EventIndex =
+        EventIndex(uno_meta::tables::EVENT_UIELEMENT_BRINGINTOVIEWREQUESTED);
+
+    /// `UIElement.StartBringIntoView()` (`UIElement::StartBringIntoViewImpl`,
+    /// UIElement_Partial.cpp:1677-1692): requests that the element's render bounds be brought
+    /// into view, with animation. A no-op when the element is not in a live tree
+    /// (`CUIElement::BringIntoView`, uielement.cpp:6669-6712).
+    pub fn start_bring_into_view(element: &Strong<DependencyObject>) {
+        // The default options are valid, so this cannot fail.
+        let _ = Self::start_bring_into_view_with_options(
+            element,
+            &crate::routed_event_args::BringIntoViewOptions::default(),
+        );
+    }
+
+    /// `UIElement.StartBringIntoView(BringIntoViewOptions)` (`StartBringIntoViewWithOptionsImpl`,
+    /// UIElement_Partial.cpp:1694-1744): raises `BringIntoViewRequested` from `element` with the
+    /// options' target rect (the element's render bounds when unset). Non-finite offsets are
+    /// rejected with [`PropertyError::InvalidValue`] before anything is raised
+    /// (`BringIntoViewOptions::put_HorizontalOffsetImpl` returns `E_INVALIDARG`); alignment
+    /// ratios stay NaN when unset and are otherwise clamped to `[0, 1]`
+    /// (`SetClampedAlignmentRatio`). A non-finite target rect is rejected the same way.
+    ///
+    /// At each element of the route the class's `OnBringIntoViewRequested` override runs, then
+    /// its handlers; a scroll container (a class with the `scroller_viewport` hook) then
+    /// retargets the request to itself, mapping `TargetRect` into its own space, as WinUI's
+    /// ScrollViewer does at the end of its handler, and bubbling continues.
+    pub fn start_bring_into_view_with_options(
+        element: &Strong<DependencyObject>,
+        options: &crate::routed_event_args::BringIntoViewOptions,
+    ) -> Result<(), PropertyError> {
+        if !options.horizontal_offset.is_finite() || !options.vertical_offset.is_finite() {
+            return Err(PropertyError::InvalidValue);
+        }
+        if let Some(rect) = options.target_rect
+            && ![rect.x, rect.y, rect.width, rect.height].iter().all(|v| v.is_finite())
+        {
+            return Err(PropertyError::InvalidValue);
+        }
+        if !crate::live_tree::is_live(element) {
+            return Ok(());
+        }
+        let clamp = |ratio: f64| if ratio.is_nan() { ratio } else { ratio.clamp(0.0, 1.0) };
+        let target_rect = options.target_rect.unwrap_or_else(|| {
+            let size = Self::render_size(element);
+            uno_types::Rect {
+                x: 0.0,
+                y: 0.0,
+                width: f64::from(size.width),
+                height: f64::from(size.height),
+            }
+        });
+        let mut args = crate::routed_event_args::RoutedEventArgs::new();
+        args.set_original_source(Some(element.clone()));
+        args.set_payload(crate::routed_event_args::BringIntoViewRequestedEventArgs {
+            target_element: element.clone(),
+            target_rect,
+            animation_desired: options.animation_desired,
+            horizontal_alignment_ratio: clamp(options.horizontal_alignment_ratio),
+            vertical_alignment_ratio: clamp(options.vertical_alignment_ratio),
+            horizontal_offset: options.horizontal_offset,
+            vertical_offset: options.vertical_offset,
+        });
+        raise_bring_into_view_requested(element, &mut args);
+        Ok(())
+    }
+}
+
+/// `CUIElement::RaiseRequestBringIntoViewEvent` (uielement.cpp:6722-6760) bubbling the event:
+/// the class override runs before each element's handlers while the event is unhandled, and a
+/// scroller retargets the request after its handlers. The parent is read after the element's
+/// handlers ran, as for every bubbling event.
+fn raise_bring_into_view_requested(
+    source: &Strong<DependencyObject>,
+    args: &mut crate::routed_event_args::RoutedEventArgs,
+) {
+    let mut current = Some(source.clone());
+    while let Some(element) = current {
+        if !args.handled()
+            && let Some(hook) = element.class().find_on_bring_into_view_requested()
+        {
+            hook(&element, args);
+        }
+        uno_props::events::invoke_handlers(&element, UIElement::BRING_INTO_VIEW_REQUESTED, args);
+        if !args.handled() && scroller_viewport(&element).is_some() {
+            retarget_bring_into_view(&element, args);
+        }
+        current = element.parent();
+    }
+}
+
+/// Maps the request's `TargetRect` from its target element into `scroller`'s space and makes the
+/// scroller the target (WinUI's ScrollViewer `OnBringIntoViewRequested` tail, which hands the
+/// outer scrollers a request expressed in its own coordinates).
+fn retarget_bring_into_view(
+    scroller: &Strong<DependencyObject>,
+    args: &mut crate::routed_event_args::RoutedEventArgs,
+) {
+    let Some(payload) = args.payload_mut::<crate::routed_event_args::BringIntoViewRequestedEventArgs>()
+    else {
+        return;
+    };
+    if payload.target_element.ptr_eq(scroller) {
+        return;
+    }
+    let chain = ancestor_chain(&payload.target_element);
+    let Some(index) = chain.iter().position(|current| current.ptr_eq(scroller)) else {
+        return;
+    };
+    let rect = payload.target_rect;
+    let mapped = transform_rect_bounds(
+        &product_up_to(&chain[..index]),
+        RectF {
+            x: rect.x as f32,
+            y: rect.y as f32,
+            width: rect.width as f32,
+            height: rect.height as f32,
+        },
+    );
+    payload.target_rect = rect_f64(mapped);
+    payload.target_element = scroller.clone();
 }
 
 /// The shared per-thread `Compositor` (`Compositor.GetSharedCompositor()` in Uno).

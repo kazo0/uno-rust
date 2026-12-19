@@ -92,6 +92,12 @@ pub type HitTestLocalFn = fn(&DependencyObject, PointF) -> bool;
 /// container and gives its viewport; `None` means it is not acting as one right now.
 pub type ScrollerViewportFn = fn(&DependencyObject) -> Option<ScrollerViewport>;
 
+/// `UIElement.OnBringIntoViewRequested(BringIntoViewRequestedEventArgs)` (LAYT-05): the class's
+/// overridable, run on each element of the `BringIntoViewRequested` route before that element's
+/// handlers (`CUIElement::OnBringIntoViewRequested`, uielement.cpp:12270-12288). The payload is
+/// the element crate's `BringIntoViewRequestedEventArgs` in `RoutedEventArgs::payload`.
+pub type BringIntoViewRequestedFn = fn(&Strong<DependencyObject>, &mut crate::events::RoutedEventArgs);
+
 /// A scroll container's viewport as the effective-viewport walk and BringIntoView see it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ScrollerViewport {
@@ -212,6 +218,10 @@ pub struct ClassVTable {
     /// it. Not chained automatically; [`ClassVTable::find_scroller_viewport`] finds the nearest
     /// override on the base chain.
     pub scroller_viewport: Option<ScrollerViewportFn>,
+    /// `UIElement.OnBringIntoViewRequested` (LAYT-05). The WinUI base implementation does
+    /// nothing, so `None` is the default. Not chained automatically;
+    /// [`ClassVTable::find_on_bring_into_view_requested`] finds the nearest override.
+    pub on_bring_into_view_requested: Option<BringIntoViewRequestedFn>,
     /// `MarkupExtension.ProvideValue(IXamlServiceProvider)` (XAML-02): a `MarkupExtension`
     /// subclass provides its value from a minimal service provider. Not chained automatically;
     /// [`ClassVTable::find_provide_value`] finds the nearest override on the base chain.
@@ -251,6 +261,7 @@ impl ClassVTable {
         overrides: None,
         hit_test_local: None,
         scroller_viewport: None,
+        on_bring_into_view_requested: None,
         provide_value: None,
         on_launched: None,
         unhandled_exception: None,
@@ -390,6 +401,18 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.scroller_viewport {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_bring_into_view_requested` override on this class or its base
+    /// chain.
+    pub fn find_on_bring_into_view_requested(&self) -> Option<BringIntoViewRequestedFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_bring_into_view_requested {
                 return Some(hook);
             }
             class = class.base?;

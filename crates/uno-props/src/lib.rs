@@ -28,7 +28,7 @@ pub mod theming;
 pub mod value;
 
 pub use class_vtable::{
-    ClassVTable, CollectionFn, ConnectionFn, GoToElementStateCoreFn, GoToStateCoreFn,
+    BringIntoViewRequestedFn, ClassVTable, CollectionFn, ConnectionFn, GoToElementStateCoreFn, GoToStateCoreFn,
     LaunchActivatedEventArgs, OnApplyTemplateFn, OnLaunchedFn, ScrollerViewport, ScrollerViewportFn,
     UnhandledExceptionEventArgs, UnhandledExceptionFn,
 };
