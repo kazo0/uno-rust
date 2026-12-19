@@ -3100,3 +3100,288 @@ fn number_box_without_template_holds_value() {
     NumberBox::validate(&number_box);
     assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Unvalidated);
 }
+
+// =============================================================================================
+// 08-06: TextBlock selection (CTRL-02, SC3) — Given_TextBlock.cs selection rows
+// =============================================================================================
+
+use uno_element::Border;
+use uno_element::text_editing::text_selection;
+use uno_gfx::DrawingFactory as TsDrawingFactory;
+use uno_gfx_skia::SkiaDrawingFactory as TsSkiaFactory;
+use uno_host::input_event::{
+    PointerDeviceKind as TsDevice, UNO_INPUT_FLAG_IN_CONTACT as TS_IN_CONTACT,
+    UNO_INPUT_FLAG_IN_RANGE as TS_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON as TS_LEFT,
+    UNO_INPUT_FLAG_PRIMARY as TS_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON as TS_RIGHT,
+};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT as TS_HALIGN, PROP_FRAMEWORKELEMENT_WIDTH as TS_WIDTH,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT as TS_VALIGN, PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED,
+    PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
+    PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING as TS_TEXTWRAPPING,
+};
+
+const TS_MS: u64 = 1_000_000;
+/// `DefaultBrushes.SelectionHighlightColor`.
+const TS_HIGHLIGHT: u32 = 0xFF00_78D4;
+
+fn ts_mouse(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'static> {
+    let mut flags = TS_IN_RANGE | TS_PRIMARY;
+    if kind == InputKind::PointerDown || kind == InputKind::PointerMove {
+        flags |= TS_IN_CONTACT | TS_LEFT;
+    }
+    InputEvent::new(kind, ts).with_pointer(1, TsDevice::Mouse, x, y).with_flags(flags)
+}
+
+fn ts_mouse_right(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'static> {
+    let mut flags = TS_IN_RANGE | TS_PRIMARY;
+    if kind == InputKind::PointerDown {
+        flags |= TS_IN_CONTACT | TS_RIGHT;
+    }
+    InputEvent::new(kind, ts).with_pointer(1, TsDevice::Mouse, x, y).with_flags(flags)
+}
+
+/// A mouse click (press + release) at `(x, y)` starting at host time `ts`.
+fn ts_click(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
+    send(root, &ts_mouse(InputKind::PointerMove, x, y, ts));
+    send(root, &ts_mouse(InputKind::PointerDown, x, y, ts + TS_MS));
+    send(root, &ts_mouse(InputKind::PointerUp, x, y, ts + 2 * TS_MS));
+}
+
+/// Uno's "double tap": press, release, press, release at one point.
+fn ts_double_click(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
+    ts_click(root, x, y, ts);
+    send(root, &ts_mouse(InputKind::PointerDown, x, y, ts + 3 * TS_MS));
+    send(root, &ts_mouse(InputKind::PointerUp, x, y, ts + 4 * TS_MS));
+}
+
+/// A selectable TextBlock sized to its text (`HorizontalAlignment = Left`, `VerticalAlignment =
+/// Top`) and loaded as the window content at the origin.
+fn ts_selectable(text: &str) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, TbValue::Str(text.into())).expect("Text");
+    block
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(true))
+        .expect("IsTextSelectionEnabled");
+    support::set_enum(&block, TS_HALIGN, 0);
+    support::set_enum(&block, TS_VALIGN, 0);
+    block
+}
+
+fn ts_load(content: &Strong<DependencyObject>) -> support::TestRoot {
+    support::install_committed_fonts();
+    let root = support::TestRoot::new(SizeF { width: 800.0, height: 300.0 }, 1.0);
+    root.set_content(content);
+    root.layout().expect("layout");
+    root.pump();
+    root
+}
+
+fn ts_clipboard_text() -> String {
+    Clipboard::get_content().get_text().unwrap_or_default()
+}
+
+fn ts_seed_clipboard(text: &str) {
+    let mut package = DataPackage::new();
+    package.set_text(text);
+    Clipboard::set_content(&package);
+}
+
+/// Renders a frame and returns the pixels of `element`'s arranged box as `(width, height, rgba)`.
+fn ts_shot(root: &support::TestRoot, element: &DependencyObject) -> (u32, u32, Vec<u8>) {
+    root.layout().expect("layout");
+    let factory = TsSkiaFactory::load_default().expect("load skia");
+    let snapshot =
+        uno_element::composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
+    let (full_width, full_height) = snapshot.size_px;
+    let mut target = factory
+        .create_software_target(full_width, full_height)
+        .expect("software target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    let full = target.read_pixels();
+    let rect = support::arranged_rect(element);
+    let (x0, y0) = (rect.x.max(0.0) as u32, rect.y.max(0.0) as u32);
+    let width = (rect.width.round() as u32).min(full_width - x0);
+    let height = (rect.height.round() as u32).min(full_height - y0);
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for y in y0..y0 + height {
+        let start = ((y * full_width + x0) * 4) as usize;
+        rgba.extend_from_slice(&full[start..start + (width * 4) as usize]);
+    }
+    (width, height, rgba)
+}
+
+/// `ImageAssert.HasColorInRectangle` over `[x0, x1)` of the shot, exact within `tolerance`.
+fn ts_has_color(shot: &(u32, u32, Vec<u8>), x0: u32, x1: u32, argb: u32, tolerance: i32) -> bool {
+    let (width, height, rgba) = shot;
+    let expected = [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8];
+    (0..*height).any(|y| {
+        (x0..x1.min(*width)).any(|x| {
+            let index = ((y * width + x) * 4) as usize;
+            rgba[index..index + 3]
+                .iter()
+                .zip(expected)
+                .all(|(a, e)| (i32::from(*a) - i32::from(e)).abs() <= tolerance)
+        })
+    })
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_SurrogatePair_Copy: a double tap at the centre of
+/// "🚫 Hello world" selects the word "Hello " (with its trailing space) in UTF-16 units past the
+/// surrogate pair, and copying puts exactly that on the clipboard.
+#[test]
+fn when_is_text_selection_enabled_surrogate_pair_copy() {
+    let block = ts_selectable("\u{1F6AB} Hello world");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    ts_seed_clipboard("dummy");
+    ts_double_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), "Hello ");
+    assert_eq!(text_selection::selection_range(&block), (3, 9));
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_CRLF: double taps on each line of
+/// "FirstLine\r\n Second" select "FirstLine", "Second", and the leading space of line two; the
+/// CRLF is never part of a word.
+#[test]
+fn when_is_text_selection_enabled_crlf() {
+    let block = ts_selectable("FirstLine\r\n Second");
+    let root = ts_load(&block);
+    let width = f64::from(UIElement::render_size(&block).width);
+    let second_line_y = f64::from(UIElement::render_size(&block).height) * 0.75;
+    ts_double_click(&root, width / 2.0, 5.0, TS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), "FirstLine");
+
+    // 600ms apart, like the upstream `delayToAvoidDoubleTap`.
+    ts_double_click(&root, width / 2.0, second_line_y, TS + 600 * TS_MS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), "Second");
+
+    ts_double_click(&root, 0.0, second_line_y, TS + 1200 * TS_MS);
+    text_selection::copy_selection_to_clipboard(&block);
+    assert_eq!(ts_clipboard_text(), " ");
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy: a click focuses the
+/// block, Ctrl+A highlights every tenth of it in the selection color, Ctrl+C copies the text.
+#[test]
+fn when_is_text_selection_enabled_keyboard_select_all_copy() {
+    let block = ts_selectable("Hello world");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    ts_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    assert_ne!(UIElement::focus_state(&block), FocusState::Unfocused, "the click focuses the block");
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(text_selection::selected_text(&block), "Hello world");
+
+    let shot = ts_shot(&root, &block);
+    for i in 0..10 {
+        let x0 = shot.0 * i / 10;
+        assert!(
+            ts_has_color(&shot, x0, x0 + shot.0 / 10, TS_HIGHLIGHT, 2),
+            "slice {i} is highlighted"
+        );
+    }
+
+    ts_seed_clipboard("dummy");
+    tb_key(&root, TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(ts_clipboard_text(), "Hello world");
+}
+
+/// Given_TextBlock.When_Focus_Changes_Selection_Is_Not_Shown: the selection is drawn while the
+/// block has focus and hidden once a button takes it.
+#[test]
+fn when_focus_changes_selection_is_not_shown() {
+    let block = ts_selectable("Some text");
+    let button = Button::create();
+    let panel = StackPanel::create();
+    support::set_enum(&panel, TS_HALIGN, 0);
+    support::set_enum(&panel, TS_VALIGN, 0);
+    support::append_child(&panel, &block);
+    support::append_child(&panel, &button);
+    let root = ts_load(&panel);
+
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select_all(&block);
+    let shot = ts_shot(&root, &block);
+    assert!(ts_has_color(&shot, 0, shot.0, TS_HIGHLIGHT, 2), "selection shown while focused");
+
+    assert!(UIElement::focus(&button, FocusState::Programmatic));
+    let shot = ts_shot(&root, &block);
+    assert!(!ts_has_color(&shot, 0, shot.0, TS_HIGHLIGHT, 2), "selection hidden after focus moved");
+    assert_eq!(text_selection::selected_text(&block), "Some text", "the selection itself is kept");
+}
+
+const TS_LOREM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar.";
+
+/// Given_TextBlock.When_Pointer_Selection_Lines_Trimmed (every DataRow): a one-line trimmed
+/// block selects to the end of the whole text when the drag leaves it past its bottom-right.
+#[test]
+fn when_pointer_selection_lines_trimmed() {
+    // (TextTrimming, MaxLines, TextWrapping): CharacterEllipsis = 1, WordEllipsis = 2,
+    // None = 0; NoWrap = 1, Wrap = 2.
+    for (trimming, max_lines, wrapping) in [(1, 0, 1), (2, 0, 1), (1, 1, 2), (2, 1, 2), (0, 1, 2)] {
+        let block = ts_selectable(TS_LOREM);
+        support::set_f64(&block, TS_WIDTH, 600.0);
+        support::set_enum(&block, PROP_TEXTBLOCK_TEXTTRIMMING, trimming);
+        support::set_enum(&block, TS_TEXTWRAPPING, wrapping);
+        block
+            .set_value(PropertyIndex(PROP_TEXTBLOCK_MAXLINES), TbValue::I32(max_lines))
+            .expect("MaxLines");
+        support::set_f64(&block, PROP_TEXTBLOCK_LINEHEIGHT, 20.0);
+        support::set_enum(&block, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, 1);
+        let border = Border::create();
+        support::set_enum(&border, TS_HALIGN, 0);
+        support::set_enum(&border, TS_VALIGN, 0);
+        Border::set_child(&border, Some(&block)).expect("Border.Child");
+        let root = ts_load(&border);
+        let bounds = support::arranged_rect(&border);
+        assert_eq!(bounds.height, 20.0, "one line ({trimming}, {max_lines}, {wrapping})");
+        assert!(UIElement::desired_size(&block).width > 100.0);
+
+        let (cx, cy) = (f64::from(bounds.width / 2.0), f64::from(bounds.height / 2.0));
+        send(&root, &ts_mouse(InputKind::PointerMove, cx, cy, TS));
+        send(&root, &ts_mouse(InputKind::PointerDown, cx, cy, TS + TS_MS));
+        let (far_x, far_y) = (f64::from(bounds.width) + 10.0, f64::from(bounds.height) + 10.0);
+        send(&root, &ts_mouse(InputKind::PointerMove, far_x, far_y, TS + 2 * TS_MS));
+        send(&root, &ts_mouse(InputKind::PointerUp, far_x, far_y, TS + 3 * TS_MS));
+        let tail: String = TS_LOREM.chars().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect();
+        assert!(
+            text_selection::selected_text(&block).contains(&tail),
+            "selection reaches the end of the text ({trimming}, {max_lines}, {wrapping})"
+        );
+    }
+}
+
+/// Flagged edge (CTRL-02 / empty): an empty selectable TextBlock selects nothing.
+#[test]
+fn text_block_empty_selection_is_empty() {
+    let block = ts_selectable("");
+    let _root = ts_load(&block);
+    text_selection::select_all(&block);
+    assert_eq!(text_selection::selection_range(&block), (0, 0));
+    assert_eq!(text_selection::selected_text(&block), "");
+    assert_eq!(text_selection::copy_selection_to_clipboard(&block), None);
+}
+
+/// Flagged edge (CTRL-02 / encoding): offsets are UTF-16 units; one inside a surrogate pair is
+/// moved to the pair's start and out-of-range offsets clamp, never panic (T-08-09).
+#[test]
+fn text_block_selection_offsets_are_utf16_and_clamped() {
+    let block = ts_selectable("a\u{1F600}b");
+    let root = ts_load(&block);
+    text_selection::select(&block, 2, 99);
+    assert_eq!(text_selection::selection_range(&block), (1, 4));
+    assert_eq!(text_selection::selected_text(&block), "\u{1F600}b");
+    // Shift+Left from the end moves one code point (two units over the emoji end).
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select(&block, 4, 4);
+    tb_key(&root, TB_VK_LEFT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    tb_key(&root, TB_VK_LEFT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(text_selection::selected_text(&block), "\u{1F600}b");
+    tb_key(&root, TB_VK_HOME, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(text_selection::selected_text(&block), "a\u{1F600}b");
+    let _ = ts_mouse_right;
+}

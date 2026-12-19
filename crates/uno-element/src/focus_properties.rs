@@ -110,8 +110,15 @@ pub fn is_focusable(element: &DependencyObject) -> bool {
         && is_live_object(element)
         && is_visible(element)
         && (is_enabled(element) || allow_focus_when_disabled(element))
-        && is_tab_stop(element)
+        && (is_tab_stop(element) || is_selectable_text_block(element))
         && are_all_ancestors_visible(element)
+}
+
+/// `CTextBlock::IsFocusable` (Uno `TextBlock.IsFocusable`): a TextBlock with
+/// `IsTextSelectionEnabled` takes focus (pointer, programmatic) without being a tab stop.
+fn is_selectable_text_block(element: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(uno_meta::tables::TYPE_TEXTBLOCK), element.type_index())
+        && crate::text_editing::text_selection::is_text_selection_enabled(element)
 }
 
 /// `FocusProperties::IsPotentialTabStop` (FocusProperties.cpp:147): a `Control` is always a

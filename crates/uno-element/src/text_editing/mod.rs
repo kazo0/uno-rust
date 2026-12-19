@@ -12,6 +12,9 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBoxView.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/ImeSessionCoordinator.cs
 //!
+//! `text_selection` (08-06) keeps a TextBlock's selection in the same UTF-16 index space and
+//! clamps it the same way ([`utf16_floor`] over the block's flattened inline text).
+//!
 //! WinUI's TextBox delegates editing to the closed windowless RichEdit control
 //! (`winui@14364e6c src/dxaml/xcp/core/native/text/Controls/TextBoxView.h:62`), so Uno's managed
 //! `TextViewEditor` is the portable behavioural source (D-05, RESEARCH Pattern 2). The
@@ -34,6 +37,7 @@ pub mod password_box;
 pub mod password_box_automation_peer;
 pub mod text_box;
 pub mod text_box_automation_peer;
+pub mod text_selection;
 
 pub(crate) use crate::text_input::utf16_floor;
 pub use number_box::NumberBox;

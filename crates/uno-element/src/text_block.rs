@@ -42,7 +42,7 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
     PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTHIGHLIGHTERS,
     PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_ISTEXTTRIMMED,
-    PROP_TEXTBLOCK_SELECTEDTEXT, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
     PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_RUN_FLOWDIRECTION,
     PROP_TEXTELEMENT_CHARACTERSPACING,
     PROP_TEXTELEMENT_FONTFAMILY,
@@ -125,9 +125,10 @@ struct TextBlockData {
     /// `TextBlock.CustomTextLayout` is set (Uno's internal `ICustomTextLayout`): the block's
     /// parsed text is not a `UnicodeText`, so its shaping cannot be reused.
     custom_text_layout: bool,
-    /// The text selection as UTF-16 offsets (`TextSelectionManager`'s anchor and moving end),
-    /// meaningful while `IsTextSelectionEnabled` is set.
-    selection: (usize, usize),
+    /// The text selection (`TextSelectionManager`'s anchor and moving end in UTF-16 units, the
+    /// pointer state and the default text flyouts), meaningful while `IsTextSelectionEnabled`
+    /// is set.
+    selection_state: crate::text_editing::text_selection::SelectionState,
     /// The Text pattern provider the peer created (`TextBlockAutomationPeer::m_tpTextPattern`),
     /// kept here because the peer's own state slot is `AutomationPeerData`.
     text_adapter: Option<Strong<DependencyObject>>,
@@ -223,7 +224,17 @@ fn text_block_property_changed(object: &DependencyObject, change: &PropertyChang
             replace_inlines_with_run(object, &text);
         }
     }
+    if change.property == PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED) {
+        crate::text_editing::text_selection::on_is_text_selection_enabled_changed(object);
+    }
+    if change.property == PropertyIndex(PROP_TEXTBLOCK_TEXT)
+        && crate::text_editing::text_selection::selection(object) != (0, 0)
+    {
+        // `TextBlock.OnTextChanged`: a new text resets the selection.
+        crate::text_editing::text_selection::select(object, 0, 0);
+    }
     match change.property.0 {
+        PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR => UIElement::invalidate_render(object),
         PROP_TEXTBLOCK_FOREGROUND | PROP_TEXTBLOCK_TEXTHIGHLIGHTERS => {
             mark_foreground_stale(object);
             UIElement::invalidate_render(object);
@@ -587,23 +598,28 @@ fn is_text_selection_enabled(block: &DependencyObject) -> bool {
 
 /// `CTextBlock::GetSelectionStart`/`GetSelectionEnd`, clamped to a text of `len` units.
 fn selection(block: &DependencyObject, len: usize) -> (usize, usize) {
-    let (start, end) = block
-        .class_data::<TextBlockData, _>(|data| data.selection)
-        .unwrap_or_default();
-    (start.min(len), end.min(len))
+    let (start, end) = crate::text_editing::text_selection::selection(block);
+    ((start as usize).min(len), (end as usize).min(len))
 }
 
-/// `CTextBlock::Select(start, end)` (TextBlock.cpp): stores the selection and publishes
-/// `SelectedText`. Pointer-driven selection (`TextSelectionManager`) is not ported.
+/// `CTextBlock::Select(start, end)` (TextBlock.cpp): the selection manager stores the range and
+/// publishes `SelectedText` (`text_editing/text_selection.rs`).
 fn select(block: &DependencyObject, start: usize, end: usize) {
-    block.class_data_mut::<TextBlockData, _>(|data| data.selection = (start, end));
-    let text = automation_text(block);
-    let (start, end) = selection(block, text.len());
-    let selected = String::from_utf16_lossy(&text[start.min(end)..end.max(start)]);
-    let _ = block.set_value_internal(
-        PropertyIndex(PROP_TEXTBLOCK_SELECTEDTEXT),
-        Value::Str(Rc::from(selected)),
-    );
+    let clamp = |offset: usize| u32::try_from(offset).unwrap_or(u32::MAX);
+    crate::text_editing::text_selection::select(block, clamp(start), clamp(end));
+}
+
+/// Runs `f` on the block's selection state (`None` for a non-TextBlock).
+pub(crate) fn with_selection_state<R>(
+    block: &DependencyObject,
+    f: impl FnOnce(&mut crate::text_editing::text_selection::SelectionState) -> R,
+) -> Option<R> {
+    block.class_data_mut::<TextBlockData, _>(|data| f(&mut data.selection_state))
+}
+
+/// The flattened inline text in UTF-16 units: the index space of selection and hit-testing.
+pub(crate) fn text_units(block: &DependencyObject) -> Vec<u16> {
+    automation_text(block)
 }
 
 fn push_inlines_reversed(collection: &DependencyObject, stack: &mut Vec<Strong<DependencyObject>>) {
@@ -895,7 +911,9 @@ fn text_block_record(
         layout_text_block(element, available);
     }
     let (left, top, _, _) = padding(element);
-    let highlights = text_highlight_ranges(element);
+    let mut highlights = text_highlight_ranges(element);
+    // `TextBlock.Draw`: the rendered selection is one more highlighter over the others.
+    highlights.extend(crate::text_editing::text_selection::selection_highlight(element));
     element.class_data::<TextBlockData, _>(|data| {
         if let Some(layout) = &data.layout {
             layout.draw_with_highlighters(
