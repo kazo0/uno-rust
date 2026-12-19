@@ -1,14 +1,26 @@
-//! Dropdowns family vtables (Phase 8 plans 08-09, 08-10): `ComboBox`, `ComboBoxItem` and `AutoSuggestBox` (CTRL-02).
+//! Dropdowns family vtables (Phase 8 plans 08-09, 08-10): `ComboBox`, `ComboBoxItem`,
+//! `ComboBoxTemplateSettings` and `AutoSuggestBox` (CTRL-02).
 //!
 //! `activation::find_vtable` consults this slice after the shared `VTABLES`, so Phase 8 plans
 //! register a type by adding its vtable here, sorted by `TypeIndex`, and touch no shared file.
 //! Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent) are
 //! never registered here.
 
+pub mod combo_box;
+pub mod combo_box_automation_peer;
+pub mod combo_box_item;
+
 use uno_props::ClassVTable;
 
-/// Sorted by `TypeIndex`. Empty until the first control of the family lands.
-static DROPDOWN_VTABLES: &[&ClassVTable] = &[];
+use self::combo_box::{COMBO_BOX_TEMPLATE_SETTINGS_VTABLE, ComboBox};
+use self::combo_box_item::ComboBoxItem;
+
+/// Sorted by `TypeIndex`.
+static DROPDOWN_VTABLES: &[&ClassVTable] = &[
+    ComboBox::class_vtable(),                          // 236 TYPE_COMBOBOX
+    ComboBoxItem::class_vtable(),                      // 237 TYPE_COMBOBOXITEM
+    &COMBO_BOX_TEMPLATE_SETTINGS_VTABLE,               // 363 TYPE_COMBOBOXTEMPLATESETTINGS
+];
 
 /// Every class vtable owned by the dropdowns family, sorted by `TypeIndex` for binary
 /// search.

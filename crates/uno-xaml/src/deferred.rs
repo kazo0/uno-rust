@@ -104,7 +104,7 @@ pub(crate) fn build_stub(
     deferred
         .directives
         .retain(|(kind, ..)| !matches!(kind, DirectiveKind::Load | DirectiveKind::DeferLoadStrategy));
-    validate(&deferred, &env.doc)?;
+    validate(&deferred, &env.doc, false)?;
     let recipe: Rc<dyn std::any::Any> = Rc::new(DeferredRecipe {
         doc: env.doc.clone(),
         node: deferred,

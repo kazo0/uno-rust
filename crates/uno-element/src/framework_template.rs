@@ -371,5 +371,12 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
             uno_binding::resolve_templated_parent_bindings(&element);
         }
         stack.extend(crate::live_tree::children_of(&element));
+        // A closed `Popup`'s child is not in the live tree yet, but its template members still
+        // belong to the owning control (`ItemsPresenter` inside the ComboBox dropdown).
+        if crate::popup::is_popup(&element)
+            && let Some(child) = crate::popup::popup_child(&element)
+        {
+            stack.push(child);
+        }
     }
 }

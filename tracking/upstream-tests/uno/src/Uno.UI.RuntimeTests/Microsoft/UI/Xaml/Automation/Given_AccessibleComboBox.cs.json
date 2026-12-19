@@ -1,0 +1,80 @@
+{
+  "blob": "524952692068890bc60b10973a82f8cb187a1e8f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleComboBox.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_Active_Option_Changes_Before_Deferred_Update_Then_Latest_Wins"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_Closed_Then_AriaExpanded_IsFalse"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_ComboBox_Closed_Then_Dom_AriaExpanded_Is_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_Created_Then_Has_ComboBox_ControlType"
+    },
+    {
+      "disposition": "n/a:asserts Uno's WASM semantic DOM mapping (SemanticElementType/AriaAttributes/PatternCapabilities); the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_ComboBox_Mapped_Then_AriaAttributes_Are_Correct"
+    },
+    {
+      "disposition": "n/a:asserts Uno's WASM semantic DOM mapping (SemanticElementType/AriaAttributes/PatternCapabilities); the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_ComboBox_Mapped_Then_PatternCapabilities_CanExpandCollapse_Is_True"
+    },
+    {
+      "disposition": "n/a:asserts Uno's WASM semantic DOM mapping (SemanticElementType/AriaAttributes/PatternCapabilities); the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_ComboBox_Mapped_Then_SemanticElementType_Is_ComboBox"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_DropDown_Navigated_Then_Head_Tracks_Focused_Option"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_DropDown_Opened_Then_No_Duplicate_Option_Paragraphs_Nor_Dialog"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_DropDown_Opened_Then_Options_Form_Accessible_Listbox"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Enter_Pressed_Then_ComboBox_Opens"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Is_Templated_Then_Item_Peer_Name_Is_Item_Text"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Selected_Then_Selection_Announced"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Item_Selected_Through_Peer_Then_ComboBox_Collapses"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_Keys_Pressed_On_Head_Then_Handled_Once"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_Option_Clicked_Then_Selected_And_DropDown_Closed"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_Option_Selection_Changes_Before_Deferred_Update_Then_Latest_Wins"
+    },
+    {
+      "disposition": "n/a:Uno WASM semantic-DOM accessibility test (SkiaWasm): asserts the browser ARIA/semantic tree; the semantic DOM layer belongs to the Phase 10 WASM host",
+      "name": "When_Selection_Changes_While_Closed_Then_Head_Value_Updated"
+    }
+  ]
+}

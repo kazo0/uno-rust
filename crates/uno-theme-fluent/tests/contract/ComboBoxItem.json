@@ -1,0 +1,86 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ComboBoxItem",
+  "style_key": "DefaultComboBoxItemStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:615"
+    },
+    {
+      "name": "Pill",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:760"
+    },
+    {
+      "name": "PillTransform",
+      "type": "Microsoft.UI.Xaml.Media.CompositeTransform",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:762"
+    },
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:765"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:618"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:619"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:632"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:645"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Selected",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:658"
+    },
+    {
+      "group": "CommonStates",
+      "name": "SelectedUnfocused",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:674"
+    },
+    {
+      "group": "CommonStates",
+      "name": "SelectedDisabled",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:690"
+    },
+    {
+      "group": "CommonStates",
+      "name": "SelectedPointerOver",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:706"
+    },
+    {
+      "group": "CommonStates",
+      "name": "SelectedPressed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:722"
+    },
+    {
+      "group": "InputModeStates",
+      "name": "InputModeDefault",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:743"
+    },
+    {
+      "group": "InputModeStates",
+      "name": "TouchInputMode",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ComboBox_themeresources.xaml:744"
+    }
+  ],
+  "style_setters": [],
+  "notes": "ComboBoxItem::ChangeVisualState (ComboBoxItem.cs) drives CommonStates Normal/PointerOver/Pressed/Disabled/Selected/SelectedUnfocused/SelectedDisabled/SelectedPointerOver/SelectedPressed and InputModeStates InputModeDefault/TouchInputMode/GameControllerInputMode; the Fluent template defines all of them. The port tracks no input device type used to open the ComboBox, so it always goes to InputModeDefault."
+}
