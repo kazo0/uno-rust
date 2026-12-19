@@ -567,9 +567,12 @@ fn right_pane_inline_transitions_are_present_and_run() {
 }
 
 fn pointer_release(root: &TestRoot, x: f64, y: f64) -> bool {
-    let down = support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, x, y, TS);
+    use uno_host::input_event::{UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY};
+    let down = support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, x, y, TS)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON);
     window_input(&root.content_root(), &down).expect("pointer down");
-    let up = support::pointer_event(InputKind::PointerUp, 1, PointerDeviceKind::Mouse, x, y, TS);
+    let up = support::pointer_event(InputKind::PointerUp, 1, PointerDeviceKind::Mouse, x, y, TS)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY);
     window_input(&root.content_root(), &up).expect("pointer up").handled
 }
 
@@ -965,4 +968,438 @@ fn expander_peer_raises_expand_collapse_property_changed() {
         "ExpandCollapseState property change Collapsed(0)->Expanded(1): {changes:?}"
     );
     let _ = peer;
+}
+
+// ---- InfoBar ----
+
+use uno_element::layout_controls::{
+    InfoBar, InfoBarClosedEventArgs, InfoBarCloseReason, InfoBarClosingEventArgs, InfoBarPanel,
+    InfoBarSeverity, InfoBarTemplateSettings,
+};
+use uno_element::{Button, ContentPresenter as InfoContentPresenter, TextBlock, Viewbox};
+use uno_meta::tables::{PROP_CONTROL_BORDERTHICKNESS, PROP_FRAMEWORKELEMENT_STYLE, PROP_TEXTBLOCK_TEXT};
+use uno_types::Thickness;
+
+/// A button template with a painted Border so pointer input hits the button.
+fn button_surface_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let border = Border::create();
+    border
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_BORDER_BACKGROUND),
+            Value::Object(SolidColorBrushPlaceholder::make()),
+        )
+        .expect("Background");
+    border
+}
+
+struct SolidColorBrushPlaceholder;
+impl SolidColorBrushPlaceholder {
+    fn make() -> Strong<DependencyObject> {
+        SolidColorBrush::from_string("#FF000000").expect("brush")
+    }
+}
+
+/// The Fluent InfoBar template's structure: the ContentRoot border with the StandardIcon,
+/// UserIconBox, Title, Message, ContentArea and CloseButton parts and the severity, icon,
+/// visibility, close-button, foreground and banner-content state groups (InfoBar.xaml:16-145).
+fn info_bar_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("ContentRoot", &root).expect("ContentRoot");
+    let standard_icon = TextBlock::create();
+    cx.register_name("StandardIcon", &standard_icon).expect("StandardIcon");
+    let title = TextBlock::create();
+    cx.register_name("Title", &title).expect("Title");
+    let message = TextBlock::create();
+    cx.register_name("Message", &message).expect("Message");
+    let presenter = InfoContentPresenter::create();
+    cx.register_name("ContentArea", &presenter).expect("ContentArea");
+    cx.template_bind(
+        &presenter,
+        PropertyIndex(PROP_CONTENTPRESENTER_CONTENT),
+        PropertyIndex(uno_meta::tables::PROP_INFOBAR_CONTENT),
+    );
+    let icon_box = Viewbox::create();
+    cx.register_name("UserIconBox", &icon_box).expect("UserIconBox");
+    let close_button = Button::create();
+    cx.register_name("CloseButton", &close_button).expect("CloseButton");
+    support::set_f64(&close_button, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    support::set_f64(&close_button, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    support::set_enum(&close_button, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&close_button, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    let button_template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_BUTTON),
+        TemplateFactory::new(button_surface_template),
+    );
+    Control::set_template(&close_button, Some(&button_template)).expect("CloseButton template");
+
+    let grid = Grid::create();
+    for child in [&standard_icon, &title, &message, &presenter, &icon_box] {
+        support::append_child(&grid, child);
+    }
+    support::append_child(&grid, &close_button);
+    root.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(grid)).expect("ContentRoot child");
+
+    let severity = VisualStateGroup::create_named("SeverityLevels");
+    VisualStateGroup::add_state(&severity, &VisualState::create_named("Informational")).expect("Informational");
+    for (name, glyph) in [("Success", "success"), ("Warning", "warning"), ("Error", "error")] {
+        VisualStateGroup::add_state(
+            &severity,
+            &state_with_setters(name, &[setter_for(&standard_icon, PROP_TEXTBLOCK_TEXT, Value::Str(glyph.into()))]),
+        )
+        .expect(name);
+    }
+    let icons = VisualStateGroup::create_named("IconStates");
+    VisualStateGroup::add_state(&icons, &VisualState::create_named("StandardIconVisible")).expect("StandardIconVisible");
+    VisualStateGroup::add_state(&icons, &VisualState::create_named("UserIconVisible")).expect("UserIconVisible");
+    VisualStateGroup::add_state(&icons, &VisualState::create_named("NoIconVisible")).expect("NoIconVisible");
+    let visibility = VisualStateGroup::create_named("InfoBarVisibility");
+    VisualStateGroup::add_state(&visibility, &VisualState::create_named("InfoBarVisible")).expect("InfoBarVisible");
+    VisualStateGroup::add_state(
+        &visibility,
+        &state_with_setters("InfoBarCollapsed", &[setter_for(&root, PROP_UIELEMENT_VISIBILITY, Value::Enum(1))]),
+    )
+    .expect("InfoBarCollapsed");
+    let closable = VisualStateGroup::create_named("CloseButtonStates");
+    VisualStateGroup::add_state(&closable, &VisualState::create_named("CloseButtonVisible")).expect("CloseButtonVisible");
+    VisualStateGroup::add_state(
+        &closable,
+        &state_with_setters("CloseButtonCollapsed", &[setter_for(&close_button, PROP_UIELEMENT_VISIBILITY, Value::Enum(1))]),
+    )
+    .expect("CloseButtonCollapsed");
+    let foreground = VisualStateGroup::create_named("ForegroundStates");
+    VisualStateGroup::add_state(&foreground, &VisualState::create_named("ForegroundNotSet")).expect("ForegroundNotSet");
+    VisualStateGroup::add_state(&foreground, &VisualState::create_named("ForegroundSet")).expect("ForegroundSet");
+    let banner = VisualStateGroup::create_named("BannerStates");
+    VisualStateGroup::add_state(&banner, &VisualState::create_named("BannerContent")).expect("BannerContent");
+    VisualStateGroup::add_state(&banner, &VisualState::create_named("NoBannerContent")).expect("NoBannerContent");
+
+    VisualStateManager::set_visual_state_groups(&root, &[severity, icons, visibility, closable, foreground, banner])
+        .expect("VisualStateGroups");
+    root
+}
+
+fn info_bar_fixture() -> (TestRoot, Strong<DependencyObject>) {
+    let root = TestRoot::new(SizeF { width: 300.0, height: 200.0 }, 1.0);
+    let info_bar = template_control(TypeIndex(uno_meta::tables::TYPE_INFOBAR), info_bar_template);
+    support::set_f64(&info_bar, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_enum(&info_bar, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&info_bar, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    root.set_content(&info_bar);
+    root.layout().expect("layout");
+    root.pump_at(TS);
+    root.layout().expect("layout");
+    (root, info_bar)
+}
+
+fn info_bar_state(info_bar: &DependencyObject, group: &str) -> Option<String> {
+    let root = Control::template_root(info_bar)?;
+    let group = VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|candidate| VisualStateGroup::name(candidate).as_deref() == Some(group))?;
+    current_state_name(&group)
+}
+
+#[test]
+fn when_default_style_then_fluent_theme_template_applies() {
+    // Given_InfoBar.When_Default_Style_Then_FluentTheme_Template_Applies: a default style
+    // supplies the template with a ContentRoot Border and a 1px BorderThickness. The real
+    // Fluent style's template is exercised by the template-contract suite (InfoBar.json).
+    let root = TestRoot::new(SizeF { width: 300.0, height: 200.0 }, 1.0);
+    let info_bar = InfoBar::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_INFOBAR),
+        TemplateFactory::new(info_bar_template),
+    );
+    let style = uno_styling::Style::create_for_target(TypeIndex(uno_meta::tables::TYPE_INFOBAR));
+    let setters = uno_styling::Style::setters(&style);
+    uno_styling::SetterBaseCollection::add(
+        &setters,
+        &Setter::create_with(
+            PropertyIndex(PROP_CONTROL_BORDERTHICKNESS),
+            Value::Struct(StructValue::Thickness(Thickness {
+                left: 1.0,
+                top: 1.0,
+                right: 1.0,
+                bottom: 1.0,
+            })),
+        ),
+    )
+    .expect("BorderThickness setter");
+    uno_styling::SetterBaseCollection::add(
+        &setters,
+        &Setter::create_with(
+            PropertyIndex(uno_meta::tables::PROP_CONTROL_TEMPLATE),
+            Value::Object(template),
+        ),
+    )
+    .expect("Template setter");
+    info_bar
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+        .expect("Style");
+    support::set_f64(&info_bar, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    InfoBar::set_is_open(&info_bar, true).expect("IsOpen");
+    InfoBar::set_title(&info_bar, "Title").expect("Title");
+    InfoBar::set_message(&info_bar, "Message").expect("Message");
+    root.set_content(&info_bar);
+    root.layout().expect("layout");
+    root.pump_at(TS);
+    root.layout().expect("layout");
+
+    let content_root = template_part(&info_bar, "ContentRoot");
+    assert_eq!(content_root.type_index(), TypeIndex(uno_meta::tables::TYPE_BORDER), "ContentRoot Border");
+    assert_eq!(
+        info_bar.get_value(PropertyIndex(PROP_CONTROL_BORDERTHICKNESS)),
+        Value::Struct(StructValue::Thickness(Thickness {
+            left: 1.0,
+            top: 1.0,
+            right: 1.0,
+            bottom: 1.0,
+        })),
+        "the default style's BorderThickness is 1"
+    );
+}
+
+thread_local! {
+    static INFO_BAR_EVENTS: RefCell<Vec<(&'static str, Option<InfoBarCloseReason>, bool)>> =
+        const { RefCell::new(Vec::new()) };
+    static INFO_BAR_CANCEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+extern "C" fn on_info_bar_close_button_click(
+    _: *mut c_void,
+    _: &DependencyObject,
+    _: &mut uno_props::RoutedEventArgs,
+) {
+    INFO_BAR_EVENTS.with(|events| events.borrow_mut().push(("CloseButtonClick", None, false)));
+}
+extern "C" fn on_info_bar_closing(_: *mut c_void, _: &DependencyObject, args: &mut uno_props::RoutedEventArgs) {
+    let (reason, cancel) = match args.payload_mut::<InfoBarClosingEventArgs>() {
+        Some(closing) => {
+            let reason = Some(closing.reason());
+            if INFO_BAR_CANCEL.with(std::cell::Cell::get) {
+                closing.set_cancel(true);
+            }
+            (reason, closing.cancel())
+        }
+        None => (None, false),
+    };
+    INFO_BAR_EVENTS.with(|events| events.borrow_mut().push(("Closing", reason, cancel)));
+}
+extern "C" fn on_info_bar_closed(_: *mut c_void, _: &DependencyObject, args: &mut uno_props::RoutedEventArgs) {
+    let reason = args.payload::<InfoBarClosedEventArgs>().map(InfoBarClosedEventArgs::reason);
+    INFO_BAR_EVENTS.with(|events| events.borrow_mut().push(("Closed", reason, false)));
+}
+
+fn listen_info_bar(info_bar: &Strong<DependencyObject>) {
+    INFO_BAR_EVENTS.with(|events| events.borrow_mut().clear());
+    INFO_BAR_CANCEL.with(|cancel| cancel.set(false));
+    uno_element::layout_controls::info_bar::add_close_button_click_handler(info_bar, on_info_bar_close_button_click, std::ptr::null_mut(), None);
+    uno_element::layout_controls::info_bar::add_closing_handler(info_bar, on_info_bar_closing, std::ptr::null_mut(), None);
+    uno_element::layout_controls::info_bar::add_closed_handler(info_bar, on_info_bar_closed, std::ptr::null_mut(), None);
+}
+
+fn take_info_bar_events() -> Vec<(&'static str, Option<InfoBarCloseReason>, bool)> {
+    INFO_BAR_EVENTS.with(|events| std::mem::take(&mut *events.borrow_mut()))
+}
+
+#[test]
+fn infobar_opens_and_closes_with_events() {
+    let (root, info_bar) = info_bar_fixture();
+    InfoBar::set_title(&info_bar, "Title").expect("Title");
+    InfoBar::set_message(&info_bar, "Message").expect("Message");
+    listen_info_bar(&info_bar);
+    InfoBar::set_is_open(&info_bar, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(info_bar_state(&info_bar, "InfoBarVisibility").as_deref(), Some("InfoBarVisible"));
+    assert_eq!(
+        automation_properties::get_accessibility_view(&info_bar),
+        uno_element::automation::automation_properties::ACCESSIBILITY_VIEW_CONTROL
+    );
+
+    InfoBar::set_is_open(&info_bar, false).expect("close");
+    root.layout().expect("layout");
+    assert_eq!(
+        take_info_bar_events(),
+        vec![
+            ("Closing", Some(InfoBarCloseReason::Programmatic), false),
+            ("Closed", Some(InfoBarCloseReason::Programmatic), false),
+        ]
+    );
+    assert!(!InfoBar::is_open(&info_bar));
+    assert_eq!(info_bar_state(&info_bar, "InfoBarVisibility").as_deref(), Some("InfoBarCollapsed"));
+
+    // Closing cancelled: IsOpen reverts to true and no Closed is raised.
+    InfoBar::set_is_open(&info_bar, true).expect("reopen");
+    root.layout().expect("layout");
+    take_info_bar_events();
+    INFO_BAR_CANCEL.with(|cancel| cancel.set(true));
+    InfoBar::set_is_open(&info_bar, false).expect("close");
+    root.layout().expect("layout");
+    assert!(InfoBar::is_open(&info_bar), "a cancelled Closing keeps the bar open");
+    let events = take_info_bar_events();
+    assert!(events.iter().any(|(name, _, cancel)| *name == "Closing" && *cancel), "{events:?}");
+    assert!(!events.iter().any(|(name, _, _)| *name == "Closed"), "no Closed when cancelled");
+}
+
+#[test]
+fn infobar_close_button_click_raises_and_closes() {
+    let (root, info_bar) = info_bar_fixture();
+    InfoBar::set_title(&info_bar, "Title").expect("Title");
+    listen_info_bar(&info_bar);
+    InfoBar::set_is_open(&info_bar, true).expect("open");
+    root.layout().expect("layout");
+
+    let close_button = template_part(&info_bar, "CloseButton");
+    let rect = support::arranged_rect(&close_button);
+    pointer_release(&root, f64::from(rect.x) + 10.0, f64::from(rect.y) + 10.0);
+    root.layout().expect("layout");
+    assert!(!InfoBar::is_open(&info_bar), "clicking the close button closes the bar");
+    assert_eq!(
+        take_info_bar_events(),
+        vec![
+            ("CloseButtonClick", None, false),
+            ("Closing", Some(InfoBarCloseReason::CloseButton), false),
+            ("Closed", Some(InfoBarCloseReason::CloseButton), false),
+        ]
+    );
+}
+
+#[test]
+fn infobar_severity_and_icon_states() {
+    let (root, info_bar) = info_bar_fixture();
+    for (severity, state) in [
+        (InfoBarSeverity::Success, "Success"),
+        (InfoBarSeverity::Warning, "Warning"),
+        (InfoBarSeverity::Error, "Error"),
+        (InfoBarSeverity::Informational, "Informational"),
+    ] {
+        InfoBar::set_severity(&info_bar, severity).expect("Severity");
+        root.layout().expect("layout");
+        assert_eq!(info_bar_state(&info_bar, "SeverityLevels").as_deref(), Some(state));
+    }
+
+    assert_eq!(info_bar_state(&info_bar, "IconStates").as_deref(), Some("StandardIconVisible"));
+    InfoBar::set_is_icon_visible(&info_bar, false).expect("IsIconVisible");
+    root.layout().expect("layout");
+    assert_eq!(info_bar_state(&info_bar, "IconStates").as_deref(), Some("NoIconVisible"));
+
+    InfoBar::set_is_icon_visible(&info_bar, true).expect("IsIconVisible");
+    let source = uno_element::SymbolIconSource::create();
+    InfoBar::set_icon_source(&info_bar, Some(&source)).expect("IconSource");
+    root.layout().expect("layout");
+    assert_eq!(info_bar_state(&info_bar, "IconStates").as_deref(), Some("UserIconVisible"));
+    let settings = InfoBar::template_settings(&info_bar).expect("TemplateSettings");
+    let icon = InfoBarTemplateSettings::icon_element(&settings).expect("IconElement from IconSource");
+    assert_eq!(icon.type_index(), TypeIndex(uno_meta::tables::TYPE_SYMBOLICON));
+    let _ = (InfoBarSeverity::Success, InfoBarSeverity::Error);
+}
+
+#[test]
+fn infobar_closable_foreground_and_content_position_states() {
+    let (root, info_bar) = info_bar_fixture();
+    assert_eq!(info_bar_state(&info_bar, "BannerStates").as_deref(), Some("NoBannerContent"));
+    InfoBar::set_title(&info_bar, "Title").expect("Title");
+    root.layout().expect("layout");
+    assert_eq!(info_bar_state(&info_bar, "BannerStates").as_deref(), Some("BannerContent"));
+
+    assert_eq!(info_bar_state(&info_bar, "CloseButtonStates").as_deref(), Some("CloseButtonVisible"));
+    InfoBar::set_is_closable(&info_bar, false).expect("IsClosable");
+    root.layout().expect("layout");
+    assert_eq!(info_bar_state(&info_bar, "CloseButtonStates").as_deref(), Some("CloseButtonCollapsed"));
+
+    assert_eq!(info_bar_state(&info_bar, "ForegroundStates").as_deref(), Some("ForegroundNotSet"));
+    info_bar
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_CONTROL_FOREGROUND),
+            Value::Object(SolidColorBrush::from_string("#FF000000").expect("brush")),
+        )
+        .expect("Foreground");
+    root.layout().expect("layout");
+    assert_eq!(info_bar_state(&info_bar, "ForegroundStates").as_deref(), Some("ForegroundSet"));
+}
+
+#[test]
+fn infobar_automation_peer_reports_status_bar_and_notifies() {
+    thread_local! {
+        static NOTIFICATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    static SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+        listener_exists: |_ctx, event| event == 30,
+        on_event: |_ctx, _peer, event| {
+            if event == 30 {
+                NOTIFICATIONS.with(|count| count.set(count.get() + 1));
+            }
+        },
+        on_property_changed: |_ctx, _peer, _property, _old, _new| {},
+        on_structure_changed: |_ctx, _peer, _change, _child| {},
+        on_invalidate_peer: |_ctx, _peer| {},
+    };
+    let id = register_automation_event_sink(&SINK, 0);
+    let (root, info_bar) = info_bar_fixture();
+    let peer = uno_element::automation::FrameworkElementAutomationPeer::from_element(&info_bar)
+        .expect("InfoBarAutomationPeer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "InfoBar");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("control type"), 17);
+
+    NOTIFICATIONS.with(|count| count.set(0));
+    InfoBar::set_is_open(&info_bar, true).expect("open");
+    root.layout().expect("layout");
+    assert_eq!(NOTIFICATIONS.with(std::cell::Cell::get), 1, "opening raises a notification");
+    InfoBar::set_is_open(&info_bar, false).expect("close");
+    root.layout().expect("layout");
+    assert_eq!(NOTIFICATIONS.with(std::cell::Cell::get), 2, "closing raises a notification");
+    unregister_automation_event_sink(id);
+}
+
+#[test]
+fn infobar_panel_measures_and_arranges() {
+    let panel = InfoBarPanel::create();
+    let first = Border::create();
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    support::set_enum(&first, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&first, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    let second = Border::create();
+    support::set_f64(&second, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+    support::set_f64(&second, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    support::set_enum(&second, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&second, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    InfoBarPanel::set_horizontal_orientation_margin(
+        &second,
+        Thickness { left: 10.0, top: 0.0, right: 0.0, bottom: 0.0 },
+    )
+    .expect("HorizontalOrientationMargin");
+    support::append_child(&panel, &first);
+    support::append_child(&panel, &second);
+
+    // Wide available size: horizontal layout (100 + 10 + 80 = 190).
+    UIElement::measure(&panel, SizeF { width: 400.0, height: 100.0 });
+    let desired = UIElement::desired_size(&panel);
+    assert_eq!(desired.width, 190.0, "horizontal desired width sums the items and margins");
+    assert_eq!(desired.height, 20.0);
+    UIElement::arrange(&panel, uno_types::RectF { x: 0.0, y: 0.0, width: 400.0, height: 20.0 });
+    assert_eq!(support::arranged_rect(&first).x, 0.0);
+    assert_eq!(support::arranged_rect(&second).x, 110.0);
+
+    // Narrow available size: vertical layout (20 + 20 = 40).
+    let panel = InfoBarPanel::create();
+    let first = Border::create();
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    support::set_enum(&first, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&first, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    let second = Border::create();
+    support::set_f64(&second, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+    support::set_f64(&second, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    support::set_enum(&second, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&second, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::append_child(&panel, &first);
+    support::append_child(&panel, &second);
+    UIElement::measure(&panel, SizeF { width: 120.0, height: 100.0 });
+    let desired = UIElement::desired_size(&panel);
+    assert_eq!(desired.width, 100.0, "vertical desired width is the widest item");
+    assert_eq!(desired.height, 40.0, "vertical desired height stacks the items");
+    UIElement::arrange(&panel, uno_types::RectF { x: 0.0, y: 0.0, width: 120.0, height: 40.0 });
+    assert_eq!(support::arranged_rect(&first).y, 0.0);
+    assert_eq!(support::arranged_rect(&second).y, 20.0);
 }

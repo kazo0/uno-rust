@@ -759,10 +759,10 @@ fn restore_saved_focus_element(split_view: &Strong<DependencyObject>) {
         );
         restored = focus_manager::set_focused_element(&root_state, movement).was_moved;
     }
-    if !restored {
-        if let Some(content_root) = with_data(split_view, |data| data.content_root.clone()).flatten() {
-            let _ = UIElement::focus(&content_root, state);
-        }
+    if !restored
+        && let Some(content_root) = with_data(split_view, |data| data.content_root.clone()).flatten()
+    {
+        let _ = UIElement::focus(&content_root, state);
     }
     with_data_mut(split_view, |data| data.previous_focus_state = FocusState::Unfocused);
 }

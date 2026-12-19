@@ -1,0 +1,89 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.InfoBar",
+  "parts": [
+    {
+      "name": "ContentRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:16"
+    },
+    {
+      "name": "StandardIcon",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:110"
+    },
+    {
+      "name": "UserIconBox",
+      "type": "Microsoft.UI.Xaml.Controls.Viewbox",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:112"
+    },
+    {
+      "name": "Title",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:114"
+    },
+    {
+      "name": "Message",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:115"
+    },
+    {
+      "name": "ContentArea",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:127"
+    },
+    {
+      "name": "CloseButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/InfoBar.xaml:128"
+    }
+  ],
+  "states": [
+    {
+      "group": "SeverityLevels",
+      "name": "Informational",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:212"
+    },
+    {
+      "group": "SeverityLevels",
+      "name": "Error",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:220"
+    },
+    {
+      "group": "SeverityLevels",
+      "name": "Warning",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:223"
+    },
+    {
+      "group": "SeverityLevels",
+      "name": "Success",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:217"
+    },
+    {
+      "group": "IconStates",
+      "name": "StandardIconVisible",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:250"
+    },
+    {
+      "group": "IconStates",
+      "name": "UserIconVisible",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:250"
+    },
+    {
+      "group": "IconStates",
+      "name": "NoIconVisible",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:250"
+    },
+    {
+      "group": "InfoBarVisibility",
+      "name": "InfoBarVisible",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:191"
+    },
+    {
+      "group": "InfoBarVisibility",
+      "name": "InfoBarCollapsed",
+      "cite": "winui@14364e6c src/controls/dev/InfoBar/InfoBar.cpp:203"
+    }
+  ],
+  "style_setters": [],
+  "notes": "InfoBar.cpp looks up CloseButton (:41) and StandardIcon (:58), and goes to InfoBarVisible/InfoBarCollapsed (:191, :203), Informational/Success/Warning/Error (:212-226), StandardIconVisible/UserIconVisible/NoIconVisible (:250), CloseButtonVisible/CloseButtonCollapsed (:255) and ForegroundNotSet/ForegroundSet (:265). The template's close-button, foreground and banner-content groups are unnamed in InfoBar.xaml, so those states are not listed; the InfoBar drives them by name (the named groups above are checked). The implicit style has no key (style_key omitted)."
+}
