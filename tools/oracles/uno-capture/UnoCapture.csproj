@@ -27,6 +27,8 @@
   <ItemGroup>
     <ProjectReference Include="$(UnoSrc)\Uno.UI.Runtime.Headless\Uno.UI.Runtime.Headless.csproj" />
     <ProjectReference Include="$(UnoSrc)\Uno.UI.Composition.Skia\Uno.UI.Composition.Skia.csproj" />
+    <!-- XamlControlsResources: the Fluent theme the catalog pages load under (A11Y-02). -->
+    <ProjectReference Include="$(UnoSrc)\Uno.UI.FluentTheme\Uno.UI.FluentTheme.csproj" />
   </ItemGroup>
 
   <!-- Uno compiles against the Reference variants of Uno.WinRT / Uno.Foundation / Uno.UI.Dispatching and swaps in the runtime (Generic)

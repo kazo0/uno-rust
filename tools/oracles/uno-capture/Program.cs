@@ -1,8 +1,11 @@
 // TOOL-06 reference capture (D-11): Uno's own Skia software backend renders golden scenes.
 //
 //   dotnet run --project tools/oracles/uno-capture -c Release -- [--scene NAME] [--scale S] [--repo .] [--uno X:/src/uno]
+//       [--page NAME] [--theme light|dark|highcontrast] [--text-scale 1.0|1.5|2.0] [--state normal|pointerover|pressed|focused|disabled|checked]
 //
 // Scenes are discovered by reflection from Scenes/*.cs; adding a golden scene is adding one C# file.
+// The catalog scene (`--scene catalog`) renders apps/catalog/pages/<page>.xaml with the requested
+// theme, text scale and state (A11Y-02, RESEARCH Pattern 5).
 // The default scene is s01-scene (tests/golden/s01-scene.png/.json). Fonts load only from committed
 // files (D-08). The host runs Uno.UI.Runtime.Headless with SkiaBackend's software graphics provider.
 
@@ -20,6 +23,11 @@ public static class Program
 	internal static string Repo = ".";
 	internal static string UnoRoot = @"X:\src\uno";
 	internal static float Scale = 1f;
+	// Catalog scene options (A11Y-02): the page, theme, text scale and state the golden shows.
+	internal static string Page = "Buttons";
+	internal static string Theme = "light";
+	internal static float TextScale = 1f;
+	internal static string State = "normal";
 	internal static IGraphicsProvider Graphics = null!;
 	internal static CommittedFontProvider Fonts = null!;
 	internal static ICaptureScene Scene = null!;
@@ -42,6 +50,7 @@ public static class Program
 	{
 		string? sceneName = null;
 		var scaleText = "1";
+		var textScaleText = "1.0";
 		for (var i = 0; i < args.Length; i++)
 		{
 			switch (args[i])
@@ -50,6 +59,10 @@ public static class Program
 				case "--scale": scaleText = args[++i]; break;
 				case "--repo": Repo = Path.GetFullPath(args[++i]); break;
 				case "--uno": UnoRoot = args[++i]; break;
+				case "--page": Page = args[++i]; break;
+				case "--theme": Theme = args[++i].ToLowerInvariant(); break;
+				case "--text-scale": textScaleText = args[++i]; break;
+				case "--state": State = args[++i].ToLowerInvariant(); break;
 				default:
 					Console.Error.WriteLine($"uno-capture: unknown argument {args[i]}");
 					return 3;
@@ -60,6 +73,31 @@ public static class Program
 			|| !float.IsFinite(Scale) || Scale <= 0)
 		{
 			Console.Error.WriteLine($"uno-capture: invalid --scale '{scaleText}'");
+			return 3;
+		}
+
+		if (!float.TryParse(textScaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out TextScale)
+			|| TextScale is not (1f or 1.5f or 2f))
+		{
+			Console.Error.WriteLine($"uno-capture: invalid --text-scale '{textScaleText}' (expected 1.0, 1.5 or 2.0)");
+			return 3;
+		}
+
+		if (Theme is not ("light" or "dark" or "highcontrast"))
+		{
+			Console.Error.WriteLine($"uno-capture: invalid --theme '{Theme}' (expected light, dark or highcontrast)");
+			return 3;
+		}
+
+		if (State is not ("normal" or "pointerover" or "pressed" or "focused" or "disabled" or "checked"))
+		{
+			Console.Error.WriteLine($"uno-capture: invalid --state '{State}'");
+			return 3;
+		}
+
+		if (!File.Exists(Path.Combine(Repo, "apps", "catalog", "pages", Page + ".xaml")))
+		{
+			Console.Error.WriteLine($"uno-capture: unknown --page '{Page}' (no apps/catalog/pages/{Page}.xaml)");
 			return 3;
 		}
 

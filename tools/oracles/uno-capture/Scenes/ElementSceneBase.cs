@@ -36,9 +36,12 @@ public abstract class ElementSceneBase : ICaptureScene
 	/// </summary>
 	protected virtual Task WhenContentReady(UIElement root) => Task.CompletedTask;
 
-	public string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
+	public virtual string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
 
-	public string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
+	public virtual string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
+
+	/// <summary>Adds scene-specific provenance keys to the sidecar before it is written.</summary>
+	protected virtual void ExtendSidecar(Dictionary<string, object> sidecar, CaptureContext ctx) { }
 
 	public async Task Capture(CaptureContext ctx)
 	{
@@ -163,6 +166,7 @@ public abstract class ElementSceneBase : ICaptureScene
 			["cpu"] = $"{RuntimeInformation.ProcessArchitecture} {Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}".Trim(),
 			["exclude"] = Array.Empty<Dictionary<string, object>>(),
 		};
+		ExtendSidecar(sidecar, ctx);
 		File.WriteAllText(path, JsonSerializer.Serialize(sidecar, new JsonSerializerOptions
 		{
 			WriteIndented = true,
