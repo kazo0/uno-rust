@@ -9,7 +9,7 @@
       "name": "GetArrangeClipPathInElementCoordinateSpace_NullParentAncestorClip_MapsToElementLocalSpace"
     },
     {
-      "disposition": "awaiting:07-20:layout-clip: renders a Canvas root whose ancestor layout clip is null; needs the panel layout-clip carry-over in the render walk",
+      "disposition": "ported",
       "name": "RenderRootVisual_NullParentAncestorClip_DoesNotThrow"
     },
     {
@@ -37,7 +37,7 @@
       "name": "When_Collapsed_Under_Flattening_Transform_Then_Tilted"
     },
     {
-      "disposition": "awaiting:07-20:layout-clip: asserts a StackPanel's layout clip stays correct under a flattening transform (panel composition carry-over)",
+      "disposition": "ported",
       "name": "When_Panel_Layout_Clip_Under_Flattening_Transform"
     },
     {

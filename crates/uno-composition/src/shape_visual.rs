@@ -110,6 +110,73 @@ impl ShapeCollection {
     }
 }
 
+/// `CompositionViewBox` state: the source rect (`Offset`, `Size`) that a `ShapeVisual` maps onto
+/// its own size when painting its shapes (`ShapeVisual.skia.cs`).
+pub(crate) struct ViewBoxData {
+    pub(crate) offset: [f32; 2],
+    pub(crate) size: [f32; 2],
+}
+
+/// A `CompositionViewBox`: the source rectangle a `ShapeVisual`'s shapes are mapped from
+/// (`Microsoft.UI.Composition.CompositionViewBox`; Uno `ShapeVisual.ViewBox`).
+#[derive(Clone)]
+pub struct CompositionViewBox {
+    pub(crate) object: Strong<CompositionObject>,
+}
+
+impl CompositionViewBox {
+    pub(crate) fn new() -> Self {
+        Self {
+            object: CompositionObject::new(
+                CompositionKind::CompositionViewBox,
+                KindData::ViewBox(ViewBoxData {
+                    offset: [0.0, 0.0],
+                    size: [0.0, 0.0],
+                }),
+            ),
+        }
+    }
+
+    /// Wraps an existing composition object when it is a `CompositionViewBox`.
+    pub fn try_from_object(object: &Strong<CompositionObject>) -> Option<Self> {
+        (object.kind() == CompositionKind::CompositionViewBox).then(|| Self {
+            object: object.clone(),
+        })
+    }
+
+    fn with_data<R>(&self, f: impl FnOnce(&ViewBoxData) -> R) -> R {
+        let data = self.object.data.borrow();
+        match &*data {
+            KindData::ViewBox(view_box) => f(view_box),
+            _ => unreachable!("a CompositionViewBox always holds view-box data"),
+        }
+    }
+
+    fn with_data_mut<R>(&self, f: impl FnOnce(&mut ViewBoxData) -> R) -> R {
+        let mut data = self.object.data.borrow_mut();
+        match &mut *data {
+            KindData::ViewBox(view_box) => f(view_box),
+            _ => unreachable!("a CompositionViewBox always holds view-box data"),
+        }
+    }
+
+    pub fn offset(&self) -> [f32; 2] {
+        self.with_data(|v| v.offset)
+    }
+
+    pub fn set_offset(&self, x: f32, y: f32) {
+        self.with_data_mut(|v| v.offset = [x, y]);
+    }
+
+    pub fn size(&self) -> [f32; 2] {
+        self.with_data(|v| v.size)
+    }
+
+    pub fn set_size(&self, width: f32, height: f32) {
+        self.with_data_mut(|v| v.size = [width, height]);
+    }
+}
+
 /// A shape-painting container visual.
 #[derive(Clone)]
 pub struct ShapeVisual {
@@ -143,6 +210,35 @@ impl ShapeVisual {
     pub fn shapes(&self) -> ShapeCollection {
         ShapeCollection {
             owner: self.container.visual.object.clone(),
+        }
+    }
+
+    /// The visual's `ViewBox`, which scales and offsets its shapes (not its child visuals).
+    pub fn view_box(&self) -> Option<CompositionViewBox> {
+        self.container.visual.with_data(|v| {
+            v.view_box
+                .as_ref()
+                .map(|object| CompositionViewBox { object: object.clone() })
+        })
+    }
+
+    /// Sets (or clears) the visual's `ViewBox`; a change repaints the shapes.
+    pub fn set_view_box(&self, view_box: Option<&CompositionViewBox>) {
+        let new_object = view_box.map(|v| v.object.clone());
+        let old = self.container.visual.with_data_mut(|v| {
+            if v.view_box.as_ref().is_some_and(|existing| {
+                new_object.as_ref().is_some_and(|new| existing.ptr_eq(new))
+            }) || (v.view_box.is_none() && new_object.is_none())
+            {
+                return None;
+            }
+            v.dirty_content = true;
+            let old = std::mem::replace(&mut v.view_box, new_object.clone());
+            Some(old)
+        });
+        drop(old);
+        if let Some(view_box) = view_box {
+            view_box.object.add_dependent(&self.container.visual.object);
         }
     }
 }

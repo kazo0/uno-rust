@@ -255,8 +255,12 @@ fn inner_rect(outer: RectF, first: Thickness) -> RectF {
 /// their border styles. Compared each frame so an idle frame rebuilds nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct AppliedFocusRect {
+    /// The outer and inner rectangles in the element's local coordinate space.
     outer: RectF,
     inner: RectF,
+    /// The element's local-to-root transform (`TransformToVisual(root)`), so the focus visual
+    /// follows the element's transforms (including rotation) instead of its axis-aligned bounds.
+    transform: [f32; 6],
     primary_thickness: Thickness,
     secondary_thickness: Thickness,
     primary_color: u32,
@@ -269,11 +273,29 @@ fn applied_rect(element: &DependencyObject) -> Option<AppliedFocusRect> {
         return None;
     }
     let options = options_for(element);
-    let outer = shrink_rect_by_thickness(options.bounds, options.margin);
+    let size = UIElement::render_size(element);
+    let local_bounds = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: size.width,
+        height: size.height,
+    };
+    let outer = shrink_rect_by_thickness(local_bounds, options.margin);
     let inner = inner_rect(outer, options.primary_thickness);
+    let element = Weak::from_ref(element).upgrade()?;
+    let matrix = UIElement::transform_to_visual(&element, None);
+    let transform = [
+        matrix.m11 as f32,
+        matrix.m12 as f32,
+        matrix.m21 as f32,
+        matrix.m22 as f32,
+        matrix.offset_x as f32,
+        matrix.offset_y as f32,
+    ];
     Some(AppliedFocusRect {
         outer,
         inner,
+        transform,
         primary_thickness: options.primary_thickness,
         secondary_thickness: options.secondary_thickness,
         primary_color: options.primary_color,
@@ -281,8 +303,19 @@ fn applied_rect(element: &DependencyObject) -> Option<AppliedFocusRect> {
     })
 }
 
+/// Widens a row-vector 3x2 transform into the 4x4 the composition visual takes.
+fn mat4x4_from_3x2(m: &[f32; 6]) -> [f32; 16] {
+    [
+        m[0], m[1], 0.0, 0.0, //
+        m[2], m[3], 0.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, //
+        m[4], m[5], 0.0, 1.0,
+    ]
+}
+
 /// Builds one focus rectangle as a `ShapeVisual` of four solid-colour bars (top, bottom, left,
-/// right) so per-side thicknesses are honoured; geometry offsets are in root coordinates.
+/// right) so per-side thicknesses are honoured; geometry offsets are in the element's local
+/// coordinates and the visual's transform places it in root coordinates.
 fn build_rectangle(
     compositor: &Compositor,
     rect: RectF,
@@ -385,6 +418,7 @@ pub fn update_overlay(root: &ContentRoot) -> Option<ContainerVisual> {
     container.children().remove_all();
     if let Some(applied) = desired {
         let compositor = crate::composition_target::shared_compositor();
+        let transform = mat4x4_from_3x2(&applied.transform);
         let outer = build_rectangle(
             &compositor,
             applied.outer,
@@ -397,6 +431,8 @@ pub fn update_overlay(root: &ContentRoot) -> Option<ContainerVisual> {
             applied.secondary_thickness,
             applied.secondary_color,
         );
+        outer.as_visual().set_transform_matrix(&transform);
+        inner.as_visual().set_transform_matrix(&transform);
         container.children().insert_at_top(outer.as_visual());
         container.children().insert_at_top(inner.as_visual());
     }

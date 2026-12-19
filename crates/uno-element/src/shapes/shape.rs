@@ -591,13 +591,18 @@ fn stroke_style(shape: &DependencyObject, thickness: f32) -> StrokeStyle {
 
 /// Fills `geometry` with `paint`: a solid colour draws the path, any other paint clips to it and
 /// fills its bounds (`CompositionSpriteShape.Paint`).
-fn fill_geometry(session: &mut dyn DrawingSession, geometry: &dyn GfxGeometry, paint: &Paint) {
+fn fill_geometry(
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+    geometry: &dyn GfxGeometry,
+    paint: &Paint,
+) {
     match paint {
         Paint::Color(color) => session.draw_path(geometry, *color),
-        Paint::Shader(_) | Paint::Image(_) => {
+        Paint::Shader(_) | Paint::Image(_) | Paint::Composition(_) => {
             session.save();
             session.clip_path(geometry, ClipOp::Intersect);
-            crate::brush_paint::fill_bounds(session, &geometry.bounds(), paint);
+            crate::brush_paint::fill_bounds(session, factory, &geometry.bounds(), paint);
             session.restore();
         }
     }
@@ -629,13 +634,13 @@ fn shape_record(element: &DependencyObject, session: &mut dyn DrawingSession, fa
     if let Some(fill) = &fill
         && let Some(paint) = property_paint(element, PROP_SHAPE_FILL, fill.bounds(), factory)
     {
-        fill_geometry(session, fill.as_ref(), &paint);
+        fill_geometry(session, factory, fill.as_ref(), &paint);
     }
     let thickness = actual_stroke_thickness(element);
     if thickness > 0.0 {
         let stroke = geometry.get_stroke_fill_geometry(&stroke_style(element, thickness));
         if let Some(paint) = property_paint(element, PROP_SHAPE_STROKE, stroke.bounds(), factory) {
-            fill_geometry(session, stroke.as_ref(), &paint);
+            fill_geometry(session, factory, stroke.as_ref(), &paint);
         }
     }
     session.restore();

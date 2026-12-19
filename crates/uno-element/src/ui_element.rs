@@ -10,6 +10,8 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_Opacity.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.TransformToVisual.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FlowDirection.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ContainerVisual.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Composition/Given_ShapeVisual.cs
 //!
 //! Phase 2 lands the object-model slice: the class vtable in the
 //! DependencyObject -> UIElement -> FrameworkElement chain, the type check other element
@@ -1102,8 +1104,22 @@ fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> bool 
     let matrix = mat4x4_from_3x2(&element_transform_matrix(element));
     visual.set_transform_matrix(&matrix);
     apply_element_clip(element, visual);
+    apply_element_layout_clip(element, visual);
     apply_element_children_clip(element, visual);
     size_changed
+}
+
+/// `CFrameworkElement::UpdateLayoutClip` -> `UIElement.OnArrangeVisual`: pushes the element's
+/// layout clip (the slot/max box clip, mirrored under FlowDirection, in parent coordinates for
+/// Panels) onto its composition visual (`ContainerVisual.LayoutClip`).
+fn apply_element_layout_clip(element: &DependencyObject, visual: &Visual) {
+    let clip = crate::framework_element::layout_clip(element).map(|clip| {
+        uno_composition::LayoutClip {
+            rect: clip.rect,
+            is_ancestor_clip: clip.is_ancestor_clip,
+        }
+    });
+    visual.set_layout_clip(clip);
 }
 
 fn address(object: &DependencyObject) -> usize {
@@ -1324,6 +1340,12 @@ fn to_matrix(m: &[f32; 6]) -> Matrix {
 /// an element whose effective FlowDirection differs from its parent's is mirrored horizontally
 /// about its render width (`[-1, 0, 0, 1, width, 0]`). A `TextBlock` with RightToLeft lays its
 /// own text out right-to-left, so Uno suppresses the element-level flip there.
+/// Whether the element is mirrored by FlowDirection: its effective FlowDirection differs from
+/// its parent's and it is not a RightToLeft `TextBlock` (which lays out its own text right-to-left).
+pub(crate) fn should_mirror_flow_direction(element: &DependencyObject) -> bool {
+    flow_direction_transform(element) != IDENTITY_3X2
+}
+
 fn flow_direction_transform(element: &DependencyObject) -> [f32; 6] {
     if !is_framework_element(element) {
         return IDENTITY_3X2;

@@ -15,6 +15,15 @@ use uno_gfx::{Matrix4x4, RectF, RenderRecord, IDENTITY_4X4};
 use crate::composition_clip::CompositionClip;
 use crate::composition_object::{CompositionKind, CompositionObject, KindData};
 
+/// The layout clip the XAML layout pass pushes onto an element's visual (Uno
+/// `ContainerVisual.LayoutClip`): a rect in the visual's local coordinate space, or in its
+/// parent's when `is_ancestor_clip` is set (Panels, `ShouldApplyLayoutClipAsAncestorClip`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayoutClip {
+    pub rect: RectF,
+    pub is_ancestor_clip: bool,
+}
+
 /// `Visual` and its subclasses share this one data struct; `CompositionKind` distinguishes them.
 pub(crate) struct VisualData {
     pub(crate) offset: [f32; 3],
@@ -28,6 +37,8 @@ pub(crate) struct VisualData {
     pub(crate) rotation_angle: f32,
     pub(crate) scale: [f32; 3],
     pub(crate) clip: Option<Strong<CompositionObject>>,
+    /// The layout clip pushed by the XAML layout pass (`ContainerVisual.LayoutClip`).
+    pub(crate) layout_clip: Option<LayoutClip>,
     /// A clip that applies to this visual's children only (Uno's `BorderVisual`
     /// `_childClipCausedByCornerRadius`, applied post-painting so the border's own paint is
     /// not clipped). Applied in this visual's local coordinates.
@@ -40,6 +51,8 @@ pub(crate) struct VisualData {
     pub(crate) children: Vec<Strong<CompositionObject>>,
     pub(crate) parent: Option<Weak<CompositionObject>>,
     pub(crate) brush: Option<Strong<CompositionObject>>,
+    /// A `ShapeVisual`'s `CompositionViewBox`.
+    pub(crate) view_box: Option<Strong<CompositionObject>>,
     pub(crate) shapes: Vec<Strong<CompositionObject>>,
     pub(crate) children_order_dirty: bool,
     pub(crate) dirty_content: bool,
@@ -66,12 +79,14 @@ impl VisualData {
             rotation_angle: 0.0,
             scale: [1.0; 3],
             clip: None,
+            layout_clip: None,
             children_clip: None,
             content: None,
             record: None,
             children: Vec::new(),
             parent: None,
             brush: None,
+            view_box: None,
             shapes: Vec::new(),
             children_order_dirty: false,
             dirty_content: true,
@@ -88,6 +103,9 @@ impl VisualData {
         out.append(&mut self.shapes);
         if let Some(brush) = self.brush.take() {
             out.push(brush);
+        }
+        if let Some(view_box) = self.view_box.take() {
+            out.push(view_box);
         }
         if let Some(clip) = self.clip.take() {
             out.push(clip);
@@ -323,6 +341,22 @@ impl Visual {
         {
             clip.object.add_dependent(&self.object);
         }
+    }
+
+    /// The layout clip pushed by the XAML layout pass, if any.
+    pub fn layout_clip(&self) -> Option<LayoutClip> {
+        self.with_data(|v| v.layout_clip)
+    }
+
+    /// Sets (or clears) the layout clip. Like `set_clip`, a clip change alters what is visible
+    /// without changing any recorded content, so it marks the visual transform-dirty only.
+    pub fn set_layout_clip(&self, clip: Option<LayoutClip>) {
+        self.with_data_mut(|v| {
+            if v.layout_clip != clip {
+                v.layout_clip = clip;
+                v.dirty_transform = true;
+            }
+        });
     }
 
     /// The clip applied to this visual's children only, if any.

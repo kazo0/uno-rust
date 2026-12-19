@@ -209,7 +209,7 @@ fn children_in_render_order(element: &DependencyObject) -> Vec<Strong<Dependency
     children
 }
 
-fn canvas_z_index(element: &DependencyObject) -> i32 {
+pub(crate) fn canvas_z_index(element: &DependencyObject) -> i32 {
     match element.get_value(PropertyIndex(PROP_CANVAS_ZINDEX)) {
         Value::I32(value) => value,
         Value::F64(value) => value as i32,
@@ -247,53 +247,18 @@ fn passes_clips(element: &DependencyObject, target: HitTarget) -> bool {
 }
 
 /// The layout clip rect in element-local coordinates (`CFrameworkElement::UpdateLayoutClip`,
-/// framework.cpp:2126-2279; Uno `FrameworkElement.GetClipRect`): the arrange slot minus margins,
-/// shifted by the inverse alignment offset, intersected with the max-size box when
-/// `MaxWidth`/`MaxHeight`/`Width`/`Height` is finite. `None` when `needs_clip` is not set.
+/// framework.cpp:2126-2279): the clip `framework_element::layout_clip` computes, converted from
+/// parent coordinates back to element-local for Panels (`ShouldApplyLayoutClipAsAncestorClip`
+/// adds the visual offset).
 fn layout_clip_rect(element: &DependencyObject) -> Option<RectF> {
-    if !UIElement::needs_clip(element) {
-        return None;
+    let clip = crate::framework_element::layout_clip(element)?;
+    let mut rect = clip.rect;
+    if clip.is_ancestor_clip {
+        let offset = UIElement::layout_offset(element);
+        rect.x -= offset.x;
+        rect.y -= offset.y;
     }
-    let size = UIElement::render_size(element);
-    let Some(slot) = UIElement::layout_slot(element) else {
-        return Some(RectF {
-            x: 0.0,
-            y: 0.0,
-            width: size.width,
-            height: size.height,
-        });
-    };
-    let offset = UIElement::layout_offset(element);
-    let (left, top, right, bottom) = crate::framework_element::margin(element);
-    let slot_clip = RectF {
-        x: slot.x + left - offset.x,
-        y: slot.y + top - offset.y,
-        width: (slot.width - left - right).max(0.0),
-        height: (slot.height - top - bottom).max(0.0),
-    };
-    let scale = crate::content_root::rasterization_scale_for(element);
-    let (_, max_width, _, max_height) = crate::framework_element::get_min_max(element, scale);
-    let max_width_clip = if max_width.is_finite() {
-        max_width
-    } else {
-        size.width
-    };
-    let max_height_clip = if max_height.is_finite() {
-        max_height
-    } else {
-        size.height
-    };
-    // `needToClipLocally`: intersect the slot clip with the local (0, 0, max) box.
-    let x0 = slot_clip.x.max(0.0);
-    let y0 = slot_clip.y.max(0.0);
-    let x1 = (slot_clip.x + slot_clip.width).min(max_width_clip);
-    let y1 = (slot_clip.y + slot_clip.height).min(max_height_clip);
-    Some(RectF {
-        x: x0,
-        y: y0,
-        width: (x1 - x0).max(0.0),
-        height: (y1 - y0).max(0.0),
-    })
+    Some(rect)
 }
 
 /// The element's own content test: the class's `hit_test_local` slot, or (in WinUI's

@@ -12,8 +12,8 @@ use uno_base::Strong;
 use uno_composition::{CompositionColorBrush, CompositionRectangleGeometry, ShapeVisual};
 use uno_element::focus_rect::{default_options, options_for, should_show};
 use uno_element::{
-    Border, ContentControl, FocusState, Panel, StackPanel, TranslateTransform, UIElement,
-    UIElementCollection, Viewbox, prepare_frame,
+    Border, Button, ContentControl, FocusState, Panel, RotateTransform, ScaleTransform,
+    StackPanel, TranslateTransform, UIElement, UIElementCollection, Viewbox, prepare_frame,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
@@ -134,6 +134,9 @@ fn overlay_rectangles(root: &support::TestRoot) -> Vec<Vec<Bar>> {
         let shape_visual = ShapeVisual::try_from_object(&visual.composition_object())
             .expect("overlay child is a ShapeVisual");
         let shapes = shape_visual.shapes();
+        // Bars are stored in the element's local coordinates; the visual's transform places
+        // them in root coordinates (axis-aligned bounds of the transformed bar).
+        let matrix = visual.total_matrix();
         let mut bars = Vec::new();
         for shape_index in 0..shapes.count() {
             let shape = shapes.at(shape_index).expect("shape");
@@ -145,11 +148,25 @@ fn overlay_rectangles(root: &support::TestRoot) -> Vec<Vec<Bar>> {
                 .expect("solid colour brush");
             let offset = rectangle.offset();
             let size = rectangle.size();
+            let (x, y, w, h) = (offset[0], offset[1], size[0], size[1]);
+            let corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+            let mut min_x = f32::INFINITY;
+            let mut min_y = f32::INFINITY;
+            let mut max_x = f32::NEG_INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
+            for (px, py) in corners {
+                let tx = px * matrix[0] + py * matrix[4] + matrix[12];
+                let ty = px * matrix[1] + py * matrix[5] + matrix[13];
+                min_x = min_x.min(tx);
+                min_y = min_y.min(ty);
+                max_x = max_x.max(tx);
+                max_y = max_y.max(ty);
+            }
             bars.push(Bar {
-                x: offset[0],
-                y: offset[1],
-                w: size[0],
-                h: size[1],
+                x: min_x,
+                y: min_y,
+                w: max_x - min_x,
+                h: max_y - min_y,
                 color: color_brush.color(),
             });
         }
@@ -579,3 +596,82 @@ fn when_focused_element_in_scaled_viewbox() {
     );
 }
 
+
+/// Uno `Given_SystemFocusVisual.When_Focused_Element_With_Multiple_Parent_Transforms`: the focus
+/// visual sits at the same transformed position as the focused element under nested
+/// Scale/Rotate/Translate parent transforms (it follows the element's transform, not its
+/// axis-aligned bounds).
+#[test]
+fn when_focused_element_with_multiple_parent_transforms() {
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 500.0,
+            height: 500.0,
+        },
+        1.0,
+    );
+    let button = Button::create();
+    set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+    set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    set_thickness(
+        &button,
+        PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYTHICKNESS,
+        uniform(2.0),
+    );
+    set_thickness(
+        &button,
+        PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYTHICKNESS,
+        uniform(2.0),
+    );
+    set_bool(&button, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, true);
+
+    let scale = ScaleTransform::create();
+    ScaleTransform::set_scale_x(&scale, 1.5).expect("ScaleX");
+    ScaleTransform::set_scale_y(&scale, 1.5).expect("ScaleY");
+    let scale_container = Border::create();
+    set_f64(&scale_container, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    set_f64(&scale_container, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    scale_container
+        .set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(scale))
+        .expect("RenderTransform");
+    Border::set_child(&scale_container, Some(&button)).expect("Child");
+
+    let rotate = RotateTransform::create();
+    RotateTransform::set_angle(&rotate, 15.0).expect("Angle");
+    let rotate_container = Border::create();
+    set_f64(&rotate_container, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);
+    set_f64(&rotate_container, PROP_FRAMEWORKELEMENT_HEIGHT, 400.0);
+    rotate_container
+        .set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(rotate))
+        .expect("RenderTransform");
+    Border::set_child(&rotate_container, Some(&scale_container)).expect("Child");
+
+    let translate = TranslateTransform::create();
+    TranslateTransform::set_x(&translate, 50.0).expect("X");
+    TranslateTransform::set_y(&translate, 30.0).expect("Y");
+    let translate_container = Border::create();
+    translate_container
+        .set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(translate))
+        .expect("RenderTransform");
+    Border::set_child(&translate_container, Some(&rotate_container)).expect("Child");
+    root.set_content(&translate_container);
+
+    root.pump();
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    frame(&root);
+    frame(&root);
+
+    let overlay = root.content_root().focus_overlay();
+    assert_eq!(overlay.children().count(), 2, "outer and inner focus rectangles");
+    let focus_visual = overlay.children().at(0).expect("focus visual");
+    let focus_matrix = focus_visual.total_matrix();
+    let focus_point = (focus_matrix[12], focus_matrix[13]);
+
+    let button_matrix = UIElement::transform_to_visual(&button, None);
+    let button_point = (button_matrix.offset_x as f32, button_matrix.offset_y as f32);
+    assert!(
+        (focus_point.0 - button_point.0).abs() <= 2.0
+            && (focus_point.1 - button_point.1).abs() <= 2.0,
+        "focus visual origin {focus_point:?} should match button origin {button_point:?}"
+    );
+}
