@@ -23,7 +23,6 @@ use uno_element::{TemplateBinding, TemplateContext};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BINDING_CONVERTER, PROP_BINDING_RELATIVESOURCE, PROP_SETTER_VALUE, TYPE_MARKUPEXTENSION,
-    VALUE_KIND_BOOL, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64,
 };
 use uno_props::namescope;
 use uno_props::{
@@ -739,7 +738,8 @@ impl MarkupServiceProvider for XamlServiceProvider {
     }
 }
 
-/// Text written for a named argument, converted to the property's scalar kind.
+/// Text written for a named argument, converted through the member's type converter (the
+/// same one attribute values use, so enums, structs and brushes convert too, 06-REVIEW WR-10).
 fn typed_argument(
     value: Value,
     property: PropertyIndex,
@@ -748,17 +748,10 @@ fn typed_argument(
     let Value::Str(text) = &value else {
         return Ok(value);
     };
-    let kind = metadata_api::property_info(property).map_or(0, |info| info.value_kind());
-    let bad = || invalid(format!("{key}: '{text}' is not a valid value"));
-    Ok(match kind {
-        VALUE_KIND_BOOL if text.eq_ignore_ascii_case("true") => Value::Bool(true),
-        VALUE_KIND_BOOL if text.eq_ignore_ascii_case("false") => Value::Bool(false),
-        VALUE_KIND_BOOL => return Err(bad()),
-        VALUE_KIND_I32 => Value::I32(text.trim().parse().map_err(|_| bad())?),
-        VALUE_KIND_I64 => Value::I64(text.trim().parse().map_err(|_| bad())?),
-        VALUE_KIND_F32 | VALUE_KIND_F64 => Value::F64(text.trim().parse().map_err(|_| bad())?),
-        _ => value,
-    })
+    if type_registry::converter_for(property).is_none() {
+        return Ok(value);
+    }
+    type_registry::convert_string(property, text).map_err(|message| invalid(format!("{key}: {message}")))
 }
 
 /// A custom `MarkupExtension`: resolve the type (`Name`, then `NameExtension`), activate it,

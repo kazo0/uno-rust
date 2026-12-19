@@ -564,6 +564,57 @@ fn custom_extension_errors_and_unset_values() {
     ));
 }
 
+thread_local! {
+    static TYPED: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `TypedExtension.ProvideValue`: records its `Mode`, `Margin` and `Fill` property values.
+fn typed_provide_value(
+    extension: &DependencyObject,
+    _services: &mut dyn MarkupServiceProvider,
+) -> Result<Option<Value>, MarkupExtensionError> {
+    let values = ["Mode", "Margin", "Fill", "Count"]
+        .map(|name| extension.get_value(property_by_name(extension.type_index(), name).expect(name)));
+    TYPED.with(|typed| *typed.borrow_mut() = values.to_vec());
+    Ok(Some(str_value("typed")))
+}
+
+/// 06-REVIEW WR-10: named arguments go through the member's type converter, so enum, struct
+/// and brush properties accept their XAML text forms.
+#[test]
+fn custom_extension_named_arguments_convert_enum_struct_and_object_values() {
+    use uno_meta::tables::{TYPE_BRUSH, TYPE_THICKNESS, TYPE_VISIBILITY, VALUE_KIND_ENUM, VALUE_KIND_I32, VALUE_KIND_OBJECT, VALUE_KIND_STRUCT};
+    let ty = register_type("Tests.Typed.TypedExtension", TypeIndex(TYPE_MARKUPEXTENSION)).expect("type");
+    register_property(ty, "Mode", VALUE_KIND_ENUM, TYPE_VISIBILITY, 0).expect("Mode");
+    register_property(ty, "Margin", VALUE_KIND_STRUCT, TYPE_THICKNESS, 0).expect("Margin");
+    register_property(ty, "Fill", VALUE_KIND_OBJECT, TYPE_BRUSH, 0).expect("Fill");
+    register_property(ty, "Count", VALUE_KIND_I32, 0, 0).expect("Count");
+    uno_element::register_foreign_vtable(Box::leak(Box::new(ClassVTable {
+        type_index: ty,
+        provide_value: Some(typed_provide_value),
+        ..ClassVTable::EMPTY
+    })));
+    let target = Border::create();
+    let namespaces = [("local".to_owned(), "using:Tests.Typed".to_owned())];
+    let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
+    ctx.namespaces = &namespaces;
+    apply_markup_extension(&parse("{local:Typed Mode=Collapsed, Margin=4, Fill=Red, Count=3}"), &mut ctx)
+        .expect("applies");
+    let values = TYPED.with(|typed| typed.borrow().clone());
+    assert_eq!(values[0], Value::Enum(1), "Visibility.Collapsed");
+    assert!(matches!(values[1], Value::Struct(_)), "Thickness: {:?}", values[1]);
+    assert!(
+        matches!(&values[2], Value::Object(brush) if SolidColorBrush::color(brush) == Some(Color { a: 255, r: 255, g: 0, b: 0 })),
+        "SolidColorBrush Red: {:?}",
+        values[2]
+    );
+    assert_eq!(values[3], Value::I32(3));
+    assert!(matches!(
+        apply_markup_extension(&parse("{local:Typed Mode=Sideways}"), &mut ctx),
+        Err(MarkupExtensionError::InvalidArgument(_))
+    ));
+}
+
 #[test]
 fn types_that_are_not_markup_extensions_are_typed_errors() {
     let mut ctx = MarkupContext::new(Border::create(), Some(tag()));
