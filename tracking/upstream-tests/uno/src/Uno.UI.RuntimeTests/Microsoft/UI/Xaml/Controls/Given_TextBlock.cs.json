@@ -41,7 +41,7 @@
       "name": "When_Arranged_At_Other_Size_Then_Reparses_Only_If_Layout_Depends_On_It"
     },
     {
-      "disposition": "awaiting:07-24:baseline-offset: asserts TextBlock.BaselineOffset is the first line's font ascent, independent of Padding",
+      "disposition": "ported",
       "name": "When_BaselineOffset_Reflects_First_Line"
     },
     {
@@ -69,7 +69,7 @@
       "name": "When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start"
     },
     {
-      "disposition": "awaiting:07-24:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
+      "disposition": "ported",
       "name": "When_FlowDirection_Then_TextAlignment_Is_Relative_To_It"
     },
     {
@@ -93,7 +93,7 @@
       "name": "When_Font_Has_Manifest"
     },
     {
-      "disposition": "awaiting:07-24:per-run-flow-direction: a Run with its own FlowDirection must lay out in that direction inside the TextBlock",
+      "disposition": "ported",
       "name": "When_Individual_Run_Has_FlowDirection_Set"
     },
     {
@@ -125,15 +125,15 @@
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
     },
     {
-      "disposition": "awaiting:07-24:text-trimmed-state: IsTextTrimmedChanged must be queued after the layout pass, not raised during it",
+      "disposition": "ported",
       "name": "When_IsTextTrimmedChanged_NotRaisedDuringLayout"
     },
     {
-      "disposition": "awaiting:07-24:paragraph-direction:Uno places an unstretched justified line from ICU's paragraph level (ubidi_getParaLevel of a paragraph opened with UBIDI_DEFAULT_LTR/RTL and the runs' embedding levels, UnicodeText.ShapedText.cs:362/:620; UnicodeText.cs:2675); the port takes the flow direction as the paragraph level, so an RTL TextBlock of Latin text puts its justified last line at the right. Taking P2-P3's first strong character instead passes these rows but moves the RTL line of the text-basic golden, so ICU's exact rule with embedding levels still needs porting (measured in 03-23)",
+      "disposition": "ported",
       "name": "When_Justify_Then_Last_Line_Follows_Text_Direction"
     },
     {
-      "disposition": "awaiting:07-24:layered-flow-direction: FlowDirection applied through nested Border layers to the TextBlock without mirroring its Visual matrix",
+      "disposition": "ported",
       "name": "When_Layered_FlowDirection"
     },
     {
@@ -157,7 +157,7 @@
       "name": "When_Multiline_Wrapping_Word_Then_Space_Then_LongWord"
     },
     {
-      "disposition": "awaiting:07-24:segments: a Run with a tab followed by a newline must produce a tab segment then a line break",
+      "disposition": "ported",
       "name": "When_NewLine_After_Tab"
     },
     {
@@ -221,23 +221,23 @@
       "name": "When_TextHighlighter_Default_Brushes_Are_Overridden"
     },
     {
-      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
+      "disposition": "ported",
       "name": "When_TextHighlighter_Has_No_Brushes"
     },
     {
-      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
+      "disposition": "ported",
       "name": "When_TextHighlighter_Has_No_Brushes_Dark_Theme"
     },
     {
-      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
+      "disposition": "ported",
       "name": "When_TextHighlighter_Has_Only_Background"
     },
     {
-      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
+      "disposition": "ported",
       "name": "When_TextHighlighter_Has_Only_Foreground"
     },
     {
-      "disposition": "awaiting:07-24:text-highlighters: TextBlock.TextHighlighters (Ranges, Background/Foreground, default TextControlHighlighter brushes) rendered in the screenshot",
+      "disposition": "ported",
       "name": "When_TextHighlighter_Has_Transparent_Background"
     },
     {
@@ -245,11 +245,11 @@
       "name": "When_TextLineBounds_Trims_Line_Height"
     },
     {
-      "disposition": "awaiting:07-24:text-trimmed-state: asserts TextBlock.IsTextTrimmed/IsTextTrimmedChanged for the TextTrimming value in a narrow Border",
+      "disposition": "ported",
       "name": "When_TextTrimming"
     },
     {
-      "disposition": "awaiting:07-24:text-trimmed-state: asserts TextBlock.IsTextTrimmed/IsTextTrimmedChanged for the TextTrimming value in a narrow Border",
+      "disposition": "ported",
       "name": "When_TextTrimmingNone"
     },
     {

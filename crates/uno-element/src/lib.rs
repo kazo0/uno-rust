@@ -232,7 +232,7 @@ pub use items_control::{ItemsControl, ItemsControlOverrides};
 pub use items_panel_template::{ItemsPanelTemplate, ItemsPanelTemplateError};
 pub use items_presenter::ItemsPresenter;
 pub use line_break::LineBreak;
-pub use run::Run;
+pub use run::{Run, RunSegment};
 #[cfg(feature = "sample-edit")]
 pub use sample_edit::SampleEdit;
 pub use span::{Bold, Italic, Span, Underline};

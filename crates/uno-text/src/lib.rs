@@ -37,7 +37,8 @@ pub use unicode_text::{
 };
 pub use unicode_text_icu::{
     BidiParagraph, BidiRun, FlowDirection, bidi_paragraph, bidi_paragraph_with_base,
-    grapheme_breaks, is_right_to_left_paragraph, line_breaks, visual_order, word_breaks,
+    bidi_paragraph_with_initial_levels, grapheme_breaks, is_right_to_left_paragraph, line_breaks,
+    visual_order, word_breaks,
 };
 pub use unicode_text_shaped_text::{
     SHAPE_SCALE, ShapeRequest, ShapedRun, ShapingFeature, TextDirection, shape,

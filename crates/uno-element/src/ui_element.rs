@@ -1322,10 +1322,26 @@ fn to_matrix(m: &[f32; 6]) -> Matrix {
 
 /// `CUIElement::GetShouldFlipRTL` (`uielement.cpp:2130-2175`) / Uno `GetFlowDirectionTransform`:
 /// an element whose effective FlowDirection differs from its parent's is mirrored horizontally
-/// about its render width (`[-1, 0, 0, 1, width, 0]`). A `TextBlock` with RightToLeft lays its
-/// own text out right-to-left, so Uno suppresses the element-level flip there.
+/// about its render width (`[-1, 0, 0, 1, width, 0]`). A `TextBlock` lays its own text out in
+/// its effective FlowDirection and never mirrors its Visual matrix, however many FlowDirection
+/// layers sit above it (`Given_TextBlock.When_Layered_FlowDirection`, uno#21264).
 fn flow_direction_transform(element: &DependencyObject) -> [f32; 6] {
     if !is_framework_element(element) {
+        return IDENTITY_3X2;
+    }
+    if is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), element.type_index()) {
+        // A TextBlock lays its own text out for its effective FlowDirection, so its visual
+        // must not be mirrored: cancel any FlowDirection mirror accumulated from the layers
+        // above it (Given_TextBlock.When_Layered_FlowDirection, uno#21264).
+        let Some(strong) = uno_base::Weak::from_ref(element).upgrade() else {
+            return IDENTITY_3X2;
+        };
+        let chain = ancestor_chain(&strong);
+        let parent_m11 = product_up_to(&chain[1..])[0];
+        if parent_m11 < 0.0 {
+            let width = UIElement::render_size(element).width;
+            return [-1.0, 0.0, 0.0, 1.0, width, 0.0];
+        }
         return IDENTITY_3X2;
     }
     let Some(parent) = element.parent() else {
@@ -1338,11 +1354,6 @@ fn flow_direction_transform(element: &DependencyObject) -> [f32; 6] {
         )
     };
     if is_rtl(element) == is_rtl(&parent) {
-        return IDENTITY_3X2;
-    }
-    let is_text_surface = is_rtl(element)
-        && is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), element.type_index());
-    if is_text_surface {
         return IDENTITY_3X2;
     }
     let width = UIElement::render_size(element).width;

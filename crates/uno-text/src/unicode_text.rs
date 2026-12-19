@@ -30,7 +30,7 @@ use crate::text_run_properties::{
     TextRunProperties, TextTrimming, TextWrapping,
 };
 use crate::unicode_text_icu::{
-    FlowDirection, bidi_paragraph_with_base, line_breaks, visual_order,
+    FlowDirection, bidi_paragraph_with_initial_levels, line_breaks, visual_order,
 };
 use crate::unicode_text_shaped_text::{
     ShapeRequest, ShapedRun, ShapingFeature, TextDirection, shape,
@@ -264,7 +264,7 @@ impl ShapingCache {
 ///
 /// Construct once, call [`UnicodeText::measure`] at an available size, then [`UnicodeText::draw`].
 pub struct UnicodeText {
-    runs: Vec<(Vec<u16>, TextRunProperties)>,
+    runs: Vec<(Vec<u16>, TextRunProperties, FlowDirection)>,
     paragraph: TextParagraphProperties,
     layout: Option<Layout>,
 }
@@ -275,9 +275,25 @@ impl UnicodeText {
         Self::with_runs(vec![(text_utf16.to_vec(), run)], paragraph)
     }
 
-    /// A multi-run layout: each entry is one inline's UTF-16 text and its formatting.
+    /// A multi-run layout: each entry is one inline's UTF-16 text and its formatting; every run
+    /// takes the paragraph's flow direction.
     pub fn with_runs(
         runs: Vec<(Vec<u16>, TextRunProperties)>,
+        paragraph: TextParagraphProperties,
+    ) -> Self {
+        let direction = paragraph.flow_direction;
+        Self::with_directed_runs(
+            runs.into_iter()
+                .map(|(text, properties)| (text, properties, direction))
+                .collect(),
+            paragraph,
+        )
+    }
+
+    /// A multi-run layout with a per-run flow direction (`InlineState.Read`:
+    /// `Run.FlowDirection`, inherited from the owning `TextBlock` when unset).
+    pub fn with_directed_runs(
+        runs: Vec<(Vec<u16>, TextRunProperties, FlowDirection)>,
         paragraph: TextParagraphProperties,
     ) -> Self {
         Self {
@@ -1152,13 +1168,13 @@ impl UnicodeText {
     }
 }
 
+/// A highlighted slice: `(start, end, Some((background, foreground)))`, or `None` unmarked.
+type HighlightSlice = (usize, usize, Option<(Color, Color)>);
+
 /// `RangeSlicer.Mark`: overlays each highlight on the `[0, text_len)` segmentation; later
 /// entries replace earlier ones on overlap. Segments are `(start, end, value)`.
-fn build_highlight_slices(
-    text_len: usize,
-    highlights: &[TextHighlight],
-) -> Vec<(usize, usize, Option<(Color, Color)>)> {
-    let mut segments: Vec<(usize, usize, Option<(Color, Color)>)> = vec![(0, text_len, None)];
+fn build_highlight_slices(text_len: usize, highlights: &[TextHighlight]) -> Vec<HighlightSlice> {
+    let mut segments: Vec<HighlightSlice> = vec![(0, text_len, None)];
     for highlight in highlights {
         let start = highlight.start.min(text_len);
         let end = highlight.end.min(text_len);
@@ -1200,10 +1216,7 @@ fn build_highlight_slices(
     segments
 }
 
-fn highlight_slice_at(
-    slices: &[(usize, usize, Option<(Color, Color)>)],
-    offset: usize,
-) -> Option<(Color, Color)> {
+fn highlight_slice_at(slices: &[HighlightSlice], offset: usize) -> Option<(Color, Color)> {
     slices
         .iter()
         .find(|(start, end, _)| *start <= offset && offset < *end)
@@ -1583,8 +1596,9 @@ fn itemize_and_shape(
     let scripts = CodePointMapData::<IcuScript>::new();
 
     let mut default_font: Option<FontDetails> = None;
+    let mut initial_levels: Vec<u8> = Vec::new();
 
-    for (run_text, run) in &unicode_text.runs {
+    for (run_text, run, run_direction) in &unicode_text.runs {
         let scaled_size = scale_font_size(
             run.font_size,
             paragraph.text_scale_factor,
@@ -1601,13 +1615,26 @@ fn itemize_and_shape(
         if default_font.is_none() {
             default_font = Some(base_font.clone());
         }
-        all_runs_ltr &= paragraph.flow_direction == FlowDirection::LeftToRight;
+        all_runs_ltr &= *run_direction == FlowDirection::LeftToRight;
         if run_text.is_empty() {
             continue;
         }
         let inline_start = text.len();
         let inline_end = inline_start + run_text.len();
         text.extend_from_slice(run_text);
+        // Uno `ParagraphBiDi.Create` (`UnicodeText.ShapedText.cs:610-620`): the run direction
+        // presets the run's embedding level relative to the element's flow direction.
+        let initial_level = match paragraph.flow_direction {
+            FlowDirection::LeftToRight => match run_direction {
+                FlowDirection::LeftToRight => 0,
+                FlowDirection::RightToLeft => 1,
+            },
+            FlowDirection::RightToLeft => match run_direction {
+                FlowDirection::RightToLeft => 1,
+                FlowDirection::LeftToRight => 2,
+            },
+        };
+        initial_levels.extend(std::iter::repeat_n(initial_level, run_text.len()));
 
         let mut current_font = base_font.clone();
         let mut current_script = IcuScript::Common;
@@ -1708,16 +1735,15 @@ fn itemize_and_shape(
         bidi_breaks.push((text.len(), FlowDirection::LeftToRight));
         alignment_from_text = TextAlignment::Left;
     } else {
-        // Uno hands ICU the run directions as explicit embedding levels
-        // (`ParagraphBiDi.Create`, UnicodeText.ShapedText.cs:610-620); for a TextBlock all
-        // runs carry the element's FlowDirection, so the paragraph base level is the flow
-        // direction (0 LTR / 1 RTL) rather than P2-P3's first strong character.
-        let flow_level = if paragraph.flow_direction == FlowDirection::RightToLeft {
-            1
-        } else {
-            0
-        };
-        let bidi = bidi_paragraph_with_base(&text, Some(flow_level), paragraph.flow_direction);
+        // Uno hands ICU the run directions as explicit embedding levels and opens the paragraph
+        // with `UBIDI_DEFAULT_LTR`/`_RTL` (`ParagraphBiDi.Create`, UnicodeText.ShapedText.cs:598-621):
+        // the paragraph level comes from P2-P3 (the flow direction only defaults it) and the
+        // preset levels resolve through the implicit rules.
+        let bidi = bidi_paragraph_with_initial_levels(
+            &text,
+            &initial_levels,
+            paragraph.flow_direction,
+        );
         rtl = bidi.para_level % 2 == 1;
         para_level = bidi.para_level;
         bidi_levels = bidi.levels;

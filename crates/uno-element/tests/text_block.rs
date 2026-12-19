@@ -15,18 +15,20 @@ use std::rc::Rc;
 use serde::Deserialize;
 use uno_base::Strong;
 use uno_element::{
-    Border, Bold, Canvas, FontFamily, InlineCollection, Italic, LineBreak, Run, Span, TextBlock,
-    TextHighlighter, TextHighlighterCollection, UIElement, UserControl, composition_target,
+    Border, Bold, Canvas, FontFamily, InlineCollection, Italic, LineBreak, Run, Span, StackPanel,
+    TextBlock, TextHighlighter, TextHighlighterCollection, UIElement, UserControl,
+    composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_CONTROL_ISTEXTSCALEFACTORENABLED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_BORDER_BACKGROUND, PROP_CONTROL_ISTEXTSCALEFACTORENABLED,
+    PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_TEXTBLOCK_CHARACTERSPACING, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE,
-    PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+    PROP_TEXTBLOCK_BASELINEOFFSET, PROP_TEXTBLOCK_CHARACTERSPACING, PROP_TEXTBLOCK_FONTFAMILY,
+    PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
     PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
     PROP_TEXTBLOCK_TEXTLINEBOUNDS, PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING,
@@ -1553,13 +1555,33 @@ impl Shot {
             })
         })
     }
+
+    /// Uno `GetRedInk`: the leftmost and rightmost red-ish columns in rows `[top, bottom)`.
+    fn red_ink(&self, top: u32, bottom: u32) -> (i64, i64) {
+        let (mut left, mut right) = (i64::MAX, -1);
+        for y in top..bottom.min(self.height) {
+            for x in 0..self.width {
+                let [r, g, b, _] = self.pixel(x, y);
+                if r > 180 && g < 120 && b < 120 {
+                    left = left.min(i64::from(x));
+                    right = right.max(i64::from(x));
+                }
+            }
+        }
+        (left, right)
+    }
 }
 
-/// Lays out and renders `element` at the window origin, cropping to its rendered size.
-fn render_shot(element: &Strong<DependencyObject>, width: f32, height: f32) -> Shot {
+/// Lays out and renders `content` at the window origin, cropping to `crop`'s rendered size.
+fn render_shot_cropped(
+    content: &Strong<DependencyObject>,
+    crop: &Strong<DependencyObject>,
+    width: f32,
+    height: f32,
+) -> Shot {
     support::install_committed_fonts();
     let root = support::TestRoot::new(size(width, height), 1.0);
-    root.set_content(element);
+    root.set_content(content);
     root.pump();
     let factory = SkiaDrawingFactory::load_default().expect("load skia");
     let snapshot = composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
@@ -1569,7 +1591,7 @@ fn render_shot(element: &Strong<DependencyObject>, width: f32, height: f32) -> S
         .expect("software target");
     uno_composition::frame_snapshot::replay(&snapshot, target.session());
     let full = target.read_pixels();
-    let render = UIElement::render_size(element);
+    let render = UIElement::render_size(crop);
     let crop_width = (render.width.round() as u32).min(full_width);
     let crop_height = (render.height.round() as u32).min(full_height);
     let mut rgba = Vec::with_capacity((crop_width * crop_height * 4) as usize);
@@ -1581,6 +1603,60 @@ fn render_shot(element: &Strong<DependencyObject>, width: f32, height: f32) -> S
         width: crop_width,
         height: crop_height,
         rgba,
+    }
+}
+
+/// Lays out and renders `element` at the window origin, cropping to its rendered size.
+fn render_shot(element: &Strong<DependencyObject>, width: f32, height: f32) -> Shot {
+    render_shot_cropped(element, element, width, height)
+}
+
+/// Uno `LoadOnWhite`: a white, top-left aligned Border around `element`.
+fn load_on_white(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let border = Border::create();
+    border
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(solid(0xFFFF_FFFF)),
+        )
+        .expect("Border.Background");
+    set_enum(&border, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    set_enum(&border, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    Border::set_child(&border, Some(element)).expect("Border.Child");
+    border
+}
+
+/// Uno `CreateRedTextBlock`: Width 300, FontSize 24, red foreground, optional TextAlignment.
+fn red_text_block(flow_direction: i64, alignment: Option<i64>) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    set_family(&block, "Noto Sans");
+    set_font_size(&block, 24.0);
+    set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    set_flow_direction(&block, flow_direction);
+    block
+        .set_value(
+            PropertyIndex(PROP_TEXTBLOCK_FOREGROUND),
+            Value::Object(solid(0xFFFF_0000)),
+        )
+        .expect("Foreground");
+    if let Some(alignment) = alignment {
+        set_alignment(&block, alignment);
+    }
+    block
+}
+
+/// Uno `AssertInkSide`: "L" or "R" for the half the red ink sits in, "C" when it straddles
+/// the middle.
+fn ink_side(shot: &Shot, context: &str) -> &'static str {
+    let (left, right) = shot.red_ink(0, u32::MAX);
+    assert!(right >= 0, "no red ink: {context}");
+    let middle = f64::from(shot.width) / 2.0;
+    if (right as f64) < middle {
+        "L"
+    } else if (left as f64) > middle {
+        "R"
+    } else {
+        "C"
     }
 }
 
@@ -1657,4 +1733,451 @@ fn when_text_highlighter_default_brushes_are_overridden() {
     if let Err(payload) = outcome {
         std::panic::resume_unwind(payload);
     }
+}
+
+/// Uno `When_TextHighlighter_Has_No_Brushes`: an unset highlighter brush takes the theme's
+/// TextControlHighlighterBackground (yellow) and TextControlHighlighterForeground (black).
+#[test]
+fn when_text_highlighter_has_no_brushes() {
+    let shot = render_highlighter(&TextHighlighter::create());
+    let highlighted = (0, 0, shot.width / 4, shot.height);
+    let unhighlighted = (shot.width * 3 / 4, 0, shot.width, shot.height);
+    assert!(shot.has_color(highlighted, 0xFFFF_FF00, 5), "highlighted Yellow background");
+    assert!(shot.has_color(highlighted, 0xFF00_0000, 5), "highlighted Black foreground");
+    assert!(!shot.has_color(highlighted, 0xFFFF_0000, 5), "no Red in the highlighted range");
+    assert!(!shot.has_color(unhighlighted, 0xFFFF_FF00, 5), "no Yellow in the unhighlighted range");
+    assert!(shot.has_color(unhighlighted, 0xFFFF_0000, 5), "Red in the unhighlighted range");
+}
+
+/// Uno `When_TextHighlighter_Has_No_Brushes_Dark_Theme`: the same default brushes apply in
+/// the dark theme.
+#[test]
+fn when_text_highlighter_has_no_brushes_dark_theme() {
+    Application::set_requested_theme(1).expect("dark theme");
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let shot = render_highlighter(&TextHighlighter::create());
+        let highlighted = (0, 0, shot.width / 4, shot.height);
+        let unhighlighted = (shot.width * 3 / 4, 0, shot.width, shot.height);
+        assert!(shot.has_color(highlighted, 0xFFFF_FF00, 5), "highlighted Yellow background");
+        assert!(shot.has_color(highlighted, 0xFF00_0000, 5), "highlighted Black foreground");
+        assert!(!shot.has_color(highlighted, 0xFFFF_0000, 5), "no Red in the highlighted range");
+        assert!(!shot.has_color(unhighlighted, 0xFFFF_FF00, 5), "no Yellow unhighlighted");
+    }));
+    let _ = Application::set_requested_theme(0);
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+/// Uno `When_TextHighlighter_Has_Only_Foreground`: a foreground-only highlighter keeps the
+/// default yellow background.
+#[test]
+fn when_text_highlighter_has_only_foreground() {
+    let highlighter = TextHighlighter::create();
+    TextHighlighter::set_foreground(&highlighter, Some(&solid(0xFF00_00FF))).expect("Foreground");
+    let shot = render_highlighter(&highlighter);
+    let highlighted = (0, 0, shot.width / 4, shot.height);
+    let unhighlighted = (shot.width * 3 / 4, 0, shot.width, shot.height);
+    assert!(shot.has_color(highlighted, 0xFFFF_FF00, 5), "highlighted Yellow background");
+    assert!(shot.has_color(highlighted, 0xFF00_00FF, 5), "highlighted Blue foreground");
+    assert!(!shot.has_color(highlighted, 0xFFFF_0000, 5), "no Red in the highlighted range");
+    assert!(!shot.has_color(unhighlighted, 0xFFFF_FF00, 5), "no Yellow unhighlighted");
+}
+
+/// Uno `When_TextHighlighter_Has_Only_Background`: the default foreground comes from the theme
+/// resource, not a fixed black.
+#[test]
+fn when_text_highlighter_has_only_background() {
+    let resources = Application::resources();
+    ResourceDictionary::insert(
+        &resources,
+        ResourceKey::string("TextControlHighlighterForeground"),
+        Value::Object(solid(0xFF00_00FF)),
+    );
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let highlighter = TextHighlighter::create();
+        TextHighlighter::set_background(&highlighter, Some(&solid(0xFF00_FF00))).expect("Background");
+        let shot = render_highlighter(&highlighter);
+        let highlighted = (0, 0, shot.width / 4, shot.height);
+        let unhighlighted = (shot.width * 3 / 4, 0, shot.width, shot.height);
+        assert!(shot.has_color(highlighted, 0xFF00_FF00, 5), "highlighted Lime background");
+        assert!(shot.has_color(highlighted, 0xFF00_00FF, 5), "highlighted Blue foreground");
+        assert!(!shot.has_color(highlighted, 0xFFFF_0000, 5), "no Red in the highlighted range");
+        assert!(!shot.has_color(unhighlighted, 0xFF00_FF00, 5), "no Lime unhighlighted");
+    }));
+    ResourceDictionary::remove(
+        &resources,
+        &ResourceKey::string("TextControlHighlighterForeground"),
+    );
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+/// Uno `When_TextHighlighter_Has_Transparent_Background`: a transparent background opts out
+/// of the default yellow.
+#[test]
+fn when_text_highlighter_has_transparent_background() {
+    let highlighter = TextHighlighter::create();
+    TextHighlighter::set_background(&highlighter, Some(&solid(0x0000_0000))).expect("Background");
+    TextHighlighter::set_foreground(&highlighter, Some(&solid(0xFF00_00FF))).expect("Foreground");
+    let shot = render_highlighter(&highlighter);
+    let highlighted = (0, 0, shot.width / 4, shot.height);
+    let unhighlighted = (shot.width * 3 / 4, 0, shot.width, shot.height);
+    assert!(shot.has_color(highlighted, 0xFF00_00FF, 5), "highlighted Blue foreground");
+    assert!(!shot.has_color(highlighted, 0xFFFF_FF00, 5), "no Yellow background");
+    assert!(!shot.has_color(highlighted, 0xFFFF_0000, 5), "no Red in the highlighted range");
+    assert_eq!(
+        shot.pixel(unhighlighted.2 - 1, unhighlighted.3 - 1),
+        shot.pixel(highlighted.0, highlighted.3 - 1),
+        "the highlighted range keeps the plain background"
+    );
+}
+
+// --- Paragraph direction (Given_TextBlock.cs, issue 24904) --------------------------------
+
+/// Uno `When_FlowDirection_Then_TextAlignment_Is_Relative_To_It`: alignment is relative to
+/// the element's FlowDirection, and DetectFromContent follows the text's base direction.
+#[test]
+fn when_flow_direction_then_text_alignment_is_relative_to_it() {
+    let rows: &[(i64, Option<i64>, &str, &str)] = &[
+        (0, None, "abc", "L"),
+        (0, Some(2), "abc", "R"),
+        (0, None, "مرحبا", "L"),
+        (1, None, "abc", "R"),
+        (1, None, "مرحبا", "R"),
+        (1, Some(1), "abc", "R"),
+        (1, Some(2), "abc", "L"),
+        (1, Some(2), "مرحبا", "L"),
+        (1, Some(0), "abc", "C"),
+        (1, Some(3), "abc", "L"),
+        (0, Some(3), "abc", "L"),
+        (0, Some(4), "abc", "L"),
+        (0, Some(4), "مرحبا", "R"),
+        (1, Some(4), "abc", "L"),
+        (1, Some(4), "مرحبا", "R"),
+    ];
+    for (flow, alignment, text, expected) in rows {
+        let block = red_text_block(*flow, *alignment);
+        set_text(&block, text);
+        let border = load_on_white(&block);
+        let shot = render_shot_cropped(&border, &block, 400.0, 200.0);
+        let context = format!("FlowDirection {flow} alignment {alignment:?} '{text}'");
+        assert_eq!(ink_side(&shot, &context), *expected, "{context}");
+    }
+}
+
+/// Uno `When_Justify_Then_Last_Line_Follows_Text_Direction`: the first line is justified
+/// edge to edge; the unstretched last line starts at the text's own direction edge.
+#[test]
+fn when_justify_then_last_line_follows_text_direction() {
+    let rows: &[(i64, &str, &str)] = &[
+        (
+            1,
+            "aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz",
+            "L",
+        ),
+        (
+            1,
+            "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم",
+            "R",
+        ),
+        (
+            0,
+            "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم",
+            "R",
+        ),
+    ];
+    const LINE_HEIGHT: u32 = 40;
+    for (flow, text, expected_last_side) in rows {
+        let block = red_text_block(*flow, Some(3));
+        set_text(&block, text);
+        set_wrapping(&block, 2);
+        set_f64(&block, PROP_TEXTBLOCK_LINEHEIGHT, 40.0);
+        set_enum(&block, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, 1);
+        let border = load_on_white(&block);
+        let shot = render_shot_cropped(&border, &block, 400.0, 300.0);
+        assert!(
+            shot.height >= 2 * LINE_HEIGHT,
+            "expected the text to wrap, height {}",
+            shot.height
+        );
+        let first = shot.red_ink(0, LINE_HEIGHT);
+        let last = shot.red_ink(shot.height - LINE_HEIGHT, shot.height);
+        let edge = f64::from(shot.width) * 0.1;
+        assert!(
+            (first.0 as f64) < edge && (first.1 as f64) > f64::from(shot.width) - edge,
+            "expected the first line justified: ink [{}, {}] of width {}",
+            first.0,
+            first.1,
+            shot.width
+        );
+        let last_at_expected_edge = if *expected_last_side == "R" {
+            (last.1 as f64) > f64::from(shot.width) - edge
+        } else {
+            (last.0 as f64) < edge
+        };
+        assert!(
+            last_at_expected_edge,
+            "expected the last line at the {expected_last_side} edge: ink [{}, {}] of width {}",
+            last.0,
+            last.1,
+            shot.width
+        );
+    }
+}
+
+/// Uno `When_Individual_Run_Has_FlowDirection_Set`: a Run with its own FlowDirection lays its
+/// text out in that direction inside the TextBlock.
+#[test]
+fn when_individual_run_has_flow_direction_set() {
+    for flow_direction in [0_i64, 1] {
+        let block = TextBlock::create();
+        set_family(&block, "Noto Sans");
+        set_font_size(&block, 16.0);
+        let inlines = inlines_of(&block);
+        append_inline(&inlines, &run("english"));
+        let arabic = Run::create();
+        Run::set_text(&arabic, "كلام بالعربي!").expect("Run.Text");
+        set_enum(&arabic, uno_meta::tables::PROP_RUN_FLOWDIRECTION, flow_direction);
+        append_inline(&inlines, &arabic);
+        append_inline(&inlines, &run("english"));
+
+        let text = text_of(&block);
+        let bang_index = text.encode_utf16().position(|unit| unit == b'!' as u16).expect("'!'") as i32;
+        let highlighter = TextHighlighter::create();
+        TextHighlighter::set_background(&highlighter, Some(&solid(0xFFFF_0000))).expect("Background");
+        TextHighlighter::add_range(&highlighter, bang_index, 1).expect("range");
+        TextHighlighterCollection::append(&TextBlock::text_highlighters(&block), &highlighter)
+            .expect("append highlighter");
+
+        let border = load_on_white(&block);
+        let shot = render_shot_cropped(&border, &block, 400.0, 200.0);
+        let left_half = (0, 0, shot.width / 2, shot.height);
+        let right_half = (shot.width / 2, 0, shot.width, shot.height);
+        if flow_direction == 0 {
+            assert!(shot.has_color(right_half, 0xFFFF_0000, 5), "LTR run: red in the right half");
+            assert!(!shot.has_color(left_half, 0xFFFF_0000, 5), "LTR run: no red in the left half");
+        } else {
+            assert!(shot.has_color(left_half, 0xFFFF_0000, 5), "RTL run: red in the left half");
+            assert!(!shot.has_color(right_half, 0xFFFF_0000, 5), "RTL run: no red in the right half");
+        }
+    }
+}
+
+/// Uno `When_Layered_FlowDirection`: FlowDirection applied through nested Border layers to
+/// the TextBlock does not mirror the TextBlock's Visual matrix.
+#[test]
+fn when_layered_flow_direction() {
+    let setups = [
+        "L", "R", "LL", "LR", "RL", "RR", "LLL", "LLR", "LRL", "LRR", "RLL", "RLR", "RRL", "RRR",
+    ];
+    for setup in setups {
+        let textblock = TextBlock::create();
+        set_text(&textblock, "Asd");
+        let mut root: Strong<DependencyObject> = textblock.clone();
+        for (index, character) in setup.chars().enumerate() {
+            if index > 0 {
+                let border = Border::create();
+                Border::set_child(&border, Some(&root)).expect("Border.Child");
+                root = border;
+            }
+            set_flow_direction(&root, if character == 'R' { 1 } else { 0 });
+        }
+        let test_root = support::TestRoot::new(size(300.0, 200.0), 1.0);
+        test_root.set_content(&root);
+        test_root.layout().expect("layout");
+        let matrix = UIElement::transform_to_visual(&textblock, None);
+        assert_eq!(matrix.m11, 1.0, "setup {setup}: TextBlock matrix M11");
+    }
+}
+
+// --- BaselineOffset (Given_TextBlock.cs) ---------------------------------------------------
+
+/// Uno `When_BaselineOffset_Reflects_First_Line`: BaselineOffset is the first line's font
+/// ascent and does not include Padding.
+#[test]
+fn when_baseline_offset_reflects_first_line() {
+    support::install_committed_fonts();
+    let unpadded = TextBlock::create();
+    set_family(&unpadded, "Noto Sans");
+    set_font_size(&unpadded, 24.0);
+    set_text(&unpadded, "Baseline");
+    let padded = TextBlock::create();
+    set_family(&padded, "Noto Sans");
+    set_font_size(&padded, 24.0);
+    set_text(&padded, "Baseline");
+    set_thickness(&padded, PROP_TEXTBLOCK_PADDING, uniform_thickness(20.0));
+
+    let panel = StackPanel::create();
+    support::append_child(&panel, &unpadded);
+    support::append_child(&panel, &padded);
+    let root = support::TestRoot::new(size(300.0, 300.0), 1.0);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+
+    let baseline = match unpadded.get_value(PropertyIndex(PROP_TEXTBLOCK_BASELINEOFFSET)) {
+        Value::F64(value) => value,
+        other => panic!("BaselineOffset is f64, got {other:?}"),
+    };
+    assert!(baseline > 24.0 * 0.5, "BaselineOffset {baseline} should exceed half the font size");
+    assert!(baseline < 24.0 * 1.5, "BaselineOffset {baseline} should be within 1.5x the font size");
+    let padded_baseline = match padded.get_value(PropertyIndex(PROP_TEXTBLOCK_BASELINEOFFSET)) {
+        Value::F64(value) => value,
+        other => panic!("BaselineOffset is f64, got {other:?}"),
+    };
+    assert!(
+        (baseline - padded_baseline).abs() <= 0.5,
+        "BaselineOffset must be independent of Padding: {baseline} vs {padded_baseline}"
+    );
+}
+
+// --- IsTextTrimmed (Given_TextBlock.cs) ----------------------------------------------------
+
+const TRIMMED_TEXT: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.";
+
+thread_local! {
+    static TRIMMED_STATES: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_trimmed_state(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut uno_props::RoutedEventArgs,
+) {
+    TRIMMED_STATES.with(|states| states.borrow_mut().push(TextBlock::is_text_trimmed(sender)));
+}
+
+fn trimmed_block(trimming: i64) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    set_family(&block, "Noto Sans");
+    set_font_size(&block, 14.0);
+    set_text(&block, TRIMMED_TEXT);
+    set_trimming(&block, trimming);
+    block
+}
+
+fn narrow_border(child: &Strong<DependencyObject>, width: f64, border_thickness: f64) -> Strong<DependencyObject> {
+    let container = Border::create();
+    set_f64(&container, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    if border_thickness > 0.0 {
+        set_thickness(
+            &container,
+            uno_meta::tables::PROP_BORDER_BORDERTHICKNESS,
+            uniform_thickness(border_thickness),
+        );
+    }
+    Border::set_child(&container, Some(child)).expect("Border.Child");
+    container
+}
+
+/// Uno `When_TextTrimming`: IsTextTrimmed is true for a clipped TextBlock in a narrow Border,
+/// and IsTextTrimmedChanged fires once after the layout pass.
+#[test]
+fn when_text_trimming() {
+    support::install_committed_fonts();
+    TRIMMED_STATES.with(|states| states.borrow_mut().clear());
+    let sut = trimmed_block(3); // TextTrimming.Clip
+    let container = narrow_border(&sut, 100.0, 1.0);
+    UIElement::add_handler(
+        &sut,
+        uno_element::EventIndex(uno_meta::tables::EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED),
+        record_trimmed_state,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let root = support::TestRoot::new(size(300.0, 200.0), 1.0);
+    root.set_content(&container);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(TextBlock::is_text_trimmed(&sut), "IsTextTrimmed should be trimmed");
+    TRIMMED_STATES.with(|states| {
+        let states = states.borrow();
+        assert_eq!(*states, vec![true], "IsTextTrimmedChanged fires once with true");
+    });
+}
+
+/// Uno `When_TextTrimmingNone`: IsTextTrimmed stays false and IsTextTrimmedChanged never
+/// fires when trimming is None.
+#[test]
+fn when_text_trimming_none() {
+    support::install_committed_fonts();
+    TRIMMED_STATES.with(|states| states.borrow_mut().clear());
+    let sut = trimmed_block(0); // TextTrimming.None
+    let container = narrow_border(&sut, 100.0, 1.0);
+    UIElement::add_handler(
+        &sut,
+        uno_element::EventIndex(uno_meta::tables::EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED),
+        record_trimmed_state,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let root = support::TestRoot::new(size(300.0, 200.0), 1.0);
+    root.set_content(&container);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(!TextBlock::is_text_trimmed(&sut), "IsTextTrimmed should not be trimmed");
+    TRIMMED_STATES.with(|states| {
+        assert!(states.borrow().is_empty(), "IsTextTrimmedChanged never fires");
+    });
+}
+
+/// Uno `When_IsTextTrimmedChanged_NotRaisedDuringLayout`: the event is queued and delivered
+/// after the layout pass that changed IsTextTrimmed, not during it.
+#[test]
+fn when_is_text_trimmed_changed_not_raised_during_layout() {
+    support::install_committed_fonts();
+    TRIMMED_STATES.with(|states| states.borrow_mut().clear());
+    let sut = trimmed_block(3); // TextTrimming.Clip
+    let container = narrow_border(&sut, 100.0, 0.0);
+    UIElement::add_handler(
+        &sut,
+        uno_element::EventIndex(uno_meta::tables::EVENT_TEXTBLOCK_ISTEXTTRIMMEDCHANGED),
+        record_trimmed_state,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let root = support::TestRoot::new(size(1200.0, 200.0), 1.0);
+    root.set_content(&container);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(TextBlock::is_text_trimmed(&sut), "setup: IsTextTrimmed is true at 100px");
+    TRIMMED_STATES.with(|states| {
+        assert_eq!(states.borrow().len(), 1, "setup: the event fired once");
+    });
+
+    set_f64(&container, PROP_FRAMEWORKELEMENT_WIDTH, 1000.0);
+    root.layout().expect("UpdateLayout");
+    TRIMMED_STATES.with(|states| {
+        assert_eq!(
+            states.borrow().len(),
+            1,
+            "IsTextTrimmedChanged was raised synchronously during layout"
+        );
+    });
+
+    root.pump();
+    assert!(!TextBlock::is_text_trimmed(&sut), "IsTextTrimmed is false at 1000px");
+    TRIMMED_STATES.with(|states| {
+        let states = states.borrow();
+        assert_eq!(states.len(), 2, "the event fires once the layout pass completes");
+        assert!(!states[1]);
+    });
+}
+
+// --- Segments (Given_TextBlock.cs) ---------------------------------------------------------
+
+/// Uno `When_NewLine_After_Tab`: a Run with a tab followed by a newline produces a tab segment
+/// then a line break.
+#[test]
+fn when_new_line_after_tab() {
+    let run = run("\t\r");
+    let segments = Run::segments(&run);
+    assert_eq!(segments.len(), 2, "two segments: {segments:?}");
+    assert!(segments[0].is_tab(), "the first segment is the tab");
+    assert_eq!(segments[1].text(), "\r", "the second segment is the line break");
+    assert!(segments[1].line_break_after());
 }
