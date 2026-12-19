@@ -1,0 +1,16 @@
+{
+  "blob": "e0f9a1d4b8728d5cf0cfa4fc4343489a1419f8a3",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_AppBarButton.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "Check_Binding_No_DataContext"
+    },
+    {
+      "disposition": "ported",
+      "name": "Check_DataContext_Propagation"
+    }
+  ]
+}

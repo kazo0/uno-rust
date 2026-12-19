@@ -176,6 +176,8 @@ struct CommandBarData {
     overflow_popup: Option<Weak<DependencyObject>>,
     overflow_content_root: Option<(Weak<DependencyObject>, HandlerToken)>,
     overflow_key_down: Option<(Weak<DependencyObject>, HandlerToken)>,
+    /// Set when a measure pass moved commands between the bar and the overflow.
+    needs_remeasure: bool,
 }
 
 fn data<R>(bar: &DependencyObject, f: impl FnOnce(&mut CommandBarData) -> R) -> Option<R> {
@@ -231,6 +233,7 @@ fn create_command_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
         overflow_popup: None,
         overflow_content_root: None,
         overflow_key_down: None,
+        needs_remeasure: false,
     };
     let bar = create_app_bar_with(type_index, &COMMAND_BAR_VTABLE, Some(Box::new(data)));
     OBSERVERS.with(|observers| {
@@ -740,9 +743,18 @@ fn command_bar_measure(element: &DependencyObject, available: SizeF) -> SizeF {
     desired
 }
 
-/// `ArrangeOverride` (CommandBar_Partial.cpp:444-457).
+/// `ArrangeOverride` (CommandBar_Partial.cpp:444-457). A measure pass that moved commands
+/// changed the primary items' desired width while the bar was on the measure stack; WinUI's
+/// `OnChildDesiredSizeChanged` re-measures the bar, which this port's layout drops for an
+/// element invalidated during its own measure, so the bar re-invalidates itself here.
+// ponytail: self re-invalidation from arrange; drop it when the layout manager re-queues
+// invalidations raised during an ancestor's MeasureOverride.
 fn command_bar_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
-    app_bar_arrange(element, final_size)
+    let size = app_bar_arrange(element, final_size);
+    if data(element, |data| std::mem::take(&mut data.needs_remeasure)).unwrap_or(false) {
+        UIElement::invalidate_measure(element);
+    }
+    size
 }
 
 /// `MeasureOverrideForDynamicOverflow` (CommandBar_Partial.cpp:459-571), after the base measure.
@@ -775,6 +787,7 @@ fn measure_for_dynamic_overflow(bar: &Strong<DependencyObject>, available: SizeF
                         set_overflow_style_params(bar);
                         save_moved_primary_commands_into_previous_transition_collection(bar);
                     }
+                    data(bar, |data| data.needs_remeasure = true);
                     app_bar::update_visual_state(bar, true);
                 }
             }
@@ -791,6 +804,7 @@ fn measure_for_dynamic_overflow(bar: &Strong<DependencyObject>, available: SizeF
                 reset_dynamic_commands(bar);
                 save_moved_primary_commands_into_previous_transition_collection(bar);
                 UIElement::invalidate_measure(&primary_control);
+                data(bar, |data| data.needs_remeasure = true);
                 set_overflow_style_params(bar);
                 app_bar::update_visual_state(bar, true);
             }
@@ -905,22 +919,39 @@ fn is_separator(element: &DependencyObject) -> bool {
     element_kind(element) == Some(ElementKind::Separator)
 }
 
-/// `FindMovableSeparatorsInBackwardDirection` (CommandBar_Partial.cpp:3763-3809): separators
-/// directly before a moving command move with it when nothing non-separator precedes them.
+/// `InsertSeparatorToPrimaryCommandsInTransition` (CommandBar_Partial.cpp:3916-3948): a separator
+/// at `index` joins the moving set once.
+fn insert_separator(items: &[Strong<DependencyObject>], index: usize, transition: &mut Vec<Strong<DependencyObject>>, width: &mut f64) {
+    if let Some(element) = items.get(index)
+        && is_separator(element)
+    {
+        push_transition(transition, element, width);
+    }
+}
+
+/// `FindMovableSeparatorsInBackwardDirection` (CommandBar_Partial.cpp:3763-3809).
 fn find_movable_separators_backward(
     items: &[Strong<DependencyObject>],
     index: usize,
     transition: &mut Vec<Strong<DependencyObject>>,
     width: &mut f64,
 ) {
-    let mut i = index;
-    while i > 0 {
-        i -= 1;
-        if !is_separator(&items[i]) {
-            break;
+    if index == 0 || !is_separator(&items[index - 1]) {
+        return;
+    }
+    let mut moving = index as isize - 1;
+    match find_non_separator(items, moving, false) {
+        None => {
+            while moving >= 0 {
+                insert_separator(items, moving as usize, transition, width);
+                moving -= 1;
+            }
         }
-        if find_non_separator(items, 0, i).is_none() {
-            push_transition(transition, &items[i], width);
+        Some(non_separator) => {
+            while moving > non_separator && moving - non_separator > 1 {
+                insert_separator(items, moving as usize, transition, width);
+                moving -= 1;
+            }
         }
     }
 }
@@ -932,37 +963,67 @@ fn find_movable_separators_forward(
     transition: &mut Vec<Strong<DependencyObject>>,
     width: &mut f64,
 ) {
-    for (i, element) in items.iter().enumerate().skip(index + 1) {
-        if !is_separator(element) {
-            break;
+    if !items.get(index + 1).is_some_and(|element| is_separator(element)) {
+        return;
+    }
+    let mut moving = index as isize + 1;
+    let non_separator = find_non_separator(items, moving, true);
+    match non_separator {
+        None => {
+            while (moving as usize) < items.len() {
+                insert_separator(items, moving as usize, transition, width);
+                moving += 1;
+            }
         }
-        let order = super::dynamic_overflow_order(&items[index]);
-        let next_non_separator = find_non_separator(items, i + 1, items.len());
-        if next_non_separator.is_none_or(|j| super::dynamic_overflow_order(&items[j]) == order) {
-            push_transition(transition, element, width);
+        Some(non_separator) => {
+            while moving < non_separator && non_separator - moving > 1 {
+                insert_separator(items, moving as usize, transition, width);
+                moving += 1;
+            }
+        }
+    }
+    if index == 0 {
+        insert_separator(items, index + 1, transition, width);
+    }
+    if index > 0 && is_separator(&items[index - 1]) {
+        insert_separator(items, index + 1, transition, width);
+        if non_separator.is_none() {
+            insert_separator(items, index - 1, transition, width);
         }
     }
 }
 
-/// `FindNonSeparatorInDynamicPrimaryCommands` (CommandBar_Partial.cpp:3880-3914).
-fn find_non_separator(items: &[Strong<DependencyObject>], from: usize, to: usize) -> Option<usize> {
-    (from..to.min(items.len())).find(|&i| !is_separator(&items[i]))
+/// `FindNonSeparatorInDynamicPrimaryCommands` (CommandBar_Partial.cpp:3880-3914): the first
+/// non-separator from `from` in the given direction.
+fn find_non_separator(items: &[Strong<DependencyObject>], from: isize, forward: bool) -> Option<isize> {
+    let mut i = from;
+    while i >= 0 && (i as usize) < items.len() {
+        if !is_separator(&items[i as usize]) {
+            return Some(i);
+        }
+        i += if forward { 1 } else { -1 };
+    }
+    None
 }
 
-/// `TrimPrimaryCommandSeparatorInOverflow` (CommandBar_Partial.cpp:3707-3739): a separator that
-/// would lead or trail the moved commands is not moved.
+/// `TrimPrimaryCommandSeparatorInOverflow` (CommandBar_Partial.cpp:3707-3739): separators in the
+/// moving set do not go to the overflow; they leave the bar while their neighbours are in the
+/// overflow (`ResetDynamicCommands` brings them back).
 fn trim_primary_command_separator_in_overflow(bar: &DependencyObject, count: u32) -> u32 {
-    data(bar, |data| {
-        let transition = &mut data.primary_commands_in_transition;
-        while transition.first().is_some_and(|element| is_separator(element)) {
-            transition.remove(0);
+    let Some((separators, dynamic_primary)) = data(bar, |data| {
+        let separators: Vec<_> =
+            data.primary_commands_in_transition.iter().filter(|element| is_separator(element)).cloned().collect();
+        data.primary_commands_in_transition.retain(|element| !is_separator(element));
+        (separators, data.dynamic_primary_commands.clone())
+    }) else {
+        return count;
+    };
+    for separator in separators {
+        if let Some(index) = index_of(&dynamic_primary, &separator) {
+            remove_at(&dynamic_primary, index);
         }
-        while transition.last().is_some_and(|element| is_separator(element)) {
-            transition.pop();
-        }
-        transition.len() as u32
-    })
-    .unwrap_or(count)
+    }
+    data(bar, |data| data.primary_commands_in_transition.len() as u32).unwrap_or(0)
 }
 
 /// `UpdatePrimaryCommandElementMinWidthInOverflow` (CommandBar_Partial.cpp:3089-3135).
@@ -1056,26 +1117,25 @@ fn save_moved_primary_commands_into_previous_transition_collection(bar: &Depende
 }
 
 /// `GetRestorablePrimaryCommandsMinimumCount` (CommandBar_Partial.cpp:3950-4004): how many moved
-/// commands share the lowest restorable `DynamicOverflowOrder`.
+/// commands share the highest `DynamicOverflowOrder` among the first `start - 1` overflow
+/// entries (1 when none is ordered, 0 when at most one entry moved).
 fn get_restorable_primary_commands_minimum_count(bar: &DependencyObject) -> u32 {
-    let Some((dynamic_secondary, start, has_separator)) = data(bar, |data| {
-        (data.dynamic_secondary_commands.clone(), data.secondary_command_start_index, data.has_separator_in_overflow)
-    }) else {
+    let Some((dynamic_secondary, start)) =
+        data(bar, |data| (data.dynamic_secondary_commands.clone(), data.secondary_command_start_index))
+    else {
         return 0;
     };
-    let moved_end = if has_separator { start.saturating_sub(1) } else { start };
-    let moved: Vec<_> = (0..moved_end).filter_map(|i| element_at(&dynamic_secondary, i)).collect();
-    let mut restorable_order = 0;
-    for element in &moved {
-        let order = super::dynamic_overflow_order(element);
-        if order > restorable_order {
-            restorable_order = order;
-        }
-    }
-    if restorable_order == 0 {
+    if start <= 1 {
         return 0;
     }
-    moved.iter().filter(|element| super::dynamic_overflow_order(element) == restorable_order).count() as u32
+    let orders: Vec<i32> =
+        (0..start - 1).filter_map(|i| element_at(&dynamic_secondary, i)).map(|e| super::dynamic_overflow_order(&e)).collect();
+    let first_restorable = orders.iter().copied().filter(|&order| order > 0).max().unwrap_or(0);
+    if first_restorable > 0 {
+        orders.iter().filter(|&&order| order == first_restorable).count() as u32
+    } else {
+        1
+    }
 }
 
 /// The `DynamicOverflowItemsChanging` event data (`DynamicOverflowItemsChangingEventArgs`).

@@ -868,3 +868,135 @@ fn data_context_page() -> (TestRoot, Strong<DependencyObject>, Strong<Dependency
     root.pump();
     (root, page_grid, text_block, button)
 }
+
+// ---- Task 3: keyboard accelerators ----
+
+const VK_Q: u32 = 81;
+
+thread_local! {
+    /// (accelerator, element) of each `KeyboardAccelerator.Invoked`.
+    static INVOKED: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn addr(element: &DependencyObject) -> usize {
+    std::ptr::from_ref(element).addr()
+}
+
+extern "C" fn on_accelerator_invoked(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let invoked = args
+        .payload::<uno_element::KeyboardAcceleratorInvokedEventArgs>()
+        .expect("KeyboardAcceleratorInvokedEventArgs payload");
+    let record = (
+        invoked.keyboard_accelerator().map_or(0, |accelerator| addr(accelerator)),
+        invoked.element().map_or(0, |element| addr(element)),
+    );
+    assert!(!invoked.handled(), "the accelerator arrives unhandled");
+    INVOKED.with(|log| log.borrow_mut().push(record));
+}
+
+fn take_invoked() -> Vec<(usize, usize)> {
+    INVOKED.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+/// `KeyboardAccelerator Modifiers='Control' Key='Q'` on `owner`, watched.
+fn ctrl_q_accelerator(owner: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let accelerator = uno_element::KeyboardAccelerator::create();
+    uno_element::KeyboardAccelerator::set_key(&accelerator, VK_Q).expect("Key");
+    uno_element::KeyboardAccelerator::set_modifiers(&accelerator, uno_element::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL)
+        .expect("Modifiers");
+    uno_element::KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(owner), &accelerator)
+        .expect("KeyboardAccelerators");
+    uno_element::KeyboardAccelerator::add_invoked_handler(&accelerator, on_accelerator_invoked, std::ptr::null_mut(), None);
+    accelerator
+}
+
+/// The upstream page: a StackPanel with `FocusButton` and a CommandBar
+/// (`OverflowButtonVisibility='Visible'`) holding `overflowButton` with the Ctrl+Q accelerator,
+/// as a primary or a secondary command; keyboard focus starts on `FocusButton`.
+fn accelerator_page(secondary: bool, collapsed: bool) -> (TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let root = window();
+    let panel = StackPanel::create();
+    let focus_button = Button::create();
+    set_size(&focus_button, 80.0, 32.0);
+    support::append_child(&panel, &focus_button);
+    let bar = command_bar();
+    CommandBar::set_overflow_button_visibility(&bar, 1).expect("OverflowButtonVisibility Visible");
+    if collapsed {
+        support::set_visibility(&bar, false);
+    }
+    let overflow_button = app_bar_button("overflowButton");
+    if secondary {
+        add_secondary(&bar, &overflow_button);
+    } else {
+        add_primary(&bar, &overflow_button);
+    }
+    let accelerator = ctrl_q_accelerator(&overflow_button);
+    set_top_left(&bar);
+    support::append_child(&panel, &bar);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    root.pump();
+    root.layout().expect("layout");
+    assert!(UIElement::focus(&focus_button, FocusState::Keyboard), "FocusButton takes keyboard focus");
+    take_invoked();
+    (root, overflow_button, accelerator)
+}
+
+fn press_ctrl_q(root: &TestRoot) {
+    let modifiers = uno_element::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL;
+    let down = InputEvent::new(InputKind::KeyDown, TS).with_key(VK_Q, 0x10, 1).with_modifiers(modifiers).with_flags(0);
+    send(root, &down);
+    let up = InputEvent::new(InputKind::KeyUp, TS).with_key(VK_Q, 0x10, 1).with_modifiers(modifiers).with_flags(0);
+    send(root, &up);
+}
+
+/// Ported from KeyboardAcceleratorTests.ValidateKeyboardAcceleratorsWorkInCommandBarPrimaryCommands:
+/// Ctrl+Q pressed with focus elsewhere invokes the primary AppBarButton's accelerator once, with
+/// the button as the element and the args unhandled.
+#[test]
+fn validate_keyboard_accelerators_work_in_command_bar_primary_commands() {
+    let (root, overflow_button, accelerator) = accelerator_page(false, false);
+    press_ctrl_q(&root);
+    assert_eq!(take_invoked(), vec![(addr(&accelerator), addr(&overflow_button))]);
+}
+
+/// Ported from KeyboardAcceleratorTests.ValidateKeyboardAcceleratorsNotInvokedSecondaryCommandsOfACollapsedCommandBar:
+/// a secondary command's accelerator in a collapsed CommandBar is never invoked.
+#[test]
+fn validate_keyboard_accelerators_not_invoked_secondary_commands_of_acollapsed_command_bar() {
+    let (root, _overflow_button, _accelerator) = accelerator_page(true, true);
+    press_ctrl_q(&root);
+    assert!(take_invoked().is_empty(), "no accelerator of a collapsed CommandBar is invoked");
+}
+
+/// `TrimPrimaryCommandSeparatorInOverflow` (CommandBar_Partial.cpp:3707-3739): a separator caught
+/// in the moving set leaves the bar but does not enter the overflow; widening restores it.
+#[test]
+fn dynamic_overflow_trims_moving_separators() {
+    let bar = command_bar();
+    let p0 = app_bar_button("P0");
+    let p1 = app_bar_button("P1");
+    let separator = app_bar_separator();
+    let p2 = app_bar_button("P2");
+    for element in [&p0, &p1, &separator, &p2] {
+        add_primary(&bar, element);
+    }
+    let root = live_bar(&bar, 380.0);
+    assert_eq!(CommandBar::dynamic_primary_commands(&bar).len(), 4);
+    support::set_f64(&bar, PROP_FRAMEWORKELEMENT_WIDTH, 150.0);
+    for _ in 0..4 {
+        root.layout().expect("layout");
+    }
+    let inline = CommandBar::dynamic_primary_commands(&bar);
+    let overflow = CommandBar::dynamic_secondary_commands(&bar);
+    assert!(overflow.iter().any(|element| same(element, &p2)), "the last command moved");
+    assert!(!inline.iter().any(|element| same(element, &separator)), "the moving separator left the bar");
+    assert!(!overflow.iter().any(|element| same(element, &separator)), "and did not enter the overflow");
+    support::set_f64(&bar, PROP_FRAMEWORKELEMENT_WIDTH, 390.0);
+    for _ in 0..4 {
+        root.layout().expect("layout");
+    }
+    let inline = CommandBar::dynamic_primary_commands(&bar);
+    assert_eq!(inline.len(), 4, "widening restores every command and the separator");
+    assert!(same(&inline[2], &separator));
+}

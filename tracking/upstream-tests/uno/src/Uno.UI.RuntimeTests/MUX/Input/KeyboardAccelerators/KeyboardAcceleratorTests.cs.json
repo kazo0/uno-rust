@@ -53,7 +53,7 @@
       "name": "ValidateKeyboardAcceleratorEventOrderingOnUIElement"
     },
     {
-      "disposition": "awaiting:08-13:the page is an AppBarButton with a MenuFlyoutItem (KeyboardAcceleratorPlacementMode on both); KeyboardAcceleratorPlacementMode and control templates not ported",
+      "disposition": "ported",
       "name": "ValidateKeyboardAcceleratorPlacementMode"
     },
     {
@@ -85,19 +85,19 @@
       "name": "ValidateKeyboardAcceleratorsCanInvokeControlAutomationAction"
     },
     {
-      "disposition": "awaiting:08-13:CommandBar and AppBarButton not ported",
+      "disposition": "ported",
       "name": "ValidateKeyboardAcceleratorsNotInvokedSecondaryCommandsOfACollapsedCommandBar"
     },
     {
-      "disposition": "awaiting:08-13:CommandBar and AppBarButton not ported",
+      "disposition": "ported",
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarPrimaryCommands"
     },
     {
-      "disposition": "awaiting:08-13:CommandBar and AppBarButton not ported",
+      "disposition": "n/a:[Ignore(\"Requires CommandBar support for Keyboard Accelerators #17132\")] upstream: the secondary command lives in the closed overflow popup, outside the live tree the accelerator search walks",
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommands"
     },
     {
-      "disposition": "awaiting:08-13:CommandBar and AppBarButton not ported",
+      "disposition": "n/a:[Ignore(\"Requires CommandBar support for Keyboard Accelerators #17132\")] upstream: the secondary command lives in the closed overflow popup, outside the live tree the accelerator search walks",
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommandsAfterOpeningThemExplicitly"
     },
     {
