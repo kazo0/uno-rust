@@ -26,11 +26,11 @@
     },
     {
       "name": "When_PasswordBox_Then_Dom_Input_Type_Is_Password",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
     },
     {
       "name": "When_PasswordBox_Then_Input_Type_Is_Password",
-      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+      "disposition": "ported"
     },
     {
       "name": "When_Range_Expanded_To_Paragraph_Then_Document_Is_Covered",

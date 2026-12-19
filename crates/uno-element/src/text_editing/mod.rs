@@ -1,5 +1,6 @@
 //! Text-editing family (Phase 8 plans 08-04, 08-05, 08-06): the shared [`TextEditModel`] with
-//! its UTF-16 index bridge, `TextBox` and the text command-bar flyouts (CTRL-02, D-07).
+//! its UTF-16 index bridge, `TextBox`, `PasswordBox`, `NumberBox` and the text command-bar
+//! flyouts (CTRL-02, D-07).
 //!
 //! `activation::find_vtable` consults this slice after the shared `VTABLES`, so Phase 8 plans
 //! register a type by adding its vtable here, sorted by `TypeIndex`, and touch no shared file.
@@ -26,10 +27,13 @@
 //! unpaired surrogates become U+FFFD; `Select` returns a typed [`EditError`] instead of
 //! panicking; no text is ever logged or persisted (T-05-33, T-08-05, T-08-06).
 
+pub mod password_box;
+pub mod password_box_automation_peer;
 pub mod text_box;
 pub mod text_box_automation_peer;
 
 pub(crate) use crate::text_input::utf16_floor;
+pub use password_box::PasswordBox;
 pub use text_box::TextBox;
 
 use uno_props::ClassVTable;
@@ -733,6 +737,7 @@ fn truncate_to_units(text: &str, max_units: usize) -> String {
 /// Every class vtable owned by the text-editing family, sorted by `TypeIndex` for binary
 /// search.
 static TEXT_EDITING_VTABLES: &[&ClassVTable] = &[
+    PasswordBox::class_vtable(), // 351 TYPE_PASSWORDBOX
     TextBox::class_vtable(), // 451 TYPE_TEXTBOX
 ];
 

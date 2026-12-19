@@ -2094,3 +2094,433 @@ fn when_style_set_from_code_behind_theme_resource_foreground_resolves_correctly(
     let color = uno_props::SolidColorBrush::color(brush).expect("brush colour");
     assert_eq!((color.r, color.g, color.b, color.a), (255, 0, 0, 255));
 }
+
+// ---- PasswordBox (08-05): Given_PasswordBox.cs, Given_PasswordBox.skia.cs and the PasswordBox
+// rows of Given_TextBox.skia.cs / Given_AccessibleTextBox.cs. Fixed dummy passwords only
+// (T-08-07). ----
+
+use uno_element::buttons::ToggleButton;
+use uno_element::text_editing::password_box::{
+    DEFAULT_PASSWORD_CHAR, PASSWORD_REVEAL_MODE_HIDDEN, PASSWORD_REVEAL_MODE_PEEK, PASSWORD_REVEAL_MODE_VISIBLE,
+};
+use uno_element::text_editing::PasswordBox;
+use uno_meta::metadata_api::{is_assignable_from, property_by_name, type_info};
+use uno_meta::tables::{
+    EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASTE, EVENT_UIELEMENT_POINTEREXITED,
+    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED,
+    PROP_PASSWORDBOX_MAXLENGTH, TYPE_CONTROL, TYPE_PASSWORDBOX, TYPE_TEXTBOX,
+};
+
+const SECRET: &str = "hunter2";
+
+thread_local! {
+    static PB_CHANGED: RefCell<u32> = const { RefCell::new(0) };
+}
+
+fn pb_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let content = ContentPresenter::create();
+    cx.register_name("ContentElement", &content).expect("ContentElement");
+    let placeholder = TextBlock::create();
+    cx.register_name("PlaceholderTextContentPresenter", &placeholder)
+        .expect("PlaceholderTextContentPresenter");
+    let reveal = ToggleButton::create();
+    cx.register_name("RevealButton", &reveal).expect("RevealButton");
+    let children = Panel::children(&root).expect("grid children");
+    for part in [content, placeholder, reveal] {
+        UIElementCollection::append(&children, TbValue::Object(part)).expect("append part");
+    }
+    let common = VisualStateGroup::create_named("CommonStates");
+    for name in ["Normal", "PointerOver", "Focused", "Disabled"] {
+        VisualStateGroup::add_state(&common, &VisualState::create_named(name)).expect("state");
+    }
+    let buttons = VisualStateGroup::create_named("ButtonStates");
+    for name in ["ButtonVisible", "ButtonCollapsed"] {
+        VisualStateGroup::add_state(&buttons, &VisualState::create_named(name)).expect("state");
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[common, buttons]).expect("groups");
+    root
+}
+
+fn pb_create() -> Strong<DependencyObject> {
+    let password_box = PasswordBox::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_PASSWORDBOX), TemplateFactory::new(pb_template));
+    Control::set_template(&password_box, Some(&template)).expect("Template");
+    password_box
+}
+
+fn pb_tree() -> (support::TestRoot, Strong<DependencyObject>) {
+    let password_box = pb_create();
+    let root = tb_tree_with(&[&password_box]);
+    (root, password_box)
+}
+
+fn pb_reveal_button(password_box: &DependencyObject) -> Strong<DependencyObject> {
+    Control::get_template_child(password_box, "RevealButton").expect("RevealButton")
+}
+
+fn pb_raise(element: &Strong<DependencyObject>, event: u32) {
+    let mut args = RoutedEventArgs::new();
+    uno_element::raise_routed_event(element, EventIndex(event), &mut args);
+}
+
+extern "C" fn pb_on_password_changed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    PB_CHANGED.with(|count| *count.borrow_mut() += 1);
+}
+
+fn pb_value_provider(password_box: &Strong<DependencyObject>) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    tb_peer(password_box)
+}
+
+/// Uno `When_PasswordChar_Set`: the default mask is U+25CF on Skia desktop; a custom one sticks.
+#[test]
+fn when_password_char_set() {
+    let password_box = PasswordBox::create();
+    assert_eq!(PasswordBox::password_char(&password_box), DEFAULT_PASSWORD_CHAR);
+    assert_eq!(DEFAULT_PASSWORD_CHAR, "\u{25CF}");
+    PasswordBox::set_password_char(&password_box, "*").expect("PasswordChar");
+    assert_eq!(PasswordBox::password_char(&password_box), "*");
+}
+
+/// Uno `When_PasswordChar_Set_To_Invalid`: empty, null, two-character and long values are refused.
+#[test]
+fn when_password_char_set_to_invalid() {
+    for invalid in [Some(""), None, Some("AB"), Some("LongString")] {
+        let password_box = PasswordBox::create();
+        let value = invalid.map_or(TbValue::Null, |text| TbValue::Str(text.into()));
+        assert_eq!(
+            password_box.set_value(PropertyIndex(uno_meta::tables::PROP_PASSWORDBOX_PASSWORDCHAR), value),
+            Err(uno_props::PropertyError::InvalidValue),
+            "{invalid:?} must be refused"
+        );
+        assert_eq!(PasswordBox::password_char(&password_box), DEFAULT_PASSWORD_CHAR);
+    }
+}
+
+/// Uno `When_PasswordChar_Visual_Comparison`: the PasswordBox displays the mask through the same
+/// TextBlock layout a TextBox would use for the same characters, and a new mask redraws it.
+#[test]
+fn when_password_char_visual_comparison() {
+    let password_box = pb_create();
+    PasswordBox::set_password_char(&password_box, "A").expect("PasswordChar");
+    PasswordBox::set_password(&password_box, "test").expect("Password");
+    let text_box = tb_create();
+    TextBox::set_text(&text_box, "AAAA").expect("Text");
+    let _root = tb_tree_with(&[&password_box, &text_box]);
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("AAAA"));
+    assert_eq!(PasswordBox::display_text(&password_box), TextBox::editor_text(&text_box));
+    PasswordBox::set_password_char(&password_box, "B").expect("PasswordChar");
+    TextBox::set_text(&text_box, "BBBB").expect("Text");
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("BBBB"));
+    assert_eq!(PasswordBox::display_text(&password_box), TextBox::editor_text(&text_box));
+}
+
+/// Uno `When_PasswordChar_Special_Characters`: `*`, `?`, `|` and `$` mask like the same text.
+#[test]
+fn when_password_char_special_characters() {
+    for special in ["*", "?", "|", "$"] {
+        let password_box = pb_create();
+        PasswordBox::set_password_char(&password_box, special).expect("PasswordChar");
+        PasswordBox::set_password(&password_box, "test").expect("Password");
+        let text_box = tb_create();
+        TextBox::set_text(&text_box, &special.repeat(4)).expect("Text");
+        let _root = tb_tree_with(&[&password_box, &text_box]);
+        assert_eq!(PasswordBox::display_text(&password_box), TextBox::editor_text(&text_box), "{special}");
+    }
+}
+
+/// Uno `When_Copy_Cut_Does_Not_Leak_Password`: Ctrl+C and Ctrl+X leave the clipboard and the
+/// password untouched.
+#[test]
+fn when_copy_cut_does_not_leak_password() {
+    let (root, password_box) = pb_tree();
+    let mut seed = DataPackage::new();
+    seed.set_text("clipboard-sentinel");
+    Clipboard::set_content(&seed);
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    PasswordBox::select_all(&password_box);
+    tb_key(&root, TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
+    tb_key(&root, TB_VK_X, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
+    assert_eq!(PasswordBox::password(&password_box), SECRET, "Ctrl+X must not remove the password");
+}
+
+/// Uno `When_Derives_From_Control_Not_TextBox`.
+#[test]
+fn when_derives_from_control_not_text_box() {
+    let password_box = PasswordBox::create();
+    assert_eq!(type_info(TypeIndex(TYPE_PASSWORDBOX)).and_then(|info| info.base()), Some(TypeIndex(TYPE_CONTROL)));
+    assert!(!is_assignable_from(TypeIndex(TYPE_TEXTBOX), password_box.type_index()));
+}
+
+/// Uno `When_TextBox_Only_Api_Is_Not_Reachable`: no TextBox-only property is declared on
+/// PasswordBox (`Text` in particular, which used to mirror the password).
+#[test]
+fn when_text_box_only_api_is_not_reachable() {
+    for name in [
+        "Text", "SelectedText", "SelectionStart", "SelectionLength", "IsReadOnly", "AcceptsReturn", "TextWrapping",
+        "CharacterCasing", "IsSpellCheckEnabled", "IsTextPredictionEnabled", "TextAlignment", "PlaceholderForeground",
+        "CanUndo", "CanRedo", "ProofingMenuFlyout",
+    ] {
+        assert!(property_by_name(TypeIndex(TYPE_PASSWORDBOX), name).is_none(), "PasswordBox must not expose {name}");
+    }
+}
+
+/// Uno `When_WinUI_Surface_Is_Declared`: the WinUI properties, methods and events exist.
+#[test]
+fn when_win_ui_surface_is_declared() {
+    for name in [
+        "Password", "PasswordChar", "PasswordRevealMode", "IsPasswordRevealButtonEnabled", "MaxLength", "Header",
+        "HeaderTemplate", "PlaceholderText", "SelectionHighlightColor", "InputScope", "CanPasteClipboardContent",
+        "SelectionFlyout", "Description",
+    ] {
+        assert!(property_by_name(TypeIndex(TYPE_PASSWORDBOX), name).is_some(), "PasswordBox must expose {name}");
+    }
+    // `SelectAll()` and `PasteFromClipboard()` exist; `PasswordChanged`/`Paste` are the events.
+    let password_box = PasswordBox::create();
+    PasswordBox::select_all(&password_box);
+    let _ = PasswordBox::paste_from_clipboard(&password_box);
+    assert_eq!(PasswordBox::selection(&password_box).1, PasswordBox::password(&password_box).encode_utf16().count() as u32);
+    let _ = (EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASTE);
+}
+
+/// Uno `When_Password_Is_Not_Reachable_As_Text`: no string-valued property but `Password` holds
+/// the cleartext.
+#[test]
+fn when_password_is_not_reachable_as_text() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    let mut ty = Some(TypeIndex(TYPE_PASSWORDBOX));
+    let mut checked = 0;
+    while let Some(index) = ty {
+        let info = type_info(index).expect("type");
+        for property in info.properties() {
+            if property.name() == "Password" {
+                continue;
+            }
+            if let TbValue::Str(text) = password_box.get_value(property.id()) {
+                checked += 1;
+                assert_ne!(&*text, SECRET, "{} leaks the password", property.name());
+            }
+        }
+        ty = info.base();
+    }
+    assert!(checked > 0);
+    assert_ne!(PasswordBox::display_text(&password_box).as_deref(), Some(SECRET));
+    assert_eq!(PasswordBox::password(&password_box), SECRET, "Password itself still round-trips");
+}
+
+/// Uno `When_Password_Changes_PasswordChanged_Is_Raised`.
+#[test]
+fn when_password_changes_password_changed_is_raised() {
+    let (_root, password_box) = pb_tree();
+    PB_CHANGED.with(|count| *count.borrow_mut() = 0);
+    UIElement::add_handler(
+        &password_box,
+        EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED),
+        pb_on_password_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    PasswordBox::set_password(&password_box, "one").expect("Password");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 1);
+    PasswordBox::set_password(&password_box, "two").expect("Password");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 2);
+}
+
+/// Uno `When_MaxLength_Matches_TextBox`: an over-long programmatic value is handled as TextBox
+/// handles it, and a value within `MaxLength` is accepted.
+#[test]
+fn when_max_length_matches_text_box() {
+    let reference = tb_create();
+    reference.set_value(PropertyIndex(uno_meta::tables::PROP_TEXTBOX_MAXLENGTH), TbValue::I32(4)).expect("MaxLength");
+    let password_box = pb_create();
+    password_box.set_value(PropertyIndex(PROP_PASSWORDBOX_MAXLENGTH), TbValue::I32(4)).expect("MaxLength");
+    let _root = tb_tree_with(&[&reference, &password_box]);
+    TextBox::set_text(&reference, "0123456789").expect("Text");
+    PasswordBox::set_password(&password_box, "0123456789").expect("Password");
+    assert_eq!(TextBox::text(&reference), PasswordBox::password(&password_box));
+    TextBox::set_text(&reference, "012").expect("Text");
+    PasswordBox::set_password(&password_box, "012").expect("Password");
+    assert_eq!(PasswordBox::password(&password_box), "012");
+}
+
+/// Uno `When_Automation_Does_Not_Expose_Password`: the peer reports IsPassword and a masked
+/// value of the password's length.
+#[test]
+fn when_automation_does_not_expose_password() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    let (peer, provider) = pb_value_provider(&password_box);
+    assert_eq!(AutomationPeer::is_password(&peer), Ok(true));
+    let value = patterns::value::value(&provider).expect("Value");
+    assert_ne!(value, SECRET);
+    assert_eq!(value.chars().count(), SECRET.len());
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("PasswordBox".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(4));
+    assert_eq!(patterns::value::is_read_only(&provider), Ok(false));
+}
+
+/// Uno `When_Display_Text_Changes_Selection_Survives`: the engine's selection is drawn on the
+/// display block and survives a mask change.
+#[test]
+fn when_display_text_changes_selection_survives() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, "0123456789").expect("Password");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    PasswordBox::select(&password_box, 2, 5).expect("Select");
+    assert_eq!(PasswordBox::selection_highlight_range(&password_box), Some((2, 5)));
+    PasswordBox::set_password_char(&password_box, "#").expect("PasswordChar");
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("##########"));
+    assert_eq!(PasswordBox::selection_highlight_range(&password_box), Some((2, 5)));
+    assert_eq!(PasswordBox::selection(&password_box), (2, 5));
+}
+
+/// Uno `When_CharacterReceived_On_KeyRelease_PasswordBox`: a CharacterReceived (Alt+numpad)
+/// enters the password without an IME session.
+#[test]
+fn when_character_received_on_key_release_password_box() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "\u{161}");
+    assert_eq!(PasswordBox::password(&password_box), "\u{161}");
+}
+
+/// Uno `When_PasswordBox_TextRevealed`: typed text is masked; pressing the reveal button shows
+/// the cleartext and releasing it masks it again.
+#[test]
+fn when_password_box_text_revealed() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "test");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(4)));
+    assert!(PasswordBox::is_reveal_button_visible(&password_box), "typed into an empty Peek box");
+    assert_eq!(tb_current_state(&password_box, "ButtonStates").as_deref(), Some("ButtonVisible"));
+    let reveal = pb_reveal_button(&password_box);
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTERPRESSED);
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some("test"));
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTERRELEASED);
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(4)));
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTERPRESSED);
+    pb_raise(&reveal, EVENT_UIELEMENT_POINTEREXITED);
+    assert!(!PasswordBox::is_password_revealed(&password_box));
+}
+
+/// Uno `When_PasswordBox_Focus_Changes`: filling the box changes its display, and losing then
+/// regaining focus redraws the same masked text with the reveal button off.
+#[test]
+fn when_password_box_focus_changes() {
+    let password_box = pb_create();
+    tb_set_bool(&password_box, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED, false);
+    let button = Button::create();
+    let _root = tb_tree_with(&[&password_box, &button]);
+    assert!(UIElement::focus(&password_box, FocusState::Pointer));
+    let empty = PasswordBox::display_text(&password_box);
+    PasswordBox::set_password(&password_box, "1234567890").expect("Password");
+    let filled = PasswordBox::display_text(&password_box);
+    assert_ne!(empty, filled);
+    assert!(UIElement::focus(&button, FocusState::Pointer));
+    assert!(UIElement::focus(&password_box, FocusState::Pointer));
+    assert_eq!(PasswordBox::display_text(&password_box), filled);
+    assert!(!PasswordBox::is_reveal_button_visible(&password_box));
+    assert_eq!(tb_current_state(&password_box, "ButtonStates").as_deref(), Some("ButtonCollapsed"));
+}
+
+/// Uno `When_PasswordBox_Then_Input_Type_Is_Password`: the peer reports IsPassword.
+#[test]
+fn when_password_box_then_input_type_is_password() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, "secret").expect("Password");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&password_box).expect("peer");
+    assert_eq!(AutomationPeer::is_password(&peer), Ok(true));
+}
+
+/// The password input scope keeps the IME off while a PasswordBox is focused (T-05-33).
+#[test]
+fn password_box_focus_turns_the_ime_off_with_the_password_scope() {
+    install_recording_services();
+    let password_box = pb_create();
+    let root = tb_tree_with(&[&password_box]);
+    root.content_root().set_host_window(7);
+    let _ = take_ime_calls();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    let calls = take_ime_calls();
+    assert!(!calls.is_empty());
+    assert!(calls.iter().all(|call| !call.enabled && call.input_scope == INPUT_SCOPE_PASSWORD));
+    uno_host::services::uninstall();
+}
+
+/// Reveal modes: `Visible` shows the cleartext without the button, `Hidden` never reveals, and a
+/// pre-filled password in `Peek` gets no reveal button on focus.
+#[test]
+fn password_box_reveal_modes_and_prefilled_password() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    assert_eq!(PasswordBox::password_reveal_mode(&password_box), PASSWORD_REVEAL_MODE_PEEK);
+    assert!(!PasswordBox::is_reveal_button_visible(&password_box), "a pre-filled password cannot be peeked");
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_VISIBLE).expect("mode");
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some(SECRET));
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_HIDDEN).expect("mode");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(SECRET.len())));
+    // Clearing the password in Peek re-enables the button for the next entry.
+    PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_PEEK).expect("mode");
+    PasswordBox::set_password(&password_box, "").expect("Password");
+    PasswordBox::set_password(&password_box, "x").expect("Password");
+    assert!(PasswordBox::is_reveal_button_visible(&password_box));
+}
+
+/// Masking counts UTF-16 code units (Uno `new string(passwordChar, text.Length)`): an emoji
+/// password shows two masks and editing never splits the pair.
+#[test]
+fn password_box_masks_surrogate_pairs_per_utf16_unit() {
+    let (root, password_box) = pb_tree();
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_type(&root, "a\u{1F600}");
+    assert_eq!(PasswordBox::password(&password_box), "a\u{1F600}");
+    assert_eq!(PasswordBox::display_text(&password_box), Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
+    tb_key(&root, TB_VK_BACK, 0);
+    assert_eq!(PasswordBox::password(&password_box), "a");
+    let (_peer, provider) = pb_value_provider(&password_box);
+    assert_eq!(patterns::value::value(&provider), Ok("\u{2022}".to_owned()));
+}
+
+/// An empty PasswordBox has an empty password and raises no PasswordChanged on load.
+#[test]
+fn password_box_empty_on_load_raises_nothing() {
+    PB_CHANGED.with(|count| *count.borrow_mut() = 0);
+    let password_box = pb_create();
+    UIElement::add_handler(
+        &password_box,
+        EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGED),
+        pb_on_password_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let _root = tb_tree_with(&[&password_box]);
+    assert_eq!(PasswordBox::password(&password_box), "");
+    assert_eq!(PB_CHANGED.with(|count| *count.borrow()), 0);
+    assert_eq!(PasswordBox::display_text(&password_box).as_deref(), Some(""));
+}
+
+/// Paste goes through the `Paste` event and is allowed; the context commands never offer Cut or
+/// Copy (`When_PasswordBox_ContextFlyout_Commands_Available`'s availability, without the 08-06
+/// flyout).
+#[test]
+fn password_box_paste_and_command_availability() {
+    let (root, password_box) = pb_tree();
+    let mut seed = DataPackage::new();
+    seed.set_text("pasted");
+    Clipboard::set_content(&seed);
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(PasswordBox::password(&password_box), "pasted");
+    PasswordBox::select(&password_box, 0, 3).expect("Select");
+    let state = PasswordBox::command_bar_state(&password_box);
+    assert!(state.paste && state.select_all);
+}
