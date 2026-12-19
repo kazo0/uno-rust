@@ -1,0 +1,68 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer_Zoom.cs",
+  "blob": "1aa3e718b801d186b6fe0ffa946f93ce3f2da41a",
+  "tests": [
+    {
+      "name": "When_ChangeView_Offset_Only_Reachable_At_Target_Zoom",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ChangeView_With_Scroll_And_Zoom",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ChangeView_With_ZoomFactor",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ScrollOffset_Exceeds_NewScrollable_After_ZoomOut",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ZoomMode_Changed_At_Runtime",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ZoomMode_Disabled_ZoomFactor_Stays_1",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Zoom_Respects_MaxZoomFactor",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Zoom_Respects_MinZoomFactor",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Zoom_ScrollableExtent_Increases",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Zoom_Visual_Scale_Applied",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ZoomedIn_ScrollableExtent_Scales_With_Zoom",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ZoomedOut_ScrollOffset_Is_Clamped",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ZoomedOut_ScrollableExtent_Is_Zero",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Zoomed_ExtentSize_Does_Not_Change",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Zoomed_ViewportSize_Does_Not_Change",
+      "disposition": "ported"
+    }
+  ]
+}

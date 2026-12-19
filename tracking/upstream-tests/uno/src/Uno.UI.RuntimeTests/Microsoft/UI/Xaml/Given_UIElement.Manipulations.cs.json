@@ -9,7 +9,7 @@
       "name": "When_ManipulationEvents_Then_PositionIsRelative"
     },
     {
-      "disposition": "awaiting:07-19:a two-finger pinch on one manipulation (multi-contact direct manipulation) and the ScrollViewer pinch-zoom path, both 07-19's",
+      "disposition": "awaiting:phase8:needs multi-contact direct manipulation (two pointer ids with ManipulationDelta.Scale and Grid ManipulationMode=Scale); the 07-13 DM seam is single-contact and ScrollContentPresenter pinch zoom is not wired to a multi-touch recogniser",
       "name": "When_PinchOnScaleGrid_InsideScrollViewer_Then_ManipulationDoesNotCompletePrematurely"
     }
   ]

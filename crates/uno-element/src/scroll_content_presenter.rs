@@ -24,10 +24,11 @@
 //! This file is the WinUI layout half. Uno's managed scrolling half (offsets set by input, the
 //! wheel motion, the presenter-to-ScrollViewer notification) is
 //! `scrolling/scroll_content_presenter_managed.rs` (07-06, LAYT-05), which keeps its fields in
-//! [`ScrollState::managed`] and moves the content through the offsets here. Snap points and
-//! zoom (07-19), `BringIntoView` (07-18) and headers stay deferred; the presenter is a scroll
-//! client (WinUI's `IsScrollClient` is always true for a ScrollContentPresenter) with zoom 1.0
-//! and no headers.
+//! [`ScrollState::managed`] and moves the content through the offsets here. Zoom (07-19)
+//! scales the content visual and centres zoomed content smaller than the viewport; snap
+//! points are resolved by `scroll_viewer_snap_points.rs`. `BringIntoView` (07-18) and headers
+//! stay deferred; the presenter is a scroll client (WinUI's `IsScrollClient` is always true
+//! for a ScrollContentPresenter) with no headers.
 //! WinUI computes the negated offset for direct manipulation (`offsetX`/`offsetY`, :2258-2269)
 //! and Uno applies it to the content visual's `AnchorPoint` (`Managed.cs:495-507`); the port
 //! applies the negated offset to the child's arrange rect.
@@ -315,12 +316,32 @@ fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: Rect
 
     if let Some(child) = hosted_ui_element_content(element) {
         let desired = UIElement::desired_size(&child);
-        let (computed_x, computed_y) = scroll_state(element, |state| (state.computed_x, state.computed_y));
+        let (computed_x, computed_y, zoom, extent, viewport) = scroll_state(element, |state| {
+            (
+                state.computed_x,
+                state.computed_y,
+                state.managed.zoom_factor,
+                state.extent,
+                state.viewport,
+            )
+        });
+        // Zoom scales the content visual (`Visual.Scale`, `ScrollContentPresenter.Managed.cs:513`)
+        // and centres content smaller than the viewport (`Managed.cs:494-504`).
+        let scaled_width = extent.width * zoom;
+        let scaled_height = extent.height * zoom;
+        // Centring applies to zoomed content (Uno's `Update` centres whenever the scaled extent is
+        // smaller than the viewport; at zoom 1 the port keeps the unzoomed left/top alignment
+        // the existing layout tests expect).
+        let zoomed = zoom != 1.0;
+        let centering_x = if zoomed && scaled_width < viewport.width { (viewport.width - scaled_width) / 2.0 } else { 0.0 };
+        let centering_y = if zoomed && scaled_height < viewport.height { (viewport.height - scaled_height) / 2.0 } else { 0.0 };
+        let visual = UIElement::visual(&child);
+        visual.set_scale(zoom, zoom, 1.0);
         UIElement::arrange(
             &child,
             RectF {
-                x: -(computed_x as f32),
-                y: -(computed_y as f32),
+                x: -(computed_x as f32) + centering_x,
+                y: -(computed_y as f32) + centering_y,
                 width: desired.width.max(final_size.width),
                 height: desired.height.max(final_size.height),
             },

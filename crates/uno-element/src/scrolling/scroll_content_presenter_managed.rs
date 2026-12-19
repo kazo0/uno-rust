@@ -62,11 +62,20 @@
 //! The wheel and a touch/pen press clear the ScrollViewer's offset intents (`ClearOffsetIntents`,
 //! 07-25).
 //!
-//! Deferred: Ctrl+wheel and pinch zoom and zoom in `Set` to 07-19; snap points in
-//! `OnInertiaStarting` to 07-19; the
-//! `ScrollOffsets`/`InvalidateViewport` effective-viewport update in `UpdateOffsets` to 07-18.
-//! The iOS/macOS immediate wheel path (`ScrollContentPresenter.cs:287-299`), the iOS and
-//! Android inertia decelerations and the Uno-only `IsPointerWheelReversed` are not ported.
+//! Zoom (07-19): `_zoomFactor` with `_minZoomFactor`/`_maxZoomFactor` bounds (`Managed.cs:131-135`),
+//! `Set`'s zoom-first clamping (`:342-448`), `OnMin/MaxZoomFactorChanged` (`:289-319`), pinch
+//! zoom from the manipulation scale (`:1002-1028`) and Ctrl+wheel zoom toward the viewport
+//! centre (`ScrollContentPresenter.cs:236-268`). The presenter notifies the ScrollViewer
+//! through `OnPresenterZoomed`; the layout half applies the visual scale.
+//!
+//! Snap points (07-19): `OnInertiaStarting` claims inertia when a snap type is configured and
+//! settles `OptionalSingle`/`MandatorySingle` on the projected end's snap point; the resting
+//! snap of `Mandatory` types runs in `ScrollViewer.OnPresenterScrolled`.
+//!
+//! Deferred: the `ScrollOffsets`/`InvalidateViewport` effective-viewport update in
+//! `UpdateOffsets` to 07-18. The iOS/macOS immediate wheel path
+//! (`ScrollContentPresenter.cs:287-299`), the iOS and Android inertia decelerations and the
+//! Uno-only `IsPointerWheelReversed` are not ported.
 
 use std::cell::RefCell;
 
@@ -76,7 +85,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
     PROP_SCROLLVIEWER_ISVERTICALRAILENABLED, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT,
-    PROP_SCROLLVIEWER_SCROLLABLEWIDTH, TYPE_SCROLLVIEWER,
+    PROP_SCROLLVIEWER_SCROLLABLEWIDTH, PROP_SCROLLVIEWER_ZOOMMODE, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
 use uno_types::SizeF;
@@ -86,9 +95,9 @@ use crate::content_presenter::hosted_ui_element_content;
 use crate::content_root::rasterization_scale_for;
 use crate::direct_manipulation::{
     DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId, DmInertiaStartingArgs,
-    MANIPULATION_MODE_NONE, MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_RAILS_X,
-    MANIPULATION_MODE_TRANSLATE_RAILS_Y, MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y,
-    ManipulationModes,
+    MANIPULATION_MODE_NONE, MANIPULATION_MODE_SCALE, MANIPULATION_MODE_TRANSLATE_INERTIA,
+    MANIPULATION_MODE_TRANSLATE_RAILS_X, MANIPULATION_MODE_TRANSLATE_RAILS_Y,
+    MANIPULATION_MODE_TRANSLATE_X, MANIPULATION_MODE_TRANSLATE_Y, ManipulationModes,
 };
 use crate::input_manager::{register_direct_manipulation_handler, unregister_direct_manipulation_handler};
 use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
@@ -123,9 +132,13 @@ pub(crate) struct ScrollAnimation {
     token: RenderingToken,
 }
 
+/// `ZoomMode.Disabled` / `ZoomMode.Enabled`.
+const ZOOM_MODE_DISABLED: i64 = 0;
+const ZOOM_MODE_ENABLED: i64 = 1;
+
 /// The managed fields of `ScrollContentPresenter` (`Managed.cs:34-69`), kept in the layout
 /// half's `ScrollState`.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct ManagedScrollState {
     /// `_lastScrolledEvent`.
     last_scrolled_event: Option<(f64, f64, bool)>,
@@ -148,6 +161,32 @@ pub(crate) struct ManagedScrollState {
     touch_inertia: bool,
     /// `_runningScrollAnimation`.
     animation: Option<ScrollAnimation>,
+    /// `_zoomFactor`, `_minZoomFactor`, `_maxZoomFactor` (`Managed.cs:131-135`).
+    pub(crate) zoom_factor: f32,
+    min_zoom_factor: f32,
+    max_zoom_factor: f32,
+}
+
+impl Default for ManagedScrollState {
+    fn default() -> Self {
+        Self {
+            last_scrolled_event: None,
+            wheel_h: ScrollWheelSimulation::default(),
+            wheel_v: ScrollWheelSimulation::default(),
+            wheel_token: None,
+            is_in_manipulation: false,
+            velocity_tracker: ScrollVelocityTracker::default(),
+            fling_h: ScrollFlingSimulation::default(),
+            fling_v: ScrollFlingSimulation::default(),
+            fling_start_ns: None,
+            fling_token: None,
+            touch_inertia: false,
+            animation: None,
+            zoom_factor: 1.0,
+            min_zoom_factor: 0.1,
+            max_zoom_factor: 10.0,
+        }
+    }
 }
 
 /// `ScrollOptions` (`Managed.cs:1332`).
@@ -209,6 +248,46 @@ fn get_bool(object: &DependencyObject, property: u32) -> bool {
     matches!(object.get_value(PropertyIndex(property)), Value::Bool(true))
 }
 
+fn get_enum(object: &DependencyObject, property: u32) -> i64 {
+    match object.get_value(PropertyIndex(property)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    }
+}
+
+/// `ScrollContentPresenter.ZoomFactor` (`Managed.cs:135`).
+pub(crate) fn zoom_factor(presenter: &DependencyObject) -> f32 {
+    scroll_state(presenter, |state| state.managed.zoom_factor)
+}
+
+/// The presenter's effective `[_minZoomFactor, _maxZoomFactor]`.
+pub(crate) fn zoom_bounds(presenter: &DependencyObject) -> (f32, f32) {
+    scroll_state(presenter, |state| (state.managed.min_zoom_factor, state.managed.max_zoom_factor))
+}
+
+/// `OnMinZoomFactorChanged` (`Managed.cs:289-305`): while zoom is disabled the range stays
+/// pinned to 1; otherwise the minimum is at least 0.1 and clamps the current zoom.
+pub(crate) fn on_min_zoom_factor_changed(presenter: &DependencyObject, new_value: f32) {
+    let disabled = scroller(presenter).is_some_and(|sv| get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_DISABLED);
+    let new_value = if disabled { 1.0 } else { new_value };
+    let min = 0.1f32.max(new_value);
+    scroll_state_mut(presenter, |state| state.managed.min_zoom_factor = min);
+    if zoom_factor(presenter) < min {
+        set(presenter, None, None, Some(min), ScrollOptions { disable_animation: true, ..Default::default() });
+    }
+}
+
+/// `OnMaxZoomFactorChanged` (`Managed.cs:306-319`).
+pub(crate) fn on_max_zoom_factor_changed(presenter: &DependencyObject, new_value: f32) {
+    let disabled = scroller(presenter).is_some_and(|sv| get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_DISABLED);
+    let new_value = if disabled { 1.0 } else { new_value };
+    let max = scroll_state(presenter, |state| state.managed.min_zoom_factor).max(new_value);
+    scroll_state_mut(presenter, |state| state.managed.max_zoom_factor = max);
+    if zoom_factor(presenter) > max {
+        set(presenter, None, None, Some(max), ScrollOptions { disable_animation: true, ..Default::default() });
+    }
+}
+
 /// `Scroller?.ScrollableWidth ?? Math.Max(0, ExtentWidth - ViewportWidth)` and the vertical twin.
 fn max_offsets(presenter: &DependencyObject) -> (f64, f64) {
     if let Some(scroller) = scroller(presenter) {
@@ -251,13 +330,44 @@ pub(crate) fn are_close(a: f64, b: f64) -> bool {
     -tolerance < delta && tolerance > delta
 }
 
-/// `Set(horizontalOffset, verticalOffset, options)` (`Managed.cs:321-451`, zoom deferred to
-/// 07-19). Returns `success`: every requested offset was in range.
-pub(crate) fn set(presenter: &DependencyObject, horizontal: Option<f64>, vertical: Option<f64>, options: ScrollOptions) -> bool {
+/// `Set(horizontalOffset, verticalOffset, zoomFactor, options)` (`Managed.cs:321-451`). The zoom
+/// factor is applied first: the scrollable range, and therefore the offset clamping, depends
+/// on it (`Managed.cs:342-345`). Returns `success`: every requested offset and the zoom factor
+/// were in range.
+pub(crate) fn set(
+    presenter: &DependencyObject,
+    horizontal: Option<f64>,
+    vertical: Option<f64>,
+    zoom: Option<f32>,
+    options: ScrollOptions,
+) -> bool {
     let mut success = true;
     let mut updated = false;
-    let (max_h, max_v) = max_offsets(presenter);
     let (mut h, mut v) = target_offsets(presenter);
+
+    let mut zoom_updated = false;
+    if let Some(requested) = zoom {
+        let (min, max) = zoom_bounds(presenter);
+        let target = requested.clamp(min, max);
+        success &= (target - requested).abs() < 0.0001;
+        let current = zoom_factor(presenter);
+        if (current - target).abs() > 0.0001 {
+            scroll_state_mut(presenter, |state| state.managed.zoom_factor = target);
+            updated = true;
+            zoom_updated = true;
+        }
+    }
+
+    let (max_h, max_v) = if zoom_updated {
+        let zoom = f64::from(zoom_factor(presenter));
+        let (extent, viewport) = scroll_state(presenter, |state| (state.extent, state.viewport));
+        (
+            (f64::from(extent.width) * zoom - f64::from(viewport.width)).max(0.0),
+            (f64::from(extent.height) * zoom - f64::from(viewport.height)).max(0.0),
+        )
+    } else {
+        max_offsets(presenter)
+    };
 
     if let Some(requested) = horizontal {
         let target = validate_input_offset(requested, 0.0, max_h);
@@ -276,6 +386,23 @@ pub(crate) fn set(presenter: &DependencyObject, horizontal: Option<f64>, vertica
         }
     }
 
+    // A zoom-only change can shrink the scrollable range below the current offsets
+    // (`Managed.cs:379-414`).
+    if zoom_updated && horizontal.is_none() {
+        let clamped = validate_input_offset(h, 0.0, max_h);
+        if !are_close(h, clamped) {
+            h = clamped;
+            updated = true;
+        }
+    }
+    if zoom_updated && vertical.is_none() {
+        let clamped = validate_input_offset(v, 0.0, max_v);
+        if !are_close(v, clamped) {
+            v = clamped;
+            updated = true;
+        }
+    }
+
     if !options.is_wheel_motion {
         stop_wheel_motion(presenter);
     }
@@ -285,9 +412,20 @@ pub(crate) fn set(presenter: &DependencyObject, horizontal: Option<f64>, vertica
         scroll_state_mut(presenter, |state| state.managed.touch_inertia = false);
     }
 
+    if zoom_updated {
+        UIElement::invalidate_arrange(presenter);
+    }
+
     // The touch and wheel drivers publish their final offset with no change at all (`Managed.cs:435`).
     if (updated || options.is_touch || options.is_wheel_motion) && hosted_ui_element_content(presenter).is_some() {
         update(presenter, h, v, options);
+    }
+
+    // `Scroller?.OnPresenterZoomed(_zoomFactor)` (`Managed.cs:445-448`).
+    if zoom_updated
+        && let Some(scroller) = scroller(presenter)
+    {
+        scroll_viewer::on_presenter_zoomed(&scroller, zoom_factor(presenter));
     }
     success
 }
@@ -414,8 +552,32 @@ pub(crate) fn pointer_wheel_scroll(presenter: &DependencyObject, args: &mut Rout
     let desired: SizeF = UIElement::desired_size(presenter);
 
     let success = if modifiers == VIRTUAL_KEY_MODIFIER_CONTROL {
-        // Ctrl+wheel zooms (07-19).
-        false
+        // Ctrl+wheel zooms toward the viewport centre, 10% per wheel tick (`ScrollContentPresenter.cs:236-268`).
+        let mut success = false;
+        if let Some(sv) = scroller(presenter)
+            && get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED
+        {
+            let zoom_delta = if delta > 0.0 { 1.1f32 } else { 0.9f32 };
+            let current = zoom_factor(presenter);
+            let (min, max) = zoom_bounds(presenter);
+            let new_zoom = (current * zoom_delta).clamp(min, max);
+            if (new_zoom - current).abs() > 0.001 {
+                let zoom_ratio = f64::from(new_zoom / current);
+                let (viewport_w, viewport_h) =
+                    scroll_state(presenter, |state| (f64::from(state.viewport.width), f64::from(state.viewport.height)));
+                let (h0, v0) = target_offsets(presenter);
+                let new_h = (h0 + viewport_w / 2.0) * zoom_ratio - viewport_w / 2.0;
+                let new_v = (v0 + viewport_h / 2.0) * zoom_ratio - viewport_h / 2.0;
+                success = set(
+                    presenter,
+                    Some(new_h),
+                    Some(new_v),
+                    Some(new_zoom),
+                    ScrollOptions { disable_animation: false, ..Default::default() },
+                );
+            }
+        }
+        success
     } else if can_horizontally_scroll(presenter)
         && (properties.is_horizontal_mouse_wheel || modifiers == VIRTUAL_KEY_MODIFIER_SHIFT)
     {
@@ -500,6 +662,7 @@ fn stop_wheel_motion_and_publish_final_offsets(presenter: &DependencyObject) {
         presenter,
         None,
         None,
+        None,
         ScrollOptions { disable_animation: true, is_wheel_motion: true, ..Default::default() },
     );
 }
@@ -537,6 +700,7 @@ fn on_wheel_motion_frame(ctx: usize, rendering_time_ns: u64) {
         &presenter,
         Some(h),
         Some(v),
+        None,
         ScrollOptions { disable_animation: true, is_intermediate: running, is_wheel_motion: true, ..Default::default() },
     );
 }
@@ -571,7 +735,7 @@ fn stop_fling_and_publish_final_offsets(presenter: &DependencyObject) {
         return;
     }
     stop_fling(presenter);
-    set(presenter, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+    set(presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
 }
 
 /// Whether a touch fling is running (`_isFlingRunning`).
@@ -609,6 +773,7 @@ fn on_fling_frame(ctx: usize, rendering_time_ns: u64) {
         &presenter,
         Some(h),
         Some(v),
+        None,
         ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: running, ..Default::default() },
     );
     if !running {
@@ -711,6 +876,10 @@ fn accepted_manipulation_modes(presenter: &DependencyObject) -> ManipulationMode
         if get_bool(&sv, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED) {
             mode |= MANIPULATION_MODE_TRANSLATE_RAILS_Y;
         }
+        // Enable pinch-to-zoom when ZoomMode is Enabled (`Managed.cs:955-958`).
+        if get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED {
+            mode |= MANIPULATION_MODE_SCALE;
+        }
     }
     mode
 }
@@ -768,8 +937,24 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
         return remainder;
     }
     let scrollable = scrollable_offsets(&presenter);
-    let delta_x = (-remainder.translation.x).clamp(scrollable.left, scrollable.right);
-    let delta_y = (-remainder.translation.y).clamp(scrollable.up, scrollable.down);
+    let mut delta_x = (-remainder.translation.x).clamp(scrollable.left, scrollable.right);
+    let mut delta_y = (-remainder.translation.y).clamp(scrollable.up, scrollable.down);
+
+    // Pinch zoom (`Managed.cs:1002-1028`): the scale scales the zoom factor and keeps the
+    // content point under the pinch centre fixed.
+    let mut new_zoom_factor: Option<f32> = None;
+    if get_enum(&sv, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED && (remainder.scale - 1.0).abs() > 0.0001 {
+        let current = zoom_factor(&presenter);
+        let (min, max) = zoom_bounds(&presenter);
+        let proposed = (current * remainder.scale).clamp(min, max);
+        new_zoom_factor = Some(proposed);
+        let zoom_ratio = f64::from(proposed / current);
+        let center = args.position;
+        let (h0, v0) = target_offsets(&presenter);
+        delta_x += (h0 + center.x) * (zoom_ratio - 1.0);
+        delta_y += (v0 + center.y) * (zoom_ratio - 1.0);
+        remainder.scale = 1.0;
+    }
     scroll_state_mut(&presenter, |state| {
         state.managed.is_in_manipulation = true;
         // Input time, not dispatch time.
@@ -787,6 +972,7 @@ fn dm_on_delta(ctx: usize, args: &DmDeltaArgs) -> ManipulationDelta {
         &presenter,
         Some(h + delta_x),
         Some(v + delta_y),
+        new_zoom_factor,
         ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
     );
 
@@ -856,6 +1042,7 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
             &presenter,
             horizontal,
             vertical,
+            None,
             ScrollOptions { disable_animation: false, is_intermediate: false, ..Default::default() },
         );
         return true;
@@ -881,6 +1068,7 @@ fn dm_on_inertia_starting(ctx: usize, args: &DmInertiaStartingArgs, is_handled: 
         &presenter,
         Some(h + delta_x),
         Some(v + delta_y),
+        None,
         ScrollOptions { disable_animation: true, is_touch: true, is_intermediate: true, ..Default::default() },
     );
     // A synchronous ViewChanged handler may have scrolled programmatically, ending the hand-off.
@@ -911,7 +1099,7 @@ fn dm_on_completed(ctx: usize, args: Option<&DmCompletedArgs>) {
         // This presenter never owned the coast.
         return;
     }
-    set(&presenter, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
+    set(&presenter, None, None, None, ScrollOptions { disable_animation: true, is_touch: true, ..Default::default() });
 }
 
 // ---- Lifetime ----

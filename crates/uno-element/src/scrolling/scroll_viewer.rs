@@ -6,6 +6,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.focus.cs
 //! Implements: Microsoft.UI.Xaml.Controls.ScrollViewer
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer_Zoom.cs
 //!
 //! WinUI's `ScrollViewer_Partial.cpp` (16,806 lines) drives the closed DirectManipulation
 //! component; the port follows Uno's managed ScrollViewer and its managed presenter (D-01,
@@ -42,7 +43,8 @@
 //!   `ScrollToHorizontalOffset`/`ScrollToVerticalOffset` (:1364-1368): non-finite offsets or
 //!   zoom are rejected with `PropertyError::InvalidValue` and never stored (T-07-08); offsets
 //!   are clamped to `[0, Scrollable]` by the presenter, which still returns `false` for a
-//!   clamped request (Uno's `success`). The zoom factor is stored and left to 07-19 (D-01a).
+//!   clamped request (Uno's `success`). The zoom factor is applied by the managed presenter
+//!   (07-19, D-01a).
 //! - The scroll bars' `Scroll` handlers (:1148-1205): a line is 16 px, a page the
 //!   ScrollViewer's size, animated; a thumb drag applies at once. The bars are attached when
 //!   the template is applied; Uno's lazy `Materialize*ScrollBarIfNeeded` and the indicator and
@@ -51,7 +53,7 @@
 //!   (ScrollViewer.focus.cs): arrows scroll by WinUI's reverse-engineered line delta,
 //!   PageUp/PageDown by the ScrollViewer's size, Home/End to the vertical ends, unless a focus
 //!   candidate in the direction should take focus. Uno's ScrollViewer does not scroll on Space.
-//!   Ctrl+/- zoom is 07-19's.
+//!   Ctrl+/- zoom is not ported (Ctrl+wheel zoom is).
 //! - `TrimOverscroll` after a viewport change (:790-811, `ScrollViewer.Managed.cs:156-195`).
 //! - `InvalidateScrollInfo` (WinUI `ScrollViewer::InvalidateScrollInfo`): re-measures the
 //!   presenter so the dimension properties are recomputed on the next layout.
@@ -69,8 +71,14 @@
 //!   `ChangeViewForLayoutAdjustment` (ListView/CalendarView virtualization) has no caller yet.
 //! - `ArrangeOverride` runs through `AnchoringArrangeOverride` (`scroll_viewer_anchoring.rs`).
 //!
-//! Deferred: snap points and zoom to 07-19; the automation peer, `BringIntoView` and focus
-//! engagement to 07-18.
+//! - Snap points (:1340-1362, `ScrollViewer.SnapPoints.cs`, `scroll_viewer_snap_points.rs`):
+//!   a final scroll settles a mandatory snap type on the content's `IScrollSnapPointsInfo`;
+//!   `ChangeView` snaps its requested offsets (`canBypassSingle`).
+//! - Zoom (:290-370, :1256-1267, :1954-1972): `ZoomMode`, `MinZoomFactor`/`MaxZoomFactor`,
+//!   `ZoomFactor`, `ZoomToFactor` and `ChangeView`'s zoom argument; the scrollable size is
+//!   `Extent * ZoomFactor - Viewport`; the extent and viewport DPs stay unzoomed.
+//!
+//! Deferred: the automation peer, `BringIntoView` and focus engagement to 07-18.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -90,7 +98,8 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_BRINGINTOVIEWONFOCUSCHANGE, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT, PROP_SCROLLVIEWER_SCROLLABLEWIDTH,
     PROP_SCROLLVIEWER_VERTICALOFFSET, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
     PROP_SCROLLVIEWER_VERTICALSCROLLMODE, PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH,
-    PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_SCROLLCONTENTPRESENTER, TYPE_SCROLLVIEWER, TYPE_TEXTBLOCK,
+    PROP_SCROLLVIEWER_ZOOMMODE, PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_SCROLLCONTENTPRESENTER,
+    TYPE_SCROLLVIEWER, TYPE_TEXTBLOCK,
 };
 use uno_props::events::raise_direct_event;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, StructValue, Value};
@@ -146,6 +155,9 @@ const SCROLL_BAR_VISIBILITY_AUTO: i64 = 1;
 const SCROLL_BAR_VISIBILITY_VISIBLE: i64 = 3;
 /// `ScrollMode.Disabled`.
 const SCROLL_MODE_DISABLED: i64 = 0;
+/// `ZoomMode.Disabled` / `ZoomMode.Enabled`.
+const ZOOM_MODE_DISABLED: i64 = 0;
+const ZOOM_MODE_ENABLED: i64 = 1;
 /// `Visibility.Visible` / `Collapsed`.
 const VISIBLE: i64 = 0;
 const COLLAPSED: i64 = 1;
@@ -332,6 +344,23 @@ fn scroll_viewer_property_changed(object: &DependencyObject, change: &PropertyCh
             update_computed_scrollability(object, true)
         }
         PROP_CONTENTCONTROL_CONTENT => update_size_changed_subscription(object),
+        PROP_SCROLLVIEWER_ZOOMMODE => on_zoom_mode_changed(object),
+        PROP_SCROLLVIEWER_MINZOOMFACTOR => {
+            if let Some(presenter) = presenter(object) {
+                scroll_content_presenter_managed::on_min_zoom_factor_changed(
+                    &presenter,
+                    get_f64(object, PROP_SCROLLVIEWER_MINZOOMFACTOR) as f32,
+                );
+            }
+        }
+        PROP_SCROLLVIEWER_MAXZOOMFACTOR => {
+            if let Some(presenter) = presenter(object) {
+                scroll_content_presenter_managed::on_max_zoom_factor_changed(
+                    &presenter,
+                    get_f64(object, PROP_SCROLLVIEWER_MAXZOOMFACTOR) as f32,
+                );
+            }
+        }
         _ => {}
     }
 }
@@ -359,6 +388,40 @@ fn scroll_viewer_on_apply_template(scroll_viewer: &Strong<DependencyObject>) {
     // Set the presenter's scrollability before its first measure.
     update_computed_scrollability(scroll_viewer, true);
     update_computed_scrollability(scroll_viewer, false);
+    // `OnZoomModeChanged(ZoomMode)` (`ScrollViewer.cs:969`): push the zoom range to the presenter.
+    on_zoom_mode_changed(scroll_viewer);
+}
+
+/// `OnZoomModeChangedPartial` (`ScrollViewer.cs:1954-1972`): while zoom is disabled the
+/// presenter's range is pinned to 1, otherwise it is the ScrollViewer's Min/Max.
+fn on_zoom_mode_changed(scroll_viewer: &DependencyObject) {
+    let Some(presenter) = presenter(scroll_viewer) else {
+        return;
+    };
+    match get_enum(scroll_viewer, PROP_SCROLLVIEWER_ZOOMMODE) {
+        ZOOM_MODE_DISABLED => {
+            scroll_content_presenter_managed::on_min_zoom_factor_changed(&presenter, 1.0);
+            scroll_content_presenter_managed::on_max_zoom_factor_changed(&presenter, 1.0);
+        }
+        _ => {
+            scroll_content_presenter_managed::on_min_zoom_factor_changed(
+                &presenter,
+                get_f64(scroll_viewer, PROP_SCROLLVIEWER_MINZOOMFACTOR) as f32,
+            );
+            scroll_content_presenter_managed::on_max_zoom_factor_changed(
+                &presenter,
+                get_f64(scroll_viewer, PROP_SCROLLVIEWER_MAXZOOMFACTOR) as f32,
+            );
+        }
+    }
+}
+
+/// `OnPresenterZoomed` (`ScrollViewer.cs:1256-1267`): the presenter's zoom factor becomes the
+/// read-only `ZoomFactor`, the scrollable sizes are recomputed, and the view is republished.
+pub(crate) fn on_presenter_zoomed(scroll_viewer: &Strong<DependencyObject>, zoom_factor: f32) {
+    set_internal(scroll_viewer, PROP_SCROLLVIEWER_ZOOMFACTOR, Value::F64(f64::from(zoom_factor)));
+    update_dimension_properties(scroll_viewer, UIElement::render_size(scroll_viewer));
+    update(scroll_viewer, false);
 }
 
 /// `ComputeScrollBarVisibility` (:899-914).
@@ -492,9 +555,15 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT, Value::F64(extent_height));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH, Value::F64(extent_width));
 
-    // Zoom is 1 until 07-19.
-    let scrollable_height = round4(extent_height - viewport_height).max(0.0);
-    let scrollable_width = round4(extent_width - viewport_width).max(0.0);
+    // `scaledExtent = Extent * ZoomFactor` (`ScrollViewer.cs:770-779`); the extent and viewport
+    // DPs themselves stay unzoomed.
+    let zoom_factor = presenter(scroll_viewer)
+        .map(|p| f64::from(scroll_content_presenter_managed::zoom_factor(&p)))
+        .unwrap_or(1.0);
+    let scaled_extent_height = extent_height * zoom_factor;
+    let scaled_extent_width = extent_width * zoom_factor;
+    let scrollable_height = round4(scaled_extent_height - viewport_height).max(0.0);
+    let scrollable_width = round4(scaled_extent_width - viewport_width).max(0.0);
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_SCROLLABLEHEIGHT, Value::F64(scrollable_height));
     set_internal(scroll_viewer, PROP_SCROLLVIEWER_SCROLLABLEWIDTH, Value::F64(scrollable_width));
 
@@ -531,10 +600,10 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
     .unwrap_or(false);
     if !recompute_offsets_from_intent(scroll_viewer) && viewport_changed {
         let (horizontal, vertical) = current_presenter_offsets(scroll_viewer);
-        if let Some(target) = scroll_viewer_managed::trim_overscroll(extent_height, viewport_height, vertical) {
+        if let Some(target) = scroll_viewer_managed::trim_overscroll(scaled_extent_height, viewport_height, vertical) {
             change_view_unchecked(scroll_viewer, None, Some(target), None, true);
         }
-        if let Some(target) = scroll_viewer_managed::trim_overscroll(extent_width, viewport_width, horizontal) {
+        if let Some(target) = scroll_viewer_managed::trim_overscroll(scaled_extent_width, viewport_width, horizontal) {
             change_view_unchecked(scroll_viewer, Some(target), None, None, true);
         }
     }
@@ -553,25 +622,43 @@ fn current_presenter_offsets(scroll_viewer: &DependencyObject) -> (f64, f64) {
     ))
 }
 
-/// `ValidateOffsetIntent` (:1538-1556, zoom 1 until 07-19): the intent is clamped to the range at
-/// request time, so a request past the extent does not chase a later extent growth.
-fn validate_offset_intent(offset: f64, extent: f64, viewport: f64) -> f64 {
-    offset.min(round4(extent - viewport).max(0.0)).max(0.0)
+/// The zoom factor a request is validated against (`ValidateOffsetIntent`,
+/// `ScrollViewer.cs:1543-1557`): the requested zoom clamped to the enabled range, else the
+/// current `ZoomFactor`.
+fn intent_zoom(scroll_viewer: &DependencyObject, zoom_factor: Option<f32>) -> f64 {
+    let mut zoom = get_f64(scroll_viewer, PROP_SCROLLVIEWER_ZOOMFACTOR);
+    if let Some(requested) = zoom_factor
+        && requested.is_finite()
+        && get_enum(scroll_viewer, PROP_SCROLLVIEWER_ZOOMMODE) == ZOOM_MODE_ENABLED
+    {
+        let min = 0.1f32.max(get_f64(scroll_viewer, PROP_SCROLLVIEWER_MINZOOMFACTOR) as f32);
+        let max = min.max(get_f64(scroll_viewer, PROP_SCROLLVIEWER_MAXZOOMFACTOR) as f32);
+        zoom = f64::from(requested.clamp(min, max));
+    }
+    zoom
 }
 
-fn validate_horizontal_offset_intent(scroll_viewer: &DependencyObject, offset: f64) -> f64 {
+/// `ValidateOffsetIntent` (:1538-1556): the intent is clamped to the range at request time, so a
+/// request past the extent does not chase a later extent growth.
+fn validate_offset_intent(offset: f64, extent: f64, viewport: f64, zoom: f64) -> f64 {
+    offset.min(round4(extent * zoom - viewport).max(0.0)).max(0.0)
+}
+
+fn validate_horizontal_offset_intent(scroll_viewer: &DependencyObject, offset: f64, zoom_factor: Option<f32>) -> f64 {
     validate_offset_intent(
         offset,
         get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTWIDTH),
         get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH),
+        intent_zoom(scroll_viewer, zoom_factor),
     )
 }
 
-fn validate_vertical_offset_intent(scroll_viewer: &DependencyObject, offset: f64) -> f64 {
+fn validate_vertical_offset_intent(scroll_viewer: &DependencyObject, offset: f64, zoom_factor: Option<f32>) -> f64 {
     validate_offset_intent(
         offset,
         get_f64(scroll_viewer, PROP_SCROLLVIEWER_EXTENTHEIGHT),
         get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTHEIGHT),
+        intent_zoom(scroll_viewer, zoom_factor),
     )
 }
 
@@ -643,8 +730,8 @@ fn change_view_unchecked(
     disable_animation: bool,
 ) -> bool {
     if !with_data(scroll_viewer, |data| data.is_internal_offset_adjustment).unwrap_or(true) {
-        let horizontal_intent = horizontal.map(|h| validate_horizontal_offset_intent(scroll_viewer, h));
-        let vertical_intent = vertical.map(|v| validate_vertical_offset_intent(scroll_viewer, v));
+        let horizontal_intent = horizontal.map(|h| validate_horizontal_offset_intent(scroll_viewer, h, zoom));
+        let vertical_intent = vertical.map(|v| validate_vertical_offset_intent(scroll_viewer, v, zoom));
         with_data(scroll_viewer, |data| {
             if horizontal_intent.is_some() {
                 data.horizontal_offset_intent = horizontal_intent;
@@ -692,7 +779,13 @@ fn change_view_core(
     if zoom.is_some() {
         with_data(scroll_viewer, |data| data.requested_zoom_factor = zoom);
     }
-    scroll_viewer_managed::change_view_native(presenter(scroll_viewer).as_deref(), horizontal, vertical, disable_animation)
+    scroll_viewer_managed::change_view_native(
+        presenter(scroll_viewer).as_deref(),
+        horizontal,
+        vertical,
+        zoom,
+        disable_animation,
+    )
 }
 
 /// `OnVerticalScrollBarScrolled` / `OnHorizontalScrollBarScrolled` (:1148-1205): WinUI ignores
@@ -727,11 +820,11 @@ extern "C" fn on_scroll_bar_scrolled(_ctx: *mut c_void, sender: &DependencyObjec
     // Scroll bar interactions are explicit requests: arm the intent so the post-layout recompute
     // does not snap back to a stale programmatic one.
     if vertical {
-        let intent = validate_vertical_offset_intent(&scroll_viewer, target);
+        let intent = validate_vertical_offset_intent(&scroll_viewer, target, None);
         with_data(&scroll_viewer, |data| data.vertical_offset_intent = Some(intent));
         change_view_core(&scroll_viewer, None, Some(target), None, immediate, true);
     } else {
-        let intent = validate_horizontal_offset_intent(&scroll_viewer, target);
+        let intent = validate_horizontal_offset_intent(&scroll_viewer, target, None);
         with_data(&scroll_viewer, |data| data.horizontal_offset_intent = Some(intent));
         change_view_core(&scroll_viewer, Some(target), None, None, immediate, true);
     }
@@ -1090,6 +1183,18 @@ impl ScrollViewer {
         get_f64(scroll_viewer, PROP_SCROLLVIEWER_SCROLLABLEWIDTH)
     }
 
+    /// `ZoomFactor`.
+    pub fn zoom_factor(scroll_viewer: &DependencyObject) -> f32 {
+        get_f64(scroll_viewer, PROP_SCROLLVIEWER_ZOOMFACTOR) as f32
+    }
+
+    /// `ScrollViewer.ZoomToFactor(float factor)`: `ChangeView(null, null, factor, true)` (WinUI's
+    /// deprecated equivalent of `ScrollToHorizontalOffset` for the zoom factor). Non-finite and
+    /// non-positive factors are rejected with `PropertyError::InvalidValue`.
+    pub fn zoom_to_factor(scroll_viewer: &DependencyObject, factor: f32) -> Result<(), PropertyError> {
+        Self::change_view_with_animation(scroll_viewer, None, None, Some(factor), true).map(|_| ())
+    }
+
     /// The template's `ScrollContentPresenter`, once the template is applied.
     pub fn presenter(scroll_viewer: &DependencyObject) -> Option<Strong<DependencyObject>> {
         presenter(scroll_viewer)
@@ -1118,7 +1223,7 @@ impl ScrollViewer {
     ) -> Result<bool, PropertyError> {
         let finite = horizontal_offset.is_none_or(f64::is_finite)
             && vertical_offset.is_none_or(f64::is_finite)
-            && zoom_factor.is_none_or(f32::is_finite);
+            && zoom_factor.is_none_or(|factor| factor.is_finite() && factor > 0.0);
         if !finite {
             return Err(PropertyError::InvalidValue);
         }

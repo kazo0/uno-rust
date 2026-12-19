@@ -27,7 +27,11 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_ITEMSPRESENTER_FOOTER, PROP_ITEMSPRESENTER_HEADER,
-    PROP_ITEMSPRESENTER_PADDING, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
+    PROP_ITEMSPRESENTER_PADDING, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+    PROP_SCROLLVIEWER_MAXZOOMFACTOR, PROP_SCROLLVIEWER_MINZOOMFACTOR,
+    PROP_SCROLLVIEWER_EXTENTHEIGHT, PROP_SCROLLVIEWER_EXTENTWIDTH,
+    PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSNAPPOINTSTYPE,
+    PROP_SCROLLVIEWER_VIEWPORTHEIGHT, PROP_SCROLLVIEWER_VIEWPORTWIDTH, PROP_SCROLLVIEWER_ZOOMMODE,
     PROP_STACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
@@ -427,4 +431,281 @@ fn when_small_elements_horizontal_many_margins_no_items() {
     let (_root, ip, panel) = presenter_scene(true, 0.0, Some((20.0, 20.0, 59.0)), Some((20.0, 20.0, 39.0)), 29.0, &[], 496.0);
     assert_eq!(UIElement::layout_slot(&panel).expect("panel slot"), RectF { x: 138.0, y: 0.0, width: 260.0, height: 496.0 });
     assert_items_snap_points(&ip, HORIZONTAL, &[0.0, 196.0], &[138.0, 294.0], &[69.0, 245.0]);
+}
+
+// ---- Task 3: zoom rows (Given_ScrollViewer_Zoom) ----
+
+const ZOOM_DISABLED: i64 = 0;
+const ZOOM_ENABLED: i64 = 1;
+const SCROLL_BAR_AUTO: i64 = 1;
+
+fn zoom_scroll_viewer(
+    content: &Strong<DependencyObject>,
+    width: f64,
+    height: f64,
+    zoom_mode: i64,
+    min: f32,
+    max: f32,
+    auto_scroll_bars: bool,
+) -> Strong<DependencyObject> {
+    let sv = scroll_viewer(width, height, content);
+    set(&sv, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(zoom_mode));
+    set(&sv, PROP_SCROLLVIEWER_MINZOOMFACTOR, Value::F64(f64::from(min)));
+    set(&sv, PROP_SCROLLVIEWER_MAXZOOMFACTOR, Value::F64(f64::from(max)));
+    if auto_scroll_bars {
+        set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+        set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(SCROLL_BAR_AUTO));
+    }
+    sv
+}
+
+fn get_f64(element: &DependencyObject, property: u32) -> f64 {
+    match element.get_value(PropertyIndex(property)) {
+        Value::F64(value) => value,
+        other => panic!("not a double: {other:?}"),
+    }
+}
+
+fn assert_close(actual: f64, expected: f64, tolerance: f64, label: &str) {
+    assert!(
+        (actual - expected).abs() <= tolerance,
+        "{label}: expected {expected} ± {tolerance}, got {actual}"
+    );
+}
+
+/// `Given_ScrollViewer_Zoom.When_ChangeView_With_ZoomFactor`.
+#[test]
+fn when_change_view_with_zoom_factor() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    let _root = load(&sv);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 1.0, 0.01, "initial zoom");
+
+    let result = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true).expect("ChangeView");
+    assert!(result, "ChangeView should return true");
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "zoom after ChangeView");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ZoomMode_Disabled_ZoomFactor_Stays_1`.
+#[test]
+fn when_zoom_mode_disabled_zoom_factor_stays_1() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_DISABLED, 0.5, 4.0, false);
+    let _root = load(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 1.0, 0.01, "zoom stays 1 when disabled");
+}
+
+/// `Given_ScrollViewer_Zoom.When_Zoom_Respects_MinZoomFactor`.
+#[test]
+fn when_zoom_respects_min_zoom_factor() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    let _root = load(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(0.1), true);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 0.5, 0.01, "zoom clamped to MinZoomFactor");
+}
+
+/// `Given_ScrollViewer_Zoom.When_Zoom_Respects_MaxZoomFactor`.
+#[test]
+fn when_zoom_respects_max_zoom_factor() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    let _root = load(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(10.0), true);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 4.0, 0.01, "zoom clamped to MaxZoomFactor");
+}
+
+/// `Given_ScrollViewer_Zoom.When_Zoom_ScrollableExtent_Increases`.
+#[test]
+fn when_zoom_scrollable_extent_increases() {
+    let content = border(300.0, 300.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let _root = load(&sv);
+    let initial_width = ScrollViewer::scrollable_width(&sv);
+    let initial_height = ScrollViewer::scrollable_height(&sv);
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    assert!(
+        ScrollViewer::scrollable_width(&sv) > initial_width,
+        "ScrollableWidth should increase after zoom (was {initial_width}, now {})",
+        ScrollViewer::scrollable_width(&sv)
+    );
+    assert!(
+        ScrollViewer::scrollable_height(&sv) > initial_height,
+        "ScrollableHeight should increase after zoom (was {initial_height}, now {})",
+        ScrollViewer::scrollable_height(&sv)
+    );
+}
+
+/// `Given_ScrollViewer_Zoom.When_ZoomMode_Changed_At_Runtime`.
+#[test]
+fn when_zoom_mode_changed_at_runtime() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    let root = load(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "zoom when enabled");
+
+    set(&sv, PROP_SCROLLVIEWER_ZOOMMODE, Value::Enum(ZOOM_DISABLED));
+    root.layout().expect("layout");
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 1.0, 0.01, "zoom resets to 1 when disabled");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ChangeView_With_Scroll_And_Zoom`.
+#[test]
+fn when_change_view_with_scroll_and_zoom() {
+    let content = border(1000.0, 1000.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let _root = load(&sv);
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, Some(100.0), Some(150.0), Some(2.0), true);
+    assert_close(ScrollViewer::horizontal_offset(&sv), 100.0, 1.0, "HorizontalOffset");
+    assert_close(ScrollViewer::vertical_offset(&sv), 150.0, 1.0, "VerticalOffset");
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "ZoomFactor");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ChangeView_Offset_Only_Reachable_At_Target_Zoom`.
+#[test]
+fn when_change_view_offset_only_reachable_at_target_zoom() {
+    let content = border(1000.0, 1000.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let _root = load(&sv);
+
+    let result = ScrollViewer::change_view_with_animation(&sv, Some(1500.0), Some(1500.0), Some(2.0), true)
+        .expect("ChangeView");
+    assert!(result, "ChangeView should succeed: the offset is valid at the target zoom factor");
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "ZoomFactor");
+    assert_close(ScrollViewer::horizontal_offset(&sv), 1500.0, 5.0, "HorizontalOffset not clamped against old zoom");
+    assert_close(ScrollViewer::vertical_offset(&sv), 1500.0, 5.0, "VerticalOffset not clamped against old zoom");
+}
+
+/// `Given_ScrollViewer_Zoom.When_Zoom_Visual_Scale_Applied`.
+#[test]
+fn when_zoom_visual_scale_applied() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    let root = load(&sv);
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    root.layout().expect("layout");
+    let scale = UIElement::visual(&content).scale();
+    assert_close(f64::from(scale[0]), 2.0, 0.01, "Visual Scale.X");
+    assert_close(f64::from(scale[1]), 2.0, 0.01, "Visual Scale.Y");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ZoomedOut_ScrollableExtent_Is_Zero`.
+#[test]
+fn when_zoomed_out_scrollable_extent_is_zero() {
+    let content = border(400.0, 400.0);
+    let sv = zoom_scroll_viewer(&content, 400.0, 400.0, ZOOM_ENABLED, 0.25, 4.0, true);
+    let _root = load(&sv);
+    assert_close(ScrollViewer::scrollable_width(&sv), 0.0, 1.0, "ScrollableWidth at zoom 1");
+    assert_close(ScrollViewer::scrollable_height(&sv), 0.0, 1.0, "ScrollableHeight at zoom 1");
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(0.5), true);
+    assert_close(ScrollViewer::scrollable_width(&sv), 0.0, 1.0, "ScrollableWidth zoomed out");
+    assert_close(ScrollViewer::scrollable_height(&sv), 0.0, 1.0, "ScrollableHeight zoomed out");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ZoomedIn_ScrollableExtent_Scales_With_Zoom`.
+#[test]
+fn when_zoomed_in_scrollable_extent_scales_with_zoom() {
+    let content = border(400.0, 400.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let _root = load(&sv);
+    assert_close(ScrollViewer::scrollable_width(&sv), 200.0, 5.0, "ScrollableWidth at zoom 1");
+    assert_close(ScrollViewer::scrollable_height(&sv), 200.0, 5.0, "ScrollableHeight at zoom 1");
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    assert_close(ScrollViewer::scrollable_width(&sv), 600.0, 5.0, "ScrollableWidth at zoom 2");
+    assert_close(ScrollViewer::scrollable_height(&sv), 600.0, 5.0, "ScrollableHeight at zoom 2");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ZoomedOut_ScrollOffset_Is_Clamped`.
+#[test]
+fn when_zoomed_out_scroll_offset_is_clamped() {
+    let content = border(600.0, 600.0);
+    let sv = zoom_scroll_viewer(&content, 400.0, 400.0, ZOOM_ENABLED, 0.25, 4.0, true);
+    let _root = load(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, Some(100.0), Some(100.0), None, true);
+    assert_close(ScrollViewer::horizontal_offset(&sv), 100.0, 5.0, "HorizontalOffset");
+    assert_close(ScrollViewer::vertical_offset(&sv), 100.0, 5.0, "VerticalOffset");
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(0.5), true);
+    assert_close(ScrollViewer::scrollable_width(&sv), 0.0, 1.0, "ScrollableWidth zoomed out");
+    assert_close(ScrollViewer::scrollable_height(&sv), 0.0, 1.0, "ScrollableHeight zoomed out");
+    assert_close(ScrollViewer::horizontal_offset(&sv), 0.0, 1.0, "HorizontalOffset clamped");
+    assert_close(ScrollViewer::vertical_offset(&sv), 0.0, 1.0, "VerticalOffset clamped");
+}
+
+/// `Given_ScrollViewer_Zoom.When_Zoomed_ExtentSize_Does_Not_Change`.
+#[test]
+fn when_zoomed_extent_size_does_not_change() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.25, 4.0, false);
+    let _root = load(&sv);
+    let initial_width = get_f64(&sv, PROP_SCROLLVIEWER_EXTENTWIDTH);
+    let initial_height = get_f64(&sv, PROP_SCROLLVIEWER_EXTENTHEIGHT);
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_EXTENTWIDTH), initial_width, 1.0, "ExtentWidth zoom 2");
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_EXTENTHEIGHT), initial_height, 1.0, "ExtentHeight zoom 2");
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(0.5), true);
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_EXTENTWIDTH), initial_width, 1.0, "ExtentWidth zoom 0.5");
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_EXTENTHEIGHT), initial_height, 1.0, "ExtentHeight zoom 0.5");
+}
+
+/// `Given_ScrollViewer_Zoom.When_Zoomed_ViewportSize_Does_Not_Change`.
+#[test]
+fn when_zoomed_viewport_size_does_not_change() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.25, 4.0, false);
+    let _root = load(&sv);
+    let initial_width = get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTWIDTH);
+    let initial_height = get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTHEIGHT);
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(2.0), true);
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTWIDTH), initial_width, 1.0, "ViewportWidth zoom 2");
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTHEIGHT), initial_height, 1.0, "ViewportHeight zoom 2");
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(0.5), true);
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTWIDTH), initial_width, 1.0, "ViewportWidth zoom 0.5");
+    assert_close(get_f64(&sv, PROP_SCROLLVIEWER_VIEWPORTHEIGHT), initial_height, 1.0, "ViewportHeight zoom 0.5");
+}
+
+/// `Given_ScrollViewer_Zoom.When_ScrollOffset_Exceeds_NewScrollable_After_ZoomOut`.
+#[test]
+fn when_scroll_offset_exceeds_new_scrollable_after_zoom_out() {
+    let content = border(800.0, 800.0);
+    let sv = zoom_scroll_viewer(&content, 400.0, 400.0, ZOOM_ENABLED, 0.5, 4.0, true);
+    let _root = load(&sv);
+    let _ = ScrollViewer::change_view_with_animation(&sv, Some(400.0), Some(400.0), None, true);
+    assert_close(ScrollViewer::horizontal_offset(&sv), 400.0, 5.0, "scrolled to max horizontally");
+    assert_close(ScrollViewer::vertical_offset(&sv), 400.0, 5.0, "scrolled to max vertically");
+
+    let _ = ScrollViewer::change_view_with_animation(&sv, None, None, Some(0.5), true);
+    assert_close(ScrollViewer::scrollable_width(&sv), 0.0, 1.0, "ScrollableWidth zoomed out");
+    assert_close(ScrollViewer::scrollable_height(&sv), 0.0, 1.0, "ScrollableHeight zoomed out");
+    assert_close(ScrollViewer::horizontal_offset(&sv), 0.0, 1.0, "HorizontalOffset clamped");
+    assert_close(ScrollViewer::vertical_offset(&sv), 0.0, 1.0, "VerticalOffset clamped");
+}
+
+/// `ZoomToFactor` (model method): sets the zoom factor without animation; non-finite and
+/// non-positive factors are rejected (T-07-25).
+#[test]
+fn zoom_to_factor_sets_zoom_and_rejects_invalid_factors() {
+    let content = border(500.0, 500.0);
+    let sv = zoom_scroll_viewer(&content, 200.0, 200.0, ZOOM_ENABLED, 0.5, 4.0, false);
+    let _root = load(&sv);
+
+    ScrollViewer::zoom_to_factor(&sv, 2.0).expect("ZoomToFactor");
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "ZoomToFactor");
+
+    assert!(ScrollViewer::zoom_to_factor(&sv, f32::NAN).is_err(), "NaN rejected");
+    assert!(ScrollViewer::zoom_to_factor(&sv, f32::INFINITY).is_err(), "inf rejected");
+    assert!(ScrollViewer::zoom_to_factor(&sv, 0.0).is_err(), "non-positive rejected");
+    assert!(ScrollViewer::zoom_to_factor(&sv, -2.0).is_err(), "negative rejected");
+    assert_close(f64::from(ScrollViewer::zoom_factor(&sv)), 2.0, 0.01, "zoom unchanged after rejected factors");
 }
