@@ -27,7 +27,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Styling, Templating, Animation and Binding** - Resources, styles, themes, storyboards, ControlTemplate, VisualStateManager, DataTemplate and `{Binding}` (completed 2026-12-18)
 - [x] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract (completed 2026-12-18)
 - [x] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate (completed 2026-12-19)
-- [ ] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree
+- [x] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree (completed 2026-12-19)
 - [ ] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
 - [ ] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
 - [ ] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads
@@ -407,7 +407,7 @@ Plans:
   3. A stress page with 100,000 templated items in an ItemsStackPanel and in an ItemsRepeater (StackLayout, UniformGridLayout, FlowLayout) materialises only visible containers, recycles them on scroll, and records memory and frame time for later comparison with the Phase 1 baseline.
   4. A Frame navigates forward and back between Pages with the back stack and NavigationCacheMode as upstream tests specify.
   5. The automation peer tree can be walked from the window root, exposes Scroll, Grid, Window and Text patterns where the Tier 1 controls support them, and reads `AutomationProperties.*` attached properties.
-**Plans**: 41/41 plans executed
+**Plans**: 41/41 plans complete
 **UI hint**: yes
 
 Plans:
@@ -591,7 +591,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
-| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | In Progress | - |
+| 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |

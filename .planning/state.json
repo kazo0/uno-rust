@@ -21,22 +21,22 @@
     {
       "number": "4",
       "name": "Styling, Templating, Animation and Binding",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "5",
       "name": "Input, Focus, Gestures and Popups",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "6",
       "name": "XAML Loader, Fluent Theme and Readiness Gate",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "7",
       "name": "Controls Wave 1 - Primitives, Scrolling and Items Machinery",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "8",
@@ -56,8 +56,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 4)",
-    "reason": "Phase 4 of 10 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 8 of 10 · 70% · executing"
   },
-  "updated_at": "2026-12-17T17:26:01.936Z"
+  "updated_at": "2026-12-19T17:20:05.761Z"
 }

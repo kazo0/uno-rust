@@ -19,11 +19,12 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 - ✓ Upstream tests ported with each file and per-file port tracking with a `todo!`/`#[ignore]` gate and deviations register (TOOL-01, TOOL-02) — Phase 2
 - ✓ Layout (Measure/Arrange, rounding, core panels), transforms/clips, shapes, brushes, images, composition visuals with damage, and Skia-rendered text matching Uno oracles; headless raster goldens and a live Win32 window (software + GL with a measured GPU tolerance, display-paced) driven only by the pump (LAYT-01/02/06-10, REND-01..03, APP-03, APP-04) — Phase 3
 - ✓ Runtime XAML pipeline: parser front end, markup extensions, conditional XAML, runtime loader with the full type registry, positioned diagnostics, deferred instantiation (`x:Load`, `ElementStub`), `Application`/`Window` lifecycle, the `Uno.UWP`/`Uno.WinRT` subset, the Fluent control theme consumed as XAML data (vendored 114-file corpus) and the C ABI readiness gate (XAML-01..04, XAML-07, RES-06, RES-07, TMPL-06, APP-01, APP-05, ABI-02, ABI-04) — Phase 6 (SC2 scope narrowed to the landed corpus by owner override; every corpus unknown is attributed in `tracking/xaml-unknowns-baseline.txt`)
+- ✓ Tier 1 controls and items machinery: ContentControl/ContentPresenter/UserControl/Page/Frame, Border, TextBlock, Image, shapes, Panel family, Popup, ToolTip, icon controls, Viewbox; ScrollViewer, ScrollBar, Thumb, RepeatButton and the managed scroll family (ScrollPresenter recorded as not ported); ItemsStackPanel, ItemsWrapGrid, VirtualizingStackPanel, ItemContainerGenerator; ItemsRepeater with StackLayout/UniformGridLayout/FlowLayout/LinedFlowLayout, ElementFactory and RecyclePool; the automation peer tree with control patterns; Frame/Page navigation with back stack and NavigationCacheMode; a 100k-item stress page with a recorded baseline (CTRL-01, CTRL-04, LAYT-03, LAYT-04, LAYT-05, A11Y-01, APP-02) — Phase 7 (SC1 ToolTip states exception accepted by owner override, `tracking/deviations/07-09-sc1-tooltip-override.md`)
 
 ### Active
 
 - [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; layout shipped in Phase 3; styling and resources shipped in Phases 4 and 6.)
-- [ ] Controls ported from WinUI's C++ sources, one upstream file to one Rust file, with the upstream unit tests ported alongside.
+- [ ] Controls ported from WinUI's C++ sources, one upstream file to one Rust file, with the upstream unit tests ported alongside. (Tier 1 controls and the items/scroll machinery shipped in Phase 7; Tier 2 controls, NavigationView and TabView remain — Phase 8.)
 - [ ] A control catalog app runs on Skia Desktop using the ported WinUI theme.
 - [ ] The same core builds and runs on WebAssembly (Emscripten), driven by the Rust host.
 - [ ] The core exposes a stable, language-neutral C ABI with an API model (stable IDs, fingerprint, generated bindings) used by both front ends. (Handles, IDs, model and bindings shipped in Phase 2; subclassable bases, host metadata provider and the pump-driven host contract remain — ABI-02, ABI-04, ABI-05.)
@@ -99,6 +100,9 @@ Key facts that shape the work:
 | Windows size budget raised to the measured size (`max_bytes = 4290048`) after attributing growth to toolset (0) and Phase 6 code (27,648) | Measure first, then raise; no trimming in the gap plan | ✓ Decided — Phase 6, G-06-03 |
 | `xaml-strict` stays on four checked-in unresolved fixtures; materializing the Fluent merged dictionary's lazy entries (~1,900 findings) is not scheduled | Owner accepted the current gate 2026-12-19 | ✓ Accepted — Phase 6, WR-08 |
 | Attribute-value prefixes resolve against the first document-wide xmlns; node-model refactor not scheduled | Known limitation accepted by owner 2026-12-19 | ✓ Accepted — Phase 6, WR-05 |
+| ToolTip's contract lists no visual states until the XAML loader accepts `*ThemeAnimation` as a Storyboard child; SC1 exception accepted for ToolTip only | Loader defect is real and stays open; no later phase owns it, owner accepted the exception 2026-12-19 | ✓ Accepted — Phase 7, `tracking/deviations/07-09-sc1-tooltip-override.md` |
+| Unported repeater focus pinning (6 rows) and `FrameworkElement.DataContextChanged` (1 row) are tracked `awaiting:phase8` rather than `n/a` | `n/a` hid real missing WinUI behaviour from port-status; owner decided 2026-12-19 | ✓ Decided — Phase 7, 07-UAT test 3 |
+| The Win32 stress page example draws the page on a white backdrop and redraws continuously; the measured headless page is unchanged | Rows are black text with no background on a black clear; the example is a visual check only | ✓ Decided — Phase 7, commit 060727b |
 
 ## Evolution
 
@@ -118,4 +122,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-19 after Phase 6*
+*Last updated: 2026-12-19 after Phase 7*
