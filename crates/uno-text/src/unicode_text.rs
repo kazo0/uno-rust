@@ -359,6 +359,142 @@ impl UnicodeText {
         })
     }
 
+    /// Each laid-out line's box in layout coordinates: `x` is the line's alignment offset, `y`
+    /// its top (`GetLineContentTop`), `width` the line width and `height` its stacked height.
+    pub fn line_bounds(&self) -> Vec<uno_gfx::RectF> {
+        let Some(layout) = &self.layout else {
+            return Vec::new();
+        };
+        layout
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(index, line)| uno_gfx::RectF {
+                x: self.alignment_offset_for_line(layout, Some(index)),
+                y: layout.line_tops[index],
+                width: line.width,
+                height: line.line_height,
+            })
+            .collect()
+    }
+
+    /// `UnicodeText.GetIndexAt(p, ignoreEndingNewLine: true, extendedSelection: true)`
+    /// (UnicodeText.cs:2405-2502): the caret index (UTF-16 units) nearest to `point` in layout
+    /// coordinates. A point outside the text snaps to the nearest line edge. Lines take the
+    /// paragraph direction (`IsLineRightToLeft`).
+    pub fn index_at(&self, point: PointF) -> usize {
+        let Some(layout) = &self.layout else {
+            return 0;
+        };
+        if layout.text_len == 0 || layout.lines.is_empty() {
+            return 0;
+        }
+        let text = self.text_units();
+        let crlf = |line: &Line| hard_line_break_length_ending_at(&text, line.end);
+        let rtl = layout.rtl;
+        let last = layout.lines.len() - 1;
+        let content_bottom = layout.line_tops[last] + layout.lines[last].line_height;
+        if point.y >= content_bottom {
+            let line = &layout.lines[last];
+            let offset = self.alignment_offset_for_line(layout, Some(last));
+            if (rtl && point.x > offset + line.width) || (!rtl && point.x < offset) {
+                // Bottom-left (bottom-right in RTL) corner: WinUI goes to the beginning.
+                return 0;
+            }
+            return layout.text_len - crlf(line);
+        }
+        let line_index = if point.y < 0.0 {
+            0
+        } else {
+            layout
+                .lines
+                .iter()
+                .enumerate()
+                .position(|(index, line)| point.y < layout.line_tops[index] + line.line_height)
+                .unwrap_or(last)
+        };
+        let line = &layout.lines[line_index];
+        let offset = self.alignment_offset_for_line(layout, Some(line_index));
+        if point.x < offset {
+            return if rtl { line.end - crlf(line) } else { line.start };
+        }
+        if point.x >= offset + line.width {
+            return if rtl { line.start } else { line.end - crlf(line) };
+        }
+        let visual = &layout.line_visuals[line_index];
+        let x = point.x - offset;
+        let Some(position) = visual
+            .prefix_widths
+            .iter()
+            .position(|&right| right >= x)
+            .or_else(|| visual.prefix_widths.len().checked_sub(1))
+        else {
+            return line.start;
+        };
+        let cluster = &layout.clusters[visual.clusters[position]];
+        let right = visual.prefix_widths[position];
+        let left = right - cluster.width;
+        let closer_to_left = x - left < right - x;
+        let index = if cluster.rtl == closer_to_left {
+            cluster.end
+        } else {
+            cluster.start
+        };
+        if line.end == index {
+            index - crlf(line)
+        } else {
+            index
+        }
+    }
+
+    /// `ITextView::TextRangeToTextBounds` over the layout: one box per line that `[start, end)`
+    /// (UTF-16 units) covers, spanning the covered clusters in layout coordinates. A degenerate
+    /// range has no bounds.
+    // ponytail: one box per line (the union of its covered clusters); split per bidi run if a
+    // client needs disjoint RTL/LTR pieces.
+    pub fn range_bounds(&self, start: usize, end: usize) -> Vec<uno_gfx::RectF> {
+        let Some(layout) = &self.layout else {
+            return Vec::new();
+        };
+        let mut bounds = Vec::new();
+        if start >= end {
+            return bounds;
+        }
+        for (line_index, line) in layout.lines.iter().enumerate() {
+            if line.end <= start || line.start >= end {
+                continue;
+            }
+            let offset = self.alignment_offset_for_line(layout, Some(line_index));
+            let visual = &layout.line_visuals[line_index];
+            let mut covered: Option<(f32, f32)> = None;
+            let mut left = 0.0f32;
+            for (position, &cluster_index) in visual.clusters.iter().enumerate() {
+                let cluster = &layout.clusters[cluster_index];
+                let right = visual.prefix_widths[position];
+                if cluster.start < end && cluster.end > start {
+                    covered = Some(covered.map_or((left, right), |(l, r)| (l.min(left), r.max(right))));
+                }
+                left = right;
+            }
+            if let Some((l, r)) = covered {
+                bounds.push(uno_gfx::RectF {
+                    x: offset + l,
+                    y: layout.line_tops[line_index],
+                    width: r - l,
+                    height: line.line_height,
+                });
+            }
+        }
+        bounds
+    }
+
+    fn text_units(&self) -> Vec<u16> {
+        self.runs
+            .iter()
+            .flat_map(|(units, _, _)| units.iter().copied())
+            .collect()
+    }
+
     /// Draws the last layout's glyph runs into `session`, offset by `origin`.
     ///
     /// Underline/strikethrough decorations are filled rects at the font's decoration metrics,

@@ -18,6 +18,10 @@
 //! from the measured size (`TextBlock.cs:1868-1917`); `record` translates by the padding and
 //! replays the layout's glyph runs (`TextBlock.cs:1966-2000`). The font collection is the one
 //! installed on the UI thread (D-09); no font file is opened here (D-18).
+//!
+//! `OnCreateAutomationPeer` returns a `TextBlockAutomationPeer` whose Text pattern is a
+//! `TextAdapter` handing out `TextRangeAdapter` ranges over the flattened inline text
+//! (`text_block_automation_peer`, `text_adapter`, `text_range_adapter`).
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -37,7 +41,8 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_LINEHEIGHT, PROP_TEXTBLOCK_LINESTACKINGSTRATEGY, PROP_TEXTBLOCK_MAXLINES,
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
     PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTHIGHLIGHTERS,
-    PROP_TEXTBLOCK_ISTEXTTRIMMED, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_ISTEXTTRIMMED,
+    PROP_TEXTBLOCK_SELECTEDTEXT, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
     PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_RUN_FLOWDIRECTION,
     PROP_TEXTELEMENT_CHARACTERSPACING,
     PROP_TEXTELEMENT_FONTFAMILY,
@@ -63,6 +68,10 @@ use crate::run::Run;
 use crate::span::Span;
 use crate::ui_element::{UIElement, use_layout_rounding};
 
+pub mod text_adapter;
+mod text_block_automation_peer;
+pub mod text_range_adapter;
+
 pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_TEXTBLOCK),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
@@ -73,6 +82,7 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     arrange_override: Some(text_block_arrange),
     record: Some(text_block_record),
     hit_test_local: Some(text_block_hit_test_local),
+    on_create_automation_peer: Some(text_block_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
@@ -115,6 +125,12 @@ struct TextBlockData {
     /// `TextBlock.CustomTextLayout` is set (Uno's internal `ICustomTextLayout`): the block's
     /// parsed text is not a `UnicodeText`, so its shaping cannot be reused.
     custom_text_layout: bool,
+    /// The text selection as UTF-16 offsets (`TextSelectionManager`'s anchor and moving end),
+    /// meaningful while `IsTextSelectionEnabled` is set.
+    selection: (usize, usize),
+    /// The Text pattern provider the peer created (`TextBlockAutomationPeer::m_tpTextPattern`),
+    /// kept here because the peer's own state slot is `AutomationPeerData`.
+    text_adapter: Option<Strong<DependencyObject>>,
 }
 
 /// Sets or clears `TextBlock.CustomTextLayout` (`TextBlock.CustomLayout.cs`). A custom
@@ -533,6 +549,37 @@ fn inlines_text(block: &DependencyObject) -> String {
         }
     }
     text
+}
+
+/// The text container the Text pattern ranges index: the flattened inline text in UTF-16 units.
+fn automation_text(block: &DependencyObject) -> Vec<u16> {
+    inlines_text(block).encode_utf16().collect()
+}
+
+/// `CTextBlock::GetSelectionManager` is non-null while `IsTextSelectionEnabled` is set.
+fn is_text_selection_enabled(block: &DependencyObject) -> bool {
+    bool_value(block, PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, false)
+}
+
+/// `CTextBlock::GetSelectionStart`/`GetSelectionEnd`, clamped to a text of `len` units.
+fn selection(block: &DependencyObject, len: usize) -> (usize, usize) {
+    let (start, end) = block
+        .class_data::<TextBlockData, _>(|data| data.selection)
+        .unwrap_or_default();
+    (start.min(len), end.min(len))
+}
+
+/// `CTextBlock::Select(start, end)` (TextBlock.cpp): stores the selection and publishes
+/// `SelectedText`. Pointer-driven selection (`TextSelectionManager`) is not ported.
+fn select(block: &DependencyObject, start: usize, end: usize) {
+    block.class_data_mut::<TextBlockData, _>(|data| data.selection = (start, end));
+    let text = automation_text(block);
+    let (start, end) = selection(block, text.len());
+    let selected = String::from_utf16_lossy(&text[start.min(end)..end.max(start)]);
+    let _ = block.set_value_internal(
+        PropertyIndex(PROP_TEXTBLOCK_SELECTEDTEXT),
+        Value::Str(Rc::from(selected)),
+    );
 }
 
 fn push_inlines_reversed(collection: &DependencyObject, stack: &mut Vec<Strong<DependencyObject>>) {
