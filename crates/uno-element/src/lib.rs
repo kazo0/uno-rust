@@ -76,6 +76,7 @@ pub mod matrix_transform;
 pub mod menu_flyout;
 pub mod namescope;
 pub mod observable_vector;
+pub mod page;
 pub mod panel;
 pub mod path_figure;
 pub mod path_geometry;
@@ -94,6 +95,7 @@ pub mod run;
 #[cfg(feature = "sample-edit")]
 pub mod sample_edit;
 pub mod scroll_content_presenter;
+pub mod selector;
 pub mod shapes;
 pub mod simple_transitions;
 pub mod span;
@@ -134,7 +136,9 @@ pub mod xy_focus;
 pub use access_keys::{
     AccessKeyDisplayDismissedEventArgs, AccessKeyDisplayRequestedEventArgs, AccessKeyInvokedEventArgs,
 };
-pub use activation::{ActivationError, VTABLES, activate, activate_type};
+pub use activation::{
+    ActivationError, VTABLES, activate, activate_type, find_vtable, register_foreign_vtable,
+};
 pub use border::Border;
 pub use brush_paint::{
     ImagePaint, Paint, owner_link_count, paint_for, register_brush_owner, unregister_brush_owner,

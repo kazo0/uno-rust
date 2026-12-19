@@ -7,11 +7,13 @@
 
 mod composition_exports;
 mod exports;
+mod foreign_class;
 mod handles;
 mod host_contract;
 mod status;
 
 pub use composition_exports::*;
 pub use exports::*;
+pub use foreign_class::*;
 pub use host_contract::*;
 pub use status::*;

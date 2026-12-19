@@ -36,8 +36,9 @@ fn main() -> ExitCode {
         Some("corpus-unknowns") => corpus_unknowns::run(&args[1..], &workspace_root()),
         Some("capi-header-check") => capi::header_check(&workspace_root()),
         Some("capi-harness") => capi::harness(&workspace_root()),
+        Some("capi-readiness-gate") => capi::readiness_gate(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-strict | corpus-unknowns [--check] | capi-header-check | capi-harness"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-strict | corpus-unknowns [--check] | capi-header-check | capi-harness | capi-readiness-gate"
                 .into(),
         ),
     };

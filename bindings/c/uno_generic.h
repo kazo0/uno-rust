@@ -10,6 +10,79 @@
 #include <stdbool.h>
 
 /**
+ * `measure_override(ctx, handle, available_width, available_height, out_width, out_height)`:
+ * `FrameworkElement.MeasureOverride`; write the desired size. Replaces the base override.
+ */
+#define UNO_SLOT_MEASURE_OVERRIDE 1
+
+/**
+ * `arrange_override(ctx, handle, x, y, width, height, out_width, out_height)`:
+ * `FrameworkElement.ArrangeOverride`; write the final size. Replaces the base override.
+ */
+#define UNO_SLOT_ARRANGE_OVERRIDE 2
+
+/**
+ * `on_apply_template(ctx, handle)`: `Control.OnApplyTemplate`, after the base class's.
+ */
+#define UNO_SLOT_ON_APPLY_TEMPLATE 3
+
+/**
+ * `on_property_changed(ctx, handle, prop_id)`: after the base class's property-changed work.
+ */
+#define UNO_SLOT_ON_PROPERTY_CHANGED 4
+
+/**
+ * `validate_set(ctx, handle, prop_id) -> int32_t`: after the base class's validation; a
+ * non-zero return refuses the write.
+ */
+#define UNO_SLOT_VALIDATE_SET 5
+
+/**
+ * `for_each_child(ctx, handle, visit, visit_ctx)`: call `visit(visit_ctx, child_handle)` for
+ * each tree child, in order. Replaces the base enumeration.
+ */
+#define UNO_SLOT_FOR_EACH_CHILD 6
+
+/**
+ * `on_enter_tree(ctx, handle)`: the element entered the live tree, after the base class's work.
+ */
+#define UNO_SLOT_ON_ENTER_TREE 7
+
+/**
+ * `go_to_state_core(ctx, vsm, control, template_root, name_ptr, name_len, group, state,
+ * use_transitions) -> bool`: `VisualStateManager.GoToStateCore` (0 for a missing group/state).
+ */
+#define UNO_SLOT_GO_TO_STATE_CORE 8
+
+/**
+ * `go_to_element_state_core(ctx, template_root, control, name_ptr, name_len, use_transitions)
+ * -> bool`: `FrameworkElement.GoToElementStateCore`.
+ */
+#define UNO_SLOT_GO_TO_ELEMENT_STATE_CORE 9
+
+/**
+ * `on_created(ctx, handle)`: once per instance, after the base class's construction hook.
+ */
+#define UNO_SLOT_ON_CREATED 10
+
+/**
+ * `on_launched(ctx, handle, args_ptr, args_len, kind)`: `Application.OnLaunched`.
+ */
+#define UNO_SLOT_ON_LAUNCHED 11
+
+/**
+ * `unhandled_exception(ctx, handle, message_ptr, message_len) -> bool`:
+ * `Application.UnhandledException`; return true to mark it handled.
+ */
+#define UNO_SLOT_UNHANDLED_EXCEPTION 12
+
+/**
+ * `hit_test_local(ctx, handle, x, y) -> bool`: `UIElement.HitTestLocalInternal` in local
+ * coordinates. Replaces the base hit test.
+ */
+#define UNO_SLOT_HIT_TEST_LOCAL 13
+
+/**
  * `InputKind::PointerEnter` wire discriminant.
  */
 #define UNO_INPUT_POINTER_ENTER 1
@@ -844,6 +917,36 @@ int32_t uno_subscribe_property_changed(uint64_t handle,
  * Removes a property-change subscription registered with `uno_subscribe_property_changed`.
  */
 int32_t uno_unsubscribe(uint64_t handle, uint64_t token);
+
+/**
+ * Registers a foreign class `name` derived from `base_type_id` (ABI-02) and writes its type ID
+ * (at or above `UNO_DYNAMIC_BASE`). The base must have a class vtable (any of the ABI-02 bases
+ * `Control`, `ContentControl`, `Panel`, `FrameworkElement`, `UserControl`, `Page`,
+ * `ItemsControl`, `Selector`, `DependencyObject`, or `Application`; an abstract base such as
+ * `Selector` is allowed). A name already used by a static or registered type is refused
+ * (`UNO_ERR_INVALID_ARGUMENT`). Fill its slots with `uno_class_set_callback`, then create
+ * instances with `uno_create`. Foreign classes live for the rest of the process.
+ *
+ * # Safety
+ * `name_ptr` must be valid for reads of `name_len` bytes, and `out_type_id` must be valid for
+ * one `u32` write.
+ */
+int32_t uno_register_class(uint32_t base_type_id,
+                           const uint8_t *name_ptr,
+                           size_t name_len,
+                           uint32_t *out_type_id);
+
+/**
+ * Fills slot `slot_id` (`UNO_SLOT_*`) of the foreign class `type_id` with `callback`, called
+ * with `ctx` as its first argument. `callback` must have the signature the slot's constant
+ * documents, cast to `void (*)(void)`. Set callbacks before creating instances: an instance
+ * keeps the slots its class had when it was created. `ctx` must stay valid for the rest of the
+ * process.
+ */
+int32_t uno_class_set_callback(uint32_t type_id,
+                               uint32_t slot_id,
+                               void (*callback)(void),
+                               void *ctx);
 
 /**
  * Installs the calling thread's host services table; a null pointer clears it.

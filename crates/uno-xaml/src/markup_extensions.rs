@@ -313,9 +313,6 @@ pub fn type_name_index(value: &Value) -> Option<TypeIndex> {
     }
 }
 
-/// The host's activation hook for its own types: `None` falls back to `activate_type`.
-pub type ActivateHostTypeFn = fn(TypeIndex) -> Option<Strong<DependencyObject>>;
-
 /// What a markup extension is applied to.
 pub struct MarkupContext<'a> {
     /// The object whose property receives the value.
@@ -335,11 +332,6 @@ pub struct MarkupContext<'a> {
     pub target_type: Option<TypeIndex>,
     /// `(prefix, uri)` declarations in scope (an empty prefix is the default namespace).
     pub namespaces: &'a [(String, String)],
-    /// The host's activation hook for its own types (a Rust or foreign `MarkupExtension`
-    /// subclass with its own vtable), tried before `uno_element::activate_type`.
-    // ponytail: per-context fn pointer until ABI-04 adds the foreign-vtable hook to
-    // `activation::find_vtable`; then this field can go.
-    pub activate_host_type: Option<ActivateHostTypeFn>,
 }
 
 impl<'a> MarkupContext<'a> {
@@ -354,7 +346,6 @@ impl<'a> MarkupContext<'a> {
             template: None,
             target_type: None,
             namespaces: &[],
-            activate_host_type: None,
         }
     }
 
@@ -783,11 +774,10 @@ fn custom_extension(
     if !metadata_api::is_assignable_from(TypeIndex(TYPE_MARKUPEXTENSION), ty) {
         return Err(MarkupExtensionError::NotAMarkupExtension(name.clone()));
     }
-    // A subclass with no activatable vtable has no reachable `provide_value` slot either.
-    let (extension, provide_value) = ctx
-        .activate_host_type
-        .and_then(|activate| activate(ty))
-        .or_else(|| uno_element::activate_type(ty).ok())
+    // A subclass with no activatable vtable has no reachable `provide_value` slot either. A host
+    // subclass (Rust or foreign) registers its vtable with `register_foreign_vtable` (ABI-04).
+    let (extension, provide_value) = uno_element::activate_type(ty)
+        .ok()
         .and_then(|extension| {
             let slot = extension.class().find_provide_value()?;
             Some((extension, slot))

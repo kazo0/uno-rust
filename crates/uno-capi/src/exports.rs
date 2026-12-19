@@ -36,12 +36,13 @@ use uno_types::{
     Rect, RepeatBehavior, Size, Thickness,
 };
 
+use crate::foreign_class;
 use crate::handles::{self, HandleEntry, HandleObject, ThreadState};
 use crate::status::{
     UNO_ERR_BUFFER_TOO_SMALL, UNO_ERR_INVALID_ARGUMENT, UNO_ERR_NOT_INITIALIZED,
     UNO_ERR_NULL_POINTER, UNO_ERR_PANIC, UNO_ERR_TYPE_MISMATCH, UNO_ERR_UNKNOWN_PROPERTY,
     UNO_ERR_UNKNOWN_TYPE, UNO_ERR_WRONG_THREAD, UNO_OK, fail, map_activation_error,
-    map_property_error,
+    map_meta_error, map_property_error,
 };
 
 thread_local! {
@@ -1094,6 +1095,77 @@ pub extern "C" fn uno_unsubscribe(handle: u64, token: u64) -> i32 {
                 release(ctx);
             }
             Ok(())
+        };
+        finish(run())
+    })
+}
+
+/// Registers a foreign class `name` derived from `base_type_id` (ABI-02) and writes its type ID
+/// (at or above `UNO_DYNAMIC_BASE`). The base must have a class vtable (any of the ABI-02 bases
+/// `Control`, `ContentControl`, `Panel`, `FrameworkElement`, `UserControl`, `Page`,
+/// `ItemsControl`, `Selector`, `DependencyObject`, or `Application`; an abstract base such as
+/// `Selector` is allowed). A name already used by a static or registered type is refused
+/// (`UNO_ERR_INVALID_ARGUMENT`). Fill its slots with `uno_class_set_callback`, then create
+/// instances with `uno_create`. Foreign classes live for the rest of the process.
+///
+/// # Safety
+/// `name_ptr` must be valid for reads of `name_len` bytes, and `out_type_id` must be valid for
+/// one `u32` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_register_class(
+    base_type_id: u32,
+    name_ptr: *const u8,
+    name_len: usize,
+    out_type_id: *mut u32,
+) -> i32 {
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            if out_type_id.is_null() {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null out_type_id"));
+            }
+            let name = read_utf8(name_ptr, name_len)?;
+            if name.is_empty() {
+                return Err(fail(UNO_ERR_INVALID_ARGUMENT, "empty class name"));
+            }
+            let base_type = TypeIndex(base_type_id);
+            if type_info(base_type).is_none() {
+                return Err(fail(UNO_ERR_UNKNOWN_TYPE, "unknown base type id"));
+            }
+            let base = uno_element::find_vtable(base_type).ok_or_else(|| {
+                fail(UNO_ERR_INVALID_ARGUMENT, "base type has no class implementation")
+            })?;
+            let type_index = uno_meta::dynamic_metadata::register_type(&name, base_type)
+                .map_err(map_meta_error)?;
+            foreign_class::register(type_index, base);
+            // SAFETY: non-null checked above; the caller guarantees the pointer is valid for
+            // one u32 write.
+            unsafe { *out_type_id = type_index.0 };
+            Ok(())
+        };
+        finish(run())
+    })
+}
+
+/// Fills slot `slot_id` (`UNO_SLOT_*`) of the foreign class `type_id` with `callback`, called
+/// with `ctx` as its first argument. `callback` must have the signature the slot's constant
+/// documents, cast to `void (*)(void)`. Set callbacks before creating instances: an instance
+/// keeps the slots its class had when it was created. `ctx` must stay valid for the rest of the
+/// process.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_class_set_callback(
+    type_id: u32,
+    slot_id: u32,
+    callback: Option<unsafe extern "C" fn()>,
+    ctx: *mut c_void,
+) -> i32 {
+    guard(|| {
+        let run = || -> Result<(), i32> {
+            require_ui_thread()?;
+            let Some(callback) = callback else {
+                return Err(fail(UNO_ERR_NULL_POINTER, "null callback"));
+            };
+            foreign_class::set_callback(TypeIndex(type_id), slot_id, callback, ctx)
         };
         finish(run())
     })

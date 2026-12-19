@@ -8,15 +8,22 @@
 //! constructs the object from a static vtable slice sorted by `TypeIndex` (binary search, no
 //! per-type registration at startup, PROJECT.md binary-size rule). Types flagged abstract or
 //! static, and types with no vtable in this phase, return [`ActivationError::NotActivatable`].
-//! A runtime-registered dynamic type (`TypeIndex >= DYNAMIC_BASE`) walks its base chain to the
-//! first static type with a vtable and creates through that vtable with its own `TypeIndex`.
+//! A runtime-registered dynamic type (`TypeIndex >= DYNAMIC_BASE`) with a host vtable registered
+//! through [`register_foreign_vtable`] (ABI-02/04: a foreign class over the C ABI, or a Rust host
+//! subclass) is created with that vtable, so its own slots run; one without walks its base chain
+//! to the first static type with a vtable and creates through that vtable with its own
+//! `TypeIndex`.
 
+use std::cell::RefCell;
 use std::fmt;
 
 use uno_base::Strong;
 use uno_meta::dynamic_metadata::DYNAMIC_BASE;
 use uno_meta::metadata_api::{TypeIndex, bases, type_by_name, type_info};
-use uno_meta::tables::{TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC};
+use uno_meta::tables::{
+    TYPE_APPLICATION, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC,
+    TYPE_ITEMSCONTROL, TYPE_PAGE, TYPE_PANEL, TYPE_SELECTOR, TYPE_USERCONTROL,
+};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush};
 
 use crate::border::Border;
@@ -132,6 +139,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Grid::class_vtable(),                       // 6
     Image::class_vtable(),                      // 7
     ItemsControl::class_vtable(),               // 8
+    crate::page::Page::class_vtable(),          // 9 TYPE_PAGE
     Panel::class_vtable(),                      // 10
     crate::button::ButtonBase::class_vtable(),  // 11 TYPE_BUTTONBASE
     StackPanel::class_vtable(),                 // 12
@@ -157,6 +165,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     MenuFlyout::class_vtable(),                 // 343 TYPE_MENUFLYOUT
     FlyoutShowOptions::class_vtable(),          // 375 TYPE_FLYOUTSHOWOPTIONS
     crate::popup::Popup::class_vtable(),        // 392
+    crate::selector::Selector::class_vtable(),  // 401 TYPE_SELECTOR
     ToolTipTemplateSettings::class_vtable(),    // 411
     RelativePanel::class_vtable(),              // 414
     RowDefinition::class_vtable(),              // 422
@@ -266,11 +275,39 @@ fn search_vtables(
         .map(|index| tables[index])
 }
 
-fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
+thread_local! {
+    /// Host class vtables registered at run time ([`register_foreign_vtable`]), append-only:
+    /// a later registration for the same type wins. Foreign classes are process-lifetime.
+    static FOREIGN_VTABLES: RefCell<Vec<&'static ClassVTable>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Registers a host class vtable for a runtime-registered type (ABI-02, ABI-04): `vtable.type_index`
+/// is the dynamic type and `vtable.base` its base class's vtable. Activation of that type then
+/// creates the object with `vtable`, so the host's slots (measure, arrange, OnApplyTemplate,
+/// OnLaunched, ProvideValue, ...) run. A later registration for the same type replaces the
+/// earlier one for objects created afterwards.
+pub fn register_foreign_vtable(vtable: &'static ClassVTable) {
+    FOREIGN_VTABLES.with(|list| list.borrow_mut().push(vtable));
+}
+
+fn find_foreign_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
+    FOREIGN_VTABLES.with(|list| {
+        list.borrow()
+            .iter()
+            .rev()
+            .find(|vtable| vtable.type_index == type_index)
+            .copied()
+    })
+}
+
+/// The class vtable for `type_index`: a static one, or a host vtable registered with
+/// [`register_foreign_vtable`].
+pub fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
     search_vtables(VTABLES, type_index)
         .or_else(|| search_vtables(uno_styling::vtables(), type_index))
         .or_else(|| search_vtables(uno_anim::vtables(), type_index))
         .or_else(|| search_vtables(uno_binding::vtables(), type_index))
+        .or_else(|| find_foreign_vtable(type_index))
 }
 
 fn create_with(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<DependencyObject> {
@@ -280,6 +317,31 @@ fn create_with(type_index: TypeIndex, vtable: &'static ClassVTable) -> Strong<De
     }
 }
 
+/// Creates an instance of a host class whose vtable is `vtable`. A static class's `create` hook
+/// allocates with its own vtable, so the object is allocated here by the shape of the nearest
+/// static base: a base without a `create` hook is a plain `DependencyObject`; the ABI-02 bases
+/// (and `Application`) have a `_with(type, vtable)` allocator. Any other base needs class data
+/// this function cannot supply and is not activatable.
+fn create_foreign(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+) -> Result<Strong<DependencyObject>, ActivationError> {
+    let base = std::iter::successors(Some(vtable), |class| class.base)
+        .find(|class| class.type_index.0 < DYNAMIC_BASE);
+    let Some(base) = base.filter(|base| base.create.is_some()) else {
+        return Ok(DependencyObject::with_type(type_index, vtable));
+    };
+    let object = match base.type_index.0 {
+        TYPE_CONTROL | TYPE_CONTENTCONTROL => crate::control::create_control_with(type_index, vtable),
+        TYPE_USERCONTROL | TYPE_PAGE => crate::page::create_page_with(type_index, vtable),
+        TYPE_PANEL => crate::panel::create_panel_object(type_index, vtable),
+        TYPE_ITEMSCONTROL | TYPE_SELECTOR => ItemsControl::create_derived(type_index, vtable),
+        TYPE_APPLICATION => uno_styling::application::Application::create_subclass(vtable),
+        _ => return Err(ActivationError::NotActivatable),
+    };
+    Ok(object)
+}
+
 /// Creates an object for a resolved type index (OBJM-01). Never panics.
 pub fn activate_type(type_index: TypeIndex) -> Result<Strong<DependencyObject>, ActivationError> {
     let info = type_info(type_index).ok_or(ActivationError::UnknownType)?;
@@ -287,10 +349,18 @@ pub fn activate_type(type_index: TypeIndex) -> Result<Strong<DependencyObject>, 
         return Err(ActivationError::NotActivatable);
     }
     if type_index.0 >= DYNAMIC_BASE {
+        // A host class registered its own vtable: create with it.
+        if let Some(vtable) = find_foreign_vtable(type_index) {
+            return create_foreign(type_index, vtable);
+        }
         // A dynamic type has no vtable of its own: walk bases to the first static type with
         // one and create with the dynamic type's own TypeIndex.
         for base in bases(type_index) {
             if let Some(vtable) = find_vtable(base) {
+                if base.0 >= DYNAMIC_BASE {
+                    // The nearest vtable is a host class's: allocate by its static base's shape.
+                    return create_foreign(type_index, vtable);
+                }
                 return Ok(create_with(type_index, vtable));
             }
         }

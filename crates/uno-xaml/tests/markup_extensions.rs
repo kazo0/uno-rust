@@ -16,7 +16,7 @@ use uno_element::{
     TemplateFactory,
 };
 use uno_meta::dynamic_metadata::{register_property, register_type};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_info};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_CONTROL_BACKGROUND, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_FRAMEWORKELEMENT_NAME, PROP_FRAMEWORKELEMENT_TAG, PROP_SETTER_VALUE,
@@ -495,23 +495,16 @@ fn upper_provide_value(
     Ok(Some(str_value(&format!("{}{suffix}", argument.to_uppercase()))))
 }
 
-static UPPER_EXTENSION_VTABLE: ClassVTable = ClassVTable {
-    type_index: TypeIndex(TYPE_MARKUPEXTENSION),
-    provide_value: Some(upper_provide_value),
-    ..ClassVTable::EMPTY
-};
-
-/// The host's activation hook: test types ending in `UpperExtension` get the test vtable.
-fn activate_test_type(type_index: TypeIndex) -> Option<Strong<DependencyObject>> {
-    let info = type_info(type_index)?;
-    info.name()
-        .ends_with("UpperExtension")
-        .then(|| DependencyObject::with_type(type_index, &UPPER_EXTENSION_VTABLE))
-}
-
+/// Registers a host `MarkupExtension` subclass with its own vtable (ABI-04: the foreign-vtable
+/// hook in `activation::find_vtable`), as a projection would for its own type.
 fn register_upper_extension(name: &str) {
     let ty = register_type(name, TypeIndex(TYPE_MARKUPEXTENSION)).expect("type");
     register_property(ty, "Suffix", VALUE_KIND_STRING, 0, 0).expect("Suffix");
+    uno_element::register_foreign_vtable(Box::leak(Box::new(ClassVTable {
+        type_index: ty,
+        provide_value: Some(upper_provide_value),
+        ..ClassVTable::EMPTY
+    })));
 }
 
 #[test]
@@ -526,7 +519,6 @@ fn custom_extension_receives_the_service_provider_and_arguments() {
     let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
     ctx.root = Some(root.clone());
     ctx.namespaces = &namespaces;
-    ctx.activate_host_type = Some(activate_test_type);
     apply_markup_extension(&parse("{local:Upper hello, Suffix=!}"), &mut ctx).expect("applies");
     assert_eq!(target.get_value(tag()), str_value("HELLO!"));
 
@@ -548,7 +540,6 @@ fn custom_extension_in_the_default_namespace_resolves_by_bare_name() {
     register_upper_extension("Microsoft.UI.Xaml.Markup.BareUpperExtension");
     let target = Border::create();
     let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
-    ctx.activate_host_type = Some(activate_test_type);
     apply_markup_extension(&parse("{BareUpper x}"), &mut ctx).expect("applies");
     assert_eq!(target.get_value(tag()), str_value("X"));
 }
@@ -561,7 +552,6 @@ fn custom_extension_errors_and_unset_values() {
     let namespaces = [("local".to_owned(), "using:Tests.Errors".to_owned())];
     let mut ctx = MarkupContext::new(target.clone(), Some(tag()));
     ctx.namespaces = &namespaces;
-    ctx.activate_host_type = Some(activate_test_type);
     assert_eq!(
         apply_markup_extension(&parse("{local:Upper fail}"), &mut ctx),
         Err(MarkupExtensionError::ProvideValueFailed("boom".to_owned()))

@@ -5,6 +5,8 @@
 //! `capi-harness` builds `uno-capi` as a static library, compiles `tests/c/header_smoke.c`
 //! (compile only) and `tests/c/capi_harness.c` with `cc` (or `clang` when `cc` is absent),
 //! links against the static library and runs the harness.
+//! `capi-readiness-gate` builds and runs `tests/c/readiness_gate.c` the same way: the
+//! projection-readiness gate (ABI-02, ABI-04), the Phase 7 go/no-go.
 //!
 //! Exit codes: 0 pass, 1 drift or harness failure, 3 usage or tool failure.
 
@@ -63,6 +65,22 @@ pub fn header_check(root: &Path) -> Result<ExitCode, String> {
 
 /// `cargo xtask capi-harness`: compile and run the C harness against the generated headers.
 pub fn harness(root: &Path) -> Result<ExitCode, String> {
+    build_and_run(root, "tests/c/capi_harness.c", "capi_harness", true)
+}
+
+/// `cargo xtask capi-readiness-gate`: compile and run the projection-readiness C gate.
+pub fn readiness_gate(root: &Path) -> Result<ExitCode, String> {
+    build_and_run(root, "tests/c/readiness_gate.c", "readiness_gate", false)
+}
+
+/// Builds the `uno-capi` static library, compiles `source` against the generated headers only
+/// (`-I bindings/c`, `-std=c11 -Wall -Werror`), links it and runs the executable `exe_stem`.
+fn build_and_run(
+    root: &Path,
+    source: &str,
+    exe_stem: &str,
+    header_smoke: bool,
+) -> Result<ExitCode, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let output = Command::new(&cargo)
         .current_dir(root)
@@ -124,7 +142,10 @@ pub fn harness(root: &Path) -> Result<ExitCode, String> {
 
     // Header smoke test: compile only.
     let smoke_obj = out_dir.join("header_smoke.o");
-    let status = Command::new(&compiler)
+    let status = if !header_smoke {
+        None
+    } else {
+        Some(Command::new(&compiler)
         .current_dir(root)
         .args(["-std=c11", "-Wall", "-Werror"])
         .arg("-I")
@@ -134,16 +155,19 @@ pub fn harness(root: &Path) -> Result<ExitCode, String> {
         .arg("-o")
         .arg(&smoke_obj)
         .status()
-        .map_err(|e| format!("cannot run {compiler}: {e}"))?;
-    if !status.success() {
+        .map_err(|e| format!("cannot run {compiler}: {e}"))?)
+    };
+    if let Some(status) = status
+        && !status.success()
+    {
         return Err(format!("header_smoke.c failed to compile: {status}"));
     }
 
-    // Harness: compile, link against the static library and run.
+    // Program: compile, link against the static library and run.
     let exe_name = if cfg!(windows) {
-        "capi_harness.exe"
+        format!("{exe_stem}.exe")
     } else {
-        "capi_harness"
+        exe_stem.to_owned()
     };
     let exe = out_dir.join(exe_name);
     let mut compile = Command::new(&compiler);
@@ -152,7 +176,7 @@ pub fn harness(root: &Path) -> Result<ExitCode, String> {
         .args(["-std=c11", "-Wall", "-Werror"])
         .arg("-I")
         .arg(&include_dir)
-        .arg("tests/c/capi_harness.c")
+        .arg(source)
         .arg(&static_lib)
         .args(&native_libs)
         .arg("-o")
@@ -161,7 +185,7 @@ pub fn harness(root: &Path) -> Result<ExitCode, String> {
         .status()
         .map_err(|e| format!("cannot run {compiler}: {e}"))?;
     if !status.success() {
-        return Err(format!("capi_harness.c failed to compile or link: {status}"));
+        return Err(format!("{source} failed to compile or link: {status}"));
     }
 
     let run = Command::new(&exe)
@@ -171,10 +195,10 @@ pub fn harness(root: &Path) -> Result<ExitCode, String> {
     match run.code() {
         Some(0) => Ok(ExitCode::SUCCESS),
         Some(code) => {
-            eprintln!("capi-harness: harness exited with status {code}");
+            eprintln!("{exe_stem}: exited with status {code}");
             Ok(ExitCode::from(code as u8))
         }
-        None => Err(format!("capi-harness: harness terminated by signal: {run}")),
+        None => Err(format!("{exe_stem}: terminated by signal: {run}")),
     }
 }
 
