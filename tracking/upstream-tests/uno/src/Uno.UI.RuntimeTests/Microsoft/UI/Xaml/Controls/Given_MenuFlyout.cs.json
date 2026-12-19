@@ -29,7 +29,7 @@
       "name": "When_MenuFlyout_Added_In_Opening"
     },
     {
-      "disposition": "awaiting:06-04:needs XamlReader page, MenuFlyoutItem and Button.Flyout",
+      "disposition": "awaiting:08-11:needs XamlReader page, MenuFlyoutItem and Button.Flyout (MenuFlyoutItem is not ported; tests cannot reach the XAML loader without a cyclic dev-dependency)",
       "name": "When_MenuFlyout_DataContext_Changes_In_Opening"
     },
     {
