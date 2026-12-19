@@ -20,6 +20,9 @@ uno-host.workspace = true
 uno-element.workspace = true
 uno-composition.workspace = true
 uno-appmodel.workspace = true
+uno-xaml.workspace = true
+uno-binding.workspace = true
+uno-styling.workspace = true
 slotmap.workspace = true
 
 [dev-dependencies]

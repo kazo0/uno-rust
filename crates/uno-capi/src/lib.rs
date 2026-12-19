@@ -7,6 +7,7 @@
 
 mod composition_exports;
 mod exports;
+mod foreign_bindable;
 mod foreign_class;
 mod handles;
 mod host_contract;

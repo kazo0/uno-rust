@@ -39,6 +39,8 @@ pub const UNO_ERR_INVALID_ARGUMENT: i32 = -11;
 pub const UNO_ERR_NOT_INITIALIZED: i32 = -12;
 /// The member is in the unsupported list (D-08); `uno_last_error` names `Type.Member`.
 pub const UNO_ERR_NOT_SUPPORTED: i32 = -13;
+/// XAML text did not load; `uno_last_error` holds `file:line:column: message`.
+pub const UNO_ERR_XAML_PARSE: i32 = -14;
 
 /// First ID of the runtime-allocated type and property ranges (`uno_meta::DYNAMIC_BASE`).
 pub const UNO_DYNAMIC_BASE: u32 = 0x4000_0000;

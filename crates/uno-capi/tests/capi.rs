@@ -8,7 +8,8 @@ use uno_base::live_objects;
 use uno_capi::*;
 use uno_meta::metadata_api::{TypeIndex, property_by_name};
 use uno_meta::tables::{
-    TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_THICKNESS, VALUE_KIND_F64, VALUE_KIND_FOREIGN,
+    TYPE_BUTTON, TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_FRAMEWORKELEMENT,
+    TYPE_THICKNESS, VALUE_KIND_F64, VALUE_KIND_FOREIGN, VALUE_KIND_STRING,
 };
 use uno_props::{
     DependencyObject, DependencyProperty, PropertyChange, PropertyMetadata, Value,
@@ -569,4 +570,514 @@ fn every_unsupported_member_returns_not_supported_naming_type_member() {
     // A supported member is OK; an unknown member ID is UNO_ERR_UNKNOWN_PROPERTY, not -13.
     assert_eq!(uno_member_supported(METHOD_CLIPBOARD_SETCONTENT), UNO_OK);
     assert_eq!(uno_member_supported(u32::MAX), UNO_ERR_UNKNOWN_PROPERTY);
+}
+
+// --- Projection readiness (ABI-02, ABI-04): foreign classes, metadata provider, XAML, events,
+// --- Application launch and foreign view-model binding.
+
+fn register_class(base: u32, name: &str) -> u32 {
+    let mut type_id = 0u32;
+    // SAFETY: `name` is valid for reads of its length; `type_id` is a valid out pointer.
+    let status = unsafe { uno_register_class(base, name.as_ptr(), name.len(), &mut type_id) };
+    assert_eq!(status, UNO_OK, "register {name}: {}", last_error());
+    assert!(type_id >= UNO_DYNAMIC_BASE);
+    type_id
+}
+
+fn create(type_id: u32) -> u64 {
+    let mut handle = 0u64;
+    // SAFETY: `handle` is a valid out pointer.
+    let status = unsafe { uno_create(type_id, &mut handle) };
+    assert_eq!(status, UNO_OK, "create {type_id}: {}", last_error());
+    handle
+}
+
+fn object_type(handle: u64) -> u32 {
+    let mut type_id = 0u32;
+    // SAFETY: `type_id` is a valid out pointer.
+    assert_eq!(unsafe { uno_object_type(handle, &mut type_id) }, UNO_OK);
+    type_id
+}
+
+fn xaml_load(text: &str) -> Result<u64, i32> {
+    let mut handle = 0u64;
+    // SAFETY: `text` is valid for reads of its length; a null base URI with length 0 is allowed.
+    let status =
+        unsafe { uno_xaml_load(text.as_ptr(), text.len(), std::ptr::null(), 0, &mut handle) };
+    if status == UNO_OK { Ok(handle) } else { Err(status) }
+}
+
+fn set_callback(type_id: u32, slot: u32, f: unsafe extern "C" fn(), ctx: *mut c_void) {
+    assert_eq!(uno_class_set_callback(type_id, slot, Some(f), ctx), UNO_OK, "{}", last_error());
+}
+
+/// Runs one layout pass over `content` in a 200x100 host window.
+fn layout(content: u64) {
+    let mut window = 0u64;
+    // SAFETY: `window` is a valid out pointer.
+    assert_eq!(unsafe { uno_window_create(200.0, 100.0, 1.0, &mut window) }, UNO_OK);
+    assert_eq!(uno_window_set_content(window, content), UNO_OK);
+    let mut needs_frame = 0i32;
+    // SAFETY: `needs_frame` is a valid out pointer.
+    assert_eq!(unsafe { uno_window_frame(window, 0, &mut needs_frame) }, UNO_OK);
+    assert_eq!(uno_window_destroy(window), UNO_OK);
+}
+
+extern "C" fn count_measure(
+    ctx: *mut c_void,
+    _handle: u64,
+    _w: f64,
+    _h: f64,
+    out_w: *mut f64,
+    out_h: *mut f64,
+) {
+    // SAFETY: `ctx` points at a live `Cell<u32>`; the out pointers are valid for one write.
+    unsafe {
+        let count = &*(ctx as *const Cell<u32>);
+        count.set(count.get() + 1);
+        *out_w = 10.0;
+        *out_h = 10.0;
+    }
+}
+
+fn as_callback<T>(f: T) -> unsafe extern "C" fn() {
+    assert_eq!(size_of::<T>(), size_of::<unsafe extern "C" fn()>());
+    // SAFETY: `T` is an `extern "C"` function pointer; the core casts it back to the slot's
+    // documented signature before calling it.
+    unsafe { std::mem::transmute_copy(&f) }
+}
+
+#[test]
+fn metadata_provider_registers_and_resolves_host_types() {
+    init();
+    let name = "Host.Meta.Widget";
+    let mut ty = 0u32;
+    // SAFETY: `name` is valid for reads; `ty` is a valid out pointer.
+    let status = unsafe { uno_register_type(TYPE_CONTROL, name.as_ptr(), name.len(), &mut ty) };
+    assert_eq!(status, UNO_OK, "{}", last_error());
+    assert!(ty >= UNO_DYNAMIC_BASE);
+
+    let mut found = 0u32;
+    // SAFETY: as above.
+    assert_eq!(unsafe { uno_type_by_name(name.as_ptr(), name.len(), &mut found) }, UNO_OK);
+    assert_eq!(found, ty);
+    let button = "Microsoft.UI.Xaml.Controls.Button";
+    // SAFETY: as above.
+    assert_eq!(unsafe { uno_type_by_name(button.as_ptr(), button.len(), &mut found) }, UNO_OK);
+    assert_eq!(found, TYPE_BUTTON);
+    // SAFETY: as above.
+    let missing = unsafe { uno_type_by_name(b"No.Such".as_ptr(), 7, &mut found) };
+    assert_eq!(missing, UNO_ERR_UNKNOWN_TYPE);
+
+    let mut size_prop = 0u32;
+    // SAFETY: as above.
+    let status = unsafe {
+        uno_register_property(ty, b"Size".as_ptr(), 4, VALUE_KIND_F64, 0, &mut size_prop)
+    };
+    assert_eq!(status, UNO_OK);
+    let mut by_name = 0u32;
+    // SAFETY: as above.
+    assert_eq!(unsafe { uno_property_by_name(ty, b"Size".as_ptr(), 4, &mut by_name) }, UNO_OK);
+    assert_eq!(by_name, size_prop);
+    // An inherited property resolves through the base chain.
+    // SAFETY: as above.
+    assert_eq!(unsafe { uno_property_by_name(ty, b"Width".as_ptr(), 5, &mut by_name) }, UNO_OK);
+    assert_eq!(by_name, prop(TYPE_CONTROL, "Width"));
+    // SAFETY: as above.
+    let none = unsafe { uno_property_by_name(ty, b"Nope".as_ptr(), 4, &mut by_name) };
+    assert_eq!(none, UNO_ERR_UNKNOWN_PROPERTY);
+
+    assert_eq!(uno_type_is_assignable(TYPE_CONTROL, ty), 1);
+    assert_eq!(uno_type_is_assignable(ty, TYPE_CONTROL), 0);
+    assert_eq!(uno_type_is_assignable(u32::MAX, ty), UNO_ERR_UNKNOWN_TYPE);
+
+    // A host type activates through its base (metadata only, no vtable of its own).
+    let widget = create(ty);
+    assert_eq!(object_type(widget), ty);
+    assert_eq!(uno_set_f64(widget, size_prop, 3.0), UNO_OK);
+    assert_eq!(uno_release(widget), UNO_OK);
+
+    // Names that collide with a static or registered type are refused (T-06-18).
+    // SAFETY: as above.
+    let collide = unsafe { uno_register_type(TYPE_CONTROL, button.as_ptr(), button.len(), &mut ty) };
+    assert_eq!(collide, UNO_ERR_INVALID_ARGUMENT);
+    let mut class = 0u32;
+    // SAFETY: as above.
+    let collide = unsafe { uno_register_class(TYPE_CONTROL, name.as_ptr(), name.len(), &mut class) };
+    assert_eq!(collide, UNO_ERR_INVALID_ARGUMENT);
+    // A base with no class implementation is refused.
+    // SAFETY: as above.
+    let no_vtable = unsafe { uno_register_class(prop_owner_slider(), b"Host.S".as_ptr(), 6, &mut class) };
+    assert_eq!(no_vtable, UNO_ERR_INVALID_ARGUMENT);
+}
+
+fn prop_owner_slider() -> u32 {
+    uno_meta::metadata_api::type_by_name("Microsoft.UI.Xaml.Controls.Slider").unwrap().0
+}
+
+#[test]
+fn metadata_xaml_load_resolves_host_type_by_element_name_and_x_type() {
+    init();
+    let ty = register_class(TYPE_CONTROL, "HostXaml.GateControl");
+    let root = xaml_load(
+        r#"<local:GateControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:HostXaml" Tag="{x:Type local:GateControl}" />"#,
+    )
+    .unwrap_or_else(|status| panic!("load failed {status}: {}", last_error()));
+    assert_eq!(object_type(root), ty);
+    assert_eq!(get_string(root, prop(TYPE_CONTROL, "Tag")), "HostXaml.GateControl");
+    assert_eq!(uno_release(root), UNO_OK);
+}
+
+#[test]
+fn xaml_load_reports_positioned_parse_errors() {
+    init();
+    assert_eq!(xaml_load("<Grid"), Err(UNO_ERR_XAML_PARSE));
+    let message = last_error();
+    assert!(message.starts_with("<string>:1:"), "message {message:?}");
+
+    let uri = "ms-appx:///Gate.xaml";
+    let text = "<Grid xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">\n  <NoSuchElement />\n</Grid>";
+    let mut handle = 0u64;
+    // SAFETY: both strings are valid for reads; `handle` is a valid out pointer.
+    let status =
+        unsafe { uno_xaml_load(text.as_ptr(), text.len(), uri.as_ptr(), uri.len(), &mut handle) };
+    assert_eq!(status, UNO_ERR_XAML_PARSE);
+    assert!(last_error().starts_with("ms-appx:///Gate.xaml:2:"), "{}", last_error());
+}
+
+#[test]
+fn foreign_state_is_released_once_and_stale_handles_are_refused() {
+    init();
+    let ty = register_class(TYPE_FRAMEWORKELEMENT, "Host.State.Element");
+    let element = create(ty);
+    let releases = AtomicUsize::new(0);
+    let ctx = &releases as *const AtomicUsize as *mut c_void;
+    assert_eq!(uno_set_foreign_state(element, ctx, Some(count_release)), UNO_OK);
+    let mut ud = std::ptr::null_mut();
+    // SAFETY: `ud` is a valid out pointer.
+    assert_eq!(unsafe { uno_get_foreign_state(element, &mut ud) }, UNO_OK);
+    assert_eq!(ud, ctx);
+    assert_eq!(releases.load(Ordering::SeqCst), 0);
+    assert_eq!(uno_release(element), UNO_OK);
+    assert_eq!(releases.load(Ordering::SeqCst), 1, "released once on destroy");
+    // SAFETY: as above.
+    assert_eq!(unsafe { uno_get_foreign_state(element, &mut ud) }, UNO_ERR_STALE_HANDLE);
+    assert_eq!(uno_set_foreign_state(element, ctx, Some(count_release)), UNO_ERR_STALE_HANDLE);
+    assert_eq!(releases.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn foreign_typed_property_on_a_foreign_class_round_trips_and_releases_once() {
+    init();
+    let ty = register_class(TYPE_CONTROL, "Host.Foreign.Control");
+    let mut foreign_prop = 0u32;
+    // SAFETY: valid name and out pointer.
+    let status = unsafe {
+        uno_register_property(ty, b"HostData".as_ptr(), 8, VALUE_KIND_FOREIGN, 0, &mut foreign_prop)
+    };
+    assert_eq!(status, UNO_OK);
+    let control = create(ty);
+    let first = AtomicUsize::new(0);
+    let second = AtomicUsize::new(0);
+    let first_ctx = &first as *const AtomicUsize as *mut c_void;
+    let second_ctx = &second as *const AtomicUsize as *mut c_void;
+    assert_eq!(uno_set_foreign(control, foreign_prop, first_ctx, Some(count_release)), UNO_OK);
+    assert_eq!(uno_set_foreign(control, foreign_prop, second_ctx, Some(count_release)), UNO_OK);
+    assert_eq!(first.load(Ordering::SeqCst), 1);
+    let mut ud = std::ptr::null_mut();
+    // SAFETY: `ud` is a valid out pointer.
+    assert_eq!(unsafe { uno_get_foreign(control, foreign_prop, &mut ud) }, UNO_OK);
+    assert_eq!(ud, second_ctx);
+    assert_eq!(uno_release(control), UNO_OK);
+    assert_eq!((first.load(Ordering::SeqCst), second.load(Ordering::SeqCst)), (1, 1));
+}
+
+struct EventState {
+    count: Cell<u32>,
+    handle: Cell<u64>,
+    event: Cell<u32>,
+}
+
+extern "C" fn record_event(ctx: *mut c_void, handle: u64, event: u32) {
+    // SAFETY: `ctx` points at a live `EventState`.
+    let state = unsafe { &*(ctx as *const EventState) };
+    state.count.set(state.count.get() + 1);
+    state.handle.set(handle);
+    state.event.set(event);
+}
+
+#[test]
+fn event_subscription_receives_click_raised_through_raise_event() {
+    use uno_meta::tables::EVENT_BUTTONBASE_CLICK;
+    init();
+    let button = create(TYPE_BUTTON);
+    let state = EventState { count: Cell::new(0), handle: Cell::new(0), event: Cell::new(0) };
+    let releases = AtomicUsize::new(0);
+    let mut token = 0u64;
+    // SAFETY: `state` and `releases` outlive the subscription; `token` is a valid out pointer.
+    let status = unsafe {
+        uno_subscribe_event(
+            button,
+            EVENT_BUTTONBASE_CLICK,
+            Some(record_event),
+            &state as *const EventState as *mut c_void,
+            None,
+            &mut token,
+        )
+    };
+    assert_eq!(status, UNO_OK, "{}", last_error());
+    assert_ne!(token, 0);
+    assert_eq!(uno_raise_event(button, EVENT_BUTTONBASE_CLICK), UNO_OK);
+    assert_eq!(state.count.get(), 1);
+    assert_eq!(state.handle.get(), button);
+    assert_eq!(state.event.get(), EVENT_BUTTONBASE_CLICK);
+
+    assert_eq!(uno_unsubscribe_event(button, token), UNO_OK);
+    assert_eq!(uno_raise_event(button, EVENT_BUTTONBASE_CLICK), UNO_OK);
+    assert_eq!(state.count.get(), 1, "unsubscribed handler does not run");
+    assert_eq!(uno_unsubscribe_event(button, token), UNO_ERR_INVALID_ARGUMENT);
+
+    // A release callback runs once when the handle goes away with the subscription live.
+    let mut token2 = 0u64;
+    // SAFETY: as above.
+    let status = unsafe {
+        uno_subscribe_event(
+            button,
+            EVENT_BUTTONBASE_CLICK,
+            Some(record_event),
+            &releases as *const AtomicUsize as *mut c_void,
+            Some(count_release),
+            &mut token2,
+        )
+    };
+    assert_eq!(status, UNO_OK);
+    assert_eq!(uno_release(button), UNO_OK);
+    assert_eq!(releases.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn raise_event_refuses_an_event_not_declared_on_the_type() {
+    use uno_meta::tables::EVENT_BUTTONBASE_CLICK;
+    init();
+    let canvas = create_canvas();
+    assert_eq!(uno_raise_event(canvas, EVENT_BUTTONBASE_CLICK), UNO_ERR_INVALID_ARGUMENT);
+    assert_eq!(uno_raise_event(canvas, u32::MAX), UNO_ERR_INVALID_ARGUMENT);
+    assert_eq!(uno_release(canvas), UNO_OK);
+}
+
+thread_local! {
+    static LAUNCHED: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn on_launched(ctx: *mut c_void, _handle: u64, _args: *const u8, _len: usize, kind: i32) {
+    assert!(ctx.is_null());
+    assert_eq!(kind, 0, "ActivationKind.Launch");
+    LAUNCHED.with(|count| count.set(count.get() + 1));
+}
+
+#[test]
+fn application_subclass_launches_through_start_with_object() {
+    use uno_meta::tables::TYPE_APPLICATION;
+    use uno_styling::application::Application;
+    init();
+    let ty = register_class(TYPE_APPLICATION, "Host.App.GateApplication");
+    set_callback(ty, UNO_SLOT_ON_LAUNCHED, as_callback(on_launched as extern "C" fn(_, _, _, _, _)), std::ptr::null_mut());
+    let app = create(ty);
+    assert_eq!(uno_application_start(app), UNO_OK, "{}", last_error());
+    assert_eq!(LAUNCHED.with(Cell::get), 1, "OnLaunched ran once");
+    assert!(Application::window().is_some(), "the core Window exists");
+    assert_eq!(Application::existing().map(|app| app.type_index().0), Some(ty));
+
+    // A non-Application object is refused.
+    let canvas = create_canvas();
+    assert_eq!(uno_application_start(canvas), UNO_ERR_TYPE_MISMATCH);
+    assert_eq!(uno_release(canvas), UNO_OK);
+    assert_eq!(uno_release(app), UNO_OK);
+}
+
+#[test]
+fn bases_every_abi02_base_is_subclassable() {
+    use uno_meta::tables::{
+        TYPE_DEPENDENCYOBJECT, TYPE_ITEMSCONTROL, TYPE_PAGE, TYPE_PANEL, TYPE_SELECTOR,
+        TYPE_USERCONTROL,
+    };
+    init();
+    let bases = [
+        ("Control", TYPE_CONTROL),
+        ("ContentControl", TYPE_CONTENTCONTROL),
+        ("Panel", TYPE_PANEL),
+        ("FrameworkElement", TYPE_FRAMEWORKELEMENT),
+        ("UserControl", TYPE_USERCONTROL),
+        ("Page", TYPE_PAGE),
+        ("ItemsControl", TYPE_ITEMSCONTROL),
+        ("Selector", TYPE_SELECTOR),
+        ("DependencyObject", TYPE_DEPENDENCYOBJECT),
+    ];
+    for (label, base) in bases {
+        let ty = register_class(base, &format!("Host.Bases.{label}Sub"));
+        let measures = Cell::new(0u32);
+        if base != TYPE_DEPENDENCYOBJECT {
+            set_callback(ty, UNO_SLOT_MEASURE_OVERRIDE, as_callback(count_measure as extern "C" fn(_, _, _, _, _, _)), &measures as *const Cell<u32> as *mut c_void);
+        }
+        let object = create(ty);
+        assert_eq!(object_type(object), ty, "{label}");
+        assert_eq!(uno_type_is_assignable(base, ty), 1, "{label}");
+        if base != TYPE_DEPENDENCYOBJECT {
+            layout(object);
+            assert!(measures.get() >= 1, "{label}: measure callback ran");
+        }
+        assert_eq!(uno_release(object), UNO_OK, "{label}");
+    }
+}
+
+extern "C" fn reentrant_measure(
+    ctx: *mut c_void,
+    handle: u64,
+    _w: f64,
+    _h: f64,
+    out_w: *mut f64,
+    out_h: *mut f64,
+) {
+    // SAFETY: `ctx` points at a live `u32` property ID; the out pointers are valid.
+    let opacity = unsafe { *(ctx as *const u32) };
+    // Re-enter the core from inside the callback.
+    assert_eq!(uno_set_f64(handle, opacity, 0.5), UNO_OK);
+    let mut value = 0.0;
+    // SAFETY: `value` is a valid out pointer.
+    assert_eq!(unsafe { uno_get_f64(handle, opacity, &mut value) }, UNO_OK);
+    assert_eq!(value, 0.5);
+    // SAFETY: the out pointers are valid for one write.
+    unsafe {
+        *out_w = 5.0;
+        *out_h = 5.0;
+    }
+}
+
+#[test]
+fn reentry_from_a_measure_callback_into_the_core_is_safe() {
+    init();
+    let ty = register_class(TYPE_CONTROL, "Host.Reentry.Control");
+    let opacity = prop(TYPE_CONTROL, "Opacity");
+    set_callback(ty, UNO_SLOT_MEASURE_OVERRIDE, as_callback(reentrant_measure as extern "C" fn(_, _, _, _, _, _)), &opacity as *const u32 as *mut c_void);
+    let control = create(ty);
+    layout(control);
+    let mut value = 0.0;
+    // SAFETY: `value` is a valid out pointer.
+    assert_eq!(unsafe { uno_get_f64(control, opacity, &mut value) }, UNO_OK);
+    assert_eq!(value, 0.5);
+    assert_eq!(uno_release(control), UNO_OK);
+}
+
+/// A host view-model with one string property, `Name`.
+struct HostViewModel {
+    name: std::cell::RefCell<String>,
+    observer: Cell<Option<(extern "C" fn(*mut c_void), *mut c_void)>>,
+    releases: Cell<u32>,
+}
+
+extern "C" fn vm_get(
+    ctx: *mut c_void,
+    name_ptr: *const u8,
+    name_len: usize,
+    out_kind: *mut i32,
+    _out_f64: *mut f64,
+    out_ptr: *mut *const u8,
+    out_len: *mut usize,
+) -> i32 {
+    // SAFETY: `ctx` is the live `HostViewModel`; the name and out pointers are valid.
+    unsafe {
+        let vm = &*(ctx as *const HostViewModel);
+        if std::slice::from_raw_parts(name_ptr, name_len) != b"Name" {
+            return 1;
+        }
+        let name = vm.name.borrow();
+        *out_kind = VALUE_KIND_STRING;
+        *out_ptr = name.as_ptr();
+        *out_len = name.len();
+    }
+    0
+}
+
+extern "C" fn vm_set(
+    _ctx: *mut c_void,
+    _name_ptr: *const u8,
+    _name_len: usize,
+    _kind: i32,
+    _f64_value: f64,
+    _ptr: *const u8,
+    _len: usize,
+) -> i32 {
+    1
+}
+
+extern "C" fn vm_subscribe(
+    ctx: *mut c_void,
+    _name_ptr: *const u8,
+    _name_len: usize,
+    cb: extern "C" fn(*mut c_void),
+    cb_ctx: *mut c_void,
+) -> u64 {
+    // SAFETY: `ctx` is the live `HostViewModel`.
+    let vm = unsafe { &*(ctx as *const HostViewModel) };
+    vm.observer.set(Some((cb, cb_ctx)));
+    7
+}
+
+extern "C" fn vm_unsubscribe(ctx: *mut c_void, _name_ptr: *const u8, _name_len: usize, token: u64) {
+    assert_eq!(token, 7);
+    // SAFETY: `ctx` is the live `HostViewModel`.
+    let vm = unsafe { &*(ctx as *const HostViewModel) };
+    vm.observer.set(None);
+}
+
+extern "C" fn vm_release(ctx: *mut c_void) {
+    // SAFETY: `ctx` is the live `HostViewModel`.
+    let vm = unsafe { &*(ctx as *const HostViewModel) };
+    vm.releases.set(vm.releases.get() + 1);
+}
+
+#[test]
+fn foreign_bindable_view_model_binds_through_data_context() {
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_TEXTBLOCK};
+    init();
+    let vm = HostViewModel {
+        name: std::cell::RefCell::new("first".to_owned()),
+        observer: Cell::new(None),
+        releases: Cell::new(0),
+    };
+    let mut vm_handle = 0u64;
+    // SAFETY: `vm` outlives the handle; `vm_handle` is a valid out pointer.
+    let status = unsafe {
+        uno_create_foreign_bindable(
+            Some(vm_get),
+            Some(vm_set),
+            Some(vm_subscribe),
+            Some(vm_unsubscribe),
+            &vm as *const HostViewModel as *mut c_void,
+            Some(vm_release),
+            &mut vm_handle,
+        )
+    };
+    assert_eq!(status, UNO_OK, "{}", last_error());
+
+    let text_block = xaml_load(
+        r#"<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Text="{Binding Name}" />"#,
+    )
+    .unwrap_or_else(|status| panic!("load failed {status}: {}", last_error()));
+    let text = prop(TYPE_TEXTBLOCK, "Text");
+    assert_eq!(uno_set_object(text_block, PROP_FRAMEWORKELEMENT_DATACONTEXT, vm_handle), UNO_OK);
+    assert_eq!(get_string(text_block, text), "first");
+
+    // The host raises a change through the callback the binding subscribed.
+    *vm.name.borrow_mut() = "second".to_owned();
+    let (cb, cb_ctx) = vm.observer.get().expect("the binding subscribed to Name");
+    cb(cb_ctx);
+    assert_eq!(get_string(text_block, text), "second");
+
+    assert_eq!(uno_release(vm_handle), UNO_OK);
+    assert_eq!(vm.releases.get(), 0, "the DataContext still holds the view-model");
+    assert_eq!(uno_release(text_block), UNO_OK);
+    assert_eq!(vm.releases.get(), 1, "released once when the last reference goes");
 }

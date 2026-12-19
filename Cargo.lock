@@ -2061,6 +2061,7 @@ dependencies = [
  "slotmap",
  "uno-appmodel",
  "uno-base",
+ "uno-binding",
  "uno-composition",
  "uno-dispatch",
  "uno-element",
@@ -2068,7 +2069,9 @@ dependencies = [
  "uno-imaging",
  "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-types",
+ "uno-xaml",
 ]
 
 [[package]]

@@ -1170,3 +1170,149 @@ pub extern "C" fn uno_class_set_callback(
         finish(run())
     })
 }
+
+// RED placeholders: the projection-readiness surface (06-10 Task 2).
+fn not_yet() -> i32 {
+    fail(crate::status::UNO_ERR_NOT_SUPPORTED, "not implemented")
+}
+
+/// Writes the type ID of the object named by `handle`.
+///
+/// # Safety
+/// `out_type_id` must be valid for one `u32` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_object_type(_handle: u64, _out_type_id: *mut u32) -> i32 {
+    not_yet()
+}
+
+/// Registers a metadata-only host type.
+///
+/// # Safety
+/// `name_ptr` must be valid for reads of `name_len` bytes; `out_type_id` for one `u32` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_register_type(
+    _base_type_id: u32,
+    _name_ptr: *const u8,
+    _name_len: usize,
+    _out_type_id: *mut u32,
+) -> i32 {
+    not_yet()
+}
+
+/// Resolves a type by its full name.
+///
+/// # Safety
+/// `name_ptr` must be valid for reads of `name_len` bytes; `out_type_id` for one `u32` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_type_by_name(
+    _name_ptr: *const u8,
+    _name_len: usize,
+    _out_type_id: *mut u32,
+) -> i32 {
+    not_yet()
+}
+
+/// Resolves a property by name on a type or its bases.
+///
+/// # Safety
+/// `name_ptr` must be valid for reads of `name_len` bytes; `out_prop_id` for one `u32` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_property_by_name(
+    _type_id: u32,
+    _name_ptr: *const u8,
+    _name_len: usize,
+    _out_prop_id: *mut u32,
+) -> i32 {
+    not_yet()
+}
+
+/// Whether `derived` is assignable to `base`.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_type_is_assignable(_base_type_id: u32, _derived_type_id: u32) -> i32 {
+    not_yet()
+}
+
+/// Loads XAML text.
+///
+/// # Safety
+/// The strings must be valid for reads of their lengths; `out_handle` for one `u64` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_xaml_load(
+    _text_ptr: *const u8,
+    _text_len: usize,
+    _base_uri_ptr: *const u8,
+    _base_uri_len: usize,
+    _out_handle: *mut u64,
+) -> i32 {
+    not_yet()
+}
+
+/// Stores per-instance host state.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_set_foreign_state(
+    _handle: u64,
+    _ud: *mut c_void,
+    _release: Option<extern "C" fn(*mut c_void)>,
+) -> i32 {
+    not_yet()
+}
+
+/// Reads per-instance host state.
+///
+/// # Safety
+/// `out_ud` must be valid for one pointer write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_get_foreign_state(_handle: u64, _out_ud: *mut *mut c_void) -> i32 {
+    not_yet()
+}
+
+/// Subscribes to an event.
+///
+/// # Safety
+/// `out_token` must be valid for one `u64` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_subscribe_event(
+    _handle: u64,
+    _event_id: u32,
+    _cb: Option<extern "C" fn(*mut c_void, u64, u32)>,
+    _ctx: *mut c_void,
+    _release: Option<extern "C" fn(*mut c_void)>,
+    _out_token: *mut u64,
+) -> i32 {
+    not_yet()
+}
+
+/// Removes an event subscription.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_unsubscribe_event(_handle: u64, _token: u64) -> i32 {
+    not_yet()
+}
+
+/// Raises an event on an object.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_raise_event(_handle: u64, _event_id: u32) -> i32 {
+    not_yet()
+}
+
+/// Launches an Application subclass instance.
+#[unsafe(no_mangle)]
+pub extern "C" fn uno_application_start(_handle: u64) -> i32 {
+    not_yet()
+}
+
+/// Wraps a foreign view-model.
+///
+/// # Safety
+/// `out_handle` must be valid for one `u64` write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn uno_create_foreign_bindable(
+    _get_value: Option<crate::foreign_bindable::GetValueFn>,
+    _set_value: Option<crate::foreign_bindable::SetValueFn>,
+    _subscribe: Option<crate::foreign_bindable::SubscribeFn>,
+    _unsubscribe: Option<crate::foreign_bindable::UnsubscribeFn>,
+    _ctx: *mut c_void,
+    _release: Option<extern "C" fn(*mut c_void)>,
+    _out_handle: *mut u64,
+) -> i32 {
+    not_yet()
+}
