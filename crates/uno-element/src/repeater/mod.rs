@@ -9,8 +9,10 @@
 
 use uno_props::ClassVTable;
 
+pub mod element_factory;
 pub mod element_manager;
 pub mod inspecting_data_source;
+pub(crate) mod item_template_wrapper;
 pub mod items_repeater;
 pub mod items_repeater_element_clearing_event_args;
 pub mod items_repeater_element_index_changed_event_args;
@@ -21,7 +23,11 @@ pub mod layout_context;
 pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
+pub mod recycle_pool;
+pub(crate) mod recycle_pool_factory;
+pub mod recycling_element_factory;
 pub mod repeater_layout_context;
+pub mod select_template_event_args;
 pub(crate) mod unique_id_element_pool;
 pub mod view_manager;
 pub mod virtual_layout_context_adapter;
@@ -29,6 +35,10 @@ pub mod virtualization_info;
 pub mod virtualizing_layout;
 pub mod virtualizing_layout_context;
 
+pub use element_factory::{
+    ElementFactory, ElementFactoryError, ElementFactoryOverrides, GetElementCoreFn,
+    RecycleElementCoreFn,
+};
 pub use element_manager::{ElementManager, ScrollOrientation};
 pub use inspecting_data_source::{InspectingDataSource, KeyIndexMapping};
 pub use items_repeater::ItemsRepeater;
@@ -47,6 +57,11 @@ pub use non_virtualizing_layout::{
 pub use non_virtualizing_layout_context::{
     NonVirtualizingLayoutContext, NonVirtualizingLayoutContextOverrides,
 };
+pub use recycle_pool::{RecyclePool, RecyclePoolOverrides};
+pub use recycling_element_factory::{
+    OnSelectTemplateKeyCoreFn, RecyclingElementFactory, RecyclingElementFactoryOverrides,
+};
+pub use select_template_event_args::SelectTemplateEventArgs;
 pub use virtualization_info::{ElementOwner, INVALID_RECT, VirtualizationInfo};
 pub use virtualizing_layout::{VirtualizingLayout, VirtualizingLayoutOverrides};
 pub use virtualizing_layout_context::{
@@ -59,8 +74,9 @@ pub use virtualizing_layout_context::{
 ///
 /// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
 /// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 11] = [
+static REPEATER_VTABLES: [&ClassVTable; 15] = [
     ItemsRepeater::class_vtable(),                              // 1004
+    ElementFactory::class_vtable(),                             // 1006
     ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
     ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
     ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
@@ -69,6 +85,9 @@ static REPEATER_VTABLES: [&ClassVTable; 11] = [
     LayoutContext::class_vtable(),                 // 1028
     NonVirtualizingLayout::class_vtable(),         // 1034
     NonVirtualizingLayoutContext::class_vtable(),  // 1035
+    RecyclePool::class_vtable(),                   // 1036
+    RecyclingElementFactory::class_vtable(),       // 1037
+    SelectTemplateEventArgs::class_vtable(),       // 1038
     VirtualizingLayout::class_vtable(),            // 1048
     VirtualizingLayoutContext::class_vtable(),     // 1049
 ];

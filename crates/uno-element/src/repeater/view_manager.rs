@@ -20,12 +20,19 @@
 //!   back by `KeyFromIndex`, and whatever is left is cleared after arrange.
 //! - `ClearElement(element, isClearedDueToCollectionChange)` (:98-136) with
 //!   `ClearElementToPinnedPool` (:914-943) and `ClearElementToElementFactory` (:148-206), which
-//!   raises `ElementClearing` before the element leaves the layout; and the first/last realised
+//!   raises `ElementClearing` before the element leaves the layout, clears a `DataContext` the
+//!   view manager set, and recycles the element into `ItemTemplateShim()` (it stays a child,
+//!   owned by the element factory) or, with no template, removes it from the children; and the
+//!   first/last realised
 //!   index tracking (`GetElementIfAlreadyHeldByLayout`, :600-642,
 //!   `InvalidateRealizedIndicesHeldByLayout`, :1025-1029).
-//! - `GetElementFromElementFactory` (:729-880): the element factory is the no-template case
-//!   (`ViewManager.cpp:735-741`): a `UIElement` item is its own element. It gets its unique id
-//!   from `KeyFromIndex` when the source has a key-index mapping, joins the children before
+//! - `GetElementFromElementFactory` (:715-880): with no `ItemTemplate` a `UIElement` item is its
+//!   own element; anything else goes through `ItemTemplateShim()`, which defaults to a
+//!   `DataTemplate` of `<TextBlock Text="{Binding}"/>` set as the repeater's `ItemTemplate`
+//!   (:748-756). An element that is not the item gets the item (or the item's own
+//!   `DataContext` when the item is a `FrameworkElement` that has one) as its `DataContext`,
+//!   remembered as `MustClearDataContext` (:787-831). The element gets its unique id from
+//!   `KeyFromIndex` when the source has a key-index mapping, joins the children before
 //!   `ElementPrepared` is raised (:851-858), and updates the realised range.
 //! - `OnItemsSourceChanged` (:389-552): Add / Replace / Remove / Reset keep realised indices
 //!   right and raise `ElementIndexChanged` through `UpdateElementIndex` (:1015-1023); a Remove or
@@ -33,12 +40,15 @@
 //! - `PrunePinnedElements` (:319-354), `UpdatePin` (:356-387, walking every ancestor
 //!   repeater), `GetElementIndex` (:308-317) and `GetElementFromPinnedElements` (:674-713).
 //!
-//! Deferred: `ItemTemplate` /
-//! `ElementFactory` recycling, the default `DataTemplate` and `MustClearDataContext` (07-34);
-//! transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement` (:26-46,
-//! the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus pinning
-//! (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306 and
-//! :945-1013), which needs the element factories its upstream tests drive (07-34).
+//! `GetElementFromElementFactory`'s x:Bind / `x:Phase` branch (`GetDataTemplateComponent`,
+//! :791-802) has no counterpart: the core has no compiled bindings, so every templated element
+//! takes the `DataContext` branch. A factory error (WinUI throws during measure) realises
+//! nothing for that index.
+//!
+//! Deferred: transitions (`ClearElementToAnimator`, 07-39); the made-anchor path of `GetElement`
+//! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus
+//! pinning (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306
+//! and :945-1013), which lands with the ScrollViewer-hosted focus rows that drive it (07-30).
 //!
 //! No class-data borrow is held across the children-collection mutations, the item reads or
 //! the element events (ADR 0003): every state access is a short `with_repeater_data` call and
@@ -46,19 +56,23 @@
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
-use uno_meta::tables::TYPE_ITEMSREPEATER;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_TEXTBLOCK_TEXT, TYPE_ITEMSREPEATER};
 use uno_props::{DependencyObject, Value};
 
+use crate::data_template::DataTemplate;
+use crate::framework_template::{TemplateContext, TemplateFactory};
 use crate::repeater::items_repeater::{
-    self, clear_element_impl, on_element_clearing, on_element_index_changed, on_element_prepared,
-    with_repeater_data,
+    self, ItemsRepeater, clear_element_impl, item_template_shim, on_element_clearing,
+    on_element_index_changed, on_element_prepared, with_repeater_data,
 };
 use crate::repeater::items_source_view::{
     ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
 };
 use crate::repeater::unique_id_element_pool::UniqueIdElementPool;
 use crate::repeater::virtualization_info::{ElementOwner, VirtualizationInfo};
-use crate::ui_element::{UIElement, is_ui_element};
+use crate::text_block::TextBlock;
+use crate::ui_element::{UIElement, is_framework_element, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
 
 /// `FirstRealizedElementIndexDefault` (ViewManager.h).
@@ -287,20 +301,56 @@ fn get_element_from_pinned_elements(
     .flatten()
 }
 
-/// `GetElementFromElementFactory` (ViewManager.cpp:729-880), no-template branch: a `UIElement`
-/// item is its own element (`:735-741`). A non-`UIElement` item needs the default binding
-/// `DataTemplate` (07-34) and returns `None` until then.
+/// The default item template, `<TextBlock Text="{Binding}"/>` (ViewManager.cpp:750).
+fn default_item_template_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let text_block = TextBlock::create();
+    let binding = uno_binding::Binding::with_path("");
+    uno_binding::set_binding(&text_block, PropertyIndex(PROP_TEXTBLOCK_TEXT), &binding);
+    text_block
+}
+
+/// The element `ItemTemplateShim()` (or the item itself) provides for `data`
+/// (ViewManager.cpp:735-768).
+fn element_from_factory(
+    repeater: &Strong<DependencyObject>,
+    data: &Value,
+) -> Option<Strong<DependencyObject>> {
+    let mut shim = item_template_shim(repeater);
+    if shim.is_none() {
+        if let Value::Object(element) = data
+            && is_ui_element(element)
+        {
+            return Some(element.clone());
+        }
+        // No ItemTemplate was provided: use a default one.
+        let template = DataTemplate::create(TemplateFactory::new(default_item_template_recipe));
+        let _ = ItemsRepeater::set_item_template(repeater, Some(&template));
+        shim = item_template_shim(repeater);
+    }
+    shim?.get_element(data, repeater).ok().flatten()
+}
+
+/// `GetElementFromElementFactory` (ViewManager.cpp:715-880).
 fn get_element_from_element_factory(
     repeater: &Strong<DependencyObject>,
     view: &Strong<DependencyObject>,
     index: i32,
 ) -> Option<Strong<DependencyObject>> {
-    let Value::Object(element) = ItemsSourceView::get_at(view, index) else {
-        return None;
-    };
-    if !is_ui_element(&element) {
-        return None;
-    }
+    let data = ItemsSourceView::get_at(view, index);
+    let element = element_from_factory(repeater, &data)?;
+    let data_is_element = matches!(&data, Value::Object(object) if object.ptr_eq(&element));
+
+    // The DataContext the element takes when it is not the item itself (:803-831).
+    let data_context = (!data_is_element && is_framework_element(&element)).then(|| match &data {
+        Value::Object(object) if is_framework_element(object) => {
+            match object.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)) {
+                Value::Null => data.clone(),
+                data_context => data_context,
+            }
+        }
+        _ => data.clone(),
+    });
+
     let unique_id = if ItemsSourceView::has_key_index_mapping(view) {
         ItemsSourceView::key_from_index(view, index)
     } else {
@@ -329,6 +379,12 @@ fn get_element_from_element_factory(
             }
         }
     });
+    with_info(repeater, &element, |info| {
+        info.set_must_clear_data_context(data_context.is_some());
+    });
+    if let Some(data_context) = data_context {
+        let _ = element.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
+    }
 
     // Join the children before ElementPrepared so handlers can walk up the tree (:851-858).
     if !is_child && let Some(children) = children_of(repeater) {
@@ -422,32 +478,57 @@ fn clear_element_to_pinned_pool(
     .unwrap_or(false)
 }
 
-/// `ClearElementToElementFactory` (ViewManager.cpp:148-206), no-template branch: raise
-/// `ElementClearing`, hand the element back to the factory and remove it from the children.
+/// `ClearElementToElementFactory` (ViewManager.cpp:148-206): raise `ElementClearing`, clear a
+/// `DataContext` the view manager set, then recycle the element into `ItemTemplateShim()` (it
+/// stays a child, owned by the element factory) or, with no template, remove it from the
+/// children.
 fn clear_element_to_element_factory(
     repeater: &Strong<DependencyObject>,
     element: &Strong<DependencyObject>,
 ) {
     on_element_clearing(repeater, element);
+    let must_clear_data_context = with_info(repeater, element, |info| {
+        info.move_ownership_to_element_factory();
+        info.must_clear_data_context()
+    });
+    let Some(must_clear_data_context) = must_clear_data_context else {
+        return;
+    };
+    if must_clear_data_context {
+        let _ = element.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), Value::Null);
+    }
+    if let Some(shim) = item_template_shim(repeater) {
+        let _ = shim.recycle_element(element, repeater);
+    } else {
+        // No ItemTemplate to recycle to: remove the element from the children collection.
+        detach_recycled_element(repeater, element);
+    }
+}
+
+/// Drops `element`'s record and removes it from the repeater's children: the no-template
+/// clear, and a `RecyclePool` handing an element this repeater recycled to another owner
+/// (RecyclePool.cpp:100-114). Returns whether `element` was one of the repeater's elements.
+pub(crate) fn detach_recycled_element(
+    repeater: &DependencyObject,
+    element: &Strong<DependencyObject>,
+) -> bool {
     let record = with_repeater_data(repeater, |data| {
         let position = data
             .view
             .records
             .iter()
             .position(|record| record.element.ptr_eq(element))?;
-        let mut record = data.view.records.remove(position);
-        record.info.move_ownership_to_element_factory();
-        Some(record)
+        Some(data.view.records.remove(position))
     })
     .flatten();
-    if record.is_none() {
-        return;
-    }
-    if element.parent().is_some_and(|parent| parent.ptr_eq(repeater))
-        && let Some(children) = children_of(repeater)
-    {
+    let is_child = element
+        .parent()
+        .is_some_and(|parent| std::ptr::eq(&*parent, repeater));
+    if is_child && let Some(children) = children_of(repeater) {
         let _ = UIElementCollection::remove(&children, &Value::Object(element.clone()));
     }
+    drop(record);
+    is_child
 }
 
 /// `PrunePinnedElements` (ViewManager.cpp:319-354): pinned-pool elements that lost their last

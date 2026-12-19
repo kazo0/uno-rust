@@ -6,7 +6,7 @@
   "tests": [
     {
       "name": "ValidateMappingAndAutoRecycling",
-      "disposition": "awaiting:07-34:needs ItemTemplate/ElementFactory (DataTemplate) and ScrollViewer/ItemsRepeaterScrollHost (07-30)"
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost around a StackLayout repeater with DataTemplate items"
     },
     {
       "name": "ValidateNonVirtualLayoutDoesNotGetMeasuredForViewportChanges",
@@ -14,7 +14,7 @@
     },
     {
       "name": "ValidateNonVirtualLayoutWithItemsRepeater",
-      "disposition": "awaiting:07-34:needs DataTemplate (IElementFactory) to build Button items from ints"
+      "disposition": "ported"
     },
     {
       "name": "ValidateStackLayoutDisabledVirtualizationWithItemsRepeater",
