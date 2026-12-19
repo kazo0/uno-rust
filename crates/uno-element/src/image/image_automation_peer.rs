@@ -22,7 +22,9 @@ use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_IMAGEAUTOMATIONPEER;
 use uno_props::{ClassVTable, DependencyObject};
 
-use crate::automation::{AutomationPeerOverrides, AutomationResult, FrameworkElementAutomationPeer};
+use crate::automation::{
+    AutomationPeerOverrides, AutomationResult, FrameworkElementAutomationPeer,
+};
 
 /// `AutomationControlType.Image`.
 const CONTROL_TYPE_IMAGE: i64 = 6;

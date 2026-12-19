@@ -28,6 +28,26 @@ use crate::skia_handles::{
 use crate::skia_image::SkiaImage;
 use crate::skia_shader::skia_shader;
 
+/// The Skia image to draw for `image`: the decoder's own `SkiaImage`, or an in-process image
+/// (`uno-imaging`'s EXIF-oriented or decode-size-scaled frames) uploaded from its pixels into
+/// `uploaded`. The `Image` contract gives every image its BGRA8888 premultiplied pixels, so none
+/// is skipped.
+// ponytail: an in-process image is uploaded on every draw; cache the upload per image if
+// repaints of such images show up in a profile.
+fn skia_image<'a>(
+    lib: &Arc<SkiaLibrary>,
+    image: &'a dyn Image,
+    uploaded: &'a mut Option<SkiaImage>,
+) -> Option<&'a SkiaImage> {
+    if let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() {
+        return Some(skia);
+    }
+    let width = i32::try_from(image.width()).ok()?;
+    let height = i32::try_from(image.height()).ok()?;
+    *uploaded = Some(SkiaImage::from_pixels(lib, &image.read_pixels(), width, height).ok()?);
+    uploaded.as_ref()
+}
+
 pub(crate) struct SkiaDrawingSession {
     pub(crate) lib: Arc<SkiaLibrary>,
     canvas: *mut sys::sk_canvas_t,
@@ -617,7 +637,8 @@ impl DrawingSession for SkiaDrawingSession {
         sampling: ImageSampling,
         opacity: f32,
     ) {
-        let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() else {
+        let mut uploaded = None;
+        let Some(skia) = skia_image(&self.lib, image, &mut uploaded) else {
             return;
         };
         let Ok(paint) = image_paint(&self.lib, opacity) else {
@@ -647,7 +668,8 @@ impl DrawingSession for SkiaDrawingSession {
         extend_y: EdgeExtend,
         opacity: f32,
     ) {
-        let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() else {
+        let mut uploaded = None;
+        let Some(skia) = skia_image(&self.lib, image, &mut uploaded) else {
             return;
         };
         // Anchored at the destination origin so the repeat unit lands on whole texels.
@@ -689,7 +711,8 @@ impl DrawingSession for SkiaDrawingSession {
         dst: RectF,
         center_hollow: bool,
     ) {
-        let Some(skia) = image.as_any().downcast_ref::<SkiaImage>() else {
+        let mut uploaded = None;
+        let Some(skia) = skia_image(&self.lib, image, &mut uploaded) else {
             return;
         };
         let Ok(paint) = image_paint(&self.lib, 1.0) else {
