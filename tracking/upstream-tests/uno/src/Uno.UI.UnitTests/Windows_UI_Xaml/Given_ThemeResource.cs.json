@@ -81,7 +81,7 @@
       "name": "When_Theme_Changed_Static"
     },
     {
-      "disposition": "awaiting:06-09:fluent-theme-resources: ContentControl.Foreground comes from the Fluent DefaultTextForegroundThemeBrush (RES-06)",
+      "disposition": "awaiting:phase7:default-text-brush: an unstyled ContentControl's Foreground is WinUI's CCoreServices::GetDefaultTextBrush (DefaultTextForegroundThemeBrush looked up in the theme resources, xcpcore.cpp:1740) with the theme-change refreeze (framework.cpp:3433), not yet ported; the Fluent key itself loads since 06-09",
       "name": "When_Theme_Changed_ContentControl"
     },
     {

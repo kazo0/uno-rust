@@ -327,3 +327,5 @@ pub use gesture_events::{
     RightTappedRoutedEventArgs, TappedRoutedEventArgs,
 };
 pub mod element_stub;
+pub mod button;
+pub use button::{Button, ButtonBase};

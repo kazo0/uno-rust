@@ -126,12 +126,14 @@ impl std::error::Error for ActivationError {}
 pub static VTABLES: &[&ClassVTable] = &[
     UIElement::class_vtable(),                  // 1
     Border::class_vtable(),                     // 2
+    crate::button::Button::class_vtable(),      // 3 TYPE_BUTTON
     ContentControl::class_vtable(),             // 4
     Control::class_vtable(),                    // 5
     Grid::class_vtable(),                       // 6
     Image::class_vtable(),                      // 7
     ItemsControl::class_vtable(),               // 8
     Panel::class_vtable(),                      // 10
+    crate::button::ButtonBase::class_vtable(),  // 11 TYPE_BUTTONBASE
     StackPanel::class_vtable(),                 // 12
     TextBlock::class_vtable(),                  // 13
     UserControl::class_vtable(),                // 14

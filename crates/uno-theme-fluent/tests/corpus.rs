@@ -18,8 +18,9 @@ fn uno_entries() -> Vec<&'static (&'static str, &'static str)> {
 fn tracer_themeresources_resolves_through_the_package_provider_and_registers() {
     let dictionary = uno_theme_fluent::install().expect("themeresources.xaml loads");
 
-    // 114 vendored Uno files plus the generated merged dictionary.
+    // 114 vendored Uno files + the generated merged dictionary + Material's AppBarButton.xaml.
     assert_eq!(uno_entries().len(), UNO_FILES);
+    assert_eq!(uno_theme_fluent::corpus_table().len(), UNO_FILES + 2);
     assert!(uno_theme_fluent::corpus_table().iter().any(|(p, _)| *p == "Microsoft.UI.Xaml/Themes/themeresources.xaml"));
 
     let path = uno_imaging::ms_appx::resolve(uno_theme_fluent::THEME_RESOURCES_URI).expect("valid URI");
@@ -134,4 +135,82 @@ fn dropped_entries_only_name_types_the_registry_does_not_have() {
     }
     // Nothing the Button path needs is dropped.
     assert!(!dropped.iter().any(|e| e.message().ends_with("'Button'")), "{dropped:?}");
+}
+
+const MATERIAL_APP_BAR_BUTTON: &str = "ms-appx:///Uno.Material/AppBarButton.xaml";
+
+/// `x:Name` values and VisualState names in a parsed document.
+fn names_in(text: &str, file: &str) -> Vec<String> {
+    let doc = uno_xaml::parse_with_options(text, file, &uno_xaml::ParseOptions::untrusted()).expect("parses");
+    doc.nodes
+        .iter()
+        .filter_map(|node| match node {
+            uno_xaml::XamlNode::Directive { kind: uno_xaml::DirectiveKind::Name, value, .. } => Some(value.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn assert_parts_and_states(names: &[String], parts: &[&str], what: &str) {
+    for name in parts.iter().chain(&["Normal", "PointerOver", "Pressed", "Disabled"]) {
+        assert!(names.iter().any(|n| n == name), "{what}: {name} is missing");
+    }
+}
+
+#[test]
+fn material_app_bar_button_loads_through_xaml_reader_and_load_component() {
+    uno_theme_fluent::install().expect("installs");
+    let text = uno_theme_fluent::lookup("Uno.Material/AppBarButton.xaml").expect("Material AppBarButton is embedded");
+    let parts = ["Root", "AppBarButtonInnerBorder", "ContentRoot", "ContentViewbox", "IconPresenter", "ContentPresenter"];
+    assert_parts_and_states(&names_in(text, MATERIAL_APP_BAR_BUTTON), &parts, "AppBarButton.xaml");
+
+    // Uno.Material's `Ripple` (a ContentControl) is a Material library control, not a WinUI one:
+    // register it the way a host library registers its types (ABI-04), so the template's
+    // `<um:Ripple>` resolves. Porting Ripple itself is out of scope.
+    if uno_meta::metadata_api::type_by_name("Uno.Material.Ripple").is_none() {
+        uno_meta::dynamic_metadata::register_type(
+            "Uno.Material.Ripple",
+            uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        )
+        .expect("registers Ripple");
+    }
+
+    // XamlReader.Load.
+    let loaded = uno_xaml::XamlReader::load(text, Some(MATERIAL_APP_BAR_BUTTON)).expect("XamlReader.Load");
+    assert!(ResourceDictionary::is_resource_dictionary(&loaded));
+    assert!(ResourceDictionary::contains_key(&loaded, &ResourceKey::string("MaterialAppBarButtonStyle"), Theme::Light, false));
+    let height = ResourceDictionary::lookup(&loaded, &ResourceKey::string("AppBarButtonHeight"), Theme::Light, false);
+    assert_eq!(height, Some(uno_props::Value::F64(64.0)), "the Light theme dictionary");
+
+    // Application.LoadComponent through the package provider.
+    uno_xaml::install_styling_loader();
+    let component = uno_styling::Application::load_component(MATERIAL_APP_BAR_BUTTON).expect("LoadComponent");
+    assert!(ResourceDictionary::contains_key(&component, &ResourceKey::string("MaterialAppBarButtonStyle"), Theme::Light, false));
+    let into = ResourceDictionary::create();
+    uno_styling::Application::load_component_into(&into, MATERIAL_APP_BAR_BUTTON).expect("LoadComponent(component, uri)");
+    assert!(ResourceDictionary::contains_key(&into, &ResourceKey::string("MaterialAppBarButtonStyle"), Theme::Light, false));
+}
+
+#[test]
+fn fluent_button_section_loads_from_uri_and_from_the_registered_dictionary() {
+    let registered = uno_theme_fluent::install().expect("installs");
+    let uri = "ms-appx:///Uno.UI.FluentTheme/Resources/PriorityDefault/Button_themeresources.xaml";
+    let text = uno_theme_fluent::lookup(&uri["ms-appx:///".len()..]).expect("embedded");
+    assert_parts_and_states(&names_in(text, uri), &["ContentPresenter"], "Button_themeresources.xaml");
+
+    // Dictionary from URI: the per-control file alone (its other keys live in other files,
+    // which lazy entries do not need until looked up).
+    let section = uno_xaml::load_dictionary_from_uri(uri).expect("load_dictionary_from_uri");
+    assert!(ResourceDictionary::contains_key(&section, &ResourceKey::string("DefaultButtonStyle"), Theme::Light, false));
+    // The merged dictionary through its URI and the registered generic dictionary.
+    let merged = uno_xaml::XamlReader::load_with_options(
+        uno_theme_fluent::lookup("Microsoft.UI.Xaml/Themes/themeresources.xaml").expect("embedded"),
+        Some(uno_theme_fluent::THEME_RESOURCES_URI),
+        &uno_xaml::ParseOptions { drop_unresolved_entries: true, ..uno_xaml::ParseOptions::trusted_embedded() },
+    )
+    .expect("merged dictionary");
+    let _ = uno_xaml::take_dropped_entries();
+    for dictionary in [&merged, &registered] {
+        assert!(ResourceDictionary::contains_key(dictionary, &ResourceKey::string("DefaultButtonStyle"), Theme::Light, false));
+    }
 }

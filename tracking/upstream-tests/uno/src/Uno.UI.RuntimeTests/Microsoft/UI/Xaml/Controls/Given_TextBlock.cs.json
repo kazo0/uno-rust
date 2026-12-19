@@ -29,11 +29,11 @@
       "name": "Check_Single_Character_Run_With_Wrapping_Constrained"
     },
     {
-      "disposition": "awaiting:phase6:xaml:XAML page TextDecorationsBinding",
+      "disposition": "awaiting:phase9:x:Class TextDecorationsBinding binds TextDecorations to the page's own C# properties P1..P6 (DataContext = this) and needs the XAML compiler",
       "name": "Check_TextDecorations_Binding"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:xaml-whitespace: loaded at runtime in 06-09, the Span's first Run is 'Where' not 'Where ': the front end trims every text run instead of applying XAML mixed-content whitespace rules (XAML-06)",
       "name": "Check_Text_When_Having_Inline_Text_In_Span"
     },
     {

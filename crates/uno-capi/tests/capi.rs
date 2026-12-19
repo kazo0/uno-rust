@@ -384,13 +384,14 @@ fn invalid_utf8_name_returns_invalid_argument() {
 }
 
 #[test]
-fn create_by_name_button_is_not_activatable() {
+fn create_by_name_slider_is_not_activatable() {
     init();
     let mut handle = 0u64;
-    let button = b"Microsoft.UI.Xaml.Controls.Button";
-    // SAFETY: `button` is valid for reads; `handle` is a valid out pointer.
+    // 06-09 gave Button a vtable; Slider is still table-only.
+    let slider = b"Microsoft.UI.Xaml.Controls.Slider";
+    // SAFETY: `slider` is valid for reads; `handle` is a valid out pointer.
     assert_eq!(
-        unsafe { uno_create_by_name(button.as_ptr(), button.len(), &mut handle) },
+        unsafe { uno_create_by_name(slider.as_ptr(), slider.len(), &mut handle) },
         UNO_ERR_NOT_ACTIVATABLE
     );
     let missing = b"Microsoft.UI.Xaml.Controls.NotAType";

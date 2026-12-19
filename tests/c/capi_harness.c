@@ -82,9 +82,18 @@ int main(void) {
         check("release_by_name", uno_release(by_name) == UNO_OK);
     }
 
+    /* 06-09: Button has a vtable (the minimal ButtonBase/Button); Slider is still table-only. */
     const char *button_name = "Microsoft.UI.Xaml.Controls.Button";
     uint64_t button = 0;
     st = uno_create_by_name((const uint8_t *)button_name, strlen(button_name), &button);
+    check("button_activatable", st == UNO_OK && button != 0);
+    if (button != 0) {
+        check("release_button", uno_release(button) == UNO_OK);
+    }
+
+    const char *slider_name = "Microsoft.UI.Xaml.Controls.Slider";
+    uint64_t slider = 0;
+    st = uno_create_by_name((const uint8_t *)slider_name, strlen(slider_name), &slider);
     check("not_activatable", st == UNO_ERR_NOT_ACTIVATABLE);
 
     st = uno_set_f64(canvas, UNO_PROP_UIELEMENT_OPACITY, 0.5);

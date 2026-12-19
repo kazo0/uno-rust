@@ -13,7 +13,7 @@
       "name": "When_Default_FontSize"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:xaml-whitespace: x:Class LineBreak_Surrounding_WhiteSpace expects runs trimmed around LineBreak and kept under xml:space=preserve, which the shared front end (XAML-06) does not do yet",
       "name": "When_LineBreak_SurroundingWhiteSpace"
     },
     {
@@ -21,7 +21,7 @@
       "name": "When_Nested_Inline_Change_Publishes_Final_Tree"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:xaml-whitespace: x:Class WhiteSpace_In_TextBlock_Inlines expects space-only runs between inline elements and xml:space=preserve runs, which the shared front end (XAML-06) does not keep yet",
       "name": "When_Space_In_TextBlock_Inlines"
     }
   ]

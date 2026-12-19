@@ -546,6 +546,7 @@ fn drop_unresolved_entries_leaves_out_an_entry_with_an_unknown_type() {
     let text = format!(
         r#"<ResourceDictionary {ROOT_NS}>
   <SolidColorBrush x:Key="Kept" Color="Red"/>
+  <SolidColorBrush x:Key="UnknownMember" Color="Red" NotAMember="1"/>
   <NotAType x:Key="Gone"/>
   <Style TargetType="NotAControl"/>
   <ResourceDictionary.ThemeDictionaries>
@@ -564,6 +565,8 @@ fn drop_unresolved_entries_leaves_out_an_entry_with_an_unknown_type() {
     assert_eq!(dropped.len(), 3, "{messages:?}");
     assert!(messages[0].contains("NotAType") && messages[1].contains("NotAControl") && messages[2].contains("NotAType"));
     assert_eq!(color(get(&loaded, "Kept", Theme::Light)), Some(RED));
+    // A member the schema does not know is skipped when the entry is built.
+    assert_eq!(color(get(&loaded, "UnknownMember", Theme::Light)), Some(RED));
     assert!(get(&loaded, "Gone", Theme::Light).is_none());
     assert!(get(&loaded, "AlsoGone", Theme::Light).is_none());
     assert!(uno_xaml::take_dropped_entries().is_empty(), "taking drains the list");

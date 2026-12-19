@@ -21,3 +21,6 @@ roxmltree.workspace = true
 [dev-dependencies]
 uno-meta.workspace = true
 uno-element.workspace = true
+uno-dispatch.workspace = true
+uno-host.workspace = true
+uno-types.workspace = true

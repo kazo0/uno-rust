@@ -13,11 +13,11 @@
       "name": "Border_CornerRadiusAndClip_Clipping"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page BorderCornerRadiusBorderThickness (generated named fields) is compared through RenderTargetBitmap pixels and needs the XAML compiler",
       "name": "Border_CornerRadius_BorderThickness"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page Border_CornerRadius_Clipping (TopLeftTarget..BottomRightTarget fields) is compared through RenderTargetBitmap pixels and needs the XAML compiler",
       "name": "Border_CornerRadius_Clipping"
     },
     {
@@ -37,7 +37,7 @@
       "name": "Check_Border_Margin"
     },
     {
-      "disposition": "awaiting:phase6:xaml",
+      "disposition": "awaiting:phase9:x:Class test page Border_CornerRadius (Sample1 field) is compared through RenderTargetBitmap pixels and needs the XAML compiler",
       "name": "Check_CornerRadius_Border_Basic"
     },
     {

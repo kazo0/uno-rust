@@ -20,7 +20,9 @@ pub struct ParseOptions {
     pub profile: PlatformProfile,
     /// Embedded theme data only: a dictionary entry whose element names a type that is not
     /// ported yet (or whose implicit key cannot resolve) is left out of the dictionary instead
-    /// of failing the load. Each dropped entry is reported by `take_dropped_entries`.
+    /// of failing the load. Each dropped entry is reported by `take_dropped_entries`. A member
+    /// the schema does not know (an attached property of such a type) is skipped when the
+    /// element is built; the parser's unknown list reports those names.
     pub drop_unresolved_entries: bool,
 }
 

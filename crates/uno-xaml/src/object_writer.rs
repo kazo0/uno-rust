@@ -528,6 +528,13 @@ fn apply_member(
             }
             return Ok(());
         }
+        // Embedded theme data (`ParseOptions::drop_unresolved_entries`): a member of a type that
+        // is not ported yet (`local:AnimatedIcon.State` on the Fluent Button's ContentPresenter)
+        // is skipped. The parser reports every such name and `cargo xtask corpus-unknowns`
+        // gates them against the checked-in baseline.
+        if !member.implicit && env.doc.drop_unresolved_entries {
+            return Ok(());
+        }
         return Err(if member.implicit {
             env.doc.error(member.pos, format!("'{}' does not take content", node.name))
         } else {
@@ -880,6 +887,22 @@ fn add_to_collection(collection: &Strong<DependencyObject>, item: &Value) -> Res
     } else if is(TYPE_ITEMCOLLECTION) {
         ItemCollection::append(collection, item);
         Ok(())
+    } else if [
+        uno_meta::tables::TYPE_OBJECTKEYFRAMECOLLECTION,
+        uno_meta::tables::TYPE_DOUBLEKEYFRAMECOLLECTION,
+        uno_meta::tables::TYPE_COLORKEYFRAMECOLLECTION,
+        uno_meta::tables::TYPE_POINTKEYFRAMECOLLECTION,
+    ]
+    .into_iter()
+    .any(is)
+    {
+        // `<ObjectAnimationUsingKeyFrames>` content: each key frame is a `KeyFrames` add.
+        return match item {
+            Value::Object(frame) => {
+                uno_anim::key_frame_collection::add(collection, &frame).map_err(|e| format!("{e:?}"))
+            }
+            _ => Err("expected a key frame".to_owned()),
+        };
     } else if is(TYPE_SETTERBASECOLLECTION) {
         return match item {
             Value::Object(setter) => {

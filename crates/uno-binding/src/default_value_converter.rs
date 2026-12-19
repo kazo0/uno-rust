@@ -113,6 +113,14 @@ fn enum_from_string(text: &str, value_type: u32) -> Result<Value, ConversionFail
 }
 
 fn struct_from_string(text: &str, value_type: u32) -> Result<Value, ConversionFailed> {
+    // `Windows.Foundation.TimeSpan` (`BrushTransition.Duration`): WinUI `TimeSpanFromString`,
+    // which is the TimeSpan form of a Duration (no `Automatic`/`Forever`).
+    if value_type == uno_meta::tables::TYPE_TIMESPAN {
+        return match duration_from_string(text) {
+            Ok(uno_types::Duration::TimeSpan(ticks)) => Ok(Value::Struct(StructValue::TimeSpan(ticks))),
+            _ => Err(ConversionFailed),
+        };
+    }
     let parsed = match value_type {
         TYPE_THICKNESS => thickness_from_string(text).map(StructValue::Thickness),
         TYPE_POINT => point_from_string(text).map(StructValue::Point),

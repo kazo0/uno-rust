@@ -2260,11 +2260,14 @@ version = "0.0.0"
 dependencies = [
  "roxmltree",
  "uno-base",
+ "uno-dispatch",
  "uno-element",
+ "uno-host",
  "uno-imaging",
  "uno-meta",
  "uno-props",
  "uno-styling",
+ "uno-types",
  "uno-xaml",
 ]
 

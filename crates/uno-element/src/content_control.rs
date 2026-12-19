@@ -109,7 +109,7 @@ pub(crate) fn validate_content(
     Ok(())
 }
 
-fn content_control_validate_set(
+pub(crate) fn content_control_validate_set(
     object: &DependencyObject,
     property: PropertyIndex,
     value: &Value,

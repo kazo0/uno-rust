@@ -38,10 +38,22 @@ artifact, with the same winning entry for every key; it differs only in whitespa
 namespace prefixes, because each file keeps its own prefix instead of being renamed to the
 standard one (the URIs are the same).
 
+## Material `AppBarButton.xaml` (`material/`)
+
+- Source: `X:\src\uno.themes` (`unoplatform/Uno.Themes`), commit
+  `f4012e9c8f51b1c70c6e55d7e24e39a6f45e7e34`, file
+  `src/library/Uno.Material/Styles/Controls/v2/AppBarButton.xaml` (6,521 bytes, the pinned blob).
+- License: Apache-2.0 (uno.themes `LICENSE` at the same commit).
+- Embedded at `Uno.Material/AppBarButton.xaml`. It parses on its own; no dependency dictionary
+  is vendored. Its template uses `um:Ripple`, a Material library control: the tests register
+  `Uno.Material.Ripple` as a host type before loading it. The `AppBarButton` control itself is
+  Phase 8, so the tests check the parsed parts and states, not a running AppBarButton.
+
 ## Table entries
 
 `uno_theme_fluent::corpus_table()` holds 114 `Uno.UI.FluentTheme/...` entries, the generated
-`Microsoft.UI.Xaml/Themes/themeresources.xaml` (115 so far) and the Material entry below.
+`Microsoft.UI.Xaml/Themes/themeresources.xaml` (115) and `Uno.Material/AppBarButton.xaml`:
+116 entries.
 
 ## Count reconciliation with ROADMAP SC2
 

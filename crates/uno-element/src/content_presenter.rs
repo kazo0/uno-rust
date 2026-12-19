@@ -104,8 +104,22 @@ pub(crate) static CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(content_presenter_for_each_child),
     measure_override: Some(content_presenter_measure),
     arrange_override: Some(content_presenter_arrange),
+    hit_test_local: Some(content_presenter_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `CContentPresenter::HitTestLocalInternal` (ContentPresenter.cpp:1411): `CBorder`'s test over
+/// the presenter's own `Background`/`BorderBrush`, so a template whose root is a presenter
+/// (the Fluent Button) receives pointer input on its background.
+// ponytail: tests the arranged rectangle, not Border's rounded box; a 4px corner radius is
+// within a corner pixel or two. Share border.rs's rounded test when it takes the brush props.
+fn content_presenter_hit_test_local(element: &DependencyObject, point: uno_types::PointF) -> bool {
+    let has_brush = [PROP_CONTENTPRESENTER_BACKGROUND, uno_meta::tables::PROP_CONTENTPRESENTER_BORDERBRUSH]
+        .into_iter()
+        .any(|property| matches!(element.get_value(PropertyIndex(property)), Value::Object(_)));
+    let size = UIElement::render_size(element);
+    has_brush && point.x >= 0.0 && point.y >= 0.0 && point.x < size.width && point.y < size.height
+}
 
 fn create_content_presenter(type_index: TypeIndex) -> Strong<DependencyObject> {
     create_content_presenter_with(type_index, &CONTENT_PRESENTER_VTABLE)
