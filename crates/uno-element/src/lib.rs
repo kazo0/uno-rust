@@ -252,6 +252,11 @@ pub use namescope::{
     StandardNameScopeTable, TemplateNameScopeTable, TemplateNamescope, ensure_name_scope,
     register_name, remove_name_scope, scope_count, unregister_name,
 };
+pub use navigation::{
+    Frame, FrameNavigationOptions, NavigatingCancelEventArgs, NavigationError,
+    NavigationEventArgs, NavigationFailedEventArgs, NavigationMode,
+};
+pub use page::{Page, PageOverrides};
 pub use observable_vector::{CollectionChange, CollectionError, ObservableVector, VectorChangedFn};
 pub use panel::Panel;
 pub use popup::Popup;
