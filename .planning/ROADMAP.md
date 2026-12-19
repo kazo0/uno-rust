@@ -355,7 +355,7 @@ Plans:
   3. A parse error reports file, line and column as `XamlParseException`, and strict-diagnostics mode turns an unresolved `Storyboard.TargetName`, `TemplateBinding`, `ThemeResource` key or VSM state into a failing CI check.
   4. An `Application` subclass launches a Window and loads resources from `ms-appx:///`, `x:Uid` strings localise from `.resw`, an `x:Load` element realises on `FindName`, and Clipboard, UISettings, DisplayInformation, Launcher, ApplicationData and ResourceLoader are callable, with unsupported areas returning a typed `NotSupported` error.
   5. A C test program (no Rust, no C#) subclasses `Control` with an `on_measure` callback and a `Foreign`-typed custom property, loads a template from XAML text, binds to a foreign view-model, handles `Click`, and tears down with live-object counters at zero. If it fails, the object model changes before Phase 7.
-**Plans**: 13/14 plans executed (4 gap-closure plans)
+**Plans**: 14/14 plans executed (4 gap-closure plans)
 
 Plans:
 **Wave 1**
@@ -395,7 +395,7 @@ Plans:
 - [x] 06-13: G-06-03 size budget - measure the MSVC 14.52 toolset share vs Phase 6 code, then raise the Windows budget as a G-01 extension (APP-01, XAML-04)
 
 **Gap closure, wave 2** *(blocked on 06-12)*
-- [ ] 06-14: G-06-02 port-status part 2 - the 15 stale Flyout/MenuFlyout/ToolTip/ElementTheme rows ported or re-pointed; port-status --check green (APP-05, RES-06)
+- [x] 06-14: G-06-02 port-status part 2 - the 15 stale Flyout/MenuFlyout/ToolTip/ElementTheme rows ported or re-pointed; port-status --check green (APP-05, RES-06)
 
 ### Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery
 **Goal**: Tier 1 primitives, scrolling, virtualisation, navigation and the automation peer tree are ported, each control shipping its peer, TemplateSettings, exact part names, GoToState call sites and upstream tests in the same pass.
@@ -590,7 +590,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3. Layout, Composition, Text and First Pixels | 30/30 | Complete    | 2026-12-17 |
 | 4. Styling, Templating, Animation and Binding | 18/18 | Complete    | 2026-12-18 |
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
-| 6. XAML Loader, Fluent Theme and Readiness Gate | 13/14 | In Progress | - |
+| 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | In Progress | - |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 0/32 | Not started | - |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 0/21 | Not started | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
