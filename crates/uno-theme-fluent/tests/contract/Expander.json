@@ -1,0 +1,41 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Expander",
+  "style_key": "DefaultExpanderStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "ExpanderHeader",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ToggleButton",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Expander.xaml:112"
+    },
+    {
+      "name": "ExpanderContentClip",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Expander.xaml:114"
+    },
+    {
+      "name": "ExpanderContent",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/Expander.xaml:115"
+    }
+  ],
+  "states": [
+    {
+      "group": "ExpandStates",
+      "name": "ExpandUp",
+      "cite": "winui@14364e6c src/controls/dev/Expander/Expander.cpp:161"
+    },
+    {
+      "group": "ExpandDirectionStates",
+      "name": "Down",
+      "cite": "winui@14364e6c src/controls/dev/Expander/Expander.cpp:140"
+    },
+    {
+      "group": "ExpandDirectionStates",
+      "name": "Up",
+      "cite": "winui@14364e6c src/controls/dev/Expander/Expander.cpp:143"
+    }
+  ],
+  "style_setters": [],
+  "notes": "Expander.cpp looks up ExpanderHeader (:35), ExpanderContentClip (:69) and ExpanderContent (:75) and goes to ExpandDown/ExpandUp/CollapseUp/CollapseDown (:154-179) and Down/Up (:137-145). The header is a ToggleButton with AutomationProperties.AutomationId ExpanderToggleButton; the clip is a Border given an inset composition clip in code. ExpandStates also holds CollapseDown, ExpandDown and CollapseUp: their storyboards change ExpanderContent.Visibility at 0.2s and bind TranslateY to TemplateSettings.ContentHeight/NegativeContentHeight (keyframe bindings are not evaluated by the runtime loader), so a time-0 GoToState changes no value and they are omitted from the contract's state-change list; the control drives all four (Expander.cpp:157-172)."
+}

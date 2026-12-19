@@ -650,7 +650,12 @@ fn resolve_target_path(
 ) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
     let (name, property) = path.split_once('.')?;
     let target = namescope::find_name(root, name)?;
-    let property_name = property.rsplit('.').next().unwrap_or(property);
+    let property_name = property
+        .rsplit('.')
+        .next()
+        .unwrap_or(property)
+        .trim_start_matches('(')
+        .trim_end_matches(')');
     let property = property_by_name(target.type_index(), property_name)?;
     Some((target, property))
 }

@@ -35,7 +35,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GEOMETRY_TRANSFORM,
     PROP_GRID_COLUMN, PROP_GRID_COLUMNSPAN,
-    PROP_RECTANGLEGEOMETRY_RECT, PROP_SHAPE_FILL, PROP_SPLITVIEW_CONTENT, PROP_SPLITVIEW_PANE,
+    PROP_SHAPE_FILL, PROP_SPLITVIEW_CONTENT, PROP_SPLITVIEW_PANE,
     PROP_UIELEMENT_CLIP, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_VISIBILITY, TYPE_SPLITVIEW,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
@@ -88,13 +88,6 @@ fn pump_settled(root: &TestRoot) {
     root.layout().expect("layout");
     root.pump_at(3_000_000_000);
     root.layout().expect("layout");
-}
-
-fn rect_of(element: &DependencyObject) -> uno_types::Rect {
-    match element.get_value(PropertyIndex(PROP_RECTANGLEGEOMETRY_RECT)) {
-        Value::Struct(StructValue::Rect(rect)) => rect,
-        other => panic!("expected a Rect, got {other:?}"),
-    }
 }
 
 // ---- SplitView ----
@@ -366,7 +359,7 @@ fn when_pane_lengths_set_template_settings_follow() {
 fn default_template_contains_pinned_parts() {
     let fixture = split_view_fixture(300.0, 200.0, SplitViewDisplayMode::Inline, SplitViewPanePlacement::Left);
     let split_view = &fixture.split_view;
-    assert!(Control::template(&*split_view).is_some(), "Template");
+    assert!(Control::template(split_view).is_some(), "Template");
     assert_eq!(template_part(split_view, "PaneRoot").type_index(), TypeIndex(uno_meta::tables::TYPE_GRID));
     assert_eq!(template_part(split_view, "ContentRoot").type_index(), TypeIndex(uno_meta::tables::TYPE_GRID));
     assert_eq!(
@@ -697,4 +690,279 @@ fn split_view_light_dismiss_peer_invokes_light_dismiss() {
     uno_element::automation::uia_pattern_provider::invoke::invoke(&peer).expect("Invoke");
     pump_settled(&fixture.root);
     assert!(!SplitView::is_pane_open(&fixture.split_view), "Invoke closes the pane");
+}
+
+// ---- Expander ----
+
+use uno_element::layout_controls::{
+    ExpandDirection, Expander, ExpanderAutomationPeer, ExpanderTemplateSettings,
+};
+use uno_element::scrolling::RepeatButton;
+use uno_element::automation::automation_properties;
+use uno_element::automation::automation_event_sink::{
+    AutomationEventSinkFns, EVENT_PROPERTY_CHANGED, register_automation_event_sink,
+    unregister_automation_event_sink,
+};
+use uno_element::{ContentPresenter, ElementCompositionPreview, RowDefinition, RowDefinitionCollection};
+use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_GRID_ROW, PROP_ROWDEFINITION_HEIGHT};
+
+/// The Fluent Expander template's structure: a two-row Grid with the ExpanderHeader toggle
+/// button (AutomationId `ExpanderToggleButton`), ExpanderContentClip and ExpanderContent, and
+/// the ExpandStates/ExpandDirectionStates groups (Expander.xaml:25-120).
+fn expander_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    cx.register_name("ExpanderRoot", &root).expect("register root");
+    let rows = Grid::row_definitions(&root);
+    let row0 = RowDefinition::create();
+    row0.set_value(
+        PropertyIndex(PROP_ROWDEFINITION_HEIGHT),
+        Value::Struct(StructValue::GridLength(GridLength {
+            value: 1.0,
+            unit: GridUnitType::Auto,
+        })),
+    )
+    .expect("row0");
+    RowDefinitionCollection::append(&rows, Value::Object(row0)).expect("row0");
+    let row1 = RowDefinition::create();
+    row1.set_value(
+        PropertyIndex(PROP_ROWDEFINITION_HEIGHT),
+        Value::Struct(StructValue::GridLength(GridLength {
+            value: 1.0,
+            unit: GridUnitType::Star,
+        })),
+    )
+    .expect("row1");
+    RowDefinitionCollection::append(&rows, Value::Object(row1)).expect("row1");
+
+    let header = RepeatButton::create();
+    cx.register_name("ExpanderHeader", &header).expect("ExpanderHeader");
+    automation_properties::set_automation_id(&header, "ExpanderToggleButton").expect("AutomationId");
+    support::set_f64(&header, PROP_FRAMEWORKELEMENT_HEIGHT, 48.0);
+    support::set_enum(&header, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 3);
+    support::append_child(&root, &header);
+
+    let clip = Border::create();
+    cx.register_name("ExpanderContentClip", &clip).expect("ExpanderContentClip");
+    clip.set_value(PropertyIndex(PROP_GRID_ROW), Value::I32(1)).expect("Grid.Row");
+    support::append_child(&root, &clip);
+
+    let content = Border::create();
+    cx.register_name("ExpanderContent", &content).expect("ExpanderContent");
+    content.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1)).expect("Collapsed");
+    let presenter = ContentPresenter::create();
+    cx.template_bind(&presenter, PropertyIndex(PROP_CONTENTPRESENTER_CONTENT), PropertyIndex(PROP_CONTENTCONTROL_CONTENT));
+    content.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(presenter)).expect("content child");
+    clip.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(content.clone())).expect("clip child");
+
+    let expand_states = VisualStateGroup::create_named("ExpandStates");
+    let visible = || Value::Enum(0);
+    VisualStateGroup::add_state(
+        &expand_states,
+        &state_with_setters("ExpandUp", &[setter_for(&content, PROP_UIELEMENT_VISIBILITY, visible())]),
+    )
+    .expect("ExpandUp");
+    VisualStateGroup::add_state(
+        &expand_states,
+        &state_with_setters("CollapseDown", &[setter_for(&content, PROP_UIELEMENT_VISIBILITY, Value::Enum(1))]),
+    )
+    .expect("CollapseDown");
+    VisualStateGroup::add_state(
+        &expand_states,
+        &state_with_setters("ExpandDown", &[setter_for(&content, PROP_UIELEMENT_VISIBILITY, visible())]),
+    )
+    .expect("ExpandDown");
+    VisualStateGroup::add_state(
+        &expand_states,
+        &state_with_setters("CollapseUp", &[setter_for(&content, PROP_UIELEMENT_VISIBILITY, Value::Enum(1))]),
+    )
+    .expect("CollapseUp");
+
+    let direction_states = VisualStateGroup::create_named("ExpandDirectionStates");
+    VisualStateGroup::add_state(&direction_states, &VisualState::create_named("Down")).expect("Down");
+    VisualStateGroup::add_state(
+        &direction_states,
+        &state_with_setters("Up", &[
+            setter_for(&header, PROP_GRID_ROW, Value::I32(1)),
+            setter_for(&clip, PROP_GRID_ROW, Value::I32(0)),
+        ]),
+    )
+    .expect("Up");
+
+    VisualStateManager::set_visual_state_groups(&root, &[expand_states, direction_states]).expect("VisualStateGroups");
+    root
+}
+
+fn expander_fixture() -> (TestRoot, Strong<DependencyObject>) {
+    let root = TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let expander = template_control(TypeIndex(uno_meta::tables::TYPE_EXPANDER), expander_template);
+    support::set_f64(&expander, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_enum(&expander, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&expander, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    Expander::set_header(&expander, Value::Str("Header".into())).expect("Header");
+    let content = Border::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    Expander::set_content(&expander, Value::Object(content)).expect("Content");
+    root.set_content(&expander);
+    root.layout().expect("layout");
+    root.pump_at(TS);
+    root.layout().expect("layout");
+    (root, expander)
+}
+
+fn expander_state(expander: &DependencyObject, group: &str) -> Option<String> {
+    let root = Control::template_root(expander)?;
+    let group = VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|candidate| VisualStateGroup::name(candidate).as_deref() == Some(group))?;
+    current_state_name(&group)
+}
+
+#[test]
+fn when_content_translated_over_header_then_clipped() {
+    // Given_Expander.When_Content_Translated_Over_Header_Then_Clipped: the ExpandDown state
+    // shows the content and the ExpanderContentClip border carries an inset clip that keeps a
+    // translated content out of the header.
+    let (_root, expander) = expander_fixture();
+    Expander::set_is_expanded(&expander, true).expect("IsExpanded");
+    _root.layout().expect("layout");
+    _root.pump_at(2 * TS);
+    _root.layout().expect("layout");
+
+    let clip = template_part(&expander, "ExpanderContentClip");
+    let content = template_part(&expander, "ExpanderContent");
+    assert_eq!(
+        content.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)),
+        Value::Enum(0),
+        "ExpandDown shows ExpanderContent"
+    );
+    let visual = ElementCompositionPreview::get_element_visual(&clip);
+    assert!(visual.clip().is_some(), "ExpanderContentClip carries an inset composition clip");
+    let clip_top = support::arranged_rect(&clip).y;
+    assert!(clip_top > 0.0, "the clip starts below the header (top {clip_top})");
+
+    let transform = CompositeTransform::create();
+    CompositeTransform::set_translate_y(&transform, -40.0).expect("TranslateY");
+    content.set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(transform)).expect("RenderTransform");
+    _root.layout().expect("layout");
+    assert!(support::arranged_rect(&content).y < clip_top, "content translated above the clip");
+}
+
+#[test]
+fn expander_expand_and_collapse_raise_events_and_states() {
+    thread_local! {
+        static EXPANDER_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+    extern "C" fn expanding(_: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+        EXPANDER_EVENTS.with(|events| events.borrow_mut().push("Expanding"));
+    }
+    extern "C" fn collapsed(_: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+        EXPANDER_EVENTS.with(|events| events.borrow_mut().push("Collapsed"));
+    }
+    let (root, expander) = expander_fixture();
+    assert!(!Expander::is_expanded(&expander), "default IsExpanded is false");
+    assert_eq!(expander_state(&expander, "ExpandStates").as_deref(), Some("CollapseUp"));
+    uno_element::layout_controls::expander::add_expanding_handler(&expander, expanding, std::ptr::null_mut(), None);
+    uno_element::layout_controls::expander::add_collapsed_handler(&expander, collapsed, std::ptr::null_mut(), None);
+
+    Expander::set_is_expanded(&expander, true).expect("expand");
+    root.layout().expect("layout");
+    assert_eq!(expander_state(&expander, "ExpandStates").as_deref(), Some("ExpandDown"));
+    assert_eq!(EXPANDER_EVENTS.with(|events| std::mem::take(&mut *events.borrow_mut())), vec!["Expanding"]);
+
+    Expander::set_is_expanded(&expander, false).expect("collapse");
+    root.layout().expect("layout");
+    assert_eq!(expander_state(&expander, "ExpandStates").as_deref(), Some("CollapseUp"));
+    assert_eq!(EXPANDER_EVENTS.with(|events| std::mem::take(&mut *events.borrow_mut())), vec!["Collapsed"]);
+}
+
+#[test]
+fn expander_up_direction_uses_direction_states() {
+    let (root, expander) = expander_fixture();
+    assert_eq!(expander_state(&expander, "ExpandDirectionStates").as_deref(), Some("Down"));
+    Expander::set_expand_direction(&expander, ExpandDirection::Up).expect("Up");
+    root.layout().expect("layout");
+    assert_eq!(expander_state(&expander, "ExpandDirectionStates").as_deref(), Some("Up"));
+    Expander::set_is_expanded(&expander, true).expect("expand");
+    root.layout().expect("layout");
+    assert_eq!(expander_state(&expander, "ExpandStates").as_deref(), Some("ExpandUp"));
+    Expander::set_is_expanded(&expander, false).expect("collapse");
+    root.layout().expect("layout");
+    assert_eq!(expander_state(&expander, "ExpandStates").as_deref(), Some("CollapseDown"));
+}
+
+#[test]
+fn expander_template_settings_follow_content_height() {
+    let (root, expander) = expander_fixture();
+    Expander::set_is_expanded(&expander, true).expect("expand");
+    root.layout().expect("layout");
+    let settings = Expander::template_settings(&expander).expect("TemplateSettings");
+    assert_eq!(ExpanderTemplateSettings::content_height(&settings), 100.0);
+    assert_eq!(ExpanderTemplateSettings::negative_content_height(&settings), -100.0);
+    // TemplateSettings are read-only for app code.
+    assert_eq!(
+        settings.set_value(PropertyIndex(uno_meta::tables::PROP_EXPANDERTEMPLATESETTINGS_CONTENTHEIGHT), Value::F64(1.0)),
+        Err(uno_props::PropertyError::ReadOnly)
+    );
+}
+
+#[test]
+fn expander_automation_peer_reports_expand_collapse() {
+    let (root, expander) = expander_fixture();
+    let peer = uno_element::automation::FrameworkElementAutomationPeer::from_element(&expander)
+        .expect("ExpanderAutomationPeer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "Expander");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("control type"), 26);
+    let provider = AutomationPeer::get_pattern(&peer, 6).expect("ExpandCollapse").expect("provider");
+    assert!(provider.ptr_eq(&peer));
+    assert_eq!(ExpanderAutomationPeer::expand_collapse_state(&peer).expect("state"), 0);
+
+    let header = template_part(&expander, "ExpanderHeader");
+    let header_peer = uno_element::automation::FrameworkElementAutomationPeer::from_element(&header)
+        .expect("header peer");
+    assert_eq!(AutomationPeer::get_automation_id(&header_peer).expect("id"), "ExpanderToggleButton");
+    let children = AutomationPeer::get_children(&peer).expect("children");
+    assert!(
+        !children.iter().any(|child| AutomationPeer::get_automation_id(child).ok().as_deref() == Some("ExpanderToggleButton")),
+        "the header toggle button peer is spliced out of the expander's children"
+    );
+    let from_point = AutomationPeer::get_peer_from_point(&peer, uno_types::Point::default()).expect("peer from point");
+    assert!(from_point.is_some_and(|found| found.ptr_eq(&header_peer)), "GetPeerFromPoint returns the toggle button peer");
+
+    uno_element::automation::uia_pattern_provider::expand_collapse::expand(&peer).expect("Expand");
+    root.layout().expect("layout");
+    assert!(Expander::is_expanded(&expander), "Expand sets IsExpanded");
+    assert_eq!(ExpanderAutomationPeer::expand_collapse_state(&peer).expect("state"), 1);
+    uno_element::automation::uia_pattern_provider::expand_collapse::collapse(&peer).expect("Collapse");
+    root.layout().expect("layout");
+    assert!(!Expander::is_expanded(&expander), "Collapse clears IsExpanded");
+}
+
+#[test]
+fn expander_peer_raises_expand_collapse_property_changed() {
+    thread_local! {
+        static CHANGES: RefCell<Vec<(u8, i64, i64)>> = const { RefCell::new(Vec::new()) };
+    }
+    static SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+        listener_exists: |_ctx, event| event == EVENT_PROPERTY_CHANGED,
+        on_event: |_ctx, _peer, _event| {},
+        on_property_changed: |_ctx, _peer, property, old, new| {
+            let old = match old { Value::Enum(v) => *v, _ => -1 };
+            let new = match new { Value::Enum(v) => *v, _ => -1 };
+            CHANGES.with(|changes| changes.borrow_mut().push((property, old, new)));
+        },
+        on_structure_changed: |_ctx, _peer, _change, _child| {},
+        on_invalidate_peer: |_ctx, _peer| {},
+    };
+    let id = register_automation_event_sink(&SINK, 0);
+    let (root, expander) = expander_fixture();
+    let peer = uno_element::automation::FrameworkElementAutomationPeer::from_element(&expander).expect("peer");
+    Expander::set_is_expanded(&expander, true).expect("expand");
+    root.layout().expect("layout");
+    unregister_automation_event_sink(id);
+    let changes = CHANGES.with(|changes| changes.borrow().clone());
+    assert!(
+        changes.iter().any(|(property, old, new)| *property == 28 && *old == 0 && *new == 1),
+        "ExpandCollapseState property change Collapsed(0)->Expanded(1): {changes:?}"
+    );
+    let _ = peer;
 }
