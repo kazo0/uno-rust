@@ -30,7 +30,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYBRUSH,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYTHICKNESS,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYBRUSH,
-    PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYTHICKNESS, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS,
+    PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYTHICKNESS, PROP_RECTANGLEGEOMETRY_RECT,
+    PROP_UIELEMENT_CLIP, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, TYPE_RECTANGLEGEOMETRY,
     TYPE_SOLIDCOLORBRUSH,
 };
 use uno_props::{Brush, DependencyObject, SolidColorBrush, StructValue, Value};
@@ -171,6 +172,78 @@ pub(crate) fn global_bounds(element: &DependencyObject) -> RectF {
         height: size.height,
     };
     transform_rect(&UIElement::transform_to_visual(&element, None), local)
+}
+
+/// Intersects two rects; no overlap is an empty rect at the origin.
+fn intersect(a: RectF, b: RectF) -> RectF {
+    let x = a.x.max(b.x);
+    let y = a.y.max(b.y);
+    let right = (a.x + a.width).min(b.x + b.width);
+    let bottom = (a.y + a.height).min(b.y + b.height);
+    if right <= x || bottom <= y {
+        RectF::default()
+    } else {
+        RectF {
+            x,
+            y,
+            width: right - x,
+            height: bottom - y,
+        }
+    }
+}
+
+/// `UIElement.Clip`'s `RectangleGeometry.Rect` in element-local space (other geometry shapes
+/// are not clipped here).
+fn element_clip_rect(element: &DependencyObject) -> Option<RectF> {
+    let Value::Object(geometry) = element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP)) else {
+        return None;
+    };
+    if !is_assignable_from(TypeIndex(TYPE_RECTANGLEGEOMETRY), geometry.type_index()) {
+        return None;
+    }
+    Some(crate::geometry::rect_property(
+        &geometry,
+        PROP_RECTANGLEGEOMETRY_RECT,
+    ))
+}
+
+/// `GetGlobalBoundsWithOptions(ignoreClipping: false)` (Uno `GetGlobalBoundsWithOptions`): the
+/// element's root-space bounds intersected with its own `Clip`, every ancestor scroller's
+/// viewport and `Clip`, and the window bounds. Used by `IsOffscreen`, `GetBoundingRectangle`,
+/// `GetClickablePoint` and XY focus occlusion.
+pub(crate) fn global_bounds_with_clipping(element: &DependencyObject) -> RectF {
+    let mut bounds = global_bounds(element);
+    let Some(strong) = Weak::from_ref(element).upgrade() else {
+        return bounds;
+    };
+    if let Some(clip) = element_clip_rect(&strong) {
+        bounds = intersect(bounds, transform_rect(&UIElement::transform_to_visual(&strong, None), clip));
+    }
+    let mut current = strong.parent();
+    while let Some(ancestor) = current {
+        if let Some(viewport) = crate::ui_element::scroller_viewport(&ancestor) {
+            let mapped = transform_rect(&UIElement::transform_to_visual(&ancestor, None), viewport);
+            bounds = intersect(bounds, mapped);
+        }
+        if let Some(clip) = element_clip_rect(&ancestor) {
+            let mapped = transform_rect(&UIElement::transform_to_visual(&ancestor, None), clip);
+            bounds = intersect(bounds, mapped);
+        }
+        if crate::popup::is_popup(&ancestor) {
+            break;
+        }
+        current = ancestor.parent();
+    }
+    let window = crate::content_root::window_size_for(&strong);
+    intersect(
+        bounds,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: window.width,
+            height: window.height,
+        },
+    )
 }
 
 /// Reads the six focus-visual properties of `element` (`UseSystemFocusVisuals`,

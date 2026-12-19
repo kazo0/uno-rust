@@ -993,9 +993,39 @@ impl UIElement {
             vertical_alignment_ratio: clamp(options.vertical_alignment_ratio),
             horizontal_offset: options.horizontal_offset,
             vertical_offset: options.vertical_offset,
+            from_focus: false,
         });
         raise_bring_into_view_requested(element, &mut args);
         Ok(())
+    }
+
+    /// The focus-driven bring-into-view (`InputManager.NotifyFocusChanged`, Uno
+    /// `src/Uno.UI/UI/Xaml/Internal/InputManager.cs:82-97`): the same route as
+    /// [`start_bring_into_view_with_options`], marked `from_focus` so a ScrollViewer whose
+    /// `BringIntoViewOnFocusChange` is false can skip it. A no-op outside a live tree.
+    pub(crate) fn start_bring_into_view_from_focus(element: &Strong<DependencyObject>, animate: bool) {
+        if !crate::live_tree::is_live(element) {
+            return;
+        }
+        let size = Self::render_size(element);
+        let mut args = crate::routed_event_args::RoutedEventArgs::new();
+        args.set_original_source(Some(element.clone()));
+        args.set_payload(crate::routed_event_args::BringIntoViewRequestedEventArgs {
+            target_element: element.clone(),
+            target_rect: uno_types::Rect {
+                x: 0.0,
+                y: 0.0,
+                width: f64::from(size.width),
+                height: f64::from(size.height),
+            },
+            animation_desired: animate,
+            horizontal_alignment_ratio: f64::NAN,
+            vertical_alignment_ratio: f64::NAN,
+            horizontal_offset: 0.0,
+            vertical_offset: 0.0,
+            from_focus: true,
+        });
+        raise_bring_into_view_requested(element, &mut args);
     }
 }
 
@@ -1035,6 +1065,19 @@ fn retarget_bring_into_view(
     };
     if payload.target_element.ptr_eq(scroller) {
         return;
+    }
+    // A collapsed target (or a collapsed ancestor below the scroller) is ignored, as WinUI's
+    // `SharedHelpers.IsAncestor(..., checkVisibility: true)` does; leave the request as-is so
+    // the scroller's own handler can see the collapsed element.
+    let mut current = Some(payload.target_element.clone());
+    while let Some(node) = current {
+        if node.ptr_eq(scroller) {
+            break;
+        }
+        if is_collapsed(&node) {
+            return;
+        }
+        current = node.parent();
     }
     let chain = ancestor_chain(&payload.target_element);
     let Some(index) = chain.iter().position(|current| current.ptr_eq(scroller)) else {

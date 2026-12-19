@@ -173,6 +173,10 @@ pub struct FocusMovement {
     pub can_cancel: bool,
     /// `raiseGettingLosingEvents`: whether LosingFocus/GettingFocus are raised.
     pub raise_getting_losing_events: bool,
+    /// `ForceBringIntoView`: bring the target into view even when the focus state is not Keyboard.
+    pub force_bring_into_view: bool,
+    /// `AnimateIfBringIntoView`: animation desired for the focus-driven bring-into-view.
+    pub animate_if_bring_into_view: bool,
     /// `GetCorrelationId()`.
     pub correlation_id: u64,
 }
@@ -190,6 +194,8 @@ impl FocusMovement {
             focus_state,
             can_cancel: true,
             raise_getting_losing_events: true,
+            force_bring_into_view: false,
+            animate_if_bring_into_view: false,
             correlation_id: next_correlation_id(),
         }
     }
@@ -716,6 +722,16 @@ fn update_focus_locked(
     // Plan 05-14: the completed focus change turns the IME on for the new element's text-input
     // client (with its caret rectangle and input scope) or off when there is none.
     crate::text_input::on_focus_changed(root_state, old_focused_element.as_ref(), new_focus.as_ref());
+    // `focusmgr.cpp:2110-2135`: bring the newly focused element into view when focus moved by
+    // keyboard (or `ForceBringIntoView`), through `InputManager.NotifyFocusChanged`.
+    let should_bring_into_view = new_focus.is_some()
+        && (non_coerced_focus_state == FocusState::Keyboard || movement.force_bring_into_view);
+    if should_bring_into_view && let Some(new_focus) = &new_focus {
+        crate::scrolling::scroll_viewer_focus::bring_focused_element_into_view(
+            new_focus,
+            movement.animate_if_bring_into_view,
+        );
+    }
     // `focusmgr.cpp:2138`: a focus change rebuilds the access-key scope while display mode is on.
     crate::access_keys::update_scope(root_state);
     FocusMovementResult::moved()

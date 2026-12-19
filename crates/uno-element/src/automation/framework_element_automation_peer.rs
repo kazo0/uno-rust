@@ -54,7 +54,7 @@ use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::raise_routed_event;
 use crate::focus_events::FocusState;
 use crate::focus_properties::{allow_focus_when_disabled, is_enabled, is_focusable};
-use crate::focus_rect::global_bounds;
+use crate::focus_rect::global_bounds_with_clipping as global_bounds;
 use crate::gesture_events::RightTappedRoutedEventArgs;
 use crate::live_tree::is_live;
 use crate::pointer::PointerDeviceType;
@@ -630,8 +630,9 @@ impl FrameworkElementAutomationPeer {
 
 /// `CFrameworkElementAutomationPeer::IsOffscreenHelper` (FrameworkElementAutomationPeer.cpp:
 /// 175-262): empty window bounds, or a collapsed or non-live element on the ancestor chain; a
-/// popup ends the walk (offscreen unless it is visible and open). `global_bounds` does not apply
-/// ancestor clips, so a fully clipped element is not reported offscreen.
+/// popup ends the walk (offscreen unless it is visible and open). Bounds are clip-aware
+/// (`GetGlobalBoundsWithOptions(ignoreClipping: false)`), so an element scrolled out of a
+/// ScrollViewer or clipped by the window or its own `Clip` is offscreen.
 fn is_offscreen(owner: &Strong<DependencyObject>) -> bool {
     let bounds = global_bounds(owner);
     if bounds.width == 0.0 && bounds.height == 0.0 {
