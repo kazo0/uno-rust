@@ -14,8 +14,8 @@
 //!   SuppressAutoRecycle)` (`:443-448`);
 //! - `GetItemAtCore` -> `ItemsSourceView().GetAt(index)` (`:468-472`);
 //! - `RecycleElementCore` -> `ItemsRepeater::ClearElementImpl(element)` (`:474-479`);
-//! - `VisibleRectCore` -> `VisibleWindow()` (`:481-484`);
-//! - `RealizationRectCore` -> `RealizationWindow()` (`:486-489`);
+//! - `VisibleRectCore` -> the viewport manager's `GetLayoutVisibleWindow()` (`:481-484`);
+//! - `RealizationRectCore` -> its `GetLayoutRealizationWindow()` (`:486-489`);
 //! - `RecommendedAnchorIndexCore` -> the index of `SuggestedAnchor()` (`:491-502`);
 //! - `LayoutOriginCore` get/set -> the repeater's `LayoutOrigin` (`:504-512`).
 //!
@@ -36,6 +36,7 @@ use crate::repeater::items_repeater::{
 use crate::repeater::items_source_view::ItemsSourceView;
 use crate::repeater::layout_context::{create_layout_context_object, with_context_data};
 use crate::repeater::view_manager;
+use crate::repeater::viewport_manager_with_platform_features as viewport_manager;
 use crate::repeater::virtualizing_layout_context::{
     ELEMENT_REALIZATION_FORCE_CREATE, ELEMENT_REALIZATION_SUPPRESS_AUTO_RECYCLE,
     VirtualizingLayoutContextOverrides, VIRTUALIZING_LAYOUT_CONTEXT_VTABLE,
@@ -89,13 +90,13 @@ fn recycle_element_core(
 
 fn visible_rect_core(context: &Strong<DependencyObject>) -> RectF {
     owner_of(context)
-        .and_then(|owner| with_repeater_data(&owner, |data| data.visible_window))
+        .map(|owner| viewport_manager::layout_visible_window(&owner))
         .unwrap_or_default()
 }
 
 fn realization_rect_core(context: &Strong<DependencyObject>) -> RectF {
     owner_of(context)
-        .and_then(|owner| with_repeater_data(&owner, |data| data.realization_window))
+        .map(|owner| viewport_manager::layout_realization_window(&owner))
         .unwrap_or_default()
 }
 
@@ -103,10 +104,7 @@ fn recommended_anchor_index_core(context: &Strong<DependencyObject>) -> i32 {
     let Some(owner) = owner_of(context) else {
         return -1;
     };
-    let anchor = with_repeater_data(&owner, |data| {
-        data.suggested_anchor.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten();
+    let anchor = viewport_manager::suggested_anchor(&owner);
     anchor.map_or(-1, |anchor| {
         view_manager::get_element_index(&owner, &anchor)
     })

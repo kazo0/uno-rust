@@ -10,7 +10,7 @@
     },
     {
       "name": "ValidateCorrectSizeWhenEmptyDataTemplateInSelector",
-      "disposition": "awaiting:07-31:needs StackLayout sizing the repeater to its templated items"
+      "disposition": "ported"
     },
     {
       "name": "ValidateCustomElementFactory",
@@ -30,15 +30,15 @@
     },
     {
       "name": "ValidateDataTemplateWithElementNameBinding",
-      "disposition": "awaiting:07-31:needs StackLayout and ElementName binding out of a DataTemplate (ignored upstream, uno#24477)"
+      "disposition": "n/a:ignored upstream on Uno (uno#24477): ElementName binding from a DataTemplate to a sibling outside the template scope"
     },
     {
       "name": "ValidateDataTemplateWithNestedElementNameBinding",
-      "disposition": "awaiting:07-31:needs StackLayout and ElementName binding out of a DataTemplate (ignored upstream, uno#24477)"
+      "disposition": "n/a:ignored upstream on Uno (uno#24477): ElementName binding from a DataTemplate to a sibling outside the template scope"
     },
     {
       "name": "ValidateNoSizeWhenEmptyDataTemplate",
-      "disposition": "awaiting:07-31:needs the default StackLayout (null Layout) measuring empty templated items"
+      "disposition": "ported"
     },
     {
       "name": "ValidateNullItemTemplateAndContainerInItems",

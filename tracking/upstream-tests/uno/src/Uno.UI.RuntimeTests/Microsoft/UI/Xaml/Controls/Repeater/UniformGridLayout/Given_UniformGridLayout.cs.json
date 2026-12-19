@@ -1,0 +1,16 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/UniformGridLayout/Given_UniformGridLayout.cs",
+  "blob": "0d26bb94591aa498ae76132453f3d2f52e9b9ab9",
+  "tests": [
+    {
+      "name": "When_AdaptiveChildren_Then_DoesNotConstraintsThem",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_AvailableMinorSizeSmallerThanItem_Then_DoesNotThrow",
+      "disposition": "ported"
+    }
+  ]
+}

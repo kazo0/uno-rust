@@ -1,0 +1,152 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/FlowLayoutTests.mux.cs",
+  "blob": "bb14b4410d7168fb436106687a79fee5736c2b81",
+  "tests": [
+    {
+      "name": "ValidateAdaptabilityWhenChangingFirstElementHeightForGridLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateAdaptabilityWhenChangingFirstElementSizeForGridLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateAdaptabilityWhenChangingFirstElementWidthForGridLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateDefaultHeightForGridLayoutItemsIsBasedOnFirstItem",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateDefaultSizeForFirstItemDoesntOverridePresetOne",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateDefaultSizeForGridLayoutItemsIsBasedOnFirstItem",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateDefaultWidthForGridLayoutItemsIsBasedOnFirstItem",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateEstimations_Flow_Horizontal",
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+    },
+    {
+      "name": "ValidateEstimations_Flow_Vertical",
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+    },
+    {
+      "name": "ValidateEstimations_Grid_Horizontal",
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+    },
+    {
+      "name": "ValidateEstimations_Grid_Vertical",
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+    },
+    {
+      "name": "ValidateEstimations_Stack_Horizontal",
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+    },
+    {
+      "name": "ValidateEstimations_Stack_Vertical",
+      "disposition": "awaiting:07-30:needs ScrollViewer.ChangeView for the connected and disconnected window jumps (ValidateLayoutEstimations)"
+    },
+    {
+      "name": "ValidateFlowLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateFlowLayoutLineAlignment",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateFlowLayoutVaryingHeights",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateFlowLayoutWithOneItemHasNonZeroExtent",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGridLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGridLayoutDesiredSizingWithMaxRowsOrColumnsSet",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGridLayoutJustificationAndStretch",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGridLayoutMaximumRowsOrColumns",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateGridLayoutWithSameOrientationAsScrolling",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView scrolling in the flow direction"
+    },
+    {
+      "name": "ValidateIntersectionWithRealizationWindow",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView to move the realization window"
+    },
+    {
+      "name": "ValidateLayoutSharing",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost hosting two repeaters that share one layout"
+    },
+    {
+      "name": "ValidateLayoutWithInfiniteMeasureSizeInNonVirtualizingDirection",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost measuring the repeater with an infinite minor size"
+    },
+    {
+      "name": "ValidateMakeAnchor",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost (CreateAndInitializeRepeater) to virtualise 1000 items before GetOrCreateElement makes an anchor"
+    },
+    {
+      "name": "ValidateResizingFirstItemResizesOtherItemsInGridLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateStackLayout",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateStackLayoutArrangeWithInsertion",
+      "disposition": "awaiting:07-30:needs ScrollViewer/ItemsRepeaterScrollHost and ChangeView around a StackLayout repeater"
+    },
+    {
+      "name": "ValidateStackLayoutArrangeWithStretch",
+      "disposition": "awaiting:07-30:needs a ScrollViewer of fixed width hosting the repeater"
+    },
+    {
+      "name": "ValidateUniformGridWithAvailableWidthNarrowerThanOneItem",
+      "disposition": "ported"
+    },
+    {
+      "name": "ValidateUniformGridWithItemsRelyingOnAspectRatio",
+      "disposition": "awaiting:07-30:needs a ScrollViewer host (and the AspectRatioRespectingControl test control)"
+    },
+    {
+      "name": "ValidateUniformGridWithNoItems",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyFlowLayoutOnLineArranged",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyItemsGetFullSpaceInMajorDirectionWhenSmallerThanLineSize",
+      "disposition": "ported"
+    },
+    {
+      "name": "VerifyUnconstrainedUniformGridLayout",
+      "disposition": "awaiting:07-30:needs a ScrollViewer around the LayoutPanel (unconstrained minor size)"
+    }
+  ]
+}

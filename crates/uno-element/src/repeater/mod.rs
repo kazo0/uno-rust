@@ -11,6 +11,9 @@ use uno_props::ClassVTable;
 
 pub mod element_factory;
 pub mod element_manager;
+pub mod flow_layout;
+pub mod flow_layout_algorithm;
+pub mod flow_layout_state;
 pub mod inspecting_data_source;
 pub(crate) mod item_template_wrapper;
 pub mod items_repeater;
@@ -23,13 +26,19 @@ pub mod layout_context;
 pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
+pub mod orientation_based_measures;
 pub mod recycle_pool;
 pub(crate) mod recycle_pool_factory;
 pub mod recycling_element_factory;
 pub mod repeater_layout_context;
 pub mod select_template_event_args;
+pub mod stack_layout;
+pub mod stack_layout_state;
+pub mod uniform_grid_layout;
+pub mod uniform_grid_layout_state;
 pub(crate) mod unique_id_element_pool;
 pub mod view_manager;
+pub(crate) mod viewport_manager_with_platform_features;
 pub mod virtual_layout_context_adapter;
 pub mod virtualization_info;
 pub mod virtualizing_layout;
@@ -39,7 +48,13 @@ pub use element_factory::{
     ElementFactory, ElementFactoryError, ElementFactoryOverrides, GetElementCoreFn,
     RecycleElementCoreFn,
 };
-pub use element_manager::{ElementManager, ScrollOrientation};
+pub use element_manager::ElementManager;
+pub use flow_layout::{FlowLayout, FlowLayoutOverrides};
+pub use flow_layout_state::{FlowLayoutState, FlowLayoutStateData};
+pub use flow_layout_algorithm::{
+    FlowLayoutAlgorithm, FlowLayoutAlgorithmDelegates, FlowLayoutAnchorInfo, LineAlignment,
+};
+pub use orientation_based_measures::{OrientationBasedMeasures, ScrollOrientation};
 pub use inspecting_data_source::{InspectingDataSource, KeyIndexMapping};
 pub use items_repeater::ItemsRepeater;
 pub use items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
@@ -62,6 +77,10 @@ pub use recycling_element_factory::{
     OnSelectTemplateKeyCoreFn, RecyclingElementFactory, RecyclingElementFactoryOverrides,
 };
 pub use select_template_event_args::SelectTemplateEventArgs;
+pub use stack_layout::StackLayout;
+pub use stack_layout_state::{StackLayoutState, StackLayoutStateData};
+pub use uniform_grid_layout::UniformGridLayout;
+pub use uniform_grid_layout_state::{UniformGridLayoutState, UniformGridLayoutStateData};
 pub use virtualization_info::{ElementOwner, INVALID_RECT, VirtualizationInfo};
 pub use virtualizing_layout::{VirtualizingLayout, VirtualizingLayoutOverrides};
 pub use virtualizing_layout_context::{
@@ -74,9 +93,11 @@ pub use virtualizing_layout_context::{
 ///
 /// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
 /// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 15] = [
+static REPEATER_VTABLES: [&ClassVTable; 21] = [
     ItemsRepeater::class_vtable(),                              // 1004
     ElementFactory::class_vtable(),                             // 1006
+    FlowLayout::class_vtable(),                                 // 1008
+    FlowLayoutState::class_vtable(),                            // 1011
     ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
     ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
     ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
@@ -88,6 +109,10 @@ static REPEATER_VTABLES: [&ClassVTable; 15] = [
     RecyclePool::class_vtable(),                   // 1036
     RecyclingElementFactory::class_vtable(),       // 1037
     SelectTemplateEventArgs::class_vtable(),       // 1038
+    StackLayout::class_vtable(),                   // 1042
+    StackLayoutState::class_vtable(),              // 1043
+    UniformGridLayout::class_vtable(),             // 1044
+    UniformGridLayoutState::class_vtable(),        // 1047
     VirtualizingLayout::class_vtable(),            // 1048
     VirtualizingLayoutContext::class_vtable(),     // 1049
 ];

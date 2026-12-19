@@ -56,22 +56,23 @@
 //!   (e.g. the StackLayout cycle shortcut, `:92-100`) has its invalidation deferred to
 //!   `ArrangeOverride`, because `UIElement::InvalidateMeasure` is a no-op while the element is
 //!   on the measure stack; the layout loop then measures again (T-07-11).
-//! - **Realisation window.** Until `ViewportManagerWithPlatformFeatures` lands (07-31) the
-//!   visible and realization windows are the owner's measure size, the window WinUI uses when
-//!   no scroller viewport is known (`ViewportManagerWithPlatformFeatures.cpp:109-149`).
-//! - **Default layout.** WinUI defaults a null `Layout` to a shared `StackLayout`
-//!   (`:833-840`); `StackLayout` is 07-31, so a repeater with no `Layout` measures to 0x0 and
-//!   realises nothing until then.
+//! - **Realisation window.** The visible and realization windows come from
+//!   `ViewportManagerWithPlatformFeatures` (`viewport_manager_with_platform_features.rs`): the
+//!   repeater's effective viewport, plus the cache buffer once a scroller exists (07-30).
+//! - **Default layout.** A null `Layout` is a per-thread shared `StackLayout`
+//!   (`GetEffectiveLayout`/`GetDefaultLayout`, `:820-840`), initialised for the repeater's
+//!   context on first use (`EnsureDefaultLayoutState`, `:789-799`). The StackLayout cycle
+//!   shortcut (`:87-100`) returns the last extent after 60 measures without a settled
+//!   `LayoutUpdated`.
 //! - **No `ItemTransitionProvider` / `Background` behaviour.** `ItemTransitionProvider`
 //!   (`:738-742`) and the `TransitionManager` land in 07-39; `Background` painting is not wired
 //!   in the spine. An `ItemTemplate` value that is not an element factory throws
 //!   `hresult_invalid_argument` in WinUI (`:671-674`) and leaves the repeater with no template
 //!   here.
-//! - **Viewport manager.** `ViewportManagerWithPlatformFeatures` (07-31; its
-//!   `OnElementPrepared`/`OnElementCleared`/`OnMakeAnchor` hooks), `StartBringIntoView`
-//!   forwarding (`:63-66`, with 07-30), `AutomationProperties`/
-//!   tab focus/XY focus setup (`:34-36`) and `Loaded`/`Unloaded`/`LayoutUpdated` subscriptions
-//!   (`:38-40`, `:494-528`) are not wired here.
+//! - **Not wired here.** `AutomationProperties`/tab focus/XY focus setup (`:34-36`), and the
+//!   `Loaded`/`Unloaded` handlers (`:38-39`, `:494-521`), which reset the scrollers and the
+//!   cache buffer when the repeater re-enters the tree: no scroller exists before 07-30, which
+//!   wires them with `ItemsRepeaterScrollHost`.
 //!
 //! No class-data borrow is held while a layout override or an `ItemsSourceView` method runs
 //! (ADR 0003): the layout and context handles are cloned out, then invoked.
@@ -95,7 +96,7 @@ use uno_types::{PointF, RectF, SizeF};
 
 use crate::data_template::DataTemplate;
 use crate::data_template_selector::DataTemplateSelector;
-use crate::framework_element::FRAMEWORK_ELEMENT_VTABLE;
+use crate::framework_element::{FRAMEWORK_ELEMENT_VTABLE, FrameworkElement};
 use crate::repeater::element_factory::{ElementFactory, ElementFactoryError};
 use crate::repeater::item_template_wrapper::ItemTemplateWrapper;
 use crate::repeater::inspecting_data_source::InspectingDataSource;
@@ -109,6 +110,8 @@ use crate::repeater::items_source_view::{
 use crate::repeater::layout::{Layout, is_layout, is_virtualizing_layout};
 use crate::repeater::layout_context::LayoutContext;
 use crate::repeater::repeater_layout_context;
+use crate::repeater::stack_layout::StackLayout;
+use crate::repeater::viewport_manager_with_platform_features::{self as viewport_manager, ViewportManagerState};
 use crate::repeater::view_manager::{self, ViewManagerState};
 use crate::repeater::virtualization_info::VirtualizationInfo;
 use crate::repeater::virtualizing_layout::VirtualizingLayout;
@@ -175,14 +178,14 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) is_layout_in_progress: bool,
     pub(crate) pending_invalidate_measure: bool,
     pub(crate) last_desired: SizeF,
-    /// `VisibleWindow()` (ViewportManagerWithPlatformFeatures.cpp:95-107).
-    pub(crate) visible_window: RectF,
-    /// `RealizationWindow()` (:137-149).
-    pub(crate) realization_window: RectF,
     /// `LayoutOrigin()`.
     pub(crate) layout_origin: PointF,
-    /// `SuggestedAnchor()`: the element made the anchor by `GetOrCreateElement`.
-    pub(crate) suggested_anchor: Option<Weak<DependencyObject>>,
+    /// `m_viewportManager`: the visible/realization windows and anchor bookkeeping.
+    pub(crate) viewport: ViewportManagerState,
+    /// `m_wasLayoutChangedCalled`: the default layout has been initialised for this repeater.
+    pub(crate) was_layout_changed_called: bool,
+    /// `m_stackLayoutMeasureCounter` (ItemsRepeater.h:190).
+    pub(crate) stack_layout_measure_counter: u8,
     pub(crate) view: ViewManagerState,
     /// Token of the `ItemsSourceView.CollectionChanged` subscription.
     pub(crate) items_source_view_changed: Option<u64>,
@@ -203,11 +206,11 @@ thread_local! {
     static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
 }
 
-fn link_ctx(id: u64) -> *mut c_void {
+pub(crate) fn link_ctx(id: u64) -> *mut c_void {
     std::ptr::without_provenance_mut::<c_void>(id as usize)
 }
 
-fn repeater_for(ctx: *mut c_void) -> Option<Strong<DependencyObject>> {
+pub(crate) fn repeater_for(ctx: *mut c_void) -> Option<Strong<DependencyObject>> {
     let id = ctx.addr() as u64;
     LINKS.with(|links| {
         links
@@ -246,10 +249,10 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         is_layout_in_progress: false,
         pending_invalidate_measure: false,
         last_desired: SizeF::default(),
-        visible_window: RectF::default(),
-        realization_window: RectF::default(),
         layout_origin: PointF::default(),
-        suggested_anchor: None,
+        viewport: ViewportManagerState::default(),
+        was_layout_changed_called: false,
+        stack_layout_measure_counter: 0,
         view: ViewManagerState::default(),
         items_source_view_changed: None,
         processing_change: None,
@@ -259,6 +262,15 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         element_index_changed_args: None,
         item_template_shim: None,
     });
+    // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40).
+    UIElement::add_handler(
+        &object,
+        FrameworkElement::LAYOUT_UPDATED,
+        on_layout_updated,
+        link_ctx(link),
+        None,
+        false,
+    );
     object
 }
 
@@ -272,6 +284,7 @@ pub(crate) static ITEMS_REPEATER_VTABLE: ClassVTable = ClassVTable {
     for_each_child: Some(items_repeater_for_each_child),
     measure_override: Some(items_repeater_measure),
     arrange_override: Some(items_repeater_arrange),
+    on_bring_into_view_requested: Some(items_repeater_bring_into_view_requested),
     ..ClassVTable::EMPTY
 };
 
@@ -317,7 +330,7 @@ fn items_repeater_drain_class_data(
             (data.layout_measure_token, data.layout_arrange_token)
         })
         .unwrap_or((None, None));
-    if let Some(layout) = property_layout(object) {
+    if let Some(layout) = effective_layout(object) {
         if let Some(token) = measure_token {
             Layout::remove_measure_invalidated_handler(&layout, token);
         }
@@ -374,6 +387,32 @@ fn layout_from_value(value: &Value) -> Option<Strong<DependencyObject>> {
     }
 }
 
+thread_local! {
+    /// `GetDefaultLayout()` (ItemsRepeater.cpp:833-840): one `StackLayout` per thread, shared by
+    /// every repeater with no `Layout` (its state is per context). Never dropped, like WinUI's
+    /// `static thread_local`: dropping it at thread exit would touch torn-down thread-locals.
+    static DEFAULT_LAYOUT: std::mem::ManuallyDrop<Strong<DependencyObject>> =
+        std::mem::ManuallyDrop::new(StackLayout::create());
+}
+
+fn default_layout() -> Strong<DependencyObject> {
+    DEFAULT_LAYOUT.with(|layout| Strong::clone(layout))
+}
+
+/// `GetEffectiveLayout()` (ItemsRepeater.cpp:820-831): `Layout`, or the default `StackLayout`.
+fn effective_layout(repeater: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    property_layout(repeater).or_else(|| DEFAULT_LAYOUT.try_with(|layout| Strong::clone(layout)).ok())
+}
+
+/// `EnsureDefaultLayoutState()` (ItemsRepeater.cpp:789-799): the first use of the default
+/// layout initialises it for this repeater's context.
+fn ensure_default_layout_state(repeater: &Strong<DependencyObject>) {
+    if !with_repeater_data(repeater, |data| data.was_layout_changed_called).unwrap_or(true) {
+        let layout = effective_layout(repeater).map_or(Value::Null, Value::Object);
+        on_layout_changed(repeater, &Value::Null, &layout);
+    }
+}
+
 fn get_layout_context(repeater: &Strong<DependencyObject>) -> Strong<DependencyObject> {
     if let Some(context) = with_repeater_data(repeater, |data| data.layout_context.clone()).flatten()
     {
@@ -401,20 +440,36 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
         PROP_ITEMSREPEATER_ITEMTEMPLATE => {
             on_item_template_changed(&repeater, &change.old_value, &change.new_value);
         }
+        PROP_ITEMSREPEATER_HORIZONTALCACHELENGTH => {
+            if let Value::F64(value) = change.new_value {
+                viewport_manager::set_horizontal_cache_length(&repeater, value);
+            }
+        }
+        PROP_ITEMSREPEATER_VERTICALCACHELENGTH => {
+            if let Value::F64(value) = change.new_value {
+                viewport_manager::set_vertical_cache_length(&repeater, value);
+            }
+        }
         _ => {}
     }
 }
 
 /// `OnLayoutChanged` (ItemsRepeater.cpp:678-736).
 fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new_value: &Value) {
+    let is_initial_setup = !with_repeater_data(repeater, |data| {
+        std::mem::replace(&mut data.was_layout_changed_called, true)
+    })
+    .unwrap_or(true);
     if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false) {
         // WinUI throws E_FAIL ("Layout cannot be changed during layout."); the port ignores the
         // change while the layout pass runs.
         return;
     }
     view_manager::on_layout_changing(repeater);
-    let old_layout = layout_from_value(old_value);
-    let new_layout = layout_from_value(new_value);
+    // A null layout is the default StackLayout (`:691-698`).
+    let old_layout = layout_from_value(old_value)
+        .or_else(|| (!is_initial_setup).then(default_layout));
+    let new_layout = layout_from_value(new_value).or_else(|| Some(default_layout()));
     let context = get_layout_context(repeater);
     let (measure_token, arrange_token) = with_repeater_data(repeater, |data| {
         (data.layout_measure_token.take(), data.layout_arrange_token.take())
@@ -429,6 +484,7 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         if let Some(token) = arrange_token {
             Layout::remove_arrange_invalidated_handler(&old_layout, token);
         }
+        with_repeater_data(repeater, |data| data.stack_layout_measure_counter = 0);
         // Walk through all the elements and make sure they are cleared (`:705-714`).
         for element in view_manager::realized_elements(repeater) {
             clear_element_impl(repeater, &element);
@@ -436,10 +492,8 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
     }
     // `m_layoutState.set(nullptr)` (`:718`): the new layout starts with no state.
     LayoutContext::set_layout_state(&context, Value::Null);
-    with_repeater_data(repeater, |data| {
-        data.suggested_anchor = None;
-    });
 
+    let is_virtualizing_layout = new_layout.as_ref().is_some_and(|layout| is_virtualizing_layout(layout));
     if let Some(new_layout) = new_layout {
         Layout::initialize_for_context(&new_layout, &context);
         let link = with_repeater_data(repeater, |data| data.link).unwrap_or(0);
@@ -458,6 +512,7 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
             data.layout_arrange_token = Some(arrange_token);
         });
     }
+    viewport_manager::on_layout_changed(repeater, is_virtualizing_layout);
     UIElement::invalidate_measure(repeater);
 }
 
@@ -473,9 +528,10 @@ fn on_item_template_changed(
         // WinUI throws E_FAIL ("ItemTemplate cannot be changed during layout.").
         return;
     }
+    ensure_default_layout_state(repeater);
     // Re-evaluate the realised elements with a reset before the template changes, so the
     // cleared elements go back into the old template (`:600-627`).
-    if let Some(layout) = property_layout(repeater) {
+    if let Some(layout) = effective_layout(repeater) {
         let args = NotifyCollectionChangedArgs::RESET;
         with_repeater_data(repeater, |data| data.processing_change = Some(args));
         if is_virtualizing_layout(&layout) {
@@ -518,6 +574,7 @@ fn on_items_source_changed(repeater: &Strong<DependencyObject>, new_value: &Valu
         // WinUI throws E_FAIL ("Cannot set ItemsSourceView during layout.").
         return;
     }
+    ensure_default_layout_state(repeater);
     let new_view = match new_value {
         Value::Object(object) if is_items_source_view(object) => Some(object.clone()),
         Value::Null => None,
@@ -547,10 +604,12 @@ fn on_items_source_changed(repeater: &Strong<DependencyObject>, new_value: &Valu
         view_value.clone(),
     );
 
-    if let Some(layout) = property_layout(repeater) {
+    if let Some(layout) = effective_layout(repeater) {
         let args = NotifyCollectionChangedArgs::RESET;
         with_repeater_data(repeater, |data| data.processing_change = Some(args));
         if is_virtualizing_layout(&layout) {
+            // After a data source change the cache buffer regrows from scratch (`:566-567`).
+            viewport_manager::reset_layout_realization_window_cache_buffer(repeater);
             let context = get_layout_context(repeater);
             VirtualizingLayout::on_items_changed(&layout, &context, &view_value, &args);
         } else {
@@ -612,7 +671,7 @@ fn process_items_source_view_change(
 ) {
     with_repeater_data(repeater, |data| data.processing_change = Some(*args));
     view_manager::on_items_source_changed(repeater, args);
-    if let Some(layout) = property_layout(repeater) {
+    if let Some(layout) = effective_layout(repeater) {
         if is_virtualizing_layout(&layout) {
             let context = get_layout_context(repeater);
             VirtualizingLayout::on_items_changed(
@@ -641,6 +700,7 @@ pub(crate) fn on_element_prepared(
     element: &Strong<DependencyObject>,
     index: i32,
 ) {
+    viewport_manager::on_element_prepared(repeater, element);
     if !has_handler(repeater, EventIndex(EVENT_ITEMSREPEATER_ELEMENTPREPARED)) {
         return;
     }
@@ -725,6 +785,24 @@ extern "C" fn on_layout_arrange_invalidated(ctx: *mut c_void) {
     UIElement::invalidate_arrange(&repeater);
 }
 
+/// `s_maxStackLayoutIterations` (ItemsRepeater.h:29).
+const MAX_STACK_LAYOUT_ITERATIONS: u8 = 60;
+
+/// `OnLayoutUpdated` (ItemsRepeater.cpp:523-529): the layout settled, so the StackLayout cycle
+/// counter restarts.
+extern "C" fn on_layout_updated(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(repeater) = repeater_for(ctx) else {
+        return;
+    };
+    with_repeater_data(&repeater, |data| data.stack_layout_measure_counter = 0);
+    ensure_default_layout_state(&repeater);
+}
+
+/// `OnBringIntoViewRequested` (ItemsRepeater.cpp:62-65).
+fn items_repeater_bring_into_view_requested(repeater: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
+    viewport_manager::on_bring_into_view_requested(repeater, args);
+}
+
 /// `ItemsRepeater::MeasureOverride` (ItemsRepeater.cpp:72-156).
 fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF {
     let Some(repeater) = Weak::from_ref(element).upgrade() else {
@@ -735,25 +813,40 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
         // the previous desired size instead.
         return with_repeater_data(element, |data| data.last_desired).unwrap_or_default();
     }
-    // The owner's measure size stands in for the viewport until the viewport manager lands
-    // (07-31); the windows are current before the layout's MeasureOverride runs.
-    let window = RectF {
-        x: 0.0,
-        y: 0.0,
-        width: available.width,
-        height: available.height,
-    };
-    with_repeater_data(element, |data| {
-        data.visible_window = window;
-        data.realization_window = window;
-        data.is_layout_in_progress = true;
-    });
+    let layout = effective_layout(element);
+    if let Some(layout) = &layout
+        && StackLayout::is_stack_layout(layout)
+        && with_repeater_data(element, |data| {
+            data.stack_layout_measure_counter = data.stack_layout_measure_counter.saturating_add(1);
+            data.stack_layout_measure_counter >= MAX_STACK_LAYOUT_ITERATIONS
+        })
+        .unwrap_or(false)
+    {
+        // Shortcut the apparent layout cycle with the previous desired size: children with
+        // variable sizes can keep the desired size from settling (`:87-100`).
+        let extent = viewport_manager::layout_extent(element);
+        return SizeF {
+            width: extent.width - extent.x,
+            height: extent.height - extent.y,
+        };
+    }
+
+    viewport_manager::on_owner_measuring(&repeater);
+    with_repeater_data(element, |data| data.is_layout_in_progress = true);
 
     view_manager::prune_pinned_elements(&repeater);
     let mut desired = SizeF::default();
-    if let Some(layout) = property_layout(element) {
+    let mut extent = RectF::default();
+    if let Some(layout) = layout {
         let context = get_layout_context(&repeater);
         desired = Layout::measure(&layout, &context, available);
+        let origin = with_repeater_data(element, |data| data.layout_origin).unwrap_or_default();
+        extent = RectF {
+            x: origin.x,
+            y: origin.y,
+            width: desired.width,
+            height: desired.height,
+        };
         view_manager::auto_recycle_unkept(&repeater);
     }
 
@@ -761,6 +854,7 @@ fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF
         data.last_desired = desired;
         data.is_layout_in_progress = false;
     });
+    viewport_manager::set_layout_extent(&repeater, extent);
     // Changes deferred during the pass run now; this element is still on the measure stack,
     // so the re-measure they need is requested from ArrangeOverride.
     let deferred = with_repeater_data(element, |data| !data.deferred_changes.is_empty())
@@ -787,7 +881,7 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     with_repeater_data(element, |data| data.is_layout_in_progress = true);
 
     let mut arrange_size = size;
-    if let Some(layout) = property_layout(element) {
+    if let Some(layout) = effective_layout(element) {
         let context = get_layout_context(&repeater);
         arrange_size = Layout::arrange(&layout, &context, size);
     }
@@ -795,6 +889,7 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     // arranged off-screen (`:179-183`).
     view_manager::on_owner_arranged_reset_pool(&repeater);
     view_manager::on_owner_arranged(&repeater);
+    viewport_manager::on_owner_arranged(&repeater);
 
     let pending = with_repeater_data(element, |data| {
         let pending = data.pending_invalidate_measure;
@@ -842,6 +937,7 @@ pub(crate) fn clear_element_impl(
     })
     .unwrap_or(false);
     view_manager::clear_element(repeater, element, is_cleared_due_to_collection_change);
+    viewport_manager::on_element_cleared(repeater, element);
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.ItemsRepeater`.
@@ -940,10 +1036,12 @@ impl ItemsRepeater {
         if with_repeater_data(repeater, |data| data.is_layout_in_progress).unwrap_or(false) {
             return None;
         }
-        let element = match Self::try_get_element(repeater, index) {
+        let realized = Self::try_get_element(repeater, index);
+        let is_anchor_outside_realized_range = realized.is_none();
+        let element = match realized {
             Some(element) => element,
             None => {
-                let _layout = property_layout(repeater)?;
+                let _layout = effective_layout(repeater)?;
                 let context = get_layout_context(repeater);
                 let element = VirtualizingLayoutContext::get_or_create_element_at(&context, index)?;
                 UIElement::measure(
@@ -956,9 +1054,7 @@ impl ItemsRepeater {
                 element
             }
         };
-        with_repeater_data(repeater, |data| {
-            data.suggested_anchor = Some(element.downgrade());
-        });
+        viewport_manager::on_make_anchor(repeater, Some(&element), is_anchor_outside_realized_range);
         UIElement::invalidate_measure(repeater);
         Some(element)
     }

@@ -89,6 +89,9 @@ impl LayoutOverrides {
 pub(crate) struct LayoutData {
     /// The app subclass context supplied to [`Layout::create_derived`].
     ctx: Option<Rc<dyn Any>>,
+    /// A built-in layout's configuration fields (`UniformGridLayout`'s `m_minItemWidth`...),
+    /// kept apart from `ctx` so an app subclass of a built-in layout keeps its own context.
+    fields: Option<Rc<dyn Any>>,
     index_based_layout_orientation: i64,
     next_token: u64,
     measure_invalidated: Vec<(u64, LayoutInvalidatedFn, *mut c_void)>,
@@ -99,6 +102,7 @@ impl LayoutData {
     fn new(ctx: Option<Rc<dyn Any>>) -> LayoutData {
         LayoutData {
             ctx,
+            fields: None,
             index_based_layout_orientation: 0,
             next_token: 1,
             measure_invalidated: Vec::new(),
@@ -139,6 +143,26 @@ pub(crate) fn create_layout_object(
     let object = DependencyObject::with_type(type_index, vtable);
     object.set_class_data(LayoutData::new(ctx));
     object
+}
+
+/// Allocates a built-in layout object carrying its configuration `fields`.
+pub(crate) fn create_layout_object_with_fields(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+    ctx: Option<Rc<dyn Any>>,
+    fields: Rc<dyn Any>,
+) -> Strong<DependencyObject> {
+    let object = create_layout_object(type_index, vtable, ctx);
+    object.class_data_mut::<LayoutData, _>(|data| data.fields = Some(fields));
+    object
+}
+
+/// A built-in layout's configuration fields, when they are a `T`.
+pub(crate) fn layout_fields<T: 'static>(layout: &DependencyObject) -> Option<Rc<T>> {
+    layout
+        .class_data::<LayoutData, _>(|data| data.fields.clone())
+        .flatten()
+        .and_then(|fields| fields.downcast::<T>().ok())
 }
 
 /// Whether `object` is a `Layout` (or derived).

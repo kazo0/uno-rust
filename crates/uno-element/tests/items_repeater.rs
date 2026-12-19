@@ -217,17 +217,22 @@ fn virtualizing_layout_realises_items_in_index_order() {
 
     let state = stack_state(&layout);
     let state = state.borrow();
-    assert_eq!(state.measure_count, 1);
-    assert_eq!(state.arrange_count, 1);
-    assert_eq!(state.seen_item_counts, vec![5]);
+    // The first measure sees no viewport yet; the effective viewport raised after arrange
+    // becomes the visible window and re-measures (ViewportManagerWithPlatformFeatures).
+    assert_eq!(state.measure_count, 2);
+    assert_eq!(state.arrange_count, 2);
+    assert_eq!(state.seen_item_counts, vec![5, 5]);
     assert_eq!(
         state.seen_visible_rects,
-        vec![RectF {
-            x: 0.0,
-            y: 0.0,
-            width: 400.0,
-            height: 300.0,
-        }]
+        vec![
+            RectF::default(),
+            RectF {
+                x: 0.0,
+                y: 0.0,
+                width: 400.0,
+                height: 300.0,
+            }
+        ]
     );
 }
 
@@ -249,6 +254,9 @@ fn layout_not_requesting_an_index_auto_recycles_it() {
     root.set_content(&repeater);
     root.layout().expect("layout");
     assert_eq!(children_len(&repeater), 5);
+    // The first pass measures twice: the effective viewport arriving after arrange
+    // invalidates measure (ViewportManagerWithPlatformFeatures::UpdateViewport).
+    let first_pass = stack_state(&layout).borrow().measure_count;
 
     stack_state(&layout).borrow_mut().limit = Some(1);
     UIElement::invalidate_measure(&repeater);
@@ -262,7 +270,7 @@ fn layout_not_requesting_an_index_auto_recycles_it() {
         );
     }
     assert_eq!(children_len(&repeater), 1);
-    assert_eq!(stack_state(&layout).borrow().measure_count, 2);
+    assert_eq!(stack_state(&layout).borrow().measure_count, first_pass + 1);
 }
 
 #[test]
@@ -287,8 +295,9 @@ fn layout_invalidation_during_measure_remeasures_without_reentrancy() {
 
     let state = stack_state(&layout);
     let state = state.borrow();
-    assert_eq!(state.measure_count, 2, "the deferred invalidation re-measured");
-    assert_eq!(state.arrange_count, 2);
+    // One measure, the deferred invalidation's re-measure, then the effective viewport's.
+    assert_eq!(state.measure_count, 3, "the deferred invalidation re-measured");
+    assert_eq!(state.arrange_count, 3);
     assert!(ItemsRepeater::try_get_element(&repeater, 1).is_some());
     assert_eq!(children_len(&repeater), 2);
 }
@@ -595,7 +604,7 @@ fn public_repeater_types_activate_by_name() {
         assert_eq!(object.type_index(), TypeIndex(expected), "{name}");
     }
     let vtables = uno_element::repeater::vtables();
-    assert_eq!(vtables.len(), 15);
+    assert_eq!(vtables.len(), 21);
     assert!(
         vtables
             .windows(2)
@@ -659,11 +668,11 @@ fn repeater_remeasures_when_its_layout_invalidates() {
     let repeater = repeater_with(&items, Some(&layout));
     root.set_content(&repeater);
     root.layout().expect("layout");
-    assert_eq!(stack_state(&layout).borrow().measure_count, 1);
+    let first_pass = stack_state(&layout).borrow().measure_count;
 
     Layout::invalidate_measure(&layout);
     root.layout().expect("re-layout after layout invalidation");
-    assert_eq!(stack_state(&layout).borrow().measure_count, 2);
+    assert_eq!(stack_state(&layout).borrow().measure_count, first_pass + 1);
 }
 
 // --- 07-33 Task 1: ElementManager, VirtualizationInfo, element events, collection changes ---
