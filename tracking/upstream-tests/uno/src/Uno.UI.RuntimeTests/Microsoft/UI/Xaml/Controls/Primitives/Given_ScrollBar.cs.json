@@ -1,0 +1,44 @@
+{
+  "blob": "93986555ad87d7323dc178a0176c1d0d90ce5dca",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/Given_ScrollBar.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Reloaded_Then_SmallIncrease_Raises_Scroll_Once"
+    },
+    {
+      "disposition": "n/a:Uno-only ScrollBarExtensions.IsTouchThumbDragEnabled opt-in (ScrollBar.uno.cs); WinUI keeps the ScrollBar parts ignoring touch (ScrollBar_Partial.cpp:365-465), covered by crates/uno-element/tests/scroll_bar.rs when_touch_drags_thumb_without_opt_in_then_value_is_unchanged",
+      "name": "When_Reloaded_Then_Touch_Thumb_Drag_Survives"
+    },
+    {
+      "disposition": "n/a:Uno-only ScrollBarExtensions.IsTouchThumbDragEnabled opt-in (ScrollBar.uno.cs); WinUI keeps the ScrollBar parts ignoring touch (ScrollBar_Partial.cpp:365-465), covered by crates/uno-element/tests/scroll_bar.rs when_touch_drags_thumb_without_opt_in_then_value_is_unchanged",
+      "name": "When_Touch_Drags_ScrollViewer_Thumb_Then_Scrolls"
+    },
+    {
+      "disposition": "n/a:Uno-only ScrollBarExtensions.IsTouchThumbDragEnabled opt-in (ScrollBar.uno.cs); WinUI keeps the ScrollBar parts ignoring touch (ScrollBar_Partial.cpp:365-465), covered by crates/uno-element/tests/scroll_bar.rs when_touch_drags_thumb_without_opt_in_then_value_is_unchanged",
+      "name": "When_Touch_Drags_Standalone_Thumb_Then_Value_Changes"
+    },
+    {
+      "disposition": "n/a:Uno-only ScrollBarExtensions.IsTouchThumbDragEnabled opt-in (ScrollBar.uno.cs); WinUI keeps the ScrollBar parts ignoring touch (ScrollBar_Partial.cpp:365-465), covered by crates/uno-element/tests/scroll_bar.rs when_touch_drags_thumb_without_opt_in_then_value_is_unchanged",
+      "name": "When_Touch_Drags_Thumb_Then_Value_Changes"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Touch_Drags_Thumb_Without_OptIn_Then_Value_Is_Unchanged"
+    },
+    {
+      "disposition": "n/a:Uno-only ScrollBarExtensions.IsTouchThumbDragEnabled opt-in (ScrollBar.uno.cs); WinUI keeps the ScrollBar parts ignoring touch (ScrollBar_Partial.cpp:365-465), covered by crates/uno-element/tests/scroll_bar.rs when_touch_drags_thumb_without_opt_in_then_value_is_unchanged",
+      "name": "When_Touch_Panned_Then_Thumb_Is_Still_Draggable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Track_Shorter_Than_Panning_Thumb_MinSize_Then_Layout_Settles"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_Changed"
+    }
+  ]
+}

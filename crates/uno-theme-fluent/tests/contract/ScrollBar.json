@@ -1,0 +1,152 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Primitives.ScrollBar",
+  "style_key": "DefaultScrollBarStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "HorizontalRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:207"
+    },
+    {
+      "name": "HorizontalLargeIncrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:209"
+    },
+    {
+      "name": "HorizontalSmallIncrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:220"
+    },
+    {
+      "name": "HorizontalLargeDecrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:231"
+    },
+    {
+      "name": "HorizontalSmallDecrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:242"
+    },
+    {
+      "name": "HorizontalThumb",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Thumb",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:253"
+    },
+    {
+      "name": "VerticalRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:265"
+    },
+    {
+      "name": "VerticalLargeIncrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:268"
+    },
+    {
+      "name": "VerticalSmallIncrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:279"
+    },
+    {
+      "name": "VerticalLargeDecrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:290"
+    },
+    {
+      "name": "VerticalSmallDecrease",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:301"
+    },
+    {
+      "name": "VerticalThumb",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Thumb",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:312"
+    },
+    {
+      "name": "HorizontalPanningRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:324"
+    },
+    {
+      "name": "HorizontalPanningThumb",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:326"
+    },
+    {
+      "name": "VerticalPanningRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:328"
+    },
+    {
+      "name": "VerticalPanningThumb",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:330"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:706"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:714"
+    },
+    {
+      "group": "ScrollingIndicatorStates",
+      "name": "TouchIndicator",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:728"
+    },
+    {
+      "group": "ScrollingIndicatorStates",
+      "name": "MouseIndicator",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:724"
+    },
+    {
+      "group": "ScrollingIndicatorStates",
+      "name": "NoIndicator",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:737"
+    },
+    {
+      "group": "ConsciousStates",
+      "name": "ExpandedWithoutAnimation",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:760"
+    },
+    {
+      "group": "ConsciousStates",
+      "name": "Collapsed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:775"
+    },
+    {
+      "group": "ConsciousStates",
+      "name": "Expanded",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:764"
+    },
+    {
+      "group": "ConsciousStates",
+      "name": "CollapsedWithoutAnimation",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp:771"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.MinWidth",
+      "value": 12,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ScrollBar_themeresources.xaml:202"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.MinHeight",
+      "value": 12,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ScrollBar_themeresources.xaml:203"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.IsTabStop",
+      "value": false,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ScrollBar_themeresources.xaml:207"
+    }
+  ],
+  "notes": "Every part ScrollBar_Partial.cpp:207-330 looks up, with the Fluent template's element type (the panning thumbs are Borders, ScrollBar_themeresources.xaml:693/715; the roots Grids, :673/692/695/714). CommonStates has no PointerOver in the pinned Fluent template, so ChangeVisualState's PointerOver (:710) falls back to Normal (:714). The Fluent-only names (Root, *TrackRect, *ThumbTransform, Arrow, ScaleTransform, ThumbVisual and the RepeatButton templates' Pressed state) are storyboard and setter targets ScrollBar_Partial.cpp never looks up. The suite compares values at time zero with transitions off, so the state order matters: the indicator and conscious storyboards (opacity fades, the ScrollBarExpandBeginTime/ScrollBarContractBeginTime delays) have not advanced, and the thumb brushes of Collapsed and Expanded resolve to the same Light colour. CommonStates ends on Normal so the conscious states' Root.Background setter is visible; NoIndicator follows MouseIndicator, whose IsHitTestVisible setters revert. crates/uno-element/tests/scroll_bar.rs drives the states through ChangeVisualState."
+}

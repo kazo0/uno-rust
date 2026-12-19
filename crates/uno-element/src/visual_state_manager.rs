@@ -609,7 +609,7 @@ pub(crate) fn resolve_setters(
         };
         match target {
             Ok((object, property)) => {
-                let value = Setter::value(&setter);
+                let value = setter_value_for(property, Setter::value(&setter));
                 let theme_key = uno_styling::theme_resource_key(&value);
                 resolved.push(ResolvedSetter {
                     target: object.downgrade(),
@@ -628,6 +628,18 @@ pub(crate) fn resolve_setters(
         }
     }
     resolved
+}
+
+/// A `Setter.Target` setter's XAML text converts against the resolved target property
+/// (`CSetter::ResolveValueUsingProperty`): `Value="True"` on `IsHitTestVisible` is a bool.
+/// Text that does not convert, or a string property, keeps the text.
+fn setter_value_for(property: PropertyIndex, value: Value) -> Value {
+    let Value::Str(_) = &value else { return value };
+    let Some(info) = uno_meta::metadata_api::property_info(property) else { return value };
+    if info.value_kind() == uno_meta::tables::VALUE_KIND_STRING {
+        return value;
+    }
+    uno_binding::default_value_converter::convert(&value, info.value_kind(), info.value_type()).unwrap_or(value)
 }
 
 /// `TargetPropertyPath`: `"Name.Property"`.
