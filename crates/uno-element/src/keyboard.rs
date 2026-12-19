@@ -259,7 +259,7 @@ fn directional_focus_scope(focused: &uno_base::Strong<DependencyObject>) -> Opti
 /// visual at all.
 fn keyboard_target(root: &ContentRoot) -> Option<Strong<DependencyObject>> {
     if let Some(focused) = FocusManager::get_focused_element(&root.xaml_root())
-        && is_live(&focused)
+        && crate::live_tree::is_live_object(&focused)
     {
         return Some(focused);
     }

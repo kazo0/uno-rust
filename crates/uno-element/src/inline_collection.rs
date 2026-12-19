@@ -175,6 +175,7 @@ fn detach_inline(owner: Option<&Strong<DependencyObject>>, value: &Value) {
         && inline.parent().is_some_and(|parent| parent.ptr_eq(owner))
     {
         inline.set_parent(None);
+        crate::focus_manager::on_inline_detached(owner);
     }
 }
 

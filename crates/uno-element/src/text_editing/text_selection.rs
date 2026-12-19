@@ -301,6 +301,13 @@ extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, a
         return;
     }
     state(&block, |s| s.is_pressed = true);
+    if crate::text_editing::parsed_text::get_hyperlink_at(&block, point.position.x, point.position.y).is_some() {
+        // `FindHyperlinkAt`: the hyperlink takes the press (`Hyperlink.SetPointerPressed`).
+        if UIElement::capture_pointer(&block, &pointer_args.pointer()) {
+            args.set_handled(true);
+        }
+        return;
+    }
     if !is_text_selection_enabled(&block) || pointer_args.pointer().pointer_device_type() != PointerDeviceType::Mouse {
         return;
     }
@@ -338,8 +345,20 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
     let Some(pointer_args) = args.payload::<PointerRoutedEventArgs>().cloned() else {
         return;
     };
-    state(&block, |s| s.is_pressed = false);
+    let point = pointer_args.get_current_point(Some(&block));
+    let hyperlink =
+        crate::text_editing::parsed_text::get_hyperlink_at(&block, point.position.x, point.position.y);
+    let was_pressed = state(&block, |s| std::mem::replace(&mut s.is_pressed, false)).unwrap_or(false);
+    if was_pressed && is_text_selection_enabled(&block) && hyperlink.is_some() {
+        // Releasing on a hyperlink selects nothing.
+        select(&block, 0, 0);
+    }
     UIElement::release_pointer_capture(&block, &pointer_args.pointer());
+    if was_pressed && let Some(hyperlink) = hyperlink {
+        // `Hyperlink.ReleasePointerPressed`: a press and release on the link clicks it.
+        crate::text_editing::hyperlink::on_click(&hyperlink);
+        args.set_handled(true);
+    }
     if is_text_selection_enabled(&block) {
         args.set_handled(true);
     }
@@ -387,6 +406,7 @@ extern "C" fn on_double_tapped(_ctx: *mut c_void, sender: &DependencyObject, arg
     {
         let units = text_block::text_units(&block);
         let (start, length) = word_at(&units, index, true);
+        // `ParsedText.GetWordAt` (`parsed_text::get_word_at`) over the same units.
         select(&block, start, start + length);
     }
 }

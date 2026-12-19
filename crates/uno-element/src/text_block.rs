@@ -82,6 +82,7 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     arrange_override: Some(text_block_arrange),
     record: Some(text_block_record),
     hit_test_local: Some(text_block_hit_test_local),
+    children_in_tab_focus_order: Some(text_block_focus_children),
     on_create_automation_peer: Some(text_block_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
@@ -550,6 +551,10 @@ pub(crate) fn sync_text_from_inlines(block: &DependencyObject) {
     if syncing {
         return;
     }
+    // `RecalculateSubscribeToPointerEvents`: a block with a hyperlink handles pointer input.
+    if !crate::text_editing::parsed_text::hyperlink_ranges(block).is_empty() {
+        crate::text_editing::text_selection::ensure_input_handlers(block);
+    }
     let text = inlines_text(block);
     let unchanged = matches!(
         block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)),
@@ -615,6 +620,18 @@ pub(crate) fn with_selection_state<R>(
     f: impl FnOnce(&mut crate::text_editing::text_selection::SelectionState) -> R,
 ) -> Option<R> {
     block.class_data_mut::<TextBlockData, _>(|data| f(&mut data.selection_state))
+}
+
+/// `CTextBlock::GetFocusableChildren`: the block's tab-focus children are its hyperlinks, in
+/// text order (a TextBlock has no visual children).
+fn text_block_focus_children(block: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    let mut hyperlinks: Vec<Strong<DependencyObject>> = Vec::new();
+    for range in crate::text_editing::parsed_text::hyperlink_ranges(block) {
+        if !hyperlinks.iter().any(|known| known.ptr_eq(&range.hyperlink)) {
+            hyperlinks.push(range.hyperlink);
+        }
+    }
+    hyperlinks
 }
 
 /// The flattened inline text in UTF-16 units: the index space of selection and hit-testing.
@@ -985,6 +1002,31 @@ pub(crate) fn text_block_caret_position(
             Some((line_x + left, line_y + top, line_height))
         })
         .flatten()
+}
+
+/// `ITextView::TextRangeToTextBounds` over the block's last layout: one rect per line that the
+/// UTF-16 range `[start, end)` covers, in block-local coordinates (padding applied).
+pub(crate) fn text_block_range_bounds(block: &DependencyObject, start: u32, end: u32) -> Vec<RectF> {
+    let (left, top, _, _) = padding(block);
+    block
+        .class_data::<TextBlockData, _>(|data| {
+            data.layout
+                .as_ref()
+                .map(|layout| {
+                    layout
+                        .range_bounds(start as usize, end as usize)
+                        .into_iter()
+                        .map(|rect| RectF {
+                            x: rect.x + left,
+                            y: rect.y + top,
+                            width: rect.width,
+                            height: rect.height,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .unwrap_or_default()
 }
 
 /// `UnicodeText.index_at` over the block's last layout: the caret offset nearest `(x, y)` in

@@ -106,6 +106,10 @@ pub fn is_focusable(element: &DependencyObject) -> bool {
     if crate::popup::is_popup(element) {
         return crate::popup::is_focusable_popup(element);
     }
+    // `CHyperlink` is an `IFocusable` that is not a `UIElement` (`CFocusableHelper`).
+    if crate::text_editing::hyperlink::is_hyperlink(element) {
+        return crate::text_editing::hyperlink::is_focusable(element);
+    }
     is_ui_element(element)
         && is_live_object(element)
         && is_visible(element)
@@ -124,6 +128,9 @@ fn is_selectable_text_block(element: &DependencyObject) -> bool {
 /// `FocusProperties::IsPotentialTabStop` (FocusProperties.cpp:147): a `Control` is always a
 /// potential tab stop (even when disabled); any other element only when `IsTabStop` is true.
 pub fn is_potential_tab_stop(element: &DependencyObject) -> bool {
+    if crate::text_editing::hyperlink::is_hyperlink(element) {
+        return crate::text_editing::hyperlink::is_tab_stop(element);
+    }
     is_control(element) || is_tab_stop(element)
 }
 
@@ -160,6 +167,9 @@ pub fn has_focusable_child(element: &DependencyObject) -> bool {
 
 /// `CFocusManager::GetTabIndex` (focusmgr.cpp:1591): `UIElement.TabIndex`, default `i32::MAX`.
 pub(crate) fn tab_index(element: &DependencyObject) -> i32 {
+    if crate::text_editing::hyperlink::is_hyperlink(element) {
+        return crate::text_editing::hyperlink::tab_index(element);
+    }
     match element.get_value(PropertyIndex(PROP_UIELEMENT_TABINDEX)) {
         Value::I32(value) => value,
         _ => i32::MAX,

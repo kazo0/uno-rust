@@ -3385,3 +3385,382 @@ fn text_block_selection_offsets_are_utf16_and_clamped() {
     assert_eq!(text_selection::selected_text(&block), "a\u{1F600}b");
     let _ = ts_mouse_right;
 }
+
+// =============================================================================================
+// 08-06: ParsedText hit-testing and inline Hyperlink (CTRL-02)
+// =============================================================================================
+
+use std::cell::Cell;
+
+use uno_element::automation::uia_pattern_provider::PATTERN_INVOKE;
+use uno_element::text_editing::{Hyperlink, parsed_text};
+use uno_element::{
+    FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs, InlineCollection, Run,
+};
+use uno_meta::tables::{
+    EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_HYPERLINK_CLICK,
+    EVENT_HYPERLINK_GOTFOCUS, EVENT_HYPERLINK_LOSTFOCUS, PROP_TEXTBLOCK_TEXTALIGNMENT as HL_ALIGN,
+    PROP_UIELEMENT_VISIBILITY as HL_VISIBILITY,
+};
+
+const HL_VK_TAB: u32 = 9;
+
+thread_local! {
+    static HL_COUNTS: RefCell<Vec<(usize, &'static str)>> = const { RefCell::new(Vec::new()) };
+    static HL_ORDER: RefCell<String> = const { RefCell::new(String::new()) };
+    static HL_CIDS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    static HL_LAST_CID: Cell<u64> = const { Cell::new(u64::MAX) };
+    static HL_NAMES: RefCell<Vec<(usize, &'static str)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn hl_run(text: &str) -> Strong<DependencyObject> {
+    let run = Run::create();
+    Run::set_text(&run, text).expect("Run.Text");
+    run
+}
+
+fn hl_hyperlink(text: &str) -> Strong<DependencyObject> {
+    let hyperlink = Hyperlink::create();
+    InlineCollection::append(&Hyperlink::inlines(&hyperlink), TbValue::Object(hl_run(text)))
+        .expect("Hyperlink.Inlines");
+    hyperlink
+}
+
+fn hl_block(inlines: &[&Strong<DependencyObject>]) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    for inline in inlines {
+        InlineCollection::append(&TextBlock::inlines(&block), TbValue::Object((*inline).clone()))
+            .expect("TextBlock.Inlines");
+    }
+    block
+}
+
+fn hl_focused(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    let xaml_root = UIElement::xaml_root(element)?;
+    FocusManager::get_focused_element(&xaml_root)
+}
+
+fn hl_is_focused(root_element: &Strong<DependencyObject>, element: &DependencyObject) -> bool {
+    hl_focused(root_element).is_some_and(|focused| std::ptr::eq(&*focused, element))
+}
+
+extern "C" fn hl_count(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let name: &'static str = match ctx as usize {
+        1 => "got",
+        2 => "lost",
+        3 => "click",
+        _ => "other",
+    };
+    HL_COUNTS.with(|counts| counts.borrow_mut().push((0, name)));
+}
+
+fn hl_take_counts() -> Vec<&'static str> {
+    HL_COUNTS.with(|counts| counts.borrow_mut().drain(..).map(|(_, name)| name).collect())
+}
+
+fn hl_watch(element: &Strong<DependencyObject>, event: u32, tag: usize) {
+    UIElement::add_handler(element, EventIndex(event), hl_count, label(tag), None, false);
+}
+
+/// Given_TextBlock_ShapingCache.When_Arrange_Reuses_Layout_Hit_Testing_Matches_A_Fresh_Layout
+/// (Center and Right): a wrapped block measured at 400 and arranged at its desired width hit-
+/// tests every point exactly like a block built at that width, and some points hit the
+/// hyperlink.
+#[test]
+fn when_arrange_reuses_layout_hit_testing_matches_a_fresh_layout() {
+    support::install_committed_fonts();
+    // TextAlignment: Center = 0, Right = 2.
+    for alignment in [0_i64, 2] {
+        let create = || {
+            let hyperlink = hl_hyperlink("documentation");
+            let block = hl_block(&[
+                &hl_run("Read the "),
+                &hyperlink,
+                &hl_run(" for more about wrapping, trimming and alignment of text."),
+            ]);
+            support::set_enum(&block, TS_TEXTWRAPPING, 2);
+            support::set_enum(&block, HL_ALIGN, alignment);
+            support::set_enum(&block, TS_HALIGN, 0);
+            support::set_enum(&block, TS_VALIGN, 0);
+            block
+        };
+        let sut = create();
+        let sut_root = support::TestRoot::new(SizeF { width: 400.0, height: 600.0 }, 1.0);
+        sut_root.set_content(&sut);
+        sut_root.layout().expect("layout");
+        let desired = UIElement::desired_size(&sut);
+
+        let fresh = create();
+        support::set_f64(&fresh, TS_WIDTH, f64::from(desired.width));
+        let fresh_root = support::TestRoot::new(SizeF { width: 400.0, height: 600.0 }, 1.0);
+        fresh_root.set_content(&fresh);
+        fresh_root.layout().expect("layout");
+
+        let mut hyperlink_hits = 0;
+        let mut y = 1.0;
+        while y < f64::from(desired.height) {
+            let mut x = -5.0;
+            while x < f64::from(desired.width) + 5.0 {
+                assert_eq!(
+                    parsed_text::get_index_at(&fresh, x, y, false),
+                    parsed_text::get_index_at(&sut, x, y, false),
+                    "GetIndexAt ({x}, {y})"
+                );
+                assert_eq!(
+                    parsed_text::get_index_at(&fresh, x, y, true),
+                    parsed_text::get_index_at(&sut, x, y, true),
+                    "GetIndexAt (extended) ({x}, {y})"
+                );
+                let hit = parsed_text::get_hyperlink_at(&sut, x, y).is_some();
+                assert_eq!(parsed_text::get_hyperlink_at(&fresh, x, y).is_some(), hit, "GetHyperlinkAt ({x}, {y})");
+                hyperlink_hits += usize::from(hit);
+                x += 3.0;
+            }
+            y += 4.0;
+        }
+        assert!(hyperlink_hits > 0, "no point hit the hyperlink (alignment {alignment})");
+    }
+}
+
+/// Given_FocusManager_DetachedElements.When_Focus_Detached_Hyperlink_Should_Fail: a focused
+/// hyperlink whose TextBlock leaves the tree loses focus and can no longer take it.
+#[test]
+fn when_focus_detached_hyperlink_should_fail() {
+    let attached_button = Button::create();
+    let hyperlink = hl_hyperlink("Removed link");
+    let block = hl_block(&[&hyperlink]);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &attached_button);
+    support::append_child(&panel, &block);
+    let root = ts_load(&panel);
+
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Programmatic));
+    assert!(hl_is_focused(&panel, &hyperlink));
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &TbValue::Object(block.clone())));
+    root.pump();
+
+    assert!(!hl_is_focused(&panel, &hyperlink));
+    assert!(UIElement::focus(&attached_button, FocusState::Programmatic));
+    assert!(!Hyperlink::focus(&hyperlink, FocusState::Programmatic));
+    assert!(hl_is_focused(&panel, &attached_button));
+}
+
+/// Given_FocusManager_DetachedElements.When_Focused_Hyperlink_Is_Removed_From_InlineCollection_Should_Not_Remain_Focused
+/// (Remove, Clear, Replace).
+#[test]
+fn when_focused_hyperlink_is_removed_from_inline_collection_should_not_remain_focused() {
+    for operation in ["Remove", "Clear", "Replace"] {
+        let hyperlink = hl_hyperlink("Removed link");
+        let block = hl_block(&[&hyperlink]);
+        let root = ts_load(&block);
+        assert!(Hyperlink::focus(&hyperlink, FocusState::Programmatic), "{operation}");
+        assert!(hl_is_focused(&block, &hyperlink), "{operation}");
+
+        let inlines = TextBlock::inlines(&block);
+        match operation {
+            "Remove" => assert!(InlineCollection::remove(&inlines, &TbValue::Object(hyperlink.clone()))),
+            "Clear" => InlineCollection::clear(&inlines),
+            _ => InlineCollection::set_at(&inlines, 0, TbValue::Object(hl_run("Replacement"))).expect("replace"),
+        }
+        root.pump();
+
+        assert!(!hl_is_focused(&block, &hyperlink), "{operation}: focus left the hyperlink");
+        assert!(!Hyperlink::focus(&hyperlink, FocusState::Programmatic), "{operation}: detached");
+    }
+}
+
+/// `<StackPanel><Button/><TextBlock><Hyperlink>Hyperlink</Hyperlink></TextBlock></StackPanel>`.
+fn hl_button_and_link() -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let button = Button::create();
+    support::set_f64(&button, TS_WIDTH, 50.0);
+    let hyperlink = hl_hyperlink("Hyperlink");
+    let block = hl_block(&[&hyperlink]);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &button);
+    support::append_child(&panel, &block);
+    let root = ts_load(&panel);
+    (root, button, block, hyperlink)
+}
+
+/// FocusTests.VerifyHyperlinkFocusState: focusing a hyperlink with the keyboard raises its
+/// GotFocus and reports `FocusState.Keyboard`.
+#[test]
+fn verify_hyperlink_focus_state() {
+    let (_root, button, _block, hyperlink) = hl_button_and_link();
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    hl_watch(&hyperlink, EVENT_HYPERLINK_GOTFOCUS, 1);
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Keyboard);
+}
+
+/// FocusTests.VerifyHyperlinkFocusStateChangesEvenAfterFocusingSameHyperlink: focusing the
+/// focused hyperlink with another state raises GotFocus again and updates `FocusState`.
+#[test]
+fn verify_hyperlink_focus_state_changes_even_after_focusing_same_hyperlink() {
+    let (_root, button, _block, hyperlink) = hl_button_and_link();
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    hl_watch(&hyperlink, EVENT_HYPERLINK_GOTFOCUS, 1);
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Keyboard);
+
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Pointer));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Pointer);
+}
+
+/// FocusTests.FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed: collapsing the TextBlock
+/// of a keyboard-focused hyperlink moves keyboard focus to the button.
+#[test]
+fn focus_should_be_moved_when_parent_of_focused_hyperlink_collapsed() {
+    let (_root, button, block, hyperlink) = hl_button_and_link();
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    hl_watch(&button, uno_meta::tables::EVENT_UIELEMENT_GOTFOCUS, 1);
+    support::set_enum(&block, HL_VISIBILITY, 1);
+    assert!(hl_take_counts().contains(&"got"), "the button got focus");
+    assert_eq!(UIElement::focus_state(&button), FocusState::Keyboard);
+    assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Unfocused);
+}
+
+fn hl_order_append(text: &str) {
+    HL_ORDER.with(|order| order.borrow_mut().push_str(text));
+}
+
+/// `FocusEventOrderingTester.CorrelationIDToLoggedString`.
+fn hl_cid_suffix(cid: u64) -> String {
+    HL_CIDS.with(|cids| {
+        let mut cids = cids.borrow_mut();
+        if let Some(index) = cids.iter().position(|known| *known == cid) {
+            if HL_LAST_CID.with(Cell::get) == cid {
+                return String::new();
+            }
+            HL_LAST_CID.with(|last| last.set(cid));
+            format!(":{}", index + 1)
+        } else {
+            cids.push(cid);
+            HL_LAST_CID.with(|last| last.set(cid));
+            format!(":{}", cids.len())
+        }
+    })
+}
+
+fn hl_name(ctx: *mut c_void) -> &'static str {
+    HL_NAMES.with(|names| {
+        names
+            .borrow()
+            .iter()
+            .find(|(id, _)| *id == ctx as usize)
+            .map_or("?", |(_, name)| name)
+    })
+}
+
+extern "C" fn hl_order_got(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    hl_order_append(&format!("[{}GotFocus]", hl_name(ctx)));
+}
+
+extern "C" fn hl_order_lost(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    hl_order_append(&format!("[{}LostFocus]", hl_name(ctx)));
+}
+
+extern "C" fn hl_order_fm_lost(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let cid = args.payload::<FocusManagerLostFocusEventArgs>().expect("payload").correlation_id();
+    hl_order_append(&format!("[FocusManagerLostFocus{}]", hl_cid_suffix(cid)));
+}
+
+extern "C" fn hl_order_fm_got(_ctx: *mut c_void, args: &mut RoutedEventArgs) {
+    let cid = args.payload::<FocusManagerGotFocusEventArgs>().expect("payload").correlation_id();
+    hl_order_append(&format!("[FocusManagerGotFocus{}]", hl_cid_suffix(cid)));
+}
+
+/// FocusTests.VerifyHyperlinkTabIndex: hyperlink TabIndex orders FindNextElement and Tab inside
+/// one TextBlock (0, then 1, then 2).
+///
+/// The last Tab wraps straight back to hyperlink1: this port's tab navigation wraps inside the
+/// content root, where WinUI's hosted island first tabs out of the window (a
+/// `[FocusManagerGotFocus][FocusManagerLostFocus:4]` round trip through no focus) before coming
+/// back.
+#[test]
+fn verify_hyperlink_tab_index() {
+    let hyperlink1 = hl_hyperlink("Navigate1!");
+    let hyperlink2 = hl_hyperlink("Navigate2!");
+    let hyperlink3 = hl_hyperlink("Navigate3!");
+    Hyperlink::set_tab_index(&hyperlink1, 0).expect("TabIndex");
+    Hyperlink::set_tab_index(&hyperlink2, 2).expect("TabIndex");
+    Hyperlink::set_tab_index(&hyperlink3, 1).expect("TabIndex");
+    let block = hl_block(&[&hyperlink1, &hl_run(" \\n\\r "), &hyperlink2, &hl_run(" \\n\\r "), &hyperlink3]);
+    support::set_f64(&block, TS_WIDTH, 200.0);
+    support::set_f64(&block, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &block);
+    let root = ts_load(&panel);
+
+    hl_watch(&hyperlink1, EVENT_HYPERLINK_GOTFOCUS, 1);
+    assert!(Hyperlink::focus(&hyperlink1, FocusState::Keyboard));
+    assert_eq!(hl_take_counts(), vec!["got"]);
+
+    let options = FindNextElementOptions::with_search_root(panel.clone());
+    let next = FocusManager::find_next_element(FocusNavigationDirection::Next, Some(&options));
+    assert!(next.is_some_and(|next| next.ptr_eq(&hyperlink3)), "Next is hyperlink3");
+    let previous = FocusManager::find_next_element(FocusNavigationDirection::Previous, Some(&options));
+    assert!(previous.is_some_and(|previous| previous.ptr_eq(&hyperlink2)), "Previous is hyperlink2");
+
+    HL_NAMES.with(|names| {
+        *names.borrow_mut() = vec![(11, "hyperlink1"), (12, "hyperlink2"), (13, "hyperlink3")];
+    });
+    for (hyperlink, id) in [(&hyperlink1, 11), (&hyperlink2, 12), (&hyperlink3, 13)] {
+        UIElement::add_handler(hyperlink, EventIndex(EVENT_HYPERLINK_GOTFOCUS), hl_order_got, label(id), None, false);
+        UIElement::add_handler(hyperlink, EventIndex(EVENT_HYPERLINK_LOSTFOCUS), hl_order_lost, label(id), None, false);
+    }
+    let lost = FocusManager::add_handler(EventIndex(EVENT_FOCUSMANAGER_LOSTFOCUS), hl_order_fm_lost, std::ptr::null_mut(), None);
+    let got = FocusManager::add_handler(EventIndex(EVENT_FOCUSMANAGER_GOTFOCUS), hl_order_fm_got, std::ptr::null_mut(), None);
+    for _ in 0..3 {
+        tb_key(&root, HL_VK_TAB, 0);
+    }
+    FocusManager::remove_handler(lost);
+    FocusManager::remove_handler(got);
+    assert_eq!(
+        HL_ORDER.with(|order| order.borrow().clone()),
+        "[hyperlink1LostFocus][FocusManagerLostFocus:1][hyperlink3GotFocus][FocusManagerGotFocus]\
+         [hyperlink3LostFocus][FocusManagerLostFocus:2][hyperlink2GotFocus][FocusManagerGotFocus]\
+         [hyperlink2LostFocus][FocusManagerLostFocus:3][hyperlink1GotFocus][FocusManagerGotFocus]"
+    );
+}
+
+/// A press and release on the hyperlink's text clicks it; Enter on the focused hyperlink clicks
+/// it; the peer is a Hyperlink control whose Invoke clicks it; NavigateUri round-trips.
+#[test]
+fn hyperlink_click_keyboard_and_automation_peer() {
+    let hyperlink = hl_hyperlink("Link");
+    let block = hl_block(&[&hl_run("See "), &hyperlink]);
+    support::set_enum(&block, TS_HALIGN, 0);
+    support::set_enum(&block, TS_VALIGN, 0);
+    let root = ts_load(&block);
+    hl_watch(&hyperlink, EVENT_HYPERLINK_CLICK, 3);
+
+    let size = UIElement::render_size(&block);
+    let (x, y) = (f64::from(size.width) - 3.0, f64::from(size.height / 2.0));
+    assert!(parsed_text::get_hyperlink_at(&block, x, y).is_some_and(|hit| hit.ptr_eq(&hyperlink)));
+    assert!(parsed_text::get_hyperlink_at(&block, 2.0, y).is_none(), "\"See \" is not the link");
+    assert!(parsed_text::get_hyperlink_at(&block, f64::NAN, y).is_none());
+    ts_click(&root, x, y, TS);
+    assert_eq!(hl_take_counts(), vec!["click"], "pointer click");
+
+    assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    tb_key(&root, TB_VK_RETURN, 0);
+    assert_eq!(hl_take_counts(), vec!["click"], "Enter");
+
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&hyperlink).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "Hyperlink");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 5);
+    assert_eq!(AutomationPeer::get_name(&peer).expect("name"), "Link");
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_INVOKE).expect("pattern").expect("invoke");
+    patterns::invoke::invoke(&provider).expect("Invoke");
+    assert_eq!(hl_take_counts(), vec!["click"], "Invoke");
+
+    let uri = uno_types::Uri::parse("https://platform.uno/").expect("uri");
+    Hyperlink::set_navigate_uri(&hyperlink, Some(uri.clone()));
+    assert_eq!(Hyperlink::navigate_uri(&hyperlink), Some(uri));
+}
