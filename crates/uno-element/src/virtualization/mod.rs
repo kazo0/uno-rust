@@ -8,16 +8,26 @@
 //! are never registered here.
 
 pub mod item_container_generator;
+pub mod items_stack_panel;
+pub mod layout_strategy_base;
+pub mod modern_collection_base_panel;
+pub mod modern_collection_base_panel_container_mapper;
+pub mod modern_collection_base_panel_iicg2;
+pub mod modern_collection_base_panel_window_management;
+pub mod stacking_layout_strategy;
+pub mod stacking_layout_strategy_impl;
 pub mod virtualizing_panel;
 
 use uno_props::ClassVTable;
 
 use self::item_container_generator::ItemContainerGenerator;
+use self::items_stack_panel::ItemsStackPanel;
 use self::virtualizing_panel::VirtualizingPanel;
 
 /// Every class vtable owned by the virtualization family, sorted by `TypeIndex` for binary search.
-static VTABLES: [&ClassVTable; 2] = [
+static VTABLES: [&ClassVTable; 3] = [
     ItemContainerGenerator::class_vtable(), // 320 TYPE_ITEMCONTAINERGENERATOR
+    ItemsStackPanel::class_vtable(),        // 323 TYPE_ITEMSSTACKPANEL
     VirtualizingPanel::class_vtable(),      // 473 TYPE_VIRTUALIZINGPANEL
 ];
 

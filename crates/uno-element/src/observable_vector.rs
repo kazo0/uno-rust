@@ -183,6 +183,19 @@ impl ObservableVector {
         Ok(())
     }
 
+    /// Moves the item at `index` so it ends up at `destination`, raising nothing
+    /// (`CDOCollection::MoveInternal`, DOCollection.cpp:1255-1290). Out-of-range indices are
+    /// ignored.
+    pub(crate) fn move_internal(&self, index: u32, destination: u32) {
+        let mut items = self.items.borrow_mut();
+        let (index, destination) = (index as usize, destination as usize);
+        if index >= items.len() || destination >= items.len() || index == destination {
+            return;
+        }
+        let item = items.remove(index);
+        items.insert(destination, item);
+    }
+
     /// Removes the last item and raises `ItemRemoved(size() - 1)`.
     pub fn remove_at_end(&self) -> Result<(), CollectionError> {
         let (index, displaced) = {

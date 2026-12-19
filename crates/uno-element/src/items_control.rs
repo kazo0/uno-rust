@@ -84,6 +84,7 @@ use crate::ui_element::{UIElement, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::item_container_generator::ItemContainerGenerator;
 use crate::virtualization::virtualizing_panel::VirtualizingPanel;
+use crate::virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
 
 /// `GetContainerForItemOverride()`.
 pub type GetContainerForItemOverrideFn =
@@ -643,7 +644,13 @@ fn load_panel(control: &Strong<DependencyObject>, presenter: &Strong<DependencyO
         panel
     });
     let virtualizing = VirtualizingPanel::is_virtualizing_panel(&panel);
-    with_data(control, |data| data.virtualizing_host = virtualizing);
+    // A ModernCollectionBasePanel (ItemsStackPanel) generates through the IGeneratorHost
+    // itself (`ModernCollectionBasePanel::RegisterItemsHostImpl`).
+    let modern = ModernCollectionBasePanel::is_modern_collection_base_panel(&panel);
+    with_data(control, |data| data.virtualizing_host = virtualizing || modern);
+    if modern {
+        ModernCollectionBasePanel::register_items_host(&panel, control);
+    }
     ItemsPresenter::set_items_panel(presenter, Some(panel));
     if virtualizing {
         let _ = ItemsControl::item_container_generator(control);
@@ -1073,6 +1080,12 @@ impl ItemsControl {
 
     /// `ContainerFromIndex`.
     pub fn container_from_index(control: &DependencyObject, index: u32) -> Option<Strong<DependencyObject>> {
+        // A ModernCollectionBasePanel host maps its own containers (`IItemContainerMapping`).
+        if let Some(panel) = items_host(control)
+            && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+        {
+            return ModernCollectionBasePanel::container_from_index(&panel, index as i32);
+        }
         if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten()
             && let Some(container) =
                 ItemContainerGenerator::container_from_index(&generator, index as i32)
