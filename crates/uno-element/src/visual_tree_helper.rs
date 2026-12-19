@@ -8,10 +8,13 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_VisualTreeHelper_GetChild.cs
 //!
 //! `GetChildrenCount`/`GetChild` walk a Panel's `Children` collection (WinUI
-//! `GetRelative(reference, RelativeKindChild)` returns the element's visual child vector). A
-//! `ContentControl` or `UserControl` has no visual children before a template is applied, so its
-//! content is reachable through `GetParent` but not `GetChild`; once a template is applied the
-//! template root is the control's one visual child (plan 04-10).
+//! `GetRelative(reference, RelativeKindChild)` returns the element's visual child vector), or a
+//! single-child host's child (`Border.Child`, a `ContentPresenter`'s hosted child, `Viewbox`).
+//! A `ContentControl` has no visual children before a template is applied, so its content is
+//! reachable through `GetParent` but not `GetChild`; once a template is applied the template
+//! root is the control's one visual child (plan 04-10). A `UserControl`'s `Content` is its
+//! first and only visual child (`CUserControl::SetContent`, Control.cpp:1215-1235). A `Popup`'s
+//! `Child` is hosted by the popup root, not by the popup.
 //!
 //! `ElementStub` children (x:Load placeholders, TMPL-06) are skipped, as in Uno's `GetChild`
 //! and `GetChildrenCount`: a placeholder never shows up in a child walk, and a materialized stub
@@ -23,6 +26,8 @@
 //! also return `None`. `get_parent` of a root is `None`.
 
 use uno_base::Strong;
+use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
+use uno_meta::tables::TYPE_CONTENTCONTROL;
 use uno_props::{DependencyObject, Value};
 use uno_types::{Point, RectF};
 
@@ -127,11 +132,23 @@ fn open_popups_topmost_first(
 // Uno's `_elementStubChildrenCount` fast path if wide-panel walks show up in a profile.
 fn visible_children(reference: &DependencyObject) -> impl Iterator<Item = Strong<DependencyObject>> {
     let children = Panel::children(reference);
+    // Single-child hosts enumerate through their `for_each_child` hook; a ContentControl's
+    // untemplated content and a Popup's child are not visual children.
+    let mut single = Vec::new();
+    if children.is_none()
+        && !is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), reference.type_index())
+        && !crate::popup::is_popup(reference)
+        && let Some(for_each_child) = reference.class().for_each_child
+    {
+        for_each_child(reference, &mut |child| single.push(child.clone()));
+    }
     let size = children.as_ref().map_or(0, |children| UIElementCollection::size(children));
-    (0..size).filter_map(move |index| match UIElementCollection::get_at(children.as_ref()?, index) {
-        Ok(Value::Object(child)) if !ElementStub::is_element_stub(&child) => Some(child),
-        _ => None,
-    })
+    (0..size)
+        .filter_map(move |index| match UIElementCollection::get_at(children.as_ref()?, index) {
+            Ok(Value::Object(child)) if !ElementStub::is_element_stub(&child) => Some(child),
+            _ => None,
+        })
+        .chain(single)
 }
 
 /// The top of `element`'s parent chain: the visual root the host coordinates are relative to.

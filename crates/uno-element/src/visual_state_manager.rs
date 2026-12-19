@@ -142,8 +142,8 @@ impl VisualStateManager {
         state_name: &str,
         use_transitions: bool,
     ) -> bool {
-        // `get_ImplementationRoot`: no applied template, no state change.
-        let Some(root) = Control::template_root(control) else {
+        // `get_ImplementationRoot`: no applied template (or UserControl content), no state change.
+        let Some(root) = crate::control::implementation_root(control) else {
             return false;
         };
         if let Some(vsm) = Self::custom_visual_state_manager(&root) {
@@ -697,10 +697,12 @@ thread_local! {
     static TRIGGER_HOSTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The template root whose groups carry the triggers: a control's template child, or the
-/// DataTemplate root a ContentPresenter realised (`CFrameworkElement::ApplyTemplate`).
+/// The template root whose groups carry the triggers: a control's implementation root (its
+/// template child or a UserControl's content), or the DataTemplate root a ContentPresenter
+/// realised (`CFrameworkElement::ApplyTemplate`).
 fn trigger_root(host: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    Control::template_root(host).or_else(|| crate::content_presenter::realised_template_root(host))
+    crate::control::implementation_root(host)
+        .or_else(|| crate::content_presenter::realised_template_root(host))
 }
 
 fn has_triggers(groups: &[Strong<DependencyObject>]) -> bool {

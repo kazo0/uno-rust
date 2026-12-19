@@ -28,6 +28,8 @@
 //! or storyboard target value; (e) the style targets the control type, the implicit style is
 //! `BasedOn` it, its setters resolve, and only the listed framework theme keys stay unresolved;
 //! (f) every `style_setters` property is set by the style and holds the expected value.
+//! A part named `(template root)` is the template's root element, for templates whose root
+//! carries no `x:Name` (the generic.xaml ContentControl template).
 //!
 //! Contracts are curated locally with `cargo xtask template-contract --extract <Control>` and
 //! shape-checked in CI with `cargo xtask template-contract --check`.
@@ -62,6 +64,9 @@ use uno_styling::{
     Application, ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style,
 };
 use uno_types::{SizeF, Thickness};
+
+/// The `parts[].name` that stands for the template's unnamed root element.
+const TEMPLATE_ROOT_PART: &str = "(template root)";
 
 /// One template part a control's code looks up: `x:Name` and full type name.
 struct Part {
@@ -582,7 +587,14 @@ fn check_contract(contract: &Contract, failures: &mut Vec<String>) {
             fail(format!("part \"{}\": unknown type \"{}\"", part.name, part.type_name));
             continue;
         };
-        match Control::get_template_child(&live.control, &part.name) {
+        // An unnamed template root (the generic.xaml ContentControl presenter) is written as
+        // the part name `(template root)`.
+        let found = if part.name == TEMPLATE_ROOT_PART {
+            Control::template_root(&live.control)
+        } else {
+            Control::get_template_child(&live.control, &part.name)
+        };
+        match found {
             Some(found) if found.type_index() == expected => {}
             Some(found) => fail(format!(
                 "part \"{}\" is type {} ({}), expected {} ({})",

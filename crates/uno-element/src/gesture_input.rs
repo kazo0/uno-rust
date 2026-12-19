@@ -813,6 +813,16 @@ fn raise_one(
         }
     };
     raise_routed_event(owner, event_index, &mut args);
+    // InputServices.cpp:2472-2475: an unhandled RightTapped raises RightTappedUnhandled.
+    if event_index == EventIndex(EVENT_UIELEMENT_RIGHTTAPPED)
+        && !args.handled()
+        && let Some(payload) = args.payload::<RightTappedRoutedEventArgs>().copied()
+    {
+        let mut unhandled = RoutedEventArgs::new();
+        unhandled.set_original_source(Some(owner.clone()));
+        unhandled.set_payload(payload);
+        crate::control::raise_right_tapped_unhandled(owner, &mut unhandled);
+    }
     if let Some(delta_args) = args.payload_mut::<ManipulationDeltaRoutedEventArgs>()
         && delta_args.take_complete_request()
     {

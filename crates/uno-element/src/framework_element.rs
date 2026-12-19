@@ -37,6 +37,7 @@ use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT,
     PROP_FRAMEWORKELEMENT_ACTUALTHEME, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
+    PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYBRUSH, PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYBRUSH,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
@@ -230,14 +231,58 @@ fn framework_element_raise_actual_theme_changed(
 /// effective base theme (so a newly created element reports the app theme, Uno
 /// `Given_Element_Theme.ActualTheme_Matching_App_Theme`).
 fn framework_element_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
-    if property != PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALTHEME) {
-        return None;
-    }
-    let theme = match uno_props::theming::effective_theme(object) {
+    let theme = || match uno_props::theming::effective_theme(object) {
         Theme::None => uno_styling::framework_theming::effective_base_theme(),
         theme => theme,
     };
-    Some(Value::Enum(theme_to_element_theme(theme)))
+    match property.0 {
+        PROP_FRAMEWORKELEMENT_ACTUALTHEME => Some(Value::Enum(theme_to_element_theme(theme()))),
+        PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYBRUSH => default_focus_visual_brush(
+            object,
+            theme(),
+            "SystemControlFocusVisualPrimaryBrush",
+            "SystemBaseHighColor",
+        ),
+        PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYBRUSH => default_focus_visual_brush(
+            object,
+            theme(),
+            "SystemControlFocusVisualSecondaryBrush",
+            "SystemAltMediumColor",
+        ),
+        _ => None,
+    }
+}
+
+/// `CDependencyProperty::GetDefaultFocusVisualBrush` (DependencyProperty.cpp:303-352) with the
+/// keys of `GetFocusVisualResourceData` (:278-301): the brush theme resource for the element's
+/// theme, else a brush of the color theme resource.
+// ponytail: with neither key resolvable WinUI makes a White/Black fallback brush; this returns
+// none so focus_rect.rs keeps FocusRectManager's black/white defaults. A frozen fallback brush
+// when a host runs without any theme dictionary and needs the property value itself.
+fn default_focus_visual_brush(
+    object: &DependencyObject,
+    theme: Theme,
+    brush_key: &str,
+    color_key: &str,
+) -> Option<Value> {
+    let high_contrast = uno_styling::framework_theming::high_contrast();
+    let lookup = |key: &str| {
+        uno_styling::lookup(object, &uno_styling::ResourceKey::string(key), theme, high_contrast)
+    };
+    if let Some(Value::Object(brush)) = lookup(brush_key) {
+        return Some(Value::Object(brush));
+    }
+    let Some(Value::Struct(StructValue::Color(color))) = lookup(color_key) else {
+        return None;
+    };
+    let brush = uno_props::SolidColorBrush::create();
+    brush
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR),
+            Value::Struct(StructValue::Color(color)),
+        )
+        .ok()?;
+    Some(Value::Object(brush))
 }
 
 /// Entry points for `Microsoft.UI.Xaml.FrameworkElement`; instances are

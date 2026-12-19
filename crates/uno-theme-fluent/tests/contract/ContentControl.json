@@ -1,0 +1,13 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ContentControl",
+  "parts": [
+    {
+      "name": "(template root)",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI/UI/Xaml/Style/Generic/Generic.xaml:7152"
+    }
+  ],
+  "states": [],
+  "style_setters": [],
+  "notes": "ContentControl has no Fluent style: its default style is generic.xaml's (winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:7145, Uno Generic.xaml:7146-7162), HorizontalContentAlignment=Left, VerticalContentAlignment=Top and a ControlTemplate whose only element is an unnamed ContentPresenter TemplateBinding Content/ContentTemplate/Padding/ContentTransitions/content alignments. ContentControl_Partial.cpp looks up no template part and drives no visual state; the presenter registers itself as the template presenter (ContentPresenter.cpp:97-103)."
+}

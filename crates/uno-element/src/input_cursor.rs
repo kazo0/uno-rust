@@ -14,6 +14,11 @@
 //! ancestor chain through `ProtectedCursor`, defaulting to Arrow when no element sets one, and
 //! only tells the host (`HostServices.set_cursor`) when the resolved shape changes. While a
 //! pointer is captured the capture owner supplies the cursor (plan 05-06 `pointer_input`).
+//!
+//! `InputCursor.Close()` (C# `Dispose`) closes the cursor object; an element whose
+//! `ProtectedCursor` is a closed cursor resolves to [`NO_CURSOR`], the null cursor
+//! (`InputPointerSource.Cursor = null`). As on WinUI the host is told only on the next cursor
+//! update (the next pointer move), not when the cursor is closed.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -54,6 +59,10 @@ pub const PIN: u32 = 14;
 pub const PERSON: u32 = 15;
 /// `InputSystemCursorShape.AppStarting`.
 pub const APP_STARTING: u32 = 16;
+/// The null cursor sent to the host for a closed `ProtectedCursor` (WinUI puts a null
+/// `InputPointerSource.Cursor`); not an `InputSystemCursorShape` value. A host shows no
+/// cursor, or its platform default, for it.
+pub const NO_CURSOR: u32 = u32::MAX;
 
 /// `Microsoft.UI.Input.InputSystemCursorShape` (values match the API model; 2 is unused,
 /// matching WinUI `CoreCursorType.Custom`).
@@ -127,6 +136,8 @@ impl InputSystemCursorShape {
 /// The shape stored on an `InputSystemCursor` object (`InputSystemCursor.CursorShape`).
 struct InputSystemCursorData {
     shape: u32,
+    /// `IClosable.Close` has run.
+    closed: bool,
 }
 
 static INPUT_CURSOR_VTABLE: ClassVTable = ClassVTable {
@@ -163,6 +174,7 @@ impl InputSystemCursor {
         let cursor = DependencyObject::with_type(TypeIndex(TYPE_INPUTSYSTEMCURSOR), &INPUT_SYSTEM_CURSOR_VTABLE);
         cursor.set_class_data(InputSystemCursorData {
             shape: shape.as_u32(),
+            closed: false,
         });
         cursor
     }
@@ -174,18 +186,41 @@ impl InputSystemCursor {
             .class_data::<InputSystemCursorData, _>(|data| data.shape)
             .unwrap_or(ARROW)
     }
+
+    /// `InputCursor.Close()` (C# `Dispose()`): the cursor is closed; elements still holding it
+    /// as `ProtectedCursor` resolve to [`NO_CURSOR`] from the next cursor update on.
+    pub fn close(cursor: &DependencyObject) {
+        cursor.class_data_mut::<InputSystemCursorData, _>(|data| data.closed = true);
+    }
+
+    /// Whether [`InputSystemCursor::close`] has run on `cursor`.
+    pub fn is_closed(cursor: &DependencyObject) -> bool {
+        cursor
+            .class_data::<InputSystemCursorData, _>(|data| data.closed)
+            .unwrap_or(false)
+    }
+}
+
+/// The shape a `ProtectedCursor` value resolves to: [`NO_CURSOR`] for a closed cursor.
+fn protected_shape(cursor: &DependencyObject) -> u32 {
+    if InputSystemCursor::is_closed(cursor) {
+        NO_CURSOR
+    } else {
+        InputSystemCursor::cursor_shape(cursor)
+    }
 }
 
 /// `CInputServices::UpdateCursor` resolution: the `ProtectedCursor` of `element` or its nearest
-/// ancestor that sets one, as an `InputSystemCursorShape` value; [`ARROW`] when none does.
+/// ancestor that sets one, as an `InputSystemCursorShape` value ([`NO_CURSOR`] for a closed
+/// cursor); [`ARROW`] when none does.
 pub fn resolve_cursor(element: &DependencyObject) -> u32 {
     if let Value::Object(cursor) = element.get_value(PropertyIndex(PROP_UIELEMENT_PROTECTEDCURSOR)) {
-        return InputSystemCursor::cursor_shape(&cursor);
+        return protected_shape(&cursor);
     }
     let mut parent = element.parent();
     while let Some(node) = parent {
         if let Value::Object(cursor) = node.get_value(PropertyIndex(PROP_UIELEMENT_PROTECTEDCURSOR)) {
-            return InputSystemCursor::cursor_shape(&cursor);
+            return protected_shape(&cursor);
         }
         parent = node.parent();
     }

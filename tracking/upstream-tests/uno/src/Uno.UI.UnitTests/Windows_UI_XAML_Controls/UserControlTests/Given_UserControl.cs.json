@@ -1,0 +1,16 @@
+{
+  "blob": "2d038c557c410c163c14e0f4d723874d10cdd686",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/UserControlTests/Given_UserControl.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_UserControl_TopLevel_Binding"
+    },
+    {
+      "disposition": "awaiting:phase9:x:Class UserControl_WriteOnlyProperty_UserControl declares a write-only CLR property Text (setter writes the named TextDisplay TextBlock) assigned from the page XAML, and the test reaches TextDisplay with the page's FindName; generated-code CLR property assignment needs the XAML compiler",
+      "name": "When_UserControl_WriteOnlyProperty_Binding"
+    }
+  ]
+}

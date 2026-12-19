@@ -81,7 +81,7 @@
       "name": "When_Theme_Changed_Static"
     },
     {
-      "disposition": "awaiting:07-03:default-text-brush: an unstyled ContentControl's Foreground is WinUI's CCoreServices::GetDefaultTextBrush (DefaultTextForegroundThemeBrush looked up in the theme resources, xcpcore.cpp:1740) with the theme-change refreeze (framework.cpp:3433), not yet ported; the Fluent key itself loads since 06-09",
+      "disposition": "awaiting:phase8:default-text-brush: an unstyled ContentControl's Foreground is CCoreServices::GetDefaultTextBrush (DefaultTextForegroundThemeBrush from the framework generic.xaml theme dictionaries, SolidColorBrush Color=SystemBaseHighColor at generic.xaml:1101, looked up in the app base theme, xcpcore.cpp:1740) with the theme-change refreeze (framework.cpp:3433); the port has neither the framework generic.xaml theme dictionaries nor the default text brush, and the test asserts Black/White without XamlControlsResources",
       "name": "When_Theme_Changed_ContentControl"
     },
     {
@@ -89,7 +89,7 @@
       "name": "When_Theme_Changed_From_Setter"
     },
     {
-      "disposition": "awaiting:07-03:MyExtControl is a Control with a library style whose setters use ThemeResource/StaticResource tags; asserts the themed tag swaps on theme change",
+      "disposition": "awaiting:phase9:x:Class Test_Page with the generated MyExtControl field; MyExtControl is a C#-declared Control with MyTagThemed1/MyTagThemed2 dependency properties styled from an external library dictionary with ThemeResource/StaticResource setters; needs the XAML compiler",
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {

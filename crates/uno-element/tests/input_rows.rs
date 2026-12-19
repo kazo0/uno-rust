@@ -489,6 +489,39 @@ fn assert_eq_no_cursor_change() {
     );
 }
 
+/// Given_InputManager.cs `When_ProtectedCursor_Disposed`: disposing (closing) the IBeam cursor
+/// changes nothing until the pointer moves (as on WinUI); the next move sets the null cursor.
+/// The Buttons in a ScrollViewer are translated to two Borders (D-17).
+#[test]
+fn when_protected_cursor_disposed() {
+    install_recording();
+    let (root, first, _second) = two_columns();
+    root.content_root().set_host_window(7);
+    let cursor = InputSystemCursor::create(InputSystemCursorShape::IBeam);
+    first
+        .set_value(PropertyIndex(PROP_UIELEMENT_PROTECTEDCURSOR), Value::Object(cursor.clone()))
+        .expect("ProtectedCursor");
+
+    send(&root, &mouse_move(50.0, 100.0));
+    assert_eq!(last_cursor_shape(), Some(InputSystemCursorShape::IBeam.as_u32()));
+
+    InputSystemCursor::close(&cursor);
+    let _ = take_calls();
+    assert_eq!(
+        last_cursor_shape(),
+        Some(InputSystemCursorShape::IBeam.as_u32()),
+        "closing the cursor does not update the host by itself"
+    );
+
+    send(&root, &mouse_move(51.0, 100.0));
+    assert_eq!(
+        cursor_calls(&take_calls()),
+        vec![(7, uno_element::input_cursor::NO_CURSOR)],
+        "the next pointer move sets the null cursor"
+    );
+    uno_host::services::uninstall();
+}
+
 /// Given_InputManager.cs `When_ProtectedCursor_Set_Reset`: clearing `ProtectedCursor` and
 /// nudging the pointer resets the cursor to Arrow.
 #[test]

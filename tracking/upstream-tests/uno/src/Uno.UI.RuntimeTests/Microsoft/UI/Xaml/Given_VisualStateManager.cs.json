@@ -17,7 +17,7 @@
       "name": "SelectorItem_SelectedState"
     },
     {
-      "disposition": "awaiting:07-03:live-tree-host: the custom StateTrigger fixture applies its initial state only once loaded into a live tree (UITestHelper.Load); needs Control/UserControl hosting in the content-control pass",
+      "disposition": "awaiting:phase8:template-member-templated-parent: the fixture's StateTrigger IsActive=\"{Binding IsHitTestVisible, RelativeSource={RelativeSource TemplatedParent}}\" sits in a ControlTemplate VisualState; template expansion sets the templated parent only on visual members (framework_template.rs mark_template_members walks children_of), so the trigger's binding never resolves (checked with a code-built and a XAML-loaded template: rect.Height stays 100); WinUI sets it on every template member",
       "name": "When_Custom_StateTriggers_Initial_State"
     },
     {
@@ -37,15 +37,15 @@
       "name": "When_GoToState_Current_State_Without_Transitions_During_Transition"
     },
     {
-      "disposition": "awaiting:07-03:xaml-binding-in-visual-state-setter: the custom states Control's BoundSetter Setter.Value is a TemplatedParent Tag binding that must be re-evaluated on GoToState to the current state",
+      "disposition": "awaiting:phase8:xaml-binding-in-visual-state-setter: the BoundSetter Setter.Value is a {Binding Tag, RelativeSource={RelativeSource TemplatedParent}} re-evaluated on GoToState to the current state; the VSM applies setter values as plain values (visual_state_manager.rs apply_setter) with no binding-expression path, and template expansion does not give non-visual members a templated parent; not content-control behaviour",
       "name": "When_GoToState_Current_State_Without_Transitions_Setter_Binding_Is_Reevaluated"
     },
     {
-      "disposition": "awaiting:07-03:xaml-binding-in-animation-to: the custom states Control's BoundAnimation DoubleAnimation.To is a TemplatedParent Tag binding re-read on GoToState to the current state",
+      "disposition": "awaiting:phase8:xaml-binding-in-animation-to: the BoundAnimation DoubleAnimation.To is a {Binding Tag, RelativeSource={RelativeSource TemplatedParent}} re-read on GoToState to the current state; storyboard timelines in a template get no templated parent and no binding re-evaluation on GoToState; not content-control behaviour",
       "name": "When_GoToState_Current_State_Without_Transitions_Storyboard_Completes_With_New_Values"
     },
     {
-      "disposition": "awaiting:07-03:live-tree-host: the custom StateTrigger fixture applies its initial state only once loaded into a live tree (UITestHelper.Load); needs Control/UserControl hosting in the content-control pass",
+      "disposition": "ported",
       "name": "When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins"
     },
     {

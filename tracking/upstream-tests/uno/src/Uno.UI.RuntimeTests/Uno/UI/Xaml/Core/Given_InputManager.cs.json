@@ -77,7 +77,7 @@
       "name": "When_ProtectedCursor_Basic"
     },
     {
-      "disposition": "awaiting:07-03:cursor-dispose: sets ProtectedCursor on plain Buttons (06-09 minimal Button) and disposes the InputSystemCursor; needs InputSystemCursor.Dispose and null-cursor handling",
+      "disposition": "ported",
       "name": "When_ProtectedCursor_Disposed"
     },
     {
