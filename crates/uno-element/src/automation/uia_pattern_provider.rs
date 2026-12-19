@@ -45,8 +45,10 @@ pub const PATTERN_EXPAND_COLLAPSE: i64 = 6;
 pub const PATTERN_GRID: i64 = 7;
 pub const PATTERN_GRID_ITEM: i64 = 8;
 pub const PATTERN_WINDOW: i64 = 10;
+pub const PATTERN_SELECTION_ITEM: i64 = 11;
 pub const PATTERN_TOGGLE: i64 = 15;
 pub const PATTERN_TEXT: i64 = 17;
+pub const PATTERN_ITEM_CONTAINER: i64 = 18;
 pub const PATTERN_DRAG: i64 = 24;
 
 /// `IInvokeProvider` (`CManagedInvokeProvider`, UIAPatternProvider.cpp:59).
@@ -66,6 +68,24 @@ pub struct SelectionProviderFns {
     pub can_select_multiple: fn(&Peer) -> R<bool>,
     pub get_selection: fn(&Peer) -> R<PeerList>,
     pub is_selection_required: fn(&Peer) -> R<bool>,
+}
+
+/// `ISelectionItemProvider` (`CManagedSelectionItemProvider`, UIAPatternProvider.cpp:602-680).
+pub struct SelectionItemProviderFns {
+    pub add_to_selection: fn(&Peer) -> R<()>,
+    pub is_selected: fn(&Peer) -> R<bool>,
+    pub remove_from_selection: fn(&Peer) -> R<()>,
+    pub select: fn(&Peer) -> R<()>,
+    pub selection_container: fn(&Peer) -> R<Option<Peer>>,
+}
+
+/// `IItemContainerProvider` (`CManagedItemContainerProvider`, UIAPatternProvider.cpp:681-760):
+/// `FindItemByProperty(startAfter, propertyId, value)`. The value travels as its string form
+/// (the `Automation` property values the selector peers compare are strings).
+pub type FindItemByPropertyFn = fn(&Peer, Option<&Peer>, i64, &str) -> R<Option<Peer>>;
+
+pub struct ItemContainerProviderFns {
+    pub find_item_by_property: FindItemByPropertyFn,
 }
 
 /// `IValueProvider` (`CManagedValueProvider`, :950-977).
@@ -146,6 +166,8 @@ pub struct PatternProviders {
     pub invoke: Option<&'static InvokeProviderFns>,
     pub toggle: Option<&'static ToggleProviderFns>,
     pub selection: Option<&'static SelectionProviderFns>,
+    pub selection_item: Option<&'static SelectionItemProviderFns>,
+    pub item_container: Option<&'static ItemContainerProviderFns>,
     pub value: Option<&'static ValueProviderFns>,
     pub range_value: Option<&'static RangeValueProviderFns>,
     pub expand_collapse: Option<&'static ExpandCollapseProviderFns>,
@@ -161,6 +183,8 @@ impl PatternProviders {
         invoke: None,
         toggle: None,
         selection: None,
+        selection_item: None,
+        item_container: None,
         value: None,
         range_value: None,
         expand_collapse: None,
@@ -190,6 +214,8 @@ pub fn provides(provider: &Peer, pattern: i64) -> bool {
         PATTERN_INVOKE => fns(provider, |p| p.invoke).is_ok(),
         PATTERN_TOGGLE => fns(provider, |p| p.toggle).is_ok(),
         PATTERN_SELECTION => fns(provider, |p| p.selection).is_ok(),
+        PATTERN_SELECTION_ITEM => fns(provider, |p| p.selection_item).is_ok(),
+        PATTERN_ITEM_CONTAINER => fns(provider, |p| p.item_container).is_ok(),
         PATTERN_VALUE => fns(provider, |p| p.value).is_ok(),
         PATTERN_RANGE_VALUE => fns(provider, |p| p.range_value).is_ok(),
         PATTERN_EXPAND_COLLAPSE => fns(provider, |p| p.expand_collapse).is_ok(),
@@ -276,6 +302,32 @@ pub mod selection {
         fn get_selection() -> PeerList, alive;
         /// `IsSelectionRequired` (method 2).
         fn is_selection_required() -> bool, alive;
+    }
+}
+
+/// `ISelectionItemProvider`.
+pub mod selection_item {
+    use super::*;
+    wrappers! { selection_item:
+        /// `AddToSelection` (method 0).
+        fn add_to_selection() -> (), enabled;
+        /// `IsSelected` (method 1).
+        fn is_selected() -> bool, alive;
+        /// `RemoveFromSelection` (method 2).
+        fn remove_from_selection() -> (), enabled;
+        /// `Select` (method 3).
+        fn select() -> (), enabled;
+        /// `SelectionContainer` (method 4).
+        fn selection_container() -> Option<Peer>, alive;
+    }
+}
+
+/// `IItemContainerProvider`.
+pub mod item_container {
+    use super::*;
+    wrappers! { item_container:
+        /// `FindItemByProperty(startAfter, propertyId, value)` (method 0).
+        fn find_item_by_property(start_after: Option<&Peer>, property_id: i64, value: &str) -> Option<Peer>, alive;
     }
 }
 

@@ -1,0 +1,51 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ListBoxItem",
+  "style_key": "DefaultListBoxItemStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListBox_themeresources.xaml:100"
+    },
+    {
+      "name": "PressedBackground",
+      "type": "Microsoft.UI.Xaml.Shapes.Rectangle",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListBox_themeresources.xaml:188"
+    },
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListBox_themeresources.xaml:189"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ListBoxItem_Partial.cpp:434"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ListBoxItem_Partial.cpp:430"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ListBoxItem_Partial.cpp:426"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Selected",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ListBoxItem_Partial.cpp:457"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ListBoxItem_Partial.cpp:422"
+    }
+  ],
+  "style_setters": [],
+  "notes": "The Fluent ListBoxItem style lives in ListBox_themeresources.xaml (the corpus has no ListBoxItem_themeresources.xaml, so the contract was curated from ListBoxItem_Partial.cpp literals and the Fluent template rather than --extract). ListBoxItem::ChangeVisualState (:393-490) drives CommonStates Normal/PointerOver/Pressed/Disabled and the Selection states Selected/SelectedUnfocused/SelectedPointerOver/SelectedPressed/SelectedDisabled/Unselected; the Fluent template defines the listed states; SelectedUnfocused duplicates Selected's target values, and SelectedPointerOver/SelectedPressed animate brushes (SystemControlHighlightListAccentMedium/HighBrush) the corpus does not define (both resolve Null), so those three are omitted because the suite's value-change check cannot distinguish them. FocusStates (Focused/PointerFocused/Unfocused) are not defined by the Fluent template; focus visuals come from the style's UseSystemFocusVisuals setter."
+}
