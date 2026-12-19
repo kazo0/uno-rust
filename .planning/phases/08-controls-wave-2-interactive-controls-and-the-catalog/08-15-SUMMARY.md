@@ -218,3 +218,5 @@ None. T-08-18 is mitigated: `on_item_clicked` invokes only items in MenuItems/Fo
 ---
 *Phase: 08-controls-wave-2-interactive-controls-and-the-catalog*
 *Completed: 2026-12-19*
+
+## Self-Check: PASSED
