@@ -746,3 +746,223 @@ fn pattern_dispatch_checks_owner_enabled_and_arguments() {
         Err(AutomationError::ElementNotAvailable)
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// 07-15 Task 2: the event sink, ListenerExists and the raising hooks (AutomationPeer_Partial.cpp
+// :765-905). `ctx` selects the sink's mode: `LISTEN_ALL` answers every ListenerExists with true,
+// `LISTEN_NONE` with false.
+// ---------------------------------------------------------------------------------------------
+
+mod recording_sink {
+    use std::cell::RefCell;
+
+    use uno_base::Strong;
+    use uno_element::automation::AutomationPeer;
+    use uno_element::automation::automation_event_sink::{
+        AutomationEventSinkFns, AutomationPropertyId,
+    };
+    use uno_props::{DependencyObject, Value};
+
+    pub const LISTEN_ALL: usize = 0;
+    pub const LISTEN_NONE: usize = 1;
+    /// An event that, when delivered, makes the sink raise `REENTRANT_FOLLOW_UP` on the same peer.
+    pub const REENTRANT_TRIGGER: i64 = 0;
+    pub const REENTRANT_FOLLOW_UP: i64 = 1;
+
+    /// A peer compared by identity.
+    #[derive(Clone)]
+    pub struct P(pub Strong<DependencyObject>);
+
+    impl PartialEq for P {
+        fn eq(&self, other: &Self) -> bool {
+            self.0.ptr_eq(&other.0)
+        }
+    }
+
+    impl std::fmt::Debug for P {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "peer {:p}", &*self.0)
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub enum Record {
+        Event(P, i64),
+        Property(P, AutomationPropertyId, Value, Value),
+        Structure(P, i64, Option<P>),
+        Invalidated(P),
+    }
+
+    thread_local! {
+        pub static RECORDS: RefCell<Vec<Record>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub fn take() -> Vec<Record> {
+        RECORDS.with(|r| std::mem::take(&mut *r.borrow_mut()))
+    }
+
+    fn push(record: Record) {
+        RECORDS.with(|r| r.borrow_mut().push(record));
+    }
+
+    fn listener_exists(ctx: usize, _: i64) -> bool {
+        ctx == LISTEN_ALL
+    }
+
+    fn on_event(_: usize, peer: &Strong<DependencyObject>, event: i64) {
+        push(Record::Event(P(peer.clone()), event));
+        if event == REENTRANT_TRIGGER {
+            AutomationPeer::raise_automation_event(peer, REENTRANT_FOLLOW_UP);
+        }
+    }
+
+    fn on_property_changed(
+        _: usize,
+        peer: &Strong<DependencyObject>,
+        property: AutomationPropertyId,
+        old: &Value,
+        new: &Value,
+    ) {
+        push(Record::Property(
+            P(peer.clone()),
+            property,
+            old.clone(),
+            new.clone(),
+        ));
+    }
+
+    fn on_structure_changed(
+        _: usize,
+        peer: &Strong<DependencyObject>,
+        change: i64,
+        child: Option<&Strong<DependencyObject>>,
+    ) {
+        push(Record::Structure(
+            P(peer.clone()),
+            change,
+            child.cloned().map(P),
+        ));
+    }
+
+    fn on_invalidate_peer(_: usize, peer: &Strong<DependencyObject>) {
+        push(Record::Invalidated(P(peer.clone())));
+    }
+
+    pub static SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+        listener_exists,
+        on_event,
+        on_property_changed,
+        on_structure_changed,
+        on_invalidate_peer,
+    };
+}
+
+#[test]
+fn no_sink_means_no_listener_and_raising_is_a_no_op() {
+    let peer = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    assert!(!AutomationPeer::listener_exists(5));
+    AutomationPeer::raise_automation_event(&peer, 5);
+    AutomationPeer::raise_property_changed_event(&peer, 12, &Value::Null, &Value::Null);
+    assert_eq!(
+        AutomationPeer::raise_structure_changed_event(&peer, 0, None),
+        Ok(())
+    );
+    assert!(recording_sink::take().is_empty());
+}
+
+#[test]
+fn raised_events_reach_a_listening_sink() {
+    use recording_sink::{P, Record};
+    use uno_element::automation::automation_event_sink::{self as sink, automation_property};
+    let peer = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    let child = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    let id =
+        sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    assert!(AutomationPeer::listener_exists(
+        sink::EVENT_INVOKE_PATTERN_ON_INVOKED
+    ));
+
+    AutomationPeer::raise_automation_event(&peer, sink::EVENT_INVOKE_PATTERN_ON_INVOKED);
+    AutomationPeer::raise_property_changed_event(
+        &peer,
+        automation_property::IS_ENABLED,
+        &Value::Bool(false),
+        &Value::Bool(true),
+    );
+    AutomationPeer::raise_structure_changed_event(
+        &peer,
+        sink::STRUCTURE_CHILD_REMOVED,
+        Some(&child),
+    )
+    .expect("ChildRemoved with a child");
+    AutomationPeer::invalidate_peer(&peer);
+    assert_eq!(
+        recording_sink::take(),
+        vec![
+            Record::Event(P(peer.clone()), sink::EVENT_INVOKE_PATTERN_ON_INVOKED),
+            Record::Property(
+                P(peer.clone()),
+                automation_property::IS_ENABLED,
+                Value::Bool(false),
+                Value::Bool(true)
+            ),
+            Record::Structure(
+                P(peer.clone()),
+                sink::STRUCTURE_CHILD_REMOVED,
+                Some(P(child.clone()))
+            ),
+            Record::Invalidated(P(peer.clone())),
+        ]
+    );
+
+    assert_eq!(
+        AutomationPeer::raise_structure_changed_event(&peer, 9, None),
+        Err(AutomationError::Failed),
+        "unknown change type"
+    );
+
+    sink::unregister_automation_event_sink(id);
+    AutomationPeer::raise_automation_event(&peer, sink::EVENT_INVOKE_PATTERN_ON_INVOKED);
+    assert!(
+        recording_sink::take().is_empty(),
+        "an unregistered sink hears nothing"
+    );
+    assert!(!AutomationPeer::listener_exists(
+        sink::EVENT_INVOKE_PATTERN_ON_INVOKED
+    ));
+}
+
+#[test]
+fn a_sink_that_does_not_listen_gets_nothing() {
+    use uno_element::automation::automation_event_sink as sink;
+    let peer = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    let id =
+        sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_NONE);
+    assert!(!AutomationPeer::listener_exists(
+        sink::EVENT_PROPERTY_CHANGED
+    ));
+    AutomationPeer::raise_automation_event(&peer, 5);
+    AutomationPeer::raise_property_changed_event(&peer, 12, &Value::Null, &Value::Null);
+    AutomationPeer::raise_structure_changed_event(&peer, sink::STRUCTURE_CHILD_ADDED, None)
+        .expect("ChildAdded");
+    assert!(recording_sink::take().is_empty());
+    sink::unregister_automation_event_sink(id);
+}
+
+#[test]
+fn a_sink_may_raise_from_inside_a_delivery() {
+    use recording_sink::{P, REENTRANT_FOLLOW_UP, REENTRANT_TRIGGER, Record};
+    use uno_element::automation::automation_event_sink as sink;
+    let peer = AutomationPeer::create_with_vtable(AutomationPeer::class_vtable());
+    let id =
+        sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    AutomationPeer::raise_automation_event(&peer, REENTRANT_TRIGGER);
+    assert_eq!(
+        recording_sink::take(),
+        vec![
+            Record::Event(P(peer.clone()), REENTRANT_TRIGGER),
+            Record::Event(P(peer.clone()), REENTRANT_FOLLOW_UP),
+        ]
+    );
+    sink::unregister_automation_event_sink(id);
+}

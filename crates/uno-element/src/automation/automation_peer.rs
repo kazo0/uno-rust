@@ -23,9 +23,10 @@ use uno_meta::tables::{
     PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE,
     PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, TYPE_AUTOMATIONPEER,
 };
-use uno_props::{ClassVTable, DependencyObject};
+use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{Point, Rect};
 
+use super::automation_event_sink::{self, AutomationPropertyId};
 use super::automation_properties;
 use super::uia_pattern_provider::{self, PatternProviders};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -482,6 +483,57 @@ impl AutomationPeer {
     ) -> AutomationResult<Option<Strong<DependencyObject>>> {
         Ok(Self::get_pattern_core(peer, pattern)?
             .filter(|provider| uia_pattern_provider::provides(provider, pattern)))
+    }
+
+    /// `AutomationPeer.ListenerExists` (AutomationPeer_Partial.cpp:3918): whether a registered
+    /// event sink listens for the `AutomationEvents` value.
+    pub fn listener_exists(event: i64) -> bool {
+        automation_event_sink::listener_exists(event)
+    }
+
+    /// `RaiseAutomationEvent` (AutomationPeer_Partial.cpp:772; `CAutomationPeer::
+    /// RaiseAutomationEvent`, AutomationPeer.cpp:1528): delivered only to sinks listening for
+    /// the event. `EventsSource` redirection is not ported (no peer sets it in Phase 7).
+    pub fn raise_automation_event(peer: &Strong<DependencyObject>, event: i64) {
+        automation_event_sink::raise_event(peer, event);
+    }
+
+    /// `RaisePropertyChangedEvent` (AutomationPeer_Partial.cpp:859-905): delivered to sinks
+    /// listening for `PropertyChanged`.
+    pub fn raise_property_changed_event(
+        peer: &Strong<DependencyObject>,
+        property: AutomationPropertyId,
+        old: &Value,
+        new: &Value,
+    ) {
+        automation_event_sink::raise_property_changed(peer, property, old, new);
+    }
+
+    /// `RaiseStructureChangedEvent` (AutomationPeer_Partial.cpp:791-857): `ChildRemoved` needs
+    /// the removed child (`IFCPTR`, checked before any listener), an unknown change type is
+    /// `E_UNEXPECTED`; delivered to sinks listening for `StructureChanged`.
+    pub fn raise_structure_changed_event(
+        peer: &Strong<DependencyObject>,
+        change: i64,
+        child: Option<&Strong<DependencyObject>>,
+    ) -> AutomationResult<()> {
+        if !(automation_event_sink::STRUCTURE_CHILD_ADDED
+            ..=automation_event_sink::STRUCTURE_CHILDREN_REORDERED)
+            .contains(&change)
+        {
+            return Err(AutomationError::Failed);
+        }
+        if change == automation_event_sink::STRUCTURE_CHILD_REMOVED && child.is_none() {
+            return Err(AutomationError::InvalidArgument);
+        }
+        automation_event_sink::raise_structure_changed(peer, change, child);
+        Ok(())
+    }
+
+    /// `InvalidatePeer` (AutomationPeer_Partial.cpp:765; AutomationPeer.cpp:1229): tells the
+    /// sinks the peer's cached UIA state is stale. It raises no `StructureChanged`.
+    pub fn invalidate_peer(peer: &Strong<DependencyObject>) {
+        automation_event_sink::invalidate_peer(peer);
     }
 
     /// `None` for a peer that was created without an owner; the owner for an element peer, or

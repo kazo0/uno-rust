@@ -7,6 +7,7 @@
 //! are never registered here.
 
 pub(crate) mod access_key_string_builder;
+pub mod automation_event_sink;
 pub mod automation_peer;
 pub mod automation_properties;
 pub mod framework_element_automation_peer;
