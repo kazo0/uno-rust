@@ -1,0 +1,60 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.TextBox",
+  "style_key": "DefaultTextBoxStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily",
+    "property 4226",
+    "property 2634"
+  ],
+  "parts": [
+    {
+      "name": "BorderElement",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:337"
+    },
+    {
+      "name": "ContentElement",
+      "type": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:338"
+    },
+    {
+      "name": "PlaceholderTextContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:339"
+    },
+    {
+      "name": "DeleteButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/TextBox_Partial.cpp:846"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:256"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:276"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Focused",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:292"
+    },
+    {
+      "group": "ButtonStates",
+      "name": "ButtonVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:313"
+    },
+    {
+      "group": "ButtonStates",
+      "name": "ButtonCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/Priority02/TextBox_themeresources.xaml:324"
+    }
+  ],
+  "style_setters": [],
+  "notes": "OnApplyTemplate looks up ContentElement (the ScrollViewer that hosts the display TextBlock and caret), PlaceholderTextContentPresenter and DeleteButton (TextBox_Partial.cpp:846-847). HeaderContentPresenter and DescriptionPresenter are x:DeferLoadStrategy=Lazy / x:Load=False ElementStub placeholders at apply time, so they are not listed as parts. The Fluent template declares CommonStates (Normal, Disabled, PointerOver, Focused) and ButtonStates (ButtonVisible, ButtonCollapsed); the Disabled storyboard starts with a timeline on the ElementStub HeaderContentPresenter whose Foreground does not resolve, so the engine aborts that storyboard and Disabled is not listed here until ElementStub forwards deferred properties. The PointerOver and Focused storyboards set BorderElement/ContentElement/PlaceholderTextContentPresenter values at time 0. The style's ContextFlyout/SelectionFlyout StaticResources name TextCommandBarFlyout (08-06), which the corpus loader drops until that plan lands (unresolved as properties 4226 and 2634), and UseSystemFocusVisuals' ThemeResource IsApplicationFocusVisualKindReveal resolves unset."
+}

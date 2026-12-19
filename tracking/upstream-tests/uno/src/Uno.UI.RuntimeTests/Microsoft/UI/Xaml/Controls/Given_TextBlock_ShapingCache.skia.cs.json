@@ -97,15 +97,15 @@
       "name": "When_SymbolsFont_Changes_Text_Is_Shaped_Again"
     },
     {
-      "disposition": "awaiting:08-04:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
+      "disposition": "n/a:internal shaping-cache probe over TextBoxView.DisplayBlock.ParsedText (not exposed)",
       "name": "When_TextBox_Default_Alignment_Comes_From_The_Text"
     },
     {
-      "disposition": "awaiting:08-04:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
+      "disposition": "n/a:internal shaping-cache probe with SpellCheckingServiceOverrideForTesting (spell-check not ported)",
       "name": "When_TextBox_IsSpellCheckEnabled_Changes_The_Corrections_Follow"
     },
     {
-      "disposition": "awaiting:08-04:textbox: the SUT is a TextBox (default alignment, spell-check corrections, narrowed layout reuse); needs TextBox",
+      "disposition": "n/a:internal shaping-cache probe comparing character rects over TextBoxView.DisplayBlock.ParsedText (not exposed)",
       "name": "When_TextBox_Narrows_Layout_Matches_A_Fresh_TextBox"
     },
     {

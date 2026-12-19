@@ -125,7 +125,7 @@
       "name": "When_NonRound_Content_Height"
     },
     {
-      "disposition": "awaiting:08-04:needs TextBox and ToggleSwitch, and the ScrollViewer focus-on-press behaviour",
+      "disposition": "n/a:needs ScrollViewer focus-on-press-empty-space pointer behaviour (pointer focus in ScrollViewer is not ported)",
       "name": "When_Pointer_Clicks_Inside_ScrollViewer"
     },
     {

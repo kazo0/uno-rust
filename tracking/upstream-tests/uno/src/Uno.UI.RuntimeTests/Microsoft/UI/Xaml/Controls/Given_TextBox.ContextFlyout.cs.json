@@ -1,0 +1,48 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBox.ContextFlyout.cs",
+  "blob": "1f7dff79b0249cacad34c1a1f2a03a85c5561cca",
+  "tests": [
+    {
+      "name": "When_CanPasteClipboardContent_EmptyClipboard",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_CanPasteClipboardContent_ReadOnly",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_CanPasteClipboardContent_WithText",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_TextBox_Clipboard_Empty",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    },
+    {
+      "name": "When_TextBox_ContextFlyout_IsTextCommandBarFlyout",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    },
+    {
+      "name": "When_TextBox_Full_Text_Selected_Commands_Available",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    },
+    {
+      "name": "When_TextBox_HasSelection_Commands_Available",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    },
+    {
+      "name": "When_TextBox_IsReadOnly_CutPaste_NotAvailable",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    },
+    {
+      "name": "When_TextBox_NoSelection_Commands_Available",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    },
+    {
+      "name": "When_TextBox_SelectionFlyout_IsTextCommandBarFlyout",
+      "disposition": "awaiting:08-06:TextCommandBarFlyout and its command items land in plan 08-06 (TextBox::command_bar_state and execute_command wire the TextBox side)"
+    }
+  ]
+}

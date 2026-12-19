@@ -1,0 +1,140 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleTextBox.cs",
+  "blob": "a1b66d8884b6c32c480116264ead666557ab5d6a",
+  "tests": [
+    {
+      "name": "When_Accessibility_Is_Enabled_After_Text_Exists_Then_SemanticTyping_Appends_At_Current_Caret",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word",
+      "disposition": "n/a:ITextRangeProvider/TextAdapter range snapshot semantics are not ported for TextBox"
+    },
+    {
+      "name": "When_Header_Is_RichTextBlock_Then_Name_Is_Header_Text",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_Header_Is_TextBlock_Then_Name_Is_Header_Text",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ListViewItem_Content_Is_TextBlock_Then_Name_Is_Text",
+      "disposition": "n/a:ListViewItem content peer naming, not TextBox behaviour"
+    },
+    {
+      "name": "When_PasswordBox_Then_Dom_Input_Type_Is_Password",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_PasswordBox_Then_Input_Type_Is_Password",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_Range_Expanded_To_Paragraph_Then_Document_Is_Covered",
+      "disposition": "n/a:ITextRangeProvider/TextAdapter range snapshot semantics are not ported for TextBox"
+    },
+    {
+      "name": "When_Range_Moved_By_Word_Then_Word_Granularity_Is_Used",
+      "disposition": "n/a:ITextRangeProvider/TextAdapter range snapshot semantics are not ported for TextBox"
+    },
+    {
+      "name": "When_Range_Moves_By_Int32_MinValue_Then_It_Clamps_Without_Overflow",
+      "disposition": "n/a:ITextRangeProvider/TextAdapter range snapshot semantics are not ported for TextBox"
+    },
+    {
+      "name": "When_RichEditBox_Has_Inline_Objects_Then_Textarea_Does_Not_Emit_Invalid_Children",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_Is_Empty_Then_Name_Is_Not_Exposed_As_Value",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_Relations_And_Editor_State_Update_Independently",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_Semantic_Input_Changes_Then_Formatting_Is_Preserved",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_Semantic_Selection_Changes_Then_Tom_Updates",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_TextPattern_Then_Selection_And_Caret_Are_Exposed",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_Then_Dom_Is_Textarea_With_Tom_State",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_RichEditBox_Tom_State_Changes_Then_Dom_Updates",
+      "disposition": "n/a:RichEditBox/RichTextBlock are not in this port (out of milestone scope)"
+    },
+    {
+      "name": "When_SemanticTextBox_Receives_Input_Then_Text_Order_And_Caret_Are_Preserved",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_SemanticTextBox_Receives_Soft_Keyboard_Keys",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_AcceptsReturn_Then_Dom_Is_Textarea",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_AcceptsReturn_Then_SemanticElementType_Is_TextArea",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_And_TextBlock_Ranges_Are_Retained_Offsets_Remain_Snapshots",
+      "disposition": "n/a:ITextRangeProvider/TextAdapter range snapshot semantics are not ported for TextBox"
+    },
+    {
+      "name": "When_TextBox_Created_Then_Has_Edit_ControlType",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_TextBox_Focused_Then_Value_Exposed",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_TextBox_Has_AutomationName_Then_Name_Is_Exposed",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_TextBox_IsReadOnly_Then_Dom_Input_Is_ReadOnly",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_IsReadOnly_Then_ValueProvider_IsReadOnly",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_TextBox_Mapped_Then_PatternCapabilities_CanValue_Is_True",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_Mapped_Then_SemanticElementType_Is_TextBox",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_On_Mobile_Then_Native_TextState_Is_Editable",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_TextBox_Then_Dom_Is_Text_Input_With_Value",
+      "disposition": "n/a:WASM semantic DOM mapping is Phase 10"
+    },
+    {
+      "name": "When_Text_Entered_Then_Value_Syncs",
+      "disposition": "ported"
+    }
+  ]
+}

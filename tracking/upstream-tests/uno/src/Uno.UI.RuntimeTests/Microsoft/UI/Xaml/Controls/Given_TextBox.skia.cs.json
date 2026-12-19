@@ -1,0 +1,1172 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBox.skia.cs",
+  "blob": "38b95baabb56d444661d173e9a4a88714560b058",
+  "tests": [
+    {
+      "name": "When_Alt_Letter_Should_Not_Type",
+      "disposition": "n/a:host key-event unicodeKey Alt/Ctrl suppression and Win32 Alt-code timing are host-owned"
+    },
+    {
+      "name": "When_Alt_Or_Win_Key_Alone",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Basic_Input",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Basic_Input_Event_Sequence",
+      "disposition": "n/a:not ported in 08-04 (behaviour outside the shared TextEditModel keyboard/editing scope)"
+    },
+    {
+      "name": "When_Basic_Input_With_ArrowKeys",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Basic_Input_With_Home_End",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_BeforeTextChanging_Resets_Selection_Direction",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_Browser_Ime_Commit_Changes_Composed_Text",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Commits_Words_And_Spaces_Separately",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Composes_After_TextBox_Cleared",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Composes_And_TextBox_Changes_Text",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Composes_Past_MaxLength",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Composes_With_TextChanging_Filter",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Composition_Is_Undone",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Marks_Word_Then_Caret_Moves",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Ime_Recomposes_Existing_Word",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Input_Edit_Is_Refused",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Input_Edits_Read_Only_TextBox",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Input_Moves_Caret_Directly",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Multiline_Input_Repeats_Text",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Selection_Handler_Throws",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Soft_Keyboard_Backspace_Has_No_Code",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Soft_Keyboard_Enter_Raises_One_KeyUp",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_Browser_Soft_Keyboard_Modified_Delete_Has_No_Code",
+      "disposition": "n/a:WASM browser IME/soft-keyboard and hidden-input behaviour; the WASM host is Phase 10"
+    },
+    {
+      "name": "When_CanPasteClipboardContent_Changes_With_Peer_Then_Peer_Is_Invalidated",
+      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+    },
+    {
+      "name": "When_CanPasteClipboardContent_Changes_Without_Peer_Then_No_Peer_Is_Created",
+      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+    },
+    {
+      "name": "When_CanRedo_CanUndo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_CaretDrag_Beyond_Viewport_Then_Scrolls_To_Follow_Preview",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Cancelled_Then_Selection_Unchanged",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Declined",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Ends_Without_Update_Then_NoOp",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Moves_Right_And_Left",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_On_Touch_Then_Insertion_Handle_Survives",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Overshoots_Then_Clamps_Into_Text",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Previews_Caret_Without_Moving_Selection",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Previews_Without_Committing_Selection",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Rebegins_Without_End",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Starts_On_Hidden_Caret_Then_Blinking_Resumes",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Then_Caret_Stops_Blinking",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Then_Unfocus_Cancels",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Then_Unload_Cancels",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Uses_Cumulative_Offset",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_CaretDrag_Vertical_On_Multiline_Then_Changes_Line",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Caret_Color_DarkMode",
+      "disposition": "n/a:caret/selection paint and caret-drag visual details are not ported"
+    },
+    {
+      "name": "When_Caret_Line_Straddles_Viewport_Edge_Grippers_Are_Hidden",
+      "disposition": "n/a:caret/selection paint and caret-drag visual details are not ported"
+    },
+    {
+      "name": "When_Caret_Moves_Typing_Ends",
+      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+    },
+    {
+      "name": "When_Caret_Positioning_With_Complex_Transformations",
+      "disposition": "n/a:caret/selection paint and caret-drag visual details are not ported"
+    },
+    {
+      "name": "When_CharacterReceived_On_KeyPress_Does_Not_Insert",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_CharacterReceived_On_KeyRelease_Inserts",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_CharacterReceived_On_KeyRelease_PasswordBox",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_CharacterReceived_On_KeyRelease_ReadOnly",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_Chunk_DoubleTapHeld",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Chunk_DoubleTapped",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Chunk_TripleTapped",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_ClearUndoRedoHistory",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Copy_Paste",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Ctrl_A",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Ctrl_Backspace",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Ctrl_Delete",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Ctrl_Delete_Undo_Redo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Ctrl_End_ScrollViewer_Vertical_Offset",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Ctrl_Home_End",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Ctrl_Letter_Should_Not_Type",
+      "disposition": "n/a:host key-event unicodeKey Alt/Ctrl suppression and Win32 Alt-code timing are host-owned"
+    },
+    {
+      "name": "When_Cut_Paste",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Cut_Paste_Breaks_Typing",
+      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+    },
+    {
+      "name": "When_Cut_While_Pointer_Held",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_End_And_Shift_End_At_Position_Zero",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Enter_But_Not_Multiline",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Escape_While_Pointer_Held",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_First_Second_Tap_Caret_Thumb_Shows",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Focus_Moved_Away_On_Touch_Exit_Then_Platform_Text_Input_Not_Started",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focus_Moves_To_ReadOnly_TextBox_Then_Keyboard_Is_Hidden",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_In_Browser_Then_Hidden_Input_Placement_Matches_Host",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_Only_While_Tap_Is_Released_Then_Platform_Text_Input_Not_Started",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_TextBox_Removed_Then_Keyboard_Is_Hidden",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_TextBox_Replaced_By_Another_Then_Keyboard_Is_Not_Hidden",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_TextBox_Replaced_By_One_With_Suppressed_Keyboard_Then_Keyboard_Is_Hidden",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_TextBox_Tapped_Then_Platform_Notified_Again_Once_Released",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Focused_Then_Invisible_Input_Is_Positioned_Over_The_Field",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_Gripper_Dragged_Past_Viewport_Edge_Drag_Keeps_Tracking",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Home_Empty_TextBox",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_IME_Composition_Cancelled",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Composition_Caret_Follows_CursorPosition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Composition_Committed",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Composition_Events_Fired",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Composition_In_Middle_Of_Text",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Composition_Internal_Text_Change_Does_Not_Cancel",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Composition_StartIndex_Correct",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Direct_Commit_ReadOnly",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Direct_Commit_Without_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Direct_Commit_Without_Focused_TextBox",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Echo_After_Platform_Applied_Update_Then_External_Text_Cancels_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Echoes_Backward_Selection_Then_Direction_Kept",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_External_Text_Change_Cancels_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_External_Text_Change_From_Binding_Cancels_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Focused_Input_Options_Change_Update_Session",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Keyboard_Input_Suppressed_During_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Partial_Result_Preserves_Committed_Prefix",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Partial_Result_Then_Cancel_Keeps_Only_Committed_Prefix",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Platform_Applied_Composition_Is_Edited_By_TextChanging",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_ReadOnly_TextBox_Ignores_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_SelectionStart_Change_During_Composition",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_IME_Text_Selection_And_Layout_Changes_Update_Session",
+      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+    },
+    {
+      "name": "When_KeyDown_Bubbles_Out",
+      "disposition": "n/a:key-bubble sequence assertions are covered by when_readonly and when_shift; not ported separately"
+    },
+    {
+      "name": "When_Keyboard_Selection_Backwards_ScrollViewer_Offset",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Loaded_And_Unloaded_Then_Platform_Notified_Of_Visual_Tree_Changes",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_LongText_Pointer_Hold_Drag_OutOfBounds",
+      "disposition": "n/a:not ported in 08-04 (behaviour outside the shared TextEditModel keyboard/editing scope)"
+    },
+    {
+      "name": "When_Long_Text_Unfocused",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_MaxLine_Paste",
+      "disposition": "n/a:caret/selection paint and caret-drag visual details are not ported"
+    },
+    {
+      "name": "When_Move_Caret_While_Pointer_Held",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Move_To_Line_Start_End_With_Keyboard",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Move_Word_Left_With_Keyboard",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_Keyboard_Chunking",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_LineFeed",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Multiline_NewLine_LeftRight",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Multiline_NewLine_UpDown",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_Pointer_DoubleTap",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Multiline_Pointer_Tap",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Multiline_Pointer_TripleTap",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Multiline_Pointer_TripleTap_With_Wrapping",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Multiline_Return_Selected",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Multiline_Simple",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_Text_Ends_In_Return",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_UpDown_Caret_Position_Preserved",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_Wrapping_LeftRight",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_Wrapping_Pointer_DoubleTap",
+      "disposition": "n/a:not ported in 08-04 (behaviour outside the shared TextEditModel keyboard/editing scope)"
+    },
+    {
+      "name": "When_Multiline_Wrapping_Text_Ends_In_Too_Many_Spaces",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Multiline_Wrapping_UpDown",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_NonAscii_Characters",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_OuterScrollViewer_BringIntoView_Scrolls_To_Caret",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_OuterScrollViewer_Caret_Middle_Does_Not_Scroll_To_Bottom",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_PasswordBox_ContextFlyout_Commands_Available",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_PasswordBox_Focus_Changes",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_PasswordBox_TextRevealed",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_Paste_Does_Not_Change_Text",
+      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+    },
+    {
+      "name": "When_Paste_History_Remains_Intact",
+      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+    },
+    {
+      "name": "When_Paste_The_Same_Text",
+      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+    },
+    {
+      "name": "When_Paste_While_Pointer_Held",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Click_Empty_Last_Line",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Clicked_Typing_Ends",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Hold_Drag",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Hold_Drag_OutOfBounds",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Pressed_Redo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Pointer_Pressed_Undo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Pointer_RightClick_No_Selection",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_RightClick_Selection",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Shift_Tap",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Tap",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Pointer_Tap_After_Ending_Spaces",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Public_KeyDown_Subscription_Changes_Text",
+      "disposition": "n/a:not ported in 08-04 (behaviour outside the shared TextEditModel keyboard/editing scope)"
+    },
+    {
+      "name": "When_ReadOnly",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Rearranged_Without_Remeasuring",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Redo_Copy_DoesNot_Break_Typing",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Repeated_Delete_Undo_Redo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_RightClick_Flyout_Copy_Closes_Flyout",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_RightClick_Over_Selection_Flyout_Includes_Copy",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Right_Tap_Selection_Persists",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Scrolled_Out_Of_View_Grippers_Are_Hidden",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Scrolling_Updates_After_Backspace",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Scrolling_Updates_After_Pasting_Long_Text",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Scrolling_Updates_With_Movement",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_SelectInternal_Backward_Request_Is_Clamped_Then_Selection_Stays_Consistent",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_SelectInternal_Is_Rejected_By_SelectionChanging_Then_Original_Selection_Is_Restored",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_SelectInternal_Request_Is_Clamped_Then_Clamped_Selection_Is_Kept",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_SelectionChanging",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_Selection_Background_Has_No_Gaps_Between_Characters",
+      "disposition": "n/a:caret/selection paint and caret-drag visual details are not ported"
+    },
+    {
+      "name": "When_Selection_Initial_Then_Text_Changed",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Selection_With_Keyboard_NoMod_And_Shift",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Selection_With_Keyboard_NoMod_Ctrl_And_Shift",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Setting_Short_Text_And_Previous_Selection_Is_OutOfBounds",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_Shift",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Single_Letter_Selected",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_SurrogatePair_Copy",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Tab_Forces_NewLine_When_Not_Enough_Width",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Tab_Pressed_Should_Not_Insert_Character",
+      "disposition": "n/a:Tab key handling is not ported"
+    },
+    {
+      "name": "When_Tapped_Then_Platform_Text_Input_Started_Once_Released",
+      "disposition": "n/a:platform input-view notifications (native text input, keyboard visibility) are host-owned and not ported"
+    },
+    {
+      "name": "When_TextAlignment",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_TextBox_TextChange_Not_Trigger_Selection_Change_To_Start",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_TextBox_Touch_Tapped_At_End",
+      "disposition": "n/a:not ported in 08-04 (behaviour outside the shared TextEditModel keyboard/editing scope)"
+    },
+    {
+      "name": "When_TextChanging_Shortens_Text_Then_Selection_Stays_In_Range",
+      "disposition": "n/a:selection clamping/direction and SelectionChanging restore semantics are not ported"
+    },
+    {
+      "name": "When_Text_Bigger_Than_TextBox",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Text_Changed_Events",
+      "disposition": "n/a:undo history cleared on TextChanged is not ported"
+    },
+    {
+      "name": "When_Text_Changed_History_Cleared",
+      "disposition": "n/a:undo history cleared on TextChanged is not ported"
+    },
+    {
+      "name": "When_Text_Cleared_No_Paint",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Touch_Caret_Flyout_No_Select_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Caret_Flyout_SelectAll_Shows_Handles_And_Menu_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Caret_Flyout_Select_Selects_Word_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Android_After_Handle_Shown",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Below_Text_Selects_Word_Under_Finger",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Empty_Opens_Flyout_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Empty_Opens_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Empty_PasswordBox_Without_Clipboard_Shows_No_Flyout",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Empty_Without_Clipboard_Opens_Flyout_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_On_Caret_Selects_Word_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_On_Insertion_Handle_Selects_Word_Under_Finger",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Second_Tap_Drifts_Along_Line",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Selects_Word_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Selects_Word_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Text_Changes_Between_Taps",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_Trailing_Half_Of_Letter_Before_Punctuation",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_DoubleTap_With_Finger_Drift_Selects_Word_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Drags_Caret_In_RightToLeft_Text_Managed_Loupe_Magnifies_It_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Flyout_Closed_Platform_Command_Actions_Are_Released",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Flyout_Copy_Closes_Flyout_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Flyout_Overflow_Does_Not_AutoOpen_Proofing",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Flyout_Shows_Platform_Commands_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Focused_Then_Scrolled_Away_The_Scroll_Sticks",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Gripper_Drag_Readjusts_Selection_Keeps_Thumbs",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Gripper_Drag_Readjusts_Selection_Keeps_Thumbs_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Gripper_Drag_Readjusts_Selection_Keeps_Thumbs_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Handle_Drag_Loses_Pointer_Ends_Loupe_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Handle_Drag_Off_Text_Vertically_Still_Adjusts",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Handle_Pressed_After_DoubleTap_Flyout_Stays_Closed_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Held_Past_Delayed_ContextRequested_No_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Hold_Does_Not_Flag_ContextMenu_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Hold_Does_Not_Flag_ContextMenu_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Hold_Drifts_Within_TextBox_Starts_Caret_Drag_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Hold_Starts_Caret_Drag_After_Half_Second_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Below_Text_Selects_Word_Under_Finger_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drag_Below_Text_Keeps_Caret_On_Line_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drag_Keeps_Loupe_In_ScrollViewer_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drag_Keeps_Loupe_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drag_Off_Text_Keeps_Dragging_In_ScrollViewer_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drag_Off_Text_Keeps_Dragging_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drag_Release_Does_Not_Open_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drags_Caret_Managed_Loupe_Disabled_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drags_Caret_Native_Loupe_Unavailable_Falls_Back_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drags_Caret_Native_Loupe_Wins_Over_Managed_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drags_Caret_Shows_Managed_Loupe_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Drags_Caret_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Empty_Opens_Flyout_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Empty_Opens_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Empty_PasswordBox_Opens_Flyout_Android",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_Touch_LongPress_Flyout_Includes_Copy_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_In_Selection_Keeps_Selection_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Keeps_ContextMenu_Desktop",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Keyboard_Focused_Keeps_Handles_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Not_Focusable_Does_Nothing_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Not_Focusable_Does_Nothing_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Release_In_Place_Opens_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Selects_Word_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Shows_Grippers_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Trailing_Half_Of_Letter_Before_Punctuation_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_LongPress_Unfocused_Selects_Word_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Paste_Only_PasswordBox_Flyout_Shows_Label",
+      "disposition": "awaiting:08-05:PasswordBox lands in plan 08-05"
+    },
+    {
+      "name": "When_Touch_Press_Cancelled_Does_Not_Start_Caret_Drag_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Press_Then_Scroll_Does_Not_Start_Caret_Drag_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Released_Outside_Does_Not_Start_Caret_Drag_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_SelectAll_Overflow_Then_Collapse_Flyout_Shows_SelectAll_Label",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Selection_Does_Not_Lock_ScrollViewer_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Selection_Does_Not_Lock_ScrollViewer_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Selection_Flick_Does_Not_Lock_ScrollViewer_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_SingleTap_Places_Caret_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_SingleTap_Places_Caret_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Single_Handle_Drag_From_Thumb_Keeps_Caret_In_Line",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Below_Text_Places_Caret_By_X",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Collapses_Selection_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Collapses_Selection_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Does_Not_Lock_ScrollViewer_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Empty_Does_Not_Lock_ScrollViewer_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Empty_Places_Caret_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Empty_Places_Caret_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Handle_From_Thumb_Keeps_Caret_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Insertion_Handle_Opens_Flyout_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_On_Caret_Toggles_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_On_Code_Selection_Places_Caret_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_On_Selection_Toggles_Flyout_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Selection_Thumb_Keeps_Selection_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Selection_Thumb_Keeps_Selection_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Tap_Start_Selection_Thumb_Keeps_Selection_Android",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Taps_End_Of_Wrapped_Line",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_Taps_On_Adjacent_Lines",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_TripleTap_Empty_Line_Places_Caret_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_TripleTap_Selects_Paragraph_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_TripleTap_Third_Tap_On_Handle_Selects_Paragraph_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Touch_TripleTap_With_Settling_Selects_Paragraph_iOS",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Trailing_Space_Overflows_ScrollViewer_Viewport",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Typing_After_Caret_Tap_Flyout_Stays_Closed_iOS",
+      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+    },
+    {
+      "name": "When_Typing_Nothing",
+      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+    },
+    {
+      "name": "When_Typing_Over_Selection_Undo_Redo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Typing_Raises_CharacterReceived_After_KeyDown",
+      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+    },
+    {
+      "name": "When_Typing_Then_Invisible_Input_Tracks_ContentElement_Not_Text",
+      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+    },
+    {
+      "name": "When_Typing_While_Pointer_Held",
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+    },
+    {
+      "name": "When_Typing_with_Backspace_Undo_Redo",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Undo_Redo_Basic",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Undo_Redo_ContextMenu_Basic",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Undo_Redo_Keyboard_Basic",
+      "disposition": "n/a:undo/redo history is not ported"
+    },
+    {
+      "name": "When_Unfocused_Typing_Ends",
+      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+    },
+    {
+      "name": "When_Up_WithWithout_Shift",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Variable_Width_Tab",
+      "disposition": "n/a:layout-dependent rendered-line, scroll-follow and height assertions are not ported"
+    },
+    {
+      "name": "When_Win32_AltCode_Char_Arrives_On_KeyUp",
+      "disposition": "n/a:host key-event unicodeKey Alt/Ctrl suppression and Win32 Alt-code timing are host-owned"
+    }
+  ]
+}

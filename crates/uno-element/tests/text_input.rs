@@ -667,3 +667,1430 @@ fn reentrant_client_calls_register_and_moves_focus_without_borrow_panic() {
     unregister_client(&control_b);
     uno_host::services::uninstall();
 }
+
+// =============================================================================================
+// 08-04: TextBox and the shared TextEditModel (CTRL-02, CTRL-04)
+// =============================================================================================
+
+use uno_appmodel::clipboard::Clipboard;
+use uno_appmodel::data_package::DataPackage;
+use uno_element::automation::automation_properties;
+use uno_element::automation::uia_pattern_provider::{self as patterns, PATTERN_VALUE};
+use uno_element::automation::{AutomationError, AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::keyboard::{
+    VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_SHIFT,
+};
+use uno_element::text_editing::text_box::{
+    TextCommand, TextControlCopyingToClipboardEventArgs, TextControlCuttingToClipboardEventArgs,
+    TextControlPasteEventArgs, TextBoxBeforeTextChangingEventArgs,
+};
+use uno_element::text_editing::{TextBox, TextEditModel};
+use uno_element::{
+    Button, ContentPresenter, Control, ControlTemplate, FindNextElementOptions,
+    FocusNavigationDirection, KeyboardAccelerator, KeyboardAcceleratorCollection, Panel, StackPanel,
+    TemplateContext, TemplateFactory, TextBlock, UIElementCollection, VisualState, VisualStateGroup,
+    VisualStateManager,
+};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    EVENT_BUTTONBASE_CLICK, EVENT_TEXTBOX_BEFORETEXTCHANGING, EVENT_TEXTBOX_COPYINGTOCLIPBOARD,
+    EVENT_TEXTBOX_CUTTINGTOCLIPBOARD, EVENT_TEXTBOX_PASTE,
+};
+use uno_props::Value as TbValue;
+
+const TB_VK_BACK: u32 = 8;
+const TB_VK_RETURN: u32 = 13;
+const TB_VK_SHIFT: u32 = 16;
+const TB_VK_END: u32 = 35;
+const TB_VK_HOME: u32 = 36;
+const TB_VK_LEFT: u32 = 37;
+const TB_VK_UP: u32 = 38;
+const TB_VK_RIGHT: u32 = 39;
+const TB_VK_DELETE: u32 = 46;
+const TB_VK_A: u32 = 65;
+const TB_VK_C: u32 = 67;
+const TB_VK_S: u32 = 83;
+const TB_VK_V: u32 = 86;
+const TB_VK_X: u32 = 88;
+const TB_VK_F3: u32 = 114;
+
+thread_local! {
+    static TB_BEFORE_TEXT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static TB_KEY_DOWNS: RefCell<u32> = const { RefCell::new(0) };
+    static TB_ACCELERATORS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    static TB_RECURSIVE: RefCell<(u32, bool)> = const { RefCell::new((0, false)) };
+    static TB_RECURSIVE_TARGET: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+fn tb_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let content = ContentPresenter::create();
+    cx.register_name("ContentElement", &content).expect("ContentElement");
+    let placeholder = TextBlock::create();
+    cx.register_name("PlaceholderTextContentPresenter", &placeholder)
+        .expect("PlaceholderTextContentPresenter");
+    let delete = Button::create();
+    cx.register_name("DeleteButton", &delete).expect("DeleteButton");
+    let children = Panel::children(&root).expect("grid children");
+    UIElementCollection::append(&children, TbValue::Object(content)).expect("append ContentElement");
+    UIElementCollection::append(&children, TbValue::Object(placeholder)).expect("append placeholder");
+    UIElementCollection::append(&children, TbValue::Object(delete)).expect("append DeleteButton");
+    let common = VisualStateGroup::create_named("CommonStates");
+    for name in ["Normal", "PointerOver", "Focused", "Disabled"] {
+        VisualStateGroup::add_state(&common, &VisualState::create_named(name)).expect("state");
+    }
+    let buttons = VisualStateGroup::create_named("ButtonStates");
+    for name in ["ButtonVisible", "ButtonCollapsed"] {
+        VisualStateGroup::add_state(&buttons, &VisualState::create_named(name)).expect("state");
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[common, buttons]).expect("groups");
+    root
+}
+
+fn tb_create() -> Strong<DependencyObject> {
+    let text_box = TextBox::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(uno_meta::tables::TYPE_TEXTBOX), TemplateFactory::new(tb_template));
+    Control::set_template(&text_box, Some(&template)).expect("Template");
+    text_box
+}
+
+fn tb_tree_with(children: &[&Strong<DependencyObject>]) -> support::TestRoot {
+    support::install_committed_fonts();
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 300.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    let panel = StackPanel::create();
+    for child in children {
+        support::append_child(&panel, child);
+    }
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    root
+}
+
+fn tb_tree() -> (support::TestRoot, Strong<DependencyObject>) {
+    let text_box = tb_create();
+    let root = tb_tree_with(&[&text_box]);
+    (root, text_box)
+}
+
+fn tb_focus(text_box: &Strong<DependencyObject>) {
+    assert!(UIElement::focus(text_box, FocusState::Programmatic));
+}
+
+fn tb_set_bool(text_box: &DependencyObject, property: u32, value: bool) {
+    text_box
+        .set_value(PropertyIndex(property), TbValue::Bool(value))
+        .expect("bool property");
+}
+
+fn tb_type(root: &support::TestRoot, text: &str) {
+    send(root, &InputEvent::new(InputKind::Character, TS).with_text(text));
+}
+
+fn tb_key(root: &support::TestRoot, key: u32, modifiers: u32) {
+    let event = InputEvent::new(InputKind::KeyDown, TS)
+        .with_key(key, 0, 1)
+        .with_modifiers(modifiers);
+    send(root, &event);
+}
+
+extern "C" fn tb_on_before_text_changing(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    TB_BEFORE_TEXT.with(|log| log.borrow_mut().push(TextBox::text(sender)));
+}
+
+extern "C" fn tb_on_key_down_count(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    TB_KEY_DOWNS.with(|count| *count.borrow_mut() += 1);
+}
+
+fn tb_take_key_downs() -> u32 {
+    TB_KEY_DOWNS.with(|count| std::mem::replace(&mut *count.borrow_mut(), 0))
+}
+
+fn tb_watch_key_down(text_box: &Strong<DependencyObject>) {
+    UIElement::add_handler(
+        text_box,
+        EventIndex(uno_meta::tables::EVENT_UIELEMENT_KEYDOWN),
+        tb_on_key_down_count,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+thread_local! {
+    static TB_KEY_HANDLED: RefCell<bool> = const { RefCell::new(false) };
+}
+
+extern "C" fn tb_on_key_down_handled(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    TB_KEY_HANDLED.with(|handled| *handled.borrow_mut() = args.handled());
+}
+
+fn tb_watch_key_handled(text_box: &Strong<DependencyObject>) {
+    UIElement::add_handler(
+        text_box,
+        EventIndex(uno_meta::tables::EVENT_UIELEMENT_KEYDOWN),
+        tb_on_key_down_handled,
+        std::ptr::null_mut(),
+        None,
+        true,
+    );
+}
+
+fn tb_take_key_handled() -> bool {
+    TB_KEY_HANDLED.with(|handled| std::mem::replace(&mut *handled.borrow_mut(), false))
+}
+
+fn tb_current_state(text_box: &DependencyObject, group_name: &str) -> Option<String> {
+    let root = Control::template_root(text_box)?;
+    let group = VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some(group_name))?;
+    VisualStateGroup::current_state(&group).and_then(|state| VisualState::name(&state))
+}
+
+// ---- Given_TextBox.cs rows ----
+
+#[test]
+fn when_before_text_changing() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Test");
+    TB_BEFORE_TEXT.with(|log| log.borrow_mut().clear());
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(EVENT_TEXTBOX_BEFORETEXTCHANGING),
+        tb_on_before_text_changing,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let _ = TextBox::set_text(&text_box, "Something");
+    let seen = TB_BEFORE_TEXT.with(|log| std::mem::take(&mut *log.borrow_mut()));
+    assert_eq!(seen, vec!["Test".to_owned()], "the handler sees the old text");
+    assert_eq!(TextBox::text(&text_box), "Something");
+}
+
+#[test]
+fn when_calling_select_with_negative_values() {
+    let (_root, text_box) = tb_tree();
+    assert!(TextBox::select(&text_box, 0, -1).is_err());
+    assert!(TextBox::select(&text_box, -1, 0).is_err());
+}
+
+#[test]
+fn when_calling_select_with_in_range_values() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "0123456789");
+    tb_focus(&text_box);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    TextBox::select(&text_box, 1, 7).expect("Select");
+    assert_eq!(TextBox::selection_start(&text_box), 1);
+    assert_eq!(TextBox::selection_length(&text_box), 7);
+}
+
+#[test]
+fn when_calling_select_with_out_of_range_length() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "0123456789");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 1, 20).expect("Select");
+    assert_eq!(TextBox::selection_start(&text_box), 1);
+    assert_eq!(TextBox::selection_length(&text_box), 9);
+}
+
+#[test]
+fn when_calling_select_with_out_of_range_start() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "0123456789");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 20, 5).expect("Select");
+    assert_eq!(TextBox::selection_start(&text_box), 10);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_selection_start_set() {
+    let text_box = tb_create();
+    let button = Button::create();
+    let _root = tb_tree_with(&[&text_box, &button]);
+    let _ = TextBox::set_text(&text_box, "0123456789");
+    assert!(UIElement::focus(&button, FocusState::Programmatic));
+    TextBox::set_selection_start(&text_box, 3).expect("SelectionStart");
+    tb_focus(&text_box);
+    assert_eq!(TextBox::selection_start(&text_box), 3);
+}
+
+#[test]
+fn when_focus_changes_selection_start_preserved() {
+    let text_box = tb_create();
+    let button = Button::create();
+    let _root = tb_tree_with(&[&text_box, &button]);
+    let _ = TextBox::set_text(&text_box, "0123456789");
+    tb_focus(&text_box);
+    TextBox::set_selection_start(&text_box, 3).expect("SelectionStart");
+    assert!(UIElement::focus(&button, FocusState::Programmatic));
+    assert_eq!(TextBox::selection_start(&text_box), 3);
+    tb_focus(&text_box);
+    assert_eq!(TextBox::selection_start(&text_box), 3);
+}
+
+#[test]
+fn when_selected_text_start_zero() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 0).expect("Select");
+    TextBox::set_selected_text(&text_box, "1234").expect("SelectedText");
+    assert_eq!(TextBox::text(&text_box), "1234ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+}
+
+#[test]
+fn when_selected_text_end_of_text() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 26, 0).expect("Select");
+    TextBox::set_selected_text(&text_box, "1234").expect("SelectedText");
+    assert_eq!(TextBox::text(&text_box), "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234");
+}
+
+#[test]
+fn when_selected_text_middle_of_text() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 2, 22).expect("Select");
+    TextBox::set_selected_text(&text_box, "1234").expect("SelectedText");
+    assert_eq!(TextBox::text(&text_box), "AB1234YZ");
+}
+
+#[test]
+fn when_selected_text_all_text_to_empty() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 26).expect("Select");
+    TextBox::set_selected_text(&text_box, "").expect("SelectedText");
+    assert_eq!(TextBox::text(&text_box), "");
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_text_set_on_initial_load() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    assert_eq!(
+        TextBox::editor_text(&text_box).as_deref(),
+        Some("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    );
+}
+
+extern "C" fn tb_on_text_changed_recursive(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let text = TextBox::text(sender);
+    TB_RECURSIVE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.0 += 1;
+        let current = state.0;
+        if text != format!("Text{current}") {
+            state.1 = true;
+        } else if current < 5 {
+            drop(state);
+            if let Some(target) = TB_RECURSIVE_TARGET.with(|slot| slot.borrow().clone()) {
+                let _ = TextBox::set_text(&target, &format!("Text{}", current + 1));
+            }
+        }
+    });
+}
+
+#[test]
+fn when_changes_in_text_changed() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Waiting");
+    TB_RECURSIVE.with(|state| *state.borrow_mut() = (0, false));
+    TB_RECURSIVE_TARGET.with(|slot| *slot.borrow_mut() = Some(text_box.clone()));
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(uno_meta::tables::EVENT_TEXTBOX_TEXTCHANGED),
+        tb_on_text_changed_recursive,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let _ = TextBox::set_text(&text_box, "Text1");
+    let (count, failed) = TB_RECURSIVE.with(|state| *state.borrow());
+    TB_RECURSIVE_TARGET.with(|slot| *slot.borrow_mut() = None);
+    assert!(!failed, "Text changed to an incorrect value");
+    assert_eq!(count, 5);
+    assert_eq!(TextBox::text(&text_box), "Text5");
+}
+
+#[test]
+fn when_read_only_update_text() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Text");
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    let _ = TextBox::set_text(&text_box, "Something");
+    assert_eq!(TextBox::text(&text_box), "Something");
+}
+
+// ---- Given_TextBox.skia.cs rows ----
+
+#[test]
+fn when_basic_input() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "Hello world");
+    assert_eq!(TextBox::text(&text_box), "Hello world");
+    assert_eq!(TextBox::selection_start(&text_box), 11);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_basic_input_with_arrow_keys() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "world");
+    assert_eq!(TextBox::selection_start(&text_box), 5);
+    for i in 1..=5 {
+        tb_key(&root, TB_VK_LEFT, 0);
+        assert_eq!(TextBox::selection_start(&text_box), 5 - i);
+        assert_eq!(TextBox::selection_length(&text_box), 0);
+    }
+    tb_type(&root, "Hello ");
+    assert_eq!(TextBox::text(&text_box), "Hello world");
+    assert_eq!(TextBox::selection_start(&text_box), 6);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_basic_input_with_home_end() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "world");
+    tb_key(&root, TB_VK_HOME, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    tb_type(&root, "Hello ");
+    assert_eq!(TextBox::text(&text_box), "Hello world");
+    assert_eq!(TextBox::selection_start(&text_box), 6);
+    tb_key(&root, TB_VK_END, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 11);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_end_and_shift_end_at_position_zero() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "hello world");
+    tb_key(&root, TB_VK_HOME, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    tb_key(&root, TB_VK_END, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 11);
+    tb_key(&root, TB_VK_HOME, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    tb_key(&root, TB_VK_END, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 11);
+}
+
+#[test]
+fn when_home_empty_text_box() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_key(&root, TB_VK_HOME, 0);
+    assert_eq!(TextBox::text(&text_box), "");
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_selection_with_keyboard_no_mod_and_shift() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "Hello world");
+    for i in 1..=11 {
+        tb_key(&root, TB_VK_LEFT, VIRTUAL_KEY_MODIFIER_SHIFT);
+        assert_eq!(TextBox::selection_start(&text_box), 11 - i);
+        assert_eq!(TextBox::selection_length(&text_box), i);
+    }
+    for i in 1..=5 {
+        tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+        assert_eq!(TextBox::selection_start(&text_box), i);
+        assert_eq!(TextBox::selection_length(&text_box), 11 - i);
+    }
+    tb_key(&root, TB_VK_LEFT, 0);
+    assert_eq!((TextBox::selection_start(&text_box), TextBox::selection_length(&text_box)), (5, 0));
+    tb_key(&root, TB_VK_END, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!((TextBox::selection_start(&text_box), TextBox::selection_length(&text_box)), (5, 6));
+    tb_key(&root, TB_VK_RIGHT, 0);
+    assert_eq!((TextBox::selection_start(&text_box), TextBox::selection_length(&text_box)), (11, 0));
+    tb_key(&root, TB_VK_HOME, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!((TextBox::selection_start(&text_box), TextBox::selection_length(&text_box)), (0, 11));
+    tb_key(&root, TB_VK_RIGHT, 0);
+    assert_eq!((TextBox::selection_start(&text_box), TextBox::selection_length(&text_box)), (11, 0));
+}
+
+#[test]
+fn when_ctrl_a() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "hello world");
+    tb_watch_key_down(&text_box);
+    tb_focus(&text_box);
+    let _ = tb_take_key_downs();
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(tb_take_key_downs(), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 11);
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(tb_take_key_downs(), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 11);
+}
+
+#[test]
+fn when_shift() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "hello world");
+    tb_watch_key_down(&text_box);
+    tb_focus(&text_box);
+    let _ = tb_take_key_downs();
+    tb_key(&root, TB_VK_SHIFT, 0);
+    assert_eq!(TextBox::text(&text_box), "hello world");
+    assert_eq!(tb_take_key_downs(), 1);
+}
+
+#[test]
+fn when_alt_or_win_key_alone() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "hello world");
+    tb_watch_key_down(&text_box);
+    tb_focus(&text_box);
+    let _ = tb_take_key_downs();
+    for key in [18u32, 164, 165, 91, 92] {
+        tb_key(&root, key, 0);
+        assert_eq!(TextBox::text(&text_box), "hello world");
+        assert_eq!(tb_take_key_downs(), 1);
+    }
+}
+
+#[test]
+fn when_ctrl_home_end() {
+    let (root, text_box) = tb_tree();
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+    let _ = TextBox::set_text(&text_box, "lorem\nipsum\r\ndolor");
+    assert_eq!(TextBox::text(&text_box), "lorem\ripsum\rdolor");
+    tb_focus(&text_box);
+    tb_key(&root, TB_VK_END, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(
+        TextBox::selection_start(&text_box) as usize,
+        TextBox::text(&text_box).encode_utf16().count()
+    );
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    tb_key(&root, TB_VK_HOME, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_ctrl_delete() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "lorem ipsum dolor");
+    tb_focus(&text_box);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    tb_key(&root, TB_VK_DELETE, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "ipsum dolor");
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    tb_key(&root, TB_VK_DELETE, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "dolor");
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+}
+
+#[test]
+fn when_ctrl_backspace() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "lorem ipsum dolor");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 17, 0).expect("Select");
+    tb_key(&root, TB_VK_BACK, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "lorem ipsum ");
+    assert_eq!(TextBox::selection_start(&text_box), 12);
+    tb_key(&root, TB_VK_BACK, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "lorem ");
+    assert_eq!(TextBox::selection_start(&text_box), 6);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_enter_but_not_multiline() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "hello world");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 2, 0).expect("Select");
+    let before = UIElement::desired_size(&text_box);
+    tb_key(&root, TB_VK_RETURN, 0);
+    assert_eq!(TextBox::text(&text_box), "hello world");
+    assert_eq!(TextBox::selection_start(&text_box), 2);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    assert_eq!(UIElement::desired_size(&text_box), before);
+}
+
+#[test]
+fn when_selection_with_keyboard_no_mod_ctrl_and_shift() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "Hello &(%&^( w0.rld");
+    tb_key(&root, TB_VK_HOME, 0);
+    for expected in [6, 13, 15, 16, 19] {
+        tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_CONTROL);
+        assert_eq!(TextBox::selection_start(&text_box), expected);
+        assert_eq!(TextBox::selection_length(&text_box), 0);
+    }
+}
+
+#[test]
+fn when_read_only() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Initial");
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    tb_watch_key_down(&text_box);
+    tb_focus(&text_box);
+    let _ = tb_take_key_downs();
+    tb_key(&root, TB_VK_A, 0);
+    assert_eq!(TextBox::text(&text_box), "Initial");
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(tb_take_key_downs(), 1);
+    tb_key(&root, TB_VK_LEFT, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(tb_take_key_downs(), 1);
+    tb_key(&root, TB_VK_RIGHT, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 1);
+    assert_eq!(tb_take_key_downs(), 0);
+}
+
+#[test]
+fn when_non_ascii_characters() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "صباح الخير");
+    assert_eq!(TextBox::text(&text_box), "صباح الخير");
+}
+
+#[test]
+fn when_copy_paste() {
+    let (root, text_box) = tb_tree();
+    tb_watch_key_handled(&text_box);
+    tb_focus(&text_box);
+    let mut package = DataPackage::new();
+    let text = "copied content";
+    package.set_text(text);
+    Clipboard::set_content(&package);
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert!(!tb_take_key_handled(), "KeyDown args stay unhandled");
+    assert_eq!(TextBox::text(&text_box), text);
+    TextBox::select(&text_box, 2, 4).expect("Select");
+    tb_key(&root, TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert!(!tb_take_key_handled());
+    assert_eq!(
+        Clipboard::get_content().get_text().expect("clipboard text"),
+        &text[2..6]
+    );
+    assert_eq!(TextBox::selection_start(&text_box), 2);
+    assert_eq!(TextBox::selection_length(&text_box), 4);
+    TextBox::select(&text_box, text.len() as i32 - 1, 0).expect("Select");
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "copied contenpiedt");
+    assert_eq!(TextBox::selection_start(&text_box), 17);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    TextBox::select(&text_box, 6, 3).expect("Select");
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "copiedpiedntenpiedt");
+    assert_eq!(TextBox::selection_start(&text_box), 10);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_cut_paste() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Hello world");
+    tb_watch_key_handled(&text_box);
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 2, 4).expect("Select");
+    tb_key(&root, TB_VK_X, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert!(!tb_take_key_handled());
+    assert_eq!(Clipboard::get_content().get_text().expect("clipboard text"), "llo ");
+    assert_eq!(TextBox::text(&text_box), "Heworld");
+    assert_eq!(TextBox::selection_start(&text_box), 2);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    TextBox::select(&text_box, 6, 0).expect("Select");
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "Heworlllo d");
+    assert_eq!(TextBox::selection_start(&text_box), 10);
+    TextBox::select(&text_box, 6, 3).expect("Select");
+    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TextBox::text(&text_box), "Heworlllo  d");
+    assert_eq!(TextBox::selection_start(&text_box), 10);
+}
+
+#[test]
+fn when_multiline_line_feed() {
+    let (_root, text_box) = tb_tree();
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+    let _ = TextBox::set_text(&text_box, "lorem\nipsum\r\ndolor");
+    assert_eq!(TextBox::text(&text_box), "lorem\ripsum\rdolor");
+}
+
+#[test]
+fn when_multiline_return_selected() {
+    let (root, text_box) = tb_tree();
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+    let _ = TextBox::set_text(&text_box, "hello\rworld");
+    TextBox::select(&text_box, 4, 0).expect("Select");
+    tb_focus(&text_box);
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(TextBox::selected_text(&text_box), "o\r");
+    tb_key(&root, TB_VK_RIGHT, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(TextBox::selected_text(&text_box), "o\rw");
+}
+
+#[test]
+fn when_up_with_without_shift() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Lorem ipsum");
+    tb_watch_key_down(&text_box);
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 4, 0).expect("Select");
+    let _ = tb_take_key_downs();
+    tb_key(&root, TB_VK_UP, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 4);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+    assert_eq!(tb_take_key_downs(), 1);
+    tb_key(&root, TB_VK_UP, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 4);
+    assert_eq!(tb_take_key_downs(), 0);
+}
+
+#[test]
+fn when_multiline_new_line_left_right() {
+    let (root, text_box) = tb_tree();
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, true);
+    let _ = TextBox::set_text(&text_box, "Lorem ipsum\rdolor sit\ramet consectetur\radipiscing");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 11, 0).expect("Select");
+    tb_key(&root, TB_VK_RIGHT, 0);
+    assert_eq!(TextBox::selection_start(&text_box), 12);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+#[test]
+fn when_selection_initial_then_text_changed() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Initial");
+    tb_focus(&text_box);
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    TextBox::select(&text_box, 7, 0).expect("Select");
+    assert_eq!(TextBox::selection_start(&text_box), 7);
+    let _ = TextBox::set_text(&text_box, "Changed");
+    assert_eq!(TextBox::selection_start(&text_box), 0);
+    assert_eq!(TextBox::selection_length(&text_box), 0);
+}
+
+// ---- Given_TextBox_TextCopies.skia.cs rows ----
+
+fn tb_expected_text(accepts_return: bool, inserted: &str) -> String {
+    let full = format!("a{inserted}b");
+    if accepts_return {
+        full.replace("\r\n", "\r").replace('\n', "\r")
+    } else {
+        let end = full.find(['\r', '\n']).unwrap_or(full.len());
+        full[..end].to_owned()
+    }
+}
+
+#[test]
+fn when_text_with_line_endings_enters_then_it_is_normalized_as_before() {
+    for accepts_return in [true, false] {
+        for line_ending in ["\r", "\n", "\r\n"] {
+            let inserted = format!("x{line_ending}y");
+            // Paste.
+            {
+                let (_root, text_box) = tb_tree();
+                tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+                let _ = TextBox::set_text(&text_box, "ab");
+                TextBox::select(&text_box, 1, 0).expect("Select");
+                let mut package = DataPackage::new();
+                package.set_text(&inserted);
+                Clipboard::set_content(&package);
+                TextBox::paste_from_clipboard(&text_box);
+                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+            }
+            // Programmatic Text set.
+            {
+                let (_root, text_box) = tb_tree();
+                tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+                let _ = TextBox::set_text(&text_box, &format!("a{inserted}b"));
+                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+            }
+            // SelectedText set.
+            {
+                let (_root, text_box) = tb_tree();
+                tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+                let _ = TextBox::set_text(&text_box, "ab");
+                TextBox::select(&text_box, 1, 0).expect("Select");
+                TextBox::set_selected_text(&text_box, &inserted).expect("SelectedText");
+                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+            }
+            // CharacterReceived: control characters (line endings) do not enter.
+            {
+                let (root, text_box) = tb_tree();
+                tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+                let _ = TextBox::set_text(&text_box, "ab");
+                tb_focus(&text_box);
+                TextBox::select(&text_box, 1, 0).expect("Select");
+                tb_type(&root, &inserted);
+                assert_eq!(TextBox::text(&text_box), "axyb");
+            }
+            // IME commit (the CRLF composition case is the upstream inconclusive bug).
+            if !(accepts_return && line_ending == "\r\n") {
+                let (root, text_box) = tb_tree();
+                tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ACCEPTSRETURN, accepts_return);
+                let _ = TextBox::set_text(&text_box, "ab");
+                tb_focus(&text_box);
+                TextBox::select(&text_box, 1, 0).expect("Select");
+                send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+                send(
+                    &root,
+                    &composition(
+                        InputKind::CompositionUpdate,
+                        &inserted,
+                        inserted.encode_utf16().count() as u32,
+                        0,
+                    ),
+                );
+                send(&root, &composition(InputKind::CompositionCommit, &inserted, 0, 0));
+                assert_eq!(TextBox::text(&text_box), tb_expected_text(accepts_return, &inserted));
+            }
+        }
+    }
+}
+
+// ---- Given_TextBox.ContextFlyout.cs rows ----
+
+#[test]
+fn when_can_paste_clipboard_content_with_text() {
+    let (_root, text_box) = tb_tree();
+    let mut package = DataPackage::new();
+    package.set_text("Hello");
+    Clipboard::set_content(&package);
+    tb_focus(&text_box);
+    assert!(TextBox::can_paste_clipboard_content(&text_box));
+}
+
+#[test]
+fn when_can_paste_clipboard_content_empty_clipboard() {
+    let (_root, text_box) = tb_tree();
+    Clipboard::clear();
+    tb_focus(&text_box);
+    assert!(!TextBox::can_paste_clipboard_content(&text_box));
+}
+
+#[test]
+fn when_can_paste_clipboard_content_read_only() {
+    let (_root, text_box) = tb_tree();
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    let mut package = DataPackage::new();
+    package.set_text("Hello");
+    Clipboard::set_content(&package);
+    tb_focus(&text_box);
+    assert!(!TextBox::can_paste_clipboard_content(&text_box));
+}
+
+// ---- Given_AccessibleTextBox.cs rows ----
+
+fn tb_peer(text_box: &Strong<DependencyObject>) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(text_box).expect("peer");
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_VALUE)
+        .expect("GetPattern")
+        .expect("Value pattern");
+    (peer, provider)
+}
+
+#[test]
+fn when_text_box_focused_then_value_exposed() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Hello world");
+    let (_peer, provider) = tb_peer(&text_box);
+    assert_eq!(patterns::value::value(&provider), Ok("Hello world".to_owned()));
+}
+
+#[test]
+fn when_text_entered_then_value_syncs() {
+    let (_root, text_box) = tb_tree();
+    let (_peer, provider) = tb_peer(&text_box);
+    patterns::value::set_value(&provider, "New text").expect("SetValue");
+    assert_eq!(TextBox::text(&text_box), "New text");
+    assert_eq!(patterns::value::value(&provider), Ok("New text".to_owned()));
+}
+
+#[test]
+fn when_text_box_created_then_has_edit_control_type() {
+    let (_root, text_box) = tb_tree();
+    let (peer, _provider) = tb_peer(&text_box);
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(4));
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("TextBox".to_owned()));
+}
+
+#[test]
+fn when_text_box_has_automation_name_then_name_is_exposed() {
+    let (_root, text_box) = tb_tree();
+    automation_properties::set_name(&text_box, "Enter your name").expect("Name");
+    let (peer, _provider) = tb_peer(&text_box);
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Enter your name".to_owned()));
+}
+
+#[test]
+fn when_text_box_is_read_only_then_value_provider_is_read_only() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Read only text");
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    let (_peer, provider) = tb_peer(&text_box);
+    assert_eq!(patterns::value::is_read_only(&provider), Ok(true));
+    assert_eq!(
+        patterns::value::set_value(&provider, "x"),
+        Err(AutomationError::InvalidOperation)
+    );
+    assert_eq!(TextBox::text(&text_box), "Read only text");
+}
+
+#[test]
+fn when_header_is_text_block_then_name_is_header_text() {
+    let (_root, text_box) = tb_tree();
+    let header = TextBlock::create();
+    let _ = TextBlock::set_text(&header, TbValue::Str("Email".into()));
+    text_box
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_TEXTBOX_HEADER),
+            TbValue::Object(header),
+        )
+        .expect("Header");
+    let (peer, _provider) = tb_peer(&text_box);
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Email".to_owned()));
+}
+
+// ---- Edge cases and model tests ----
+
+#[test]
+fn text_edit_model_empty_text_and_select_all() {
+    let mut model = TextEditModel::new();
+    assert_eq!(model.text(), "");
+    assert_eq!(model.selection_start(), 0);
+    assert_eq!(model.selection_length(), 0);
+    assert_eq!(model.selected_text(), "");
+    model.select_all();
+    assert_eq!((model.selection_start(), model.selection_length()), (0, 0));
+}
+
+#[test]
+fn text_edit_model_emoji_surrogate_pairs() {
+    let mut model = TextEditModel::new();
+    assert!(model.set_text("a😀b", false, 0));
+    assert_eq!(model.len_utf16(), 4);
+    // An offset inside the surrogate pair floors to the pair's start (1).
+    model.set_selection(2, 0);
+    assert_eq!(model.selection_start(), 1);
+    model.set_selection(1, 2);
+    assert_eq!(model.selected_text(), "😀");
+    // Deleting the previous code point removes the whole pair, never half.
+    model.set_selection(3, 0);
+    assert!(model.delete_previous_code_point());
+    assert_eq!(model.text(), "ab");
+}
+
+#[test]
+fn text_edit_model_offsets_beyond_end_clamp() {
+    let mut model = TextEditModel::new();
+    assert!(model.set_text("abc", false, 0));
+    assert_eq!(model.floor(99), 3);
+    model.set_selection(50, 10);
+    assert_eq!((model.selection_start(), model.selection_length()), (3, 0));
+    assert!(model.select(10, 0).is_ok());
+    assert_eq!(model.selection_start(), 3);
+}
+
+#[test]
+fn text_edit_model_paste_at_max_length_truncates_without_splitting_pairs() {
+    let mut model = TextEditModel::new();
+    assert!(model.set_text("ab", false, 5));
+    model.set_selection(2, 0);
+    assert!(model.insert_str("😀c", false, 5));
+    assert_eq!(model.text(), "ab😀c");
+    assert_eq!(model.len_utf16(), 5);
+    assert!(!model.insert_str("x", false, 5));
+    let mut model = TextEditModel::new();
+    assert!(model.set_text("abcd", false, 5));
+    model.set_selection(4, 0);
+    assert!(!model.insert_str("😀", false, 5));
+    assert_eq!(model.text(), "abcd");
+}
+
+#[test]
+fn text_box_emoji_surrogate_selection_and_copy() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    tb_type(&root, "a😀b");
+    assert_eq!(TextBox::text(&text_box), "a😀b");
+    assert_eq!(TextBox::selection_start(&text_box), 4);
+    // Offset 2 is inside the emoji pair: floor to 1.
+    TextBox::select(&text_box, 2, 0).expect("Select");
+    assert_eq!(TextBox::selection_start(&text_box), 1);
+    TextBox::select(&text_box, 1, 2).expect("Select");
+    assert_eq!(TextBox::selected_text(&text_box), "😀");
+    let copied = TextBox::copy_selection_to_clipboard(&text_box).expect("copy");
+    assert_eq!(copied, "😀");
+    assert_eq!(Clipboard::get_content().get_text().expect("clipboard"), "😀");
+    // Backspace over the emoji deletes the whole pair.
+    TextBox::select(&text_box, 3, 0).expect("Select");
+    tb_key(&root, TB_VK_BACK, 0);
+    assert_eq!(TextBox::text(&text_box), "ab");
+}
+
+#[test]
+fn text_box_ime_composition_over_selection_and_cancel() {
+    let (root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "abc");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 1, 1).expect("Select");
+    send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+    send(&root, &composition(InputKind::CompositionUpdate, "XY", 2, 0));
+    assert_eq!(TextBox::composition_text(&text_box), "XY");
+    assert_eq!(TextBox::editor_text(&text_box).as_deref(), Some("aXYc"));
+    send(&root, &composition(InputKind::CompositionCommit, "XY", 0, 0));
+    assert_eq!(TextBox::text(&text_box), "aXYc");
+    assert_eq!(TextBox::composition_text(&text_box), "");
+    assert_eq!(TextBox::selection_start(&text_box), 3);
+    // Cancelling a composition restores the pre-composition text.
+    TextBox::select(&text_box, 1, 2).expect("Select");
+    send(&root, &InputEvent::new(InputKind::CompositionStart, TS));
+    send(&root, &composition(InputKind::CompositionUpdate, "Z", 1, 0));
+    send(&root, &InputEvent::new(InputKind::CompositionCancel, TS));
+    assert_eq!(TextBox::text(&text_box), "aXYc");
+    assert_eq!(TextBox::composition_text(&text_box), "");
+}
+
+#[test]
+fn text_box_before_text_changing_cancel_refuses_the_write() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "keep");
+    extern "C" fn cancel_write(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(payload) = args.payload_mut::<TextBoxBeforeTextChangingEventArgs>() {
+            payload.set_cancel(true);
+        }
+    }
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(EVENT_TEXTBOX_BEFORETEXTCHANGING),
+        cancel_write,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let result = TextBox::set_text(&text_box, "changed");
+    assert!(result.is_err(), "the cancelled write returns a typed error");
+    assert_eq!(TextBox::text(&text_box), "keep");
+}
+
+#[test]
+fn text_box_placeholder_and_delete_button_follow_the_text() {
+    let (root, text_box) = tb_tree();
+    let placeholder = Control::get_template_child(&text_box, "PlaceholderTextContentPresenter")
+        .expect("placeholder part");
+    assert!(matches!(
+        placeholder.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)),
+        TbValue::Enum(0)
+    ));
+    tb_focus(&text_box);
+    tb_type(&root, "x");
+    assert!(matches!(
+        placeholder.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)),
+        TbValue::Enum(1)
+    ));
+    let delete_button = Control::get_template_child(&text_box, "DeleteButton").expect("delete part");
+    assert!(matches!(
+        delete_button.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)),
+        TbValue::Enum(0)
+    ));
+    let mut args = RoutedEventArgs::new();
+    uno_element::raise_direct_event(
+        &delete_button,
+        EventIndex(EVENT_BUTTONBASE_CLICK),
+        &mut args,
+    );
+    assert_eq!(TextBox::text(&text_box), "");
+}
+
+#[test]
+fn text_box_visual_states_follow_focus_and_pointer() {
+    let (_root, text_box) = tb_tree();
+    assert_eq!(tb_current_state(&text_box, "CommonStates").as_deref(), Some("Normal"));
+    tb_focus(&text_box);
+    assert_eq!(tb_current_state(&text_box, "CommonStates").as_deref(), Some("Focused"));
+    tb_set_bool(&text_box, uno_meta::tables::PROP_CONTROL_ISENABLED, false);
+    assert_eq!(tb_current_state(&text_box, "CommonStates").as_deref(), Some("Disabled"));
+    tb_set_bool(&text_box, uno_meta::tables::PROP_CONTROL_ISENABLED, true);
+    let _ = TextBox::set_text(&text_box, "text");
+    assert_eq!(tb_current_state(&text_box, "ButtonStates").as_deref(), Some("ButtonVisible"));
+    let _ = TextBox::set_text(&text_box, "");
+    assert_eq!(tb_current_state(&text_box, "ButtonStates").as_deref(), Some("ButtonCollapsed"));
+}
+
+#[test]
+fn text_box_selection_highlight_range_is_drawn() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "hello");
+    TextBox::select(&text_box, 1, 3).expect("Select");
+    assert_eq!(TextBox::selection_highlight_range(&text_box), Some((1, 3)));
+    TextBox::select(&text_box, 2, 0).expect("Select");
+    assert_eq!(TextBox::selection_highlight_range(&text_box), None);
+}
+
+#[test]
+fn text_box_caret_blinks_on_the_dispatcher_clock() {
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    assert!(TextBox::caret_visible(&text_box));
+    root.pump_at(0);
+    root.pump_at(530_000_000);
+    assert!(!TextBox::caret_visible(&text_box), "the caret blinks off after 530 ms");
+    root.pump_at(1_060_000_000);
+    assert!(TextBox::caret_visible(&text_box), "the caret blinks back on");
+}
+
+#[test]
+fn text_box_context_commands_follow_selection_and_clipboard() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "Test content");
+    let mut package = DataPackage::new();
+    package.set_text("CLIPBOARD CONTENT");
+    Clipboard::set_content(&package);
+    TextBox::select(&text_box, 0, 4).expect("Select");
+    let state = TextBox::command_bar_state(&text_box);
+    assert!(state.cut && state.copy && state.paste && state.select_all);
+    TextBox::select(&text_box, 0, 0).expect("Select");
+    let state = TextBox::command_bar_state(&text_box);
+    assert!(!state.cut && !state.copy && state.paste && state.select_all);
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    TextBox::select(&text_box, 0, 4).expect("Select");
+    let state = TextBox::command_bar_state(&text_box);
+    assert!(!state.cut && state.copy && !state.paste && state.select_all);
+    TextBox::execute_command(&text_box, TextCommand::Copy);
+    assert_eq!(Clipboard::get_content().get_text().expect("clipboard"), "Test");
+}
+
+#[test]
+fn text_box_clipboard_events_can_handle_the_default() {
+    let (_root, text_box) = tb_tree();
+    let _ = TextBox::set_text(&text_box, "abc");
+    TextBox::select(&text_box, 0, 2).expect("Select");
+    extern "C" fn handle_paste(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(payload) = args.payload_mut::<TextControlPasteEventArgs>() {
+            payload.set_handled(true);
+        }
+    }
+    extern "C" fn handle_cut(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(payload) = args.payload_mut::<TextControlCuttingToClipboardEventArgs>() {
+            payload.set_handled(true);
+        }
+    }
+    extern "C" fn handle_copy(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(payload) = args.payload_mut::<TextControlCopyingToClipboardEventArgs>() {
+            payload.set_handled(true);
+        }
+    }
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(EVENT_TEXTBOX_PASTE),
+        handle_paste,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(EVENT_TEXTBOX_CUTTINGTOCLIPBOARD),
+        handle_cut,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(EVENT_TEXTBOX_COPYINGTOCLIPBOARD),
+        handle_copy,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let mut package = DataPackage::new();
+    package.set_text("ZZ");
+    Clipboard::set_content(&package);
+    assert!(!TextBox::paste_from_clipboard(&text_box));
+    assert_eq!(TextBox::text(&text_box), "abc");
+    assert!(TextBox::cut_selection_to_clipboard(&text_box).is_none());
+    assert_eq!(TextBox::text(&text_box), "abc");
+    assert!(TextBox::copy_selection_to_clipboard(&text_box).is_none());
+}
+
+// ---- Task 2 tracker rows ----
+
+extern "C" fn tb_on_accelerator(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let label = match ctx as usize {
+        1 => "a",
+        2 => "left",
+        3 => "f3",
+        4 => "ctrl+s",
+        _ => "other",
+    };
+    TB_ACCELERATORS.with(|log| log.borrow_mut().push(label));
+    if let Some(payload) = args.payload_mut::<uno_element::KeyboardAcceleratorInvokedEventArgs>() {
+        payload.set_handled(true);
+    }
+}
+
+#[test]
+fn validate_text_input_and_keyboard_accelerator() {
+    let text_box = tb_create();
+    let button = Button::create();
+    let collection = UIElement::keyboard_accelerators(&button);
+    for (index, (key, modifiers)) in [
+        (TB_VK_A, 0),
+        (TB_VK_LEFT, 0),
+        (TB_VK_F3, 0),
+        (TB_VK_S, VIRTUAL_KEY_MODIFIER_CONTROL),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let accelerator = KeyboardAccelerator::create();
+        KeyboardAccelerator::set_key(&accelerator, key).expect("key");
+        KeyboardAccelerator::set_modifiers(&accelerator, modifiers).expect("modifiers");
+        KeyboardAcceleratorCollection::add(&collection, &accelerator).expect("add");
+        KeyboardAccelerator::add_invoked_handler(
+            &accelerator,
+            tb_on_accelerator,
+            (index + 1) as *mut c_void,
+            None,
+        );
+    }
+    let root = tb_tree_with(&[&button, &text_box]);
+    tb_focus(&text_box);
+    TB_ACCELERATORS.with(|log| log.borrow_mut().clear());
+    // Typing 'a' generates text input and does not fire the A accelerator.
+    tb_key(&root, TB_VK_A, 0);
+    tb_type(&root, "a");
+    assert!(TB_ACCELERATORS.with(|log| log.borrow().is_empty()));
+    assert_eq!(TextBox::text(&text_box), "a");
+    // Left moves the caret and does not fire the Left accelerator.
+    tb_key(&root, TB_VK_LEFT, 0);
+    tb_key(&root, TB_VK_LEFT, 0);
+    assert!(TB_ACCELERATORS.with(|log| log.borrow().is_empty()));
+    // F3 and Ctrl+S fire their accelerators.
+    tb_key(&root, TB_VK_F3, 0);
+    assert_eq!(TB_ACCELERATORS.with(|log| log.borrow().clone()), vec!["f3"]);
+    tb_key(&root, TB_VK_S, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(
+        TB_ACCELERATORS.with(|log| log.borrow().clone()),
+        vec!["f3", "ctrl+s"]
+    );
+}
+
+#[test]
+fn verify_keyboard_accelerator_can_override_control_accelerator() {
+    let text_box = tb_create();
+    let _ = TextBox::set_text(&text_box, "Lorem Ipsum");
+    let collection = UIElement::keyboard_accelerators(&text_box);
+    let accelerator = KeyboardAccelerator::create();
+    KeyboardAccelerator::set_key(&accelerator, TB_VK_A).expect("key");
+    KeyboardAccelerator::set_modifiers(&accelerator, VIRTUAL_KEY_MODIFIER_CONTROL).expect("modifiers");
+    KeyboardAcceleratorCollection::add(&collection, &accelerator).expect("add");
+    KeyboardAccelerator::add_invoked_handler(&accelerator, tb_on_accelerator, std::ptr::dangling_mut::<c_void>(), None);
+    let root = tb_tree_with(&[&text_box]);
+    tb_focus(&text_box);
+    TB_ACCELERATORS.with(|log| log.borrow_mut().clear());
+    extern "C" fn count_selection_changed(
+        ctx: *mut c_void,
+        _sender: &DependencyObject,
+        _args: &mut RoutedEventArgs,
+    ) {
+        TB_ACCELERATORS.with(|log| log.borrow_mut().push(if ctx.is_null() { "x" } else { "selection_changed" }));
+    }
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(uno_meta::tables::EVENT_TEXTBOX_SELECTIONCHANGED),
+        count_selection_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(TB_ACCELERATORS.with(|log| log.borrow().clone()), vec!["a"]);
+    assert_eq!(TextBox::selected_text(&text_box), "");
+}
+
+#[test]
+fn when_scroll_viewer_try_move_focus() {
+    let text_box1 = tb_create();
+    let text_box2 = tb_create();
+    let button = Button::create();
+    let scroll_viewer = uno_element::scrolling::ScrollViewer::create();
+    let stack = StackPanel::create();
+    support::append_child(&stack, &text_box1);
+    support::append_child(&stack, &text_box2);
+    let _ = ContentControl::set_content(&scroll_viewer, TbValue::Object(stack));
+    let grid = Grid::create();
+    support::append_child(&grid, &scroll_viewer);
+    support::append_child(&grid, &button);
+    support::install_committed_fonts();
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 300.0,
+            height: 200.0,
+        },
+        1.0,
+    );
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    assert!(UIElement::focus(&text_box1, FocusState::Programmatic));
+    let options = FindNextElementOptions::with_search_root(grid.clone());
+    let moved = FocusManager::try_move_focus_with_options(
+        FocusNavigationDirection::Next,
+        FocusState::Programmatic,
+        &options,
+    );
+    assert!(moved);
+    let focused = FocusManager::get_focused_element(&root.content_root().xaml_root()).expect("focused");
+    assert!(focused.ptr_eq(&text_box2));
+    let moved = FocusManager::try_move_focus_with_options(
+        FocusNavigationDirection::Next,
+        FocusState::Programmatic,
+        &options,
+    );
+    assert!(moved);
+    let focused = FocusManager::get_focused_element(&root.content_root().xaml_root()).expect("focused");
+    assert!(focused.ptr_eq(&button));
+}
+
+#[test]
+fn when_paste() {
+    let (_root, text_box) = tb_tree();
+    let paste_count = std::rc::Rc::new(std::cell::Cell::new(0u32));
+    let count = std::rc::Rc::clone(&paste_count);
+    PASTE_COUNT.with(|slot| *slot.borrow_mut() = Some(count));
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(EVENT_TEXTBOX_PASTE),
+        tb_on_paste_count,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let mut package = DataPackage::new();
+    package.set_text("a");
+    Clipboard::set_content(&package);
+    TextBox::paste_from_clipboard(&text_box);
+    assert_eq!(paste_count.get(), 1);
+    assert_eq!(TextBox::text(&text_box), "a");
+    PASTE_COUNT.with(|slot| *slot.borrow_mut() = None);
+}
+
+thread_local! {
+    static PASTE_COUNT: RefCell<Option<std::rc::Rc<std::cell::Cell<u32>>>> = const { RefCell::new(None) };
+}
+
+extern "C" fn tb_on_paste_count(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    PASTE_COUNT.with(|slot| {
+        if let Some(count) = slot.borrow().as_ref() {
+            count.set(count.get() + 1);
+        }
+    });
+}
+
+#[test]
+fn when_style_set_from_code_behind_theme_resource_foreground_resolves_correctly() {
+    let text_box = tb_create();
+    let _ = TextBox::set_text(&text_box, "Hello");
+    let container = uno_element::Border::create();
+    support::set_f64(&container, uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&container, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    let _ = uno_element::Border::set_child(&container, Some(&text_box));
+    let _root = tb_tree_with(&[&container]);
+    let style = uno_styling::Style::create_for_target(TypeIndex(uno_meta::tables::TYPE_TEXTBOX));
+    let red = TbValue::Object(uno_props::SolidColorBrush::from_string("#FFFF0000").expect("red"));
+    let setter = uno_styling::Setter::create_with(
+        PropertyIndex(uno_meta::tables::PROP_CONTROL_FOREGROUND),
+        red,
+    );
+    let setters = uno_styling::Style::setters(&style);
+    uno_styling::SetterBaseCollection::add(&setters, &setter).expect("setter");
+    text_box
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_STYLE),
+            TbValue::Object(style),
+        )
+        .expect("Style");
+    let foreground = text_box.get_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_FOREGROUND));
+    let brush = match &foreground {
+        TbValue::Object(brush) => brush,
+        other => panic!("Foreground should be a SolidColorBrush, got {other:?}"),
+    };
+    let color = uno_props::SolidColorBrush::color(brush).expect("brush colour");
+    assert_eq!((color.r, color.g, color.b, color.a), (255, 0, 0, 255));
+}
