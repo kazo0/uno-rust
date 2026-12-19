@@ -27,3 +27,10 @@ Out-of-scope findings logged by executors (not fixed by the plan that found them
   binding engine when a thread exits. A test that leaves bound elements in a template's pool
   crashes the test process on exit; 07-31 dropped one upstream cleanup step to avoid it.
   Needs a fix in the 07-34 recycle-pool teardown order.
+
+## Found during 07-30
+
+- **ViewManager focus pinning not ported** (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`) — upstream rows marked `n/a`.
+- **EffectiveViewport does not divide by ScrollViewer visual zoom** — 2 rows parked `awaiting:phase8`.
+- **`FrameworkElement.DataContextChanged` is not raised** — 1 row marked `n/a`.
+- TLS teardown-order fix was applied to DataTemplate/RecyclePool/phasing tables by 07-30 (resolves the 07-31 recycle-pool note above).
