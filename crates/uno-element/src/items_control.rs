@@ -1118,6 +1118,12 @@ impl ItemsControl {
 
     /// `IndexFromContainer` (-1 when `container` is not one of the control's).
     pub fn index_from_container(control: &DependencyObject, container: &DependencyObject) -> i32 {
+        // A ModernCollectionBasePanel host maps its own containers (`IItemContainerMapping`).
+        if let Some(panel) = items_host(control)
+            && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+        {
+            return ModernCollectionBasePanel::index_from_container(&panel, container);
+        }
         if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
             let index = ItemContainerGenerator::index_from_container(&generator, container);
             if index >= 0 {

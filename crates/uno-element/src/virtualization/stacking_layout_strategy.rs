@@ -11,7 +11,8 @@
 //! `GetIsWrappingStrategy` (`:322-329`), `GetElementTransitionsBounds` (`:331-345`), the special
 //! elements (`:347-385`) and `SetGroupHeaderStrategy` (`:387-391`). The items-lookup methods
 //! (`EstimateIndexFromPoint`, `GetTargetIndexFromNavigationAction`, `IsIndexLayoutBoundary`,
-//! `:197-277`) land with 07-41; header element types land with grouping in 08-04.
+//! `:197-277`) serve ListViewBase's keyboard navigation and drag-and-drop (`IItemLookupPanel`)
+//! and land with it in 08-04; header element types land with grouping in 08-04.
 
 use uno_types::{PointF, RectF, SizeF, Thickness};
 

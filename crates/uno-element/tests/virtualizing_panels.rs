@@ -21,7 +21,9 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_ITEMSSTACKPANEL_ARESTICKYGROUPHEADERSENABLED, PROP_ITEMSSTACKPANEL_CACHELENGTH,
     PROP_ITEMSSTACKPANEL_GROUPHEADERPLACEMENT, PROP_ITEMSSTACKPANEL_GROUPPADDING,
-    PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, PROP_ITEMSSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
+    PROP_ITEMSSTACKPANEL_ITEMSUPDATINGSCROLLMODE, PROP_ITEMSSTACKPANEL_ORIENTATION,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+    PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, TYPE_SCROLLVIEWER,
 };
 use uno_element::virtualization::layout_strategy_base::Orientation;
 use uno_props::{DependencyObject, PropertyError, StructValue, Value};
@@ -430,4 +432,81 @@ fn group_properties_store_and_read_back() {
     let (_, y1) = slot_of(&control, 1);
     assert_eq!(x0, 10.0, "the padding's left edge offsets the non-virtualizing axis");
     assert_eq!(y1 - y0, 30.0);
+}
+
+/// `IItemContainerMapping` on the panel: for every realized container, `IndexFromContainer`
+/// and `ContainerFromIndex` agree (`Interface_IndexFromElement`/`Interface_ElementFromDataIndex`);
+/// unrealized indices have no container, and a recycled container answers -1. The paginated
+/// panel queries (`GetLastItemIndexInViewport`, `GetItemsPerPage`) read the same window.
+#[test]
+fn index_from_container_and_container_from_index_agree() {
+    let (root, sv, control, panel) = stack_panel_in_scroll_viewer(1000, 0.0);
+    let recycled = ItemsControl::container_from_index(&control, 3).expect("item 3 realized at the top");
+    assert_eq!(ItemsControl::index_from_container(&control, &recycled), 3);
+    assert_eq!(ModernCollectionBasePanel::last_item_index_in_viewport(&panel), 9, "item 10 starts at the far edge");
+    // `m_elementCountAtLastMeasure * (windowSize / panelExtent)`, the ratio in FLOAT as upstream.
+    let items_per_page = ModernCollectionBasePanel::items_per_page(&panel);
+    assert!((items_per_page - 10.0).abs() < 1e-6, "1,000 items over 100 pages (got {items_per_page})");
+
+    ScrollViewer::change_view_with_animation(&sv, None, Some(1500.0), None, true).expect("ChangeView");
+    settle(&root);
+    let realized = realized_indices(&control, &panel);
+    assert_eq!(realized, (49..=60).collect::<Vec<_>>());
+    for index in realized {
+        let container = ItemsControl::container_from_index(&control, index as u32).expect("realized");
+        assert_eq!(ItemsControl::index_from_container(&control, &container), index, "item {index}");
+        assert_eq!(ContentPresenter::content(&container), text(&format!("item {index}")));
+    }
+    for index in [1, 48, 61, 999] {
+        assert!(ItemsControl::container_from_index(&control, index).is_none(), "item {index} is not realized");
+    }
+    // Item 3's container now shows another item, or waits unlinked in the garbage section.
+    let reused = ItemsControl::index_from_container(&control, &recycled);
+    assert!(reused == -1 || (49..=60).contains(&reused), "a recycled container maps to its new item only");
+    let stranger = TextBlock::create();
+    assert_eq!(ItemsControl::index_from_container(&control, &stranger), -1);
+    assert_eq!(ModernCollectionBasePanel::last_item_index_in_viewport(&panel), 59);
+    assert!((ModernCollectionBasePanel::items_per_page(&panel) - 10.0).abs() < 1e-6);
+}
+
+/// `Orientation="Horizontal"`: the same stacking strategy virtualizes along X. 1,000 items of
+/// 40 px in a 300 px wide horizontal ScrollViewer realize the columns intersecting the
+/// viewport, and scrolling 400 px at a time moves the window the same way as vertically.
+#[test]
+fn horizontal_orientation_realises_and_scrolls_the_visible_columns() {
+    let panel = ItemsStackPanel::create();
+    set(&panel, PROP_ITEMSSTACKPANEL_ORIENTATION, Value::Enum(1));
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = items_control(1000, &panel);
+    ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+        .expect("ItemTemplate");
+    let sv = scroll_viewer(300.0, 200.0, &control);
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1)); // Auto
+    set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1)); // Enabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0)); // Disabled
+    set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0)); // Disabled
+    let root = load(&sv);
+
+    // 300 / 40: items 0..=7 intersect [0, 300] (item 7 ends at 320).
+    assert_eq!(realized_indices(&control, &panel), (0..=7).collect::<Vec<_>>());
+    assert_eq!(ItemsStackPanel::first_visible_index(&panel), 0);
+    assert_eq!(ItemsStackPanel::last_visible_index(&panel), 7);
+    assert_eq!(slot_of(&control, 7), (280.0, 0.0));
+    assert_eq!(UIElement::desired_size(&panel).width, 40_000.0);
+    assert_eq!(ScrollViewer::scrollable_width(&sv), 40_000.0 - 300.0);
+
+    for step in 1..=5 {
+        let offset = f64::from(step) * 400.0;
+        ScrollViewer::change_view_with_animation(&sv, Some(offset), None, None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(ScrollViewer::horizontal_offset(&sv), offset, "step {step}");
+        // [offset, offset + 300]: item first - 1 touches the start, first + 7 starts at
+        // offset + 280.
+        let first = step * 10;
+        assert_eq!(realized_indices(&control, &panel), (first - 1..=first + 7).collect::<Vec<_>>(), "step {step}");
+        assert_eq!(ItemsStackPanel::first_visible_index(&panel), first, "step {step}");
+        assert_eq!(ItemsStackPanel::last_visible_index(&panel), first + 7, "step {step}");
+        assert_eq!(slot_of(&control, first as u32), (offset as f32, 0.0), "step {step}");
+        assert_eq!(children_count(&panel), 10, "step {step}: the window plus the pinned special item");
+    }
 }

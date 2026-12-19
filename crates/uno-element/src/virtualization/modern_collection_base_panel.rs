@@ -46,7 +46,8 @@
 //! (08-04).
 //!
 //! Ported in 07-41: `EnsureRecycleContainerCandidate` without grouping or a recycling context
-//! (`:1557-1866`) and its two calls in `Generate`, the `CorrectForEstimationErrors` step of
+//! (`:1557-1866`) and its two calls in `Generate`, `Generate`/`RunGenerate` walking a
+//! `CollectionIterator` (`modern_collection_base_panel_collection_iterator.rs`), the `CorrectForEstimationErrors` step of
 //! `RunVirtualization` (`:597`), and the coerced-window hand-back to the ScrollViewer in
 //! `ArrangeOverride` (`:2221-2238`).
 
@@ -71,6 +72,7 @@ use crate::virtualization::layout_strategy_base::{
     EstimationReference, GroupHeaderStrategy, LayoutDataInfo, LayoutReference, Orientation,
     ReferenceIdentity, get_rect_size_v, rect_point_nv, rect_point_v, rect_size_v,
 };
+use crate::virtualization::modern_collection_base_panel_collection_iterator::CollectionIterator;
 use crate::virtualization::modern_collection_base_panel_container_mapper::{
     self as container_mapper, ContainerManager, ElementType,
 };
@@ -615,22 +617,22 @@ fn run_generate(panel: &Strong<DependencyObject>) {
     }
     with_state(panel, |state| state.strategy.begin_measure());
 
-    if let Some((reference, index)) = get_generation_anchor_information(panel) {
+    if let Some((reference, iterator)) = get_generation_anchor_information(panel) {
         let reference = LayoutReference {
             relative_location: ReferenceIdentity::Myself,
             ..reference
         };
-        generate(panel, index, reference, true);
+        generate(panel, iterator, reference, true);
     }
     // The original reference may be gone: take a new one from the new start of the range.
-    if let Some((reference, index)) = get_generation_anchor_information(panel)
-        && index > 0
+    if let Some((reference, mut iterator)) = get_generation_anchor_information(panel)
+        && iterator.move_previous()
     {
         let reference = LayoutReference {
             relative_location: ReferenceIdentity::AfterMe,
             ..reference
         };
-        generate(panel, index - 1, reference, false);
+        generate(panel, iterator, reference, false);
     }
 
     with_state(panel, |state| state.strategy.end_measure());
@@ -677,7 +679,12 @@ fn remove_measure_left_overs(panel: &Strong<DependencyObject>, item_index: i32, 
 /// `Generate` (`:998-1516`) without grouping: from `item_index`, measure existing containers
 /// and generate missing ones while the strategy says the window still needs filling, placing
 /// each against the previous one; then recycle the leftovers past the stop point.
-fn generate(panel: &Strong<DependencyObject>, mut item_index: i32, mut reference: LayoutReference, go_forward: bool) {
+fn generate(
+    panel: &Strong<DependencyObject>,
+    mut iterator: CollectionIterator,
+    mut reference: LayoutReference,
+    go_forward: bool,
+) {
     let total = total_item_count(panel);
     let valid = with_state(panel, |state| state.window_state.valid_window_calculation).unwrap_or(false);
     if total == 0 || !valid {
@@ -695,6 +702,7 @@ fn generate(panel: &Strong<DependencyObject>, mut item_index: i32, mut reference
     let mut continue_generating = true;
     let mut in_collection = true;
     while continue_generating && in_collection {
+        let item_index = iterator.current().item_index;
         let current = with_state(panel, |state| state.container_manager.get_container_at_item_index(item_index))
             .flatten();
         // `ShouldElementBeVisible` is always true for items.
@@ -758,24 +766,18 @@ fn generate(panel: &Strong<DependencyObject>, mut item_index: i32, mut reference
                 header_bounds: reference.header_bounds,
             };
 
-            // Move to the next one.
-            if go_forward {
-                in_collection = item_index + 1 < total;
-                if in_collection {
-                    item_index += 1;
-                }
+            // Move to the next one and attempt to continue.
+            in_collection = if go_forward {
+                iterator.move_next()
             } else {
-                in_collection = item_index > 0;
-                if in_collection {
-                    item_index -= 1;
-                }
-            }
+                iterator.move_previous()
+            };
         }
     }
 
     // Clean out the leftovers past where we stopped.
     if in_collection {
-        remove_measure_left_overs(panel, item_index, go_forward);
+        remove_measure_left_overs(panel, iterator.current().item_index, go_forward);
     }
     with_state(panel, |state| state.container_manager.trim_edge_sentinels());
 }
@@ -870,8 +872,8 @@ fn ensure_recycle_container_candidate(panel: &Strong<DependencyObject>, index: i
 }
 
 /// `GetGenerationAnchorInformation` (`:3432-3534`) without grouping: the first valid container
-/// is the reference, `AfterMe`.
-fn get_generation_anchor_information(panel: &DependencyObject) -> Option<(LayoutReference, i32)> {
+/// is the reference, `AfterMe`, and the iterator starts at it.
+fn get_generation_anchor_information(panel: &DependencyObject) -> Option<(LayoutReference, CollectionIterator)> {
     let (index, element) = with_state(panel, |state| {
         let cm = &state.container_manager;
         if cm.get_valid_container_count() > 0 {
@@ -888,7 +890,7 @@ fn get_generation_anchor_information(panel: &DependencyObject) -> Option<(Layout
             relative_location: ReferenceIdentity::AfterMe,
             header_bounds: RectF::default(),
         },
-        index,
+        CollectionIterator::new(total_item_count(panel), index),
     ))
 }
 
