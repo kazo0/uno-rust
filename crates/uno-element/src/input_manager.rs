@@ -56,6 +56,27 @@ pub(crate) struct RootInputState {
     pub(crate) key_state: crate::key_state::KeyboardStateTracker,
     /// The root's open IME composition state (plan 05-14).
     pub(crate) composition: crate::text_input::CompositionState,
+    /// The root's managed direct manipulations (plan 07-13, Uno `InputManager.PointerManager`).
+    pub(crate) direct_manipulations: crate::direct_manipulation::DirectManipulationCollection,
+}
+
+/// `InputManager.PointerManager.RegisterDirectManipulationHandler` (Uno
+/// `InputManager.Pointers.ManagedDirectManip.cs:57`): registers a direct-manipulation handler on
+/// `element`. A pressed contact over the element or its descendants offers `fns.on_starting` the
+/// contact before routed pointer dispatch; a handler returning non-empty `ManipulationModes`
+/// owns the contact and receives its deltas, inertia and completion.
+pub fn register_direct_manipulation_handler(
+    element: &uno_base::Strong<uno_props::DependencyObject>,
+    fns: crate::direct_manipulation::DirectManipulationHandlerFns,
+    ctx: usize,
+) -> crate::direct_manipulation::DmHandlerId {
+    crate::direct_manipulation::register_handler(element, fns, ctx)
+}
+
+/// Removes the direct-manipulation handler `id` names; an unknown or already removed id is
+/// ignored.
+pub fn unregister_direct_manipulation_handler(id: crate::direct_manipulation::DmHandlerId) {
+    crate::direct_manipulation::unregister_handler(id);
 }
 
 /// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue
@@ -217,6 +238,13 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
                 // before pointer routing so a touch press, which starts the touch tooltip's
                 // own timer on the enter it raises, is not cancelled by itself.
                 crate::tool_tip_service::on_root_pointer_pressed(root.state());
+            }
+            // Uno's managed direct-manipulation layer (plan 07-13) runs inside the one input
+            // path: a press is offered to registered handlers before routed dispatch, and once
+            // a manipulation starts it owns the contact (no routed pointer events).
+            if let Some(result) = crate::direct_manipulation::before_pointer_dispatch(root, event)
+            {
+                return result;
             }
             pointer_input::process_pointer(root, root.input_state(), event)
         }
