@@ -17,7 +17,7 @@
       "name": "Update_OpenPaneLength"
     },
     {
-      "disposition": "awaiting:08-10:needs the catalog page loader running AdaptiveTrigger setters over a XAML SplitView page (D-01)",
+      "disposition": "awaiting:08-19:needs the catalog page loader running AdaptiveTrigger setters over a XAML SplitView page (D-01)",
       "name": "When_AdaptiveTrigger_Inline_Deactivates_Content_Spans_Full_Width"
     },
     {
