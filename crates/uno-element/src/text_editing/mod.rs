@@ -27,12 +27,16 @@
 //! unpaired surrogates become U+FFFD; `Select` returns a typed [`EditError`] instead of
 //! panicking; no text is ever logged or persisted (T-05-33, T-08-05, T-08-06).
 
+pub mod number_box;
+pub mod number_box_automation_peer;
+pub mod number_box_parser;
 pub mod password_box;
 pub mod password_box_automation_peer;
 pub mod text_box;
 pub mod text_box_automation_peer;
 
 pub(crate) use crate::text_input::utf16_floor;
+pub use number_box::NumberBox;
 pub use password_box::PasswordBox;
 pub use text_box::TextBox;
 
@@ -739,6 +743,7 @@ fn truncate_to_units(text: &str, max_units: usize) -> String {
 static TEXT_EDITING_VTABLES: &[&ClassVTable] = &[
     PasswordBox::class_vtable(), // 351 TYPE_PASSWORDBOX
     TextBox::class_vtable(), // 451 TYPE_TEXTBOX
+    NumberBox::class_vtable(), // 1095 TYPE_NUMBERBOX
 ];
 
 /// Every class vtable owned by the text-editing family, sorted by `TypeIndex`.

@@ -2486,3 +2486,63 @@ fn verify_clearing_items_source_clears_elements() {
     }
     let _ = mapping;
 }
+
+// --- 08-05: a NumberBox realised by the repeater ---
+
+fn number_box_item(
+    _factory: &DependencyObject,
+    _data: &Value,
+    _parent: Option<&Strong<DependencyObject>>,
+) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
+    // `<Border><Grid><NumberBox Value="10" /></Grid></Border>`.
+    let number_box = uno_element::text_editing::NumberBox::create();
+    uno_element::text_editing::NumberBox::set_value(&number_box, 10.0).expect("Value");
+    let grid = Grid::create();
+    support::append_child(&grid, &number_box);
+    let border = Border::create();
+    Border::set_child(&border, Some(&grid)).expect("child");
+    Ok(Some(border))
+}
+
+static NUMBER_BOX_FACTORY_OVERRIDES: ElementFactoryOverrides = ElementFactoryOverrides {
+    get_element_core: Some(number_box_item),
+    recycle_element_core: None,
+};
+
+static NUMBER_BOX_FACTORY_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_ELEMENTFACTORY),
+    base: Some(ElementFactory::class_vtable()),
+    overrides: Some(&NUMBER_BOX_FACTORY_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn find_number_box(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    if element.type_index() == TypeIndex(uno_meta::tables::TYPE_NUMBERBOX) {
+        return Some(element.clone());
+    }
+    (0..uno_element::VisualTreeHelper::get_children_count(element) as i32)
+        .filter_map(|index| uno_element::VisualTreeHelper::get_child(element, index))
+        .find_map(|child| find_number_box(&child))
+}
+
+/// Uno `When_NumberBox_In_Repeater_Then_CanFocus_And_Edit`: a realised NumberBox keeps its
+/// Value, takes focus and accepts a new Value.
+#[test]
+fn when_number_box_in_repeater_then_can_focus_and_edit() {
+    use uno_element::text_editing::NumberBox;
+    let factory = ElementFactory::create_derived(TypeIndex(TYPE_ELEMENTFACTORY), &NUMBER_BOX_FACTORY_VTABLE, None);
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection_of(10))).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    let sv = vertical_scroll_viewer(120.0, 500.0, &repeater);
+    let root = load(&sv);
+    let first = ItemsRepeater::try_get_element(&repeater, 0).expect("realised item");
+    let number_box = find_number_box(&first).expect("NumberBox in the item");
+    assert_eq!(NumberBox::value(&number_box), 10.0);
+    assert!(UIElement::focus(&number_box, uno_element::FocusState::Programmatic));
+    idle(&root);
+    NumberBox::set_value(&number_box, 42.0).expect("Value");
+    idle(&root);
+    assert_eq!(NumberBox::value(&number_box), 42.0);
+}

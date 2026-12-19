@@ -1,0 +1,72 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.NumberBox",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "InputBox",
+      "type": "Microsoft.UI.Xaml.Controls.TextBox",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:175"
+    },
+    {
+      "name": "UpSpinButton",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:161"
+    },
+    {
+      "name": "DownSpinButton",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:150"
+    },
+    {
+      "name": "UpDownPopup",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Popup",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:190"
+    },
+    {
+      "name": "PopupUpSpinButton",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:210"
+    },
+    {
+      "name": "PopupDownSpinButton",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:205"
+    }
+  ],
+  "states": [
+    {
+      "group": "SpinButtonStates",
+      "name": "SpinButtonsVisible",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:666"
+    },
+    {
+      "group": "SpinButtonStates",
+      "name": "SpinButtonsCollapsed",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:662"
+    },
+    {
+      "group": "UpSpinButtonEnabledStates",
+      "name": "UpSpinButtonEnabled",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:708"
+    },
+    {
+      "group": "UpSpinButtonEnabledStates",
+      "name": "UpSpinButtonDisabled",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:708"
+    },
+    {
+      "group": "DownSpinButtonEnabledStates",
+      "name": "DownSpinButtonEnabled",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:709"
+    },
+    {
+      "group": "DownSpinButtonEnabledStates",
+      "name": "DownSpinButtonDisabled",
+      "cite": "winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp:709"
+    }
+  ],
+  "style_setters": [],
+  "notes": "InitializeTemplate (NumberBox.cpp:150-214) looks up DownSpinButton, UpSpinButton, InputBox, UpDownPopup, PopupContentRoot, PopupDownSpinButton and PopupUpSpinButton; HeaderContentPresenter is x:DeferLoadStrategy=Lazy and fetched only when a header is set (:753), so it is not listed. States come from UpdateVisualStateForIsEnabledChange (:412), UpdateSpinButtonPlacement (:662-677) and UpdateSpinButtonEnabled (:708-709); the template declares them at uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NumberBox.xaml:19-60. The implicit style has no key (style_key omitted). CommonStates (Normal, Disabled; :412) is not listed: its only setter targets the lazy ElementStub HeaderContentPresenter, which does not resolve at apply time (the 08-04 TextBox limitation). SpinButtonsVisible is listed before SpinButtonsCollapsed because Collapsed is the template's initial look. SpinButtonsPopup (:670) is not listed: its only setter re-applies InputBox.Style=NumberBoxTextBoxStyle, which the InputBox already has, so the state changes no value."
+}

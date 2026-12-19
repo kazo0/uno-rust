@@ -1,0 +1,32 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NumberBox_UITest.cs",
+  "blob": "6505de86ac1d18392496193fc34fec1010ebed44",
+  "tests": [
+    {
+      "name": "When_AcceptsExpression_Evaluates",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Minimum_Maximum_Value_Are_Coerced",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SpinButton_Clicked_Validates_Pending_Text_First",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SpinButtons_Clicked_Changes_Value_By_SmallChange",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SpinButtons_IsEnabled_Reflects_Value_State",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Wrap_Enabled_SpinButtons_Wrap_At_Bounds",
+      "disposition": "ported"
+    }
+  ]
+}

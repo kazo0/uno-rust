@@ -2524,3 +2524,437 @@ fn password_box_paste_and_command_availability() {
     let state = PasswordBox::command_bar_state(&password_box);
     assert!(state.paste && state.select_all);
 }
+
+// ---- NumberBox (08-05): Given_NumberBox.cs, Given_NumberBox_UITest.cs ----
+
+use uno_element::scrolling::RepeatButton;
+use uno_element::text_editing::number_box::{
+    NumberBoxInputState, NumberBoxValueChangedEventArgs, SPIN_BUTTON_PLACEMENT_INLINE, VALIDATION_MODE_DISABLED,
+};
+use uno_element::text_editing::number_box_parser::{NumberBoxFormatter, NumberParseError};
+use uno_element::text_editing::NumberBox;
+use uno_element::ButtonBase;
+use uno_element::automation::uia_pattern_provider::PATTERN_RANGE_VALUE;
+use uno_meta::tables::{
+    EVENT_NUMBERBOX_VALUECHANGED, PROP_CONTROL_ISENABLED, PROP_NUMBERBOX_ACCEPTSEXPRESSION,
+    PROP_NUMBERBOX_ISWRAPENABLED, PROP_NUMBERBOX_SMALLCHANGE, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE,
+    PROP_NUMBERBOX_VALIDATIONMODE, TYPE_NUMBERBOX,
+};
+
+const NB_VK_ESCAPE: u32 = 27;
+const NB_VK_PAGE_UP: u32 = 33;
+const NB_VK_DOWN: u32 = 40;
+
+thread_local! {
+    static NB_CHANGES: RefCell<Vec<(f64, f64)>> = const { RefCell::new(Vec::new()) };
+    static NB_REENTRANT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+fn nb_setter(target: &str, value: TbValue) -> Strong<DependencyObject> {
+    let setter = uno_styling::Setter::create();
+    uno_styling::Setter::set_target(&setter, Some(TbValue::Str(target.into()))).expect("Target");
+    uno_styling::Setter::set_value(&setter, value).expect("Value");
+    setter
+}
+
+fn nb_group(name: &str, states: &[(&str, Vec<Strong<DependencyObject>>)]) -> Strong<DependencyObject> {
+    let group = VisualStateGroup::create_named(name);
+    for (state_name, setters) in states {
+        let state = VisualState::create_named(state_name);
+        for setter in setters {
+            VisualState::add_setter(&state, setter).expect("state setter");
+        }
+        VisualStateGroup::add_state(&group, &state).expect("state");
+    }
+    group
+}
+
+/// A code-built copy of the Fluent NumberBox template's parts and state groups
+/// (PriorityDefault/NumberBox.xaml:19-60, 115-176).
+fn nb_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let input = tb_create();
+    cx.register_name("InputBox", &input).expect("InputBox");
+    let up = RepeatButton::create();
+    cx.register_name("UpSpinButton", &up).expect("UpSpinButton");
+    let down = RepeatButton::create();
+    cx.register_name("DownSpinButton", &down).expect("DownSpinButton");
+    let children = Panel::children(&root).expect("grid children");
+    for part in [input, up.clone(), down.clone()] {
+        UIElementCollection::append(&children, TbValue::Object(part)).expect("append part");
+    }
+    support::set_visibility(&up, false);
+    support::set_visibility(&down, false);
+    let visible = || TbValue::Enum(0);
+    let groups = [
+        nb_group("CommonStates", &[("Normal", vec![]), ("Disabled", vec![])]),
+        nb_group(
+            "SpinButtonStates",
+            &[
+                ("SpinButtonsCollapsed", vec![]),
+                (
+                    "SpinButtonsVisible",
+                    vec![nb_setter("DownSpinButton.Visibility", visible()), nb_setter("UpSpinButton.Visibility", visible())],
+                ),
+                ("SpinButtonsPopup", vec![]),
+            ],
+        ),
+        nb_group(
+            "UpSpinButtonEnabledStates",
+            &[
+                ("UpSpinButtonEnabled", vec![]),
+                ("UpSpinButtonDisabled", vec![nb_setter("UpSpinButton.IsEnabled", TbValue::Bool(false))]),
+            ],
+        ),
+        nb_group(
+            "DownSpinButtonEnabledStates",
+            &[
+                ("DownSpinButtonEnabled", vec![]),
+                ("DownSpinButtonDisabled", vec![nb_setter("DownSpinButton.IsEnabled", TbValue::Bool(false))]),
+            ],
+        ),
+    ];
+    VisualStateManager::set_visual_state_groups(&root, &groups).expect("groups");
+    root
+}
+
+fn nb_create() -> Strong<DependencyObject> {
+    let number_box = NumberBox::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_NUMBERBOX), TemplateFactory::new(nb_template));
+    Control::set_template(&number_box, Some(&template)).expect("Template");
+    number_box
+}
+
+fn nb_load(number_box: &Strong<DependencyObject>) -> support::TestRoot {
+    tb_tree_with(&[number_box])
+}
+
+fn nb_part(number_box: &DependencyObject, name: &str) -> Strong<DependencyObject> {
+    Control::get_template_child(number_box, name).unwrap_or_else(|| panic!("{name}"))
+}
+
+fn nb_enabled(element: &DependencyObject) -> bool {
+    !matches!(element.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), TbValue::Bool(false))
+}
+
+fn nb_set(number_box: &DependencyObject, property: u32, value: TbValue) {
+    number_box.set_value(PropertyIndex(property), value).expect("property");
+}
+
+fn nb_inline(minimum: f64, maximum: f64) -> Strong<DependencyObject> {
+    let number_box = nb_create();
+    nb_set(&number_box, PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, TbValue::Enum(SPIN_BUTTON_PLACEMENT_INLINE));
+    NumberBox::set_minimum(&number_box, minimum).expect("Minimum");
+    NumberBox::set_maximum(&number_box, maximum).expect("Maximum");
+    number_box
+}
+
+extern "C" fn nb_on_value_changed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if let Some(change) = args.payload::<NumberBoxValueChangedEventArgs>() {
+        NB_CHANGES.with(|log| log.borrow_mut().push((change.old_value(), change.new_value())));
+    }
+}
+
+extern "C" fn nb_on_value_changed_reentrant(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(number_box) = NB_REENTRANT.with(|slot| slot.borrow_mut().take()) {
+        NumberBox::set_value(&number_box, 7.0).expect("re-entrant Value");
+    }
+}
+
+fn nb_watch(number_box: &Strong<DependencyObject>) {
+    NB_CHANGES.with(|log| log.borrow_mut().clear());
+    UIElement::add_handler(
+        number_box,
+        EventIndex(EVENT_NUMBERBOX_VALUECHANGED),
+        nb_on_value_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+/// Uno `When_SpinButtons_Clicked_Changes_Value_By_SmallChange`.
+#[test]
+fn when_spin_buttons_clicked_changes_value_by_small_change() {
+    let number_box = nb_inline(f64::MIN, f64::MAX);
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    let _root = nb_load(&number_box);
+    let up = nb_part(&number_box, "UpSpinButton");
+    let down = nb_part(&number_box, "DownSpinButton");
+    assert!(matches!(up.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), TbValue::Enum(0)));
+    ButtonBase::programmatic_click(&up);
+    assert_eq!(NumberBox::value(&number_box), 1.0);
+    ButtonBase::programmatic_click(&down);
+    assert_eq!(NumberBox::value(&number_box), 0.0);
+    nb_set(&number_box, PROP_NUMBERBOX_SMALLCHANGE, TbValue::F64(5.0));
+    ButtonBase::programmatic_click(&up);
+    assert_eq!(NumberBox::value(&number_box), 5.0);
+}
+
+/// Uno `When_Wrap_Enabled_SpinButtons_Wrap_At_Bounds`.
+#[test]
+fn when_wrap_enabled_spin_buttons_wrap_at_bounds() {
+    let number_box = nb_inline(0.0, 100.0);
+    nb_set(&number_box, PROP_NUMBERBOX_ISWRAPENABLED, TbValue::Bool(true));
+    NumberBox::set_value(&number_box, 100.0).expect("Value");
+    let _root = nb_load(&number_box);
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 0.0, "Up wraps from Maximum to Minimum");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "DownSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 100.0, "Down wraps from Minimum to Maximum");
+}
+
+/// Uno `When_SpinButton_Clicked_Validates_Pending_Text_First`.
+#[test]
+fn when_spin_button_clicked_validates_pending_text_first() {
+    let number_box = nb_inline(0.0, 100.0);
+    nb_set(&number_box, PROP_NUMBERBOX_SMALLCHANGE, TbValue::F64(5.0));
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    let _root = nb_load(&number_box);
+    NumberBox::set_text(&number_box, "50").expect("Text");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 55.0);
+    // Typed but uncommitted text in the TextBox is validated before stepping, too.
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    TextBox::set_text(&text_box, "20").expect("Text");
+    ButtonBase::programmatic_click(&nb_part(&number_box, "UpSpinButton"));
+    assert_eq!(NumberBox::value(&number_box), 25.0);
+}
+
+/// Uno `When_SpinButtons_IsEnabled_Reflects_Value_State`.
+#[test]
+fn when_spin_buttons_is_enabled_reflects_value_state() {
+    let number_box = nb_inline(0.0, 100.0);
+    let _root = nb_load(&number_box);
+    let up = nb_part(&number_box, "UpSpinButton");
+    let down = nb_part(&number_box, "DownSpinButton");
+    assert!(!nb_enabled(&up) && !nb_enabled(&down), "NaN disables both");
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    assert!(nb_enabled(&up) && !nb_enabled(&down));
+    NumberBox::set_value(&number_box, 100.0).expect("Value");
+    assert!(!nb_enabled(&up) && nb_enabled(&down));
+    nb_set(&number_box, PROP_NUMBERBOX_ISWRAPENABLED, TbValue::Bool(true));
+    assert!(nb_enabled(&up) && nb_enabled(&down), "wrapping enables both");
+    nb_set(&number_box, PROP_NUMBERBOX_ISWRAPENABLED, TbValue::Bool(false));
+    NumberBox::set_maximum(&number_box, 200.0).expect("Maximum");
+    assert!(nb_enabled(&up) && nb_enabled(&down), "re-evaluated on Maximum");
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(VALIDATION_MODE_DISABLED));
+    NumberBox::set_value(&number_box, 0.0).expect("Value");
+    assert!(nb_enabled(&up) && nb_enabled(&down), "validation disabled enables both");
+    NumberBox::set_value(&number_box, f64::NAN).expect("Value");
+    assert!(!nb_enabled(&up) && !nb_enabled(&down), "NaN still disables both");
+}
+
+/// Uno `When_Minimum_Maximum_Value_Are_Coerced`.
+#[test]
+fn when_minimum_maximum_value_are_coerced() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_minimum(&number_box, 0.0).expect("Minimum");
+    NumberBox::set_maximum(&number_box, 100.0).expect("Maximum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (0.0, 100.0));
+    NumberBox::set_value(&number_box, 10.0).expect("Value");
+    NumberBox::set_value(&number_box, -1.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 0.0, "below Minimum clamps");
+    NumberBox::set_text(&number_box, "123").expect("Text");
+    assert_eq!(NumberBox::value(&number_box), 100.0, "typed above Maximum clamps");
+    NumberBox::set_maximum(&number_box, 90.0).expect("Maximum");
+    assert_eq!(NumberBox::value(&number_box), 90.0);
+    NumberBox::set_minimum(&number_box, 200.0).expect("Minimum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (200.0, 200.0));
+    assert_eq!(NumberBox::value(&number_box), 200.0);
+    NumberBox::set_maximum(&number_box, 150.0).expect("Maximum");
+    assert_eq!((NumberBox::minimum(&number_box), NumberBox::maximum(&number_box)), (150.0, 150.0));
+    assert_eq!(NumberBox::value(&number_box), 150.0);
+}
+
+/// Uno `When_AcceptsExpression_Evaluates` (every DataRow).
+#[test]
+fn when_accepts_expression_evaluates() {
+    let rows: &[(&str, f64)] = &[
+        ("5", 5.0), ("-358", -358.0), ("12.34", 12.34), ("5 + 3", 8.0), ("12345 + 67 + 890", 13302.0),
+        ("000 + 0011", 11.0), ("5 - 3 + 2", 4.0), ("3 + 2 - 5", 0.0), ("9 - 2 * 6 / 4", 6.0), ("9 - -7", 16.0),
+        ("9-3*2", 3.0), (" 10  *   6  ", 60.0), ("10 /( 2 + 3 )", 2.0), ("5 * -40", -200.0),
+        ("(1 - 4) / (2 + 1)", -1.0), ("3 * ((4 + 8) / 2)", 18.0), ("23 * ((0 - 48) / 8)", -138.0),
+        ("((74-71)*2)^3", 216.0), ("2 - 2 ^ 3", -6.0), ("2 ^ 2 ^ 2 / 2 + 9", 17.0), ("5 ^ -2", 0.04),
+        ("5.09 + 14.333", 19.423), ("2.5 * 0.35", 0.875), ("-2 - 5", -7.0), ("(10)", 10.0), ("(-9)", -9.0),
+        ("0^0", 1.0), ("5x + 3y", f64::NAN), ("5 + (3", f64::NAN), ("9 + (2 + 3))", f64::NAN),
+        ("(2 + 3)(1 + 5)", f64::NAN), ("9 + + 7", f64::NAN), ("9 - * 7", f64::NAN), ("9 - - 7", f64::NAN),
+        ("+9", f64::NAN), ("-(3 + 5)", f64::NAN),
+    ];
+    for &(expression, expected) in rows {
+        let number_box = nb_create();
+        nb_set(&number_box, PROP_NUMBERBOX_ACCEPTSEXPRESSION, TbValue::Bool(true));
+        let _root = nb_load(&number_box);
+        NumberBox::set_text(&number_box, "").expect("Text");
+        NumberBox::set_text(&number_box, expression).expect("Text");
+        if expected.is_nan() {
+            assert_eq!(NumberBox::text(&number_box), "", "'{expression}' resets the text");
+            assert!(NumberBox::value(&number_box).is_nan());
+        } else {
+            assert!((NumberBox::value(&number_box) - expected).abs() < 0.0001, "'{expression}' = {expected}");
+        }
+    }
+}
+
+fn nb_units_format(value: f64) -> String {
+    format!("{value:.2} units")
+}
+
+fn nb_units_parse(_text: &str) -> Option<f64> {
+    None
+}
+
+static NB_UNITS: NumberBoxFormatter = NumberBoxFormatter {
+    format_double: nb_units_format,
+    parse_double: nb_units_parse,
+};
+
+/// Uno `NumberBox_Should_Apply_CustomFormatter`.
+#[test]
+fn number_box_should_apply_custom_formatter() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_number_formatter(&number_box, &NB_UNITS);
+    NumberBox::set_value(&number_box, 123.456).expect("Value");
+    assert_eq!(NumberBox::text(&number_box), "123.46 units");
+}
+
+/// ValueChanged carries old/new values, NaN to NaN raises nothing, and the default text format
+/// rounds to ten significant digits.
+#[test]
+fn number_box_value_changed_args_and_formatting() {
+    let number_box = nb_create();
+    nb_watch(&number_box);
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, f64::NAN).expect("Value");
+    assert!(NB_CHANGES.with(|log| log.borrow().is_empty()), "NaN to NaN is not a change");
+    NumberBox::set_value(&number_box, 0.1 + 0.2).expect("Value");
+    let changes = NB_CHANGES.with(|log| log.borrow().clone());
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].0.is_nan());
+    assert_eq!(changes[0].1, 0.1 + 0.2);
+    assert_eq!(NumberBox::text(&number_box), "0.3");
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    assert_eq!(TextBox::text(&text_box), "0.3");
+}
+
+/// Hostile input (T-08-08): NaN/inf spellings, overflow and division by zero are rejected with a
+/// typed state; InvalidInputOverwritten restores the text, Disabled keeps it; nothing panics.
+#[test]
+fn number_box_rejects_non_finite_and_unparseable_text() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 4.0).expect("Value");
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    let huge = format!("1{}", "0".repeat(400));
+    for (text, error) in [
+        ("NaN", NumberParseError::Unparseable),
+        ("inf", NumberParseError::Unparseable),
+        ("-Infinity", NumberParseError::Unparseable),
+        ("abc", NumberParseError::Unparseable),
+        (huge.as_str(), NumberParseError::NonFinite),
+    ] {
+        TextBox::set_text(&text_box, text).expect("Text");
+        NumberBox::validate(&number_box);
+        assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Invalid(error), "{text}");
+        assert_eq!(NumberBox::value(&number_box), 4.0, "{text} leaves Value");
+        assert_eq!(TextBox::text(&text_box), "4", "{text} is overwritten");
+    }
+    nb_set(&number_box, PROP_NUMBERBOX_ACCEPTSEXPRESSION, TbValue::Bool(true));
+    TextBox::set_text(&text_box, "1 / 0").expect("Text");
+    NumberBox::validate(&number_box);
+    assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Invalid(NumberParseError::NonFinite));
+    assert_eq!(NumberBox::value(&number_box), 4.0);
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(VALIDATION_MODE_DISABLED));
+    TextBox::set_text(&text_box, "nope").expect("Text");
+    NumberBox::validate(&number_box);
+    assert_eq!(TextBox::text(&text_box), "nope", "Disabled keeps the text");
+    assert_eq!(NumberBox::value(&number_box), 4.0);
+    // Programmatic infinities clamp into range under InvalidInputOverwritten.
+    nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(0));
+    NumberBox::set_value(&number_box, f64::INFINITY).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), f64::MAX);
+}
+
+/// Empty input: an empty (or whitespace) text makes Value NaN and the state Empty.
+#[test]
+fn number_box_empty_text_is_nan() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    assert!(NumberBox::value(&number_box).is_nan());
+    assert_eq!(NumberBox::text(&number_box), "");
+    NumberBox::set_value(&number_box, 3.0).expect("Value");
+    NumberBox::set_text(&number_box, "  ").expect("Text");
+    assert!(NumberBox::value(&number_box).is_nan());
+    assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Empty);
+}
+
+/// A ValueChanged handler that writes Value again holds no borrow; the nested write is stored
+/// and the text follows it.
+#[test]
+fn number_box_value_changed_reentrancy() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NB_REENTRANT.with(|slot| *slot.borrow_mut() = Some(number_box.clone()));
+    UIElement::add_handler(
+        &number_box,
+        EventIndex(EVENT_NUMBERBOX_VALUECHANGED),
+        nb_on_value_changed_reentrant,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    NumberBox::set_value(&number_box, 1.0).expect("Value");
+    assert_eq!(NumberBox::value(&number_box), 7.0);
+    assert_eq!(NumberBox::text(&number_box), "7");
+}
+
+/// Keyboard: Up/Down and PageUp/PageDown on the focused TextBox step by SmallChange/LargeChange;
+/// Enter (KeyUp) validates typed text; Escape restores it.
+#[test]
+fn number_box_keyboard_steps_and_commits() {
+    let number_box = nb_create();
+    let root = nb_load(&number_box);
+    NumberBox::set_value(&number_box, 10.0).expect("Value");
+    let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+    assert!(UIElement::focus(&text_box, FocusState::Programmatic));
+    tb_key(&root, TB_VK_UP, 0);
+    assert_eq!(NumberBox::value(&number_box), 11.0);
+    tb_key(&root, NB_VK_DOWN, 0);
+    assert_eq!(NumberBox::value(&number_box), 10.0);
+    tb_key(&root, NB_VK_PAGE_UP, 0);
+    assert_eq!(NumberBox::value(&number_box), 20.0);
+    assert_eq!(TextBox::selection_start(&text_box), 2, "the caret moves to the text end");
+    TextBox::set_text(&text_box, "42").expect("Text");
+    let key_up = |key: u32| send(&root, &InputEvent::new(InputKind::KeyUp, TS).with_key(key, 0, 1));
+    key_up(TB_VK_RETURN);
+    assert_eq!(NumberBox::value(&number_box), 42.0);
+    TextBox::set_text(&text_box, "99").expect("Text");
+    key_up(NB_VK_ESCAPE);
+    assert_eq!(TextBox::text(&text_box), "42");
+    assert_eq!(NumberBox::value(&number_box), 42.0);
+}
+
+/// NumberBoxAutomationPeer: a Spinner whose RangeValue pattern reports and sets the value.
+#[test]
+fn number_box_peer_reports_range_value() {
+    let number_box = nb_create();
+    let _root = nb_load(&number_box);
+    NumberBox::set_minimum(&number_box, -5.0).expect("Minimum");
+    NumberBox::set_maximum(&number_box, 50.0).expect("Maximum");
+    NumberBox::set_value(&number_box, 12.0).expect("Value");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&number_box).expect("peer");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(16));
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("Microsoft.UI.Xaml.Controls.NumberBox".to_owned()));
+    let provider = AutomationPeer::get_pattern(&peer, PATTERN_RANGE_VALUE).expect("GetPattern").expect("RangeValue");
+    assert_eq!(patterns::range_value::value(&provider), Ok(12.0));
+    assert_eq!(patterns::range_value::minimum(&provider), Ok(-5.0));
+    assert_eq!(patterns::range_value::maximum(&provider), Ok(50.0));
+    assert_eq!(patterns::range_value::small_change(&provider), Ok(1.0));
+    assert_eq!(patterns::range_value::large_change(&provider), Ok(10.0));
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(false));
+    patterns::range_value::set_value(&provider, 30.0).expect("SetValue");
+    assert_eq!(NumberBox::value(&number_box), 30.0);
+    assert!(AutomationPeer::get_pattern(&peer, PATTERN_VALUE).expect("GetPattern").is_none());
+}

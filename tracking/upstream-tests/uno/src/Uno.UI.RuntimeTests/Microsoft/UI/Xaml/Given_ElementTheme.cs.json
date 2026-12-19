@@ -217,7 +217,7 @@
       "name": "When_No_RequestedTheme_Uses_App_Theme"
     },
     {
-      "disposition": "awaiting:08-05:asserts a focused NumberBox's inner TextBox text is light in Dark theme; needs NumberBox/TextBox",
+      "disposition": "awaiting:08-21:asserts Dark-theme Fluent text colours inside the NumberBox InputBox; a TextBox template part does not re-resolve its ThemeResources under a Dark RequestedTheme ancestor yet (a plain Fluent TextBox placeholder stays #9E000000), the theme walk 08-21 reconciles",
       "name": "When_NumberBox_Focused_In_Dark_Theme_Text_Is_Light"
     },
     {
