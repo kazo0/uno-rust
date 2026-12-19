@@ -1455,7 +1455,7 @@ mod animated_icon_tests {
 
     /// Uno `AnimatedIconTests.AddingAnimatedIconToGridWithoutAStateDoesNotPropogateState`.
     #[test]
-    fn adding_animated_icon_to_grid_without_a_state_does_not_propogate_state() {
+    fn adding_animated_icon_to_grid_without_astate_does_not_propogate_state() {
         let icon = AnimatedIcon::create();
         let parent = grid_with(&icon);
         let root = window(100.0, 100.0);
