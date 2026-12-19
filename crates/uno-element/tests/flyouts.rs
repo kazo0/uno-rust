@@ -866,3 +866,696 @@ fn open_popups_menu_flyout_hit_test() {
     );
     FlyoutBase::hide(&menu);
 }
+
+// =============================================================================================
+// ContentDialog (08-12, CTRL-02/CTRL-04). Ported Uno rows keep their names:
+// - `Given_ContentDialog.cs`: When_Press_Should_Not_Lose_Focus, When_Not_FullSizeDesired,
+//   When_Initial_Focus_With_Focusable_Content, When_Initial_Focus_With_DefaultButton_Not_Set,
+//   When_Initial_Focus_With_DefaultButton_Set, When_CloseDeferred, When_Hide_In_Click,
+//   When_Button_Click, When_Popup_Closed
+// - `KeyboardAcceleratorTests.cs`: ValidateContentDialogPreventsBackgroundAcceleratorInvoke,
+//   ValidateTextBoxInContentDialogReceivesInput
+// =============================================================================================
+
+use uno_element::dialogs::content_dialog::{
+    AsyncStatus, ContentDialog, ContentDialogButton, ContentDialogButtonClickEventArgs,
+    ContentDialogClosedEventArgs, ContentDialogClosingDeferral, ContentDialogClosingEventArgs,
+    ContentDialogError, ContentDialogPlacement, ContentDialogResult,
+};
+use uno_element::automation::uia_pattern_provider::{PATTERN_WINDOW, window};
+use uno_element::{ContentControl, ContentPresenter, KeyboardAccelerator, KeyboardAcceleratorCollection, StackPanel};
+use uno_element::text_editing::TextBox;
+use uno_host::input_event::{
+    PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
+    UNO_INPUT_FLAG_PRIMARY,
+};
+use uno_meta::tables::{
+    PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTDIALOG_CLOSEBUTTONTEXT,
+    PROP_CONTENTDIALOG_ISPRIMARYBUTTONENABLED, PROP_CONTENTDIALOG_ISSECONDARYBUTTONENABLED,
+    PROP_CONTENTDIALOG_PRIMARYBUTTONTEXT, PROP_CONTENTDIALOG_SECONDARYBUTTONTEXT,
+    PROP_CONTENTDIALOG_TITLE, PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_ISENABLED, PROP_SHAPE_FILL,
+    TYPE_CONTENTDIALOG,
+};
+use uno_props::SolidColorBrush;
+
+const VK_TAB: u32 = 9;
+const VK_ENTER: u32 = 13;
+const VK_A: u32 = 65;
+const CTRL: u32 = 1;
+
+/// A code-built ContentDialog template with the Fluent part names and state groups
+/// (`ContentDialog_themeresources.xaml`): Container > LayoutRoot > [SmokeLayerBackground,
+/// BackgroundElement > DialogSpace > [Title, Content, CommandSpace > buttons]].
+fn dialog_template_recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let container = Border::create();
+    cx.register_name("Container", &container).expect("Container");
+    let layout_root = Grid::create();
+    cx.register_name("LayoutRoot", &layout_root).expect("LayoutRoot");
+    Border::set_child(&container, Some(&layout_root)).expect("container child");
+
+    let smoke = uno_element::shapes::rectangle::Rectangle::create();
+    cx.register_name("SmokeLayerBackground", &smoke).expect("SmokeLayerBackground");
+    let fill = SolidColorBrush::from_string("#99000000").expect("fill");
+    smoke.set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(fill)).expect("fill");
+    support::append_child(&layout_root, &smoke);
+
+    let background = sized_border(f64::NAN, f64::NAN);
+    support::set_enum(&background, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 1);
+    support::set_enum(&background, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 1);
+    cx.register_name("BackgroundElement", &background).expect("BackgroundElement");
+    support::append_child(&layout_root, &background);
+
+    let space = StackPanel::create();
+    cx.register_name("DialogSpace", &space).expect("DialogSpace");
+    Border::set_child(&background, Some(&space)).expect("background child");
+
+    let title = ContentControl::create();
+    cx.register_name("Title", &title).expect("Title");
+    cx.template_bind(&title, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), PropertyIndex(PROP_CONTENTDIALOG_TITLE));
+    support::append_child(&space, &title);
+
+    let content = ContentPresenter::create();
+    cx.register_name("Content", &content).expect("Content");
+    cx.template_bind(&content, PropertyIndex(PROP_CONTENTPRESENTER_CONTENT), PropertyIndex(PROP_CONTENTCONTROL_CONTENT));
+    support::append_child(&space, &content);
+
+    let command_space = Grid::create();
+    cx.register_name("CommandSpace", &command_space).expect("CommandSpace");
+    support::append_child(&space, &command_space);
+    let buttons = StackPanel::create();
+    support::append_child(&command_space, &buttons);
+    for (name, text, enabled) in [
+        ("PrimaryButton", PROP_CONTENTDIALOG_PRIMARYBUTTONTEXT, Some(PROP_CONTENTDIALOG_ISPRIMARYBUTTONENABLED)),
+        ("SecondaryButton", PROP_CONTENTDIALOG_SECONDARYBUTTONTEXT, Some(PROP_CONTENTDIALOG_ISSECONDARYBUTTONENABLED)),
+        ("CloseButton", PROP_CONTENTDIALOG_CLOSEBUTTONTEXT, None),
+    ] {
+        let button = Button::create();
+        support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 80.0);
+        support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+        cx.register_name(name, &button).expect(name);
+        cx.template_bind(&button, PropertyIndex(PROP_CONTENTCONTROL_CONTENT), PropertyIndex(text));
+        if let Some(enabled) = enabled {
+            cx.template_bind(&button, PropertyIndex(PROP_CONTROL_ISENABLED), PropertyIndex(enabled));
+        }
+        support::append_child(&buttons, &button);
+    }
+
+    add_state_group(&container, "DialogShowingStates", &["DialogHidden", "DialogShowing", "DialogShowingWithoutSmokeLayer"]);
+    add_state_group(&container, "DialogSizingStates", &["DefaultDialogSizing", "FullDialogSizing"]);
+    add_state_group(
+        &container,
+        "ButtonsVisibilityStates",
+        &[
+            "AllVisible", "NoneVisible", "PrimaryVisible", "SecondaryVisible", "CloseVisible",
+            "PrimaryAndSecondaryVisible", "PrimaryAndCloseVisible", "SecondaryAndCloseVisible",
+        ],
+    );
+    add_state_group(
+        &container,
+        "DefaultButtonStates",
+        &["NoDefaultButton", "PrimaryAsDefaultButton", "SecondaryAsDefaultButton", "CloseAsDefaultButton"],
+    );
+    add_state_group(&container, "DialogBorderStates", &["NoBorder", "AccentColorBorder"]);
+    container
+}
+
+fn dialog_with(title: Option<&str>, content: Value, primary: &str, secondary: &str, close: &str) -> Strong<DependencyObject> {
+    let dialog = ContentDialog::create();
+    apply_template(&dialog, TypeIndex(TYPE_CONTENTDIALOG), dialog_template_recipe);
+    if let Some(title) = title {
+        ContentDialog::set_title(&dialog, Value::Str(title.into())).expect("Title");
+    }
+    ContentControl::set_content(&dialog, content).expect("Content");
+    ContentDialog::set_primary_button_text(&dialog, primary).expect("primary");
+    ContentDialog::set_secondary_button_text(&dialog, secondary).expect("secondary");
+    ContentDialog::set_close_button_text(&dialog, close).expect("close");
+    dialog
+}
+
+/// An 800x600 window holding a page with one focusable button.
+fn dialog_window() -> (TestRoot, Strong<DependencyObject>) {
+    let root = TestRoot::new(SizeF { width: 800.0, height: 600.0 }, 1.0);
+    let page = StackPanel::create();
+    let background_button = Button::create();
+    support::set_f64(&background_button, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&background_button, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    support::append_child(&page, &background_button);
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+    (root, background_button)
+}
+
+/// `ShowDialog` (Given_ContentDialog.cs): ShowAsync, then the deferred popup open, Loaded and
+/// layout.
+fn show(root: &TestRoot, dialog: &Strong<DependencyObject>) -> uno_element::dialogs::content_dialog::ContentDialogShowAsyncOperation {
+    let operation = ContentDialog::show_async(dialog).expect("ShowAsync");
+    settle(root);
+    operation
+}
+
+fn settle(root: &TestRoot) {
+    for _ in 0..3 {
+        root.pump();
+        root.layout().expect("layout");
+    }
+}
+
+fn dialog_part(dialog: &Strong<DependencyObject>, name: &str) -> Strong<DependencyObject> {
+    Control::get_template_child(dialog, name).unwrap_or_else(|| panic!("{name} part"))
+}
+
+fn current_state(dialog: &Strong<DependencyObject>, group: &str) -> Option<String> {
+    let root = Control::template_root(dialog)?;
+    VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|g| VisualStateGroup::name(g).as_deref() == Some(group))
+        .and_then(|g| VisualStateGroup::current_state(&g))
+        .and_then(|state| VisualState::name(&state))
+}
+
+thread_local! {
+    static DIALOG_LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static PENDING_DEFERRAL: RefCell<Option<ContentDialogClosingDeferral>> = const { RefCell::new(None) };
+}
+
+fn log(entry: impl Into<String>) {
+    DIALOG_LOG.with(|l| l.borrow_mut().push(entry.into()));
+}
+
+fn take_log() -> Vec<String> {
+    DIALOG_LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+}
+
+extern "C" fn log_closing(_ctx: *mut c_void, _s: &DependencyObject, args: &mut RoutedEventArgs) {
+    let result = args.payload::<ContentDialogClosingEventArgs>().map(|a| a.result());
+    log(format!("closing:{result:?}"));
+}
+
+extern "C" fn log_closed(_ctx: *mut c_void, _s: &DependencyObject, args: &mut RoutedEventArgs) {
+    let result = args.payload::<ContentDialogClosedEventArgs>().map(|a| a.result());
+    log(format!("closed:{result:?}"));
+}
+
+extern "C" fn log_opened(_ctx: *mut c_void, _s: &DependencyObject, _args: &mut RoutedEventArgs) {
+    log("opened");
+}
+
+fn watch(dialog: &Strong<DependencyObject>) {
+    ContentDialog::add_opened_handler(dialog, log_opened, std::ptr::null_mut(), None);
+    ContentDialog::add_closing_handler(dialog, log_closing, std::ptr::null_mut(), None);
+    ContentDialog::add_closed_handler(dialog, log_closed, std::ptr::null_mut(), None);
+}
+
+fn press_at(root: &TestRoot, x: f64, y: f64) {
+    let flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON | UNO_INPUT_FLAG_PRIMARY;
+    let down = support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags);
+    window_input(&root.content_root(), &down).expect("press");
+    let up = support::pointer_event(InputKind::PointerUp, 1, PointerDeviceKind::Mouse, x, y, TS)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY);
+    window_input(&root.content_root(), &up).expect("release");
+}
+
+fn send_key_mod(root: &TestRoot, key: u32, modifiers: u32) -> bool {
+    let event = InputEvent::new(InputKind::KeyDown, TS).with_key(key, 0x01, 1).with_modifiers(modifiers);
+    window_input(&root.content_root(), &event).expect("key").handled
+}
+
+fn send_key_up(root: &TestRoot, key: u32) {
+    let event = InputEvent::new(InputKind::KeyUp, TS).with_key(key, 0x01, 1).with_modifiers(0);
+    window_input(&root.content_root(), &event).expect("key up");
+}
+
+fn button_content(element: &Strong<DependencyObject>) -> String {
+    match element.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
+        Value::Str(text) => text.to_string(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn content_dialog_shows_in_window_with_smoke_layer_and_dialog_popup() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Title"), Value::Str("Body".into()), "OK", "", "Cancel");
+    watch(&dialog);
+    let operation = ContentDialog::show_async(&dialog).expect("ShowAsync");
+    assert!(ContentDialog::is_showing(&dialog));
+    assert!(open_popups(&root).is_empty(), "the popups open on the next tick (DeferredOpenPopup)");
+    settle(&root);
+    let popups = open_popups(&root);
+    // GetOpenPopups lists the most recent first: the dialog above its smoke layer.
+    assert_eq!(popups.len(), 2, "the dialog popup and the smoke layer popup");
+    let popup = ContentDialog::popup(&dialog).expect("dialog popup");
+    assert!(popups[0].ptr_eq(&popup));
+    assert!(popups[1].ptr_eq(&ContentDialog::smoke_layer_popup(&dialog).expect("smoke popup")));
+    assert!(Popup::child(&popup).is_some_and(|child| child.ptr_eq(&dialog)), "EntireControlInPopup");
+    assert!(!Popup::is_light_dismiss_enabled(&popup), "a ContentDialog never light-dismisses");
+    assert_eq!(take_log(), vec!["opened"]);
+    // The dialog fills the window and the smoke layer (the template part) covers it.
+    assert_eq!(UIElement::render_size(&dialog), SizeF { width: 800.0, height: 600.0 });
+    let smoke = Popup::child(&popups[1]).expect("smoke layer");
+    assert!(smoke.ptr_eq(&dialog_part(&dialog, "SmokeLayerBackground")));
+    assert_eq!(UIElement::render_size(&smoke), SizeF { width: 800.0, height: 600.0 });
+    assert_eq!(current_state(&dialog, "DialogShowingStates").as_deref(), Some("DialogShowingWithoutSmokeLayer"));
+    assert_eq!(current_state(&dialog, "ButtonsVisibilityStates").as_deref(), Some("PrimaryAndCloseVisible"));
+    assert_eq!(operation.status(), AsyncStatus::Started);
+    assert_eq!(
+        ContentDialog::show_async(&dialog).err(),
+        Some(ContentDialogError::MultipleOpen),
+        "ERROR_CONTENTDIALOG_MULTIPLE_OPEN"
+    );
+    ContentDialog::hide(&dialog);
+    assert!(open_popups(&root).is_empty());
+    assert_eq!(take_log(), vec!["closing:Some(None)", "closed:Some(None)"]);
+    assert_eq!(operation.status(), AsyncStatus::Completed);
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::None));
+}
+
+#[test]
+fn content_dialog_without_title_or_content_still_shows_buttons_and_returns_result() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(None, Value::Null, "Yes", "No", "");
+    let operation = show(&root, &dialog);
+    assert_eq!(dialog_part(&dialog, "Title").get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
+    ButtonBase::programmatic_click(&dialog_part(&dialog, "SecondaryButton"));
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::Secondary));
+    assert!(!ContentDialog::is_showing(&dialog));
+}
+
+#[test]
+fn when_not_full_size_desired() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Dialog title"), Value::Str("Dialog content".into()), "Accept", "Nope", "");
+    show(&root, &dialog);
+    let background = dialog_part(&dialog, "BackgroundElement");
+    let height = UIElement::render_size(&background).height;
+    assert!(height > 0.0, "is displayed");
+    assert!(height < 300.0, "is not stretched");
+    assert_eq!(current_state(&dialog, "DialogSizingStates").as_deref(), Some("DefaultDialogSizing"));
+    ContentDialog::set_full_size_desired(&dialog, true).expect("FullSizeDesired");
+    assert_eq!(current_state(&dialog, "DialogSizingStates").as_deref(), Some("FullDialogSizing"));
+    ContentDialog::hide(&dialog);
+}
+
+#[test]
+fn when_initial_focus_with_focusable_content() {
+    let (root, _) = dialog_window();
+    let target = Button::create();
+    let _ = ContentControl::set_content(&target, Value::Str("Target".into()));
+    let dialog = dialog_with(Some("Dialog title"), Value::Object(target.clone()), "Target", "Secondary", "");
+    ContentDialog::set_default_button(&dialog, ContentDialogButton::None).expect("DefaultButton");
+    show(&root, &dialog);
+    assert!(focused(&root).is_some_and(|f| f.ptr_eq(&target)));
+    ContentDialog::hide(&dialog);
+}
+
+#[test]
+fn when_initial_focus_with_default_button_not_set() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Dialog title"), Value::Str("Dialog content".into()), "Target", "Secondary", "");
+    show(&root, &dialog);
+    let focused = focused(&root).expect("focus in the dialog");
+    assert_eq!(button_content(&focused), "Target", "the first focusable command button");
+    ContentDialog::hide(&dialog);
+}
+
+#[test]
+fn when_initial_focus_with_default_button_set() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Dialog title"), Value::Str("Dialog content".into()), "Accept", "Target", "");
+    ContentDialog::set_default_button(&dialog, ContentDialogButton::Secondary).expect("DefaultButton");
+    show(&root, &dialog);
+    let focused = focused(&root).expect("focus in the dialog");
+    assert_eq!(button_content(&focused), "Target");
+    assert_eq!(current_state(&dialog, "DefaultButtonStates").as_deref(), Some("SecondaryAsDefaultButton"));
+    ContentDialog::hide(&dialog);
+}
+
+extern "C" fn defer_closing(_ctx: *mut c_void, _s: &DependencyObject, args: &mut RoutedEventArgs) {
+    log("closing");
+    let deferral = args.payload::<ContentDialogClosingEventArgs>().expect("closing args").get_deferral();
+    PENDING_DEFERRAL.with(|slot| *slot.borrow_mut() = Some(deferral));
+}
+
+#[test]
+fn when_close_deferred() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Dialog title"), Value::Str("Dialog content".into()), "Accept", "Nope", "");
+    ContentDialog::add_closing_handler(&dialog, defer_closing, std::ptr::null_mut(), None);
+    show(&root, &dialog);
+    take_log();
+    ContentDialog::hide(&dialog);
+    assert!(ContentDialog::is_showing(&dialog), "the deferral holds the dialog open");
+    ContentDialog::hide(&dialog);
+    let deferral = PENDING_DEFERRAL.with(|slot| slot.borrow_mut().take()).expect("deferral");
+    deferral.complete();
+    deferral.complete();
+    assert!(!ContentDialog::is_showing(&dialog));
+    assert_eq!(take_log(), vec!["closing"], "Closing is raised only once");
+}
+
+extern "C" fn cancel_and_hide(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    args.payload::<ContentDialogButtonClickEventArgs>().expect("click args").set_cancel(true);
+    let dialog = uno_base::Weak::from_ref(sender).upgrade().expect("dialog");
+    ContentDialog::hide(&dialog);
+}
+
+fn closing_count(log: &[String]) -> usize {
+    log.iter().filter(|entry| entry.starts_with("closing")).count()
+}
+
+/// Invokes a template button through its `ButtonAutomationPeer`, as the Uno test does.
+fn invoke_button(dialog: &Strong<DependencyObject>, name: &str) {
+    let button = dialog_part(dialog, name);
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&button).expect("button peer");
+    let pattern = AutomationPeer::get_pattern(&peer, PATTERN_INVOKE).expect("GetPattern").expect("Invoke");
+    invoke::invoke(&pattern).expect("Invoke");
+}
+
+#[test]
+fn when_hide_in_click() {
+    for (button, name) in [
+        (ContentDialogButton::Primary, "PrimaryButton"),
+        (ContentDialogButton::Secondary, "SecondaryButton"),
+        (ContentDialogButton::Close, "CloseButton"),
+    ] {
+        let (root, _) = dialog_window();
+        let dialog = dialog_with(None, Value::Str("Test".into()), "Primary", "Secondary", "Close");
+        match button {
+            ContentDialogButton::Primary => ContentDialog::add_primary_button_click_handler(&dialog, cancel_and_hide, std::ptr::null_mut(), None),
+            ContentDialogButton::Secondary => ContentDialog::add_secondary_button_click_handler(&dialog, cancel_and_hide, std::ptr::null_mut(), None),
+            _ => ContentDialog::add_close_button_click_handler(&dialog, cancel_and_hide, std::ptr::null_mut(), None),
+        };
+        watch(&dialog);
+        let operation = show(&root, &dialog);
+        take_log();
+        invoke_button(&dialog, name);
+        let log = take_log();
+        assert!(log.iter().any(|e| e.starts_with("closed")), "{name}: closed");
+        assert_eq!(closing_count(&log), 1, "{name}: one Closing");
+        assert_eq!(operation.get_results(), Some(ContentDialogResult::None), "{name}: Hide's result");
+    }
+}
+
+#[test]
+fn when_button_click() {
+    for (name, expected) in [
+        ("PrimaryButton", ContentDialogResult::Primary),
+        ("SecondaryButton", ContentDialogResult::Secondary),
+        ("CloseButton", ContentDialogResult::None),
+    ] {
+        let (root, _) = dialog_window();
+        let dialog = dialog_with(None, Value::Str("Test".into()), "Primary", "Secondary", "Close");
+        watch(&dialog);
+        let operation = show(&root, &dialog);
+        take_log();
+        invoke_button(&dialog, name);
+        let log = take_log();
+        assert_eq!(closing_count(&log), 1, "{name}: one Closing");
+        assert_eq!(log.last().map(String::as_str), Some(format!("closed:Some({expected:?})").as_str()));
+        assert_eq!(operation.get_results(), Some(expected));
+    }
+}
+
+extern "C" fn cancel_closing(_ctx: *mut c_void, _s: &DependencyObject, args: &mut RoutedEventArgs) {
+    args.payload::<ContentDialogClosingEventArgs>().expect("closing args").set_cancel(true);
+}
+
+#[test]
+fn content_dialog_closing_cancel_keeps_the_dialog_open() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(None, Value::Str("Test".into()), "OK", "", "");
+    let token = ContentDialog::add_closing_handler(&dialog, cancel_closing, std::ptr::null_mut(), None);
+    let operation = show(&root, &dialog);
+    ButtonBase::programmatic_click(&dialog_part(&dialog, "PrimaryButton"));
+    assert!(ContentDialog::is_showing(&dialog));
+    assert_eq!(open_popups(&root).len(), 2);
+    assert_eq!(operation.get_results(), None);
+    ContentDialog::remove_handler(&dialog, token);
+    ButtonBase::programmatic_click(&dialog_part(&dialog, "PrimaryButton"));
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::Primary));
+}
+
+#[test]
+fn when_popup_closed() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Dialog title"), Value::Str("Dialog content".into()), "", "", "Close");
+    ContentDialog::add_closing_handler(&dialog, cancel_closing, std::ptr::null_mut(), None);
+    watch(&dialog);
+    let operation = show(&root, &dialog);
+    take_log();
+    let popup = ContentDialog::popup(&dialog).expect("popup");
+    Popup::set_is_open(&popup, false).expect("close the popup");
+    assert!(!Popup::is_open(&popup));
+    let log = take_log();
+    assert_eq!(log, vec!["closed:Some(None)"], "Closing is skipped, so Cancel has no effect");
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::None));
+}
+
+#[test]
+fn when_press_should_not_lose_focus() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(None, Value::Str("Hello World".into()), "OK", "", "");
+    show(&root, &dialog);
+    let ok = || focused(&root).map(|f| button_content(&f));
+    assert_eq!(ok().as_deref(), Some("OK"));
+    let (x, y, w, h) = root_rect(&dialog_part(&dialog, "Content"));
+    let (bottom_right_x, bottom_right_y) = (f64::from(x + w), f64::from(y + h));
+    press_at(&root, bottom_right_x - 5.0, bottom_right_y - 5.0);
+    assert_eq!(ok().as_deref(), Some("OK"), "a press inside the dialog keeps focus");
+    let (_, by, _, bh) = root_rect(&dialog_part(&dialog, "BackgroundElement"));
+    press_at(&root, 50.0, f64::from(by + bh) + 5.0);
+    assert_eq!(ok().as_deref(), Some("OK"), "a press on the smoke layer keeps focus");
+    ContentDialog::hide(&dialog);
+}
+
+#[test]
+fn content_dialog_escape_clicks_close_and_enter_clicks_the_default_button() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(None, Value::Str("Body".into()), "OK", "", "Cancel");
+    watch(&dialog);
+    ContentDialog::set_default_button(&dialog, ContentDialogButton::Primary).expect("DefaultButton");
+    let operation = show(&root, &dialog);
+    take_log();
+    // The focused default button presses on Enter down and clicks on Enter up.
+    assert!(send_key(&root, VK_ENTER), "Enter is handled");
+    send_key_up(&root, VK_ENTER);
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::Primary));
+
+    let operation = show(&root, &dialog);
+    assert!(send_key(&root, VK_ESCAPE), "Escape is handled");
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::None));
+
+    // A disabled default button ignores Enter; Escape without a close button hides.
+    ContentDialog::set_close_button_text(&dialog, "").expect("close text");
+    ContentDialog::set_is_primary_button_enabled(&dialog, false).expect("IsPrimaryButtonEnabled");
+    let operation = show(&root, &dialog);
+    send_key(&root, VK_ENTER);
+    assert!(ContentDialog::is_showing(&dialog));
+    send_key(&root, VK_ESCAPE);
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::None));
+    assert!(!ContentDialog::is_showing(&dialog));
+}
+
+#[test]
+fn content_dialog_traps_tab_and_restores_focus_on_close() {
+    let (root, background_button) = dialog_window();
+    assert!(UIElement::focus(&background_button, FocusState::Programmatic));
+    let dialog = dialog_with(None, Value::Str("Body".into()), "One", "Two", "Three");
+    show(&root, &dialog);
+    let mut seen = Vec::new();
+    for _ in 0..6 {
+        send_key(&root, VK_TAB);
+        let focus = focused(&root).expect("focus stays in the dialog");
+        assert!(!focus.ptr_eq(&background_button), "Tab never leaves the modal dialog");
+        seen.push(button_content(&focus));
+    }
+    assert_eq!(seen, vec!["Two", "Three", "One", "Two", "Three", "One"]);
+    ContentDialog::hide(&dialog);
+    assert!(focused(&root).is_some_and(|f| f.ptr_eq(&background_button)), "focus restored");
+}
+
+thread_local! {
+    static EXECUTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn command_execute(_command: &Strong<DependencyObject>, parameter: &Value) {
+    EXECUTED.with(|e| e.borrow_mut().push(format!("{parameter:?}")));
+}
+
+fn command_can_execute(_command: &Strong<DependencyObject>, _parameter: &Value) -> bool {
+    false
+}
+
+static TEST_COMMAND_FNS: uno_element::button::ICommandFns = uno_element::button::ICommandFns {
+    can_execute: command_can_execute,
+    execute: command_execute,
+};
+
+static TEST_COMMAND_VTABLE: uno_props::ClassVTable = uno_props::ClassVTable {
+    type_index: TypeIndex(uno_meta::tables::TYPE_DEPENDENCYOBJECT),
+    overrides: Some(&TEST_COMMAND_FNS),
+    ..uno_props::ClassVTable::EMPTY
+};
+
+#[test]
+fn content_dialog_button_command_executes_with_its_parameter() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(None, Value::Str("Body".into()), "OK", "Other", "");
+    let command = DependencyObject::with_type(TypeIndex(uno_meta::tables::TYPE_DEPENDENCYOBJECT), &TEST_COMMAND_VTABLE);
+    ContentDialog::set_button_command(&dialog, ContentDialogButton::Secondary, Some(&command)).expect("command");
+    ContentDialog::set_button_command_parameter(&dialog, ContentDialogButton::Secondary, Value::Str("p".into()))
+        .expect("parameter");
+    let operation = show(&root, &dialog);
+    ButtonBase::programmatic_click(&dialog_part(&dialog, "SecondaryButton"));
+    assert_eq!(EXECUTED.with(|e| e.borrow().clone()), vec!["Str(\"p\")"], "Execute runs without CanExecute");
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::Secondary));
+}
+
+#[test]
+fn content_dialog_popup_peer_is_a_modal_dialog_window_and_buttons_invoke() {
+    let (root, _) = dialog_window();
+    let dialog = dialog_with(Some("Save changes?"), Value::Str("Body".into()), "Save", "", "Cancel");
+    let operation = show(&root, &dialog);
+    let popup = ContentDialog::popup(&dialog).expect("popup");
+    assert!(uno_element::automation::automation_properties::get_is_dialog(&popup));
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&popup).expect("popup peer");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("control type"), 32, "Window");
+    assert_eq!(AutomationPeer::get_name(&peer).expect("name"), "Save changes?");
+    let pattern = AutomationPeer::get_pattern(&peer, PATTERN_WINDOW).expect("GetPattern").expect("Window pattern");
+    assert!(window::is_modal(&pattern).expect("IsModal"));
+    let save = dialog_part(&dialog, "PrimaryButton");
+    let save_peer = FrameworkElementAutomationPeer::create_peer_for_element(&save).expect("button peer");
+    assert_eq!(AutomationPeer::get_automation_control_type(&save_peer).expect("control type"), 0, "Button");
+    invoke_button(&dialog, "PrimaryButton");
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::Primary));
+}
+
+#[test]
+fn content_dialog_in_live_tree_transplants_its_layout_root_and_shows_in_place() {
+    let root = TestRoot::new(SizeF { width: 800.0, height: 600.0 }, 1.0);
+    let page = StackPanel::create();
+    let dialog = dialog_with(None, Value::Str("Body".into()), "OK", "", "");
+    support::append_child(&page, &dialog);
+    root.set_content(&page);
+    settle(&root);
+    assert_eq!(UIElement::render_size(&dialog), SizeF::default(), "a hidden dialog arranges to zero");
+
+    let operation = show(&root, &dialog);
+    let popup = ContentDialog::popup(&dialog).expect("popup");
+    let layout_root = dialog_part(&dialog, "LayoutRoot");
+    assert!(Popup::child(&popup).is_some_and(|c| c.ptr_eq(&layout_root)), "TransplantedRootInPopup");
+    assert!(Border::child(&dialog_part(&dialog, "Container")).is_some_and(|c| c.ptr_eq(&popup)));
+    assert_eq!(UIElement::render_size(&layout_root), SizeF { width: 800.0, height: 600.0 });
+    let (x, y, _, _) = root_rect(&layout_root);
+    assert_eq!((x, y), (0.0, 0.0), "the transplanted root overlays the window");
+    ButtonBase::programmatic_click(&dialog_part(&dialog, "PrimaryButton"));
+    assert_eq!(operation.get_results(), Some(ContentDialogResult::Primary));
+
+    // In place: DialogShowing/DialogHidden.
+    let operation = ContentDialog::show_async_with_placement(&dialog, ContentDialogPlacement::InPlace).expect("InPlace");
+    assert_eq!(current_state(&dialog, "DialogShowingStates").as_deref(), Some("DialogShowing"));
+    assert!(Border::child(&dialog_part(&dialog, "Container")).is_some_and(|c| c.ptr_eq(&layout_root)), "layout root restored");
+    ContentDialog::hide(&dialog);
+    assert_eq!(current_state(&dialog, "DialogShowingStates").as_deref(), Some("DialogHidden"));
+    assert_eq!(operation.status(), AsyncStatus::Completed);
+}
+
+extern "C" fn fail_on_invoke(_ctx: *mut c_void, _s: &DependencyObject, _args: &mut RoutedEventArgs) {
+    log("background accelerator invoked");
+}
+
+#[test]
+fn validate_content_dialog_prevents_background_accelerator_invoke() {
+    let root = TestRoot::new(SizeF { width: 800.0, height: 600.0 }, 1.0);
+    let page = StackPanel::create();
+    let button = Button::create();
+    let accelerator = KeyboardAccelerator::create();
+    KeyboardAccelerator::set_key(&accelerator, VK_A).expect("key");
+    KeyboardAccelerator::set_modifiers(&accelerator, CTRL).expect("modifiers");
+    KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&button), &accelerator).expect("add");
+    KeyboardAccelerator::add_invoked_handler(&accelerator, fail_on_invoke, std::ptr::null_mut(), None);
+    support::append_child(&page, &button);
+    let dialog_button = Button::create();
+    let dialog = dialog_with(None, Value::Object(dialog_button.clone()), "", "", "");
+    support::append_child(&page, &dialog);
+    root.set_content(&page);
+    settle(&root);
+    take_log();
+
+    // Sanity: without the dialog the accelerator fires.
+    assert!(UIElement::focus(&button, FocusState::Keyboard));
+    send_key_mod(&root, VK_A, CTRL);
+    assert!(!take_log().is_empty(), "without a dialog the accelerator fires");
+
+    show(&root, &dialog);
+    assert!(UIElement::focus(&dialog_button, FocusState::Keyboard));
+    send_key_mod(&root, VK_A, CTRL);
+    assert!(take_log().is_empty(), "the modal dialog blocks the background accelerator");
+    ContentDialog::hide(&dialog);
+}
+
+fn text_box_template_recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Grid::create();
+    let content = ContentPresenter::create();
+    cx.register_name("ContentElement", &content).expect("ContentElement");
+    support::append_child(&root, &content);
+    let placeholder = TextBlock::create();
+    cx.register_name("PlaceholderTextContentPresenter", &placeholder).expect("placeholder");
+    support::append_child(&root, &placeholder);
+    add_state_group(&root, "CommonStates", &["Normal", "PointerOver", "Focused", "Disabled"]);
+    root
+}
+
+extern "C" fn accelerator_a_invoked(_ctx: *mut c_void, _s: &DependencyObject, args: &mut RoutedEventArgs) {
+    if let Some(payload) = args.payload_mut::<uno_element::KeyboardAcceleratorInvokedEventArgs>() {
+        log(format!("invoked handled={}", payload.handled()));
+        payload.set_handled(true);
+    }
+}
+
+extern "C" fn text_changed(_ctx: *mut c_void, _s: &DependencyObject, _args: &mut RoutedEventArgs) {
+    log("text_changed");
+}
+
+#[test]
+fn validate_text_box_in_content_dialog_receives_input() {
+    support::install_committed_fonts();
+    let root = TestRoot::new(SizeF { width: 800.0, height: 600.0 }, 1.0);
+    let page = StackPanel::create();
+    let text_box = TextBox::create();
+    apply_template(&text_box, TypeIndex(uno_meta::tables::TYPE_TEXTBOX), text_box_template_recipe);
+    let accelerator = KeyboardAccelerator::create();
+    KeyboardAccelerator::set_key(&accelerator, VK_A).expect("key");
+    KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&text_box), &accelerator).expect("add");
+    KeyboardAccelerator::add_invoked_handler(&accelerator, accelerator_a_invoked, std::ptr::null_mut(), None);
+    UIElement::add_handler(
+        &text_box,
+        EventIndex(uno_meta::tables::EVENT_TEXTBOX_TEXTCHANGED),
+        text_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let dialog = dialog_with(None, Value::Object(text_box.clone()), "", "", "");
+    support::append_child(&page, &dialog);
+    root.set_content(&page);
+    settle(&root);
+    show(&root, &dialog);
+    assert!(UIElement::focus(&text_box, FocusState::Keyboard));
+    take_log();
+    // `PressKeySequence("aTester")`: each key down, then its character.
+    for ch in "aTester".chars() {
+        let key = ch.to_ascii_uppercase() as u32;
+        send_key_mod(&root, key, 0);
+        let text = ch.to_string();
+        let event = InputEvent::new(InputKind::Character, TS).with_text(&text);
+        window_input(&root.content_root(), &event).expect("character");
+        settle(&root);
+    }
+    let log = take_log();
+    assert!(log.iter().any(|e| e.starts_with("invoked")), "the dialog's accelerator fires: {log:?}");
+    assert!(log.iter().any(|e| e == "text_changed"), "the dialog blocks no text input: {log:?}");
+    assert!(!TextBox::text(&text_box).is_empty());
+    ContentDialog::hide(&dialog);
+}

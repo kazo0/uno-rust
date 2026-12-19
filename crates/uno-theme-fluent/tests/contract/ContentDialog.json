@@ -1,0 +1,129 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ContentDialog",
+  "style_key": "DefaultContentDialogStyle",
+  "parts": [
+    {
+      "name": "Container",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:70"
+    },
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:221"
+    },
+    {
+      "name": "BackgroundElement",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:223"
+    },
+    {
+      "name": "DialogSpace",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:227"
+    },
+    {
+      "name": "ContentScrollViewer",
+      "type": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:232"
+    },
+    {
+      "name": "Title",
+      "type": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:238"
+    },
+    {
+      "name": "Content",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:245"
+    },
+    {
+      "name": "CommandSpace",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:248"
+    },
+    {
+      "name": "PrimaryButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:256"
+    },
+    {
+      "name": "SecondaryButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:257"
+    },
+    {
+      "name": "CloseButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ContentDialog_themeresources.xaml:258"
+    }
+  ],
+  "states": [
+    {
+      "group": "DialogShowingStates",
+      "name": "DialogHidden",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:463"
+    },
+    {
+      "group": "DialogShowingStates",
+      "name": "DialogShowing",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:463"
+    },
+    {
+      "group": "DialogShowingStates",
+      "name": "DialogShowingWithoutSmokeLayer",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:476"
+    },
+    {
+      "group": "DialogSizingStates",
+      "name": "DefaultDialogSizing",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:482"
+    },
+    {
+      "group": "DialogSizingStates",
+      "name": "FullDialogSizing",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:482"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "NoneVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:379"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "AllVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:382"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "PrimaryAndSecondaryVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:386"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "PrimaryAndCloseVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:390"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "SecondaryAndCloseVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:394"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "PrimaryVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:398"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "SecondaryVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:402"
+    },
+    {
+      "group": "ButtonsVisibilityStates",
+      "name": "CloseVisible",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp:406"
+    }
+  ],
+  "notes": "Parts are the m_tp*Part fields ContentDialog_Partial.cpp uses (GetTemplateParts in Uno ContentDialog.cs). SmokeLayerBackground (ContentDialog_themeresources.xaml:222) is not listed: OnApplyTemplate (:291-328) removes it from LayoutRoot to host it in the smoke-layer popup, so it is no longer a template child of the live control. ChangeVisualState (:352-492) drives every listed state. DefaultButtonStates (:415-448) is not listed: its Fluent setters swap a button's Style to AccentButtonStyle, a change the suite's value signature (object type) cannot see; crates/uno-element/tests/flyouts.rs asserts the state switch. NoBorder (:488) is the only DialogBorderStates state ChangeVisualState uses and the Fluent NoBorder state is empty, so DialogBorderStates is not listed. ScaleTransform is a Transform the open/close transition animates, not a UIElement part."
+}

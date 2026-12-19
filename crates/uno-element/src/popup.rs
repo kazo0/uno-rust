@@ -118,6 +118,9 @@ pub(crate) struct PopupState {
     /// `CPopup::OverlayInputPassThroughElement`: input over this element passes through the
     /// light-dismiss layer (`GetOverlayInputPassThroughElementNoRef`, Popup.cpp:3849-3880).
     overlay_input_pass_through_element: Option<Strong<DependencyObject>>,
+    /// `m_fIsContentDialog` (`Popup.IsContentDialog`, Popup.h:198): the popup hosts a
+    /// `ContentDialog` (set by `ContentDialog::PreparePopup`).
+    is_content_dialog: bool,
 }
 
 /// `Popup::MajorPlacementMode` (Popup_Partial.h:18-25).
@@ -211,6 +214,18 @@ pub(crate) fn associated_tool_tip(popup: &DependencyObject) -> Option<Strong<Dep
 /// popup opens. A flyout sets it from `m_shouldTakeFocus` (`UpdateStateToShowMode`).
 pub(crate) fn set_should_take_focus(popup: &DependencyObject, take: bool) {
     popup.class_data_mut::<PopupState, _>(|state| state.should_take_focus = take);
+}
+
+/// `Popup.IsContentDialog` (`put_IsContentDialog`, ContentDialog_Partial.cpp:982).
+pub(crate) fn set_is_content_dialog(popup: &DependencyObject, value: bool) {
+    popup.class_data_mut::<PopupState, _>(|state| state.is_content_dialog = value);
+}
+
+/// `CPopup::IsContentDialog` (Popup.h:198).
+pub(crate) fn is_content_dialog(popup: &DependencyObject) -> bool {
+    popup
+        .class_data::<PopupState, _>(|state| state.is_content_dialog)
+        .unwrap_or(false)
 }
 
 /// `CPopup::OverlayInputPassThroughElement` (`GetOverlayInputPassThroughElementNoRef`,
