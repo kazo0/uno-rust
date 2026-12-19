@@ -9,6 +9,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/Given_ScrollBar.cs
 
 mod support;
 
@@ -392,10 +393,11 @@ fn a_template_without_parts_degrades_without_panicking() {
     assert!(ScrollBar::element_vertical_template(&scroll_bar).is_none());
 }
 
+/// `When_Touch_Drags_Thumb_Without_OptIn_Then_Value_Is_Unchanged`: WinUI has the ScrollBar parts
+/// ignore touch (`put_IgnoreTouchInput(TRUE)`, :365-465), so a finger drag on the thumb does not
+/// move the ScrollBar.
 #[test]
-fn touch_presses_on_the_thumb_are_ignored() {
-    // `When_Touch_Drags_Thumb_Without_OptIn_Then_Value_Is_Unchanged` (WinUI behaviour): the
-    // parts ignore touch, so a finger drag on the thumb does not move the ScrollBar.
+fn when_touch_drags_thumb_without_opt_in_then_value_is_unchanged() {
     let (root, scroll_bar) = laid_out(false);
     send(&root, touch(InputKind::PointerDown, 12.0, 27.0, true));
     send(&root, touch(InputKind::PointerMove, 12.0, 77.0, true));
@@ -538,4 +540,149 @@ fn leaving_during_a_thumb_drag_keeps_the_expanded_state() {
     assert_eq!(current_state(&scroll_bar, "ConsciousStates").as_deref(), Some("Expanded"));
     send(&root, mouse(InputKind::PointerUp, 200.0, 60.0, false));
     assert!(RangeBase::value(&scroll_bar) > 0.0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// ScrollBarAutomationPeer and the ported Given_ScrollBar rows
+
+use uno_element::automation::uia_pattern_provider::{self as patterns, PATTERN_INVOKE, PATTERN_RANGE_VALUE};
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::scrolling::{RangeBaseAutomationPeer, RangeBaseValueChangedEventArgs};
+
+fn peer_of(element: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    FrameworkElementAutomationPeer::create_peer_for_element(element).expect("the control creates its peer")
+}
+
+#[test]
+fn scroll_bar_automation_peer_reports_scroll_bar_and_orientation() {
+    let (_root, scroll_bar) = laid_out(false);
+    let peer = peer_of(&scroll_bar);
+    assert!(RangeBaseAutomationPeer::is_range_base_peer(&peer), "ScrollBarAutomationPeer derives from RangeBaseAutomationPeer");
+    assert_eq!(AutomationPeer::get_class_name(&peer), Ok("ScrollBar".to_owned()));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(14), "AutomationControlType.ScrollBar");
+    assert_eq!(AutomationPeer::get_orientation(&peer), Ok(2), "AutomationOrientation.Vertical");
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Vertical".to_owned()), "UIA_SCROLLBAR_VERTICAL");
+    assert_eq!(AutomationPeer::is_content_element(&peer), Ok(false));
+    assert_eq!(AutomationPeer::is_control_element(&peer), Ok(true));
+    let point = AutomationPeer::get_clickable_point(&peer).expect("GetClickablePoint");
+    assert!(point.x.is_nan() && point.y.is_nan());
+    let range = AutomationPeer::get_pattern(&peer, PATTERN_RANGE_VALUE).expect("GetPattern").expect("RangeValue");
+    patterns::range_value::set_value(&range, 25.0).expect("SetValue");
+    assert_eq!(RangeBase::value(&scroll_bar), 25.0);
+
+    set(&scroll_bar, PROP_SCROLLBAR_ORIENTATION, Value::Enum(1));
+    assert_eq!(AutomationPeer::get_orientation(&peer), Ok(1), "AutomationOrientation.Horizontal");
+    assert_eq!(AutomationPeer::get_name(&peer), Ok("Horizontal".to_owned()));
+
+    // The parts get the UIA_SCROLLBAR_* names; the walk reaches the visible root's buttons only.
+    assert_eq!(
+        AutomationPeer::get_name(&peer_of(&template_part(&scroll_bar, "VerticalSmallIncrease"))),
+        Ok("Vertical Small Increase".to_owned())
+    );
+    let names: Vec<String> = AutomationPeer::get_children(&peer)
+        .expect("children")
+        .iter()
+        .map(|child| AutomationPeer::get_name(child).expect("name"))
+        .collect();
+    assert!(names.contains(&"Horizontal Large Increase".to_owned()), "{names:?}");
+    assert!(!names.iter().any(|name| name.starts_with("Vertical")), "the collapsed VerticalRoot is skipped: {names:?}");
+}
+
+thread_local! {
+    static VALUE_CHANGES: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_value_changed(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if let Some(change) = args.payload::<RangeBaseValueChangedEventArgs>() {
+        VALUE_CHANGES.with(|changes| changes.borrow_mut().push(change.new_value));
+    }
+}
+
+#[test]
+fn when_value_changed() {
+    let scroll_bar = ScrollBar::create();
+    set(&scroll_bar, PROP_RANGEBASE_MAXIMUM, Value::F64(30.0));
+    UIElement::add_handler(
+        &scroll_bar,
+        EventIndex(uno_meta::tables::EVENT_RANGEBASE_VALUECHANGED),
+        record_value_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    RangeBase::set_value(&scroll_bar, 22.0).expect("Value");
+    assert_eq!(VALUE_CHANGES.with(|changes| changes.take()), [22.0], "ValueChanged once with NewValue 22");
+}
+
+/// `When_Track_Shorter_Than_Panning_Thumb_MinSize_Then_Layout_Settles`: the mouse thumb fits but
+/// the panning thumb does not, so UpdateIndicatorLengths shows the mouse thumb and then hides
+/// every thumb again; an auto-sized bar must settle instead of resizing on every pass.
+#[test]
+fn when_track_shorter_than_panning_thumb_min_size_then_layout_settles() {
+    for horizontal in [false, true] {
+        let scroll_bar = ScrollBar::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLBAR), TemplateFactory::new(scroll_bar_template));
+        Control::set_template(&scroll_bar, Some(&template)).expect("Template");
+        set(&scroll_bar, PROP_SCROLLBAR_ORIENTATION, Value::Enum(i64::from(horizontal)));
+        set(&scroll_bar, PROP_SCROLLBAR_INDICATORMODE, Value::Enum(MOUSE_INDICATOR));
+        set(&scroll_bar, PROP_RANGEBASE_MAXIMUM, Value::F64(100.0));
+        set(&scroll_bar, PROP_SCROLLBAR_VIEWPORTSIZE, Value::F64(10.0));
+        let host = uno_element::StackPanel::create();
+        set(&host, uno_meta::tables::PROP_STACKPANEL_ORIENTATION, Value::Enum(i64::from(!horizontal)));
+        support::append_child(&host, &scroll_bar);
+        let root = support::TestRoot::new(SizeF { width: 300.0, height: 300.0 }, 1.0);
+        root.set_content(&host);
+        root.layout().expect("layout");
+
+        let (name, min_property) = if horizontal {
+            ("HorizontalPanningThumb", PROP_FRAMEWORKELEMENT_MINWIDTH)
+        } else {
+            ("VerticalPanningThumb", PROP_FRAMEWORKELEMENT_MINHEIGHT)
+        };
+        let panning_thumb = template_part(&scroll_bar, name);
+        set(&panning_thumb, min_property, Value::F64(10000.0));
+        UIElement::add_handler(&scroll_bar, EventIndex(uno_meta::tables::EVENT_FRAMEWORKELEMENT_SIZECHANGED), count_size_changed, std::ptr::null_mut(), None, false);
+        SIZE_CHANGES.with(|count| count.set(0));
+
+        RangeBase::set_value(&scroll_bar, 50.0).expect("Value");
+        root.layout().expect("layout");
+        let settled = SIZE_CHANGES.with(std::cell::Cell::get);
+        for _ in 0..5 {
+            root.layout().expect("layout");
+        }
+        assert_eq!(SIZE_CHANGES.with(std::cell::Cell::get), settled, "the ScrollBar settles (horizontal: {horizontal})");
+        let thumb = template_part(&scroll_bar, if horizontal { "HorizontalThumb" } else { "VerticalThumb" });
+        assert_eq!(thumb.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1), "every thumb is hidden");
+        assert_eq!(panning_thumb.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1), "every thumb is hidden");
+    }
+}
+
+thread_local! {
+    static SIZE_CHANGES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn count_size_changed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    SIZE_CHANGES.with(|count| count.set(count.get() + 1));
+}
+
+/// `When_Reloaded_Then_SmallIncrease_Raises_Scroll_Once`: after an unload and reload, one Invoke
+/// of the small-increase button moves the Value by one SmallChange and raises one Scroll.
+#[test]
+fn when_reloaded_then_small_increase_raises_scroll_once() {
+    let (root, scroll_bar) = laid_out(false);
+    set(&scroll_bar, PROP_RANGEBASE_SMALLCHANGE, Value::F64(1.0));
+    let host = uno_element::VisualTreeHelper::get_parent(&scroll_bar).expect("host");
+    root.content_root().set_root_visual(None).expect("unload");
+    root.pump();
+    root.set_content(&host);
+    root.layout().expect("reload");
+    root.pump();
+
+    let small_increase = template_part(&scroll_bar, "VerticalSmallIncrease");
+    let provider = AutomationPeer::get_pattern(&peer_of(&small_increase), PATTERN_INVOKE)
+        .expect("GetPattern")
+        .expect("Invoke");
+    patterns::invoke::invoke(&provider).expect("Invoke");
+    assert_eq!(RangeBase::value(&scroll_bar), 1.0, "one click moves the Value by one SmallChange");
+    assert_eq!(scroll_types(), [ScrollEventType::SmallIncrement], "one click raises exactly one Scroll");
 }

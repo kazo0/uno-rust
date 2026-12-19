@@ -5,6 +5,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollBar/ScrollBar.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Primitives.ScrollBar
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Primitives/Given_ScrollBar.cs
 //!
 //! - `OnApplyTemplate` (:106-478) detaches the previous parts' handlers, then resolves every
 //!   WinUI part through `GetTemplateChild`: `HorizontalRoot`/`VerticalRoot`, the
@@ -15,6 +16,10 @@
 //!   `TemplatePartMissing` in strict mode (T-07-23); nothing panics. The thumbs get
 //!   `DragStarted`/`DragDelta`/`DragCompleted` handlers, the buttons `Click` handlers, and every
 //!   part `IgnoreTouchInput`. The handlers find their ScrollBar as the part's templated parent.
+//!   A RepeatButton or Thumb part with no `AutomationProperties.Name` gets the en-US
+//!   `UIA_SCROLLBAR_*` resource ("Vertical Small Increase", ..., Microsoft.UI.Xaml.Common.rc:181-190).
+//! - `OnCreateAutomationPeer` (:661-680) returns a `ScrollBarAutomationPeer`
+//!   (`scroll_bar_automation_peer.rs`).
 //! - `OnThumbDragStarted`/`OnThumbDragDelta`/`OnThumbDragCompleted` (:1005-1103): the drag value
 //!   starts at `Value`, each delta adds `change / (track - repeat buttons - thumb) * (max - min)`,
 //!   and a clamped change of `Value` raises `Scroll(ThumbTrack)`; the end raises
@@ -63,6 +68,7 @@ use uno_props::events::{HandlerToken, raise_direct_event};
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, RoutedEventArgs, StructValue, Value};
 use uno_types::Thickness;
 
+use crate::automation::automation_properties;
 use crate::control::{CONTROL_VTABLE, Control, control_drain_class_data};
 use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::framework_element::FrameworkElement;
@@ -89,6 +95,7 @@ pub(crate) static SCROLL_BAR_VTABLE: ClassVTable = ClassVTable {
     for_each_child: CONTROL_VTABLE.for_each_child,
     drain_class_data: Some(control_drain_class_data),
     on_apply_template: Some(scroll_bar_on_apply_template),
+    on_create_automation_peer: Some(super::scroll_bar_automation_peer::on_create_automation_peer),
     overrides: Some(&SCROLL_BAR_OVERRIDES),
     ..ClassVTable::EMPTY
 };
@@ -312,6 +319,27 @@ fn scroll_bar_on_apply_template(scroll_bar: &Strong<DependencyObject>) {
         vertical_panning_root: template_part(scroll_bar, "VerticalPanningRoot", fe),
         vertical_panning_thumb: template_part(scroll_bar, "VerticalPanningThumb", fe),
     };
+
+    // The automation names (:211-322).
+    for (element, name) in [
+        (&parts.horizontal_large_increase, "Horizontal Large Increase"),
+        (&parts.horizontal_small_increase, "Horizontal Small Increase"),
+        (&parts.horizontal_large_decrease, "Horizontal Large Decrease"),
+        (&parts.horizontal_small_decrease, "Horizontal Small Decrease"),
+        (&parts.horizontal_thumb, "Horizontal Thumb"),
+        (&parts.vertical_large_increase, "Vertical Large Increase"),
+        (&parts.vertical_small_increase, "Vertical Small Increase"),
+        (&parts.vertical_large_decrease, "Vertical Large Decrease"),
+        (&parts.vertical_small_decrease, "Vertical Small Decrease"),
+        (&parts.vertical_thumb, "Vertical Thumb"),
+    ] {
+        if let Some(element) = element.as_ref().and_then(Weak::upgrade)
+            && automation_properties::get_name(&element).is_empty()
+        {
+            // A string attached property; the write cannot fail validation.
+            let _ = automation_properties::set_name(&element, name);
+        }
+    }
 
     // Attach the event handlers (:333-466); every part ignores touch input.
     let mut handlers = Vec::new();

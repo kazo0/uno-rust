@@ -12,6 +12,7 @@ pub mod range_base_automation_peer;
 pub mod repeat_button;
 pub mod repeat_button_automation_peer;
 pub mod scroll_bar;
+pub mod scroll_bar_automation_peer;
 pub mod thumb;
 pub mod thumb_automation_peer;
 
