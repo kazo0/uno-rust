@@ -67,6 +67,7 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_TEXTBLOCK),
     base: Some(&FRAMEWORK_ELEMENT_VTABLE),
     create: Some(create_text_block),
+    default_value: Some(text_block_default_value),
     on_property_changed: Some(text_block_property_changed),
     measure_override: Some(text_block_measure),
     arrange_override: Some(text_block_arrange),
@@ -74,6 +75,15 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
     hit_test_local: Some(text_block_hit_test_local),
     ..ClassVTable::EMPTY
 };
+
+/// `GetDefaultInheritedPropertyValue` (xcpcore.cpp:1490-1499): an unset `Foreground` falls back
+/// to the theme's `DefaultTextForegroundThemeBrush`.
+fn text_block_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    if property == PropertyIndex(PROP_TEXTBLOCK_FOREGROUND) {
+        return crate::framework_element::default_text_foreground(object);
+    }
+    None
+}
 
 /// `CTextBlock::HitTestLocalInternal` (TextBlock.cpp:2762-2774): the text block is hit inside
 /// its arranged box.

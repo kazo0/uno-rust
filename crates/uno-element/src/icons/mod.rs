@@ -8,7 +8,19 @@
 
 use uno_props::ClassVTable;
 
+pub mod font_icon;
+pub mod icon_element;
+
+pub use font_icon::FontIcon;
+pub use icon_element::IconElement;
+
+/// Every class vtable owned by the icons family, sorted by `TypeIndex` for binary search.
+static ICON_VTABLES: &[&ClassVTable] = &[
+    FontIcon::class_vtable(),    // 279 TYPE_FONTICON
+    IconElement::class_vtable(), // 305 TYPE_ICONELEMENT
+];
+
 /// Every class vtable owned by the icons family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    ICON_VTABLES
 }

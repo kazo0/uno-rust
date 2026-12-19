@@ -220,6 +220,7 @@ pub use group_style::GroupStyle;
 pub use hit_test::{hit_test_point, hit_test_rect, top_most_element_at};
 pub use image::Image;
 pub use image_brush::ImageBrush;
+pub use icons::{FontIcon, IconElement};
 pub use grid_definitions::{
     ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
 };
