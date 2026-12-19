@@ -1,0 +1,36 @@
+{
+  "blob": "0ecdfc0fd2bd6a3b1f95c912e9fa06ed0e3c887b",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/LinedFlowLayout/Given_LinedFlowLayout.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Constructed_Then_DefaultsMatchWinUI"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_HostedInItemsRepeater_Then_RealizesExpectedLineGeometry"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidateItemsInfo_Then_RequestsAndAppliesUpdatedSizingInfo"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsInfoRequested_Then_PublicSizingInfoControlsGeometry"
+    },
+    {
+      "disposition": "n/a:LayoutsTestHooks internal test hook is not ported (release-build scope; tracking/deviations/07-38-lined-flow-layout-test-hooks.md)",
+      "name": "When_LayoutsTestHooksSetForcedWrapMultiplier_Then_RoundTripsAndInvalidates"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_LockItemToLine_Then_HookReportsLockAndCollectionChangeUnlocksItems"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PropertiesSet_Then_RoundTrip"
+    }
+  ]
+}

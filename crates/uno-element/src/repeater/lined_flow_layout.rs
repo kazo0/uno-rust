@@ -6,10 +6,12 @@
 //!   winui@14364e6c src/controls/dev/Repeater/LinedFlowLayout.h
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Repeater/LinedFlowLayout/LinedFlowLayout.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.LinedFlowLayout
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/LinedFlowLayout/Given_LinedFlowLayout.cs
 //!
 //! `LinedFlowLayout.cpp` is ported into this one file across three plans along its algorithm
 //! seams. 07-36 ported the regular path; 07-37 the `ItemsInfoRequested` contract and the fast
-//! path it enables. Ported methods: `OnPropertyChanged`, `InitializeForContextCore`,
+//! path it enables; 07-38 the locked and frozen items. Ported methods:
+//! `OnPropertyChanged`, `InitializeForContextCore`,
 //! `UninitializeForContextCore`, `MeasureOverride`, `ArrangeOverride`, `OnItemsChangedCore`,
 //! `ArrangeConstrainedLines`, `ArrangeUnconstrainedLine`, `ClearItemAspectRatios`,
 //! `ComputeFrozenItemsAndLayout`, `ComputeFrozenItemsRange`, `ComputeItemsLayoutDrawback`,
@@ -23,7 +25,8 @@
 //! `GetAverageAspectRatio`, `GetAverageAspectRatioFromStorage`, `GetAverageItemsPerLine`,
 //! `GetDesiredAspectRatioFromItemsInfo`, `GetDesiredSizeForAvailableSize`,
 //! `GetFirstAndLastDisplayedLineIndexes`, `GetFirstFullyRealizedLineIndex`,
-//! `GetFirstItemIndexInLineIndex`, `GetItemDrawbackImprovement`, `GetItemsInfoRequestedRange`,
+//! `GetFirstItemIndexInLineIndex`, `GetFrozenLineIndexFromFrozenItemIndex`,
+//! `GetItemDrawbackImprovement`, `GetItemLineIndex`, `GetItemsInfoRequestedRange`,
 //! `GetItemWidthMultiplierThreshold`, `GetItemsLayout`, `GetItemsRangeArrangeWidth`,
 //! `GetLastItemIndexInLineIndex`, `GetLineCount`, `GetLineIndex`,
 //! `GetLineIndexFromAverageItemsPerLine`, `GetLinesDesiredWidth`, `GetMaxWidthFromItemsInfo`,
@@ -34,7 +37,7 @@
 //! `IsItemsLayoutContractionWorthy`, `IsItemsLayoutEqualizationWorthy`,
 //! `IsItemsLayoutExpansionWorthy`, `IsLockedItem`, `IsVirtualizingContext`,
 //! `ItemRangesHaveNewDesiredWidths`, `LineHasInternalLockedItem`, `LineHasLockedItem`,
-//! `LineItemsCountTotal`, `LockItemToLineInternal`, `MeasureConstrainedLinesFastPath`,
+//! `LineItemsCountTotal`, `LockItemToLine`, `LockItemToLineInternal`, `MeasureConstrainedLinesFastPath`,
 //! `MeasureConstrainedLinesRegularPath`, `MeasureConstrainedLines`, `MeasureItemRange`,
 //! `MeasureItemRangeRegularPath`, `MeasureUnconstrainedLine`, `RaiseItemsInfoRequested`,
 //! `RequestItemsInfo`, `RequestedRangeStartIndex`, `RequestedRangeLength`, `ResetItemsInfo`,
@@ -47,11 +50,12 @@
 //! The one-line `EnsureItemsInfo*` and `SetDesiredAspectRatioFromItemsInfo` are inlined at their
 //! callers (`UpdateItemsInfo`, `RequestItemsInfo`, `CopyItemsInfo`).
 //!
-//! 07-38 ports `LockItemToLine` (the public lock map is read here and stays empty), the
-//! `ItemsUnlocked` event raised by `UnlockItems`, and the upstream tests;
+//! 07-38 ports `LockItemToLine`, `GetFrozenLineIndexFromFrozenItemIndex`, the `ItemsUnlocked`
+//! event raised by `UnlockItems`, and the upstream tests;
 //! `CreateDefaultItemTransitionProvider` lands with its provider type in 07-39. The
 //! `LayoutsTestHooks` (`*Dbg`, including `IsFastPathSupportedDbg`) and `DBG` tracing are not
-//! ported: the fast path is attempted whenever an `ItemsInfoRequested` handler is attached.
+//! ported (`tracking/deviations/07-38-lined-flow-layout-test-hooks.md`): the fast path is
+//! attempted whenever an `ItemsInfoRequested` handler is attached.
 //!
 //! The fast-path arrays (`m_itemsInfo*ForFastPath`) live in a `RefCell` beside the state: the
 //! handler fills them through the event args while the measure pass has the state moved out,
@@ -78,7 +82,8 @@ use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherQueueTimer};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED, PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINWIDTH,
+    EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED, EVENT_LINEDFLOWLAYOUT_ITEMSUNLOCKED,
+    PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_LINEDFLOWLAYOUT_ACTUALLINEHEIGHT, PROP_LINEDFLOWLAYOUT_ITEMSJUSTIFICATION,
     PROP_LINEDFLOWLAYOUT_ITEMSSTRETCH, PROP_LINEDFLOWLAYOUT_LINEHEIGHT,
     PROP_LINEDFLOWLAYOUT_LINESPACING, PROP_LINEDFLOWLAYOUT_MINITEMSPACING,
@@ -187,7 +192,7 @@ struct ItemsLayout {
 struct State {
     element_manager: ElementManager,
     aspect_ratios: Option<LinedFlowLayoutItemAspectRatios>,
-    /// `m_lockedItemIndexes`: item index -> line index (filled by `LockItemToLine`, 07-38).
+    /// `m_lockedItemIndexes`: item index -> line index (filled by `LockItemToLine`).
     locked_item_indexes: BTreeMap<i32, i32>,
     anchor_index: i32,
     anchor_index_retention_countdown: i32,
@@ -661,12 +666,97 @@ impl Engine<'_> {
         }
     }
 
-    /// `UnlockItems` (LinedFlowLayout.cpp:7508-7518); `ItemsUnlocked` is raised from 07-38.
+    /// `UnlockItems` (LinedFlowLayout.cpp:7505-7517): clears the locks and raises
+    /// `ItemsUnlocked` (with no args, as WinUI's `m_itemsUnlockedEventSource(*this, nullptr)`).
     fn unlock_items(&mut self) {
         if !self.s.locked_item_indexes.is_empty() || self.s.is_first_or_last_item_locked {
             self.s.locked_item_indexes.clear();
             self.s.is_first_or_last_item_locked = false;
+            let mut args = RoutedEventArgs::new();
+            raise_direct_event(self.layout, EventIndex(EVENT_LINEDFLOWLAYOUT_ITEMSUNLOCKED), &mut args);
         }
+    }
+
+    /// `LockItemToLine` (LinedFlowLayout.cpp:56-183): locks `item_index` onto its current line
+    /// (frozen item line, sized line, fast-path line or the average-items-per-line estimate) and
+    /// returns that line index. -1 before the first measure pass (`AverageItemsPerLine` is still
+    /// 0). Out-of-range indices are `hresult_out_of_bounds` in WinUI, an error here (T-07-50).
+    fn lock_item_to_line(&mut self, item_index: i32) -> Result<i32, LinedFlowLayoutError> {
+        if item_index < 0 || item_index >= self.s.item_count {
+            return Err(LinedFlowLayoutError::OutOfRange);
+        }
+        if self.s.average_items_per_line.1 == 0.0 {
+            // Called before the first measure pass or when ActualLineHeight <= 0: the caller
+            // must try again after a measure pass has established an average items per line.
+            return Ok(-1);
+        }
+
+        let uses_fast_path_layout = self.uses_fast_path_layout();
+        let mut locked_line_index = -1;
+
+        if item_index == 0 {
+            // The first item is implicitly on the first line; the flag makes UnlockItems raise.
+            self.s.is_first_or_last_item_locked = true;
+            locked_line_index = 0;
+        } else if item_index == self.s.item_count - 1 {
+            self.s.is_first_or_last_item_locked = true;
+            locked_line_index = if uses_fast_path_layout {
+                self.get_line_index_fast_path(item_index)
+            } else {
+                get_line_index_from_average_items_per_line(item_index, self.s.average_items_per_line.1)
+            };
+        }
+
+        if let Some(&line_index) = self.s.locked_item_indexes.get(&item_index) {
+            return Ok(line_index);
+        }
+
+        if locked_line_index == -1 {
+            if uses_fast_path_layout {
+                locked_line_index = self.get_line_index_fast_path(item_index);
+            } else if self.s.first_frozen_item_index != -1
+                && self.s.last_frozen_item_index != -1
+                && item_index >= self.s.first_frozen_item_index
+                && item_index <= self.s.last_frozen_item_index
+            {
+                locked_line_index = self.get_frozen_line_index_from_frozen_item_index(item_index);
+            } else {
+                locked_line_index =
+                    get_line_index_from_average_items_per_line(item_index, self.s.average_items_per_line.1);
+            }
+        }
+        if locked_line_index < 0 {
+            // WinUI MUX_ASSERTs lockedLineIndex >= 0; fall back to the estimate instead of failing.
+            locked_line_index = get_line_index_from_average_items_per_line(item_index, self.s.average_items_per_line.1);
+        }
+
+        if !self.s.locked_item_indexes.is_empty() {
+            // Any unlocked item squeezed between two locked items on that line is declared locked.
+            let same_line_locked_item = self
+                .s
+                .locked_item_indexes
+                .iter()
+                .find(|(_, line_index)| **line_index == locked_line_index)
+                .map(|(&item, _)| item);
+            if let Some(locked_item_index) = same_line_locked_item {
+                if locked_item_index < item_index {
+                    for locked_item_index_tmp in locked_item_index + 1..item_index {
+                        self.s.locked_item_indexes.entry(locked_item_index_tmp).or_insert(locked_line_index);
+                    }
+                } else {
+                    for locked_item_index_tmp in (item_index + 1..locked_item_index).rev() {
+                        self.s.locked_item_indexes.entry(locked_item_index_tmp).or_insert(locked_line_index);
+                    }
+                }
+            }
+        }
+
+        // Finally lock the provided item itself, unless it is the first or last item.
+        if item_index != 0 && item_index != self.s.item_count - 1 {
+            self.s.locked_item_indexes.insert(item_index, locked_line_index);
+        }
+
+        Ok(locked_line_index)
     }
 
     /// `ClearItemAspectRatios`.
@@ -2001,6 +2091,61 @@ impl Engine<'_> {
         } else {
             get_line_index_from_average_items_per_line(item_index, s.average_items_per_line.1)
         }
+    }
+
+    /// `GetFrozenLineIndexFromFrozenItemIndex` (LinedFlowLayout.cpp:3829-3860): the line of a
+    /// frozen item, walking the sized line counts from the first frozen line. -1 when the item
+    /// is outside the frozen range (WinUI MUX_ASSERTs the preconditions).
+    fn get_frozen_line_index_from_frozen_item_index(&self, frozen_item_index: i32) -> i32 {
+        let s = &*self.s;
+        if s.first_sized_line_index == -1
+            || s.last_sized_line_index == -1
+            || s.first_frozen_line_index == -1
+            || s.last_frozen_line_index == -1
+            || s.first_frozen_item_index == -1
+            || frozen_item_index < s.first_frozen_item_index
+            || frozen_item_index > s.last_frozen_item_index
+        {
+            return -1;
+        }
+        let mut frozen_item_vector_index = frozen_item_index - s.first_frozen_item_index;
+        let first_line_vector_index = s.first_frozen_line_index - s.first_sized_line_index;
+        let last_line_vector_index = s.last_frozen_line_index - s.first_sized_line_index;
+        for frozen_line_vector_index in first_line_vector_index..=last_line_vector_index {
+            if frozen_line_vector_index < 0 {
+                continue;
+            }
+            let Some(&line_items_count) = s.line_item_counts.get(frozen_line_vector_index as usize) else {
+                break;
+            };
+            if frozen_item_vector_index < line_items_count {
+                return frozen_line_vector_index + s.first_sized_line_index;
+            }
+            frozen_item_vector_index -= line_items_count;
+        }
+        -1
+    }
+
+    /// `GetItemLineIndex` (LinedFlowLayout.cpp:3900-3920): the line a realised element sits
+    /// on, or -1 when it is not among the sized items.
+    #[allow(dead_code)] // no caller in WinUI's LinedFlowLayout.cpp either; kept so every release-build method is ported
+    fn get_item_line_index(&mut self, element: &DependencyObject) -> i32 {
+        let sized_line_vector_count = self.s.line_item_counts.len() as i32;
+        let mut sized_item_index = self.s.first_sized_item_index;
+        for sized_line_vector_index in 0..sized_line_vector_count {
+            let line_items_count = self.s.line_item_counts[sized_line_vector_index as usize];
+            for _ in 0..line_items_count {
+                if self.realized(sized_item_index)
+                    && self
+                        .realized_element(sized_item_index)
+                        .is_some_and(|realized| std::ptr::eq(&*realized, element))
+                {
+                    return sized_line_vector_index + self.s.first_sized_line_index;
+                }
+                sized_item_index += 1;
+            }
+        }
+        -1
     }
 
     /// `GetFirstAndLastDisplayedLineIndexes` (LinedFlowLayout.cpp:3659-3774) with no padding:
@@ -4263,6 +4408,13 @@ fn snap_to_power(value: f64, value_power: f64) -> f64 {
 }
 
 
+/// The `hresult_error` cases of `LinedFlowLayout`'s public API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinedFlowLayoutError {
+    /// An item index outside `[0, ItemCount)` (`hresult_out_of_bounds`, T-07-50).
+    OutOfRange,
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.LinedFlowLayout`.
 pub struct LinedFlowLayout;
 
@@ -4394,6 +4546,32 @@ impl LinedFlowLayout {
     /// and forces a complete re-layout, so `ItemsInfoRequested` is raised again.
     pub fn invalidate_items_info(layout: &DependencyObject) {
         invalidate_layout(layout, true, true, true);
+    }
+
+    /// `LockItemToLine(itemIndex)` (LinedFlowLayout.cpp:56-183): locks the item onto the line it
+    /// currently occupies and returns that line index. Returns -1 when called before the first
+    /// measure pass has established an average items per line, and
+    /// [`LinedFlowLayoutError::OutOfRange`] for an index outside the collection. Locks last
+    /// until the collection or the average items per line changes (`ItemsUnlocked`).
+    pub fn lock_item_to_line(layout: &DependencyObject, item_index: i32) -> Result<i32, LinedFlowLayoutError> {
+        with_engine(layout, Err(LinedFlowLayoutError::OutOfRange), |e| e.lock_item_to_line(item_index))
+    }
+
+    /// Subscribes to `ItemsUnlocked` (`EVENT_LINEDFLOWLAYOUT_ITEMSUNLOCKED`): raised with a null
+    /// args object when previously locked items are cleared because the source collection or the
+    /// average items per line changed.
+    pub fn add_items_unlocked(
+        layout: &Strong<DependencyObject>,
+        handler: RoutedEventHandlerFn,
+        ctx: *mut c_void,
+        release: Option<ReleaseFn>,
+    ) -> HandlerToken {
+        add_handler_record(layout, EventIndex(EVENT_LINEDFLOWLAYOUT_ITEMSUNLOCKED), handler, ctx, release, false)
+    }
+
+    /// Unsubscribes an `ItemsUnlocked` handler; whether one was removed.
+    pub fn remove_items_unlocked(layout: &DependencyObject, token: HandlerToken) -> bool {
+        remove_handler_record(layout, token).is_some()
     }
 
     /// `RequestedRangeStartIndex` (LinedFlowLayout.cpp:7114-7117): the first item the items
