@@ -1,0 +1,164 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBox.cs",
+  "blob": "f995f947875b2001de14eb7b5726ee37deeb6f05",
+  "tests": [
+    {
+      "name": "When_BeforeTextChanging",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_BorderThickness_Zero",
+      "disposition": "n/a:not ported in 08-04 (outside the shared TextEditModel scope)"
+    },
+    {
+      "name": "When_Calling_Select_With_In_Range_Values",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Calling_Select_With_Negative_Values",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Calling_Select_With_Out_Of_Range_Length",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Calling_Select_With_Out_Of_Range_Start",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Changes_In_TextChanged",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Clicked_In_Popup",
+      "disposition": "n/a:pointer focus placement (click outside ContentElement / inside a popup) is not ported"
+    },
+    {
+      "name": "When_Clicking_Outside_ContentElement_Should_Focus",
+      "disposition": "n/a:pointer focus placement (click outside ContentElement / inside a popup) is not ported"
+    },
+    {
+      "name": "When_Focus_Changes_SelectionStart_Preserved",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Focus_Immediately",
+      "disposition": "n/a:focus timing race scenario is not ported"
+    },
+    {
+      "name": "When_Focus_Moves_Away_Before_GotFocus_Then_Not_Brought_Into_View",
+      "disposition": "n/a:not ported in 08-04 (outside the shared TextEditModel scope)"
+    },
+    {
+      "name": "When_GotFocus_BringIntoView",
+      "disposition": "n/a:BringIntoView on focus is not ported"
+    },
+    {
+      "name": "When_Implicit_Style_Preserves_Default_Template",
+      "disposition": "n/a:custom/implicit XAML styles and wrapping templates need the XAML loader"
+    },
+    {
+      "name": "When_IsEnabled_Set",
+      "disposition": "n/a:MaterialOutlinedTextBoxStyle and disabled foreground rendering are not in the Fluent corpus"
+    },
+    {
+      "name": "When_IsEnabled_With_Text_Changes",
+      "disposition": "n/a:MaterialOutlinedTextBoxStyle and disabled foreground rendering are not in the Fluent corpus"
+    },
+    {
+      "name": "When_Paste",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_ReadOnly_Toggled_Repeatedly",
+      "disposition": "n/a:toggling IsReadOnly while focused is not ported"
+    },
+    {
+      "name": "When_ReadOnly_Update_Text",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SelectedText_AllTextToEmpty",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SelectedText_EndOfText",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SelectedText_MiddleOfText",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SelectedText_StartZero",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_SelectionStart_Set",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_Size_Zero_Default",
+      "disposition": "n/a:template layout size assertions are covered by the template contract"
+    },
+    {
+      "name": "When_Size_Zero_Fluent_ComboBoxTextBoxStyle",
+      "disposition": "n/a:custom/implicit XAML styles and wrapping templates need the XAML loader"
+    },
+    {
+      "name": "When_Size_Zero_Fluent_Default",
+      "disposition": "n/a:template layout size assertions are covered by the template contract"
+    },
+    {
+      "name": "When_SpellCheck_Squiggle_Is_Below_Descenders",
+      "disposition": "n/a:spell-check squiggles are not ported"
+    },
+    {
+      "name": "When_SpellCheck_Squiggle_Scrolled_Out_Of_View",
+      "disposition": "n/a:spell-check squiggles are not ported"
+    },
+    {
+      "name": "When_TB_Fluent_And_Theme_Changed",
+      "disposition": "n/a:theme-change brush re-resolution is covered by the template contract and Given_ElementTheme rows"
+    },
+    {
+      "name": "When_Template_Recycled",
+      "disposition": "n/a:IFrameworkTemplatePoolAware template recycling is not ported"
+    },
+    {
+      "name": "When_TextBox_Focused_And_Enter_Pressed_Then_KeyDown_Fires",
+      "disposition": "n/a:explicit KeyDown event firing order is covered by when_shift and when_readonly; not ported separately"
+    },
+    {
+      "name": "When_TextBox_Focused_And_Key_Pressed_Then_KeyDown_Fires",
+      "disposition": "n/a:explicit KeyDown event firing order is covered by when_shift and when_readonly; not ported separately"
+    },
+    {
+      "name": "When_TextBox_Wrap_Custom_Style",
+      "disposition": "n/a:custom/implicit XAML styles and wrapping templates need the XAML loader"
+    },
+    {
+      "name": "When_TextBox_Wrap_Fluent",
+      "disposition": "n/a:custom/implicit XAML styles and wrapping templates need the XAML loader"
+    },
+    {
+      "name": "When_Text_Set_On_Initial_Load",
+      "disposition": "ported"
+    },
+    {
+      "name": "When_TwoWay_Text_Binding",
+      "disposition": "n/a:data binding and x:Bind scenarios (XAML compiler is Phase 9)"
+    },
+    {
+      "name": "When_VerticalContentAlignment_Is_Changed",
+      "disposition": "n/a:template layout size assertions are covered by the template contract"
+    },
+    {
+      "name": "When_XBind_TwoWay_PropertyChanged_ViewModel_Nulled",
+      "disposition": "n/a:data binding and x:Bind scenarios (XAML compiler is Phase 9)"
+    }
+  ]
+}

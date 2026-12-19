@@ -26,6 +26,7 @@ uno-styling.workspace = true
 uno-anim.workspace = true
 uno-binding.workspace = true
 uno-host.workspace = true
+uno-appmodel.workspace = true
 
 [dev-dependencies]
 uno-gfx-skia.workspace = true

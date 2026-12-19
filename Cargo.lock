@@ -2099,6 +2099,7 @@ dependencies = [
  "serde",
  "serde_json",
  "uno-anim",
+ "uno-appmodel",
  "uno-base",
  "uno-binding",
  "uno-composition",
