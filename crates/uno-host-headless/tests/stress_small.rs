@@ -21,8 +21,9 @@ fn check(layout: StressLayout, cache: f64, per_line: usize) {
     host.set_content(page.root.clone()).expect("content");
     host.run_until_idle().expect("idle");
 
-    // The viewport plus the cache buffer in lines, plus the two lines touching its edges.
-    let lines = (VIEWPORT * (1.0 + cache) / ITEM_HEIGHT).ceil() as usize + 2;
+    // The viewport plus the cache buffer in lines, plus the two lines touching its edges and
+    // the line of the element the repeater keeps realized as its scroll anchor.
+    let lines = (VIEWPORT * (1.0 + cache) / ITEM_HEIGHT).ceil() as usize + 3;
     let bound = lines * per_line;
     let initial = page.realized_containers().len();
     assert!(initial > 0 && initial <= bound, "{}: {initial} realized at rest (bound {bound})", layout.name());
@@ -65,4 +66,22 @@ fn check(layout: StressLayout, cache: f64, per_line: usize) {
 #[test]
 fn items_stack_panel_page_realizes_the_window_and_recycles() {
     check(StressLayout::ItemsStackPanel, 4.0, 1);
+}
+
+/// ItemsRepeater + StackLayout: default `VerticalCacheLength` 2 (one viewport per side).
+#[test]
+fn repeater_stack_page_realizes_the_window_and_recycles() {
+    check(StressLayout::RepeaterStack, 2.0, 1);
+}
+
+/// ItemsRepeater + UniformGridLayout: four 90 px tiles per 400 px line.
+#[test]
+fn repeater_uniform_grid_page_realizes_the_window_and_recycles() {
+    check(StressLayout::RepeaterUniformGrid, 2.0, 4);
+}
+
+/// ItemsRepeater + FlowLayout: four 90 px tiles per 400 px line.
+#[test]
+fn repeater_flow_page_realizes_the_window_and_recycles() {
+    check(StressLayout::RepeaterFlow, 2.0, 4);
 }

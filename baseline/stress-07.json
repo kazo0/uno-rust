@@ -1,0 +1,43 @@
+{
+  "commit": "2b0ed95b9d5ff02992537ba7961a7504dad99c43",
+  "profile": "release",
+  "os": "Microsoft Windows 11 Enterprise 10.0.26300",
+  "cpu": "AMD EPYC 4244P 6-Core Processor",
+  "items": 100000,
+  "frames": 120,
+  "viewport_dip": 400,
+  "layouts": {
+    "items-stack-panel": {
+      "frame_p50_median_ms": 84.683,
+      "frame_p95_median_ms": 86.491,
+      "frame_max_ms": 96.627,
+      "peak_alloc_bytes": 59620294,
+      "live_containers": 69,
+      "live_objects": 727
+    },
+    "repeater-stack": {
+      "frame_p50_median_ms": 23.536,
+      "frame_p95_median_ms": 24.861,
+      "frame_max_ms": 32.984,
+      "peak_alloc_bytes": 57140078,
+      "live_containers": 43,
+      "live_objects": 377
+    },
+    "repeater-uniform-grid": {
+      "frame_p50_median_ms": 94.520,
+      "frame_p95_median_ms": 97.552,
+      "frame_max_ms": 106.097,
+      "peak_alloc_bytes": 67850570,
+      "live_containers": 167,
+      "live_objects": 1369
+    },
+    "repeater-flow": {
+      "frame_p50_median_ms": 92.276,
+      "frame_p95_median_ms": 95.267,
+      "frame_max_ms": 101.123,
+      "peak_alloc_bytes": 67778530,
+      "live_containers": 166,
+      "live_objects": 1361
+    }
+  }
+}

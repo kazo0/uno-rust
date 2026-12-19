@@ -87,7 +87,14 @@ pub struct StressPage {
 impl StressPage {
     /// Every container the host holds, realized or waiting for reuse.
     pub fn live_containers(&self) -> u32 {
-        Panel::children(&self.items_host).map_or(0, |children| UIElementCollection::size(&children))
+        self.children().map_or(0, |children| UIElementCollection::size(&children))
+    }
+
+    fn children(&self) -> Option<Strong<DependencyObject>> {
+        match self.layout {
+            StressLayout::ItemsStackPanel => Panel::children(&self.items_host),
+            _ => ItemsRepeater::children(&self.items_host),
+        }
     }
 
     /// The containers currently showing an item.
@@ -101,7 +108,7 @@ impl StressPage {
                     .collect()
             }
             _ => {
-                let Some(children) = Panel::children(&self.items_host) else {
+                let Some(children) = self.children() else {
                     return Vec::new();
                 };
                 (0..UIElementCollection::size(&children))
