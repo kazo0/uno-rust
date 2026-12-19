@@ -9,14 +9,21 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
-use uno_base::Strong;
-use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::TYPE_ITEMSCONTROL;
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    PROP_CONTROL_TEMPLATE, PROP_FRAMEWORKELEMENT_STYLE, TYPE_ITEMSCONTROL,
+    TYPE_VIRTUALIZINGPANEL,
+};
 use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
+use uno_styling::{Setter, SetterBaseCollection, Style};
+use uno_types::SizeF;
 
 use uno_element::{
-    ContentPresenter, GeneratorDirection, GeneratorPosition, ItemCollection,
-    ItemContainerGenerator, ItemsChangedEventArgs, ItemsControl, ItemsControlOverrides,
+    ContentPresenter, Control, ControlTemplate, GeneratorDirection, GeneratorPosition,
+    ItemCollection, ItemContainerGenerator, ItemsChangedEventArgs, ItemsControl,
+    ItemsControlOverrides, ItemsPanelTemplate, ItemsPresenter, Panel, StackPanel, TemplateContext,
+    TemplateFactory, UIElement, UIElementCollection, VirtualizingPanel, VirtualizingPanelOverrides,
 };
 
 fn text(value: &str) -> Value {
@@ -638,4 +645,298 @@ fn reentrant_item_add_from_prepare_is_queued() {
                 && change.position == GeneratorPosition::new(0, 1)),
         "ItemsChanged(ItemInserted) was raised for the queued change"
     );
+}
+
+
+// --- VirtualizingPanel (Task 3) --------------------------------------------------------
+
+const VISIBLE_ITEMS: usize = 3;
+
+thread_local! {
+    static PANEL_CLEAR_CALLS: Cell<u32> = const { Cell::new(0) };
+    static PANEL_CHANGES: RefCell<Vec<CollectionChange>> = const { RefCell::new(Vec::new()) };
+    static PANEL_BRING_INDEX: Cell<i32> = const { Cell::new(-1) };
+}
+
+fn panel_children(panel: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    let Some(children) = Panel::children(panel) else {
+        return Vec::new();
+    };
+    (0..UIElementCollection::size(&children))
+        .filter_map(|index| match UIElementCollection::get_at(&children, index) {
+            Ok(Value::Object(child)) => Some(child),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A test `VirtualizingPanel` subclass: realizes the first `VISIBLE_ITEMS` items through the
+/// generator, like a real virtualizing panel realizes the visible window.
+fn realize_visible(panel: &DependencyObject) {
+    let Some(panel) = Weak::from_ref(panel).upgrade() else {
+        return;
+    };
+    let Some(owner) = ItemsControl::get_items_owner(&panel) else {
+        return;
+    };
+    let total = ItemCollection::size(&ItemsControl::items(&owner)) as usize;
+    let wanted = total.min(VISIBLE_ITEMS);
+    let existing = panel_children(&panel).len();
+    if existing >= wanted {
+        return;
+    }
+    let Some(generator) = VirtualizingPanel::item_container_generator(&panel) else {
+        return;
+    };
+    let position = ItemContainerGenerator::generator_position_from_index(&generator, existing as i32)
+        .unwrap_or_else(|| GeneratorPosition::new(-1, 0));
+    assert!(ItemContainerGenerator::start_at(
+        &generator,
+        position,
+        GeneratorDirection::Forward,
+        false
+    ));
+    for _ in existing..wanted {
+        let Some((container, _newly_realized)) = ItemContainerGenerator::generate_next(&generator)
+        else {
+            break;
+        };
+        VirtualizingPanel::add_internal_child(&panel, container.clone());
+        ItemContainerGenerator::prepare_item_container(&generator, &container);
+    }
+    ItemContainerGenerator::stop(&generator);
+}
+
+fn test_panel_measure(panel: &DependencyObject, available: SizeF) -> SizeF {
+    realize_visible(panel);
+    available
+}
+
+fn test_panel_on_items_changed(panel: &Strong<DependencyObject>, args: &ItemsChangedEventArgs) {
+    PANEL_CHANGES.with(|changes| changes.borrow_mut().push(args.action));
+    realize_visible(panel);
+}
+
+fn test_panel_on_clear_children(_panel: &Strong<DependencyObject>) {
+    PANEL_CLEAR_CALLS.with(|calls| calls.set(calls.get() + 1));
+}
+
+fn test_panel_bring_index_into_view(_panel: &Strong<DependencyObject>, index: i32) {
+    PANEL_BRING_INDEX.with(|recorded| recorded.set(index));
+}
+
+static TEST_PANEL_OVERRIDES: VirtualizingPanelOverrides = VirtualizingPanelOverrides {
+    on_items_changed: Some(test_panel_on_items_changed),
+    on_clear_children: Some(test_panel_on_clear_children),
+    bring_index_into_view: Some(test_panel_bring_index_into_view),
+};
+
+static TEST_PANEL_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_VIRTUALIZINGPANEL),
+    base: Some(VirtualizingPanel::class_vtable()),
+    overrides: Some(&TEST_PANEL_OVERRIDES),
+    measure_override: Some(test_panel_measure),
+    ..ClassVTable::EMPTY
+};
+
+/// `new ControlTemplate(null, (_, _) => itemsPresenter)` / `new ItemsPanelTemplate(null,
+/// (_, _) => panel)`: the recipe returns the prepared element in its context.
+fn the_prepared(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    cx.ctx()
+        .and_then(|ctx| ctx.downcast_ref::<Strong<DependencyObject>>())
+        .cloned()
+        .expect("the prepared element")
+}
+
+/// An `ItemsControl` whose `ItemsPanel` is the test `VirtualizingPanel` and whose template hosts
+/// an `ItemsPresenter`, with `item_count` items and the template applied.
+fn virtualizing_control(item_count: usize) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    PANEL_CLEAR_CALLS.with(|calls| calls.set(0));
+    PANEL_CHANGES.with(|changes| changes.borrow_mut().clear());
+    let panel =
+        VirtualizingPanel::create_derived(TypeIndex(TYPE_VIRTUALIZINGPANEL), &TEST_PANEL_VTABLE);
+    let items_presenter = ItemsPresenter::create();
+    let style = Style::create_for_target(TypeIndex(TYPE_ITEMSCONTROL));
+    let template = ControlTemplate::create(TemplateFactory::with_context(
+        the_prepared,
+        Rc::new(items_presenter),
+    ));
+    let setter = Setter::create_with(PropertyIndex(PROP_CONTROL_TEMPLATE), Value::Object(template));
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    let control = ItemsControl::create();
+    ItemsControl::set_items_panel(
+        &control,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::with_context(
+            the_prepared,
+            Rc::new(panel.clone()),
+        ))),
+    )
+    .expect("ItemsPanel");
+    for index in 0..item_count {
+        ItemCollection::append(&ItemsControl::items(&control), text(&format!("item {index}")));
+    }
+    control
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+        .expect("Style");
+    Control::apply_template(&control).expect("ApplyTemplate");
+    UIElement::measure(&control, SizeF { width: 300.0, height: 300.0 });
+    (control, panel)
+}
+
+/// A test-defined `VirtualizingPanel` subclass realizes the first N items through the
+/// generator, and `ItemsControl` routes the mapping calls to that generator.
+#[test]
+fn virtualizing_panel_realises_first_n_items_through_generator() {
+    let (control, panel) = virtualizing_control(5);
+    assert!(
+        ItemsControl::items_panel_root(&control).is_some_and(|root| root.ptr_eq(&panel)),
+        "the virtualizing panel is the items host"
+    );
+    let children = panel_children(&panel);
+    assert_eq!(children.len(), VISIBLE_ITEMS, "only the visible window is realized");
+    assert_eq!(content_of(&children[0]), text("item 0"));
+    assert_eq!(content_of(&children[1]), text("item 1"));
+    assert_eq!(content_of(&children[2]), text("item 2"));
+    assert_eq!(
+        ItemsControl::container_from_index(&control, 0).map(|c| c.ptr_eq(&children[0])),
+        Some(true),
+        "ContainerFromIndex delegates to the generator"
+    );
+    assert!(
+        ItemsControl::container_from_index(&control, 3).is_none(),
+        "item 3 is not realized"
+    );
+    assert_eq!(
+        ItemsControl::index_from_container(&control, &children[1]),
+        1
+    );
+    assert_eq!(
+        ItemsControl::item_from_container(&control, &children[0]),
+        text("item 0")
+    );
+    let generator = ItemsControl::item_container_generator(&control);
+    assert_eq!(
+        ItemContainerGenerator::generator_position_from_index(&generator, 3),
+        Some(GeneratorPosition::new(2, 1)),
+        "items 3..5 are one unrealized run after the three realized containers"
+    );
+}
+
+/// Item changes route through the generator to the panel: an insert realizes the newly visible
+/// item, and a Reset clears the children, calls `RemoveAll` and `OnClearChildren`.
+#[test]
+fn virtualizing_panel_item_changes_route_through_generator() {
+    let (control, panel) = virtualizing_control(2);
+    assert_eq!(panel_children(&panel).len(), 2);
+    PANEL_CHANGES.with(|changes| changes.borrow_mut().clear());
+
+    ItemCollection::append(&ItemsControl::items(&control), text("item 2"));
+    assert_eq!(
+        PANEL_CHANGES.with(|changes| changes.borrow().clone()),
+        vec![CollectionChange::ItemInserted],
+        "the panel's OnItemsChanged override receives the generator's change"
+    );
+    let children = panel_children(&panel);
+    assert_eq!(children.len(), 3, "the panel realized the appended item");
+    assert_eq!(content_of(&children[2]), text("item 2"));
+
+    ItemCollection::clear(&ItemsControl::items(&control));
+    assert_eq!(
+        PANEL_CLEAR_CALLS.with(Cell::get),
+        1,
+        "Reset calls OnClearChildren when the panel had children"
+    );
+    assert!(
+        panel_children(&panel).is_empty(),
+        "Reset clears the panel's children"
+    );
+    assert!(
+        PANEL_CHANGES.with(|changes| changes.borrow().contains(&CollectionChange::Reset)),
+        "Reset reaches OnItemsChanged after the clear"
+    );
+    assert!(
+        ItemContainerGenerator::container_from_index(
+            &ItemsControl::item_container_generator(&control),
+            0
+        )
+        .is_none(),
+        "the generator map was cleared"
+    );
+}
+
+/// The non-virtualizing items host keeps the eager Phase 4 sync: every item gets a container
+/// and no generator is created.
+#[test]
+fn non_virtualizing_items_control_keeps_eager_phase4_sync() {
+    let panel = StackPanel::create();
+    let items_presenter = ItemsPresenter::create();
+    let style = Style::create_for_target(TypeIndex(TYPE_ITEMSCONTROL));
+    let template = ControlTemplate::create(TemplateFactory::with_context(
+        the_prepared,
+        Rc::new(items_presenter),
+    ));
+    let setter = Setter::create_with(PropertyIndex(PROP_CONTROL_TEMPLATE), Value::Object(template));
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    let control = ItemsControl::create();
+    ItemsControl::set_items_panel(
+        &control,
+        Some(&ItemsPanelTemplate::create(TemplateFactory::with_context(
+            the_prepared,
+            Rc::new(panel.clone()),
+        ))),
+    )
+    .expect("ItemsPanel");
+    for index in 0..3 {
+        ItemCollection::append(&ItemsControl::items(&control), text(&format!("item {index}")));
+    }
+    control
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+        .expect("Style");
+    Control::apply_template(&control).expect("ApplyTemplate");
+    UIElement::measure(&control, SizeF { width: 300.0, height: 300.0 });
+
+    let children = panel_children(&panel);
+    assert_eq!(children.len(), 3, "the Phase 4 path still creates every container");
+    assert_eq!(content_of(&children[2]), text("item 2"));
+    assert!(
+        ItemsControl::container_from_index(&control, 2).is_some(),
+        "ContainerFromIndex works through the Phase 4 entries"
+    );
+}
+
+/// `AddInternalChild` / `InsertInternalChild` / `RemoveInternalChildRange` and the overridable
+/// dispatch helpers (`VirtualizingPanel_Partial.cpp:159-230`); a panel with no owner has no
+/// generator.
+#[test]
+fn virtualizing_panel_internal_children_and_overrides() {
+    PANEL_BRING_INDEX.with(|index| index.set(-1));
+    PANEL_CLEAR_CALLS.with(|calls| calls.set(0));
+    let panel =
+        VirtualizingPanel::create_derived(TypeIndex(TYPE_VIRTUALIZINGPANEL), &TEST_PANEL_VTABLE);
+    assert!(
+        VirtualizingPanel::item_container_generator(&panel).is_none(),
+        "a panel without an ItemsControl owner has no generator"
+    );
+
+    let first = ContentPresenter::create();
+    let second = ContentPresenter::create();
+    let third = ContentPresenter::create();
+    VirtualizingPanel::add_internal_child(&panel, first.clone());
+    VirtualizingPanel::add_internal_child(&panel, third.clone());
+    VirtualizingPanel::insert_internal_child(&panel, 1, second.clone());
+    let children = panel_children(&panel);
+    assert_eq!(children.len(), 3);
+    assert!(children[0].ptr_eq(&first));
+    assert!(children[1].ptr_eq(&second));
+    assert!(children[2].ptr_eq(&third));
+
+    VirtualizingPanel::remove_internal_child_range(&panel, 1, 2);
+    let children = panel_children(&panel);
+    assert_eq!(children.len(), 1);
+    assert!(children[0].ptr_eq(&first));
+
+    VirtualizingPanel::bring_index_into_view(&panel, 7);
+    assert_eq!(PANEL_BRING_INDEX.with(Cell::get), 7);
+    VirtualizingPanel::on_clear_children(&panel);
+    assert_eq!(PANEL_CLEAR_CALLS.with(Cell::get), 1);
 }

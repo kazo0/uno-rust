@@ -83,6 +83,7 @@ use crate::text_block::TextBlock;
 use crate::ui_element::{UIElement, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::item_container_generator::ItemContainerGenerator;
+use crate::virtualization::virtualizing_panel::VirtualizingPanel;
 
 /// `GetContainerForItemOverride()`.
 pub type GetContainerForItemOverrideFn =
@@ -189,6 +190,9 @@ struct ItemsControlData {
     mirroring: bool,
     /// The lazily created `ItemContainerGenerator` (`ItemsControl.ItemContainerGenerator`).
     generator: Option<Strong<DependencyObject>>,
+    /// The items host is a `VirtualizingPanel` (`IsItemsHostVirtualizing`): the panel drives
+    /// container generation through the generator, not the eager Phase 4 sync.
+    virtualizing_host: bool,
 }
 
 thread_local! {
@@ -242,6 +246,7 @@ fn create_items_control_with(
             queued: None,
             mirroring: false,
             generator: None,
+            virtualizing_host: false,
         }));
     });
     control
@@ -457,7 +462,15 @@ extern "C" fn on_items_vector_changed(ctx: *mut c_void, change: CollectionChange
         hook(&control, change, index);
     }
     let mirroring = with_data(&control, |data| data.mirroring).unwrap_or(false);
-    sync_containers(&control, change == CollectionChange::Reset && !mirroring);
+    if !is_virtualizing_host(&control) {
+        sync_containers(&control, change == CollectionChange::Reset && !mirroring);
+    }
+}
+
+/// Whether the control's items host is a `VirtualizingPanel` (WinUI's `IsItemsHostVirtualizing`):
+/// the panel generates containers through the generator, so the eager Phase 4 sync stays off.
+fn is_virtualizing_host(control: &DependencyObject) -> bool {
+    with_data(control, |data| data.virtualizing_host).unwrap_or(false)
 }
 
 /// `RefreshContainers` (`ItemsControl_Partial.cpp:719-737`): the generator refreshes when it
@@ -482,6 +495,9 @@ fn items_host(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
 /// every container is cleared and generated again; otherwise a container is kept for an item
 /// that is still present.
 fn sync_containers(control: &Strong<DependencyObject>, regenerate: bool) {
+    if is_virtualizing_host(control) {
+        return;
+    }
     let busy = with_data(control, |data| {
         if data.syncing {
             data.queued = Some(data.queued.unwrap_or(false) || regenerate);
@@ -608,11 +624,14 @@ fn on_items_panel_changed(control: &Strong<DependencyObject>) {
         let _ = UIElementCollection::clear(&children);
     }
     load_panel(control, &presenter);
-    sync_containers(control, false);
+    if !is_virtualizing_host(control) {
+        sync_containers(control, false);
+    }
 }
 
 /// `CItemsPanelTemplate::LoadContent` into `presenter`: the `ItemsPanel` recipe's panel, or a
-/// `StackPanel` when there is none (or the template is invalid).
+/// `StackPanel` when there is none (or the template is invalid). A `VirtualizingPanel` host
+/// switches the control to generator-driven generation (creating its generator lazily).
 fn load_panel(control: &Strong<DependencyObject>, presenter: &Strong<DependencyObject>) {
     let panel = match control.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMSPANEL)) {
         Value::Object(template) => ItemsPanelTemplate::load_content(&template, control).ok(),
@@ -623,7 +642,12 @@ fn load_panel(control: &Strong<DependencyObject>, presenter: &Strong<DependencyO
         namescope::set_templated_parent(&panel, control);
         panel
     });
+    let virtualizing = VirtualizingPanel::is_virtualizing_panel(&panel);
+    with_data(control, |data| data.virtualizing_host = virtualizing);
     ItemsPresenter::set_items_panel(presenter, Some(panel));
+    if virtualizing {
+        let _ = ItemsControl::item_container_generator(control);
+    }
 }
 
 /// `CItemsControl::RegisterItemsPresenter` (first presenter wins) + the panel load and the

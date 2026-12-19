@@ -261,6 +261,9 @@ pub use routed_event_args::{RoutedEventArgs, SizeChangedEventArgs};
 pub use virtualization::item_container_generator::{
     GeneratorDirection, GeneratorPosition, ItemContainerGenerator, ItemsChangedEventArgs,
 };
+pub use virtualization::virtualizing_panel::{
+    VirtualizingPanel, VirtualizingPanelOverrides,
+};
 pub use shapes::{Ellipse, Line, Path, PathDataError, Polygon, Polyline, Rectangle, Shape};
 pub use stack_panel::StackPanel;
 pub use style_selector::{StyleSelector, StyleSelectorOverrides};

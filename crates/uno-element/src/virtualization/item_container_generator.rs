@@ -141,7 +141,8 @@ struct GeneratorData {
     run: Option<GeneratorRun>,
     listeners: Vec<ItemsChangedListener>,
     next_listener_token: u64,
-    busy: bool,
+    depth: u32,
+    draining: bool,
     pending: VecDeque<(CollectionChange, u32)>,
 }
 
@@ -155,7 +156,8 @@ fn empty_generator_data() -> GeneratorData {
         run: None,
         listeners: Vec::new(),
         next_listener_token: 1,
-        busy: false,
+        depth: 0,
+        draining: false,
         pending: VecDeque::new(),
     }
 }
@@ -208,36 +210,42 @@ fn host_of(generator: &DependencyObject) -> Option<Strong<DependencyObject>> {
         .flatten()
 }
 
-/// Marks the generator busy; returns `false` when an operation is already running (its
-/// callouts are re-entering).
-fn enter(generator: &DependencyObject) -> bool {
-    generator
-        .class_data_mut::<GeneratorData, _>(|data| {
-            if data.busy {
-                false
-            } else {
-                data.busy = true;
-                true
-            }
-        })
-        .unwrap_or(false)
+/// Enters an operation: increments the nesting depth. While any operation is in progress a
+/// collection change raised by a callout is queued instead of applied (T-07-10).
+fn begin_op(generator: &DependencyObject) {
+    generator.class_data_mut::<GeneratorData, _>(|data| data.depth += 1);
 }
 
-/// Applies every queued collection change, then clears the busy flag. A change queued by a
-/// callout made while draining runs in turn.
-fn exit_drain(generator: &DependencyObject) {
+/// Leaves an operation; when the outermost operation ends, applies the queued collection
+/// changes in order (each may queue more, which the drain loop picks up).
+fn end_op(generator: &DependencyObject) {
+    let should_drain = generator
+        .class_data_mut::<GeneratorData, _>(|data| {
+            data.depth = data.depth.saturating_sub(1);
+            data.depth == 0 && !data.draining && !data.pending.is_empty()
+        })
+        .unwrap_or(false);
+    if should_drain {
+        drain_pending(generator);
+    }
+}
+
+fn drain_pending(generator: &DependencyObject) {
+    generator.class_data_mut::<GeneratorData, _>(|data| data.draining = true);
     loop {
         let pending = generator
             .class_data_mut::<GeneratorData, _>(|data| data.pending.pop_front())
             .flatten();
         match pending {
-            Some((change, index)) => apply_collection_change(generator, change, index),
-            None => {
-                generator.class_data_mut::<GeneratorData, _>(|data| data.busy = false);
-                break;
+            Some((change, index)) => {
+                begin_op(generator);
+                apply_collection_change(generator, change, index);
+                end_op(generator);
             }
+            None => break,
         }
     }
+    generator.class_data_mut::<GeneratorData, _>(|data| data.draining = false);
 }
 
 /// Takes the item map out of the generator's class data, so no borrow is held across host
@@ -606,14 +614,22 @@ extern "C" fn on_items_vector_changed(
     let Some(generator) = generator_for(ctx) else {
         return;
     };
-    if !enter(&generator) {
-        generator.class_data_mut::<GeneratorData, _>(|data| {
-            data.pending.push_back((change, index));
-        });
+    let queued = generator
+        .class_data_mut::<GeneratorData, _>(|data| {
+            if data.depth > 0 {
+                data.pending.push_back((change, index));
+                true
+            } else {
+                data.depth = 1;
+                false
+            }
+        })
+        .unwrap_or(true);
+    if queued {
         return;
     }
     apply_collection_change(&generator, change, index);
-    exit_drain(&generator);
+    end_op(&generator);
 }
 
 /// `RemoveAll` (`:563-621`): unlinks every realized container, clears the recycle queue and
@@ -692,11 +708,9 @@ fn remove_checked(
     count: i32,
     is_recycling: bool,
 ) -> bool {
-    if !enter(generator) {
-        return false;
-    }
+    begin_op(generator);
     let result = remove_impl(generator, position, count, is_recycling);
-    exit_drain(generator);
+    end_op(generator);
     result
 }
 
@@ -734,7 +748,8 @@ impl ItemContainerGenerator {
             run: None,
             listeners: Vec::new(),
             next_listener_token: 1,
-            busy: false,
+            depth: 0,
+            draining: false,
             pending: VecDeque::new(),
         });
         generator
@@ -826,11 +841,9 @@ impl ItemContainerGenerator {
     pub fn generate_next(
         generator: &DependencyObject,
     ) -> Option<(Strong<DependencyObject>, bool)> {
-        if !enter(generator) {
-            return None;
-        }
+        begin_op(generator);
         let result = generate_next_inner(generator);
-        exit_drain(generator);
+        end_op(generator);
         result
     }
 
@@ -847,11 +860,9 @@ impl ItemContainerGenerator {
         generator: &DependencyObject,
         container: &Strong<DependencyObject>,
     ) {
-        if !enter(generator) {
-            return;
-        }
+        begin_op(generator);
         prepare_item_container_inner(generator, container);
-        exit_drain(generator);
+        end_op(generator);
     }
 
     /// `Remove` (`:299-307`): returns `count` realized containers starting at `position` to
@@ -876,20 +887,16 @@ impl ItemContainerGenerator {
 
     /// `RemoveAll` (`:563-621`): unlinks every realized container and resets the map.
     pub fn remove_all(generator: &DependencyObject) {
-        if !enter(generator) {
-            return;
-        }
+        begin_op(generator);
         remove_all_inner(generator);
-        exit_drain(generator);
+        end_op(generator);
     }
 
     /// `Refresh` (`OnRefresh` `:2624-2634`): raises `ItemsChanged(Reset)` then `RemoveAll`.
     pub fn refresh(generator: &DependencyObject) {
-        if !enter(generator) {
-            return;
-        }
+        begin_op(generator);
         on_refresh(generator);
-        exit_drain(generator);
+        end_op(generator);
     }
 
     /// `GeneratorPositionFromIndex` (`:632-661`): the position of `item_index` in the map.
