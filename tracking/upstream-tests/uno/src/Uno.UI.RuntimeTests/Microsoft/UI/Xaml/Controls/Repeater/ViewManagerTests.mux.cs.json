@@ -6,11 +6,11 @@
   "tests": [
     {
       "name": "CanChangeFocusAfterUniqueIdReset",
-      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
+      "disposition": "awaiting:phase8:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md)"
     },
     {
       "name": "CanPinFocusedElements",
-      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
+      "disposition": "awaiting:phase8:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md)"
     },
     {
       "name": "CanQueryElementFactory",
@@ -22,7 +22,7 @@
     },
     {
       "name": "CanReuseElementsDuringUniqueIdReset",
-      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
+      "disposition": "awaiting:phase8:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md)"
     },
     {
       "name": "ValidateBringIntoViewOperations",
@@ -58,11 +58,11 @@
     },
     {
       "name": "ValidateFocusMoveOnElementCleared",
-      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
+      "disposition": "awaiting:phase8:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md)"
     },
     {
       "name": "ValidateFocusMoveOnElementClearedWithUniqueIds",
-      "disposition": "n/a:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex) not ported (deferred-items.md)"
+      "disposition": "awaiting:phase8:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md)"
     },
     {
       "name": "ValidateGetElementAtCachingForLayout",

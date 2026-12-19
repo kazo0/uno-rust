@@ -19,7 +19,9 @@ Out-of-scope findings logged by executors (not fixed by the plan that found them
   storyboards (and any other template storyboard holding a `*ThemeAnimation`) empty, so
   `contract/ToolTip.json` lists no states. Owner: the `uno-anim` timeline collection /
   `uno-element` theme animation registration (the theme animation vtables are not recognised as
-  timelines by the collection's validation).
+  timelines by the collection's validation). **SC1 exception for ToolTip accepted by the owner
+  on 2026-12-19 (07-UAT test 2):** `tracking/deviations/07-09-sc1-tooltip-override.md`; the
+  loader defect itself remains open.
 
 ## Found during 07-32
 
@@ -40,7 +42,7 @@ Out-of-scope findings logged by executors (not fixed by the plan that found them
 
 ## Found during 07-30
 
-- **ViewManager focus pinning not ported** (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`) — upstream rows marked `n/a`.
+- **ViewManager focus pinning not ported** (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`) — 6 upstream rows re-tagged `awaiting:phase8` (UAT item 3, owner decision 2026-12-19).
 - **EffectiveViewport does not divide by ScrollViewer visual zoom** — 2 rows parked `awaiting:phase8`.
-- **`FrameworkElement.DataContextChanged` is not raised** — 1 row marked `n/a`.
+- **`FrameworkElement.DataContextChanged` is not raised** — 1 row re-tagged `awaiting:phase8` (UAT item 3, owner decision 2026-12-19).
 - TLS teardown-order fix was applied to DataTemplate/RecyclePool/phasing tables by 07-30 (resolves the 07-31 recycle-pool note above).

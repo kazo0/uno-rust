@@ -52,7 +52,8 @@
 //! Deferred: the made-anchor path of `GetElement`
 //! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus
 //! pinning (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306
-//! and :945-1013), which lands with the ScrollViewer-hosted focus rows that drive it (07-30).
+//! and :945-1013). Focus pinning was not ported in Phase 7; its six upstream rows are tracked
+//! `awaiting:phase8`.
 //!
 //! No class-data borrow is held across the children-collection mutations, the item reads or
 //! the element events (ADR 0003): every state access is a short `with_repeater_data` call and
