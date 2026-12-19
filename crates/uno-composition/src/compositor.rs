@@ -122,6 +122,10 @@ impl Compositor {
         CompositionRadialGradientBrush::new()
     }
 
+    pub fn create_nine_grid_brush(&self) -> crate::composition_brush::CompositionNineGridBrush {
+        crate::composition_brush::CompositionNineGridBrush::new()
+    }
+
     pub fn create_view_box(&self) -> crate::shape_visual::CompositionViewBox {
         crate::shape_visual::CompositionViewBox::new()
     }

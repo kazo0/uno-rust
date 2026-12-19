@@ -59,9 +59,12 @@ pub(crate) fn paint(
         if let Some(color) = composition.solid_color() {
             return (color >> 24 != 0).then_some(Paint::Color(color));
         }
-        return composition
-            .build_shader(factory, bounds, 1.0)
-            .map(Paint::Shader);
+        if let Some(shader) = composition.build_shader(factory, bounds, 1.0) {
+            return Some(Paint::Shader(shader));
+        }
+        // Any other composition brush (e.g. a nine-grid brush) paints through its own
+        // `TryPaint`.
+        return Some(Paint::Composition(composition));
     }
     let fallback = color_with_opacity(
         XamlCompositionBrushBase::fallback_color(brush),

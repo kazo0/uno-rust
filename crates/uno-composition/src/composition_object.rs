@@ -48,6 +48,7 @@ pub enum CompositionKind {
     CompositionLinearGradientBrush,
     CompositionRadialGradientBrush,
     CompositionViewBox,
+    CompositionNineGridBrush,
     CompositionSpriteShape,
     CompositionPathGeometry,
     CompositionRectangleGeometry,

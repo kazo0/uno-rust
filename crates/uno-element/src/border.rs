@@ -36,7 +36,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDSIZING, PROP_BORDER_BACKGROUNDTRANSITION,
     PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CHILD,
-    PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING,
+    PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING, PROP_PANEL_BACKGROUND,
     PROP_CONTENTPRESENTER_BORDERTHICKNESS, PROP_CONTENTPRESENTER_PADDING,
     PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_ITEMSPRESENTER_PADDING,
     PROP_RELATIVEPANEL_BORDERTHICKNESS, PROP_RELATIVEPANEL_PADDING,
@@ -582,11 +582,18 @@ pub(crate) fn children_corner_clip(element: &DependencyObject) -> Option<CornerC
     })
 }
 
-/// `BorderVisual.RebuildPathsAndCornerClip`/`Paint`: paints the background rounded rect (inner
-/// area for `InnerBorderEdge`, the default) and the border ring between the outer and inner
-/// rounded rects.
-fn border_record(
+/// `BorderVisual.RebuildPathsAndCornerClip`/`Paint` for any element that paints through a
+/// `BorderVisual` (`Border` and the Panels: Uno `Panel.CreateElementVisual` returns a
+/// `BorderVisual` too): paints the background rounded rect (inner area for `InnerBorderEdge`)
+/// and the border ring between the outer and inner rounded rects.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_border_box(
     element: &DependencyObject,
+    background_property: u32,
+    border_brush_property: u32,
+    (left, top, right, bottom): (f64, f64, f64, f64),
+    corner_radius: CornerRadius,
+    background_sizing: i64,
     session: &mut dyn DrawingSession,
     factory: &dyn DrawingFactory,
 ) {
@@ -597,7 +604,6 @@ fn border_record(
         return;
     }
 
-    let (left, top, right, bottom) = rendered_border_thickness(element);
     let border_left = left as f32;
     let border_top = top as f32;
     let inner_width = (f64::from(size_x) - (left + right)).max(0.0) as f32;
@@ -614,7 +620,6 @@ fn border_record(
         width: inner_width,
         height: inner_height,
     };
-    let corner_radius = element_corner_radius(element);
     let outer_radii = corner_radii(
         corner_radius,
         (f64::from(size_x), f64::from(size_y)),
@@ -629,16 +634,13 @@ fn border_record(
     );
 
     // BackgroundSizing: InnerBorderEdge (0, the default) or OuterBorderEdge (1).
-    let use_inner_background = !matches!(
-        element.get_value(PropertyIndex(PROP_BORDER_BACKGROUNDSIZING)),
-        Value::Enum(1)
-    );
+    let use_inner_background = background_sizing != 1;
 
     // BorderVisual.ApplyPrePaintingClipping clips the whole visual to `_borderPathOuterRect`
     // when the border brush exists and any corner radius is non-zero. The border ring is then
     // drawn through this clip too, squaring the antialiased coverage of its outer edge.
     let border_brush_present = matches!(
-        element.get_value(PropertyIndex(PROP_BORDER_BORDERBRUSH)),
+        element.get_value(PropertyIndex(border_brush_property)),
         Value::Object(_)
     );
     let corner_radius_is_zero = corner_radius == CornerRadius::default();
@@ -672,7 +674,7 @@ fn border_record(
     };
     // The background brush maps onto the background shape's own bounds (`bgRect`, offset at
     // render time), as BorderVisual's background CompositionSpriteShape does.
-    if let Some(paint) = property_paint(element, PROP_BORDER_BACKGROUND, bg_rect, factory) {
+    if let Some(paint) = property_paint(element, background_property, bg_rect, factory) {
         let round_rect = RoundRect {
             rect: bg_rect,
             top_left: bg_radii.top_left,
@@ -709,12 +711,12 @@ fn border_record(
         if offset_x != 0.0 || offset_y != 0.0 {
             session.translate(offset_x, offset_y);
         }
-        fill_round_rect(session, &round_rect, &paint);
+        fill_round_rect(session, factory, &round_rect, &paint);
         session.restore();
     }
 
     if (left > 0.0 || top > 0.0 || right > 0.0 || bottom > 0.0)
-        && let Some(paint) = property_paint(element, PROP_BORDER_BORDERBRUSH, outer_area, factory)
+        && let Some(paint) = property_paint(element, border_brush_property, outer_area, factory)
     {
         let outer = RoundRect {
             rect: outer_area,
@@ -730,12 +732,83 @@ fn border_record(
             bottom_right: inner_radii.bottom_right,
             bottom_left: inner_radii.bottom_left,
         };
-        fill_ring(session, &outer, &inner, &paint);
+        fill_ring(session, factory, &outer, &inner, &paint);
     }
 
     if outer_clip_active {
         session.restore();
     }
+}
+
+/// `BorderVisual.RebuildPathsAndCornerClip`/`Paint` for a Panel (`Grid`, `StackPanel`,
+/// `RelativePanel`): its `Background` is `Panel.Background`; its border and corners are the
+/// panel's own `BorderBrush`/`BorderThickness`/`CornerRadius` properties.
+pub(crate) fn paint_panel_border_box(
+    element: &DependencyObject,
+    border_brush_property: u32,
+    border_thickness_property: u32,
+    corner_radius_property: u32,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let raw = thickness_f64(element, border_thickness_property);
+    let thickness = if use_layout_rounding(element) {
+        layout_rounded_thickness(
+            element,
+            (raw.0 as f32, raw.1 as f32, raw.2 as f32, raw.3 as f32),
+        )
+    } else {
+        (raw.0 as f32, raw.1 as f32, raw.2 as f32, raw.3 as f32)
+    };
+    let thickness = (
+        f64::from(thickness.0),
+        f64::from(thickness.1),
+        f64::from(thickness.2),
+        f64::from(thickness.3),
+    );
+    let corner_radius = match element.get_value(PropertyIndex(corner_radius_property)) {
+        Value::Struct(StructValue::CornerRadius(value)) => value,
+        _ => CornerRadius::default(),
+    };
+    paint_border_box(
+        element,
+        PROP_PANEL_BACKGROUND,
+        border_brush_property,
+        thickness,
+        corner_radius,
+        0,
+        session,
+        factory,
+    );
+}
+
+fn thickness_f64(element: &DependencyObject, property: u32) -> (f64, f64, f64, f64) {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Struct(StructValue::Thickness(t)) => (t.left, t.top, t.right, t.bottom),
+        _ => (0.0, 0.0, 0.0, 0.0),
+    }
+}
+
+/// `BorderVisual.RebuildPathsAndCornerClip`/`Paint` for `Border`.
+fn border_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let background_sizing = match element.get_value(PropertyIndex(PROP_BORDER_BACKGROUNDSIZING)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    };
+    paint_border_box(
+        element,
+        PROP_BORDER_BACKGROUND,
+        PROP_BORDER_BORDERBRUSH,
+        rendered_border_thickness(element),
+        element_corner_radius(element),
+        background_sizing,
+        session,
+        factory,
+    );
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.Border`; instances are

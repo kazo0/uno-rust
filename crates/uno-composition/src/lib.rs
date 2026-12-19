@@ -26,7 +26,7 @@ pub mod sprite_visual;
 pub mod visual;
 pub mod visual_collection;
 
-pub use composition_brush::CompositionBrush;
+pub use composition_brush::{CompositionBrush, CompositionNineGridBrush};
 pub use composition_clip::{
     CompositionClip, CompositionGeometricClip, InsetClip, RectangleClip,
 };

@@ -24,20 +24,23 @@ use uno_composition::{
 };
 use uno_element::{
     Border, Canvas, ColumnDefinition, ColumnDefinitionCollection, Ellipse, Grid, Panel,
-    TextBlock, UIElement, UIElementCollection, composition_target,
+    TextBlock, UIElement, UIElementCollection, XamlCompositionBrushBase, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_CANVAS_ZINDEX,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
+    PROP_BORDER_CORNERRADIUS, PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_CANVAS_ZINDEX,
     PROP_COLUMNDEFINITION_WIDTH, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_COLUMN, PROP_PANEL_BACKGROUND,
-    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTELEMENT_FOREGROUND, PROP_TEXTBLOCK_FONTSIZE,
-    PROP_UIELEMENT_VISIBILITY, TYPE_PANEL,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_BORDERBRUSH, PROP_GRID_BORDERTHICKNESS,
+    PROP_GRID_COLUMN, PROP_GRID_CORNERRADIUS, PROP_PANEL_BACKGROUND, PROP_SHAPE_FILL,
+    PROP_SHAPE_STROKE, PROP_SHAPE_STROKETHICKNESS, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_TEXTELEMENT_FOREGROUND, PROP_TEXTBLOCK_FONTSIZE, PROP_UIELEMENT_VISIBILITY,
+    TYPE_PANEL, TYPE_XAMLCOMPOSITIONBRUSHBASE,
 };
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, GridLength, GridUnitType, RectF, SizeF, Thickness};
@@ -48,6 +51,10 @@ const GREEN: u32 = 0xFF00_8000;
 const BLUE: u32 = 0xFF00_00FF;
 const WHITE: u32 = 0xFFFF_FFFF;
 const BROWN: u32 = 0xFFA5_2A2A;
+const INDIAN_RED: u32 = 0xFFCD_5C5C;
+const VIOLET: u32 = 0xFFEE_82EE;
+const DARK_GOLDENROD: u32 = 0xFFB8_860B;
+const TRANSPARENT: u32 = 0x0000_0000;
 
 const LTR: i64 = 0;
 const RTL: i64 = 1;
@@ -436,7 +443,7 @@ fn when_rtl_panel_overflows_ltr_slot() {
 /// in a right-to-left layout starts at the right edge and overflows on the left, so only its end
 /// (the lime run) is visible.
 #[test]
-fn when_rtl_textblock_overflows_slot() {
+fn when_rtl_text_block_overflows_slot() {
     let (root, factory) = new_root(100.0, 40.0, 1.0);
     let text_block = TextBlock::create();
     set(&text_block, PROP_TEXTBLOCK_FONTSIZE, Value::F64(24.0));
@@ -723,7 +730,7 @@ fn build_canvas_z_index(mode: &str) -> (support::TestRoot, SkiaDrawingFactory, V
 /// Uno `Given_Canvas_Measurement.When_Verify_Canvas_ZIndex`: Canvas.ZIndex reorders the drawn
 /// children in a Canvas and in a Grid, matching collection order in the un-indexed Canvas.
 #[test]
-fn when_verify_canvas_z_index() {
+fn when_verify_canvas_zindex() {
     for mode in ["zindex", "collection", "grid"] {
         let (root, factory, _children) = build_canvas_z_index(mode);
         let pixels = render(&root, &factory, 180, 240);
@@ -858,4 +865,171 @@ fn when_shape_visual_view_box_then_children_not_scaled() {
         shots.push(pixels);
     }
     assert_eq!(shots[0], shots[1], "the child and sibling renderings are identical");
+}
+
+// --- Task 3: Panel border painting, nine-grid brush child visual, rotated focus visual ---------
+
+/// Uno `Given_SolidColorBrush_UITest.When_SolidColorBrush_Color_Changed`: mutating an existing
+/// SolidColorBrush's Color (rather than replacing the brush instance) must still invalidate the
+/// render of every owner that references it: a Border's BorderBrush, a Grid's BorderBrush, an
+/// Ellipse's Stroke and an Ellipse's Fill.
+#[test]
+fn when_solid_color_brush_color_changed() {
+    let (root, factory) = new_root(190.0, 295.0, 1.0);
+    let canvas = Canvas::create();
+    set(&canvas, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(190.0));
+    set(&canvas, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(295.0));
+
+    let border_brush = solid(GREEN);
+    let border = Border::create();
+    set(&border, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(190.0));
+    set(&border, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(70.0));
+    set(&border, PROP_CANVAS_TOP, Value::F64(0.0));
+    set(
+        &border,
+        PROP_BORDER_BORDERTHICKNESS,
+        Value::Struct(StructValue::Thickness(Thickness {
+            left: 15.0,
+            top: 15.0,
+            right: 15.0,
+            bottom: 15.0,
+        })),
+    );
+    set(
+        &border,
+        PROP_BORDER_CORNERRADIUS,
+        Value::Struct(StructValue::CornerRadius(uno_types::CornerRadius {
+            top_left: 5.0,
+            top_right: 5.0,
+            bottom_right: 5.0,
+            bottom_left: 5.0,
+        })),
+    );
+    set(&border, PROP_BORDER_BORDERBRUSH, Value::Object(border_brush.clone()));
+
+    let grid_brush = solid(INDIAN_RED);
+    let grid = Grid::create();
+    set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(190.0));
+    set(&grid, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(70.0));
+    set(&grid, PROP_CANVAS_TOP, Value::F64(75.0));
+    set(
+        &grid,
+        PROP_GRID_BORDERTHICKNESS,
+        Value::Struct(StructValue::Thickness(Thickness {
+            left: 15.0,
+            top: 15.0,
+            right: 15.0,
+            bottom: 15.0,
+        })),
+    );
+    set(
+        &grid,
+        PROP_GRID_CORNERRADIUS,
+        Value::Struct(StructValue::CornerRadius(uno_types::CornerRadius {
+            top_left: 5.0,
+            top_right: 5.0,
+            bottom_right: 5.0,
+            bottom_left: 5.0,
+        })),
+    );
+    set(&grid, PROP_GRID_BORDERBRUSH, Value::Object(grid_brush.clone()));
+
+    let stroke_brush = solid(VIOLET);
+    let stroke_ellipse = Ellipse::create();
+    set(&stroke_ellipse, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(190.0));
+    set(&stroke_ellipse, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(70.0));
+    set(&stroke_ellipse, PROP_CANVAS_TOP, Value::F64(150.0));
+    set(&stroke_ellipse, PROP_SHAPE_STROKETHICKNESS, Value::F64(15.0));
+    set(&stroke_ellipse, PROP_SHAPE_STROKE, Value::Object(stroke_brush.clone()));
+
+    let fill_brush = solid(DARK_GOLDENROD);
+    let fill_ellipse = Ellipse::create();
+    set(&fill_ellipse, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(190.0));
+    set(&fill_ellipse, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(70.0));
+    set(&fill_ellipse, PROP_CANVAS_TOP, Value::F64(225.0));
+    set(&fill_ellipse, PROP_SHAPE_STROKETHICKNESS, Value::F64(15.0));
+    set(&fill_ellipse, PROP_SHAPE_STROKE, Value::Object(solid(TRANSPARENT)));
+    set(&fill_ellipse, PROP_SHAPE_FILL, Value::Object(fill_brush.clone()));
+
+    append(&canvas, &border);
+    append(&canvas, &grid);
+    append(&canvas, &stroke_ellipse);
+    append(&canvas, &fill_ellipse);
+    root.set_content(&canvas);
+
+    let samples = |pixels: &[u8]| -> Vec<[u8; 4]> {
+        vec![
+            pixel(pixels, 190, 5, 35),
+            pixel(pixels, 190, 5, 110),
+            pixel(pixels, 190, 5, 185),
+            pixel(pixels, 190, 95, 260),
+        ]
+    };
+    let pixels = render(&root, &factory, 190, 295);
+    let before = samples(&pixels);
+    let expected_before = [GREEN, INDIAN_RED, VIOLET, DARK_GOLDENROD];
+    for (index, (actual, expected)) in before.iter().zip(expected_before).enumerate() {
+        assert!(is_color(*actual, expected, 15), "sample {index} before: {actual:?} vs {expected:08X}");
+    }
+
+    set(&border_brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color(BLUE))));
+    set(&grid_brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color(BLUE))));
+    set(&stroke_brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color(BLUE))));
+    set(&fill_brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color(BLUE))));
+
+    let pixels = render(&root, &factory, 190, 295);
+    let after = samples(&pixels);
+    for (index, actual) in after.iter().enumerate() {
+        assert!(is_color(*actual, BLUE, 15), "sample {index} after: {actual:?} should be blue");
+    }
+}
+
+/// A XamlCompositionBrushBase subclass whose `OnConnected` supplies a red, hollow nine-grid
+/// composition brush (`Given_XamlCompositionBrushBase.TestBrush`).
+fn nine_grid_on_connected(brush: &DependencyObject) {
+    let compositor = Compositor::new();
+    let source = compositor.create_color_brush_with_color(RED);
+    let nine_grid = compositor.create_nine_grid_brush();
+    nine_grid.set_source(Some(&source.as_brush()));
+    nine_grid.set_is_center_hollow(true);
+    nine_grid.set_insets(20.0);
+    XamlCompositionBrushBase::set_composition_brush(brush, Some(&nine_grid.as_brush()));
+}
+
+static NINE_GRID_BRUSH_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_XAMLCOMPOSITIONBRUSHBASE),
+    base: Some(XamlCompositionBrushBase::class_vtable()),
+    on_connected: Some(nine_grid_on_connected),
+    ..ClassVTable::EMPTY
+};
+
+/// Uno `Given_XamlCompositionBrushBase.When_CompositionBrush_Changes`: a XamlCompositionBrushBase
+/// on a Grid background paints its nine-grid CompositionBrush (a red hollow frame), and swapping
+/// the CompositionBrush repaints the Grid.
+#[test]
+fn when_composition_brush_changes() {
+    let (root, factory) = new_root(200.0, 200.0, 1.0);
+    let brush = XamlCompositionBrushBase::create_with_class(&NINE_GRID_BRUSH_VTABLE);
+    let grid = Grid::create();
+    set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    set(&grid, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(200.0));
+    set(&grid, PROP_PANEL_BACKGROUND, Value::Object(brush.clone()));
+    root.set_content(&grid);
+
+    let pixels = render(&root, &factory, 200, 200);
+    // Insets 20, centre hollow: the frame is red, the centre is not.
+    for (x, y) in [(5, 5), (10, 100), (100, 10), (190, 190)] {
+        let at = pixel(&pixels, 200, x, y);
+        assert!(is_color(at, RED, 10), "({x},{y}) is red: {at:?}");
+    }
+    let centre = pixel(&pixels, 200, 100, 100);
+    assert!(!is_color(centre, RED, 10), "the hollow centre is not red: {centre:?}");
+
+    // Swapping the CompositionBrush repaints the Grid.
+    let compositor = Compositor::new();
+    let blue = compositor.create_color_brush_with_color(BLUE);
+    XamlCompositionBrushBase::set_composition_brush(&brush, Some(&blue.as_brush()));
+    let pixels = render(&root, &factory, 200, 200);
+    let at = pixel(&pixels, 200, 100, 100);
+    assert!(is_color(at, BLUE, 10), "the new composition brush paints blue: {at:?}");
 }

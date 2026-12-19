@@ -32,13 +32,15 @@ use uno_gfx::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BRUSH_RELATIVETRANSFORM, PROP_PANEL_BACKGROUND,
+    PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BRUSH_RELATIVETRANSFORM,
+    PROP_GRID_BORDERBRUSH, PROP_PANEL_BACKGROUND, PROP_RELATIVEPANEL_BORDERBRUSH,
+    PROP_STACKPANEL_BORDERBRUSH,
     PROP_SHAPE_FILL, PROP_SHAPE_STROKE, TYPE_SHAPE,
     PROP_BRUSH_TRANSFORM, PROP_GRADIENTBRUSH_GRADIENTSTOPS, PROP_TEXTBLOCK_FOREGROUND,
     PROP_XAMLCOMPOSITIONBRUSHBASE_FALLBACKCOLOR, TYPE_BORDER, TYPE_GRADIENTBRUSH,
-    TYPE_IMAGEBRUSH, TYPE_LINEARGRADIENTBRUSH, TYPE_PANEL, TYPE_RADIALGRADIENTBRUSH, TYPE_SOLIDCOLORBRUSH,
-    TYPE_TEXTBLOCK,
-    TYPE_XAMLCOMPOSITIONBRUSHBASE,
+    TYPE_GRID, TYPE_IMAGEBRUSH, TYPE_LINEARGRADIENTBRUSH, TYPE_PANEL,
+    TYPE_RADIALGRADIENTBRUSH, TYPE_RELATIVEPANEL, TYPE_SOLIDCOLORBRUSH, TYPE_STACKPANEL,
+    TYPE_TEXTBLOCK, TYPE_XAMLCOMPOSITIONBRUSHBASE,
 };
 use uno_props::{
     ANY_PROPERTY, DependencyObject, PropertyChange, SolidColorBrush, StructValue, Value,
@@ -59,6 +61,9 @@ pub enum Paint {
     Color(u32),
     Shader(Arc<dyn Shader>),
     Image(ImagePaint),
+    /// A composition brush that is neither a solid colour nor a gradient (a nine-grid brush),
+    /// painted through `uno_composition::composition_brush::paint_brush_over_rect`.
+    Composition(CompositionBrush),
 }
 
 /// An image drawn through `matrix` (image pixels -> element coordinates, row-vector 3x2) with
@@ -226,6 +231,12 @@ fn brush_properties(element: &DependencyObject) -> &'static [u32] {
         &[PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH]
     } else if is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), type_index) {
         &[PROP_TEXTBLOCK_FOREGROUND]
+    } else if is_assignable_from(TypeIndex(TYPE_GRID), type_index) {
+        &[PROP_PANEL_BACKGROUND, PROP_GRID_BORDERBRUSH]
+    } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
+        &[PROP_PANEL_BACKGROUND, PROP_STACKPANEL_BORDERBRUSH]
+    } else if is_assignable_from(TypeIndex(TYPE_RELATIVEPANEL), type_index) {
+        &[PROP_PANEL_BACKGROUND, PROP_RELATIVEPANEL_BORDERBRUSH]
     } else if is_assignable_from(TypeIndex(TYPE_PANEL), type_index) {
         &[PROP_PANEL_BACKGROUND]
     } else if is_assignable_from(TypeIndex(TYPE_SHAPE), type_index) {
@@ -524,10 +535,24 @@ pub fn paint_for(
 /// Fills `rect` (already clipped to the painted shape) with a non-solid `paint`: a shader fills
 /// the rect, an image is drawn through its matrix (Uno `CompositionSurfaceBrush.TryPaint`:
 /// `Concat(matrix)` then a linear-sampled `DrawImage`).
-pub(crate) fn fill_bounds(session: &mut dyn DrawingSession, rect: &RectF, paint: &Paint) {
+pub(crate) fn fill_bounds(
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+    rect: &RectF,
+    paint: &Paint,
+) {
     match paint {
         Paint::Color(color) => session.draw_rect_color(rect, *color),
         Paint::Shader(shader) => session.draw_rect_shader(rect, shader.as_ref()),
+        Paint::Composition(brush) => {
+            uno_composition::composition_brush::paint_brush_over_rect(
+                &brush.composition_object(),
+                factory,
+                session,
+                *rect,
+                1.0,
+            );
+        }
         Paint::Image(image) => {
             let m = image.matrix;
             let full = RectF {
@@ -564,13 +589,18 @@ pub(crate) fn property_paint(
 
 /// Fills `round_rect` with `paint`: a solid colour draws the rounded rect directly; a shader is
 /// clipped to it and fills its bounds (Uno `CompositionSpriteShape.Paint`, non-solid fill).
-pub(crate) fn fill_round_rect(session: &mut dyn DrawingSession, round_rect: &RoundRect, paint: &Paint) {
+pub(crate) fn fill_round_rect(
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+    round_rect: &RoundRect,
+    paint: &Paint,
+) {
     match paint {
         Paint::Color(color) => session.draw_rounded_rect(round_rect, *color),
-        Paint::Shader(_) | Paint::Image(_) => {
+        Paint::Shader(_) | Paint::Image(_) | Paint::Composition(_) => {
             session.save();
             session.clip_round_rect(round_rect, ClipOp::Intersect);
-            fill_bounds(session, &round_rect.rect, paint);
+            fill_bounds(session, factory, &round_rect.rect, paint);
             session.restore();
         }
     }
@@ -580,19 +610,20 @@ pub(crate) fn fill_round_rect(session: &mut dyn DrawingSession, round_rect: &Rou
 /// rounded border ring: clip the outer rrect, exclude the inner one, fill the outer bounds).
 pub(crate) fn fill_ring(
     session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
     outer: &RoundRect,
     inner: &RoundRect,
     paint: &Paint,
 ) {
     match paint {
         Paint::Color(color) => session.draw_rounded_rect_border(outer, inner, *color),
-        Paint::Shader(_) | Paint::Image(_) => {
+        Paint::Shader(_) | Paint::Image(_) | Paint::Composition(_) => {
             session.save();
             session.clip_round_rect(outer, ClipOp::Intersect);
             if inner.rect.width > 0.0 && inner.rect.height > 0.0 {
                 session.clip_round_rect(inner, ClipOp::Difference);
             }
-            fill_bounds(session, &outer.rect, paint);
+            fill_bounds(session, factory, &outer.rect, paint);
             session.restore();
         }
     }

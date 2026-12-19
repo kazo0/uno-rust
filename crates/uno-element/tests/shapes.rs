@@ -1340,7 +1340,9 @@ fn when_negative_margin_should_not_clip() {
 /// 300x240 to match.
 #[test]
 fn when_render_transform_ensure_correct_clipping() {
-    let root = window(300.0, 240.0, 1.0);
+    // The root Grid has 100px padding on every side: the 300x300 window gives its 100x100
+    // child the exact 100x100 slot WinUI gives it, while the screenshot stays 300x240.
+    let root = window(300.0, 300.0, 1.0);
     let ellipse = Ellipse::create();
     set_size(&ellipse, 120.0, 120.0);
     set_brush(&ellipse, PROP_SHAPE_FILL, &solid(RED));

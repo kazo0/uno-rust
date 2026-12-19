@@ -16,10 +16,15 @@
 //! the whole visual). The Grid/StackPanel/RelativePanel border properties are not painted yet.
 
 use uno_base::Strong;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_gfx::{DrawingFactory, DrawingSession, PointF, RectF, RoundRect};
 use uno_meta::tables::{
-    PROP_PANEL_BACKGROUND, PROP_PANEL_BACKGROUNDTRANSITION, PROP_PANEL_CHILDREN, TYPE_PANEL,
+    PROP_GRID_BORDERBRUSH, PROP_GRID_BORDERTHICKNESS, PROP_GRID_CORNERRADIUS,
+    PROP_PANEL_BACKGROUND, PROP_PANEL_BACKGROUNDTRANSITION, PROP_PANEL_CHILDREN,
+    PROP_RELATIVEPANEL_BORDERBRUSH, PROP_RELATIVEPANEL_BORDERTHICKNESS,
+    PROP_RELATIVEPANEL_CORNERRADIUS, PROP_STACKPANEL_BORDERBRUSH,
+    PROP_STACKPANEL_BORDERTHICKNESS, PROP_STACKPANEL_CORNERRADIUS, TYPE_GRID, TYPE_PANEL,
+    TYPE_RELATIVEPANEL, TYPE_STACKPANEL,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
 
@@ -66,7 +71,25 @@ fn panel_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
     point.x >= 0.0 && point.y >= 0.0 && point.x < size.width && point.y < size.height
 }
 
+fn is_assignable_grid(type_index: TypeIndex) -> bool {
+    is_assignable_from(TypeIndex(TYPE_GRID), type_index)
+}
+
 fn panel_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    // BorderBrush/BorderThickness/CornerRadius of a Panel subclass repaint its border box.
+    let property = change.property.0;
+    if property == PROP_GRID_BORDERBRUSH
+        || property == PROP_GRID_BORDERTHICKNESS
+        || property == PROP_GRID_CORNERRADIUS
+        || property == PROP_STACKPANEL_BORDERBRUSH
+        || property == PROP_STACKPANEL_BORDERTHICKNESS
+        || property == PROP_STACKPANEL_CORNERRADIUS
+        || property == PROP_RELATIVEPANEL_BORDERBRUSH
+        || property == PROP_RELATIVEPANEL_BORDERTHICKNESS
+        || property == PROP_RELATIVEPANEL_CORNERRADIUS
+    {
+        UIElement::invalidate_render(object);
+    }
     if let Some(base) = PANEL_VTABLE
         .base
         .and_then(|base| base.find_property_changed())
@@ -93,6 +116,37 @@ fn panel_record(
     if !(size.width > 0.0 && size.height > 0.0) {
         return;
     }
+    // Uno `Panel.CreateElementVisual` returns a `BorderVisual`: a Panel subclass with its own
+    // border and corner properties paints through the shared border-box path.
+    let type_index = element.type_index();
+    let border = if is_assignable_grid(type_index) {
+        Some((PROP_GRID_BORDERBRUSH, PROP_GRID_BORDERTHICKNESS, PROP_GRID_CORNERRADIUS))
+    } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
+        Some((
+            PROP_STACKPANEL_BORDERBRUSH,
+            PROP_STACKPANEL_BORDERTHICKNESS,
+            PROP_STACKPANEL_CORNERRADIUS,
+        ))
+    } else if is_assignable_from(TypeIndex(TYPE_RELATIVEPANEL), type_index) {
+        Some((
+            PROP_RELATIVEPANEL_BORDERBRUSH,
+            PROP_RELATIVEPANEL_BORDERTHICKNESS,
+            PROP_RELATIVEPANEL_CORNERRADIUS,
+        ))
+    } else {
+        None
+    };
+    if let Some((brush_property, thickness_property, corner_property)) = border {
+        crate::border::paint_panel_border_box(
+            element,
+            brush_property,
+            thickness_property,
+            corner_property,
+            session,
+            factory,
+        );
+        return;
+    }
     let rect = RectF {
         x: 0.0,
         y: 0.0,
@@ -108,7 +162,7 @@ fn panel_record(
             bottom_right: zero,
             bottom_left: zero,
         };
-        fill_round_rect(session, &round_rect, &paint);
+        fill_round_rect(session, factory, &round_rect, &paint);
     }
 }
 
