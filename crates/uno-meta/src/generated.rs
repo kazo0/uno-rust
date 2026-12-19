@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xc52c22bde5efa940;
+pub const API_FINGERPRINT: u64 = 0x8e3f90a78b6050ba;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -1014,12 +1014,52 @@ pub const METHOD_AUTOMATIONPEER_RAISETEXTEDITTEXTCHANGEDEVENT: u32 = 562;
 pub const METHOD_AUTOMATIONPEER_SETFOCUS: u32 = 563;
 pub const METHOD_AUTOMATIONPEER_SETPARENT: u32 = 564;
 pub const METHOD_AUTOMATIONPEER_SHOWCONTEXTMENU: u32 = 565;
+pub const OVERRIDE_AUTOMATIONPEER_GETACCELERATORKEYCORE: u32 = 4876;
+pub const OVERRIDE_AUTOMATIONPEER_GETACCESSKEYCORE: u32 = 4877;
+pub const OVERRIDE_AUTOMATIONPEER_GETANNOTATIONSCORE: u32 = 4878;
+pub const OVERRIDE_AUTOMATIONPEER_GETAUTOMATIONCONTROLTYPECORE: u32 = 4879;
+pub const OVERRIDE_AUTOMATIONPEER_GETAUTOMATIONIDCORE: u32 = 4880;
+pub const OVERRIDE_AUTOMATIONPEER_GETBOUNDINGRECTANGLECORE: u32 = 4881;
 pub const OVERRIDE_AUTOMATIONPEER_GETCHILDRENCORE: u32 = 566;
+pub const OVERRIDE_AUTOMATIONPEER_GETCLASSNAMECORE: u32 = 4882;
+pub const OVERRIDE_AUTOMATIONPEER_GETCLICKABLEPOINTCORE: u32 = 4883;
 pub const OVERRIDE_AUTOMATIONPEER_GETCONTROLLEDPEERSCORE: u32 = 567;
+pub const OVERRIDE_AUTOMATIONPEER_GETCULTURECORE: u32 = 4884;
 pub const OVERRIDE_AUTOMATIONPEER_GETDESCRIBEDBYCORE: u32 = 568;
+pub const OVERRIDE_AUTOMATIONPEER_GETELEMENTFROMPOINTCORE: u32 = 4885;
 pub const OVERRIDE_AUTOMATIONPEER_GETFLOWSFROMCORE: u32 = 569;
 pub const OVERRIDE_AUTOMATIONPEER_GETFLOWSTOCORE: u32 = 570;
+pub const OVERRIDE_AUTOMATIONPEER_GETFOCUSEDELEMENTCORE: u32 = 4886;
+pub const OVERRIDE_AUTOMATIONPEER_GETFULLDESCRIPTIONCORE: u32 = 4887;
+pub const OVERRIDE_AUTOMATIONPEER_GETHEADINGLEVELCORE: u32 = 4888;
+pub const OVERRIDE_AUTOMATIONPEER_GETHELPTEXTCORE: u32 = 4889;
+pub const OVERRIDE_AUTOMATIONPEER_GETITEMSTATUSCORE: u32 = 4890;
+pub const OVERRIDE_AUTOMATIONPEER_GETITEMTYPECORE: u32 = 4891;
+pub const OVERRIDE_AUTOMATIONPEER_GETLABELEDBYCORE: u32 = 4892;
+pub const OVERRIDE_AUTOMATIONPEER_GETLANDMARKTYPECORE: u32 = 4893;
+pub const OVERRIDE_AUTOMATIONPEER_GETLEVELCORE: u32 = 4894;
+pub const OVERRIDE_AUTOMATIONPEER_GETLIVESETTINGCORE: u32 = 4895;
+pub const OVERRIDE_AUTOMATIONPEER_GETLOCALIZEDCONTROLTYPECORE: u32 = 4896;
+pub const OVERRIDE_AUTOMATIONPEER_GETLOCALIZEDLANDMARKTYPECORE: u32 = 4897;
+pub const OVERRIDE_AUTOMATIONPEER_GETNAMECORE: u32 = 4898;
+pub const OVERRIDE_AUTOMATIONPEER_GETORIENTATIONCORE: u32 = 4899;
+pub const OVERRIDE_AUTOMATIONPEER_GETPATTERNCORE: u32 = 4900;
 pub const OVERRIDE_AUTOMATIONPEER_GETPEERFROMPOINTCORE: u32 = 571;
+pub const OVERRIDE_AUTOMATIONPEER_GETPOSITIONINSETCORE: u32 = 4901;
+pub const OVERRIDE_AUTOMATIONPEER_GETSIZEOFSETCORE: u32 = 4902;
+pub const OVERRIDE_AUTOMATIONPEER_HASKEYBOARDFOCUSCORE: u32 = 4903;
+pub const OVERRIDE_AUTOMATIONPEER_ISCONTENTELEMENTCORE: u32 = 4904;
+pub const OVERRIDE_AUTOMATIONPEER_ISCONTROLELEMENTCORE: u32 = 4905;
+pub const OVERRIDE_AUTOMATIONPEER_ISDATAVALIDFORFORMCORE: u32 = 4906;
+pub const OVERRIDE_AUTOMATIONPEER_ISDIALOGCORE: u32 = 4907;
+pub const OVERRIDE_AUTOMATIONPEER_ISENABLEDCORE: u32 = 4908;
+pub const OVERRIDE_AUTOMATIONPEER_ISKEYBOARDFOCUSABLECORE: u32 = 4909;
+pub const OVERRIDE_AUTOMATIONPEER_ISOFFSCREENCORE: u32 = 4910;
+pub const OVERRIDE_AUTOMATIONPEER_ISPASSWORDCORE: u32 = 4911;
+pub const OVERRIDE_AUTOMATIONPEER_ISPERIPHERALCORE: u32 = 4912;
+pub const OVERRIDE_AUTOMATIONPEER_ISREQUIREDFORFORMCORE: u32 = 4913;
+pub const OVERRIDE_AUTOMATIONPEER_NAVIGATECORE: u32 = 4914;
+pub const OVERRIDE_AUTOMATIONPEER_SETFOCUSCORE: u32 = 4915;
 pub const OVERRIDE_AUTOMATIONPEER_SHOWCONTEXTMENUCORE: u32 = 572;
 pub const TYPE_AUTOMATIONPEERANNOTATION: u32 = 76;
 pub const PROP_AUTOMATIONPEERANNOTATION_PEER: u32 = 573;
@@ -5985,6 +6025,255 @@ pub const EVENT_ITEMSREPEATER_ELEMENTPREPARED: u32 = 4872;
 pub const METHOD_ITEMSREPEATER_GETELEMENTINDEX: u32 = 4873;
 pub const METHOD_ITEMSREPEATER_GETORCREATEELEMENT: u32 = 4874;
 pub const METHOD_ITEMSREPEATER_TRYGETELEMENT: u32 = 4875;
+pub const TYPE_REPEATERAUTOMATIONPEER: u32 = 1005;
+pub const TYPE_ELEMENTFACTORY: u32 = 1006;
+pub const OVERRIDE_ELEMENTFACTORY_GETELEMENTCORE: u32 = 4916;
+pub const OVERRIDE_ELEMENTFACTORY_RECYCLEELEMENTCORE: u32 = 4917;
+pub const TYPE_ELEMENTREALIZATIONOPTIONS: u32 = 1007;
+pub const ENUM_ELEMENTREALIZATIONOPTIONS_FORCECREATE: u32 = 4918;
+pub const ENUM_ELEMENTREALIZATIONOPTIONS_NONE: u32 = 4919;
+pub const ENUM_ELEMENTREALIZATIONOPTIONS_SUPPRESSAUTORECYCLE: u32 = 4920;
+pub const TYPE_FLOWLAYOUT: u32 = 1008;
+pub const PROP_FLOWLAYOUT_LINEALIGNMENT: u32 = 4921;
+pub const PROP_FLOWLAYOUT_MINCOLUMNSPACING: u32 = 4922;
+pub const PROP_FLOWLAYOUT_MINROWSPACING: u32 = 4923;
+pub const PROP_FLOWLAYOUT_ORIENTATION: u32 = 4924;
+pub const OVERRIDE_FLOWLAYOUT_GETANCHORFORREALIZATIONRECT: u32 = 4925;
+pub const OVERRIDE_FLOWLAYOUT_GETANCHORFORTARGETELEMENT: u32 = 4926;
+pub const OVERRIDE_FLOWLAYOUT_GETEXTENT: u32 = 4927;
+pub const OVERRIDE_FLOWLAYOUT_GETMEASURESIZE: u32 = 4928;
+pub const OVERRIDE_FLOWLAYOUT_GETPROVISIONALARRANGESIZE: u32 = 4929;
+pub const OVERRIDE_FLOWLAYOUT_ONELEMENTMEASURED: u32 = 4930;
+pub const OVERRIDE_FLOWLAYOUT_ONLINEARRANGED: u32 = 4931;
+pub const OVERRIDE_FLOWLAYOUT_SHOULDBREAKLINE: u32 = 4932;
+pub const TYPE_FLOWLAYOUTANCHORINFO: u32 = 1009;
+pub const TYPE_FLOWLAYOUTLINEALIGNMENT: u32 = 1010;
+pub const ENUM_FLOWLAYOUTLINEALIGNMENT_CENTER: u32 = 4933;
+pub const ENUM_FLOWLAYOUTLINEALIGNMENT_END: u32 = 4934;
+pub const ENUM_FLOWLAYOUTLINEALIGNMENT_SPACEAROUND: u32 = 4935;
+pub const ENUM_FLOWLAYOUTLINEALIGNMENT_SPACEBETWEEN: u32 = 4936;
+pub const ENUM_FLOWLAYOUTLINEALIGNMENT_SPACEEVENLY: u32 = 4937;
+pub const ENUM_FLOWLAYOUTLINEALIGNMENT_START: u32 = 4938;
+pub const TYPE_FLOWLAYOUTSTATE: u32 = 1011;
+pub const TYPE_IKEYINDEXMAPPING: u32 = 1012;
+pub const METHOD_IKEYINDEXMAPPING_INDEXFROMKEY: u32 = 4939;
+pub const METHOD_IKEYINDEXMAPPING_KEYFROMINDEX: u32 = 4940;
+pub const TYPE_IMAGEICON: u32 = 1013;
+pub const PROP_IMAGEICON_SOURCE: u32 = 4941;
+pub const TYPE_INDEXBASEDLAYOUTORIENTATION: u32 = 1014;
+pub const ENUM_INDEXBASEDLAYOUTORIENTATION_LEFTTORIGHT: u32 = 4942;
+pub const ENUM_INDEXBASEDLAYOUTORIENTATION_NONE: u32 = 4943;
+pub const ENUM_INDEXBASEDLAYOUTORIENTATION_TOPTOBOTTOM: u32 = 4944;
+pub const TYPE_INDEXPATH: u32 = 1015;
+pub const METHOD_INDEXPATH_COMPARETO: u32 = 4945;
+pub const METHOD_INDEXPATH_CREATEFROM: u32 = 4946;
+pub const METHOD_INDEXPATH_CREATEFROMGROUPANDITEMINDEX: u32 = 4947;
+pub const METHOD_INDEXPATH_CREATEFROMINDICES: u32 = 4948;
+pub const METHOD_INDEXPATH_GETAT: u32 = 4949;
+pub const METHOD_INDEXPATH_GETSIZE: u32 = 4950;
+pub const TYPE_ITEMCOLLECTIONTRANSITION: u32 = 1016;
+pub const PROP_ITEMCOLLECTIONTRANSITION_HASSTARTED: u32 = 4951;
+pub const PROP_ITEMCOLLECTIONTRANSITION_NEWBOUNDS: u32 = 4952;
+pub const PROP_ITEMCOLLECTIONTRANSITION_OLDBOUNDS: u32 = 4953;
+pub const PROP_ITEMCOLLECTIONTRANSITION_OPERATION: u32 = 4954;
+pub const PROP_ITEMCOLLECTIONTRANSITION_TRIGGERS: u32 = 4955;
+pub const METHOD_ITEMCOLLECTIONTRANSITION_START: u32 = 4956;
+pub const TYPE_ITEMCOLLECTIONTRANSITIONCOMPLETEDEVENTARGS: u32 = 1017;
+pub const PROP_ITEMCOLLECTIONTRANSITIONCOMPLETEDEVENTARGS_ELEMENT: u32 = 4957;
+pub const PROP_ITEMCOLLECTIONTRANSITIONCOMPLETEDEVENTARGS_TRANSITION: u32 = 4958;
+pub const TYPE_ITEMCOLLECTIONTRANSITIONOPERATION: u32 = 1018;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONOPERATION_ADD: u32 = 4959;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONOPERATION_MOVE: u32 = 4960;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONOPERATION_REMOVE: u32 = 4961;
+pub const TYPE_ITEMCOLLECTIONTRANSITIONPROGRESS: u32 = 1019;
+pub const PROP_ITEMCOLLECTIONTRANSITIONPROGRESS_ELEMENT: u32 = 4962;
+pub const PROP_ITEMCOLLECTIONTRANSITIONPROGRESS_TRANSITION: u32 = 4963;
+pub const METHOD_ITEMCOLLECTIONTRANSITIONPROGRESS_COMPLETE: u32 = 4964;
+pub const TYPE_ITEMCOLLECTIONTRANSITIONPROVIDER: u32 = 1020;
+pub const EVENT_ITEMCOLLECTIONTRANSITIONPROVIDER_TRANSITIONCOMPLETED: u32 = 4965;
+pub const METHOD_ITEMCOLLECTIONTRANSITIONPROVIDER_QUEUETRANSITION: u32 = 4966;
+pub const METHOD_ITEMCOLLECTIONTRANSITIONPROVIDER_SHOULDANIMATE: u32 = 4967;
+pub const OVERRIDE_ITEMCOLLECTIONTRANSITIONPROVIDER_SHOULDANIMATECORE: u32 = 4968;
+pub const OVERRIDE_ITEMCOLLECTIONTRANSITIONPROVIDER_STARTTRANSITIONS: u32 = 4969;
+pub const TYPE_ITEMCOLLECTIONTRANSITIONTRIGGERS: u32 = 1021;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONTRIGGERS_COLLECTIONCHANGEADD: u32 = 4970;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONTRIGGERS_COLLECTIONCHANGEREMOVE: u32 = 4971;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONTRIGGERS_COLLECTIONCHANGERESET: u32 = 4972;
+pub const ENUM_ITEMCOLLECTIONTRANSITIONTRIGGERS_LAYOUTTRANSITION: u32 = 4973;
+pub const TYPE_ITEMSREPEATERELEMENTCLEARINGEVENTARGS: u32 = 1022;
+pub const PROP_ITEMSREPEATERELEMENTCLEARINGEVENTARGS_ELEMENT: u32 = 4974;
+pub const TYPE_ITEMSREPEATERELEMENTINDEXCHANGEDEVENTARGS: u32 = 1023;
+pub const PROP_ITEMSREPEATERELEMENTINDEXCHANGEDEVENTARGS_ELEMENT: u32 = 4975;
+pub const PROP_ITEMSREPEATERELEMENTINDEXCHANGEDEVENTARGS_NEWINDEX: u32 = 4976;
+pub const PROP_ITEMSREPEATERELEMENTINDEXCHANGEDEVENTARGS_OLDINDEX: u32 = 4977;
+pub const TYPE_ITEMSREPEATERELEMENTPREPAREDEVENTARGS: u32 = 1024;
+pub const PROP_ITEMSREPEATERELEMENTPREPAREDEVENTARGS_ELEMENT: u32 = 4978;
+pub const PROP_ITEMSREPEATERELEMENTPREPAREDEVENTARGS_INDEX: u32 = 4979;
+pub const TYPE_ITEMSREPEATERSCROLLHOST: u32 = 1025;
+pub const PROP_ITEMSREPEATERSCROLLHOST_CURRENTANCHOR: u32 = 4980;
+pub const PROP_ITEMSREPEATERSCROLLHOST_HORIZONTALANCHORRATIO: u32 = 4981;
+pub const PROP_ITEMSREPEATERSCROLLHOST_SCROLLVIEWER: u32 = 4982;
+pub const PROP_ITEMSREPEATERSCROLLHOST_VERTICALANCHORRATIO: u32 = 4983;
+pub const TYPE_ITEMSSOURCEVIEW: u32 = 1026;
+pub const PROP_ITEMSSOURCEVIEW_COUNT: u32 = 4984;
+pub const PROP_ITEMSSOURCEVIEW_HASKEYINDEXMAPPING: u32 = 4985;
+pub const METHOD_ITEMSSOURCEVIEW_GETAT: u32 = 4986;
+pub const METHOD_ITEMSSOURCEVIEW_INDEXFROMKEY: u32 = 4987;
+pub const METHOD_ITEMSSOURCEVIEW_INDEXOF: u32 = 4988;
+pub const METHOD_ITEMSSOURCEVIEW_KEYFROMINDEX: u32 = 4989;
+pub const TYPE_LAYOUT: u32 = 1027;
+pub const PROP_LAYOUT_INDEXBASEDLAYOUTORIENTATION: u32 = 4990;
+pub const EVENT_LAYOUT_ARRANGEINVALIDATED: u32 = 4991;
+pub const EVENT_LAYOUT_MEASUREINVALIDATED: u32 = 4992;
+pub const METHOD_LAYOUT_ARRANGE: u32 = 4993;
+pub const METHOD_LAYOUT_INITIALIZEFORCONTEXT: u32 = 4994;
+pub const METHOD_LAYOUT_MEASURE: u32 = 4995;
+pub const METHOD_LAYOUT_UNINITIALIZEFORCONTEXT: u32 = 4996;
+pub const OVERRIDE_LAYOUT_CREATEDEFAULTITEMTRANSITIONPROVIDER: u32 = 4997;
+pub const TYPE_LAYOUTCONTEXT: u32 = 1028;
+pub const PROP_LAYOUTCONTEXT_LAYOUTSTATE: u32 = 4998;
+pub const TYPE_LINEDFLOWLAYOUT: u32 = 1029;
+pub const PROP_LINEDFLOWLAYOUT_ACTUALLINEHEIGHT: u32 = 4999;
+pub const PROP_LINEDFLOWLAYOUT_ITEMSJUSTIFICATION: u32 = 5000;
+pub const PROP_LINEDFLOWLAYOUT_ITEMSSTRETCH: u32 = 5001;
+pub const PROP_LINEDFLOWLAYOUT_LINEHEIGHT: u32 = 5002;
+pub const PROP_LINEDFLOWLAYOUT_LINESPACING: u32 = 5003;
+pub const PROP_LINEDFLOWLAYOUT_MINITEMSPACING: u32 = 5004;
+pub const PROP_LINEDFLOWLAYOUT_REQUESTEDRANGELENGTH: u32 = 5005;
+pub const PROP_LINEDFLOWLAYOUT_REQUESTEDRANGESTARTINDEX: u32 = 5006;
+pub const EVENT_LINEDFLOWLAYOUT_ITEMSINFOREQUESTED: u32 = 5007;
+pub const EVENT_LINEDFLOWLAYOUT_ITEMSUNLOCKED: u32 = 5008;
+pub const METHOD_LINEDFLOWLAYOUT_INVALIDATEITEMSINFO: u32 = 5009;
+pub const METHOD_LINEDFLOWLAYOUT_LOCKITEMTOLINE: u32 = 5010;
+pub const TYPE_LINEDFLOWLAYOUTITEMCOLLECTIONTRANSITIONPROVIDER: u32 = 1030;
+pub const TYPE_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS: u32 = 1031;
+pub const PROP_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_ITEMSRANGEREQUESTEDLENGTH: u32 = 5011;
+pub const PROP_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_ITEMSRANGESTARTINDEX: u32 = 5012;
+pub const PROP_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_MAXWIDTH: u32 = 5013;
+pub const PROP_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_MINWIDTH: u32 = 5014;
+pub const METHOD_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_SETDESIREDASPECTRATIOS: u32 = 5015;
+pub const METHOD_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_SETMAXWIDTHS: u32 = 5016;
+pub const METHOD_LINEDFLOWLAYOUTITEMSINFOREQUESTEDEVENTARGS_SETMINWIDTHS: u32 = 5017;
+pub const TYPE_LINEDFLOWLAYOUTITEMSJUSTIFICATION: u32 = 1032;
+pub const ENUM_LINEDFLOWLAYOUTITEMSJUSTIFICATION_CENTER: u32 = 5018;
+pub const ENUM_LINEDFLOWLAYOUTITEMSJUSTIFICATION_END: u32 = 5019;
+pub const ENUM_LINEDFLOWLAYOUTITEMSJUSTIFICATION_SPACEAROUND: u32 = 5020;
+pub const ENUM_LINEDFLOWLAYOUTITEMSJUSTIFICATION_SPACEBETWEEN: u32 = 5021;
+pub const ENUM_LINEDFLOWLAYOUTITEMSJUSTIFICATION_SPACEEVENLY: u32 = 5022;
+pub const ENUM_LINEDFLOWLAYOUTITEMSJUSTIFICATION_START: u32 = 5023;
+pub const TYPE_LINEDFLOWLAYOUTITEMSSTRETCH: u32 = 1033;
+pub const ENUM_LINEDFLOWLAYOUTITEMSSTRETCH_FILL: u32 = 5024;
+pub const ENUM_LINEDFLOWLAYOUTITEMSSTRETCH_NONE: u32 = 5025;
+pub const TYPE_NONVIRTUALIZINGLAYOUT: u32 = 1034;
+pub const OVERRIDE_NONVIRTUALIZINGLAYOUT_ARRANGEOVERRIDE: u32 = 5026;
+pub const OVERRIDE_NONVIRTUALIZINGLAYOUT_INITIALIZEFORCONTEXTCORE: u32 = 5027;
+pub const OVERRIDE_NONVIRTUALIZINGLAYOUT_MEASUREOVERRIDE: u32 = 5028;
+pub const OVERRIDE_NONVIRTUALIZINGLAYOUT_UNINITIALIZEFORCONTEXTCORE: u32 = 5029;
+pub const TYPE_NONVIRTUALIZINGLAYOUTCONTEXT: u32 = 1035;
+pub const PROP_NONVIRTUALIZINGLAYOUTCONTEXT_CHILDREN: u32 = 5030;
+pub const TYPE_RECYCLEPOOL: u32 = 1036;
+pub const METHOD_RECYCLEPOOL_GETPOOLINSTANCE: u32 = 5031;
+pub const METHOD_RECYCLEPOOL_PUTELEMENT: u32 = 5032;
+pub const METHOD_RECYCLEPOOL_PUTELEMENTWITHOWNER: u32 = 5033;
+pub const METHOD_RECYCLEPOOL_SETPOOLINSTANCE: u32 = 5034;
+pub const METHOD_RECYCLEPOOL_TRYGETELEMENT: u32 = 5035;
+pub const METHOD_RECYCLEPOOL_TRYGETELEMENTWITHOWNER: u32 = 5036;
+pub const OVERRIDE_RECYCLEPOOL_PUTELEMENTCORE: u32 = 5037;
+pub const OVERRIDE_RECYCLEPOOL_TRYGETELEMENTCORE: u32 = 5038;
+pub const TYPE_RECYCLINGELEMENTFACTORY: u32 = 1037;
+pub const PROP_RECYCLINGELEMENTFACTORY_RECYCLEPOOL: u32 = 5039;
+pub const PROP_RECYCLINGELEMENTFACTORY_TEMPLATES: u32 = 5040;
+pub const EVENT_RECYCLINGELEMENTFACTORY_SELECTTEMPLATEKEY: u32 = 5041;
+pub const OVERRIDE_RECYCLINGELEMENTFACTORY_ONSELECTTEMPLATEKEYCORE: u32 = 5042;
+pub const TYPE_SELECTTEMPLATEEVENTARGS: u32 = 1038;
+pub const PROP_SELECTTEMPLATEEVENTARGS_DATACONTEXT: u32 = 5043;
+pub const PROP_SELECTTEMPLATEEVENTARGS_OWNER: u32 = 5044;
+pub const PROP_SELECTTEMPLATEEVENTARGS_TEMPLATEKEY: u32 = 5045;
+pub const TYPE_SELECTIONMODEL: u32 = 1039;
+pub const PROP_SELECTIONMODEL_ANCHORINDEX: u32 = 5046;
+pub const PROP_SELECTIONMODEL_SELECTEDINDEX: u32 = 5047;
+pub const PROP_SELECTIONMODEL_SELECTEDINDICES: u32 = 5048;
+pub const PROP_SELECTIONMODEL_SELECTEDITEM: u32 = 5049;
+pub const PROP_SELECTIONMODEL_SELECTEDITEMS: u32 = 5050;
+pub const PROP_SELECTIONMODEL_SINGLESELECT: u32 = 5051;
+pub const PROP_SELECTIONMODEL_SOURCE: u32 = 5052;
+pub const EVENT_SELECTIONMODEL_CHILDRENREQUESTED: u32 = 5053;
+pub const EVENT_SELECTIONMODEL_SELECTIONCHANGED: u32 = 5054;
+pub const METHOD_SELECTIONMODEL_CLEARSELECTION: u32 = 5055;
+pub const METHOD_SELECTIONMODEL_DESELECT: u32 = 5056;
+pub const METHOD_SELECTIONMODEL_DESELECTAT: u32 = 5057;
+pub const METHOD_SELECTIONMODEL_DESELECTRANGE: u32 = 5058;
+pub const METHOD_SELECTIONMODEL_DESELECTRANGEFROMANCHOR: u32 = 5059;
+pub const METHOD_SELECTIONMODEL_DESELECTRANGEFROMANCHORTO: u32 = 5060;
+pub const METHOD_SELECTIONMODEL_DESELECTRANGEFROMANCHORWITHGROUP: u32 = 5061;
+pub const METHOD_SELECTIONMODEL_DESELECTWITHGROUP: u32 = 5062;
+pub const METHOD_SELECTIONMODEL_ISSELECTED: u32 = 5063;
+pub const METHOD_SELECTIONMODEL_ISSELECTEDAT: u32 = 5064;
+pub const METHOD_SELECTIONMODEL_ISSELECTEDWITHGROUP: u32 = 5065;
+pub const METHOD_SELECTIONMODEL_SELECT: u32 = 5066;
+pub const METHOD_SELECTIONMODEL_SELECTALL: u32 = 5067;
+pub const METHOD_SELECTIONMODEL_SELECTALLFLAT: u32 = 5068;
+pub const METHOD_SELECTIONMODEL_SELECTAT: u32 = 5069;
+pub const METHOD_SELECTIONMODEL_SELECTRANGE: u32 = 5070;
+pub const METHOD_SELECTIONMODEL_SELECTRANGEFROMANCHOR: u32 = 5071;
+pub const METHOD_SELECTIONMODEL_SELECTRANGEFROMANCHORTO: u32 = 5072;
+pub const METHOD_SELECTIONMODEL_SELECTRANGEFROMANCHORWITHGROUP: u32 = 5073;
+pub const METHOD_SELECTIONMODEL_SELECTWITHGROUP: u32 = 5074;
+pub const METHOD_SELECTIONMODEL_SETANCHORINDEX: u32 = 5075;
+pub const METHOD_SELECTIONMODEL_SETANCHORINDEXWITHGROUP: u32 = 5076;
+pub const TYPE_SELECTIONMODELCHILDRENREQUESTEDEVENTARGS: u32 = 1040;
+pub const PROP_SELECTIONMODELCHILDRENREQUESTEDEVENTARGS_CHILDREN: u32 = 5077;
+pub const PROP_SELECTIONMODELCHILDRENREQUESTEDEVENTARGS_SOURCE: u32 = 5078;
+pub const PROP_SELECTIONMODELCHILDRENREQUESTEDEVENTARGS_SOURCEINDEX: u32 = 5079;
+pub const TYPE_SELECTIONMODELSELECTIONCHANGEDEVENTARGS: u32 = 1041;
+pub const TYPE_STACKLAYOUT: u32 = 1042;
+pub const PROP_STACKLAYOUT_ISVIRTUALIZATIONENABLED: u32 = 5080;
+pub const PROP_STACKLAYOUT_ORIENTATION: u32 = 5081;
+pub const PROP_STACKLAYOUT_SPACING: u32 = 5082;
+pub const TYPE_STACKLAYOUTSTATE: u32 = 1043;
+pub const TYPE_UNIFORMGRIDLAYOUT: u32 = 1044;
+pub const PROP_UNIFORMGRIDLAYOUT_ITEMSJUSTIFICATION: u32 = 5083;
+pub const PROP_UNIFORMGRIDLAYOUT_ITEMSSTRETCH: u32 = 5084;
+pub const PROP_UNIFORMGRIDLAYOUT_MAXIMUMROWSORCOLUMNS: u32 = 5085;
+pub const PROP_UNIFORMGRIDLAYOUT_MINCOLUMNSPACING: u32 = 5086;
+pub const PROP_UNIFORMGRIDLAYOUT_MINITEMHEIGHT: u32 = 5087;
+pub const PROP_UNIFORMGRIDLAYOUT_MINITEMWIDTH: u32 = 5088;
+pub const PROP_UNIFORMGRIDLAYOUT_MINROWSPACING: u32 = 5089;
+pub const PROP_UNIFORMGRIDLAYOUT_ORIENTATION: u32 = 5090;
+pub const TYPE_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION: u32 = 1045;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION_CENTER: u32 = 5091;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION_END: u32 = 5092;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION_SPACEAROUND: u32 = 5093;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION_SPACEBETWEEN: u32 = 5094;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION_SPACEEVENLY: u32 = 5095;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSJUSTIFICATION_START: u32 = 5096;
+pub const TYPE_UNIFORMGRIDLAYOUTITEMSSTRETCH: u32 = 1046;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSSTRETCH_FILL: u32 = 5097;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSSTRETCH_NONE: u32 = 5098;
+pub const ENUM_UNIFORMGRIDLAYOUTITEMSSTRETCH_UNIFORM: u32 = 5099;
+pub const TYPE_UNIFORMGRIDLAYOUTSTATE: u32 = 1047;
+pub const TYPE_VIRTUALIZINGLAYOUT: u32 = 1048;
+pub const OVERRIDE_VIRTUALIZINGLAYOUT_ARRANGEOVERRIDE: u32 = 5100;
+pub const OVERRIDE_VIRTUALIZINGLAYOUT_INITIALIZEFORCONTEXTCORE: u32 = 5101;
+pub const OVERRIDE_VIRTUALIZINGLAYOUT_MEASUREOVERRIDE: u32 = 5102;
+pub const OVERRIDE_VIRTUALIZINGLAYOUT_ONITEMSCHANGEDCORE: u32 = 5103;
+pub const OVERRIDE_VIRTUALIZINGLAYOUT_UNINITIALIZEFORCONTEXTCORE: u32 = 5104;
+pub const TYPE_VIRTUALIZINGLAYOUTCONTEXT: u32 = 1049;
+pub const PROP_VIRTUALIZINGLAYOUTCONTEXT_ITEMCOUNT: u32 = 5105;
+pub const PROP_VIRTUALIZINGLAYOUTCONTEXT_LAYOUTORIGIN: u32 = 5106;
+pub const PROP_VIRTUALIZINGLAYOUTCONTEXT_REALIZATIONRECT: u32 = 5107;
+pub const PROP_VIRTUALIZINGLAYOUTCONTEXT_RECOMMENDEDANCHORINDEX: u32 = 5108;
+pub const PROP_VIRTUALIZINGLAYOUTCONTEXT_VISIBLERECT: u32 = 5109;
+pub const METHOD_VIRTUALIZINGLAYOUTCONTEXT_GETITEMAT: u32 = 5110;
+pub const METHOD_VIRTUALIZINGLAYOUTCONTEXT_GETORCREATEELEMENTAT: u32 = 5111;
+pub const METHOD_VIRTUALIZINGLAYOUTCONTEXT_GETORCREATEELEMENTATWITHOPTIONS: u32 = 5112;
+pub const METHOD_VIRTUALIZINGLAYOUTCONTEXT_RECYCLEELEMENT: u32 = 5113;
+pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_GETITEMATCORE: u32 = 5114;
+pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_GETORCREATEELEMENTATCORE: u32 = 5115;
+pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_ITEMCOUNTCORE: u32 = 5116;
+pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_REALIZATIONRECTCORE: u32 = 5117;
+pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_RECYCLEELEMENTCORE: u32 = 5118;
+pub const OVERRIDE_VIRTUALIZINGLAYOUTCONTEXT_VISIBLERECTCORE: u32 = 5119;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -7932,7 +8221,7 @@ pub static TYPES: &[TypeInfo] = &[
         events: &[
         ],
         methods: &[MemberInfo { id: 512, name: "GenerateRawElementProviderRuntimeId" }, MemberInfo { id: 513, name: "GetAcceleratorKey" }, MemberInfo { id: 514, name: "GetAccessKey" }, MemberInfo { id: 515, name: "GetAnnotations" }, MemberInfo { id: 516, name: "GetAutomationControlType" }, MemberInfo { id: 517, name: "GetAutomationId" }, MemberInfo { id: 518, name: "GetBoundingRectangle" }, MemberInfo { id: 519, name: "GetChildren" }, MemberInfo { id: 520, name: "GetClassName" }, MemberInfo { id: 521, name: "GetClickablePoint" }, MemberInfo { id: 522, name: "GetControlledPeers" }, MemberInfo { id: 523, name: "GetCulture" }, MemberInfo { id: 524, name: "GetElementFromPoint" }, MemberInfo { id: 525, name: "GetFocusedElement" }, MemberInfo { id: 526, name: "GetFullDescription" }, MemberInfo { id: 527, name: "GetHeadingLevel" }, MemberInfo { id: 528, name: "GetHelpText" }, MemberInfo { id: 529, name: "GetItemStatus" }, MemberInfo { id: 530, name: "GetItemType" }, MemberInfo { id: 531, name: "GetLabeledBy" }, MemberInfo { id: 532, name: "GetLandmarkType" }, MemberInfo { id: 533, name: "GetLevel" }, MemberInfo { id: 534, name: "GetLiveSetting" }, MemberInfo { id: 535, name: "GetLocalizedControlType" }, MemberInfo { id: 536, name: "GetLocalizedLandmarkType" }, MemberInfo { id: 537, name: "GetName" }, MemberInfo { id: 538, name: "GetOrientation" }, MemberInfo { id: 539, name: "GetParent" }, MemberInfo { id: 540, name: "GetPattern" }, MemberInfo { id: 541, name: "GetPeerFromPoint" }, MemberInfo { id: 542, name: "GetPositionInSet" }, MemberInfo { id: 543, name: "GetSizeOfSet" }, MemberInfo { id: 544, name: "HasKeyboardFocus" }, MemberInfo { id: 545, name: "InvalidatePeer" }, MemberInfo { id: 546, name: "IsContentElement" }, MemberInfo { id: 547, name: "IsControlElement" }, MemberInfo { id: 548, name: "IsDataValidForForm" }, MemberInfo { id: 549, name: "IsDialog" }, MemberInfo { id: 550, name: "IsEnabled" }, MemberInfo { id: 551, name: "IsKeyboardFocusable" }, MemberInfo { id: 552, name: "IsOffscreen" }, MemberInfo { id: 553, name: "IsPassword" }, MemberInfo { id: 554, name: "IsPeripheral" }, MemberInfo { id: 555, name: "IsRequiredForForm" }, MemberInfo { id: 556, name: "ListenerExists" }, MemberInfo { id: 557, name: "Navigate" }, MemberInfo { id: 558, name: "RaiseAutomationEvent" }, MemberInfo { id: 559, name: "RaiseNotificationEvent" }, MemberInfo { id: 560, name: "RaisePropertyChangedEvent" }, MemberInfo { id: 561, name: "RaiseStructureChangedEvent" }, MemberInfo { id: 562, name: "RaiseTextEditTextChangedEvent" }, MemberInfo { id: 563, name: "SetFocus" }, MemberInfo { id: 564, name: "SetParent" }, MemberInfo { id: 565, name: "ShowContextMenu" }, ],
-        overridables: &[MemberInfo { id: 566, name: "GetChildrenCore" }, MemberInfo { id: 567, name: "GetControlledPeersCore" }, MemberInfo { id: 568, name: "GetDescribedByCore" }, MemberInfo { id: 569, name: "GetFlowsFromCore" }, MemberInfo { id: 570, name: "GetFlowsToCore" }, MemberInfo { id: 571, name: "GetPeerFromPointCore" }, MemberInfo { id: 572, name: "ShowContextMenuCore" }, ],
+        overridables: &[MemberInfo { id: 4876, name: "GetAcceleratorKeyCore" }, MemberInfo { id: 4877, name: "GetAccessKeyCore" }, MemberInfo { id: 4878, name: "GetAnnotationsCore" }, MemberInfo { id: 4879, name: "GetAutomationControlTypeCore" }, MemberInfo { id: 4880, name: "GetAutomationIdCore" }, MemberInfo { id: 4881, name: "GetBoundingRectangleCore" }, MemberInfo { id: 566, name: "GetChildrenCore" }, MemberInfo { id: 4882, name: "GetClassNameCore" }, MemberInfo { id: 4883, name: "GetClickablePointCore" }, MemberInfo { id: 567, name: "GetControlledPeersCore" }, MemberInfo { id: 4884, name: "GetCultureCore" }, MemberInfo { id: 568, name: "GetDescribedByCore" }, MemberInfo { id: 4885, name: "GetElementFromPointCore" }, MemberInfo { id: 569, name: "GetFlowsFromCore" }, MemberInfo { id: 570, name: "GetFlowsToCore" }, MemberInfo { id: 4886, name: "GetFocusedElementCore" }, MemberInfo { id: 4887, name: "GetFullDescriptionCore" }, MemberInfo { id: 4888, name: "GetHeadingLevelCore" }, MemberInfo { id: 4889, name: "GetHelpTextCore" }, MemberInfo { id: 4890, name: "GetItemStatusCore" }, MemberInfo { id: 4891, name: "GetItemTypeCore" }, MemberInfo { id: 4892, name: "GetLabeledByCore" }, MemberInfo { id: 4893, name: "GetLandmarkTypeCore" }, MemberInfo { id: 4894, name: "GetLevelCore" }, MemberInfo { id: 4895, name: "GetLiveSettingCore" }, MemberInfo { id: 4896, name: "GetLocalizedControlTypeCore" }, MemberInfo { id: 4897, name: "GetLocalizedLandmarkTypeCore" }, MemberInfo { id: 4898, name: "GetNameCore" }, MemberInfo { id: 4899, name: "GetOrientationCore" }, MemberInfo { id: 4900, name: "GetPatternCore" }, MemberInfo { id: 571, name: "GetPeerFromPointCore" }, MemberInfo { id: 4901, name: "GetPositionInSetCore" }, MemberInfo { id: 4902, name: "GetSizeOfSetCore" }, MemberInfo { id: 4903, name: "HasKeyboardFocusCore" }, MemberInfo { id: 4904, name: "IsContentElementCore" }, MemberInfo { id: 4905, name: "IsControlElementCore" }, MemberInfo { id: 4906, name: "IsDataValidForFormCore" }, MemberInfo { id: 4907, name: "IsDialogCore" }, MemberInfo { id: 4908, name: "IsEnabledCore" }, MemberInfo { id: 4909, name: "IsKeyboardFocusableCore" }, MemberInfo { id: 4910, name: "IsOffscreenCore" }, MemberInfo { id: 4911, name: "IsPasswordCore" }, MemberInfo { id: 4912, name: "IsPeripheralCore" }, MemberInfo { id: 4913, name: "IsRequiredForFormCore" }, MemberInfo { id: 4914, name: "NavigateCore" }, MemberInfo { id: 4915, name: "SetFocusCore" }, MemberInfo { id: 572, name: "ShowContextMenuCore" }, ],
         enum_values: &[
         ],
         fields: &[
@@ -27191,19 +27480,902 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 4862, name: "Background", value_kind: 7, value_type: 767, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4863, name: "HorizontalCacheLength", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4864, name: "ItemTemplate", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4865, name: "ItemTransitionProvider", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4865, name: "ItemTransitionProvider", value_kind: 7, value_type: 1020, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4866, name: "ItemsSource", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4867, name: "ItemsSourceView", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 4868, name: "Layout", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4867, name: "ItemsSourceView", value_kind: 7, value_type: 1026, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4868, name: "Layout", value_kind: 7, value_type: 1027, flags: 0, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4869, name: "VerticalCacheLength", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
-            EventInfo { id: 4870, name: "ElementClearing", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
-            EventInfo { id: 4871, name: "ElementIndexChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
-            EventInfo { id: 4872, name: "ElementPrepared", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 4870, name: "ElementClearing", handler: "Windows.Foundation.TypedEventHandler", args_type: 1022, routed: false },
+            EventInfo { id: 4871, name: "ElementIndexChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 1023, routed: false },
+            EventInfo { id: 4872, name: "ElementPrepared", handler: "Windows.Foundation.TypedEventHandler", args_type: 1024, routed: false },
         ],
         methods: &[MemberInfo { id: 4873, name: "GetElementIndex" }, MemberInfo { id: 4874, name: "GetOrCreateElement" }, MemberInfo { id: 4875, name: "TryGetElement" }, ],
         overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1005,
+        name: "Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1006,
+        name: "Microsoft.UI.Xaml.Controls.ElementFactory",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[MemberInfo { id: 4916, name: "GetElementCore" }, MemberInfo { id: 4917, name: "RecycleElementCore" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1007,
+        name: "Microsoft.UI.Xaml.Controls.ElementRealizationOptions",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4918, name: "ForceCreate", value: 1 },
+            EnumValueInfo { id: 4919, name: "None", value: 0 },
+            EnumValueInfo { id: 4920, name: "SuppressAutoRecycle", value: 2 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1008,
+        name: "Microsoft.UI.Xaml.Controls.FlowLayout",
+        base: 1048,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4921, name: "LineAlignment", value_kind: 9, value_type: 1010, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4922, name: "MinColumnSpacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4923, name: "MinRowSpacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4924, name: "Orientation", value_kind: 9, value_type: 349, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[MemberInfo { id: 4925, name: "GetAnchorForRealizationRect" }, MemberInfo { id: 4926, name: "GetAnchorForTargetElement" }, MemberInfo { id: 4927, name: "GetExtent" }, MemberInfo { id: 4928, name: "GetMeasureSize" }, MemberInfo { id: 4929, name: "GetProvisionalArrangeSize" }, MemberInfo { id: 4930, name: "OnElementMeasured" }, MemberInfo { id: 4931, name: "OnLineArranged" }, MemberInfo { id: 4932, name: "ShouldBreakLine" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1009,
+        name: "Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo",
+        base: 0,
+        kind: TypeKind::Struct,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+            FieldInfo { name: "Index", ty: "i32" },
+            FieldInfo { name: "Offset", ty: "f64" },
+        ],
+    },
+    TypeInfo {
+        id: 1010,
+        name: "Microsoft.UI.Xaml.Controls.FlowLayoutLineAlignment",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4933, name: "Center", value: 1 },
+            EnumValueInfo { id: 4934, name: "End", value: 2 },
+            EnumValueInfo { id: 4935, name: "SpaceAround", value: 3 },
+            EnumValueInfo { id: 4936, name: "SpaceBetween", value: 4 },
+            EnumValueInfo { id: 4937, name: "SpaceEvenly", value: 5 },
+            EnumValueInfo { id: 4938, name: "Start", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1011,
+        name: "Microsoft.UI.Xaml.Controls.FlowLayoutState",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1012,
+        name: "Microsoft.UI.Xaml.Controls.IKeyIndexMapping",
+        base: 0,
+        kind: TypeKind::Interface,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4939, name: "IndexFromKey" }, MemberInfo { id: 4940, name: "KeyFromIndex" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1013,
+        name: "Microsoft.UI.Xaml.Controls.ImageIcon",
+        base: 305,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4941, name: "Source", value_kind: 7, value_type: 789, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1014,
+        name: "Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4942, name: "LeftToRight", value: 2 },
+            EnumValueInfo { id: 4943, name: "None", value: 0 },
+            EnumValueInfo { id: 4944, name: "TopToBottom", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1015,
+        name: "Microsoft.UI.Xaml.Controls.IndexPath",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4945, name: "CompareTo" }, MemberInfo { id: 4946, name: "CreateFrom" }, MemberInfo { id: 4947, name: "CreateFromGroupAndItemIndex" }, MemberInfo { id: 4948, name: "CreateFromIndices" }, MemberInfo { id: 4949, name: "GetAt" }, MemberInfo { id: 4950, name: "GetSize" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1016,
+        name: "Microsoft.UI.Xaml.Controls.ItemCollectionTransition",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4951, name: "HasStarted", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4952, name: "NewBounds", value_kind: 10, value_type: 934, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4953, name: "OldBounds", value_kind: 10, value_type: 934, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4954, name: "Operation", value_kind: 9, value_type: 1018, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4955, name: "Triggers", value_kind: 9, value_type: 1021, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4956, name: "Start" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1017,
+        name: "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionCompletedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4957, name: "Element", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4958, name: "Transition", value_kind: 7, value_type: 1016, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1018,
+        name: "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionOperation",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4959, name: "Add", value: 0 },
+            EnumValueInfo { id: 4960, name: "Move", value: 2 },
+            EnumValueInfo { id: 4961, name: "Remove", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1019,
+        name: "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProgress",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4962, name: "Element", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4963, name: "Transition", value_kind: 7, value_type: 1016, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4964, name: "Complete" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1020,
+        name: "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+            EventInfo { id: 4965, name: "TransitionCompleted", handler: "Windows.Foundation.TypedEventHandler", args_type: 1017, routed: false },
+        ],
+        methods: &[MemberInfo { id: 4966, name: "QueueTransition" }, MemberInfo { id: 4967, name: "ShouldAnimate" }, ],
+        overridables: &[MemberInfo { id: 4968, name: "ShouldAnimateCore" }, MemberInfo { id: 4969, name: "StartTransitions" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1021,
+        name: "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionTriggers",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 4970, name: "CollectionChangeAdd", value: 1 },
+            EnumValueInfo { id: 4971, name: "CollectionChangeRemove", value: 2 },
+            EnumValueInfo { id: 4972, name: "CollectionChangeReset", value: 4 },
+            EnumValueInfo { id: 4973, name: "LayoutTransition", value: 8 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1022,
+        name: "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4974, name: "Element", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1023,
+        name: "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4975, name: "Element", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4976, name: "NewIndex", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4977, name: "OldIndex", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1024,
+        name: "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 4978, name: "Element", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4979, name: "Index", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1025,
+        name: "Microsoft.UI.Xaml.Controls.ItemsRepeaterScrollHost",
+        base: 16,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 4980, name: "CurrentAnchor", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4981, name: "HorizontalAnchorRatio", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4982, name: "ScrollViewer", value_kind: 7, value_type: 428, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4983, name: "VerticalAnchorRatio", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1026,
+        name: "Microsoft.UI.Xaml.Controls.ItemsSourceView",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4984, name: "Count", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 4985, name: "HasKeyIndexMapping", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 4986, name: "GetAt" }, MemberInfo { id: 4987, name: "IndexFromKey" }, MemberInfo { id: 4988, name: "IndexOf" }, MemberInfo { id: 4989, name: "KeyFromIndex" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1027,
+        name: "Microsoft.UI.Xaml.Controls.Layout",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 4990, name: "IndexBasedLayoutOrientation", value_kind: 9, value_type: 1014, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 4991, name: "ArrangeInvalidated", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 4992, name: "MeasureInvalidated", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+        ],
+        methods: &[MemberInfo { id: 4993, name: "Arrange" }, MemberInfo { id: 4994, name: "InitializeForContext" }, MemberInfo { id: 4995, name: "Measure" }, MemberInfo { id: 4996, name: "UninitializeForContext" }, ],
+        overridables: &[MemberInfo { id: 4997, name: "CreateDefaultItemTransitionProvider" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1028,
+        name: "Microsoft.UI.Xaml.Controls.LayoutContext",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 4998, name: "LayoutState", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1029,
+        name: "Microsoft.UI.Xaml.Controls.LinedFlowLayout",
+        base: 1048,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 4999, name: "ActualLineHeight", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5000, name: "ItemsJustification", value_kind: 9, value_type: 1032, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5001, name: "ItemsStretch", value_kind: 9, value_type: 1033, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5002, name: "LineHeight", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5003, name: "LineSpacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5004, name: "MinItemSpacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5005, name: "RequestedRangeLength", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5006, name: "RequestedRangeStartIndex", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5007, name: "ItemsInfoRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1031, routed: false },
+            EventInfo { id: 5008, name: "ItemsUnlocked", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+        ],
+        methods: &[MemberInfo { id: 5009, name: "InvalidateItemsInfo" }, MemberInfo { id: 5010, name: "LockItemToLine" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1030,
+        name: "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemCollectionTransitionProvider",
+        base: 1020,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1031,
+        name: "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsInfoRequestedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5011, name: "ItemsRangeRequestedLength", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5012, name: "ItemsRangeStartIndex", value_kind: 3, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5013, name: "MaxWidth", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5014, name: "MinWidth", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 5015, name: "SetDesiredAspectRatios" }, MemberInfo { id: 5016, name: "SetMaxWidths" }, MemberInfo { id: 5017, name: "SetMinWidths" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1032,
+        name: "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsJustification",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5018, name: "Center", value: 1 },
+            EnumValueInfo { id: 5019, name: "End", value: 2 },
+            EnumValueInfo { id: 5020, name: "SpaceAround", value: 3 },
+            EnumValueInfo { id: 5021, name: "SpaceBetween", value: 4 },
+            EnumValueInfo { id: 5022, name: "SpaceEvenly", value: 5 },
+            EnumValueInfo { id: 5023, name: "Start", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1033,
+        name: "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsStretch",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5024, name: "Fill", value: 1 },
+            EnumValueInfo { id: 5025, name: "None", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1034,
+        name: "Microsoft.UI.Xaml.Controls.NonVirtualizingLayout",
+        base: 1027,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[MemberInfo { id: 5026, name: "ArrangeOverride" }, MemberInfo { id: 5027, name: "InitializeForContextCore" }, MemberInfo { id: 5028, name: "MeasureOverride" }, MemberInfo { id: 5029, name: "UninitializeForContextCore" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1035,
+        name: "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext",
+        base: 1028,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5030, name: "Children", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1036,
+        name: "Microsoft.UI.Xaml.Controls.RecyclePool",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 5031, name: "GetPoolInstance" }, MemberInfo { id: 5032, name: "PutElement" }, MemberInfo { id: 5033, name: "PutElementWithOwner" }, MemberInfo { id: 5034, name: "SetPoolInstance" }, MemberInfo { id: 5035, name: "TryGetElement" }, MemberInfo { id: 5036, name: "TryGetElementWithOwner" }, ],
+        overridables: &[MemberInfo { id: 5037, name: "PutElementCore" }, MemberInfo { id: 5038, name: "TryGetElementCore" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1037,
+        name: "Microsoft.UI.Xaml.Controls.RecyclingElementFactory",
+        base: 1006,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5039, name: "RecyclePool", value_kind: 7, value_type: 1036, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5040, name: "Templates", value_kind: 8, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5041, name: "SelectTemplateKey", handler: "Windows.Foundation.TypedEventHandler", args_type: 1038, routed: false },
+        ],
+        methods: &[],
+        overridables: &[MemberInfo { id: 5042, name: "OnSelectTemplateKeyCore" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1038,
+        name: "Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5043, name: "DataContext", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5044, name: "Owner", value_kind: 7, value_type: 1, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5045, name: "TemplateKey", value_kind: 6, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1039,
+        name: "Microsoft.UI.Xaml.Controls.SelectionModel",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5046, name: "AnchorIndex", value_kind: 7, value_type: 1015, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5047, name: "SelectedIndex", value_kind: 7, value_type: 1015, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5048, name: "SelectedIndices", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5049, name: "SelectedItem", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5050, name: "SelectedItems", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5051, name: "SingleSelect", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5052, name: "Source", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5053, name: "ChildrenRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1040, routed: false },
+            EventInfo { id: 5054, name: "SelectionChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 1041, routed: false },
+        ],
+        methods: &[MemberInfo { id: 5055, name: "ClearSelection" }, MemberInfo { id: 5056, name: "Deselect" }, MemberInfo { id: 5057, name: "DeselectAt" }, MemberInfo { id: 5058, name: "DeselectRange" }, MemberInfo { id: 5059, name: "DeselectRangeFromAnchor" }, MemberInfo { id: 5060, name: "DeselectRangeFromAnchorTo" }, MemberInfo { id: 5061, name: "DeselectRangeFromAnchorWithGroup" }, MemberInfo { id: 5062, name: "DeselectWithGroup" }, MemberInfo { id: 5063, name: "IsSelected" }, MemberInfo { id: 5064, name: "IsSelectedAt" }, MemberInfo { id: 5065, name: "IsSelectedWithGroup" }, MemberInfo { id: 5066, name: "Select" }, MemberInfo { id: 5067, name: "SelectAll" }, MemberInfo { id: 5068, name: "SelectAllFlat" }, MemberInfo { id: 5069, name: "SelectAt" }, MemberInfo { id: 5070, name: "SelectRange" }, MemberInfo { id: 5071, name: "SelectRangeFromAnchor" }, MemberInfo { id: 5072, name: "SelectRangeFromAnchorTo" }, MemberInfo { id: 5073, name: "SelectRangeFromAnchorWithGroup" }, MemberInfo { id: 5074, name: "SelectWithGroup" }, MemberInfo { id: 5075, name: "SetAnchorIndex" }, MemberInfo { id: 5076, name: "SetAnchorIndexWithGroup" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1040,
+        name: "Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5077, name: "Children", value_kind: 7, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5078, name: "Source", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5079, name: "SourceIndex", value_kind: 7, value_type: 1015, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1041,
+        name: "Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1042,
+        name: "Microsoft.UI.Xaml.Controls.StackLayout",
+        base: 1048,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5080, name: "IsVirtualizationEnabled", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5081, name: "Orientation", value_kind: 9, value_type: 349, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5082, name: "Spacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1043,
+        name: "Microsoft.UI.Xaml.Controls.StackLayoutState",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1044,
+        name: "Microsoft.UI.Xaml.Controls.UniformGridLayout",
+        base: 1048,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5083, name: "ItemsJustification", value_kind: 9, value_type: 1045, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5084, name: "ItemsStretch", value_kind: 9, value_type: 1046, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5085, name: "MaximumRowsOrColumns", value_kind: 3, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5086, name: "MinColumnSpacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5087, name: "MinItemHeight", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5088, name: "MinItemWidth", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5089, name: "MinRowSpacing", value_kind: 1, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5090, name: "Orientation", value_kind: 9, value_type: 349, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1045,
+        name: "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsJustification",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5091, name: "Center", value: 1 },
+            EnumValueInfo { id: 5092, name: "End", value: 2 },
+            EnumValueInfo { id: 5093, name: "SpaceAround", value: 3 },
+            EnumValueInfo { id: 5094, name: "SpaceBetween", value: 4 },
+            EnumValueInfo { id: 5095, name: "SpaceEvenly", value: 5 },
+            EnumValueInfo { id: 5096, name: "Start", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1046,
+        name: "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsStretch",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5097, name: "Fill", value: 1 },
+            EnumValueInfo { id: 5098, name: "None", value: 0 },
+            EnumValueInfo { id: 5099, name: "Uniform", value: 2 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1047,
+        name: "Microsoft.UI.Xaml.Controls.UniformGridLayoutState",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1048,
+        name: "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+        base: 1027,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[MemberInfo { id: 5100, name: "ArrangeOverride" }, MemberInfo { id: 5101, name: "InitializeForContextCore" }, MemberInfo { id: 5102, name: "MeasureOverride" }, MemberInfo { id: 5103, name: "OnItemsChangedCore" }, MemberInfo { id: 5104, name: "UninitializeForContextCore" }, ],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1049,
+        name: "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext",
+        base: 1028,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5105, name: "ItemCount", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5106, name: "LayoutOrigin", value_kind: 10, value_type: 933, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5107, name: "RealizationRect", value_kind: 10, value_type: 934, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5108, name: "RecommendedAnchorIndex", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5109, name: "VisibleRect", value_kind: 10, value_type: 934, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[MemberInfo { id: 5110, name: "GetItemAt" }, MemberInfo { id: 5111, name: "GetOrCreateElementAt" }, MemberInfo { id: 5112, name: "GetOrCreateElementAtWithOptions" }, MemberInfo { id: 5113, name: "RecycleElement" }, ],
+        overridables: &[MemberInfo { id: 5114, name: "GetItemAtCore" }, MemberInfo { id: 5115, name: "GetOrCreateElementAtCore" }, MemberInfo { id: 5116, name: "ItemCountCore" }, MemberInfo { id: 5117, name: "RealizationRectCore" }, MemberInfo { id: 5118, name: "RecycleElementCore" }, MemberInfo { id: 5119, name: "VisibleRectCore" }, ],
         enum_values: &[
         ],
         fields: &[
@@ -27342,6 +28514,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer", 118),
     ("Microsoft.UI.Xaml.Automation.Peers.RawElementProviderRuntimeId", 119),
     ("Microsoft.UI.Xaml.Automation.Peers.RepeatButtonAutomationPeer", 120),
+    ("Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer", 1005),
     ("Microsoft.UI.Xaml.Automation.Peers.RichEditBoxAutomationPeer", 121),
     ("Microsoft.UI.Xaml.Automation.Peers.RichTextBlockAutomationPeer", 122),
     ("Microsoft.UI.Xaml.Automation.Peers.RichTextBlockOverflowAutomationPeer", 123),
@@ -27496,10 +28669,16 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.DragItemsCompletedEventArgs", 268),
     ("Microsoft.UI.Xaml.Controls.DragItemsStartingEventArgs", 269),
     ("Microsoft.UI.Xaml.Controls.DynamicOverflowItemsChangingEventArgs", 270),
+    ("Microsoft.UI.Xaml.Controls.ElementFactory", 1006),
+    ("Microsoft.UI.Xaml.Controls.ElementRealizationOptions", 1007),
     ("Microsoft.UI.Xaml.Controls.ElementType", 271),
     ("Microsoft.UI.Xaml.Controls.EstimationReference", 272),
     ("Microsoft.UI.Xaml.Controls.FlipView", 273),
     ("Microsoft.UI.Xaml.Controls.FlipViewItem", 274),
+    ("Microsoft.UI.Xaml.Controls.FlowLayout", 1008),
+    ("Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo", 1009),
+    ("Microsoft.UI.Xaml.Controls.FlowLayoutLineAlignment", 1010),
+    ("Microsoft.UI.Xaml.Controls.FlowLayoutState", 1011),
     ("Microsoft.UI.Xaml.Controls.Flyout", 275),
     ("Microsoft.UI.Xaml.Controls.FlyoutPresenter", 276),
     ("Microsoft.UI.Xaml.Controls.FocusDisengagedEventArgs", 277),
@@ -27524,6 +28703,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.IInputValidationControl", 295),
     ("Microsoft.UI.Xaml.Controls.IInsertionPanel", 296),
     ("Microsoft.UI.Xaml.Controls.IItemContainerMapping", 297),
+    ("Microsoft.UI.Xaml.Controls.IKeyIndexMapping", 1012),
     ("Microsoft.UI.Xaml.Controls.ILayoutDataInfoProvider", 298),
     ("Microsoft.UI.Xaml.Controls.IMenu", 299),
     ("Microsoft.UI.Xaml.Controls.IMenuPresenter", 300),
@@ -27535,7 +28715,10 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.IconSource", 306),
     ("Microsoft.UI.Xaml.Controls.IconSourceElement", 307),
     ("Microsoft.UI.Xaml.Controls.Image", 7),
+    ("Microsoft.UI.Xaml.Controls.ImageIcon", 1013),
     ("Microsoft.UI.Xaml.Controls.IncrementalLoadingTrigger", 308),
+    ("Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation", 1014),
+    ("Microsoft.UI.Xaml.Controls.IndexPath", 1015),
     ("Microsoft.UI.Xaml.Controls.IndexSearchHint", 309),
     ("Microsoft.UI.Xaml.Controls.InputValidationCommand", 310),
     ("Microsoft.UI.Xaml.Controls.InputValidationContext", 311),
@@ -27547,17 +28730,35 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.IsTextTrimmedChangedEventArgs", 317),
     ("Microsoft.UI.Xaml.Controls.ItemClickEventArgs", 318),
     ("Microsoft.UI.Xaml.Controls.ItemCollection", 319),
+    ("Microsoft.UI.Xaml.Controls.ItemCollectionTransition", 1016),
+    ("Microsoft.UI.Xaml.Controls.ItemCollectionTransitionCompletedEventArgs", 1017),
+    ("Microsoft.UI.Xaml.Controls.ItemCollectionTransitionOperation", 1018),
+    ("Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProgress", 1019),
+    ("Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider", 1020),
+    ("Microsoft.UI.Xaml.Controls.ItemCollectionTransitionTriggers", 1021),
     ("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", 320),
     ("Microsoft.UI.Xaml.Controls.ItemsControl", 8),
     ("Microsoft.UI.Xaml.Controls.ItemsPanelTemplate", 321),
     ("Microsoft.UI.Xaml.Controls.ItemsPresenter", 322),
     ("Microsoft.UI.Xaml.Controls.ItemsRepeater", 1004),
+    ("Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs", 1022),
+    ("Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs", 1023),
+    ("Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs", 1024),
+    ("Microsoft.UI.Xaml.Controls.ItemsRepeaterScrollHost", 1025),
+    ("Microsoft.UI.Xaml.Controls.ItemsSourceView", 1026),
     ("Microsoft.UI.Xaml.Controls.ItemsStackPanel", 323),
     ("Microsoft.UI.Xaml.Controls.ItemsUpdatingScrollMode", 324),
     ("Microsoft.UI.Xaml.Controls.ItemsWrapGrid", 325),
     ("Microsoft.UI.Xaml.Controls.KeyNavigationAction", 326),
+    ("Microsoft.UI.Xaml.Controls.Layout", 1027),
+    ("Microsoft.UI.Xaml.Controls.LayoutContext", 1028),
     ("Microsoft.UI.Xaml.Controls.LayoutReference", 327),
     ("Microsoft.UI.Xaml.Controls.LightDismissOverlayMode", 328),
+    ("Microsoft.UI.Xaml.Controls.LinedFlowLayout", 1029),
+    ("Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemCollectionTransitionProvider", 1030),
+    ("Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsInfoRequestedEventArgs", 1031),
+    ("Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsJustification", 1032),
+    ("Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsStretch", 1033),
     ("Microsoft.UI.Xaml.Controls.ListBox", 329),
     ("Microsoft.UI.Xaml.Controls.ListBoxItem", 330),
     ("Microsoft.UI.Xaml.Controls.ListView", 331),
@@ -27578,6 +28779,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.MenuFlyoutPresenter", 346),
     ("Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator", 347),
     ("Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem", 348),
+    ("Microsoft.UI.Xaml.Controls.NonVirtualizingLayout", 1034),
+    ("Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext", 1035),
     ("Microsoft.UI.Xaml.Controls.Orientation", 349),
     ("Microsoft.UI.Xaml.Controls.Page", 9),
     ("Microsoft.UI.Xaml.Controls.Panel", 10),
@@ -27645,6 +28848,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.ToggleSwitchTemplateSettings", 410),
     ("Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings", 411),
     ("Microsoft.UI.Xaml.Controls.RadioButton", 412),
+    ("Microsoft.UI.Xaml.Controls.RecyclePool", 1036),
+    ("Microsoft.UI.Xaml.Controls.RecyclingElementFactory", 1037),
     ("Microsoft.UI.Xaml.Controls.ReferenceIdentity", 413),
     ("Microsoft.UI.Xaml.Controls.RelativePanel", 414),
     ("Microsoft.UI.Xaml.Controls.RequiresPointer", 415),
@@ -27665,8 +28870,12 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.ScrollViewerViewChangedEventArgs", 430),
     ("Microsoft.UI.Xaml.Controls.ScrollViewerViewChangingEventArgs", 431),
     ("Microsoft.UI.Xaml.Controls.SectionsInViewChangedEventArgs", 432),
+    ("Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs", 1038),
     ("Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs", 433),
     ("Microsoft.UI.Xaml.Controls.SelectionMode", 434),
+    ("Microsoft.UI.Xaml.Controls.SelectionModel", 1039),
+    ("Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs", 1040),
+    ("Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs", 1041),
     ("Microsoft.UI.Xaml.Controls.SemanticZoom", 435),
     ("Microsoft.UI.Xaml.Controls.SemanticZoomLocation", 436),
     ("Microsoft.UI.Xaml.Controls.SemanticZoomViewChangedEventArgs", 437),
@@ -27676,6 +28885,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.SplitViewDisplayMode", 441),
     ("Microsoft.UI.Xaml.Controls.SplitViewPaneClosingEventArgs", 442),
     ("Microsoft.UI.Xaml.Controls.SplitViewPanePlacement", 443),
+    ("Microsoft.UI.Xaml.Controls.StackLayout", 1042),
+    ("Microsoft.UI.Xaml.Controls.StackLayoutState", 1043),
     ("Microsoft.UI.Xaml.Controls.StackPanel", 12),
     ("Microsoft.UI.Xaml.Controls.StretchDirection", 444),
     ("Microsoft.UI.Xaml.Controls.StyleSelector", 445),
@@ -27704,10 +28915,16 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.ToolTip", 467),
     ("Microsoft.UI.Xaml.Controls.ToolTipService", 468),
     ("Microsoft.UI.Xaml.Controls.UIElementCollection", 469),
+    ("Microsoft.UI.Xaml.Controls.UniformGridLayout", 1044),
+    ("Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsJustification", 1045),
+    ("Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsStretch", 1046),
+    ("Microsoft.UI.Xaml.Controls.UniformGridLayoutState", 1047),
     ("Microsoft.UI.Xaml.Controls.UserControl", 14),
     ("Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid", 470),
     ("Microsoft.UI.Xaml.Controls.Viewbox", 471),
     ("Microsoft.UI.Xaml.Controls.VirtualizationMode", 472),
+    ("Microsoft.UI.Xaml.Controls.VirtualizingLayout", 1048),
+    ("Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext", 1049),
     ("Microsoft.UI.Xaml.Controls.VirtualizingPanel", 473),
     ("Microsoft.UI.Xaml.Controls.VirtualizingStackPanel", 474),
     ("Microsoft.UI.Xaml.Controls.WrapGrid", 475),
@@ -30716,6 +31933,78 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (4867, 1004),
     (4868, 1004),
     (4869, 1004),
+    (4921, 1008),
+    (4922, 1008),
+    (4923, 1008),
+    (4924, 1008),
+    (4941, 1013),
+    (4951, 1016),
+    (4952, 1016),
+    (4953, 1016),
+    (4954, 1016),
+    (4955, 1016),
+    (4957, 1017),
+    (4958, 1017),
+    (4962, 1019),
+    (4963, 1019),
+    (4974, 1022),
+    (4975, 1023),
+    (4976, 1023),
+    (4977, 1023),
+    (4978, 1024),
+    (4979, 1024),
+    (4980, 1025),
+    (4981, 1025),
+    (4982, 1025),
+    (4983, 1025),
+    (4984, 1026),
+    (4985, 1026),
+    (4990, 1027),
+    (4998, 1028),
+    (4999, 1029),
+    (5000, 1029),
+    (5001, 1029),
+    (5002, 1029),
+    (5003, 1029),
+    (5004, 1029),
+    (5005, 1029),
+    (5006, 1029),
+    (5011, 1031),
+    (5012, 1031),
+    (5013, 1031),
+    (5014, 1031),
+    (5030, 1035),
+    (5039, 1037),
+    (5040, 1037),
+    (5043, 1038),
+    (5044, 1038),
+    (5045, 1038),
+    (5046, 1039),
+    (5047, 1039),
+    (5048, 1039),
+    (5049, 1039),
+    (5050, 1039),
+    (5051, 1039),
+    (5052, 1039),
+    (5077, 1040),
+    (5078, 1040),
+    (5079, 1040),
+    (5080, 1042),
+    (5081, 1042),
+    (5082, 1042),
+    (5083, 1044),
+    (5084, 1044),
+    (5085, 1044),
+    (5086, 1044),
+    (5087, 1044),
+    (5088, 1044),
+    (5089, 1044),
+    (5090, 1044),
+    (5105, 1049),
+    (5106, 1049),
+    (5107, 1049),
+    (5108, 1049),
+    (5109, 1049),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns
@@ -30776,6 +32065,8 @@ pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
     (914, "Storyboard"),
     (915, "Content"),
     (1004, "ItemTemplate"),
+    (1025, "ScrollViewer"),
+    (1037, "Templates"),
 ];
 
 /// The content property a type declares itself (`[ContentProperty]`); callers walk the

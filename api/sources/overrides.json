@@ -2667,6 +2667,2281 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsRepeater is a public runtimeclass at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:154 (properties, methods and events copied from that block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsSourceView",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemsSourceView",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Count",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "HasKeyIndexMapping",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "object"
+          },
+          {
+            "name": "KeyFromIndex",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "string"
+          },
+          {
+            "name": "IndexFromKey",
+            "params": [
+              {
+                "name": "key",
+                "type": "string"
+              }
+            ],
+            "returns": "i32"
+          },
+          {
+            "name": "IndexOf",
+            "params": [
+              {
+                "name": "item",
+                "type": "object"
+              }
+            ],
+            "returns": "i32"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsSourceView is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:137 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ElementFactory",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ElementFactory",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "overridables": [
+          {
+            "name": "GetElementCore",
+            "params": [
+              {
+                "name": "args",
+                "type": "Microsoft.UI.Xaml.ElementFactoryGetArgs"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          },
+          {
+            "name": "RecycleElementCore",
+            "params": [
+              {
+                "name": "args",
+                "type": "Microsoft.UI.Xaml.ElementFactoryRecycleArgs"
+              }
+            ],
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ElementFactory is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:204 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.LayoutContext",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.LayoutContext",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "properties": [
+          {
+            "name": "LayoutState",
+            "value_type": "object"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.LayoutContext is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:214 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.LayoutContext",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Children",
+            "value_type": "Windows.Foundation.Collections.IVectorView",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:223 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.LayoutContext",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ItemCount",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "LayoutOrigin",
+            "value_type": "Windows.Foundation.Point"
+          },
+          {
+            "name": "RealizationRect",
+            "value_type": "Windows.Foundation.Rect",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RecommendedAnchorIndex",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "VisibleRect",
+            "value_type": "Windows.Foundation.Rect",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "GetItemAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "object"
+          },
+          {
+            "name": "GetOrCreateElementAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          },
+          {
+            "name": "GetOrCreateElementAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              },
+              {
+                "name": "options",
+                "type": "Microsoft.UI.Xaml.Controls.ElementRealizationOptions"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement",
+            "default_overload": false,
+            "overload_name": "GetOrCreateElementAtWithOptions"
+          },
+          {
+            "name": "RecycleElement",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "void"
+          }
+        ],
+        "overridables": [
+          {
+            "name": "ItemCountCore",
+            "params": [],
+            "returns": "i32"
+          },
+          {
+            "name": "GetItemAtCore",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "object"
+          },
+          {
+            "name": "RealizationRectCore",
+            "params": [],
+            "returns": "Windows.Foundation.Rect"
+          },
+          {
+            "name": "GetOrCreateElementAtCore",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              },
+              {
+                "name": "options",
+                "type": "Microsoft.UI.Xaml.Controls.ElementRealizationOptions"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          },
+          {
+            "name": "RecycleElementCore",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "VisibleRectCore",
+            "params": [],
+            "returns": "Windows.Foundation.Rect"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:234 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Layout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Layout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "properties": [
+          {
+            "name": "IndexBasedLayoutOrientation",
+            "value_type": "Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "InitializeForContext",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.LayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "UninitializeForContext",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.LayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "Measure",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.LayoutContext"
+              },
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          },
+          {
+            "name": "Arrange",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.LayoutContext"
+              },
+              {
+                "name": "finalSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          }
+        ],
+        "events": [
+          {
+            "name": "MeasureInvalidated",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          },
+          {
+            "name": "ArrangeInvalidated",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          }
+        ],
+        "overridables": [
+          {
+            "name": "CreateDefaultItemTransitionProvider",
+            "params": [],
+            "returns": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Layout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:272 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16; Layout's CreateDefaultItemTransitionProvider overridable from ItemsRepeater.idl:293 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Layout",
+        "flags": [
+          "activatable"
+        ],
+        "overridables": [
+          {
+            "name": "InitializeForContextCore",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "UninitializeForContextCore",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "MeasureOverride",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext"
+              },
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          },
+          {
+            "name": "ArrangeOverride",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext"
+              },
+              {
+                "name": "finalSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.NonVirtualizingLayout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:299 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.Layout",
+        "flags": [
+          "activatable"
+        ],
+        "overridables": [
+          {
+            "name": "InitializeForContextCore",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "UninitializeForContextCore",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "MeasureOverride",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              },
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          },
+          {
+            "name": "ArrangeOverride",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              },
+              {
+                "name": "finalSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          },
+          {
+            "name": "OnItemsChangedCore",
+            "params": [
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              },
+              {
+                "name": "source",
+                "type": "object"
+              },
+              {
+                "name": "args",
+                "type": "Microsoft.UI.Xaml.Interop.NotifyCollectionChangedEventArgs"
+              }
+            ],
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.VirtualizingLayout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:311 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Operation",
+            "value_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionOperation",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Triggers",
+            "value_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionTriggers",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "OldBounds",
+            "value_type": "Windows.Foundation.Rect",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "NewBounds",
+            "value_type": "Windows.Foundation.Rect",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "HasStarted",
+            "value_type": "bool",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "Start",
+            "params": [],
+            "returns": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProgress"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemCollectionTransition is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:325 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProgress",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProgress",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Transition",
+            "value_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Element",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "Complete",
+            "params": [],
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProgress is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:338 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionCompletedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionCompletedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Transition",
+            "value_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Element",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemCollectionTransitionCompletedEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:348 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ],
+        "methods": [
+          {
+            "name": "ShouldAnimate",
+            "params": [
+              {
+                "name": "transition",
+                "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition"
+              }
+            ],
+            "returns": "bool"
+          },
+          {
+            "name": "QueueTransition",
+            "params": [
+              {
+                "name": "transition",
+                "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition"
+              }
+            ],
+            "returns": "void"
+          }
+        ],
+        "events": [
+          {
+            "name": "TransitionCompleted",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionCompletedEventArgs"
+          }
+        ],
+        "overridables": [
+          {
+            "name": "ShouldAnimateCore",
+            "params": [
+              {
+                "name": "transition",
+                "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransition"
+              }
+            ],
+            "returns": "bool"
+          },
+          {
+            "name": "StartTransitions",
+            "params": [
+              {
+                "name": "transitions",
+                "type": "Windows.Foundation.Collections.IVector"
+              }
+            ],
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:356 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemCollectionTransitionProvider",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemCollectionTransitionProvider",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionProvider",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemCollectionTransitionProvider is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:371 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterScrollHost",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemsRepeaterScrollHost",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.FrameworkElement",
+        "flags": [
+          "sealed",
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ScrollViewer",
+            "value_type": "Microsoft.UI.Xaml.Controls.ScrollViewer"
+          },
+          {
+            "name": "CurrentAnchor",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "HorizontalAnchorRatio",
+            "value_type": "f64"
+          },
+          {
+            "name": "VerticalAnchorRatio",
+            "value_type": "f64"
+          }
+        ],
+        "content_property": "ScrollViewer"
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsRepeaterScrollHost is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:379 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Element",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Index",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsRepeaterElementPreparedEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:393 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Element",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsRepeaterElementClearingEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:401 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Element",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "OldIndex",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "NewIndex",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemsRepeaterElementIndexChangedEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:408 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo",
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "Index",
+            "type": "i32"
+          },
+          {
+            "name": "Offset",
+            "type": "f64"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo is a public struct at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:417 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.UniformGridLayoutState",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.UniformGridLayoutState",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.UniformGridLayoutState is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:425 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.UniformGridLayout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.UniformGridLayout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Orientation",
+            "value_type": "Microsoft.UI.Xaml.Controls.Orientation"
+          },
+          {
+            "name": "MinItemWidth",
+            "value_type": "f64"
+          },
+          {
+            "name": "MinItemHeight",
+            "value_type": "f64"
+          },
+          {
+            "name": "MinRowSpacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "MinColumnSpacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "ItemsJustification",
+            "value_type": "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsJustification"
+          },
+          {
+            "name": "ItemsStretch",
+            "value_type": "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsStretch"
+          },
+          {
+            "name": "MaximumRowsOrColumns",
+            "value_type": "i32"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.UniformGridLayout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:434 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.StackLayoutState",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.StackLayoutState",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.StackLayoutState is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:467 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.StackLayout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.StackLayout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Orientation",
+            "value_type": "Microsoft.UI.Xaml.Controls.Orientation"
+          },
+          {
+            "name": "Spacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "IsVirtualizationEnabled",
+            "value_type": "bool"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.StackLayout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:476 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.FlowLayoutState",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.FlowLayoutState",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.FlowLayoutState is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:503 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.FlowLayout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.FlowLayout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Orientation",
+            "value_type": "Microsoft.UI.Xaml.Controls.Orientation"
+          },
+          {
+            "name": "MinRowSpacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "MinColumnSpacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "LineAlignment",
+            "value_type": "Microsoft.UI.Xaml.Controls.FlowLayoutLineAlignment"
+          }
+        ],
+        "overridables": [
+          {
+            "name": "GetMeasureSize",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              },
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          },
+          {
+            "name": "GetProvisionalArrangeSize",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              },
+              {
+                "name": "measureSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "desiredSize",
+                "type": "Windows.Foundation.Size"
+              }
+            ],
+            "returns": "Windows.Foundation.Size"
+          },
+          {
+            "name": "ShouldBreakLine",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              },
+              {
+                "name": "remainingSpace",
+                "type": "f64"
+              }
+            ],
+            "returns": "bool"
+          },
+          {
+            "name": "GetAnchorForRealizationRect",
+            "params": [
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo"
+          },
+          {
+            "name": "GetAnchorForTargetElement",
+            "params": [
+              {
+                "name": "targetIndex",
+                "type": "i32"
+              },
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.Controls.FlowLayoutAnchorInfo"
+          },
+          {
+            "name": "GetExtent",
+            "params": [
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              },
+              {
+                "name": "firstRealized",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              },
+              {
+                "name": "firstRealizedItemIndex",
+                "type": "i32"
+              },
+              {
+                "name": "firstRealizedLayoutBounds",
+                "type": "Windows.Foundation.Rect"
+              },
+              {
+                "name": "lastRealized",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              },
+              {
+                "name": "lastRealizedItemIndex",
+                "type": "i32"
+              },
+              {
+                "name": "lastRealizedLayoutBounds",
+                "type": "Windows.Foundation.Rect"
+              }
+            ],
+            "returns": "Windows.Foundation.Rect"
+          },
+          {
+            "name": "OnElementMeasured",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              },
+              {
+                "name": "index",
+                "type": "i32"
+              },
+              {
+                "name": "availableSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "measureSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "desiredSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "provisionalArrangeSize",
+                "type": "Windows.Foundation.Size"
+              },
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "OnLineArranged",
+            "params": [
+              {
+                "name": "startIndex",
+                "type": "i32"
+              },
+              {
+                "name": "countInLine",
+                "type": "i32"
+              },
+              {
+                "name": "lineSize",
+                "type": "f64"
+              },
+              {
+                "name": "context",
+                "type": "Microsoft.UI.Xaml.Controls.VirtualizingLayoutContext"
+              }
+            ],
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.FlowLayout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:512 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsInfoRequestedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsInfoRequestedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "ItemsRangeStartIndex",
+            "value_type": "i32"
+          },
+          {
+            "name": "ItemsRangeRequestedLength",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "MinWidth",
+            "value_type": "f64"
+          },
+          {
+            "name": "MaxWidth",
+            "value_type": "f64"
+          }
+        ],
+        "methods": [
+          {
+            "name": "SetDesiredAspectRatios",
+            "params": [
+              {
+                "name": "values",
+                "type": "f64[]"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetMinWidths",
+            "params": [
+              {
+                "name": "values",
+                "type": "f64[]"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetMaxWidths",
+            "params": [
+              {
+                "name": "values",
+                "type": "f64[]"
+              }
+            ],
+            "returns": "void"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsInfoRequestedEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:542 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.LinedFlowLayout",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.LinedFlowLayout",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.VirtualizingLayout",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ItemsJustification",
+            "value_type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsJustification"
+          },
+          {
+            "name": "ItemsStretch",
+            "value_type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsStretch"
+          },
+          {
+            "name": "MinItemSpacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "LineSpacing",
+            "value_type": "f64"
+          },
+          {
+            "name": "LineHeight",
+            "value_type": "f64"
+          },
+          {
+            "name": "ActualLineHeight",
+            "value_type": "f64",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RequestedRangeStartIndex",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "RequestedRangeLength",
+            "value_type": "i32",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "InvalidateItemsInfo",
+            "params": [],
+            "returns": "void"
+          },
+          {
+            "name": "LockItemToLine",
+            "params": [
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "i32"
+          }
+        ],
+        "events": [
+          {
+            "name": "ItemsInfoRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsInfoRequestedEventArgs"
+          },
+          {
+            "name": "ItemsUnlocked",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "object"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.LinedFlowLayout is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:557 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.RecyclePool",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.RecyclePool",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ],
+        "methods": [
+          {
+            "name": "PutElement",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              },
+              {
+                "name": "key",
+                "type": "string"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "PutElement",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "owner",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "void",
+            "default_overload": false,
+            "overload_name": "PutElementWithOwner"
+          },
+          {
+            "name": "TryGetElement",
+            "params": [
+              {
+                "name": "key",
+                "type": "string"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          },
+          {
+            "name": "TryGetElement",
+            "params": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "owner",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement",
+            "default_overload": false,
+            "overload_name": "TryGetElementWithOwner"
+          },
+          {
+            "name": "GetPoolInstance",
+            "params": [
+              {
+                "name": "dataTemplate",
+                "type": "Microsoft.UI.Xaml.DataTemplate"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.Controls.RecyclePool",
+            "is_static": true
+          },
+          {
+            "name": "SetPoolInstance",
+            "params": [
+              {
+                "name": "dataTemplate",
+                "type": "Microsoft.UI.Xaml.DataTemplate"
+              },
+              {
+                "name": "value",
+                "type": "Microsoft.UI.Xaml.Controls.RecyclePool"
+              }
+            ],
+            "returns": "void",
+            "is_static": true
+          }
+        ],
+        "overridables": [
+          {
+            "name": "PutElementCore",
+            "params": [
+              {
+                "name": "element",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "owner",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "TryGetElementCore",
+            "params": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "owner",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.UIElement"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.RecyclePool is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:593 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "TemplateKey",
+            "value_type": "string"
+          },
+          {
+            "name": "DataContext",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Owner",
+            "value_type": "Microsoft.UI.Xaml.UIElement",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:616 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.RecyclingElementFactory",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.RecyclingElementFactory",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.ElementFactory",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "RecyclePool",
+            "value_type": "Microsoft.UI.Xaml.Controls.RecyclePool"
+          },
+          {
+            "name": "Templates",
+            "value_type": "Windows.Foundation.Collections.IMap"
+          }
+        ],
+        "events": [
+          {
+            "name": "SelectTemplateKey",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.SelectTemplateEventArgs"
+          }
+        ],
+        "overridables": [
+          {
+            "name": "OnSelectTemplateKeyCore",
+            "params": [
+              {
+                "name": "dataContext",
+                "type": "object"
+              },
+              {
+                "name": "owner",
+                "type": "Microsoft.UI.Xaml.UIElement"
+              }
+            ],
+            "returns": "string"
+          }
+        ],
+        "content_property": "Templates"
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.RecyclingElementFactory is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:626 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.IndexPath",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.IndexPath",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "methods": [
+          {
+            "name": "GetSize",
+            "params": [],
+            "returns": "i32"
+          },
+          {
+            "name": "GetAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "i32"
+          },
+          {
+            "name": "CompareTo",
+            "params": [
+              {
+                "name": "other",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "i32"
+          },
+          {
+            "name": "CreateFrom",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.Controls.IndexPath",
+            "is_static": true
+          },
+          {
+            "name": "CreateFrom",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.Controls.IndexPath",
+            "is_static": true,
+            "default_overload": false,
+            "overload_name": "CreateFromGroupAndItemIndex"
+          },
+          {
+            "name": "CreateFromIndices",
+            "params": [
+              {
+                "name": "indices",
+                "type": "Windows.Foundation.Collections.IVector"
+              }
+            ],
+            "returns": "Microsoft.UI.Xaml.Controls.IndexPath",
+            "is_static": true
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.IndexPath is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:639 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:655 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs",
+        "kind": "class",
+        "flags": [
+          "sealed"
+        ],
+        "properties": [
+          {
+            "name": "Source",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "SourceIndex",
+            "value_type": "Microsoft.UI.Xaml.Controls.IndexPath",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "Children",
+            "value_type": "object"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:661 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.SelectionModel",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.SelectionModel",
+        "kind": "class",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Source",
+            "value_type": "object"
+          },
+          {
+            "name": "SingleSelect",
+            "value_type": "bool"
+          },
+          {
+            "name": "AnchorIndex",
+            "value_type": "Microsoft.UI.Xaml.Controls.IndexPath"
+          },
+          {
+            "name": "SelectedIndex",
+            "value_type": "Microsoft.UI.Xaml.Controls.IndexPath"
+          },
+          {
+            "name": "SelectedItem",
+            "value_type": "object",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "SelectedItems",
+            "value_type": "Windows.Foundation.Collections.IVectorView",
+            "flags": [
+              "read_only"
+            ]
+          },
+          {
+            "name": "SelectedIndices",
+            "value_type": "Windows.Foundation.Collections.IVectorView",
+            "flags": [
+              "read_only"
+            ]
+          }
+        ],
+        "methods": [
+          {
+            "name": "SetAnchorIndex",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SetAnchorIndex",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "void",
+            "default_overload": false,
+            "overload_name": "SetAnchorIndexWithGroup"
+          },
+          {
+            "name": "Select",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "Select",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "void",
+            "default_overload": false,
+            "overload_name": "SelectWithGroup"
+          },
+          {
+            "name": "SelectAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "Deselect",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "Deselect",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "void",
+            "default_overload": false,
+            "overload_name": "DeselectWithGroup"
+          },
+          {
+            "name": "DeselectAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "IsSelected",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "Windows.Foundation.IReference"
+          },
+          {
+            "name": "IsSelected",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "Windows.Foundation.IReference",
+            "default_overload": false,
+            "overload_name": "IsSelectedWithGroup"
+          },
+          {
+            "name": "IsSelectedAt",
+            "params": [
+              {
+                "name": "index",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "Windows.Foundation.IReference"
+          },
+          {
+            "name": "SelectRangeFromAnchor",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SelectRangeFromAnchor",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "void",
+            "default_overload": false,
+            "overload_name": "SelectRangeFromAnchorWithGroup"
+          },
+          {
+            "name": "SelectRangeFromAnchorTo",
+            "params": [
+              {
+                "name": "index",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "DeselectRangeFromAnchor",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "DeselectRangeFromAnchor",
+            "params": [
+              {
+                "name": "groupIndex",
+                "type": "i32"
+              },
+              {
+                "name": "itemIndex",
+                "type": "i32"
+              }
+            ],
+            "returns": "void",
+            "default_overload": false,
+            "overload_name": "DeselectRangeFromAnchorWithGroup"
+          },
+          {
+            "name": "DeselectRangeFromAnchorTo",
+            "params": [
+              {
+                "name": "index",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SelectRange",
+            "params": [
+              {
+                "name": "start",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              },
+              {
+                "name": "end",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "DeselectRange",
+            "params": [
+              {
+                "name": "start",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              },
+              {
+                "name": "end",
+                "type": "Microsoft.UI.Xaml.Controls.IndexPath"
+              }
+            ],
+            "returns": "void"
+          },
+          {
+            "name": "SelectAll",
+            "params": [],
+            "returns": "void"
+          },
+          {
+            "name": "SelectAllFlat",
+            "params": [],
+            "returns": "void"
+          },
+          {
+            "name": "ClearSelection",
+            "params": [],
+            "returns": "void"
+          }
+        ],
+        "events": [
+          {
+            "name": "SelectionChanged",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.SelectionModelSelectionChangedEventArgs"
+          },
+          {
+            "name": "ChildrenRequested",
+            "handler": "Windows.Foundation.TypedEventHandler",
+            "args_type": "Microsoft.UI.Xaml.Controls.SelectionModelChildrenRequestedEventArgs"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.SelectionModel is a public class at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:670 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionTriggers",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionTriggers",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "CollectionChangeAdd",
+            "value": 1
+          },
+          {
+            "name": "CollectionChangeRemove",
+            "value": 2
+          },
+          {
+            "name": "CollectionChangeReset",
+            "value": 4
+          },
+          {
+            "name": "LayoutTransition",
+            "value": 8
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemCollectionTransitionTriggers is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:38 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionOperation",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ItemCollectionTransitionOperation",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Add",
+            "value": 0
+          },
+          {
+            "name": "Remove",
+            "value": 1
+          },
+          {
+            "name": "Move",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ItemCollectionTransitionOperation is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:48 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ElementRealizationOptions",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ElementRealizationOptions",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "None",
+            "value": 0
+          },
+          {
+            "name": "ForceCreate",
+            "value": 1
+          },
+          {
+            "name": "SuppressAutoRecycle",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ElementRealizationOptions is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:58 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "None",
+            "value": 0
+          },
+          {
+            "name": "TopToBottom",
+            "value": 1
+          },
+          {
+            "name": "LeftToRight",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:67 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.FlowLayoutLineAlignment",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.FlowLayoutLineAlignment",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Start",
+            "value": 0
+          },
+          {
+            "name": "Center",
+            "value": 1
+          },
+          {
+            "name": "End",
+            "value": 2
+          },
+          {
+            "name": "SpaceAround",
+            "value": 3
+          },
+          {
+            "name": "SpaceBetween",
+            "value": 4
+          },
+          {
+            "name": "SpaceEvenly",
+            "value": 5
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.FlowLayoutLineAlignment is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:76 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsJustification",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsJustification",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Start",
+            "value": 0
+          },
+          {
+            "name": "Center",
+            "value": 1
+          },
+          {
+            "name": "End",
+            "value": 2
+          },
+          {
+            "name": "SpaceAround",
+            "value": 3
+          },
+          {
+            "name": "SpaceBetween",
+            "value": 4
+          },
+          {
+            "name": "SpaceEvenly",
+            "value": 5
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsJustification is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:88 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsStretch",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsStretch",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "None",
+            "value": 0
+          },
+          {
+            "name": "Fill",
+            "value": 1
+          },
+          {
+            "name": "Uniform",
+            "value": 2
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.UniformGridLayoutItemsStretch is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:100 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsJustification",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsJustification",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "Start",
+            "value": 0
+          },
+          {
+            "name": "Center",
+            "value": 1
+          },
+          {
+            "name": "End",
+            "value": 2
+          },
+          {
+            "name": "SpaceAround",
+            "value": 3
+          },
+          {
+            "name": "SpaceBetween",
+            "value": 4
+          },
+          {
+            "name": "SpaceEvenly",
+            "value": 5
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsJustification is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:109 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsStretch",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsStretch",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "None",
+            "value": 0
+          },
+          {
+            "name": "Fill",
+            "value": 1
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.LinedFlowLayoutItemsStretch is a public enum at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:121 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.IKeyIndexMapping",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.IKeyIndexMapping",
+        "kind": "interface",
+        "methods": [
+          {
+            "name": "KeyFromIndex",
+            "params": [
+              {
+                "name": "index",
+                "type": "i32"
+              }
+            ],
+            "returns": "string"
+          },
+          {
+            "name": "IndexFromKey",
+            "params": [
+              {
+                "name": "key",
+                "type": "string"
+              }
+            ],
+            "returns": "i32"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.IKeyIndexMapping is a public interface at winui@14364e6c src/controls/dev/Repeater/ItemsRepeater.idl:129 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ImageIcon",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ImageIcon",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.IconElement",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Source",
+            "value_type": "Microsoft.UI.Xaml.Media.ImageSource"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ImageIcon is a public class at winui@14364e6c src/controls/dev/Repeater/ImageIcon.idl:6 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer",
+        "flags": [
+          "activatable"
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer is a public class at winui@14364e6c src/controls/dev/Repeater/RepeaterAutomationPeer.idl:6 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (LAYT-04)."
     }
   ]
 }
